@@ -206,4 +206,15 @@ final class ATHLTHWorkoutQuickGoalTests: XCTestCase {
         ))
     }
 
+
+    func testLegacyMainHeartRateTargetDoesNotOverrideActiveRecoveryInMain() {
+        var active = part("Active recovery", phase: .main, order: 2)
+        active.activityTag = "active_recovery"
+        active.targetHeartRateZone = 1
+        let source = [part("Effort", phase: .main, order: 1), active]
+        let result = ATHLTHWorkoutQuickGoalApplier.apply(.heartRateZone(4), to: source)
+        XCTAssertEqual(result[0].targetHeartRateZone, 4)
+        XCTAssertEqual(result[1], active)
+    }
+
 }

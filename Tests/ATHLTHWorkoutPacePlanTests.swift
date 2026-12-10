@@ -43,7 +43,7 @@ final class ATHLTHWorkoutPacePlanTests: XCTestCase {
         XCTAssertNil(original[1].targetPaceSecondsPerKilometer)
     }
 
-    func testCheckedTargetsCanIncludeWarmupAndRecoveryWithoutTouchingRest() {
+    func testCheckedTargetsCanIncludeWarmupButNeverRecoveryOrRest() {
         let original = [
             run(1, phase: .warmup),
             run(2, phase: .main),
@@ -63,7 +63,7 @@ final class ATHLTHWorkoutPacePlanTests: XCTestCase {
         let updated = ATHLTHWorkoutQuickGoalApplier.apply(.pacePlan(selection), to: original)
         XCTAssertEqual(updated[0].targetPaceSecondsPerKilometer, 370)
         XCTAssertNil(updated[1].targetPaceSecondsPerKilometer)
-        XCTAssertEqual(updated[2].targetPaceSecondsPerKilometer, 370)
+        XCTAssertNil(updated[2].targetPaceSecondsPerKilometer)
         XCTAssertNil(updated[3].targetPaceSecondsPerKilometer)
         XCTAssertEqual(updated[3].durationSeconds, 90)
     }
@@ -111,6 +111,32 @@ final class ATHLTHWorkoutPacePlanTests: XCTestCase {
             $0.resolvedPhase == .main &&
                 $0.targetPaceSecondsPerKilometer == 300
         })
+    }
+
+
+    func testWholeWorkoutAndScopedPulseTargetsNeverTouchEitherPauseType() {
+        var active = run(3, phase: .main)
+        active.activityTag = "active_recovery"
+        active.targetHeartRateZone = 1
+        var passive = run(4, phase: .recovery)
+        passive.kind = .rest
+        let source = [run(1, phase: .warmup), run(2, phase: .main),
+                      active, passive, run(5, phase: .cooldown)]
+        let all = ATHLTHWorkoutPacePlan(scope: .allWorkout, sharedPaceSecondsPerKilometer: 320)
+        let paced = ATHLTHWorkoutQuickGoalApplier.apply(.pacePlan(all), to: source)
+        XCTAssertEqual(paced.map(\.targetPaceSecondsPerKilometer), [320, 320, nil, nil, 320])
+        let pulse = ATHLTHWorkoutPacePlan(scope: .allWorkout,
+            sharedPaceSecondsPerKilometer: 0, sharedHeartRateZone: 4)
+        let zoned = ATHLTHWorkoutQuickGoalApplier.apply(.pacePlan(pulse), to: source)
+        XCTAssertEqual(zoned.map(\.targetHeartRateZone), [4, 4, 1, nil, 4])
+        var chosen = pulse
+        chosen.scope = .selectedSteps
+        chosen.selectedIndices = [0, 2, 3, 4]
+        let selected = ATHLTHWorkoutQuickGoalApplier.apply(.pacePlan(chosen), to: source)
+        XCTAssertEqual(selected.map(\.targetHeartRateZone), [4, nil, 1, nil, 4])
+        XCTAssertEqual(zoned[2], source[2])
+        XCTAssertEqual(zoned[3], source[3])
+        XCTAssertEqual(zoned.map(\.durationSeconds), source.map(\.durationSeconds))
     }
 
 }
