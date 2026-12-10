@@ -37,10 +37,12 @@ final class TrainingPlanWeekEditorTests: XCTestCase {
 
     func testAdvancedPlanJourneyKeepsBuildMethodWithinBasicsAndMigratesLegacyProfile() {
         let stages = ATHLTHPlanJourney.sequence(advanced: true)
-        XCTAssertEqual(stages, [.mode, .goal, .goalDetails, .basics, .week, .review])
+        XCTAssertEqual(stages, [.goal, .goalDetails, .basics, .week, .review])
+        XCTAssertEqual(stages, ATHLTHPlanJourney.sequence(advanced: false))
+        XCTAssertFalse(stages.contains(.mode))
         XCTAssertEqual(ATHLTHPlanJourney.next(after: .goal, advanced: true), .goalDetails)
         XCTAssertEqual(ATHLTHPlanJourney.previous(before: .basics, advanced: true), .goalDetails)
-        XCTAssertEqual(ATHLTHPlanJourney.position(of: .goalDetails, advanced: true), 3)
+        XCTAssertEqual(ATHLTHPlanJourney.position(of: .goalDetails, advanced: true), 2)
         XCTAssertFalse(stages.contains(.profile))
         XCTAssertFalse(stages.contains(.approach))
         XCTAssertEqual(
@@ -52,6 +54,6 @@ final class TrainingPlanWeekEditorTests: XCTestCase {
         XCTAssertEqual(
             ATHLTHPlanJourney.restoredStep("approach", advanced: true), .basics
         )
-        XCTAssertEqual(ATHLTHPlanJourney.displayedCount(advanced: true), 6)
+        XCTAssertEqual(ATHLTHPlanJourney.displayedCount(advanced: true), 5)
     }
 }
