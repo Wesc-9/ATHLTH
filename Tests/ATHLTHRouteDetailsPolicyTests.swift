@@ -209,4 +209,32 @@ final class ATHLTHRouteDetailsPolicyTests: XCTestCase {
             distanceKilometers: 5, running: true
         ), 1_800)
     }
+
+    func testRouteLengthFiltersHaveNonoverlappingBoundaries() {
+        typealias Length = ATHLTHRouteBrowseCriteria.Length
+        XCTAssertTrue(Length.short.matches(4.999))
+        XCTAssertFalse(Length.short.matches(5))
+        XCTAssertTrue(Length.medium.matches(5))
+        XCTAssertTrue(Length.medium.matches(9.999))
+        XCTAssertFalse(Length.medium.matches(10))
+        XCTAssertTrue(Length.long.matches(10))
+        XCTAssertFalse(Length.long.matches(.infinity))
+        XCTAssertFalse(Length.short.matches(0))
+    }
+
+    func testRouteFiltersCombineAndDoNotGuessUnknownSurface() {
+        var value = route(coordinates: [point(63.4, 10.4, nil, 0), point(63.41, 10.41, nil, 1)])
+        var criteria = ATHLTHRouteBrowseCriteria()
+        criteria.length = .medium
+        criteria.direction = .oneWay
+        XCTAssertTrue(criteria.matches(value))
+        criteria.surface = .gravel
+        XCTAssertFalse(criteria.matches(value))
+        value.surfacePercentages = ["asphalt": 30, "gravel": 70]
+        XCTAssertTrue(criteria.matches(value))
+        criteria.direction = .returnTrip
+        XCTAssertFalse(criteria.matches(value))
+        XCTAssertTrue(ATHLTHRouteBrowseCriteria.documentedSurface("1; 2", matches: .gravel, kartverket: true))
+        XCTAssertFalse(ATHLTHRouteBrowseCriteria.documentedSurface("unknown", matches: .asphalt, kartverket: false))
+    }
 }
