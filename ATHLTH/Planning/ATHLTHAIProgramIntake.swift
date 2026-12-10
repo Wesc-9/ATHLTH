@@ -632,13 +632,16 @@ struct ATHLTHSingleCoachTextPrefill: Equatable {
         func matches(_ pattern: String) -> Bool {
             text.range(of: pattern, options: .regularExpression) != nil
         }
+        // A note about pain or injury must stay a note; never interpret it
+        // as permission to exercise the named body part.
+        if matches(#"\b(?:smerte|smerter|vondt|skade|skadet|injury|injured|pain|painful)\b"#) { return result }
         let minutePattern = #"\b([0-9]{1,3})\s*(?:minutter|min|minutes)\b"#
         if let regex = try? NSRegularExpression(pattern: minutePattern) {
             let found = regex.matches(in: text, range: NSRange(text.startIndex..., in: text))
             if found.count == 1, let match = found.first,
                let range = Range(match.range(at: 1), in: text),
                let minutes = Int(text[range]), (10...180).contains(minutes),
-               !matches(#"\b(?:maks|minst|minimum|maximum|at least|opptil|inntil|under|over|mellom|cirka|ca)\s+[0-9]"#),
+               !matches(#"\b(?:maks|minst|minimum|maximum|at least|opptil|inntil|under|over|mellom|cirka|ca|ikke|not)\s+[0-9]"#),
                !matches(#"[0-9]+\s*(?:-|–|til|to|eller|or)\s*[0-9]+"#) {
                 result.minutes = minutes
             }
@@ -650,11 +653,15 @@ struct ATHLTHSingleCoachTextPrefill: Equatable {
             (#"(?:uten|without)\s+(?:tredemølle|treadmill)\b"#, "Treadmill"),
             (#"(?:uten|without)\s+(?:kettlebells?|kettlebjeller)\b"#, "Kettlebells")
         ]
-        for (pattern, gear) in exclusions where matches(pattern) { result.exclusions.insert(gear) }
+        var positiveSource = text
+        for (pattern, gear) in exclusions where matches(pattern) {
+            result.exclusions.insert(gear)
+            positiveSource = positiveSource.replacingOccurrences(of: pattern, with: " ", options: .regularExpression)
+        }
 
         // Do not interpret complex contrasts or negative muscle requests as
         // positive selections. Keep the original text for review instead.
-        let positive = text.components(separatedBy: CharacterSet(charactersIn: ",;\n")).filter {
+        let positive = positiveSource.components(separatedBy: CharacterSet(charactersIn: ",;\n")).filter {
             $0.range(of: #"\b(?:uten|without|ikke|not|unngå|avoid|eller|or|men|but)\b"#, options: .regularExpression) == nil
         }.joined(separator: " ")
         func positiveMatches(_ pattern: String) -> Bool {
