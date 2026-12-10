@@ -289,7 +289,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
 
     private func prepareIntervalDraft() {
         guard intervalDraft == nil, exercise.isRunning || exercise.isWalking,
-              exercise.blocks.contains(where: \.isRestOrActiveRecovery) else { return }
+              (exercise.blocks.contains(where: \.isRestOrActiveRecovery) || exercise.studioMetadata != nil) else { return }
         let prepared = exercise.blocksForReuse(in: insertionPhase)
         guard let id = prepared.first?.groupID,
               prepared.allSatisfy({ $0.groupID == id }),

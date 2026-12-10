@@ -1390,14 +1390,14 @@ struct ExerciseLibraryView: View {
             }
         }
         .sheet(isPresented: $showingCreateExercise.keepingPresentedWhenInactive(scenePhase)) {
-            CustomExerciseEditorView(onSaved: { _ in
+            CustomExerciseEditorView(onSavedCompound: {
+                refreshCompoundRecords()
                 selectedSection = .mine
                 standaloneFavorites = false
                 clearBrowseFilters()
                 query = ""
                 queryInput = ""
-            }, onSavedCompound: {
-                refreshCompoundRecords()
+            }, onSaved: { _ in
                 selectedSection = .mine
                 standaloneFavorites = false
                 clearBrowseFilters()
@@ -3321,8 +3321,8 @@ struct CustomExerciseEditorView: View {
 
     init(
         editing: ExerciseLibraryEntry? = nil,
-        onSaved: ((ExerciseLibraryEntry) -> Void)? = nil,
-        onSavedCompound: (() -> Void)? = nil
+        onSavedCompound: (() -> Void)? = nil,
+        onSaved: ((ExerciseLibraryEntry) -> Void)? = nil
     ) {
         self.editing = editing
         self.onSaved = onSaved
@@ -4283,7 +4283,7 @@ struct CustomExerciseEditorView: View {
                                     .whitespacesAndNewlines
                             )
                             .isEmpty ||
-                        (primaryMuscles.isEmpty && !usesInterval) ||
+                        primaryMuscles.isEmpty ||
                         isImportingVideo
                     )
                 }

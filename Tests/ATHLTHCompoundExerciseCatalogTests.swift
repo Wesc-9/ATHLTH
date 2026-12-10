@@ -4,6 +4,65 @@ import XCTest
 
 @MainActor
 final class ATHLTHCompoundExerciseCatalogTests: XCTestCase {
+    func testStudioCreatesIndependentWalkingIntervalInMine() throws {
+        let owner = UUID()
+        let other = UUID()
+        let id = UUID()
+        defer { ATHLTHWorkoutMainSectionLibrary.removeExplicitExercise(id, userID: owner) }
+        let seed = ATHLTHIntervalRecipeEditing.newSeed(
+            in: .main, walking: true, activeRecovery: true, entries: [])
+        let group = try XCTUnwrap(seed.first?.groupID)
+        let blocks = try XCTUnwrap(ATHLTHIntervalGroupEditing.individualSteps(
+            in: seed, groupID: group, keepingEditableGroup: true))
+        XCTAssertTrue(blocks.filter { !$0.isRestOrActiveRecovery }.allSatisfy {
+            $0.cardioActivity == .walking
+        })
+        XCTAssertTrue(blocks.filter(\.isRestOrActiveRecovery).allSatisfy {
+            $0.isActiveRecovery && $0.cardioActivity == .walking
+        })
+        let metadata = ExerciseSnapshot(
+            libraryExerciseID: id, name: "Min gåintervall", instructions: ["Rolig pause"],
+            activityCategory: .walking, primaryMuscles: ["quadriceps"],
+            equipment: [], imageURL: nil)
+        XCTAssertTrue(ATHLTHWorkoutMainSectionLibrary.saveCreatedInterval(
+            metadata: metadata, blocks: blocks, userID: owner))
+        XCTAssertFalse(ATHLTHWorkoutMainSectionLibrary.saveCreatedInterval(
+            metadata: metadata, blocks: blocks, userID: owner))
+        XCTAssertFalse(ATHLTHWorkoutMainSectionLibrary.explicitExercises(userID: other)
+            .contains { $0.id == id })
+        let saved = ATHLTHWorkoutMainSectionLibrary.explicitExercises(userID: owner)
+        let records = ATHLTHCompoundExerciseCatalog.build(running: [], workoutCatalog: [], saved: saved)
+        let item = try XCTUnwrap(records.first { $0.sourceIDs.contains(id) })
+        XCTAssertTrue(item.isPersonal)
+        XCTAssertTrue(item.isWalking)
+        XCTAssertFalse(item.isRunning)
+        XCTAssertEqual(item.category, .intervals)
+        XCTAssertEqual(item.studioMetadata, metadata)
+        XCTAssertEqual(item.title, metadata.name)
+        let inserted = item.blocksForReuse()
+        XCTAssertEqual(inserted.count, blocks.count)
+        XCTAssertNotEqual(inserted.first?.editorDragID, item.blocks.first?.editorDragID)
+        XCTAssertNotEqual(inserted.first?.groupID, item.blocks.first?.groupID)
+    }
+
+    func testStudioRunningSeedAndPassiveRecoveryUseSameRecipeEditor() throws {
+        let seed = ATHLTHIntervalRecipeEditing.newSeed(
+            in: .main, walking: false, activeRecovery: true, entries: [])
+        let group = try XCTUnwrap(seed.first?.groupID)
+        let blocks = try XCTUnwrap(ATHLTHIntervalGroupEditing.individualSteps(
+            in: seed, groupID: group, keepingEditableGroup: true))
+        let rest = try XCTUnwrap(blocks.first(where: \.isRestOrActiveRecovery))
+        let passive = ATHLTHActiveRecovery.convert(rest, active: false)
+        let adjusted = try XCTUnwrap(ATHLTHIntervalRecipeEditing.adjusting(
+            blocks, groupID: group, rounds: 3, finalRecovery: false,
+            sharedWork: nil, sharedRecovery: passive))
+        XCTAssertEqual(adjusted.count, 5)
+        XCTAssertTrue(adjusted.filter { !$0.isRestOrActiveRecovery }.allSatisfy {
+            $0.cardioActivity == .running
+        })
+        XCTAssertTrue(adjusted.filter(\.isRestOrActiveRecovery).allSatisfy { $0.kind == .rest })
+    }
+
     func testEveryBuiltInRunningMainIsIndexedWithoutWarmupOrCooldown() {
         let templates = RunningWorkoutLibraryStore.builtInTemplates
         let indexed = ATHLTHCompoundExerciseCatalog.build(
