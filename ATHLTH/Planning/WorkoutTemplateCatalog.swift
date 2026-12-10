@@ -8204,18 +8204,35 @@ struct WorkoutTemplateBuilderView: View {
                 }
                 persistWorkoutDraft()
             }) {
-                NavigationStack {
+                if combinedCardioPicker || cardioPickerWalking != nil {
+                    let height: CGFloat = combinedCardioPicker ? 420 : 250
                     ATHLTHRunningExercisePickerView(
                         userID: session.profile.userID,
-                        phase: selectedPhase, walkingOnly: cardioPickerWalking ?? (initialActivity == .walking),
-                        compact: cardioPickerWalking != nil,
+                        phase: selectedPhase,
+                        walkingOnly: cardioPickerWalking ?? (initialActivity == .walking),
+                        compact: true,
                         combinedCardio: combinedCardioPicker
                     ) { selected in
                         appendRunningExerciseBlocks(selected)
                         showingRunningExercisePicker = false
                     }
-                    .toolbar {
-                        if cardioPickerWalking == nil && !combinedCardioPicker {
+                    .frame(idealWidth: 440, idealHeight: height)
+                    .presentationSizing(.fitted)
+                    .presentationDetents(studioDynamicType.isAccessibilitySize
+                        ? [.large] : [.height(height), .large])
+                    .presentationDragIndicator(.visible)
+                    .presentationCornerRadius(24)
+                } else {
+                    NavigationStack {
+                        ATHLTHRunningExercisePickerView(
+                            userID: session.profile.userID,
+                            phase: selectedPhase,
+                            walkingOnly: initialActivity == .walking
+                        ) { selected in
+                            appendRunningExerciseBlocks(selected)
+                            showingRunningExercisePicker = false
+                        }
+                        .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
                                 Button(tr("Close", "Lukk")) {
                                     showingRunningExercisePicker = false
@@ -8223,11 +8240,11 @@ struct WorkoutTemplateBuilderView: View {
                             }
                         }
                     }
+                    .presentationSizing(wideLibraryPickerSizing)
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+                    .presentationCornerRadius(24)
                 }
-                .presentationSizing(wideLibraryPickerSizing)
-                .presentationDetents(combinedCardioPicker ? [.large] : (cardioPickerWalking != nil ? [.medium, .large] : [.large]))
-                .presentationDragIndicator(.visible)
-                .presentationCornerRadius(24)
             })
     }
 

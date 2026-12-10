@@ -34,25 +34,54 @@ struct ATHLTHRunningExercisePickerView: View {
     }
 
     private var compactChoices: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 7) {
-                ForEach(combinedCardio ? [false, true] : [walkingOnly], id: \.self) { walking in
-                    ForEach(ATHLTHCardioChoice.allCases) { choice in
-                        cardioRow(choice, walking: walking)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(ATHLTHLocalization.choose(english: "Choose activity", norwegian: "Velg aktivitet"))
+                    .font(.headline)
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .frame(width: 34, height: 34)
+                        .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk"))
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(combinedCardio ? [false, true] : [walkingOnly], id: \.self) { walking in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(walking
+                                 ? ATHLTHLocalization.choose(english: "Walking", norwegian: "Gå")
+                                 : ATHLTHLocalization.choose(english: "Running", norwegian: "Løping"))
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                .padding(.leading, 4)
+                                .accessibilityAddTraits(.isHeader)
+                            VStack(spacing: 4) {
+                                ForEach(ATHLTHCardioChoice.allCases) { choice in
+                                    cardioRow(choice, walking: walking)
+                                }
+                            }
+                        }
                     }
                 }
             }
-            .padding(16)
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .navigationTitle(combinedCardio
-            ? ATHLTHLocalization.choose(english: "Running and walking", norwegian: "Løping og gå")
-            : ATHLTHLocalization.choose(english: "Choose exercise", norwegian: "Velg øvelse"))
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) { dismiss() }
-            }
-        }
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 12)
+        .frame(maxWidth: 480)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+        .accessibilityAction(.escape) { dismiss() }
     }
 
     private func cardioRow(_ choice: ATHLTHCardioChoice, walking: Bool) -> some View {
@@ -77,7 +106,7 @@ struct ATHLTHRunningExercisePickerView: View {
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 9)
+            .padding(.vertical, 7)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
             .background(ATHLTHPlanDesign.selectedSurface.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
