@@ -171,7 +171,17 @@ struct AIProgramBuilderView: View {
     @State private var singleTrainingPlace: ATHLTHTrainingPlace?
     @State private var singleGymEquipment: Set<String> = []
     @State private var showingSinglePlacePicker = false
-    @State private var includeWarmup = false
+    private enum WarmupChoice: String, CaseIterable, Hashable {
+        case yes, no, automatic
+        var title: String {
+            switch self {
+            case .yes: return ATHLTHLocalization.choose(english: "Yes", norwegian: "Ja")
+            case .no: return ATHLTHLocalization.choose(english: "No", norwegian: "Nei")
+            case .automatic: return ATHLTHLocalization.choose(english: "Up to Coach", norwegian: "Opp til Coach")
+            }
+        }
+    }
+    @State private var warmupChoice: WarmupChoice = .yes
     @State private var includeCooldownJog = false
     @State private var includeStretching = false
     @State private var standaloneBikeConfirmed = false
@@ -278,7 +288,7 @@ struct AIProgramBuilderView: View {
         let flexibleDuration: Bool
         let trainingPlace: ATHLTHTrainingPlace?
         let gymEquipment: Set<String>
-        let warmup: Bool
+        let warmup: WarmupChoice
         let cooldownJog: Bool
         let stretching: Bool
         let equipmentExpanded: Bool
@@ -306,7 +316,7 @@ struct AIProgramBuilderView: View {
             goalIDs: selectedGoalIDs, stage: coachJourneyStage == .generating ? .intake : coachJourneyStage,
             preview: preview, endurancePreference: endurancePreference,
             intensity: singleIntensity, exercisePreference: singleExercisePreference, variation: singleVariation,
-            flexibleDuration: singleFlexibleDuration, trainingPlace: singleTrainingPlace, gymEquipment: singleGymEquipment, warmup: includeWarmup, cooldownJog: includeCooldownJog, stretching: includeStretching,
+            flexibleDuration: singleFlexibleDuration, trainingPlace: singleTrainingPlace, gymEquipment: singleGymEquipment, warmup: warmupChoice, cooldownJog: includeCooldownJog, stretching: includeStretching,
             equipmentExpanded: showEquipmentExclusions, injuryExpanded: showInjuryDetails,
             compactSection: expandedCompactSection, compactOptionsExpanded: compactOptionsExpanded,
             historyExpanded: showCoachHistoryDetails, usesReadiness: planUsesReadiness,
@@ -332,7 +342,7 @@ struct AIProgramBuilderView: View {
         singleFlexibleDuration = saved.flexibleDuration
         singleTrainingPlace = saved.trainingPlace
         singleGymEquipment = saved.gymEquipment
-        includeWarmup = saved.warmup
+        warmupChoice = saved.warmup
         includeCooldownJog = saved.cooldownJog
         includeStretching = saved.stretching
         showEquipmentExclusions = saved.equipmentExpanded
@@ -467,7 +477,7 @@ struct AIProgramBuilderView: View {
             !intake.availableDays.isEmpty || intake.sessionDurationMinutes != nil ||
             intake.coachChoosesDuration || !intake.varyWeeks || !intake.locations.isEmpty ||
             !intake.equipment.isEmpty || !intake.unavailableEquipment.isEmpty ||
-            intake.method != nil || endurancePreference != .automatic || includeWarmup || includeCooldownJog || includeStretching ||
+            intake.method != nil || endurancePreference != .automatic || warmupChoice != .yes || includeCooldownJog || includeStretching ||
             !intake.injuries.isEmpty || intake.injuryStatus != nil ||
             !intake.injuryNotes.isEmpty || !intake.excludedMovements.isEmpty ||
             !coachFocusNotes.isEmpty || !selectedGoalIDs.isEmpty ||
@@ -609,7 +619,7 @@ struct AIProgramBuilderView: View {
                     coachJourneyStage = .intake
                 }
             }
-            .onChange(of: includeWarmup) { _, _ in
+            .onChange(of: warmupChoice) { _, _ in
                 if isSingleWorkout && !restoringSingleCoach && preview != nil {
                     preview = nil
                     coachJourneyStage = .intake
@@ -1090,7 +1100,7 @@ struct AIProgramBuilderView: View {
                 if compactOptionsExpanded || standaloneIntake.validationIssues.contains("injuryEntries") {
                 compactCoachRule
                 compactCoachRow(.warmup, icon: "figure.walk", title: ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"),
-                    value: includeWarmup ? compactWarmupTitle : ATHLTHLocalization.choose(english: "Coach chooses", norwegian: "Coach velger")) {
+                    value: warmupChoice.title) {
                     singleCoachWarmupChoices
                 }
                 compactCoachRule
@@ -1183,7 +1193,7 @@ struct AIProgramBuilderView: View {
 
     private var compactOptionCount: Int {
         let finish = includeStretching || (standaloneIntake.modeWeights[.running] != nil && includeCooldownJog)
-        return [includeWarmup, finish, !standaloneIntake.unavailableEquipment.isEmpty,
+        return [warmupChoice != .yes, finish, !standaloneIntake.unavailableEquipment.isEmpty,
             standaloneIntake.injuryStatus == .considerations,
             !coachFocusNotes.isEmpty || !selectedGoalIDs.isEmpty,
             planExtraRecovery, singleIntensity != .automatic, singleExercisePreference != .balanced,
@@ -1220,23 +1230,20 @@ struct AIProgramBuilderView: View {
         }
         return standaloneIntake.sessionDurationMinutes.map { "\($0) min" } ?? compactChoose
     }
-    private var compactWarmupTitle: String {
-        if standaloneIntake.hasStrengthSelection {
-            return ATHLTHLocalization.choose(english: "Movement-specific warm-up", norwegian: "Øvelsesspesifikk oppvarming")
-        }
-        return ATHLTHLocalization.choose(english: "Easy warm-up", norwegian: "Rolig oppvarming")
-    }
-
     private var singleCoachWarmupChoices: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                singleCoachTile(ATHLTHLocalization.choose(english: "Coach chooses", norwegian: "Coach velger"),
-                    icon: "sparkles", selected: !includeWarmup) { includeWarmup = false }
-                singleCoachTile(compactWarmupTitle, icon: standaloneIntake.hasStrengthSelection ? "dumbbell" : "figure.walk",
-                    selected: includeWarmup) { includeWarmup = true }
+        VStack(alignment: .leading, spacing: 6) {
+            Picker(ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), selection: $warmupChoice) {
+                ForEach(WarmupChoice.allCases, id: \.self) { choice in
+                    Text(choice.title).tag(choice)
+                }
             }
-            Text(ATHLTHLocalization.choose(english: "Warm-up is included in the total duration. Coach retains preparation needed for the workout.", norwegian: "Oppvarmingen inngår i total varighet. Coach beholder nødvendig oppvarming uansett valg."))
-                .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"))
+            if warmupChoice == .no {
+                Text(ATHLTHLocalization.choose(english: "Choose this if you are already prepared. Warm up before heavy or intense work.", norwegian: "Velg dette hvis du allerede er klar. Varm opp før tung eller intensiv trening."))
+                    .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            }
         }
     }
 
@@ -4538,7 +4545,8 @@ struct AIProgramBuilderView: View {
                 aerobicEvidence: evidence,
                 bikeEquipmentConfirmed: isStandaloneCoachJourney && standaloneBikeConfirmed,
                 singleWorkoutTraditionalOnly: isSingleWorkout && standaloneIntake.method == .traditional,
-                singleWorkoutWarmup: isSingleWorkout && includeWarmup,
+                singleWorkoutWarmup: isSingleWorkout && warmupChoice == .yes,
+                singleWorkoutSkipWarmup: isSingleWorkout && warmupChoice == .no,
                 singleWorkoutIntensity: isSingleWorkout ? singleIntensity : .automatic,
                 singleWorkoutExercisePreference: isSingleWorkout ? singleExercisePreference : .balanced,
                 singleWorkoutVariation: isSingleWorkout ? singleVariation : .automatic,
