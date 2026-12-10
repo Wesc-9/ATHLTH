@@ -17,9 +17,9 @@ struct ATHLTHWorkoutMainSection: Codable, Identifiable {
     /// The running picker must remain running-only, while the shared library
     /// can also index strength, cycling, mobility and hybrid main sections.
     var isRunningOnly: Bool {
-        blocks.contains { $0.kind == .run && $0.cardioActivity != .walking } &&
+        blocks.contains { $0.kind == .run && !$0.isActiveRecovery && $0.cardioActivity != .walking } &&
         blocks.allSatisfy {
-            ($0.kind == .run && $0.cardioActivity != .walking) ||
+            ($0.kind == .run && ($0.cardioActivity != .walking || $0.isActiveRecovery)) ||
             $0.kind == .rest
         }
     }
