@@ -202,6 +202,15 @@ enum ATHLTHBasicFormatProjection {
                                    detail: summary.detail, symbol: kind.symbol,
                                    stableID: block.editorDragID, previewLines: summary.lines))
                 index += count
+            } else if block.kind == .exercise, block.setCount != nil {
+                // A native parent already owns its sets and between-set rest.
+                // Keep external recovery as a separate row; never prefix the
+                // exercise name with a repetition multiplier.
+                result.append(Item(id: index, representedSteps: 1,
+                    title: ATHLTHWorkoutNameSuggestion.displayStepTitle(block),
+                    detail: block.targetText ?? "",
+                    symbol: block.kind.systemImage, stableID: block.editorDragID, previewLines: []))
+                index += 1
             } else {
                 let available = blocks.dropFirst(index).prefix { $0.groupID == nil }.count
                 let count = max(1, min(original?.representedSteps ?? 1, available))
@@ -360,6 +369,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
     var showsExerciseArtwork = false
     var opensLibraryExerciseDetails = false
     var previewRoutes: [TrainingRoute] = []
+    var showsCoachWeightSuggestions = false
 
     private struct ExerciseSelection: Identifiable {
         let id = UUID()
@@ -385,6 +395,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
         let items = outlineMemo.value(for: key) {
             ATHLTHBasicFormatProjection.items(for: key.blocks)
         }
+        let phaseStarts = Dictionary(uniqueKeysWithValues: ATHLTHWorkoutPhaseOutline.sections(for: blocks).map { ($0.id, $0.phase) })
         VStack(alignment: .leading, spacing: 12) {
             Text(tr("WORKOUT OVERVIEW", "ØKTOVERSIKT"))
                 .font(.caption2.weight(.semibold))
@@ -399,6 +410,12 @@ struct ATHLTHWorkoutCompactOutlineView: View {
             } else {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     ForEach(items, id: \.stableID) { item in
+                        if let phase = phaseStarts[item.id] {
+                            Text(phase.title)
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(muted)
+                                .accessibilityAddTraits(.isHeader)
+                        }
                         compactItem(item)
                     }
                 }
@@ -467,7 +484,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                             .foregroundStyle(ink)
                             .fixedSize(horizontal: false, vertical: true)
                         if !item.detail.isEmpty {
-                            Text(item.detail)
+                            Text(coachDetail(item.detail, first: members.first))
                                 .font(.caption)
                                 .foregroundStyle(muted)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -516,6 +533,14 @@ struct ATHLTHWorkoutCompactOutlineView: View {
             ? tr("Show exercise details", "Vis øvelsesdetaljer")
             : tr("Show detailed workout timeline", "Vis detaljert tidslinje"))
         .accessibilityIdentifier("athlth-workout-outline-item-\(item.id)")
+    }
+
+    private func coachDetail(_ detail: String, first: WorkoutTemplateBlock?) -> String {
+        guard showsCoachWeightSuggestions, let first,
+              first.kind == .exercise, first.groupID == nil,
+              let weight = first.targetWeightKilograms, weight > 0 else { return detail }
+        let amount = String(format: "%.1f kg", weight)
+        return detail.replacingOccurrences(of: amount, with: tr("Suggested: ", "Vektforslag: ") + amount)
     }
 
     private func detailSheet(_ item: ATHLTHBasicFormatProjection.Item) -> some View {
