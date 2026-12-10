@@ -466,11 +466,11 @@ enum ATHLTHStudioLibraryLayoutPolicy {
 /// Only the library list receives this action; nested detail navigation
 /// remains ordinary navigation. Narrow windows keep the original push flow.
 private struct ATHLTHLibraryInspectKey: EnvironmentKey {
-    static let defaultValue: ((String, AnyView) -> Void)? = nil
+    static let defaultValue: (@MainActor @Sendable (String, AnyView) -> Void)? = nil
 }
 
 extension EnvironmentValues {
-    var athlthLibraryInspect: ((String, AnyView) -> Void)? {
+    var athlthLibraryInspect: (@MainActor @Sendable (String, AnyView) -> Void)? {
         get { self[ATHLTHLibraryInspectKey.self] }
         set { self[ATHLTHLibraryInspectKey.self] = newValue }
     }
