@@ -361,7 +361,7 @@ final class ATHLTHStudioPhaseRenderRowsTests: XCTestCase {
         XCTAssertEqual(compact.effortTargets.rpe, .unset)
         XCTAssertTrue(compact.effortTargets.treadmill)
         XCTAssertEqual(compact.recoveryTargets.pace, .unset)
-        XCTAssertEqual(compact.recoveryTargets.activeRecoveryActivity, .value(.running))
+        XCTAssertEqual(compact.recoveryTargets.activeRecoveryActivity, .value(.walking))
 
         var changed = original
         changed[2].targetPaceSecondsPerKilometer = 260
