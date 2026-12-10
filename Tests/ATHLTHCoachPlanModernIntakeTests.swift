@@ -249,6 +249,68 @@ final class ATHLTHCoachPlanModernIntakeTests: XCTestCase {
         XCTAssertEqual(ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation([main], minutes: 0), [main])
     }
 
+    func testSingleWorkoutPreparationReplacesGenericNoteWithLibraryExercise() throws {
+        let id = UUID()
+        let movement = ExerciseSnapshot(name: "Bench press", instructions: [],
+            primaryMuscles: ["Chest"], equipment: ["Barbell"], imageURL: nil)
+        var main = WorkoutTemplateBlock(sequence: 2, kind: .exercise, title: "Bench press",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: 8,
+            durationSeconds: nil, targetWeightKilograms: 40, loadNote: nil,
+            notes: nil, phase: .main)
+        main.exerciseID = id
+        main.exerciseSnapshot = movement
+        main.setCount = 3
+        main.restBetweenSetsSeconds = 90
+        let note = WorkoutTemplateBlock(sequence: 1, kind: .note, title: "Warmup",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 120,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .warmup)
+
+        let prepared = try XCTUnwrap(ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
+            [note, main], kind: .strength, include: true, skip: false, maximumMinutes: 15))
+        XCTAssertEqual(prepared.count, 2)
+        XCTAssertEqual(prepared.first?.kind, .exercise)
+        XCTAssertEqual(prepared.first?.resolvedPhase, .warmup)
+        XCTAssertEqual(prepared.first?.exerciseID, id)
+        XCTAssertNil(prepared.first?.targetWeightKilograms)
+        XCTAssertEqual(prepared.first?.targetEffortRPE, 3)
+        XCTAssertEqual(prepared.last, main)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
+            prepared, kind: .strength, include: true, skip: false, maximumMinutes: 15), prepared)
+
+        let skipped = try XCTUnwrap(ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
+            prepared, kind: .strength, include: false, skip: true, maximumMinutes: 15))
+        XCTAssertEqual(skipped.count, 1)
+        XCTAssertEqual(skipped.first?.resolvedPhase, .main)
+        XCTAssertEqual(skipped.first?.setCount, 3)
+        XCTAssertEqual(skipped.first?.restBetweenSetsSeconds, 90)
+        XCTAssertEqual(skipped.first?.targetWeightKilograms, 40)
+    }
+
+    func testSingleWorkoutAutomaticPreparationDoesNotInventWarmupWhenAbsent() {
+        let main = WorkoutTemplateBlock(sequence: 1, kind: .exercise, title: "Press",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: 10,
+            durationSeconds: nil, targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .main)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
+            [main], kind: .strength, include: false, skip: false, maximumMinutes: 15), [main])
+    }
+
+    func testUniformStrengthKeepsThreeSetsAndRestOnOneExercise() throws {
+        let id = UUID()
+        let movement = ExerciseSnapshot(name: "Squat", instructions: [],
+            primaryMuscles: ["Quads"], equipment: ["Barbell"], imageURL: nil)
+        let exercise = PlannedExercise(id: UUID(), exerciseID: id, embeddedExercise: movement,
+            sets: 3, reps: 8, targetWeightKilograms: 30, targetRPE: 7, restSeconds: 90, notes: nil)
+        let blocks = ATHLTHUniversalCoachPolicy.uniformStrengthBlocks([exercise])
+        XCTAssertEqual(blocks.count, 1)
+        XCTAssertEqual(blocks.first?.exerciseID, id)
+        XCTAssertEqual(blocks.first?.setCount, 3)
+        XCTAssertEqual(blocks.first?.restBetweenSetsSeconds, 90)
+        XCTAssertEqual(blocks.first?.targetEffortRPE, 7)
+        XCTAssertEqual(blocks.first?.targetWeightKilograms, 30)
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks), 321)
+        XCTAssertEqual(blocks.expandedForExecution().filter { $0.kind == .exercise }.count, 3)
+    }
+
     func testCoachChatCanCaptureHypertrophyGoal() {
         let intake = ATHLTHCoachChatWorkoutIntake.prefilled(from: "Lag en økt for muskelvekst i bryst")
         XCTAssertEqual(intake.strengthGoal, "hypertrophy")
