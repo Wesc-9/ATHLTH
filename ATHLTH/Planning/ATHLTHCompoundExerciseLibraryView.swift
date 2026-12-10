@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// One browser for full main-section exercises: public curated prescriptions
 /// and explicitly saved private exercises, not automatic workout snapshots.
@@ -40,7 +41,7 @@ struct ATHLTHCompoundExerciseLibraryView: View {
         if runningOnly {
             return [.intervals, .threshold, .hills, .fartlek, .running]
         }
-        if walkingOnly { return [.running] }
+        if walkingOnly { return [.intervals, .running] }
         return ATHLTHCompoundExercise.Category.allCases.filter { $0 != .strength && $0 != .hybrid && $0 != .other }
     }
 
@@ -140,13 +141,7 @@ struct ATHLTHCompoundExerciseLibraryView: View {
                                 )
                             } label: {
                                 HStack(spacing: 12) {
-                                    Image(systemName: item.category == .strength
-                                        ? "dumbbell" : "figure.run")
-                                        .font(.title3.weight(.medium))
-                                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                        .frame(width: 46, height: 46)
-                                        .background(ATHLTHPlanDesign.selectedSurface,
-                                                    in: RoundedRectangle(cornerRadius: 13))
+                                    ATHLTHCompoundArtwork(blocks: item.blocks, symbol: item.category == .strength ? "dumbbell" : "figure.run", size: 40)
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(item.title)
                                             .font(.subheadline.weight(.semibold))
@@ -215,6 +210,57 @@ struct ATHLTHCompoundExerciseLibraryView: View {
 }
 
 /// Full prescription before insertion: no warm-up/cool-down duplication.
+/// Use the library entry for each role once, independently of the round count.
+struct ATHLTHCompoundArtwork: View {
+    @EnvironmentObject private var library: ExerciseLibraryStore
+    let blocks: [WorkoutTemplateBlock]
+    let symbol: String
+    let size: CGFloat
+
+    static func roles(in blocks: [WorkoutTemplateBlock]) -> [WorkoutTemplateBlock] {
+        guard blocks.contains(where: \.isRestOrActiveRecovery),
+              let effort = blocks.first(where: { $0.kind == .run && !$0.isActiveRecovery })
+        else { return [] }
+        return [effort, blocks.first(where: \.isActiveRecovery)].compactMap { $0 }
+    }
+
+    var body: some View {
+        let roles = Self.roles(in: blocks)
+        HStack(spacing: 2) {
+            if roles.isEmpty {
+                Image(systemName: symbol)
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(width: size, height: size)
+            } else {
+                ForEach(roles.indices, id: \.self) { index in
+                    let block = roles[index]
+                    let choice = ATHLTHIntervalCardioExercise(block: block)
+                    referenceArtwork(block, choice: choice, side: size)
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func referenceArtwork(_ block: WorkoutTemplateBlock,
+                                     choice: ATHLTHIntervalCardioExercise, side: CGFloat) -> some View {
+        let reference: WorkoutTemplateBlock = {
+            var copy = block
+            if copy.exerciseSlug == nil && copy.exerciseID == nil && copy.exerciseSnapshot == nil {
+                copy.exerciseSlug = choice.slug
+            }
+            return copy
+        }()
+        if let entry = library.entryForWorkoutArtwork(reference) {
+            ExerciseArtwork(entry: entry, size: side).equatable()
+        } else {
+            Image(systemName: choice.cardioChoice.symbol(walking: choice.walking))
+                .frame(width: side, height: side)
+        }
+    }
+}
+
 struct ATHLTHCompoundExerciseDetailView: View {
     @EnvironmentObject private var session: AppSessionStore
     @Environment(\.dismiss) private var dismiss
@@ -242,8 +288,8 @@ struct ATHLTHCompoundExerciseDetailView: View {
     }
 
     private func prepareIntervalDraft() {
-        guard intervalDraft == nil, exercise.isRunning,
-              exercise.blocks.contains(where: \.isRestOrActiveRecovery) else { return }
+        guard intervalDraft == nil, exercise.isRunning || exercise.isWalking,
+              (exercise.blocks.contains(where: \.isRestOrActiveRecovery) || exercise.studioMetadata != nil) else { return }
         let prepared = exercise.blocksForReuse(in: insertionPhase)
         guard let id = prepared.first?.groupID,
               prepared.allSatisfy({ $0.groupID == id }),
@@ -298,7 +344,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
                 // planned-session editor instead of an unframed text header.
                 ATHLTHWorkoutDetailsCard(
                     activityTitle: exercise.title,
-                    symbol: exercise.isRunning ? "figure.run" : "dumbbell",
+                    symbol: exercise.isWalking ? "figure.walk" : (exercise.isRunning ? "figure.run" : "dumbbell"),
                     showsTimingLabel: false
                 ) {
                     VStack(alignment: .leading, spacing: 10) {
@@ -311,6 +357,13 @@ struct ATHLTHCompoundExerciseDetailView: View {
                         }
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(ATHLTHAdvancedWorkoutPalette.accentInk)
+                        if let url = exercise.studioMetadata?.imageURL,
+                           let image = UIImage(contentsOfFile: url.path) {
+                            Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 180)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                        } else if !ATHLTHCompoundArtwork.roles(in: displayBlocks).isEmpty {
+                            ATHLTHCompoundArtwork(blocks: displayBlocks, symbol: "figure.run", size: 76)
+                        }
                         Text(exercise.detail)
                             .font(.subheadline)
                             .foregroundStyle(ATHLTHAdvancedWorkoutPalette.secondary)
@@ -321,6 +374,28 @@ struct ATHLTHCompoundExerciseDetailView: View {
                 .accessibilityIdentifier("athlth-compound-exercise-hero")
 
                 if exercise.isRunning { runningGuidanceCard }
+                if let metadata = exercise.studioMetadata {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(metadata.instructions.enumerated()), id: \.offset) { _, line in
+                            Text(line).font(.subheadline)
+                        }
+                        if !metadata.primaryMuscles.isEmpty {
+                            Label(metadata.primaryMuscles.joined(separator: ", "), systemImage: "figure.arms.open")
+                        }
+                        if let secondary = metadata.secondaryMuscles, !secondary.isEmpty {
+                            Text(secondary.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
+                        }
+                        if !metadata.equipment.isEmpty {
+                            Label(metadata.equipment.joined(separator: ", "), systemImage: "dumbbell")
+                        }
+                        if let url = metadata.videoURL {
+                            Link(ATHLTHLocalization.choose(english: "Exercise video", norwegian: "Øvelsesvideo"), destination: url)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .athlthPlanCard(radius: 19)
+                }
 
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 8) {

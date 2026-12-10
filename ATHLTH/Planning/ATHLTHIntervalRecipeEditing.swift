@@ -5,6 +5,37 @@ import Foundation
 /// metadata gives the editor a stable accordion without repeating or deleting
 /// a final recovery during Watch execution.
 enum ATHLTHIntervalRecipeEditing {
+    @MainActor
+    static func newSeed(in phase: WorkoutPhaseKind, walking: Bool,
+                        activeRecovery: Bool, entries: [ExerciseLibraryEntry]) -> [WorkoutTemplateBlock] {
+        let id = UUID()
+        var effort = WorkoutTemplateBlock(
+            sequence: 0, kind: .run,
+            title: ATHLTHLocalization.choose(english: walking ? "Walk interval" : "Run interval",
+                norwegian: walking ? "Gåintervall" : "Løpeintervall"),
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+            durationSeconds: 240, targetWeightKilograms: nil,
+            loadNote: nil, notes: nil, phase: phase)
+        effort.groupID = id
+        effort.groupKind = .intervals
+        effort.groupRounds = 4
+        effort.cardioActivity = walking ? .walking : .running
+        var rest = WorkoutTemplateBlock(
+            sequence: 1, kind: .rest,
+            title: ATHLTHLocalization.choose(english: "Recovery", norwegian: "Pause"),
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+            durationSeconds: 60, targetWeightKilograms: nil,
+            loadNote: nil, notes: nil, phase: phase)
+        rest.groupID = id
+        rest.groupKind = .intervals
+        rest.groupRounds = 4
+        if activeRecovery {
+            rest = ATHLTHActiveRecovery.convert(rest, active: true)
+            rest = ATHLTHIntervalCardioExercise(walking: true, treadmill: false).applying(to: rest, entries: entries)
+        }
+        return ATHLTHIntervalCardioExercise.bindingMissingReferences([effort, rest], entries: entries)
+    }
+
     struct Summary: Equatable {
         let groupID: UUID
         let displayName: String
