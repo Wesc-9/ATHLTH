@@ -266,9 +266,13 @@ enum ATHLTHUnifiedWorkout {
                         if interval.recoveryStyle == .activeJog || (rest.distanceMeters ?? 0) > 0 {
                             recovery.kind = .run
                             recovery.activityTag = "active_recovery"
-                            // The normal active recovery is walking. An
-                            // explicitly distance-based jog stays running.
-                            let jogging = (rest.distanceMeters ?? 0) > 0
+                            // The normal active recovery is walking. Preserve
+                            // source-authored jogging recoveries in built-ins.
+                            let description = template.summary.lowercased()
+                            let explicitJog = template.isBuiltIn &&
+                                ["rolig jogg", "jogging recovery", "easy running between", "relaxed running"]
+                                    .contains { description.contains($0) }
+                            let jogging = (rest.distanceMeters ?? 0) > 0 || explicitJog
                             recovery.cardioActivity = jogging ? .running : .walking
                             recovery.title = ATHLTHLocalization.choose(english: "Active recovery", norwegian: "Aktiv pause")
                             recovery.exerciseSlug = ATHLTHIntervalCardioExercise(block: recovery).slug

@@ -286,6 +286,15 @@ final class ATHLTHWorkoutCatalogAuditTests: XCTestCase {
         let recipes = catalog.map { ($0.slug, $0.blocks) } + legacy.map {
             ($0.title, ATHLTHQuickRunTimelineAdapter.editorBlocks(from: $0))
         }
+        let library = ExerciseLibraryStore().allExercises
+        for choice in ATHLTHIntervalCardioExercise.allCases {
+            var probe = WorkoutTemplateBlock(sequence: 1, kind: .run, title: choice.title,
+                exerciseSlug: choice.slug, distanceMeters: nil, repetitions: nil,
+                durationSeconds: 60, targetWeightKilograms: nil, loadNote: nil, notes: nil)
+            probe.cardioActivity = choice.walking ? .walking : .running
+            XCTAssertNotNil(ATHLTHExerciseReferenceResolver.resolve(probe, in: library),
+                "Missing actual library exercise: " + choice.slug)
+        }
         for (name, source) in recipes {
             let normalized = ATHLTHCardioRecipePolicy.normalized(source)
             XCTAssertEqual(normalized.count, source.count, name)
