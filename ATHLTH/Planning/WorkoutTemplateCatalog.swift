@@ -7693,18 +7693,24 @@ struct WorkoutTemplateBuilderView: View {
                 isPresented: $confirmingBasicLibraryReplacement,
                 titleVisibility: .visible
             ) {
-                Button(tr("Replace the current workout", "Erstatt dagens økt")) {
+                Button(tr("Replace the current workout", "Erstatt eksisterende økt"), role: .destructive) {
                     if let workout = pendingBasicLibraryWorkout {
                         applyBasicLibraryWorkout(workout)
                     }
                     pendingBasicLibraryWorkout = nil
                 }
-                Button(tr("Keep current workout", "Behold dagens økt"), role: .cancel) {
+                Button(tr("Add to existing workout", "Legg til i eksisterende økt")) {
+                    if let workout = pendingBasicLibraryWorkout {
+                        appendSavedWorkout(workout)
+                    }
+                    pendingBasicLibraryWorkout = nil
+                }
+                Button(tr("Cancel", "Avbryt"), role: .cancel) {
                     pendingBasicLibraryWorkout = nil
                 }
             } message: {
-                Text(tr("A complete library workout replaces your current quick activity.",
-                        "En ferdig treningsøkt erstatter den raske aktiviteten du har valgt."))
+                Text(tr("Replace all existing content or add each part of the selected workout to its matching section.",
+                        "Erstatt alt eksisterende innhold, eller legg oppvarming, hoveddel og avslutning til i sine respektive kategorier."))
             }
             .confirmationDialog(
                 tr("Replace workout content?", "Erstatte øktinnholdet?"),
@@ -7782,6 +7788,9 @@ struct WorkoutTemplateBuilderView: View {
                     resumeAuxiliarySheetAfterWake = nil
                 }
                 persistWorkoutDraft()
+                if pendingBasicLibraryWorkout != nil {
+                    confirmingBasicLibraryReplacement = true
+                }
             }) {
                 Group {
                     if isPlannedWorkout {
@@ -7793,18 +7802,7 @@ struct WorkoutTemplateBuilderView: View {
                                         actionNotice = tr("Choose a workout matching this activity.", "Velg en økt som passer treningsformen.")
                                         return
                                     }
-                                    if !studioAdvanced && initialActivity != nil {
-                                        if !blocks.isEmpty {
-                                            pendingBasicLibraryWorkout = workout
-                                            confirmingBasicLibraryReplacement = true
-                                        } else {
-                                            applyBasicLibraryWorkout(workout)
-                                        }
-                                    } else {
-                                        let wasBlank = blocks.isEmpty
-                                        appendSavedWorkout(workout)
-                                        if wasBlank && !blocks.isEmpty { title = workout.title }
-                                    }
+                                    selectSavedWorkout(workout)
                                 },
                                 initialCategory: studioAdvanced ? nil : (savedWorkoutActivityScope.initialCategory ??
                                     (savedWorkoutActivityScope == .all ? initialActivity : nil)),
@@ -9414,18 +9412,25 @@ struct WorkoutTemplateBuilderView: View {
                 }
             } label: {
                 HStack(spacing: 10) {
-                    if member.isRestOrActiveRecovery {
-                        Image(systemName: member.isActiveRecovery ? "figure.walk" : "pause.circle")
+                    if member.kind == .rest {
+                        Image(systemName: "pause.circle")
                             .foregroundStyle(ATHLTHTrainDesign.bronze)
                             .frame(width: 40)
                     } else {
                         blockArtwork(member, size: 40).accessibilityHidden(true)
                     }
-                    Text(roundPause ? tr("Rest between rounds", "Pause mellom rundene") :
-                        localizedBlockTitle(member))
-                        .font(.subheadline)
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(roundPause ? tr("Rest between rounds", "Pause mellom rundene") :
+                            localizedBlockTitle(member))
+                            .font(.subheadline)
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if member.isActiveRecovery {
+                            Text(ATHLTHIntervalCardioExercise(block: member).title)
+                                .font(.caption2)
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
+                    }
                     Spacer(minLength: 4)
                     Text(member.durationSeconds.map { ATHLTHWorkoutDurationEstimator.conciseDuration($0) } ??
                          member.repetitions.map { "\($0) reps" } ?? member.targetText ?? "")
@@ -9793,29 +9798,41 @@ struct WorkoutTemplateBuilderView: View {
         persistWorkoutDraft()
     }
 
-    /// A complete saved workout is one selection in Basic. It must never
-    /// append a second hidden recipe to the quick activity behind the card.
+    /// Both the overview and builder use the same import decision.
+    /// Present confirmation after the library sheet has fully dismissed.
+    private func selectSavedWorkout(_ workout: PlannedSession) {
+        if blocks.isEmpty {
+            applyBasicLibraryWorkout(workout)
+        } else {
+            pendingBasicLibraryWorkout = workout
+        }
+    }
+
+    private func libraryImportRecipe(_ workout: PlannedSession) -> [WorkoutTemplateBlock] {
+        ATHLTHIntervalCardioExercise.bindingMissingReferences(
+            ATHLTHUnifiedWorkout.editorBlocks(from: workout),
+            entries: exerciseLibrary.selectableExercises, includeOrdinaryRuns: true
+        )
+    }
+
     private func applyBasicLibraryWorkout(_ workout: PlannedSession) {
-        let recipe = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
+        let recipe = libraryImportRecipe(workout)
         guard !recipe.isEmpty,
               (allowsMixedRunningContent || ATHLTHStrengthModeAvailability.canImport(
                   recipe, initialActivity: initialActivity,
                   containsStrength: hasStrength
               )),
-              ATHLTHBasicWorkoutImportPolicy.accepts(
-                  blocks: recipe, initialActivity: initialActivity
-              ) else {
+              (studioAdvanced || !isPlannedWorkout || initialActivity == nil ||
+                  ATHLTHBasicWorkoutImportPolicy.accepts(
+                      blocks: recipe, initialActivity: initialActivity
+                  )) else {
             actionNotice = tr(
                 "This workout is not compatible with the selected activity.",
                 "Denne økten passer ikke med den valgte treningsformen."
             )
             return
         }
-        blocks = recipe.map { source in
-            var copy = source
-            copy.editorDragID = UUID()
-            return copy
-        }
+        blocks = ATHLTHWorkoutPhasePlacement.importingWorkout(recipe, into: [])
         studioBasicOwnedBlockIDs.removeAll()
         studioVisiblePhases = Set(blocks.map(\.resolvedPhase))
         selectedPhase = blocks.first?.resolvedPhase ?? .main
@@ -9827,6 +9844,7 @@ struct WorkoutTemplateBuilderView: View {
             blocks: blocks, routeID: selectedRouteID
         )
         studioBasicWorkoutTitle = workout.title
+        savedToMyWorkouts = false
         resequence()
         persistWorkoutDraft()
     }
@@ -11428,6 +11446,10 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private func localizedBlockTitle(_ block: WorkoutTemplateBlock) -> String {
+        if block.groupKind == .intervals && block.kind == .run && !block.isActiveRecovery,
+           let match = exerciseLibrary.entryForWorkoutArtwork(block) {
+            return exerciseLibrary.libraryRowName(match)
+        }
         guard block.kind == .exercise else {
             let normalized = ATHLTHZonedLocalization.normalizeLegacyAllOutStep(block)
             return ATHLTHWorkoutNameSuggestion.cardioPhaseTitle(normalized) ?? normalized.title
@@ -11887,7 +11909,7 @@ struct WorkoutTemplateBuilderView: View {
                         ))
                 }) { workout in
                     Button {
-                        appendSavedWorkout(workout)
+                        selectSavedWorkout(workout)
                         showingSavedWorkoutPicker = false
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
@@ -12066,7 +12088,7 @@ struct WorkoutTemplateBuilderView: View {
     private func appendSavedWorkout(_ workout: PlannedSession) {
         // Read either current workoutBlocks or the legacy running/strength
         // recipe; an older library workout must never insert zero exercises.
-        let source = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
+        let source = libraryImportRecipe(workout)
         guard !source.isEmpty,
               allowsMixedRunningContent || ATHLTHStrengthModeAvailability.canImport(
                   source, initialActivity: initialActivity,
@@ -12076,20 +12098,24 @@ struct WorkoutTemplateBuilderView: View {
             actionNotice = tr("This workout cannot be added here.", "Denne treningsøkten kan ikke legges til her.")
             return
         }
-        if isPlannedWorkout && !studioAdvanced && initialActivity == .running {
-            removeBasicOwnedBlocks()
+        let wasEmpty = blocks.isEmpty
+        blocks = ATHLTHWorkoutPhasePlacement.importingWorkout(source, into: blocks)
+        // A merged recipe is explicitly owned by the athlete. Later quick
+        // activity changes must not silently remove the imported content.
+        studioBasicOwnedBlockIDs.removeAll()
+        studioVisiblePhases.formUnion(blocks.map(\.resolvedPhase))
+        if wasEmpty {
+            title = workout.title
+            selectedPhase = blocks.first?.resolvedPhase ?? .main
+            selectedRouteID = workout.routeID
         }
-        // A full workout inserted into an empty builder keeps the source
-        // warm-up, main and cool-down. In an existing recipe, the athlete's
-        // selected destination phase is honored as before.
-        let importingWholeWorkout = blocks.isEmpty
-        let oldIDs = Set(blocks.map(\.editorDragID))
-        blocks = ATHLTHWorkoutPhasePlacement.insertingRecipe(
-            source, into: blocks, destination: importingWholeWorkout ? nil : selectedPhase
+        manualDurationMinutes = nil
+        durationInputText = ""
+        studioBasicRunMode = ATHLTHBasicFreeRunPolicy.initialMode(
+            blocks: blocks, routeID: selectedRouteID
         )
-        if isPlannedWorkout && !studioAdvanced && initialActivity == .running {
-            studioBasicOwnedBlockIDs.formUnion(blocks.map(\.editorDragID).filter { !oldIDs.contains($0) })
-        }
+        studioBasicWorkoutTitle = wasEmpty ? workout.title : nil
+        savedToMyWorkouts = false
         // Flush immediately after importing a library recipe; the user may
         // close the app before the next SwiftUI onChange/scene callback.
         persistWorkoutDraft()

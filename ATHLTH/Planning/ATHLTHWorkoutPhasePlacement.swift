@@ -93,6 +93,55 @@ enum ATHLTHWorkoutPhasePlacement {
         return result.enumerated().map { renumbered($0.element, sequence: $0.offset + 1) }
     }
 
+    /// A saved workout is a whole recipe, not content targeted to the
+    /// currently selected section. Merge corresponding sections while
+    /// preserving the relative order and identity of existing steps.
+    /// New group IDs are scoped to this import, including repeated imports
+    /// of the same template. Recovery follows its group, not its raw phase.
+    static func importingWorkout(
+        _ source: [WorkoutTemplateBlock], into blocks: [WorkoutTemplateBlock]
+    ) -> [WorkoutTemplateBlock] {
+        guard !source.isEmpty else { return blocks }
+        let copies = insertingRecipe(source, into: [], destination: nil)
+        func buckets(_ recipe: [WorkoutTemplateBlock]) -> [WorkoutPhaseKind: [WorkoutTemplateBlock]] {
+            let phases = ATHLTHWorkoutPhaseDeletionPolicy.presentedPhases(
+                for: recipe, visiblePhases: Set(WorkoutPhaseKind.allCases)
+            )
+            var groupPhases: [UUID: WorkoutPhaseKind] = [:]
+            for index in recipe.indices where !recipe[index].isRestOrActiveRecovery {
+                if let id = recipe[index].groupID, groupPhases[id] == nil {
+                    groupPhases[id] = phases[index]
+                }
+            }
+            var result: [WorkoutPhaseKind: [WorkoutTemplateBlock]] = [:]
+            var previous: WorkoutPhaseKind?
+            for index in recipe.indices {
+                var block = recipe[index]
+                var phase = block.groupID.flatMap { groupPhases[$0] } ?? phases[index]
+                // A legacy ungrouped passive rest immediately following an
+                // effort is part of that section, not a separate final pause.
+                if block.groupID == nil && block.kind == .rest &&
+                    block.resolvedPhase == .recovery, let previous {
+                    phase = previous
+                }
+                // Ungrouped legacy pauses must remain with their section
+                // even when neighboring exercises change after a merge.
+                if block.groupID == nil && block.isRestOrActiveRecovery && phase != block.resolvedPhase {
+                    block.phase = phase
+                }
+                result[phase, default: []].append(block)
+                previous = phase
+            }
+            return result
+        }
+        let existing = buckets(blocks)
+        let imported = buckets(copies)
+        let merged = WorkoutPhaseKind.allCases.flatMap { phase in
+            (existing[phase] ?? []) + (imported[phase] ?? [])
+        }
+        return merged.enumerated().map { renumbered($0.element, sequence: $0.offset + 1) }
+    }
+
     /// Move a selected activity (or its entire interval/superset group) to
     /// another part of the workout. Phase and physical timeline order must
     /// change together so previews, execution and Watch get one recipe.
