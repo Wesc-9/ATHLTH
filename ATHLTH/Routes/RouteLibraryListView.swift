@@ -165,6 +165,7 @@ struct RouteLibraryListView: View {
     @AppStorage("athlth.routes.browse.viewMode.v2")
     private var savedViewMode = ATHLTHRouteBrowseMode.list.rawValue
     @State private var hydratedRoutes: [UUID: TrainingRoute] = [:]
+    @State private var hydratedTrailMetadata: [UUID: PublicTrailRecord] = [:]
     @State private var loadingDetails: Set<UUID> = []
     @State private var showingMapRoute: TrainingRoute?
     @State private var routeToQuickTrain: TrainingRoute?
@@ -193,7 +194,7 @@ struct RouteLibraryListView: View {
 
     private var catalogKey: String {
         [session.profile.userID.uuidString,
-         committedQuery, sort.rawValue, String(lengthFilter),
+         committedQuery, sort.rawValue, String(lengthFilter), criteria.length?.rawValue ?? "",
          lengthFilter == 6 ? String(minLength) : "",
          lengthFilter == 6 ? String(maxLength) : "",
          String(publicFilter == .friends),
@@ -214,7 +215,7 @@ struct RouteLibraryListView: View {
                 if let length = criteria.length, !length.matches(entry.distanceKilometers) { return false }
                 guard criteria.needsGeometry else { return true }
                 guard let route = hydratedRoutes[entry.id] else { return false }
-                return criteria.matches(route)
+                return criteria.matches(route, metadata: hydratedTrailMetadata[entry.id])
             }
         }
 
@@ -450,6 +451,7 @@ struct RouteLibraryListView: View {
             catalogRequestID = UUID()
             catalog.removeAll()
             hydratedRoutes.removeAll()
+            hydratedTrailMetadata.removeAll()
             loadingDetails.removeAll()
             hasMore = false
             errorMessage = nil
@@ -1174,8 +1176,8 @@ struct RouteLibraryListView: View {
                 )
             } label: {
                 HStack(spacing: 10) {
-                    databaseRoutePreview(entry, height: 68, radius: 12)
-                        .frame(width: 88)
+                    databaseRoutePreview(entry, height: 82, radius: 12)
+                        .frame(width: 104)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(entry.title)
                             .font(.subheadline.weight(.semibold))
@@ -1269,9 +1271,11 @@ struct RouteLibraryListView: View {
 
         do {
             let resolved: TrainingRoute?
+            var trailMetadata: PublicTrailRecord?
             if entry.isPublicTrail {
-                resolved = try await SupabasePublicTrailDiscoveryService()
-                    .fetch(id: id)?.trainingRoute
+                let trail = try await SupabasePublicTrailDiscoveryService().fetch(id: id)
+                trailMetadata = trail
+                resolved = trail?.trainingRoute
             } else {
                 let record: CommunityRouteRecord = try await SupabaseEnvironment.client
                     .from("community_routes").select()
@@ -1284,6 +1288,7 @@ struct RouteLibraryListView: View {
                   catalog.contains(where: { $0.id == id })
             else { return }
             if let resolved { hydratedRoutes[id] = resolved }
+            if let trailMetadata { hydratedTrailMetadata[id] = trailMetadata }
         } catch {
             // A route may be removed, or its friends-only permission revoked.
         }
@@ -1320,6 +1325,7 @@ struct RouteLibraryListView: View {
         let ids = Set(visible.map(\.id))
         // Release any previous map's geometry after filtering or sorting.
         hydratedRoutes = hydratedRoutes.filter { ids.contains($0.key) }
+        hydratedTrailMetadata = hydratedTrailMetadata.filter { ids.contains($0.key) }
 
         let communityIDs = visible.filter {
             !$0.isPublicTrail && hydratedRoutes[$0.id] == nil
@@ -1351,6 +1357,7 @@ struct RouteLibraryListView: View {
                 guard !Task.isCancelled, viewMode == .map else { return }
                 for record in records where ids.contains(record.id) && record.isUsable {
                     hydratedRoutes[record.id] = record.trainingRoute
+                    hydratedTrailMetadata[record.id] = record
                 }
             } catch {
                 // Indexed trails may have been removed or refreshed meanwhile.
@@ -1899,16 +1906,26 @@ struct RouteLibraryListView: View {
         do {
             // The server returns only ~50 small records; no artificial
             // delay is needed before starting the request.
+            // The existing server range filter runs before paging; the local
+            // predicate also excludes exact upper-bound overlap at 5/10 km.
+            let inlineRange: (Double, Double)? = {
+                switch criteria.length {
+                case .short: return (0, 5)
+                case .medium: return (5, 10)
+                case .long: return (10, Double.greatestFiniteMagnitude)
+                case nil: return nil
+                }
+            }()
             let params = RouteCatalogSearchParameters(
                 p_query: String(committedQuery.prefix(200)),
                 p_sort: sort == .nearest && locationStore.location == nil ? "Name A–Z" : sort.rawValue,
-                p_length: lengthFilter,
+                p_length: inlineRange == nil ? lengthFilter : 6,
                 p_latitude: locationStore.location?.coordinate.latitude,
                 p_longitude: locationStore.location?.coordinate.longitude,
                 p_offset: offset,
                 p_friends_only: publicFilter == .friends,
-                p_min_length: minLength,
-                p_max_length: maxLength
+                p_min_length: inlineRange?.0 ?? minLength,
+                p_max_length: inlineRange?.1 ?? maxLength
             )
             // One RLS-protected 50-item metadata page: public community,
             // indexed trail data, and mutual friends' routes. No polylines
@@ -1925,6 +1942,7 @@ struct RouteLibraryListView: View {
                 hydratedRoutes = hydratedRoutes.filter {
                     allowedIDs.contains($0.key)
                 }
+                hydratedTrailMetadata = hydratedTrailMetadata.filter { allowedIDs.contains($0.key) }
             } else {
                 let existingIDs = Set(catalog.map(\.id))
                 catalog.append(contentsOf: page.filter { !existingIDs.contains($0.id) })
