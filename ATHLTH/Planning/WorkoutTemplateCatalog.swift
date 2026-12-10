@@ -6106,6 +6106,9 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private var activeRouteID: UUID? {
+        if let routeID = blocks.first(where: {
+            $0.kind == .run && $0.isIndoor != true && $0.routeID != nil
+        })?.routeID { return routeID }
         guard let selectedRouteID else { return nil }
         let routeTitle = session.savedRoutes.first {
             $0.id == selectedRouteID
@@ -7835,10 +7838,10 @@ struct WorkoutTemplateBuilderView: View {
             }
             .sheet(isPresented: $showingStudioRoutePicker.keepingPresentedWhenInactive(scenePhase)) {
                 NavigationStack {
-                    SavedRoutesView(selectionTitle: tr("Routes", "Ruter")) { route in
+                    RouteLibraryListView(source: .database, onSelect: { route in
                         useRoute(route, in: studioRoutePhase)
                         showingStudioRoutePicker = false
-                    }
+                    })
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button(tr("Close", "Lukk")) { showingStudioRoutePicker = false }
@@ -8940,59 +8943,33 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private func basicRouteAction(inline: Bool) -> some View {
-        HStack(spacing: 9) {
+        Group {
             if inline {
                 basicAddAction(
-                    title: activeRoute?.title ?? tr("Routes", "Ruter"),
-                    detail: activeRouteID == nil
-                        ? tr("Choose a route from the library", "Velg fra rutebiblioteket")
-                        : tr("Change selected route", "Endre valgt rute"),
+                    title: tr("Routes", "Ruter"),
+                    detail: tr("Choose a route from the library", "Velg fra rutebiblioteket"),
                     symbol: "map",
-                    emphasized: false,
-                    selected: activeRouteID != nil
+                    emphasized: false
                 ) {
                     selectedPhase = .main
                     studioRoutePhase = .main
                     showingStudioRoutePicker = true
                 }
-                .accessibilityIdentifier("athlth-basic-workout-route")
             } else {
                 Button {
                     selectedPhase = .main
                     studioRoutePhase = .main
                     showingStudioRoutePicker = true
                 } label: {
-                    Label(
-                        activeRoute?.title ?? tr("Choose route", "Velg rute"),
-                        systemImage: "map"
-                    )
-                    .font(.subheadline.weight(.medium))
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    Label(tr("Choose route", "Velg rute"), systemImage: "map")
+                        .font(.subheadline.weight(.medium))
+                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
                 .tint(ATHLTHPlanDesign.accentInk)
-                .accessibilityIdentifier("athlth-basic-workout-route")
-            }
-
-            if activeRouteID != nil {
-                Button {
-                    if let routeID = selectedRouteID {
-                        // Clearing the route must not erase interval
-                        // steps, exercise rows or the running session.
-                        blocks = ATHLTHBasicWorkoutRoutePolicy
-                            .clearingRoute(routeID, in: blocks)
-                    }
-                    selectedRouteID = nil
-                    resequence()
-                    persistWorkoutDraft()
-                } label: {
-                    Image(systemName: "xmark.circle")
-                        .frame(minWidth: 38, minHeight: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(tr("Remove route", "Fjern rute"))
             }
         }
+        .accessibilityIdentifier("athlth-basic-workout-route")
     }
 
     private var isBasicFreeRunningSelected: Bool {
@@ -9129,13 +9106,17 @@ struct WorkoutTemplateBuilderView: View {
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(ATHLTHPlanDesign.ink)
                                     .lineLimit(2)
-                                if !item.detail.isEmpty {
+                                let routeStep = portion.count == 1 && portion.first?.routeID != nil
+                                if !routeStep && !item.detail.isEmpty {
                                     Text(item.detail)
                                         .font(.caption)
                                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                                         .lineLimit(2)
                                 }
                                 HStack(spacing: 9) {
+                                    if routeStep, let meters = portion.first?.distanceMeters {
+                                        Text((meters / 1_000).formatted(.number.precision(.fractionLength(1))) + " km")
+                                    }
                                     if let seconds, seconds > 0 {
                                         Label("~\(Int((seconds / 60).rounded())) min",
                                               systemImage: "clock")
@@ -9806,7 +9787,7 @@ struct WorkoutTemplateBuilderView: View {
            ATHLTHBasicWorkoutRoutePolicy.shouldClearSelectedRoute(
                routeID: routeID, before: previousBlocks, after: blocks
            ) {
-            selectedRouteID = nil
+            selectedRouteID = blocks.first(where: { $0.kind == .run && $0.isIndoor != true && $0.routeID != nil })?.routeID
         }
         if blocks.isEmpty {
             basicContentsExpanded = true
@@ -10499,12 +10480,13 @@ struct WorkoutTemplateBuilderView: View {
         let previousTitle = session.savedRoutes.first {
             $0.id == selectedRouteID
         }?.title
-        selectedRouteID =
-            ATHLTHPlannedRoutePreviewPolicy.selectedRouteIDAfterDeleting(
-                removed, selectedRouteID: selectedRouteID,
-                routeTitle: previousTitle
-            )
+        let previousSelection = ATHLTHPlannedRoutePreviewPolicy.selectedRouteIDAfterDeleting(
+            removed, selectedRouteID: selectedRouteID, routeTitle: previousTitle
+        )
         blocks.remove(at: index)
+        selectedRouteID = previousSelection ?? blocks.first(where: {
+            $0.kind == .run && $0.isIndoor != true && $0.routeID != nil
+        })?.routeID
         if let groupID,
            blocks.filter({ $0.groupID == groupID }).count < 2 {
             for i in blocks.indices where blocks[i].groupID == groupID {
@@ -10676,57 +10658,30 @@ struct WorkoutTemplateBuilderView: View {
             blocks: blocks,
             phase: phase
         )
-        if isPlannedWorkout && !studioAdvanced &&
-            (initialActivity == .running || isWalkingRoute) {
-            removeBasicOwnedBlocks()
-        }
-        if !studioAdvanced, initialActivity == .running,
-           let replaced = ATHLTHBasicWorkoutRoutePolicy.attachingToOpenRun(
-               routeID: route.id,
-               distanceMeters: route.distanceKilometers * 1_000,
-               in: blocks
-           ) {
-            // The athlete chose ONE free run and ONE route. Update that
-            // original step, rather than creating two runnable steps.
-            blocks = replaced
+        // An explicit route is an independent outdoor step. Only reuse an
+        // untouched single open running/walking placeholder; never replace
+        // an existing route, treadmill, or authored activity.
+        if !studioAdvanced, blocks.count == 1,
+           blocks[0].routeID == nil, blocks[0].kind == .run,
+           blocks[0].isIndoor != true, blocks[0].treadmillInclinePercent == nil,
+           (blocks[0].distanceMeters ?? 0) <= 0, (blocks[0].durationSeconds ?? 0) <= 0,
+           blocks[0].groupID == nil, blocks[0].resolvedPhase == phase,
+           initialActivity == .running || isWalkingRoute {
+            blocks[0].routeID = route.id
+            blocks[0].title = route.title
+            blocks[0].distanceMeters = route.distanceKilometers * 1_000
+            blocks[0].isIndoor = false
+            blocks[0].cardioActivity = isWalkingRoute ? .walking : .running
             selectedRouteID = route.id
             studioVisiblePhases.insert(phase)
             resequence()
             persistWorkoutDraft()
             return
         }
-        // Selecting a course for a Basic free walk replaces the single
-        // untargeted placeholder instead of silently doubling the workout.
-        if !studioAdvanced && isWalkingRoute && blocks.count == 1 &&
-            blocks[0].kind == .run && blocks[0].routeID == nil {
-            blocks.removeAll()
-            studioBasicOwnedBlockIDs.removeAll()
-        }
-        let previousRoute = session.savedRoutes.first { $0.id == selectedRouteID }
-        let existingRouteBlockIndex = previousRoute.flatMap { previous in
-            blocks.firstIndex(where: {
-                $0.kind == .run &&
-                ($0.routeID == previous.id || $0.title == previous.title)
-            })
-        }
-        // A route can be the entire workout with no mandatory phase header.
-        // If the user has already added parts, the route joins the chosen part.
-        let directRoute = blocks.isEmpty && studioVisiblePhases.isEmpty
-            && phase == .main
-        selectedRouteID = route.id
+        let directRoute = blocks.isEmpty && studioVisiblePhases.isEmpty && phase == .main
         if !directRoute { studioVisiblePhases.insert(phase) }
-        if let existingRouteBlockIndex {
-            blocks[existingRouteBlockIndex].title = route.title
-            blocks[existingRouteBlockIndex].distanceMeters =
-                route.distanceKilometers * 1_000
-            blocks[existingRouteBlockIndex].routeID = route.id
-            blocks[existingRouteBlockIndex].cardioActivity =
-                isWalkingRoute ? .walking : .running
-            blocks[existingRouteBlockIndex].phase = phase
-            blocks[existingRouteBlockIndex].durationSeconds = nil
-            resequence()
-            return
-        }
+        // Keep the first route as legacy session-level navigation fallback.
+        if activeRouteID == nil { selectedRouteID = route.id }
         var routeRun = WorkoutTemplateBlock(
             sequence: 0, kind: .run, title: route.title,
             exerciseSlug: nil,
@@ -10739,11 +10694,7 @@ struct WorkoutTemplateBuilderView: View {
         routeRun.routeID = route.id
         routeRun.isIndoor = false
         insertBlock(routeRun, toGroup: nil)
-        if isPlannedWorkout && !studioAdvanced &&
-            (initialActivity == .running || isWalkingRoute),
-           let added = blocks.last {
-            studioBasicOwnedBlockIDs.insert(added.editorDragID)
-        }
+        persistWorkoutDraft()
     }
 
     private var acceptsLibraryExerciseDrops: Bool {
@@ -11494,7 +11445,12 @@ struct WorkoutTemplateBuilderView: View {
 
     @ViewBuilder
     private func blockArtwork(_ block: WorkoutTemplateBlock, size: CGFloat) -> some View {
-        if let match = exerciseLibrary.entryForWorkoutArtwork(block) {
+        if let routeID = block.routeID,
+           let route = session.savedRoutes.first(where: { $0.id == routeID || $0.sharedSourceRouteID == routeID }) {
+            RouteMapSnapshotThumbnail(route: route, height: size)
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: 11))
+        } else if let match = exerciseLibrary.entryForWorkoutArtwork(block) {
             ExerciseArtwork(entry: match, size: size).equatable()
         } else if block.kind == .run,
                   (block.title.localizedCaseInsensitiveContains("mølle") ||
