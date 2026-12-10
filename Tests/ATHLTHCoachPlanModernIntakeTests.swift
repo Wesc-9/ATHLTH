@@ -311,6 +311,30 @@ final class ATHLTHCoachPlanModernIntakeTests: XCTestCase {
         XCTAssertEqual(blocks.expandedForExecution().filter { $0.kind == .exercise }.count, 3)
     }
 
+    func testSingleCoachPrefillRecognizesMultipleMusclesAndExcludedEquipment() {
+        let parsed = ATHLTHSingleCoachTextPrefill.parse("45 minutter bryst og rygg uten stang, på treningssenter")
+        XCTAssertEqual(parsed.minutes, 45)
+        XCTAssertEqual(parsed.muscles, ["Chest", "Back"])
+        XCTAssertEqual(parsed.location, .gym)
+        XCTAssertEqual(parsed.exclusions, ["Barbell & plates"])
+        XCTAssertEqual(parsed.activity, .strength)
+    }
+
+    func testSingleCoachPrefillDoesNotInventAnswersOrInterpretPain() {
+        XCTAssertEqual(ATHLTHSingleCoachTextPrefill.parse("Gjør økten bedre"), .init())
+        XCTAssertEqual(ATHLTHSingleCoachTextPrefill.parse("Jeg har vondt i ryggen"), .init())
+        XCTAssertNil(ATHLTHSingleCoachTextPrefill.parse("30 til 45 min").minutes)
+        XCTAssertNil(ATHLTHSingleCoachTextPrefill.parse("maks 45 min").minutes)
+        XCTAssertNil(ATHLTHSingleCoachTextPrefill.parse("ikke 45 min").minutes)
+        XCTAssertTrue(ATHLTHSingleCoachTextPrefill.parse("Bryst, ikke rygg").muscles == ["Chest"])
+    }
+
+    func testSingleCoachPrefillDoesNotSelectOneOfConflictingActivities() {
+        let parsed = ATHLTHSingleCoachTextPrefill.parse("løping eller styrke, 40 min")
+        XCTAssertNil(parsed.activity)
+        XCTAssertEqual(parsed.minutes, 40)
+    }
+
     func testCoachChatCanCaptureHypertrophyGoal() {
         let intake = ATHLTHCoachChatWorkoutIntake.prefilled(from: "Lag en økt for muskelvekst i bryst")
         XCTAssertEqual(intake.strengthGoal, "hypertrophy")
