@@ -54,6 +54,7 @@ on:
       - release/v3.1.8
       - release/v3.1.9
       - release/v3.2.0
+      - release/v3.2.1
     paths:
       # Shared UI, workout and competition changes can affect the same engine.
       - ATHLTH/Community/**
