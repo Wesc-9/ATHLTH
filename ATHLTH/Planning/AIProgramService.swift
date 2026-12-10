@@ -497,21 +497,50 @@ enum ATHLTHUniversalCoachPolicy {
         var result = blocks.filter { !($0.resolvedPhase == .warmup && $0.kind == .note) }
         let hasPreparation = result.contains { $0.resolvedPhase == .warmup && ($0.kind == .exercise || $0.kind == .run) }
         if !hasPreparation && (include || generic) {
-            guard let source = result.first(where: {
-                $0.resolvedPhase == .main && $0.kind == .exercise &&
-                $0.exerciseID != nil && $0.exerciseSnapshot != nil && ($0.repetitions ?? 0) > 0
-            }) else { return nil }
-            var practice = WorkoutTemplateBlock(sequence: 1, kind: .exercise,
-                title: source.title, exerciseSlug: source.exerciseSlug,
-                distanceMeters: nil, repetitions: 8, durationSeconds: nil,
-                targetWeightKilograms: nil, loadNote: nil,
-                notes: ATHLTHLocalization.choose(english: "Use a light, comfortable load.", norwegian: "Velg en lett, komfortabel belastning."),
-                phase: .warmup)
-            practice.exerciseID = source.exerciseID
-            practice.exerciseSnapshot = source.exerciseSnapshot
-            practice.targetEffortRPE = 3
-            practice.setCount = 1
-            result.insert(practice, at: 0)
+            var seen = Set<UUID>()
+            let sources = result.filter { block in
+                guard block.resolvedPhase == .main, block.kind == .exercise,
+                      let id = block.exerciseID, block.exerciseSnapshot != nil,
+                      (block.repetitions ?? 0) > 0 else { return false }
+                return seen.insert(id).inserted
+            }
+            guard let first = sources.first else { return nil }
+            func practice(_ source: WorkoutTemplateBlock, sets: Int) -> WorkoutTemplateBlock {
+                var block = WorkoutTemplateBlock(sequence: 1, kind: .exercise,
+                    title: source.title, exerciseSlug: source.exerciseSlug,
+                    distanceMeters: nil, repetitions: 8, durationSeconds: nil,
+                    targetWeightKilograms: nil, loadNote: nil,
+                    notes: ATHLTHLocalization.choose(english: "Use a light, comfortable load.", norwegian: "Velg en lett, komfortabel belastning."),
+                    phase: .warmup)
+                block.exerciseID = source.exerciseID
+                block.exerciseSnapshot = source.exerciseSnapshot
+                block.targetEffortRPE = 3
+                block.setCount = sets
+                block.restBetweenSetsSeconds = sets > 1 ? 45 : nil
+                return block
+            }
+            func fits(_ preparation: [WorkoutTemplateBlock]) -> Bool {
+                guard let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: preparation + result) else { return false }
+                return maximumMinutes.map { seconds <= Double($0 * 60) } ?? true
+            }
+            var preparation = [practice(first, sets: 1)]
+            // A longer strength session can benefit from preparation for
+            // two different movements. Rehearse only verified selected
+            // exercises and never displace working sets or their recovery.
+            let mainSeconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: result) ?? 0
+            if mainSeconds >= 15 * 60 || (maximumMinutes ?? 0) >= 20 {
+                if let second = sources.dropFirst().first,
+                   fits(preparation + [practice(second, sets: 1)]) {
+                    preparation.append(practice(second, sets: 1))
+                }
+                if (first.targetEffortRPE ?? 0) >= 8 {
+                    var extended = preparation
+                    extended[0] = practice(first, sets: 2)
+                    if fits(extended) { preparation = extended }
+                }
+            }
+            guard fits(preparation) else { return nil }
+            result.insert(contentsOf: preparation, at: 0)
         }
         guard let duration = ATHLTHWorkoutDurationEstimator.previewSeconds(for: result),
               maximumMinutes.map({ duration <= Double($0 * 60) }) ?? true else { return nil }
