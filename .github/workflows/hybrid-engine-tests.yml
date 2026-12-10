@@ -55,6 +55,7 @@ on:
       - release/v3.1.9
       - release/v3.2.0
       - release/v3.2.1
+      - fix/v3.2.1-coach-compact
     paths:
       # Shared UI, workout and competition changes can affect the same engine.
       - ATHLTH/Community/**
