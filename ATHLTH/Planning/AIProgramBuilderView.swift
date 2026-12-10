@@ -171,7 +171,7 @@ struct AIProgramBuilderView: View {
     @State private var singleTrainingPlace: ATHLTHTrainingPlace?
     @State private var singleGymEquipment: Set<String> = []
     @State private var showingSinglePlacePicker = false
-    private enum WarmupChoice: String, CaseIterable, Hashable {
+    private enum WarmupChoice: String, CaseIterable, Hashable, Codable {
         case yes, no, automatic
         var title: String {
             switch self {
@@ -185,6 +185,58 @@ struct AIProgramBuilderView: View {
     @State private var finishChoice: WarmupChoice = .automatic
     @State private var singleCoachWeightSuggestions = true
     @State private var singleCoachAlternativeUnavailable = false
+
+    // Account-local, activity-scoped convenience settings only.
+    // Injury notes, health evidence, exact locations and sharing consent
+    // deliberately remain outside these persisted preferences.
+    private struct SingleCoachActivityPreferences: Codable {
+        var warmup: WarmupChoice
+        var finish: WarmupChoice
+        var suggestWeights: Bool
+        var intensity: String
+        var exercisePreference: String
+        var variation: String
+        var endurance: String
+        var traditionalOnly: Bool
+        var duration: Int?
+        var automaticDuration: Bool
+        var flexibleDuration: Bool
+    }
+
+    private func loadSingleCoachActivityPreferences(_ mode: ATHLTHCoachMode) {
+        guard session.signedIn else { return }
+        let saved = AccountLocalStorage.read(SingleCoachActivityPreferences.self,
+            name: "single-coach-activity-" + mode.rawValue, userID: session.profile.userID)
+        warmupChoice = saved?.warmup ?? .yes
+        finishChoice = saved?.finish ?? .automatic
+        singleCoachWeightSuggestions = saved?.suggestWeights ?? true
+        singleIntensity = saved.flatMap { ATHLTHUniversalCoachPolicy.SessionIntensity(rawValue: $0.intensity) } ?? .automatic
+        singleExercisePreference = saved.flatMap { ATHLTHUniversalCoachPolicy.ExercisePreference(rawValue: $0.exercisePreference) } ?? .balanced
+        singleVariation = saved.flatMap { ATHLTHUniversalCoachPolicy.SessionVariation(rawValue: $0.variation) } ?? .automatic
+        endurancePreference = saved.flatMap { ATHLTHUniversalCoachPolicy.EndurancePreference(rawValue: $0.endurance) } ?? .automatic
+        standaloneIntake.method = mode == .strength && saved?.traditionalOnly == true ? .traditional : nil
+        includeCooldownJog = false
+        includeStretching = false
+        if let saved {
+            standaloneIntake.coachChoosesDuration = saved.automaticDuration
+            standaloneIntake.sessionDurationMinutes = saved.automaticDuration ? nil : saved.duration.flatMap { (10...180).contains($0) ? $0 : nil }
+            singleFlexibleDuration = saved.flexibleDuration && !saved.automaticDuration
+        } else {
+            singleFlexibleDuration = false
+        }
+    }
+
+    private func rememberSingleCoachActivityPreferences() {
+        guard isSingleWorkout, session.signedIn, let mode = standaloneIntake.modeWeights.keys.first else { return }
+        AccountLocalStorage.write(SingleCoachActivityPreferences(
+            warmup: warmupChoice, finish: finishChoice, suggestWeights: singleCoachWeightSuggestions,
+            intensity: singleIntensity.rawValue, exercisePreference: singleExercisePreference.rawValue,
+            variation: singleVariation.rawValue, endurance: endurancePreference.rawValue,
+            traditionalOnly: standaloneIntake.method == .traditional,
+            duration: standaloneIntake.sessionDurationMinutes, automaticDuration: standaloneIntake.coachChoosesDuration,
+            flexibleDuration: singleFlexibleDuration),
+            name: "single-coach-activity-" + mode.rawValue, userID: session.profile.userID)
+    }
     @State private var includeCooldownJog = false
     @State private var includeStretching = false
     @State private var standaloneBikeConfirmed = false
@@ -1300,8 +1352,7 @@ struct AIProgramBuilderView: View {
                         standaloneIntake.targetExerciseName = ""
                         standaloneIntake.targetLiftKilograms = nil
                     }
-                    endurancePreference = .automatic
-                    if mode != .running { includeCooldownJog = false }
+                    loadSingleCoachActivityPreferences(mode)
                     expandedCompactSection = standaloneIntake.outcomes.isEmpty ? .goal : nil
                 } label: {
                     VStack(spacing: 6) {
@@ -4586,8 +4637,11 @@ struct AIProgramBuilderView: View {
                 singleWorkoutExercisePreference: isSingleWorkout ? singleExercisePreference : .balanced,
                 singleWorkoutVariation: isSingleWorkout ? singleVariation : .automatic,
                 singleWorkoutFlexibleDuration: isSingleWorkout && singleFlexibleDuration,
-                singleWorkoutCooldownJog: isSingleWorkout && standaloneIntake.modeWeights[.running] != nil && (includeCooldownJog || finishChoice == .yes),
-                singleWorkoutStretching: isSingleWorkout && (includeStretching || (finishChoice == .yes && standaloneIntake.modeWeights[.running] == nil)),
+                singleWorkoutCooldownJog: isSingleWorkout && standaloneIntake.modeWeights[.running] != nil &&
+                    (finishChoice == .yes || (finishChoice == .automatic && includeCooldownJog)),
+                singleWorkoutStretching: isSingleWorkout &&
+                    ((finishChoice == .yes && standaloneIntake.modeWeights[.running] == nil) ||
+                     (finishChoice == .automatic && includeStretching)),
                 composeSingleWorkout: isSingleWorkout,
                 selectedMuscleGroups: isStandaloneCoachJourney ? standaloneIntake.muscleGroups : [],
                 endurancePreference: isSingleWorkout ? endurancePreference : .automatic,
@@ -4637,6 +4691,7 @@ struct AIProgramBuilderView: View {
             }
             expandedPreviewWeeks.removeAll()
             preview = effectiveProposal
+            rememberSingleCoachActivityPreferences()
             singleCoachAlternativeUnavailable = isSingleWorkout && previousTitle != nil &&
                 effectiveProposal.weeks.flatMap(\.days).flatMap(\.sessions).first?.title == previousTitle
             if isStandaloneCoachJourney {
