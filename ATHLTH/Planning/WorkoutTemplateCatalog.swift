@@ -5058,7 +5058,8 @@ struct WorkoutTemplateBuilderView: View {
     @State private var selectedExerciseReplacement: WorkoutTemplateBlock?
     @State private var selectedPhase: WorkoutPhaseKind = .main
     @State private var expandedBlockIndex: Int?
-    @State private var overviewDragEditorID = UUID()
+    @State private var overviewLiveDrag = ATHLTHLiveCardDrag()
+    @GestureState private var overviewDragGestureActive = false
     @State private var draggingSectionID: UUID?
     @State private var hoveredSectionID: UUID?
     @State private var draggingGroupMemberID: UUID?
@@ -9060,8 +9061,8 @@ struct WorkoutTemplateBuilderView: View {
             return ATHLTHBasicFormatProjection.items(for: key.blocks)
         }
         let visibleCount = basicContentsExpanded ? items.count : min(6, items.count)
-        let hasOtherPhase = blocks.contains { $0.resolvedPhase != .main }
-        let occupiedPhases = Set(blocks.map(\.resolvedPhase))
+        let hasOtherPhase = blocks.contains { $0.resolvedPhase != .main } ||
+            studioVisiblePhases.contains(where: { $0 != .main })
         return LazyVStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(tr("Workout", "Treningsøkt"))
@@ -9076,9 +9077,12 @@ struct WorkoutTemplateBuilderView: View {
             ForEach(Array(items.prefix(visibleCount).enumerated()), id: \.element.stableID) { offset, item in
                 // A single adjacent comparison replaces a scan of all rows.
                 if let phase = blocks.indices.contains(item.id) ? blocks[item.id].resolvedPhase : nil,
-                   (phase != .main || hasOtherPhase),
                    offset == 0 || blocks[items[offset - 1].id].resolvedPhase != phase {
-                    overviewPhaseDropHeading(phase)
+                    let previous = offset > 0 ? blocks[items[offset - 1].id].resolvedPhase : nil
+                    ForEach(overviewEmptyPhases(between: previous, and: phase)) { emptyPhase in
+                        overviewPhaseDropHeading(emptyPhase)
+                    }
+                    if phase != .main || hasOtherPhase { overviewPhaseDropHeading(phase) }
                 }
                 if blocks.indices.contains(item.id),
                    let group = blocks[item.id].groupID,
@@ -9230,10 +9234,13 @@ struct WorkoutTemplateBuilderView: View {
                 }
                 }
             }
-            // An explicitly added but empty phase is still a valid destination.
-            ForEach(WorkoutPhaseKind.allCases.filter { phase in
-                studioVisiblePhases.contains(phase) && !occupiedPhases.contains(phase)
-            }) { phase in
+            // Keep empty categories in their canonical position, not all
+            // at the end of the timeline. They remain valid drop destinations.
+            ForEach(overviewEmptyPhases(
+                between: items.prefix(visibleCount).last.flatMap { item in
+                    blocks.indices.contains(item.id) ? blocks[item.id].resolvedPhase : nil
+                }, and: nil
+            )) { phase in
                 overviewPhaseDropHeading(phase)
             }
             if items.count > 6 {
@@ -9251,6 +9258,14 @@ struct WorkoutTemplateBuilderView: View {
         }
         .padding(14)
         .athlthPlanCard(radius: 20)
+        .coordinateSpace(name: "athlthOverviewCardDrag")
+        .simultaneousGesture(overviewLiveReorderGesture)
+        .onChange(of: overviewDragGestureActive) { wasActive, isActive in
+            if wasActive && !isActive && overviewLiveDrag.activeID != nil {
+                cancelOverviewLiveReorder()
+            }
+        }
+        .onDisappear { cancelOverviewLiveReorder() }
         .accessibilityIdentifier("athlth-basic-workout-contents")
     }
 
@@ -9644,6 +9659,18 @@ struct WorkoutTemplateBuilderView: View {
             .accessibilityHidden(true)
     }
 
+    private func overviewEmptyPhases(between previous: WorkoutPhaseKind?, and next: WorkoutPhaseKind?) -> [WorkoutPhaseKind] {
+        let ordered = WorkoutPhaseKind.allCases
+        let occupied = Set(blocks.map(\.resolvedPhase))
+        let lower = previous.flatMap { ordered.firstIndex(of: $0) } ?? -1
+        let upper = next.flatMap { ordered.firstIndex(of: $0) } ?? ordered.count
+        return ordered.enumerated().compactMap { index, phase in
+            guard index > lower, index < upper,
+                  studioVisiblePhases.contains(phase), !occupied.contains(phase) else { return nil }
+            return phase
+        }
+    }
+
     private func overviewPhaseDropHeading(_ phase: WorkoutPhaseKind) -> some View {
         Text(phase.title)
             .font(.caption2)
@@ -9651,9 +9678,12 @@ struct WorkoutTemplateBuilderView: View {
             .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
             .padding(.leading, 5)
             .contentShape(Rectangle())
-            .dropDestination(for: String.self) { values, _ in
-                receiveOverviewDrop(values, phase: phase, target: nil)
+            .onGeometryChange(for: CGRect.self) { proxy in
+                proxy.frame(in: .named("athlthOverviewCardDrag"))
+            } action: { _, frame in
+                overviewLiveDrag.phaseFrames[phase] = frame
             }
+            .onDisappear { overviewLiveDrag.phaseFrames.removeValue(forKey: phase) }
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("athlth-overview-drop-phase-" + phase.rawValue)
     }
@@ -9661,29 +9691,86 @@ struct WorkoutTemplateBuilderView: View {
     @ViewBuilder private func overviewDraggable<Content: View>(_ id: UUID?, @ViewBuilder content: () -> Content) -> some View {
         if let id {
             content()
-                .contentShape(.dragPreview, RoundedRectangle(cornerRadius: 17))
-                .draggable(ATHLTHStudioDragPayload.block(editor: overviewDragEditorID, id: id).encoded)
-                .dropDestination(for: String.self) { values, _ in
-                    guard let target = blocks.first(where: { ($0.groupID ?? $0.editorDragID) == id }) else { return false }
-                    return receiveOverviewDrop(values, phase: target.resolvedPhase, target: id)
-                }
-                .accessibilityHint(tr("Hold and drag the card to reorder or move to another section", "Hold inne og dra kortet for å flytte til en annen øktdel"))
+                .modifier(ATHLTHLiveCardDragModifier(drag: overviewLiveDrag, id: id,
+                    coordinateSpace: "athlthOverviewCardDrag"))
+                .accessibilityHint(tr("Hold the handle to move the whole card", "Hold i håndtaket for å flytte hele kortet"))
         } else { content() }
     }
 
-    private func receiveOverviewDrop(_ values: [String], phase: WorkoutPhaseKind, target: UUID?) -> Bool {
-        guard let payload = ATHLTHStudioDragPayload.decode(values),
-              let id = payload.localBlockID(in: overviewDragEditorID) else { return false }
-        let moved = ATHLTHStudioBlockReorder.movingOverviewSection(
-            id, to: phase, over: target, in: blocks)
-        guard moved != blocks else { return false }
-        withAnimation(.easeInOut(duration: 0.18)) {
-            blocks = moved
+    private var overviewReorderRows: [ATHLTHLiveCardDrag.Row] {
+        var seen = Set<UUID>()
+        return blocks.compactMap { block in
+            let id = block.groupID ?? block.editorDragID
+            guard (block.groupID != nil || canReorderOverviewStep(block)),
+                  seen.insert(id).inserted, overviewLiveDrag.frames[id] != nil else { return nil }
+            return .init(id: id, phase: block.resolvedPhase)
+        }
+    }
+
+    // The gesture belongs to the stable timeline, not a cell that may move
+    // across a section. There is no native drag session or second card.
+    private var overviewLiveReorderGesture: some Gesture {
+        LongPressGesture(minimumDuration: 0.22, maximumDistance: 10)
+            .sequenced(before: DragGesture(minimumDistance: 0,
+                                          coordinateSpace: .named("athlthOverviewCardDrag")))
+            .updating($overviewDragGestureActive) { value, active, _ in
+                if case .second(true, _) = value { active = true }
+            }
+            .onChanged { value in
+                if case .second(true, let movement?) = value {
+                    updateOverviewLiveReorder(movement)
+                }
+            }
+            .onEnded { value in
+                if case .second(true, _) = value { finishOverviewLiveReorder() }
+                else { cancelOverviewLiveReorder() }
+            }
+    }
+
+    private func updateOverviewLiveReorder(_ movement: DragGesture.Value) {
+        let rows = overviewReorderRows
+        if overviewLiveDrag.activeID == nil {
+            guard overviewLiveDrag.begin(at: movement.startLocation, rows: rows,
+                blocks: blocks, phases: studioVisiblePhases, gripWidth: 64) else { return }
+        }
+        guard let id = overviewLiveDrag.activeID else { return }
+        let direction = overviewLiveDrag.track(movement.location)
+        guard let destination = overviewLiveDrag.destination(rows: rows, direction: direction,
+            point: movement.location) else { return }
+        let phase: WorkoutPhaseKind
+        let target: UUID?
+        switch destination {
+        case .row(let row): phase = row.phase; target = row.id
+        case .phase(let value): phase = value; target = nil
+        }
+        let moved = ATHLTHStudioBlockReorder.movingOverviewSection(id, to: phase, over: target, in: blocks)
+        guard moved != blocks else { return }
+        withAnimation(.interactiveSpring(response: 0.25, dampingFraction: 0.88)) {
+            if let source = rows.first(where: { $0.id == id }) { studioVisiblePhases.insert(source.phase) }
             studioVisiblePhases.insert(phase)
+            blocks = moved
             expandedBlockIndex = nil
         }
+    }
+
+    private func finishOverviewLiveReorder() {
+        guard overviewLiveDrag.activeID != nil else { return }
+        withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.9)) {
+            overviewLiveDrag.reset()
+        }
         persistWorkoutDraft()
-        return true
+    }
+
+    private func cancelOverviewLiveReorder() {
+        guard overviewLiveDrag.activeID != nil else { return }
+        let original = overviewLiveDrag.originalBlocks
+        let phases = overviewLiveDrag.originalPhases
+        withAnimation(.easeOut(duration: 0.16)) {
+            overviewLiveDrag.reset()
+            blocks = original
+            studioVisiblePhases = phases
+        }
+        persistWorkoutDraft()
     }
 
     @ViewBuilder private func overviewEnvironmentIcon(_ block: WorkoutTemplateBlock) -> some View {

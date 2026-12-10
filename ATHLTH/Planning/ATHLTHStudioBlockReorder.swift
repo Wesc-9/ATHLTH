@@ -1,4 +1,6 @@
 import Foundation
+import SwiftUI
+import Observation
 
 /// Reorder one workout step or its entire interval/superset group.
 /// The stored timeline, not just its visual position, is updated.
@@ -156,5 +158,127 @@ enum ATHLTHStudioDragPayload: Equatable {
     func localBlockID(in editor: UUID) -> UUID? {
         guard case .block(let source, let id) = self, source == editor else { return nil }
         return id
+    }
+}
+
+
+/// The row remains the real, full-size SwiftUI card. Its layout position
+/// moves with the recipe, while only its rendering offset tracks the finger.
+/// Geometry is measured outside that offset, never from a drag preview.
+@Observable final class ATHLTHLiveCardDrag {
+    struct Row: Equatable {
+        let id: UUID
+        let phase: WorkoutPhaseKind
+    }
+
+    enum Destination: Equatable {
+        case row(Row)
+        case phase(WorkoutPhaseKind)
+    }
+
+    private(set) var activeID: UUID?
+    private(set) var center: CGPoint = .zero
+    private(set) var activeFrame: CGRect = .zero
+    @ObservationIgnored var frames: [UUID: CGRect] = [:]
+    @ObservationIgnored var phaseFrames: [WorkoutPhaseKind: CGRect] = [:]
+    @ObservationIgnored var originalBlocks: [WorkoutTemplateBlock] = []
+    @ObservationIgnored var originalPhases: Set<WorkoutPhaseKind> = []
+    @ObservationIgnored private var grabOffset: CGPoint = .zero
+    @ObservationIgnored private var lastFinger: CGPoint = .zero
+
+    func record(_ id: UUID, frame: CGRect) {
+        frames[id] = frame
+        if activeID == id && activeFrame != frame { activeFrame = frame }
+    }
+
+    func begin(at point: CGPoint, rows: [Row], blocks: [WorkoutTemplateBlock],
+               phases: Set<WorkoutPhaseKind>, gripWidth: CGFloat, gripHeight: CGFloat? = nil) -> Bool {
+        guard activeID == nil,
+              let row = rows.first(where: { row in
+                  guard let frame = frames[row.id], frame.contains(point),
+                        point.x <= frame.minX + gripWidth else { return false }
+                  return gripHeight.map { point.y <= frame.minY + $0 } ?? true
+              }), let frame = frames[row.id] else { return false }
+        originalBlocks = blocks
+        originalPhases = phases
+        activeFrame = frame
+        center = CGPoint(x: frame.midX, y: frame.midY)
+        grabOffset = CGPoint(x: point.x - frame.midX, y: point.y - frame.midY)
+        lastFinger = point
+        activeID = row.id
+        return true
+    }
+
+    func track(_ point: CGPoint) -> CGFloat {
+        let direction = point.y - lastFinger.y
+        lastFinger = point
+        center = CGPoint(x: point.x - grabOffset.x, y: point.y - grabOffset.y)
+        return direction
+    }
+
+    func destination(rows: [Row], direction: CGFloat, point: CGPoint,
+                     emptyPhaseOnly: Bool = false) -> Destination? {
+        guard let activeID, let index = rows.firstIndex(where: { $0.id == activeID }),
+              abs(direction) >= 0.5 else { return nil }
+        let current = rows[index].phase
+        // A heading (or an empty section in the builder) is a real landing
+        // target, even if that phase contains no mounted exercise.
+        if let phase = WorkoutPhaseKind.allCases.first(where: { phase in
+            guard phase != current, let frame = phaseFrames[phase],
+                  frame.minY <= point.y, point.y <= frame.maxY else { return false }
+            return !emptyPhaseOnly || !rows.contains(where: { $0.phase == phase })
+        }) {
+            return .phase(phase)
+        }
+        return Self.crossedRow(rows: rows, source: activeID, frames: frames,
+                               centerY: center.y, direction: direction).map(Destination.row)
+    }
+
+    static func crossedRow(rows: [Row], source: UUID, frames: [UUID: CGRect],
+                           centerY: CGFloat, direction: CGFloat) -> Row? {
+        guard let index = rows.firstIndex(where: { $0.id == source }) else { return nil }
+        if direction > 0 {
+            return rows.dropFirst(index + 1).last { row in
+                frames[row.id].map { centerY >= $0.midY + 3 } ?? false
+            }
+        }
+        if direction < 0 {
+            return rows.prefix(index).first { row in
+                frames[row.id].map { centerY <= $0.midY - 3 } ?? false
+            }
+        }
+        return nil
+    }
+
+    func reset() {
+        activeID = nil
+        originalBlocks = []
+        originalPhases = []
+    }
+}
+
+struct ATHLTHLiveCardDragModifier: ViewModifier {
+    let drag: ATHLTHLiveCardDrag
+    let id: UUID
+    let coordinateSpace: String
+
+    func body(content: Content) -> some View {
+        let active = drag.activeID == id
+        ZStack {
+            content
+                .shadow(color: active ? .black.opacity(0.16) : .clear, radius: 12, y: 6)
+                .offset(x: active ? drag.center.x - drag.activeFrame.midX : 0,
+                        y: active ? drag.center.y - drag.activeFrame.midY : 0)
+                .animation(nil, value: drag.activeID)
+        }
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .named(coordinateSpace))
+        } action: { _, frame in
+            drag.record(id, frame: frame)
+        }
+        .onDisappear {
+            if drag.activeID != id { drag.frames.removeValue(forKey: id) }
+        }
+        .zIndex(active ? 100 : 0)
     }
 }
