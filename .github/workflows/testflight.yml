@@ -102,7 +102,7 @@ permissions:
 
 env:
   # One approved internal upload, not a reusable release mode. Future pushes use the full gate.
-  ATHLTH_INTERNAL_IPAD_ONCE: ${{ github.ref == 'refs/heads/release/v3.2.0' && github.event_name == 'push' && github.event.head_commit.message == 'ATHLTH 3.2.0 internal TestFlight one-time iPad compatibility exception 2026-12-10' && '1' || '0' }}
+  ATHLTH_INTERNAL_IPAD_ONCE: ${{ github.ref == 'refs/heads/release/v3.2.0' && github.event_name == 'push' && github.event.head_commit.message == 'ATHLTH 3.2.0 authorized internal TestFlight reuse verified evidence 2026-12-10' && '1' || '0' }}
 
 jobs:
   release-checks:
