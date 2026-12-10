@@ -89,6 +89,7 @@ final class ATHLTHUnifiedWorkoutTests: XCTestCase {
         XCTAssertEqual(blocks.map(\.durationSeconds), [600, 240, 600])
         for index in [0, 2] {
             XCTAssertEqual(blocks[index].cardioActivity, .running)
+            XCTAssertEqual(blocks[index].exerciseSlug, "running")
             XCTAssertEqual(ATHLTHWorkoutNameSuggestion.cardioPhaseTitle(blocks[index]), WorkoutCardioActivity.running.title)
             XCTAssertEqual(ATHLTHWorkoutNameSuggestion.cardioPhaseTitle(template.recipePreviewBlocks[index]), WorkoutCardioActivity.running.title)
         }
@@ -315,4 +316,38 @@ final class ATHLTHUnifiedWorkoutTests: XCTestCase {
             routeID: nil, exercises: [], notes: nil
         )
     }
+
+    func testLegacyWarmupAndCooldownLinkActualCardioWithoutConvertingMobility() {
+        let variants: [(String, WorkoutPhaseKind, String)] = [
+            ("Rolig jogg", .warmup, "running"),
+            ("Nedjogging", .cooldown, "running"),
+            ("Rolig gange", .cooldown, "walking"),
+            ("Lett jogging på tredemølle", .warmup, "treadmill-running"),
+            ("Gå på tredemølle", .cooldown, "treadmill-walking")
+        ]
+        for (title, phase, slug) in variants {
+            let source = WorkoutTemplateBlock(sequence: 1, kind: .note, title: title,
+                exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 600,
+                targetWeightKilograms: nil, loadNote: nil, notes: "Keep easy", phase: phase)
+            let result = ATHLTHCardioRecipePolicy.normalize(source)
+            XCTAssertEqual(result.kind, .run, title)
+            XCTAssertEqual(result.exerciseSlug, slug, title)
+            XCTAssertEqual(result.resolvedPhase, phase)
+            XCTAssertEqual(result.durationSeconds, source.durationSeconds)
+            XCTAssertEqual(result.notes, source.notes)
+            XCTAssertEqual(result.editorDragID, source.editorDragID)
+            XCTAssertEqual(ATHLTHCardioRecipePolicy.normalize(result), result)
+            if slug.hasPrefix("treadmill") {
+                XCTAssertEqual(result.isIndoor, true)
+                XCTAssertNotNil(result.treadmillInclinePercent)
+            }
+        }
+        for title in ["Warm-up and lighter practice sets", "Jog and dynamic mobility", "Running drills", "Uttøying"] {
+            let instruction = WorkoutTemplateBlock(sequence: 1, kind: .note, title: title,
+                exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 300,
+                targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .warmup)
+            XCTAssertEqual(ATHLTHCardioRecipePolicy.normalize(instruction), instruction)
+        }
+    }
+
 }

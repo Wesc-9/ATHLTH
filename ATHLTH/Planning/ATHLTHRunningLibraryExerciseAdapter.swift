@@ -258,7 +258,45 @@ enum ATHLTHCardioRecipePolicy {
             lower.contains("active rest") || lower.contains("aktiv restitusjon")
     }
 
+    /// Only a plainly named single cardio movement can upgrade a legacy
+    /// timed warm-up/cool-down note. Never reinterpret mobility, drills,
+    /// light lifting sets or compound coaching instructions as running.
+    static func namedPhaseMovement(_ title: String) -> ATHLTHIntervalCardioExercise? {
+        let tokens = words(title)
+        let walking = walkingMentioned(title)
+        let running = runningMentioned(title)
+        guard walking != running else { return nil }
+        let treadmill = !tokens.isDisjoint(with: ["treadmill", "tredemølle", "mølle"])
+        let allowed: Set<String> = [
+            "walk", "walking", "walked", "gå", "gåing", "gange", "gang", "gåtur",
+            "gangoppvarming", "jog", "jogging", "jogged", "run", "running", "jogg",
+            "løp", "løping", "nedjogg", "nedjogging", "treadmill", "tredemølle", "mølle",
+            "easy", "light", "gentle", "slow", "relaxed", "rolig", "lett", "sakte",
+            "warm", "up", "warmup", "cool", "down", "cooldown", "oppvarming", "avslutning",
+            "nedtrapping", "on", "the", "på", "med", "with", "brisk", "rask", "progressive",
+            "progressiv", "incline", "stigning", "minutes", "minute", "min", "minutter",
+            "sec", "sek", "seconds", "sekunder", "z", "s"
+        ]
+        guard tokens.isSubset(of: allowed) else { return nil }
+        return .init(walking: walking, treadmill: treadmill)
+    }
+
     static func normalize(_ source: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
+        var source = source
+        if source.kind == .note,
+           source.resolvedPhase == .warmup || source.resolvedPhase == .cooldown,
+           source.activityTag == nil, source.wellnessKind == nil,
+           source.exerciseID == nil, source.exerciseSnapshot == nil, source.exerciseSlug == nil,
+           source.routeID == nil,
+           let movement = namedPhaseMovement(source.title) {
+            source.kind = .run
+            source.cardioActivity = movement.walking ? .walking : .running
+            source.exerciseSlug = movement.slug
+            if movement.treadmill {
+                source.isIndoor = true
+                source.treadmillInclinePercent = source.treadmillInclinePercent ?? 0
+            }
+        }
         guard source.kind == .run || source.kind == .rest,
               source.activityTag == nil || source.activityTag == "active_recovery",
               source.wellnessKind == nil else { return source }
@@ -281,6 +319,10 @@ enum ATHLTHCardioRecipePolicy {
             block.activityTag = "active_recovery"
         }
         if !explicitIdentity {
+            if let movement = namedPhaseMovement(block.title), movement.treadmill {
+                block.isIndoor = true
+                block.treadmillInclinePercent = block.treadmillInclinePercent ?? 0
+            }
             if walkingMentioned(block.title) {
                 block.cardioActivity = .walking
             } else if movingRecovery || block.cardioActivity == nil {

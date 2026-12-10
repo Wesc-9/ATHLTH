@@ -88,8 +88,10 @@ enum ATHLTHWorkoutNameSuggestion {
         let generic = ["oppvarming", "warm-up", "warm up", "warmup",
                        "nedjogging", "nedjogg", "nedtrapping", "cool-down", "cool down", "cooldown",
                        "jogging", "jogg", "easy jog", "rolig jogg", "running", "run", "løping"]
-        guard generic.contains(title) else { return nil }
-        return (block.cardioActivity ?? .running).title
+        guard generic.contains(title) || ATHLTHCardioRecipePolicy.namedPhaseMovement(title) != nil else { return nil }
+        let choice = ATHLTHIntervalCardioExercise(block: block)
+        if choice.treadmill { return choice.title }
+        return (block.cardioActivity ?? (choice.walking ? .walking : .running)).title
     }
 
     static func displayStepTitle(_ source: WorkoutTemplateBlock) -> String {

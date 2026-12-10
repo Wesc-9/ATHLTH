@@ -11453,7 +11453,10 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private func localizedBlockTitle(_ block: WorkoutTemplateBlock) -> String {
-        if block.groupKind == .intervals && block.kind == .run && !block.isActiveRecovery,
+        if block.kind == .run && !block.isActiveRecovery &&
+            (block.groupKind == .intervals ||
+             (block.resolvedPhase == .warmup || block.resolvedPhase == .cooldown) &&
+                ATHLTHWorkoutNameSuggestion.cardioPhaseTitle(block) != nil),
            let match = exerciseLibrary.entryForWorkoutArtwork(block) {
             return exerciseLibrary.libraryRowName(match)
         }
