@@ -192,13 +192,13 @@ final class ATHLTHWorkoutDraftRecoveryPolicyTests: XCTestCase {
         XCTAssertEqual(steps.count, 41)
         XCTAssertEqual(steps.first?.resolvedPhase, .warmup)
         XCTAssertEqual(steps.last?.resolvedPhase, .cooldown)
-        // The catalogue prescribes active jogging, not passive rest.
+        // The catalogue defaults to active walking, not passive rest.
         // Check the actual recovery semantics, duration and ordering, not
         // the localized display title.
         let recoveries = steps.filter { $0.resolvedPhase == .recovery }
         XCTAssertEqual(recoveries.count, 19)
         XCTAssertTrue(recoveries.allSatisfy {
-            $0.isActiveRecovery && $0.cardioActivity == .running &&
+            $0.isActiveRecovery && $0.cardioActivity == .walking &&
             $0.durationSeconds == 30
         })
         let main = Array(steps.dropFirst().dropLast())
