@@ -614,3 +614,74 @@ enum ATHLTHAIInjurySafetyValidator {
         return rejected.sorted()
     }
 }
+
+
+// Explicit, reviewable prefill only. Never infer missing answers from
+// defaults in the conversational planner or interpret health restrictions.
+struct ATHLTHSingleCoachTextPrefill: Equatable {
+    var minutes: Int?
+    var muscles: Set<String> = []
+    var location: ATHLTHAIProgramIntake.Location?
+    var exclusions: Set<String> = []
+    var activity: ATHLTHCoachMode?
+    var muscleGrowth = false
+
+    static func parse(_ source: String) -> Self {
+        let text = source.lowercased()
+        var result = Self()
+        func matches(_ pattern: String) -> Bool {
+            text.range(of: pattern, options: .regularExpression) != nil
+        }
+        let minutePattern = #"\b([0-9]{1,3})\s*(?:minutter|min|minutes)\b"#
+        if let regex = try? NSRegularExpression(pattern: minutePattern) {
+            let found = regex.matches(in: text, range: NSRange(text.startIndex..., in: text))
+            if found.count == 1, let match = found.first,
+               let range = Range(match.range(at: 1), in: text),
+               let minutes = Int(text[range]), (10...180).contains(minutes),
+               !matches(#"\b(?:maks|minst|minimum|maximum|at least|opptil|inntil|under|over|mellom|cirka|ca)\s+[0-9]"#),
+               !matches(#"[0-9]+\s*(?:-|–|til|to|eller|or)\s*[0-9]+"#) {
+                result.minutes = minutes
+            }
+        }
+        // Exclusions are additive, never erase an existing restriction.
+        let exclusions: [(String, String)] = [
+            (#"(?:uten|without)\s+(?:vektstang|stang|barbell)\b"#, "Barbell & plates"),
+            (#"(?:uten|without)\s+(?:manualer|dumbbells)\b"#, "Dumbbells"),
+            (#"(?:uten|without)\s+(?:tredemølle|treadmill)\b"#, "Treadmill"),
+            (#"(?:uten|without)\s+(?:kettlebells?|kettlebjeller)\b"#, "Kettlebells")
+        ]
+        for (pattern, gear) in exclusions where matches(pattern) { result.exclusions.insert(gear) }
+
+        // Do not interpret complex contrasts or negative muscle requests as
+        // positive selections. Keep the original text for review instead.
+        let positive = text.components(separatedBy: CharacterSet(charactersIn: ",;\n")).filter {
+            $0.range(of: #"\b(?:uten|without|ikke|not|unngå|avoid|eller|or|men|but)\b"#, options: .regularExpression) == nil
+        }.joined(separator: " ")
+        func positiveMatches(_ pattern: String) -> Bool {
+            positive.range(of: pattern, options: .regularExpression) != nil
+        }
+        let groups: [(String, String)] = [
+            (#"\b(?:bryst|chest)\b"#, "Chest"), (#"\b(?:rygg|back)\b"#, "Back"),
+            (#"\b(?:bein|ben|legs|lår)\b"#, "Legs"), (#"\b(?:sete|glutes)\b"#, "Glutes"),
+            (#"\b(?:skuldre|shoulders)\b"#, "Shoulders"), (#"\b(?:armer|arms|biceps|triceps)\b"#, "Arms"),
+            (#"\b(?:kjerne|core|mage)\b"#, "Core"), (#"\b(?:helkropp|full body)\b"#, "Full body")
+        ]
+        for (pattern, group) in groups where positiveMatches(pattern) { result.muscles.insert(group) }
+        if result.muscles.contains("Full body") && result.muscles.count > 1 { result.muscles = [] }
+        result.muscleGrowth = positiveMatches(#"\b(?:muskelvekst|bygge muskler|hypertrophy)\b"#)
+        let running = positiveMatches(#"\b(?:løping|løpetur|running|run)\b"#)
+        let walking = positiveMatches(#"\b(?:gåing|gåtur|walking|walk)\b"#)
+        let strength = !result.muscles.isEmpty || result.muscleGrowth || positiveMatches(#"\b(?:styrke|styrketrening|strength)\b"#)
+        if [running, walking, strength].filter({ $0 }).count == 1 {
+            result.activity = running ? .running : walking ? .walking : .strength
+        } else if running || walking { result.muscles = []; result.muscleGrowth = false }
+        let locations: [(String, ATHLTHAIProgramIntake.Location)] = [
+            (#"\b(?:hjemme|at home)\b"#, .home),
+            (#"\b(?:utendørs|ute|outdoors)\b"#, .outdoors),
+            (#"\b(?:treningssenter|gym)\b"#, .gym)
+        ]
+        let places = locations.filter { positiveMatches($0.0) }
+        if places.count == 1 { result.location = places[0].1 }
+        return result
+    }
+}
