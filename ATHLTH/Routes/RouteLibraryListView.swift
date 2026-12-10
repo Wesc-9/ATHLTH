@@ -137,6 +137,9 @@ struct RouteLibraryListView: View {
     /// Preserve the originating sport when choosing a route from Train.
     var quickStartActivity: WorkoutKind = .running
     var ghostCompetitionSetup = false
+    var onSelect: ((TrainingRoute) -> Void)? = nil
+    @State private var criteria = ATHLTHRouteBrowseCriteria()
+    @State private var filteringGeometry = false
 
     @State private var selectedCollection: ATHLTHUnifiedLibraryScope = .athlth
     @State private var didSaveRouteInBuilder = false
@@ -159,8 +162,8 @@ struct RouteLibraryListView: View {
     @State private var errorMessage: String?
     @State private var hasMore = false
     @State private var catalogRequestID = UUID()
-    @AppStorage("athlth.routes.browse.viewMode.v1")
-    private var savedViewMode = ATHLTHRouteBrowseMode.cards.rawValue
+    @AppStorage("athlth.routes.browse.viewMode.v2")
+    private var savedViewMode = ATHLTHRouteBrowseMode.list.rawValue
     @State private var hydratedRoutes: [UUID: TrainingRoute] = [:]
     @State private var loadingDetails: Set<UUID> = []
     @State private var showingMapRoute: TrainingRoute?
@@ -171,8 +174,17 @@ struct RouteLibraryListView: View {
     @State private var snapshotScrollID = UUID()
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    init(source: RouteLibrarySource, quickStartActivity: WorkoutKind = .running,
+         ghostCompetitionSetup: Bool = false, onSelect: ((TrainingRoute) -> Void)? = nil) {
+        self.source = source
+        self.quickStartActivity = quickStartActivity
+        self.ghostCompetitionSetup = ghostCompetitionSetup
+        self.onSelect = onSelect
+        _selectedCollection = State(initialValue: source == .mine ? .mine : .athlth)
+    }
+
     private var viewMode: ATHLTHRouteBrowseMode {
-        ATHLTHRouteBrowseMode(rawValue: savedViewMode) ?? .cards
+        ATHLTHRouteBrowseMode(rawValue: savedViewMode) ?? .list
     }
 
     private var viewModeBinding: Binding<ATHLTHRouteBrowseMode> {
@@ -197,7 +209,14 @@ struct RouteLibraryListView: View {
     }
 
     private var entries: [RouteLibraryEntry] {
-        if source == .database { return catalog }
+        if selectedCollection == .athlth {
+            return catalog.filter { entry in
+                if let length = criteria.length, !length.matches(entry.distanceKilometers) { return false }
+                guard criteria.needsGeometry else { return true }
+                guard let route = hydratedRoutes[entry.id] else { return false }
+                return criteria.matches(route)
+            }
+        }
 
         let values = session.savedRoutes.map(RouteLibraryEntry.init(route:))
         let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -254,24 +273,18 @@ struct RouteLibraryListView: View {
 
     @ViewBuilder
     var body: some View {
-        if source == .mine {
-            // My Routes and Choose Route now use exactly the same browsing
-            // component and underlying saved-route store, not a duplicate UI.
-            SavedRoutesView()
-        } else {
-            VStack(spacing: 0) {
-                routeCollectionPicker
-                switch selectedCollection {
-                case .athlth:
-                    databaseBrowseView
-                case .mine:
-                    SavedRoutesView(showsFavoritesFilter: false)
-                case .favorites:
-                    LibraryFavoritesView(initialKind: .route)
-                }
+        VStack(spacing: 0) {
+            routeCollectionPicker
+            switch selectedCollection {
+            case .athlth:
+                databaseBrowseView
+            case .mine:
+                SavedRoutesView(onSelect: onSelect, showsFavoritesFilter: false)
+            case .favorites:
+                SavedRoutesView(onSelect: onSelect, showsFavoritesFilter: false, favoritesOnly: true)
             }
-            .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea())
         }
+        .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea())
     }
 
     private var routeCollectionPicker: some View {
@@ -320,7 +333,7 @@ struct RouteLibraryListView: View {
                 }
 
 
-                if loading && catalog.isEmpty {
+                if (loading && catalog.isEmpty) || (filteringGeometry && entries.isEmpty) {
                     ProgressView(tr("Loading routes…", "Henter ruter …"))
                         .frame(maxWidth: .infinity, minHeight: 120)
                 } else if entries.isEmpty && errorMessage == nil {
@@ -336,11 +349,12 @@ struct RouteLibraryListView: View {
                                 : "Prøv et annet søk eller juster filtrene."))
                     )
                     .padding(.vertical, 20)
-                    if publicFilter != .all || lengthFilter != 0 || !query.isEmpty {
+                    if publicFilter != .all || lengthFilter != 0 || criteria.isActive || !query.isEmpty {
                         Button(tr("Clear filters", "Nullstill filtre")) {
                             query = ""
                             lengthFilter = 0
                             publicFilter = .all
+                            criteria = ATHLTHRouteBrowseCriteria()
                         }
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(ATHLTHPlanDesign.accentInk)
@@ -396,7 +410,7 @@ struct RouteLibraryListView: View {
                     .buttonStyle(.plain)
                     .disabled(loading)
                     .task(id: catalog.count) {
-                        guard hasMore, !loading, !catalog.isEmpty else { return }
+                        guard hasMore, !loading, !catalog.isEmpty, !criteria.isActive else { return }
                         await loadCatalog(reset: false)
                     }
                 }
@@ -466,6 +480,9 @@ struct RouteLibraryListView: View {
             if sort == .nearest { locationStore.start() }
             await loadCatalog()
         }
+        .task(id: criteria.key + "|" + catalog.map { $0.id.uuidString }.joined(separator: ",")) {
+            await hydrateFilteredCatalog()
+        }
         .onChange(of: sort) { _, value in
             if value == .nearest { locationStore.refresh() }
         }
@@ -527,7 +544,7 @@ struct RouteLibraryListView: View {
                 columns: $preferredColumns,
                 compactHeader: true,
                 additionalMenuContent: { AnyView(databaseMenuActions) },
-                additionalFilterCount: (lengthFilter == 0 ? 0 : 1) + (sort == .nearest ? 0 : 1)
+                additionalFilterCount: (lengthFilter == 0 ? 0 : 1) + (sort == .nearest ? 0 : 1) + (criteria.isActive ? 1 : 0)
             )
         }
     }
@@ -622,6 +639,8 @@ struct RouteLibraryListView: View {
             .padding(.trailing, 16)
             }
             .padding(.trailing, -16)
+            ATHLTHRouteInlineFilters(criteria: $criteria)
+                .padding(.trailing, -16)
         }
     }
 
@@ -666,10 +685,11 @@ struct RouteLibraryListView: View {
             }
         }
         Text(tr("Route times are estimates", "Rutetider er estimater"))
-        if lengthFilter != 0 || sort != .nearest || publicFilter != .all {
+        if lengthFilter != 0 || sort != .nearest || publicFilter != .all || criteria.isActive {
             Button {
                 publicFilter = .all
                 lengthFilter = 0
+                criteria = ATHLTHRouteBrowseCriteria()
                 sort = .nearest
             } label: {
                 Label(tr("Clear filters", "Nullstill filtre"), systemImage: "arrow.counterclockwise")
@@ -887,6 +907,34 @@ struct RouteLibraryListView: View {
         ))
     }
 
+    private func selectPublicRoute(_ route: TrainingRoute) {
+        guard let onSelect else { return }
+        if let local = session.savedRoutes.first(where: { $0.id == route.id || $0.sharedSourceRouteID == route.id }) {
+            onSelect(local)
+        } else {
+            session.saveSharedRoute(route, sourceOwnerID: route.ownerID, sourceRouteID: route.id)
+            if let local = session.savedRoutes.first(where: { $0.sharedSourceRouteID == route.id }) {
+                onSelect(local)
+            }
+        }
+    }
+
+    private func publicSelectionButton(_ entry: RouteLibraryEntry) -> some View {
+        Button {
+            guard let route = hydratedRoutes[entry.id] else { return }
+            markRecent(entry)
+            selectPublicRoute(route)
+        } label: {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(ATHLTHTheme.accentDeep)
+                .frame(width: 38, height: 42)
+        }
+        .buttonStyle(.plain)
+        .disabled(hydratedRoutes[entry.id] == nil)
+        .accessibilityLabel(tr("Use route", "Bruk rute"))
+    }
+
     private func databaseCompactTile(_ entry: RouteLibraryEntry) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             ATHLTHStudioLibraryDetailLink(id: entry.id.uuidString) {
@@ -925,6 +973,7 @@ struct RouteLibraryListView: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
+                if onSelect != nil { publicSelectionButton(entry) }
                 LibraryFavoriteButton(
                     kind: .route,
                     itemID: entry.id.uuidString,
@@ -1091,10 +1140,11 @@ struct RouteLibraryListView: View {
                 Button {
                     guard let route = hydratedRoutes[entry.id] else { return }
                     markRecent(entry)
-                    routeToQuickTrain = route
+                    if onSelect != nil { selectPublicRoute(route) }
+                    else { routeToQuickTrain = route }
                 } label: {
-                    Label(tr("Start workout", "Start økt"),
-                          systemImage: "figure.run")
+                    Label(onSelect != nil ? tr("Use route", "Bruk rute") : tr("Start workout", "Start økt"),
+                          systemImage: onSelect != nil ? "checkmark.circle" : "figure.run")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity, minHeight: 46)
@@ -1152,6 +1202,7 @@ struct RouteLibraryListView: View {
                 }
             }
             .buttonStyle(.plain)
+            if onSelect != nil { publicSelectionButton(entry) }
             LibraryFavoriteButton(
                 kind: .route, itemID: entry.id.uuidString,
                 title: entry.title,
@@ -1191,7 +1242,7 @@ struct RouteLibraryListView: View {
         guard selectedCollection == .athlth,
               hydratedRoutes[id] == nil,
               !loadingDetails.contains(id),
-              let entry = entries.first(where: { $0.id == id })
+              let entry = catalog.first(where: { $0.id == id })
         else { return }
         let requestedAccount = session.profile.userID
         // Compact four-column browsing can expose many thumbnails at once.
@@ -1212,7 +1263,7 @@ struct RouteLibraryListView: View {
               session.profile.userID == requestedAccount,
               hydratedRoutes[id] == nil,
               !loadingDetails.contains(id),
-              entries.contains(where: { $0.id == id }) else { return }
+              catalog.contains(where: { $0.id == id }) else { return }
         loadingDetails.insert(id)
         defer { loadingDetails.remove(id) }
 
@@ -1230,9 +1281,7 @@ struct RouteLibraryListView: View {
             guard !Task.isCancelled,
                   session.profile.userID == requestedAccount,
                   selectedCollection == .athlth,
-                  (viewMode == .map
-                   ? entries.prefix(20).contains(where: { $0.id == id })
-                   : entries.contains(where: { $0.id == id }))
+                  catalog.contains(where: { $0.id == id })
             else { return }
             if let resolved { hydratedRoutes[id] = resolved }
         } catch {
@@ -1241,10 +1290,32 @@ struct RouteLibraryListView: View {
     }
 
     @MainActor
+    private func hydrateFilteredCatalog() async {
+        guard selectedCollection == .athlth, criteria.needsGeometry else {
+            filteringGeometry = false
+            return
+        }
+        let key = criteria.key
+        let account = session.profile.userID
+        let candidates = catalog.filter { entry in
+            criteria.length?.matches(entry.distanceKilometers) ?? true
+        }
+        filteringGeometry = true
+        defer { if criteria.key == key && session.profile.userID == account { filteringGeometry = false } }
+        // Fetch details only for the currently loaded catalog pages when a
+        // surface or shape filter explicitly needs them. The normal list
+        // stays metadata-only and continues using lazy thumbnail loading.
+        for entry in candidates where hydratedRoutes[entry.id] == nil {
+            guard !Task.isCancelled, criteria.key == key, session.profile.userID == account else { return }
+            await loadRouteDetail(entry.id)
+        }
+    }
+
+    @MainActor
     private func loadMapRouteGeometry() async {
         // Map is explicit opt-in. Fetch at most 20 full routes, separated by
         // canonical table; browse cards never download GPS or MapKit images.
-        guard viewMode == .map, !Task.isCancelled else { return }
+        guard viewMode == .map, !Task.isCancelled, !criteria.needsGeometry else { return }
         let visible = Array(entries.prefix(20))
         let ids = Set(visible.map(\.id))
         // Release any previous map's geometry after filtering or sorting.
