@@ -455,6 +455,27 @@ enum ATHLTHUniversalCoachPolicy {
         return result.enumerated().map { ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1) }
     }
 
+    /// Newly composed conventional exercises have a uniform prescription.
+    /// Keep their working sets on one parent block, not a series of separate
+    /// exercise cards. Existing individually authored targets use the normal bridge.
+    static func uniformStrengthBlocks(_ exercises: [PlannedExercise]) -> [WorkoutTemplateBlock] {
+        exercises.enumerated().map { index, exercise in
+            var block = WorkoutTemplateBlock(sequence: index + 1, kind: .exercise,
+                title: exercise.embeddedExercise.name, exerciseSlug: nil,
+                distanceMeters: nil, repetitions: exercise.reps, durationSeconds: nil,
+                targetWeightKilograms: exercise.targetWeightKilograms, loadNote: nil,
+                notes: exercise.notes, phase: .main)
+            block.exerciseID = exercise.exerciseID
+            block.exerciseSnapshot = exercise.embeddedExercise
+            block.setCount = exercise.sets
+            block.restBetweenSetsSeconds = exercise.sets > 1 ? Double(exercise.restSeconds ?? 60) : nil
+            block.targetEffortRPE = exercise.targetRPE.flatMap {
+                $0.isFinite && (1...10).contains($0) ? Int($0.rounded()) : nil
+            }
+            return block
+        }
+    }
+
     /// Single-session choice is enforced on the executable timeline before ranking.
     /// For strength, replace generic warm-up notes with an actual practice set
     /// of a library movement already selected for the main session.
@@ -2847,8 +2868,11 @@ final class AIProgramService {
                         targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
                         routeID: nil, exercises: exercises,
                         notes: ATHLTHLocalization.choose(english: "Coach-built from the exercise library. Increase only when targets and technique are met.", norwegian: "Satt sammen av Coach fra øvelsesbiblioteket. Øk først når mål og teknikk er oppfylt."))
+                    let conventional = composeSingleWorkout
+                        ? ATHLTHUniversalCoachPolicy.uniformStrengthBlocks(exercises)
+                        : ATHLTHUnifiedWorkout.editorBlocks(from: workout)
                     let prepared = ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation(
-                        ATHLTHUnifiedWorkout.editorBlocks(from: workout), minutes: minutes)
+                        conventional, minutes: minutes)
                     let estimated = ATHLTHWorkoutDurationEstimator.previewSeconds(for: prepared).map { Int(ceil($0 / 60)) } ?? minutes
                     ATHLTHUnifiedWorkout.apply(blocks: prepared,
                         title: workout.title, routeID: nil, estimatedMinutes: estimated, to: &workout)
