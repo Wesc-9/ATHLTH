@@ -1,6 +1,7 @@
 import CoreLocation
 import MapKit
 import SwiftUI
+import Supabase
 
 // Route selection deliberately shares the Plan workspace's visual language.
 // Preferences are local, persistent, and independent of the current workout.
@@ -46,6 +47,130 @@ private enum SavedRouteFilter: String, CaseIterable, Identifiable {
     }
 }
 
+
+// All route collections use the same toggleable filters, independently of visibility.
+struct ATHLTHRouteBrowseCriteria: Equatable {
+    enum Length: String, CaseIterable, Identifiable {
+        case short, medium, long
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .short: return ATHLTHLocalization.choose(english: "Under 5 km", norwegian: "Under 5 km")
+            case .medium: return "5–10 km"
+            case .long: return ATHLTHLocalization.choose(english: "10 km and up", norwegian: "10 km og opp")
+            }
+        }
+        func matches(_ km: Double) -> Bool {
+            guard km.isFinite, km > 0 else { return false }
+            switch self {
+            case .short: return km < 5
+            case .medium: return km >= 5 && km < 10
+            case .long: return km >= 10
+            }
+        }
+    }
+    enum Direction: String, CaseIterable, Identifiable {
+        case loop, oneWay, returnTrip
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .loop: return ATHLTHLocalization.choose(english: "Loop", norwegian: "Rundtur")
+            case .oneWay: return ATHLTHLocalization.choose(english: "One way", norwegian: "Én vei")
+            case .returnTrip: return ATHLTHLocalization.choose(english: "Out and back", norwegian: "Tur/retur")
+            }
+        }
+        var shape: ATHLTHRouteDetailsPolicy.Shape {
+            switch self {
+            case .loop: return .loop
+            case .oneWay: return .pointToPoint
+            case .returnTrip: return .outAndBack
+            }
+        }
+    }
+    var surface: ATHLTHRouteSurface?
+    var length: Length?
+    var direction: Direction?
+    var needsGeometry: Bool { surface != nil || direction != nil }
+    var isActive: Bool { needsGeometry || length != nil }
+    var key: String { [surface?.rawValue ?? "", length?.rawValue ?? "", direction?.rawValue ?? ""].joined(separator: "|") }
+
+    func matches(_ route: TrainingRoute) -> Bool {
+        if let length, !length.matches(route.distanceKilometers) { return false }
+        if let surface,
+           (ATHLTHRouteDetailsPolicy.cleanedSurfaces(route.surfacePercentages ?? [:])[surface.rawValue] ?? 0) <= 0 { return false }
+        if let direction {
+            guard route.coordinates.count >= 2, ATHLTHRouteDetailsPolicy.shape(route) == direction.shape else { return false }
+        }
+        return true
+    }
+}
+
+struct ATHLTHRouteInlineFilters: View {
+    @Binding var criteria: ATHLTHRouteBrowseCriteria
+    private enum Category: Equatable { case surface, length, direction }
+    @State private var expanded: Category?
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                category(.surface, title: ATHLTHLocalization.choose(english: "Surface", norwegian: "Underlag"), icon: "road.lanes", selected: criteria.surface != nil)
+                if expanded == .surface {
+                    ForEach(ATHLTHRouteSurface.allCases) { option in
+                        chip(option.title, selected: criteria.surface == option) {
+                            criteria.surface = criteria.surface == option ? nil : option
+                        }
+                    }
+                }
+                category(.length, title: ATHLTHLocalization.choose(english: "Length", norwegian: "Lengde"), icon: "ruler", selected: criteria.length != nil)
+                if expanded == .length {
+                    ForEach(ATHLTHRouteBrowseCriteria.Length.allCases) { option in
+                        chip(option.title, selected: criteria.length == option) {
+                            criteria.length = criteria.length == option ? nil : option
+                        }
+                    }
+                }
+                category(.direction, title: ATHLTHLocalization.choose(english: "Route type", norwegian: "Rutetype"), icon: "arrow.triangle.branch", selected: criteria.direction != nil)
+                if expanded == .direction {
+                    ForEach(ATHLTHRouteBrowseCriteria.Direction.allCases) { option in
+                        chip(option.title, selected: criteria.direction == option) {
+                            criteria.direction = criteria.direction == option ? nil : option
+                        }
+                    }
+                }
+            }
+            .padding(.trailing, 8)
+        }
+    }
+
+    private func category(_ category: Category, title: String, icon: String, selected: Bool) -> some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.18)) {
+                expanded = expanded == category ? nil : category
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Label(title, systemImage: icon)
+                Image(systemName: expanded == category ? "chevron.up" : "chevron.down")
+                    .font(.caption2.weight(.semibold))
+            }
+            .athlthLibraryFilterChrome(selected: selected || expanded == category)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+
+    private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text(title)
+                if selected { Image(systemName: "xmark").font(.caption2.weight(.semibold)) }
+            }
+            .athlthLibraryFilterChrome(selected: selected)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+}
+
 private struct PositionedSavedRoute {
     let route: TrainingRoute
     let startDistanceKilometers: Double?
@@ -62,6 +187,10 @@ struct SavedRoutesView: View {
     let selectionTitle: String?
     let onSelect: ((TrainingRoute) -> Void)?
     let showsFavoritesFilter: Bool
+    var favoritesOnly = false
+    @State private var criteria = ATHLTHRouteBrowseCriteria()
+    @State private var remoteFavorites: [TrainingRoute] = []
+    @State private var loadingRemoteFavorites = false
 
     @AppStorage("athlth.routes.picker.sort.v1") private var sortPreference = SavedRouteSort.nearest.rawValue
     @AppStorage("athlth.routes.picker.visibility.v1") private var visibilityPreference = SavedRouteFilter.all.rawValue
@@ -69,11 +198,11 @@ struct SavedRoutesView: View {
     @AppStorage("athlth.routes.picker.minLength.v1") private var minLength = 0.0
     @AppStorage("athlth.routes.picker.maxLength.v1") private var maxLength = 20.0
     @AppStorage("athlth.routes.picker.runPace.v1") private var manualRunSecondsPerKm = 0
-    @AppStorage("athlth.routes.browse.viewMode.v1")
-    private var savedViewMode = ATHLTHRouteBrowseMode.cards.rawValue
+    @AppStorage("athlth.routes.browse.viewMode.v2")
+    private var savedViewMode = ATHLTHRouteBrowseMode.list.rawValue
 
     private var viewMode: ATHLTHRouteBrowseMode {
-        ATHLTHRouteBrowseMode(rawValue: savedViewMode) ?? .cards
+        ATHLTHRouteBrowseMode(rawValue: savedViewMode) ?? .list
     }
 
     private var viewModeBinding: Binding<ATHLTHRouteBrowseMode> {
@@ -98,10 +227,11 @@ struct SavedRoutesView: View {
     @State private var snapshotScrollID = UUID()
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    init(selectionTitle: String? = nil, onSelect: ((TrainingRoute) -> Void)? = nil, showsFavoritesFilter: Bool = true) {
+    init(selectionTitle: String? = nil, onSelect: ((TrainingRoute) -> Void)? = nil, showsFavoritesFilter: Bool = true, favoritesOnly: Bool = false) {
         self.selectionTitle = selectionTitle
         self.onSelect = onSelect
         self.showsFavoritesFilter = showsFavoritesFilter
+        self.favoritesOnly = favoritesOnly
     }
 
     private var sort: SavedRouteSort {
@@ -109,6 +239,7 @@ struct SavedRoutesView: View {
     }
 
     private var filter: SavedRouteFilter {
+        if favoritesOnly { return .favorites }
         let selected = SavedRouteFilter(rawValue: visibilityPreference) ?? .all
         return !showsFavoritesFilter && selected == .favorites ? .all : selected
     }
@@ -117,7 +248,7 @@ struct SavedRoutesView: View {
 
     private var pageFilterKey: String {
         [search, sortPreference, visibilityPreference, String(lengthPreference),
-         String(minLength), String(maxLength)].joined(separator: "|")
+         String(minLength), String(maxLength), criteria.key].joined(separator: "|")
     }
 
     private func startDistance(for route: TrainingRoute) -> Double? {
@@ -139,13 +270,58 @@ struct SavedRoutesView: View {
         }
     }
 
+    private var favoriteIDs: Set<UUID> {
+        Set(favorites.favorites.filter { $0.userID == session.profile.userID && $0.itemType == .route }
+            .compactMap { UUID(uuidString: $0.itemID) })
+    }
+
+    private var sourceRoutes: [TrainingRoute] {
+        guard favoritesOnly else { return session.savedRoutes }
+        let own = session.savedRoutes.filter { favoriteIDs.contains($0.id) || ($0.sharedSourceRouteID.map { favoriteIDs.contains($0) } ?? false) }
+        let sourceIDs = Set(own.flatMap { [$0.id, $0.sharedSourceRouteID].compactMap { $0 } })
+        return own + remoteFavorites.filter { favoriteIDs.contains($0.id) && !sourceIDs.contains($0.id) }
+    }
+
+    @MainActor
+    private func refreshRemoteFavorites() async {
+        guard favoritesOnly else { return }
+        let account = session.profile.userID
+        let ids = favoriteIDs.subtracting(Set(session.savedRoutes.flatMap { [$0.id, $0.sharedSourceRouteID].compactMap { $0 } }))
+        loadingRemoteFavorites = true
+        defer { if session.profile.userID == account { loadingRemoteFavorites = false } }
+        var resolved: [TrainingRoute] = []
+        for id in ids.sorted(by: { $0.uuidString < $1.uuidString }) {
+            guard !Task.isCancelled, session.profile.userID == account else { return }
+            do {
+                if let trail = try await SupabasePublicTrailDiscoveryService().fetch(id: id) {
+                    resolved.append(trail.trainingRoute)
+                } else {
+                    let record: CommunityRouteRecord = try await SupabaseEnvironment.client
+                        .from("community_routes").select().eq("id", value: id).single().execute().value
+                    resolved.append(record.trainingRoute)
+                }
+            } catch { continue }
+        }
+        guard !Task.isCancelled, session.profile.userID == account else { return }
+        remoteFavorites = resolved
+    }
+
+    private func selectRoute(_ route: TrainingRoute, action: (TrainingRoute) -> Void) {
+        if let local = session.savedRoutes.first(where: { $0.id == route.id || $0.sharedSourceRouteID == route.id }) {
+            action(local)
+        } else {
+            session.saveSharedRoute(route, sourceOwnerID: route.ownerID, sourceRouteID: route.id)
+            if let local = session.savedRoutes.first(where: { $0.sharedSourceRouteID == route.id }) { action(local) }
+        }
+    }
+
     private var visibleRoutes: [PositionedSavedRoute] {
         let needle = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        let candidates = session.savedRoutes.filter { route in
+        let candidates = sourceRoutes.filter { route in
             let visible: Bool
             switch filter {
             case .all: visible = true
-            case .favorites: visible = favorites.isFavorite(.route, itemID: route.id.uuidString)
+            case .favorites: visible = favoriteIDs.contains(route.id) || (route.sharedSourceRouteID.map { favoriteIDs.contains($0) } ?? false)
             case .privateOnly: visible = route.visibility == .privateOnly
             case .friends: visible = route.visibility == .friends
             case .publicProfile: visible = route.visibility == .publicProfile
@@ -153,7 +329,7 @@ struct SavedRoutesView: View {
             let matchesSearch = needle.isEmpty ||
                 [route.title, route.startName ?? "", route.endName ?? ""]
                     .contains { $0.localizedCaseInsensitiveContains(needle) }
-            return visible && matchesLength(route.distanceKilometers) && matchesSearch
+            return visible && (criteria.length != nil || matchesLength(route.distanceKilometers)) && criteria.matches(route) && matchesSearch
         }
         let located = candidates.map {
             PositionedSavedRoute(route: $0, startDistanceKilometers: startDistance(for: $0))
@@ -267,13 +443,16 @@ struct SavedRoutesView: View {
         return ScrollView {
             LazyVStack(spacing: 10) {
                 heroHeader
-                if !session.savedRoutes.isEmpty {
+                if !sourceRoutes.isEmpty || favoritesOnly {
                     searchAndFilters(trailingInset: alphabet.targets.isEmpty ? 16 : 40)
                     if sort == .nearest && !hasLocation { locationExplanation }
                     if viewMode == .map && !visibleRoutes.isEmpty { overviewMap }
                 }
 
-                if session.savedRoutes.isEmpty {
+                if loadingRemoteFavorites && sourceRoutes.isEmpty {
+                    ProgressView(tr("Loading routes…", "Henter ruter …"))
+                        .frame(maxWidth: .infinity, minHeight: 120)
+                } else if sourceRoutes.isEmpty && !favoritesOnly {
                     emptyState
                 } else if visibleRoutes.isEmpty {
                     filteredEmptyState
@@ -354,7 +533,7 @@ struct SavedRoutesView: View {
             visibleStartIndex = 0
             visibleLimit = ATHLTHLibraryPagination.pageSize
         }
-        .onChange(of: session.savedRoutes.count) { _, _ in
+        .onChange(of: sourceRoutes.count) { _, _ in
             // New or removed routes reset paging without stealing focus.
             visibleStartIndex = 0
             visibleLimit = ATHLTHLibraryPagination.pageSize
@@ -389,6 +568,7 @@ struct SavedRoutesView: View {
             )
         }
         .onChange(of: session.profile.userID) { _, userID in
+            remoteFavorites.removeAll()
             preferredColumns = ATHLTHLibraryColumnPreference.load(userID: userID)
         }
         .onChange(of: preferredColumns) { _, count in
@@ -397,6 +577,9 @@ struct SavedRoutesView: View {
         .task {
             await favorites.refresh()
             if sort == .nearest { locationStore.start() }
+        }
+        .task(id: session.profile.userID.uuidString + "|" + favoriteIDs.map(\.uuidString).sorted().joined(separator: ",")) {
+            await refreshRemoteFavorites()
         }
         .onChange(of: sortPreference) { _, value in
             if value == SavedRouteSort.nearest.rawValue { locationStore.refresh() }
@@ -471,6 +654,7 @@ struct SavedRoutesView: View {
 
             }
 
+            if !favoritesOnly {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(SavedRouteFilter.allCases.filter { showsFavoritesFilter || $0 != .favorites }) { option in
@@ -496,6 +680,9 @@ struct SavedRoutesView: View {
                 .padding(.trailing, trailingInset)
             }
             .padding(.trailing, -trailingInset)
+            }
+            ATHLTHRouteInlineFilters(criteria: $criteria)
+                .padding(.trailing, -trailingInset)
         }
     }
 
@@ -544,6 +731,7 @@ struct SavedRoutesView: View {
             Button {
                 visibilityPreference = SavedRouteFilter.all.rawValue
                 lengthPreference = 0
+                criteria = ATHLTHRouteBrowseCriteria()
                 sortPreference = SavedRouteSort.nearest.rawValue
             } label: {
                 Label(tr("Clear filters", "Nullstill filtre"), systemImage: "arrow.counterclockwise")
@@ -629,7 +817,7 @@ struct SavedRoutesView: View {
             if let onSelect {
                 Button {
                     markRecent(route)
-                    onSelect(route)
+                    selectRoute(route, action: onSelect)
                 } label: {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 20, weight: .semibold))
@@ -764,7 +952,7 @@ struct SavedRoutesView: View {
                 if let onSelect {
                     Button {
                         markRecent(route)
-                        onSelect(route)
+                        selectRoute(route, action: onSelect)
                     } label: {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundStyle(ATHLTHTheme.accentDeep)
@@ -902,7 +1090,7 @@ struct SavedRoutesView: View {
                 if let onSelect {
                     Button {
                         markRecent(route)
-                        onSelect(route)
+                        selectRoute(route, action: onSelect)
                     } label: {
                         Label(tr("Use route", "Bruk rute"), systemImage: "checkmark.circle.fill")
                             .font(.subheadline.weight(.semibold))
