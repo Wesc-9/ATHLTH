@@ -1060,7 +1060,7 @@ struct AIProgramBuilderView: View {
                         compactOptionsExpanded.toggle()
                         if !compactOptionsExpanded,
                            let section = expandedCompactSection,
-                           [.warmup, .finish, .exclusions, .injuries, .intensity, .exercisePreference, .variation, .readiness, .notes].contains(section) {
+                           [.warmup, .finish, .exclusions, .injuries, .intensity, .exercisePreference, .variation, .readiness].contains(section) {
                             expandedCompactSection = nil
                         }
                     }
@@ -1152,12 +1152,13 @@ struct AIProgramBuilderView: View {
                         Text("Progresjon og variasjon baseres på tilgjengelig treningshistorikk.").font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
                     }
                 }
-                compactCoachRule
+                }
+            }
+            compactCoachSurface {
                 compactCoachRow(.notes, icon: "text.alignleft", title: ATHLTHLocalization.choose(english: "Other preferences", norwegian: "Andre ønsker"),
                     value: coachFocusNotes.isEmpty && selectedGoalIDs.isEmpty ? compactNone :
                         ATHLTHLocalization.choose(english: "Added", norwegian: "Lagt til")) {
                     compactCoachNotes
-                }
                 }
             }
             singleCoachEvidenceHeader
@@ -1208,8 +1209,8 @@ struct AIProgramBuilderView: View {
     private var compactFormatSummary: String {
         if standaloneIntake.hasStrengthSelection {
             return standaloneIntake.method == .traditional
-                ? ATHLTHLocalization.choose(english: "Regular sets", norwegian: "Vanlige øvelser")
-                : ATHLTHLocalization.choose(english: "Coach chooses", norwegian: "Coach velger")
+                ? ATHLTHLocalization.choose(english: "Standard", norwegian: "Standard")
+                : ATHLTHLocalization.choose(english: "Up to Coach", norwegian: "Opp til Coach")
         }
         return endurancePreference.title
     }
@@ -1365,19 +1366,18 @@ struct AIProgramBuilderView: View {
     private var compactCoachFormat: some View {
         VStack(spacing: 0) {
             if standaloneIntake.hasStrengthSelection {
-                coachEditorialRow(ATHLTHLocalization.choose(english: "Regular sets", norwegian: "Vanlige øvelser"),
-                    detail: ATHLTHLocalization.choose(english: "One exercise at a time", norwegian: "Én øvelse om gangen"),
-                    icon: "dumbbell", selected: standaloneIntake.method == .traditional) {
-                    standaloneIntake.method = .traditional
-                    expandedCompactSection = nil
+                Picker(ATHLTHLocalization.choose(english: "Workout format", norwegian: "Treningsformat"), selection: Binding(
+                    get: { standaloneIntake.method == .traditional },
+                    set: { standard in
+                        standaloneIntake.method = standard ? .traditional : nil
+                        expandedCompactSection = nil
+                    })) {
+                    Text(ATHLTHLocalization.choose(english: "Standard", norwegian: "Standard")).tag(true)
+                    Text(ATHLTHLocalization.choose(english: "Up to Coach", norwegian: "Opp til Coach")).tag(false)
                 }
-                Divider().opacity(0.4)
-                coachEditorialRow(ATHLTHLocalization.choose(english: "Open to other formats", norwegian: "Åpen for andre formater"),
-                    detail: ATHLTHLocalization.choose(english: "Coach chooses a suitable method", norwegian: "Coach velger egnet treningsmetode"),
-                    icon: "sparkles", selected: standaloneIntake.method == nil) {
-                    standaloneIntake.method = nil
-                    expandedCompactSection = nil
-                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Workout format", norwegian: "Treningsformat"))
             } else {
                 ForEach(ATHLTHUniversalCoachPolicy.EndurancePreference.choices(running: standaloneIntake.modeWeights[.running] != nil, outdoors: standaloneIntake.locations == [.outdoors])) { preference in
                     coachEditorialRow(preference.title, detail: enduranceDetail(preference), icon: preference.symbol,
