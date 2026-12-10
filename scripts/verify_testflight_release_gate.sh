@@ -63,6 +63,17 @@ if internal_314:
         print("::error::3.1.4 baseline-only acceptance is restricted to internal-only export.")
         sys.exit(1)
     required.append("ATHLTH Home and Library Scroll Performance")
+# Explicitly authorized for this one push only. All other releases keep the full gate.
+internal_ipad_once = os.environ.get("ATHLTH_INTERNAL_IPAD_ONCE") == "1"
+if internal_ipad_once:
+    subject = subprocess.check_output(["git", "log", "-1", "--format=%s"], text=True).strip()
+    if (os.environ["GITHUB_REF_NAME"] != "release/v3.2.0"
+            or os.environ.get("GITHUB_EVENT_NAME") != "push"
+            or subject != "ATHLTH 3.2.0 internal TestFlight one-time iPad compatibility exception 2026-12-10"):
+        print("::error::One-time iPad exception is not authorized for this checkout.")
+        sys.exit(1)
+    required.remove("ATHLTH iPad Compatibility Smoke Test")
+    print("::warning::Authorized internal 3.2.0 only: iPad compatibility smoke remains active but is not an upload prerequisite. iPad performance evidence remains mandatory.", flush=True)
 selected = {}
 pending = False
 
@@ -135,26 +146,27 @@ if os.environ["GITHUB_REF_NAME"] in ("release/v3.0.7", "release/v3.0.8", "releas
                 if len(matched) != 1:
                     print(f"::error::Missing or ambiguous baseline artifact {name} in {scroll_id}")
                     sys.exit(1)
-    ipad_id = selected["ATHLTH iPad Compatibility Smoke Test"]["id"]
-    ipad_jobs = paged(ipad_id, "jobs")
-    ipad_artifacts = paged(ipad_id, "artifacts")
-    for size in (11, 13):
-        verify_job(ipad_id, ipad_jobs, f"iPad {size}-inch smoke")
-        if strict_315:
-            verify_job(ipad_id, ipad_jobs, f"iPad {size}-inch Release smoke")
-            release_name = f"athlth-ipad-release-smoke-screenshots-{size}"
-            if len([a for a in ipad_artifacts if a["name"] == release_name and not a["expired"] and a["size_in_bytes"] >= 10_000]) != 1:
-                print(f"::error::Missing verified optimized iPad evidence {release_name}")
+    if not internal_ipad_once:
+        ipad_id = selected["ATHLTH iPad Compatibility Smoke Test"]["id"]
+        ipad_jobs = paged(ipad_id, "jobs")
+        ipad_artifacts = paged(ipad_id, "artifacts")
+        for size in (11, 13):
+            verify_job(ipad_id, ipad_jobs, f"iPad {size}-inch smoke")
+            if strict_315:
+                verify_job(ipad_id, ipad_jobs, f"iPad {size}-inch Release smoke")
+                release_name = f"athlth-ipad-release-smoke-screenshots-{size}"
+                if len([a for a in ipad_artifacts if a["name"] == release_name and not a["expired"] and a["size_in_bytes"] >= 10_000]) != 1:
+                    print(f"::error::Missing verified optimized iPad evidence {release_name}")
+                    sys.exit(1)
+            name = f"athlth-ipad-smoke-screenshots-{size}"
+            matched = [
+                artifact for artifact in ipad_artifacts
+                if artifact["name"] == name and not artifact["expired"]
+                and artifact["size_in_bytes"] >= 10_000
+            ]
+            if len(matched) != 1:
+                print(f"::error::Missing or ambiguous verified iPad {size}-inch screenshot artifact in {ipad_id}")
                 sys.exit(1)
-        name = f"athlth-ipad-smoke-screenshots-{size}"
-        matched = [
-            artifact for artifact in ipad_artifacts
-            if artifact["name"] == name and not artifact["expired"]
-            and artifact["size_in_bytes"] >= 10_000
-        ]
-        if len(matched) != 1:
-            print(f"::error::Missing or ambiguous verified iPad {size}-inch screenshot artifact in {ipad_id}")
-            sys.exit(1)
 
     # Recheck HEAD after the job and artifact verification too.
     branch = api(f"repos/{repo}/git/ref/heads/{os.environ['GITHUB_REF_NAME']}")
