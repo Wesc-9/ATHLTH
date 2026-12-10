@@ -60,7 +60,7 @@ private enum ATHLTHSettingsCategory: String, CaseIterable, Identifiable {
         case .app: return "app språk language engelsk norsk måleenheter measurements units tid time format widget widgets lock screen siri"
         case .membership: return "medlemskap premium athlth plus abonnement billing betal kjøp purchase restore subscription trial"
         case .privacy: return "privacy personvern rettigheter vilkår terms policy legal"
-        case .developer: return "utvikler developer support diagnostics diagnostikk debug usage ai lab design kort control center"
+        case .developer: return "utvikler developer support diagnostics diagnostikk debug usage ai lab design kort control center tema theme utseende midnight navy"
         }
     }
 }
@@ -83,7 +83,7 @@ struct ATHLTHSettingsView: View {
     @ObservedObject private var garminConnectionStore = GarminPersonalLocalStore.shared
     #endif
 
-    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
+    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.defaultTheme.rawValue
     @State private var showingMembership = false
     @State private var membershipRestoreMessage: String?
     @State private var healthRequestInProgress = false
@@ -92,18 +92,34 @@ struct ATHLTHSettingsView: View {
     @State private var airPodsRoute = ATHLTHAirPodsRoute.current()
     @AppStorage("athlth.airpods.recognizedAudioRoute") private var recognizedAirPodsRoute = ""
 
+    private var canSelectAppearanceTheme: Bool {
+        !session.previewModeEnabled && ATHLTHAppearance.canSelectTheme(
+            signedIn: session.signedIn, role: session.currentRole
+        )
+    }
+
+    private var appearanceThemeSelection: Binding<String> {
+        Binding(
+            get: { canSelectAppearanceTheme ? appearanceTheme : ATHLTHAppearance.defaultTheme.rawValue },
+            set: { value in
+                guard canSelectAppearanceTheme, ATHLTHAppearance(rawValue: value) != nil else { return }
+                appearanceTheme = value
+            }
+        )
+    }
+
     private var appearanceThemeCard: some View {
         ATHLTHCard {
             VStack(alignment: .leading, spacing: 12) {
-                Text(ATHLTHLocalization.choose(english: "Appearance", norwegian: "Utseende"))
+                Text(ATHLTHLocalization.choose(english: "Theme", norwegian: "Tema"))
                     .font(.headline)
-                Picker("Tema", selection: $appearanceTheme) {
+                Picker(ATHLTHLocalization.choose(english: "Theme", norwegian: "Tema"), selection: appearanceThemeSelection) {
                     Text("ATHLTH Original").tag(ATHLTHAppearance.original.rawValue)
                     Text("ATHLTH Champagne").tag(ATHLTHAppearance.champagne.rawValue)
                     Text("Midnight Navy").tag(ATHLTHAppearance.midnightNavy.rawValue)
                 }
                 .pickerStyle(.menu)
-                Text(ATHLTHLocalization.choose(english: "Experimental theme. Reopen the app to refresh all supported surfaces.", norwegian: "Testtema. Åpne appen på nytt for å oppdatere alle støttede flater."))
+                Text(ATHLTHLocalization.choose(english: "Midnight Navy is the default. Admin theme changes apply to this device and its paired Watch.", norwegian: "Midnight Navy er standard. Temavalg for administratorer gjelder denne enheten og tilkoblet Apple Watch."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -122,9 +138,6 @@ struct ATHLTHSettingsView: View {
 
                     if settingsSearchText.isEmpty {
                         quickAccessSection
-                        if session.signedIn && session.currentRole.canAccessControlCenter {
-                            appearanceThemeCard
-                        }
                     }
 
                     if filteredSettingsCategories.isEmpty &&
@@ -1680,6 +1693,11 @@ settingsSection("Account") {
 
     @ViewBuilder
     private var developerSettingsSections: some View {
+        if canSelectAppearanceTheme {
+            settingsSection(ATHLTHLocalization.choose(english: "Appearance", norwegian: "Utseende")) {
+                appearanceThemeCard
+            }
+        }
         if session.signedIn && session.currentRole == .owner {
             settingsSection("Developer Tools") {
                 PremiumSettingsCard {

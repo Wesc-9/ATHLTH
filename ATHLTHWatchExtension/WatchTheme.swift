@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum WatchTheme {
-    private static var appearance: String { UserDefaults.standard.string(forKey: "athlth.appearance.theme") ?? "champagne" }
+    private static var appearance: String { UserDefaults.standard.string(forKey: "athlth.appearance.theme") ?? "midnightNavy" }
     private static func themed(_ champagne: UInt32, _ navy: UInt32, _ original: UInt32) -> Color {
         let rgb = appearance == "midnightNavy" ? navy : appearance == "original" ? original : champagne
         return Color(red: Double((rgb >> 16) & 255) / 255, green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255)

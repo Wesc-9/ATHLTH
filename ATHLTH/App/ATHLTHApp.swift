@@ -37,6 +37,7 @@ struct ATHLTHApp: App {
         // WindowGroup. SwiftUI may evaluate the WindowGroup content closure
         // on its AsyncRenderer executor.
         if !ATHLTHUnitTestHost.isRunning {
+            ATHLTHAppearance.migrateDefaultIfNeeded()
             ATHLTHKeyboardCoordinator.shared.install()
         }
     }
@@ -61,7 +62,7 @@ struct ATHLTHApp: App {
 /// App.body, the crash site observed in iOS 27 / ATHLTH 1.7.6 build 83.
 private struct ATHLTHSceneRootView: View {
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
+    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.defaultTheme.rawValue
     @AppStorage(ATHLTHAppLock.preferenceKey) private var appLockOwner = ""
     @StateObject private var health = HealthKitManager.shared
     @StateObject private var exerciseLibrary = ExerciseLibraryStore()
@@ -118,6 +119,7 @@ private struct ATHLTHSceneRootView: View {
         return sceneConnectivity.tint(ATHLTHPlanDesign.accentInk)
             .onChange(of: appearanceTheme) { _, _ in watchConnection.sendAppearanceTheme() }
             .onChange(of: appSession.signedIn) { _, _ in watchConnection.sendAppearanceTheme() }
+            .onChange(of: appSession.currentRole) { _, _ in watchConnection.sendAppearanceTheme() }
     }
 
     private var sceneContent: some View {

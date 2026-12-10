@@ -71,9 +71,25 @@ enum ATHLTHSideMenuBadgePolicy {
 
 /// One palette for the phone drawer and native iPad Studio sidebar.
 enum ATHLTHSidebarPalette {
-    static let canvas = Color(red: 0.985, green: 0.979, blue: 0.965)
-    static let ink = Color(red: 0.19, green: 0.18, blue: 0.16)
-    static let gold = Color(red: 0.69, green: 0.54, blue: 0.32)
+    static var canvas: Color {
+        ATHLTHAppearance.current == .midnightNavy
+            ? Color(red: 0.961, green: 0.969, blue: 0.980)
+            : Color(red: 0.985, green: 0.979, blue: 0.965)
+    }
+    static var ink: Color {
+        ATHLTHAppearance.current == .midnightNavy
+            ? ATHLTHTheme.primaryText : Color(red: 0.19, green: 0.18, blue: 0.16)
+    }
+    static var gold: Color {
+        ATHLTHAppearance.current == .midnightNavy
+            ? ATHLTHTheme.planGoldInk : Color(red: 0.69, green: 0.54, blue: 0.32)
+    }
+    static var muted: Color {
+        ATHLTHAppearance.current == .midnightNavy ? ATHLTHTheme.mutedText : ATHLTHTrainDesign.secondary
+    }
+    static var selectedSurface: Color {
+        ATHLTHAppearance.current == .midnightNavy ? ATHLTHTheme.planPaleGold : .white
+    }
 }
 
 /// Subtle touch feedback with no permanent colored tiles around each item.
@@ -107,10 +123,11 @@ struct ATHLTHSideMenuView: View {
     let onSelect: (ATHLTHSideMenuDestination) -> Void
     let onDismiss: () -> Void
 
-    private let menuSurface = ATHLTHSidebarPalette.canvas
-    private let menuInk = ATHLTHSidebarPalette.ink
-    private let menuMuted = ATHLTHTrainDesign.secondary
-    private let menuBronze = ATHLTHSidebarPalette.gold
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.defaultTheme.rawValue
+    private var menuSurface: Color { ATHLTHSidebarPalette.canvas }
+    private var menuInk: Color { ATHLTHSidebarPalette.ink }
+    private var menuMuted: Color { ATHLTHSidebarPalette.muted }
+    private var menuBronze: Color { ATHLTHSidebarPalette.gold }
 
     private var badges: (inbox: Int, notifications: Int, total: Int) {
         ATHLTHSideMenuBadgePolicy.counts(
@@ -122,6 +139,7 @@ struct ATHLTHSideMenuView: View {
     }
 
     var body: some View {
+        let _ = appearanceTheme
         GeometryReader { geometry in
             VStack(alignment: .leading, spacing: 0) {
                 header
@@ -275,7 +293,7 @@ struct ATHLTHSideMenuView: View {
             .frame(maxWidth: .infinity, minHeight: dynamicTypeSize.isAccessibilitySize ? 64 : 46, alignment: .leading)
             .background {
                 if selected {
-                    RoundedRectangle(cornerRadius: 11).fill(.white)
+                    RoundedRectangle(cornerRadius: 11).fill(ATHLTHSidebarPalette.selectedSurface)
                 }
             }
             .contentShape(Rectangle())

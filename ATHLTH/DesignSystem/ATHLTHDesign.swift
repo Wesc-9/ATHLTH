@@ -19,13 +19,32 @@ enum ATHLTHCoverSafeArea {
 enum ATHLTHAppearance: String, CaseIterable {
     case original, champagne, midnightNavy
     static let storageKey = "athlth.appearance.theme"
+    static let defaultTheme: Self = .midnightNavy
+    private static let defaultMigrationKey = "athlth.appearance.midnightNavyDefaultMigrated"
+
+    static func canSelectTheme(signedIn: Bool, role: AccountRole?) -> Bool {
+        signedIn && role?.canAccessControlCenter == true
+    }
+
+    static func resolved(signedIn: Bool, role: AccountRole?, storedTheme: String?) -> Self {
+        guard canSelectTheme(signedIn: signedIn, role: role) else { return defaultTheme }
+        return storedTheme.flatMap(Self.init(rawValue:)) ?? defaultTheme
+    }
+
+    // Reset the legacy experimental choice once, then preserve new admin choices.
+    static func migrateDefaultIfNeeded(defaults: UserDefaults = .standard) {
+        guard !defaults.bool(forKey: defaultMigrationKey) else { return }
+        defaults.removeObject(forKey: storageKey)
+        defaults.set(true, forKey: defaultMigrationKey)
+    }
+
     static var current: Self {
         let defaults = UserDefaults.standard
-        guard defaults.bool(forKey: "session.signedIn"),
-              let rawRole = defaults.string(forKey: "session.accountRole"),
-              let role = AccountRole(rawValue: rawRole),
-              role.canAccessControlCenter else { return .champagne }
-        return Self(rawValue: defaults.string(forKey: storageKey) ?? "") ?? .champagne
+        return resolved(
+            signedIn: defaults.bool(forKey: "session.signedIn"),
+            role: defaults.string(forKey: "session.accountRole").flatMap(AccountRole.init(rawValue:)),
+            storedTheme: defaults.string(forKey: storageKey)
+        )
     }
 }
 
@@ -173,7 +192,7 @@ struct ATHLTHCard<Content: View>: View {
 
     @ViewBuilder var content: Content
 
-    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
+    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.defaultTheme.rawValue
 
     var body: some View {
         let _ = appearanceTheme

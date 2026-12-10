@@ -7,9 +7,18 @@ struct ATHLTHWatchApp: App {
     @WKApplicationDelegateAdaptor(WatchAppDelegate.self)
     private var appDelegate
 
-    @AppStorage("athlth.appearance.theme") private var appearanceTheme = "champagne"
+    @AppStorage("athlth.appearance.theme") private var appearanceTheme = "midnightNavy"
     @StateObject private var routeStore = WatchRouteStore.shared
     @StateObject private var workoutManager = WatchWorkoutManager.shared
+
+    init() {
+        let defaults = UserDefaults.standard
+        let migrationKey = "athlth.appearance.midnightNavyDefaultMigrated"
+        if !defaults.bool(forKey: migrationKey) {
+            defaults.removeObject(forKey: "athlth.appearance.theme")
+            defaults.set(true, forKey: migrationKey)
+        }
+    }
 
     var body: some Scene {
         WindowGroup {
