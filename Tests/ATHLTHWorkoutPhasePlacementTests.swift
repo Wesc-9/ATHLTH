@@ -451,4 +451,64 @@ final class ATHLTHWorkoutPhasePlacementTests: XCTestCase {
                        [240, 120, 240, 120, 240, 120, 240])
     }
 
+
+    func testSavedWorkoutMergesEachSectionAndKeepsIntervalsTogether() {
+        let group = UUID()
+        var effort = block("Drag", phase: .main, group: group)
+        effort.groupKind = .intervals
+        effort.groupRounds = 1
+        var pause = block("Aktiv pause", phase: .recovery, group: group)
+        pause.groupKind = .intervals
+        pause.groupRounds = 1
+        pause = ATHLTHActiveRecovery.convert(pause, active: true)
+        let source = [block("Ny oppvarming", phase: .warmup), effort, pause,
+                      block("Ny avslutning", phase: .cooldown)]
+        let existing = [block("Oppvarming", phase: .warmup),
+                        block("Hoveddel", phase: .main),
+                        block("Avslutning", phase: .cooldown)]
+        let merged = ATHLTHWorkoutPhasePlacement.importingWorkout(source, into: existing)
+        XCTAssertEqual(merged.map(\.title), ["Oppvarming", "Ny oppvarming", "Hoveddel",
+            "Drag", pause.title, "Avslutning", "Ny avslutning"])
+        XCTAssertEqual(merged.map(\.sequence), Array(1...7))
+        XCTAssertEqual(merged[0].editorDragID, existing[0].editorDragID)
+        XCTAssertEqual(merged[3].groupID, merged[4].groupID)
+        XCTAssertNotEqual(merged[3].groupID, group)
+        XCTAssertEqual(merged[4].resolvedPhase, .recovery)
+        let again = ATHLTHWorkoutPhasePlacement.importingWorkout(source, into: merged)
+        XCTAssertEqual(Set(again.compactMap(\.groupID)).count, 2)
+        XCTAssertEqual(Set(again.map(\.editorDragID)).count, again.count)
+    }
+
+    func testSavedWorkoutReplacementKeepsPhasesWithoutOldContent() {
+        let source = [block("Warmup", phase: .warmup), block("Work", phase: .main),
+                      block("Cooldown", phase: .cooldown)]
+        let result = ATHLTHWorkoutPhasePlacement.importingWorkout(source, into: [])
+        XCTAssertEqual(result.map(\.resolvedPhase), [.warmup, .main, .cooldown])
+        XCTAssertEqual(result.map(\.title), source.map(\.title))
+        XCTAssertNotEqual(result[0].editorDragID, source[0].editorDragID)
+    }
+
+    func testLegacyCardioReferencesKeepTargetsAndChooseWalkingForActivePause() {
+        var work = block("30 sek raskt", phase: .main, group: UUID())
+        work.groupKind = .intervals
+        work.durationSeconds = 30
+        work.targetHeartRateZone = 4
+        var pause = ATHLTHActiveRecovery.convert(work, active: true)
+        pause.exerciseSlug = nil
+        let linked = ATHLTHIntervalCardioExercise.addingMissingReference(work)
+        let recovery = ATHLTHIntervalCardioExercise.addingMissingReference(pause)
+        XCTAssertEqual(linked.exerciseSlug, "running")
+        XCTAssertEqual(linked.durationSeconds, 30)
+        XCTAssertEqual(linked.targetHeartRateZone, 4)
+        XCTAssertEqual(recovery.exerciseSlug, "walking")
+        XCTAssertEqual(recovery.cardioActivity, .walking)
+        var passive = pause
+        passive = ATHLTHActiveRecovery.convert(passive, active: false)
+        XCTAssertNil(ATHLTHIntervalCardioExercise.addingMissingReference(passive).exerciseSlug)
+        let warmup = block("Warmup", phase: .warmup)
+        XCTAssertNil(ATHLTHIntervalCardioExercise.addingMissingReference(warmup).exerciseSlug)
+        XCTAssertEqual(ATHLTHIntervalCardioExercise.addingMissingReference(
+            warmup, includeOrdinaryRuns: true).exerciseSlug, "running")
+    }
+
 }

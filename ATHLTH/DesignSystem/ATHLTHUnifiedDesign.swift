@@ -15,7 +15,7 @@ enum ATHLTHUnifiedDesign {
 }
 
 struct ATHLTHUnifiedCard<Content: View>: View {
-    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
+    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.defaultTheme.rawValue
 
     var compact = false
     @ViewBuilder var content: Content

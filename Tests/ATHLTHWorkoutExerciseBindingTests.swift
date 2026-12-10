@@ -358,7 +358,7 @@ final class ATHLTHWorkoutExerciseBindingTests: XCTestCase {
         XCTAssertNotNil(bound.exerciseID)
     }
 
-    func testUnreferencedCardioBlockIsNotFalselyLinked() {
+    func testUnreferencedTypedCardioBlockBindsCanonicalRunningExercise() {
         var run = strengthBlock(title: "Running", slug: nil)
         run.kind = .run
         run.exerciseID = nil
@@ -367,7 +367,8 @@ final class ATHLTHWorkoutExerciseBindingTests: XCTestCase {
             &session, library: ExerciseLibraryStore().allExercises
         )
         XCTAssertTrue(result.isReady)
-        XCTAssertNil(session.workoutBlocks?.first?.exerciseID)
+        XCTAssertNotNil(session.workoutBlocks?.first?.exerciseID)
+        XCTAssertNotNil(session.workoutBlocks?.first?.exerciseSlug)
     }
 
     func testCardioAndNotesDoNotRequireStrengthExerciseIdentity() {

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Scoped personal pace editing. The published workout timeline remains
-/// unchanged; these controls edit only the athlete's target overlay.
+/// Shared scope selector for pace and heart rate. Every eligible index is
+/// the original recipe index, never a filtered or expanded display index.
 struct ATHLTHWorkoutPaceTargetPicker: View {
     let steps: [WorkoutTemplateBlock]
     let commonSeconds: Int
@@ -9,178 +9,152 @@ struct ATHLTHWorkoutPaceTargetPicker: View {
     @Binding var scope: ATHLTHWorkoutPacePlan.Scope
     @Binding var selectedIndices: Set<Int>
     @Binding var individualPaces: [Int: Int]
+    var isHeartRate: Bool = false
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
 
-    private var eligible: [Int] {
-        ATHLTHWorkoutPacePlan.eligibleIndices(in: steps)
-    }
+    private var eligible: Set<Int> { Set(ATHLTHWorkoutPacePlan.eligibleIndices(in: steps)) }
+    private var work: Set<Int> { Set(ATHLTHWorkoutPacePlan.suggestedWorkIndices(in: steps)) }
+    private var isSelective: Bool { scope == .selectedSteps || scope == .individual }
 
-    private var work: [Int] {
-        ATHLTHWorkoutPacePlan.suggestedWorkIndices(in: steps)
+    private var scopeSelection: Binding<ATHLTHWorkoutPacePlan.Scope> {
+        Binding(get: { scope == .individual ? .selectedSteps : scope },
+                set: { scope = $0 })
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(tr("Apply pace to", "Bruk måltempo på"))
+            Text(tr("Apply target to", "Målet gjelder"))
                 .font(.subheadline.weight(.semibold))
-
-            Picker(tr("Target scope", "Målomfang"), selection: $scope) {
-                Text(tr("Work intervals", "Alle drag"))
-                    .tag(ATHLTHWorkoutPacePlan.Scope.allWork)
-                Text(tr("Choose steps", "Velg deler"))
-                    .tag(ATHLTHWorkoutPacePlan.Scope.selectedSteps)
-                Text(tr("Each step", "Per del"))
-                    .tag(ATHLTHWorkoutPacePlan.Scope.individual)
+            Picker(tr("Target scope", "Målomfang"), selection: scopeSelection) {
+                Text(tr("Whole workout", "Hele økten")).tag(ATHLTHWorkoutPacePlan.Scope.allWorkout)
+                Text(tr("Main set", "Hoveddel")).tag(ATHLTHWorkoutPacePlan.Scope.allWork)
+                Text(tr("Select steps", "Velg deler")).tag(ATHLTHWorkoutPacePlan.Scope.selectedSteps)
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("athlth-pace-scope")
 
-            if scope == .allWork {
+            if isSelective {
+                HStack {
+                    Text(tr("\(selectedIndices.intersection(eligible).count) selected",
+                            "\(selectedIndices.intersection(eligible).count) valgt"))
+                        .fontWeight(.semibold)
+                    Spacer()
+                    Button(tr("Main set", "Hoveddel")) { selectedIndices = work }
+                    Button(tr("Select all", "Velg alle")) { selectedIndices = eligible }
+                }
+                .font(.caption)
+                .tint(ATHLTHPlanDesign.accentInk)
+                if !isHeartRate {
+                    Toggle(tr("Individual pace per step", "Individuell fart per del"), isOn: Binding(
+                        get: { scope == .individual },
+                        set: { scope = $0 ? .individual : .selectedSteps }
+                    ))
+                    .font(.caption)
+                    .tint(ATHLTHPlanDesign.accentInk)
+                }
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    ForEach(ATHLTHWorkoutPhaseOutline.sections(for: steps)) { section in
+                        let indices = section.indices.filter { eligible.contains($0) }
+                        if !indices.isEmpty {
+                            HStack {
+                                Text(phaseTitle(section.phase))
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                Spacer()
+                                Button {
+                                    if Set(indices).isSubset(of: selectedIndices) {
+                                        selectedIndices.subtract(indices)
+                                    } else {
+                                        selectedIndices.formUnion(indices)
+                                    }
+                                } label: {
+                                    Image(systemName: Set(indices).isSubset(of: selectedIndices)
+                                        ? "checkmark.circle.fill" : "circle")
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                .accessibilityLabel(tr("Select section", "Velg kategori") + " " + phaseTitle(section.phase))
+                            }
+                            .padding(.top, 3)
+                            ForEach(indices, id: \.self) { index in stepRow(index) }
+                        }
+                    }
+                }
+            } else {
                 Label(
-                    tr(
-                        "Same pace on \(work.count) work intervals. Warm-up and recovery stay as prescribed.",
-                        "Lik fart på \(work.count) arbeidsdrag. Oppvarming og pauser beholdes som planlagt."
-                    ),
+                    tr("Target applies to \(scope == .allWorkout ? eligible.count : work.count) active steps.",
+                       "Målet gjelder \(scope == .allWorkout ? eligible.count : work.count) aktive deløkter."),
                     systemImage: "checkmark.circle"
                 )
                 .font(.caption)
                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            } else {
-                HStack {
-                    Text(tr(
-                        "\(selectedIndices.intersection(Set(eligible)).count) selected",
-                        "\(selectedIndices.intersection(Set(eligible)).count) valgt"
-                    ))
-                    .font(.caption.weight(.semibold))
-                    Spacer()
-                    Button(tr("Work only", "Bare drag")) {
-                        selectedIndices = Set(work)
-                    }
-                    Button(tr("Select all", "Velg alle")) {
-                        selectedIndices = Set(eligible)
-                    }
-                }
-                .font(.caption)
-                .tint(ATHLTHPlanDesign.accentInk)
-
-                LazyVStack(spacing: 8) {
-                    ForEach(steps.indices, id: \.self) { index in
-                        stepRow(index)
-                    }
-                }
             }
-
-            Text(tr(
-                "The intervals retain their distance, duration and source HR zones. Heart rate rises gradually during each interval.",
-                "Distanse, varighet og anbefalte pulssoner beholdes. Pulsen stiger gradvis under hvert drag."
-            ))
-            .font(.caption)
-            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            .fixedSize(horizontal: false, vertical: true)
+            Label(tr("Active and passive recoveries keep their original targets.",
+                     "Aktive og passive pauser beholder sine opprinnelige mål."),
+                  systemImage: "lock")
+                .font(.caption)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityIdentifier("athlth-pace-target-picker")
     }
 
-    private func stepRow(_ index: Int) -> some View {
-        let step = steps[index]
-        let eligible = step.kind == .run
-        let selected = selectedIndices.contains(index)
-        return VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 9) {
-                Button {
-                    if selected {
-                        selectedIndices.remove(index)
-                    } else if eligible {
-                        selectedIndices.insert(index)
-                    }
-                } label: {
-                    Image(systemName: selected && eligible
-                          ? "checkmark.circle.fill" : "circle")
-                        .font(.title3)
-                        .foregroundStyle(
-                            selected && eligible
-                                ? ATHLTHPlanDesign.accentInk
-                                : ATHLTHPlanDesign.secondaryInk
-                        )
-                        .frame(width: 34, height: 38)
-                }
-                .buttonStyle(.plain)
-                .disabled(!eligible)
-                .accessibilityLabel(tr(
-                    selected ? "Deselect step" : "Select step",
-                    selected ? "Fjern valg" : "Velg øktdel"
-                ))
-                .accessibilityIdentifier("athlth-pace-step-\(index)")
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("\(index + 1). " + step.title)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                        .lineLimit(2)
-                    HStack(spacing: 5) {
-                        Text(step.resolvedPhase.title)
-                        if let duration = step.durationSeconds, duration > 0 {
-                            Text("·")
-                            Text(ATHLTHWorkoutDurationEstimator.conciseDuration(duration))
-                        } else if let meters = step.distanceMeters, meters > 0 {
-                            Text("·")
-                            Text(String(format: "%.1f km", meters / 1_000))
-                        }
-                    }
-                    .font(.caption2)
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                }
-                Spacer(minLength: 0)
-            }
-
-            if let pulse = ATHLTHPlannedHeartRatePreview.rangeText(
-                for: step, maximumBPM: maximumBPM
-            ) {
-                Text(pulse)
-                    .font(.caption2)
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    .padding(.leading, 42)
-            }
-
-            if !eligible {
-                Text(tr(
-                    "Passive recovery: no pace target",
-                    "Passiv pause: ikke noe måltempo"
-                ))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .padding(.leading, 42)
-            } else if scope == .individual && selected {
-                Stepper(
-                    value: Binding(
-                        get: { individualPaces[index] ?? commonSeconds },
-                        set: { individualPaces[index] = $0 }
-                    ),
-                    in: 120...959,
-                    step: 5
-                ) {
-                    Text(
-                        tr("Target: ", "Mål: ") +
-                        paceString(individualPaces[index] ?? commonSeconds)
-                    )
-                    .font(.caption.weight(.medium))
-                    .monospacedDigit()
-                }
-                .tint(ATHLTHPlanDesign.accentInk)
-                .padding(.leading, 42)
-            }
-        }
-        .padding(10)
-        .background(
-            selected && eligible ? ATHLTHPlanDesign.selectedSurface : Color.white,
-            in: RoundedRectangle(cornerRadius: 14)
-        )
+    private func phaseTitle(_ phase: WorkoutPhaseKind) -> String {
+        phase == .cooldown ? tr("Cool-down", "Avslutning") : phase.title
     }
 
-    private func paceString(_ total: Int) -> String {
-        String(format: "%d:%02d min/km", total / 60, total % 60)
+    private func stepRow(_ index: Int) -> some View {
+        let step = steps[index]
+        let selected = selectedIndices.contains(index)
+        return VStack(alignment: .leading, spacing: 7) {
+            Button {
+                if selected { selectedIndices.remove(index) }
+                else { selectedIndices.insert(index) }
+            } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.title3)
+                        .foregroundStyle(selected ? ATHLTHPlanDesign.accentInk : ATHLTHPlanDesign.secondaryInk)
+                        .frame(width: 30, height: 36)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(ATHLTHWorkoutNameSuggestion.cardioPhaseTitle(step) ?? step.title)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                            .lineLimit(2)
+                        Text(step.targetText ?? phaseTitle(step.resolvedPhase))
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                    Spacer(minLength: 0)
+                    Text("\(index + 1)")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier("athlth-pace-step-\(index)")
+
+            if !isHeartRate && scope == .individual && selected {
+                Stepper(value: Binding(
+                    get: { individualPaces[index] ?? commonSeconds },
+                    set: { individualPaces[index] = $0 }
+                ), in: 120...959, step: 5) {
+                    Text(String(format: "%d:%02d min/km",
+                                (individualPaces[index] ?? commonSeconds) / 60,
+                                (individualPaces[index] ?? commonSeconds) % 60))
+                        .font(.caption.weight(.medium).monospacedDigit())
+                }
+                .tint(ATHLTHPlanDesign.accentInk)
+                .padding(.leading, 39)
+            }
+        }
+        .padding(9)
+        .background(selected ? ATHLTHPlanDesign.selectedSurface : Color.white,
+                    in: RoundedRectangle(cornerRadius: 12))
     }
 }

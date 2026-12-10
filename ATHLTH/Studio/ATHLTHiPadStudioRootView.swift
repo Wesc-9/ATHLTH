@@ -122,7 +122,7 @@ private struct ATHLTHStudioInboxSidebarButton: View {
             .background {
                 if selected {
                     RoundedRectangle(cornerRadius: 11)
-                        .fill(Color.white)
+                        .fill(ATHLTHSidebarPalette.selectedSurface)
                 }
             }
             .contentShape(Rectangle())
@@ -241,7 +241,7 @@ struct ATHLTHiPadStudioRootView: View {
     @State private var showingPresentation = false
 
     private let resetNavigationOnLaunch: Bool
-    private let canvas = ATHLTHSidebarPalette.canvas
+    private var canvas: Color { ATHLTHSidebarPalette.canvas }
     private var ink: Color { ATHLTHTheme.primaryText }
     private var gold: Color { ATHLTHTheme.premiumGold }
 
@@ -302,7 +302,7 @@ struct ATHLTHiPadStudioRootView: View {
         _sidebarVisibility = State(initialValue: .all)
     }
 
-    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
+    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.defaultTheme.rawValue
 
     var body: some View {
         let _ = appearanceTheme
@@ -1127,7 +1127,7 @@ struct ATHLTHiPadStudioRootView: View {
             .background {
                 if selected {
                     RoundedRectangle(cornerRadius: 11)
-                        .fill(Color.white)
+                        .fill(ATHLTHSidebarPalette.selectedSurface)
                 }
             }
             .contentShape(Rectangle())

@@ -40,6 +40,48 @@ enum ProfileGearCategory: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+/// Session choices are independent of the profile collection: users can
+/// own multiple products, but a session uses one watch, shoe pair and headset.
+enum ATHLTHWorkoutGearSelectionPolicy {
+    static func isExclusive(_ category: ProfileGearCategory) -> Bool {
+        category != .other
+    }
+
+    static func selecting(_ item: ProfileGearItem, in selected: Set<UUID>,
+                          items: [ProfileGearItem]) -> Set<UUID> {
+        var result = selected
+        if isExclusive(item.category) {
+            result.subtract(items.filter { $0.category == item.category }.map(\.id))
+        }
+        result.insert(item.id)
+        return result
+    }
+
+    static func clearing(_ category: ProfileGearCategory, in selected: Set<UUID>,
+                         items: [ProfileGearItem]) -> Set<UUID> {
+        selected.subtracting(items.filter { $0.category == category }.map(\.id))
+    }
+
+    /// Deterministic repair for older drafts with multiple items in one slot.
+    /// Prefer the featured selection, then the newest item, then stable ID.
+    /// Unknown IDs remain untouched until the user's gear has loaded.
+    static func normalized(_ selected: Set<UUID>, items: [ProfileGearItem]) -> Set<UUID> {
+        var result = selected
+        for category in ProfileGearCategory.allCases where isExclusive(category) {
+            let chosen = items.filter { $0.category == category && selected.contains($0.id) }
+                .sorted {
+                    if $0.isFeatured != $1.isFeatured { return $0.isFeatured }
+                    if $0.createdAt != $1.createdAt {
+                        return ($0.createdAt ?? .distantPast) > ($1.createdAt ?? .distantPast)
+                    }
+                    return $0.id.uuidString < $1.id.uuidString
+                }
+            result.subtract(chosen.dropFirst().map(\.id))
+        }
+        return result
+    }
+}
+
 struct ProfileGearItem: Codable, Identifiable, Hashable {
     let id: UUID
     let userID: UUID
@@ -517,12 +559,13 @@ final class ProfileGearStore: ObservableObject {
     }
 
     func prepareNextWorkoutGear(_ gearIDs: Set<UUID>) {
-        preparedWorkoutGearIDs = gearIDs
+        let normalized = ATHLTHWorkoutGearSelectionPolicy.normalized(gearIDs, items: items)
+        preparedWorkoutGearIDs = normalized
         hasPreparedWorkoutGearSelection = true
         preparedWorkoutGearAt = Date()
 
         defaults.set(
-            gearIDs.map(\.uuidString),
+            normalized.map(\.uuidString),
             forKey: Self.preparedGearIDsKey
         )
         defaults.set(
@@ -859,7 +902,9 @@ final class ProfileGearStore: ObservableObject {
                 .filter { $0.userID == userID }
                 .map(\.id)
         )
-        let selected = gearIDs.intersection(ownedIDs)
+        let selected = ATHLTHWorkoutGearSelectionPolicy.normalized(
+            gearIDs.intersection(ownedIDs), items: items.filter { $0.userID == userID }
+        )
         let existing = usageRecords.filter {
             $0.workoutID == workout.id
         }

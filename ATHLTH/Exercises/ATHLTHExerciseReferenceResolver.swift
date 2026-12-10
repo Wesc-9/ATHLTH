@@ -497,6 +497,27 @@ enum ATHLTHExerciseReferenceResolver {
             if byIdentifier.count == 1 {
                 return visibleEquivalent(of: byIdentifier[0], in: library)
             }
+            // The four shared cardio choices are portable public IDs.
+            // Resolve only reviewed catalog identities, never a custom
+            // exercise with a similar display name.
+            if block.kind == .run,
+               let choice = ATHLTHIntervalCardioExercise.allCases.first(where: { $0.slug == slug }) {
+                let aliases: [String]
+                switch choice {
+                case .run: aliases = ["running", "athlth-native-running"]
+                case .walk: aliases = ["walking", "athlth-native-walking"]
+                case .treadmillRun: aliases = ["treadmill-running", "treadmill-run", "athlth-native-treadmill-running"]
+                case .treadmillWalk: aliases = ["treadmill-walking", "athlth-native-treadmill-walking"]
+                }
+                for identifier in aliases {
+                    let matches = library.filter {
+                        $0.source != .custom && $0.sourceIdentifier == identifier
+                    }
+                    if matches.count == 1 {
+                        return visibleEquivalent(of: matches[0], in: library)
+                    }
+                }
+            }
             // Older imported recipes used the public native source slug
             // without the "athlth-native-" prefix. Match only a reviewed,
             // real bundled exercise and never a similarly named private one.

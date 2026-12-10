@@ -523,24 +523,43 @@ struct ATHLTHInsightsSleepStagesCard: View {
         return nil
     }
 
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.defaultTheme.rawValue
+
+    private var stageColors: (core: Color, deep: Color, rem: Color) {
+        if ATHLTHAppearance.current == .midnightNavy {
+            return (
+                Color(red: 0.32, green: 0.44, blue: 0.55),
+                ATHLTHTheme.accentDeep,
+                Color(red: 0.50, green: 0.60, blue: 0.70)
+            )
+        }
+        return (
+            Color(red: 0.75, green: 0.67, blue: 0.53),
+            Color(red: 0.52, green: 0.49, blue: 0.45),
+            Color(red: 0.79, green: 0.80, blue: 0.78)
+        )
+    }
+
     private var stages: [(String, TimeInterval, Color)] {
+        let colors = stageColors
         if let g = garminStages {
             return [
-                ("Lett · Garmin", g.0, Color(red: 0.75, green: 0.67, blue: 0.53)),
-                ("Dyp", g.1, Color(red: 0.52, green: 0.49, blue: 0.45)),
-                ("REM", g.2, Color(red: 0.79, green: 0.80, blue: 0.78))
+                ("Lett · Garmin", g.0, colors.core),
+                ("Dyp", g.1, colors.deep),
+                ("REM", g.2, colors.rem)
             ]
         }
         return [
             (ATHLTHLocalization.choose(english: "Core", norwegian: "Kjerne"),
-             health.sleep.core, Color(red: 0.75, green: 0.67, blue: 0.53)),
+             health.sleep.core, colors.core),
             (ATHLTHLocalization.choose(english: "Deep", norwegian: "Dyp"),
-             health.sleep.deep, Color(red: 0.52, green: 0.49, blue: 0.45)),
-            ("REM", health.sleep.rem, Color(red: 0.79, green: 0.80, blue: 0.78))
+             health.sleep.deep, colors.deep),
+            ("REM", health.sleep.rem, colors.rem)
         ]
     }
 
     var body: some View {
+        let _ = appearanceTheme
         VStack(alignment: .leading, spacing: 11) {
             Text(ATHLTHLocalization.choose(
                 english: "Last night's sleep stages", norwegian: "Siste søvns faser"
@@ -567,9 +586,15 @@ struct ATHLTHInsightsSleepStagesCard: View {
                     ForEach(0..<stages.count, id: \.self) { index in
                             let stage = stages[index]
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(stage.0)
-                                .font(.caption2)
-                                .foregroundStyle(ATHLTHInsightsStyle.muted)
+                            HStack(spacing: 4) {
+                                Circle()
+                                    .fill(stage.2)
+                                    .frame(width: 7, height: 7)
+                                    .accessibilityHidden(true)
+                                Text(stage.0)
+                                    .font(.caption2)
+                                    .foregroundStyle(ATHLTHInsightsStyle.muted)
+                            }
                             Text("\(Int((stage.1 / 60).rounded())) min")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(ATHLTHInsightsStyle.ink)

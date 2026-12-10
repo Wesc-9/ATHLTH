@@ -125,9 +125,22 @@ enum ATHLTHQuickRunTimelineAdapter {
                 blocks[index].treadmillInclinePercent = environment == .treadmill
                     ? (blocks[index].treadmillInclinePercent ?? 0) : nil
                 if environment != .outdoor { blocks[index].routeID = nil }
+                // A legacy projected movement has only a portable reference.
+                // Update it with the explicitly selected environment.
+                refreshPortableCardioReference(&blocks[index])
             }
         }
-        return blocks
+        return ATHLTHCardioRecipePolicy.normalized(blocks)
+    }
+
+    private static func refreshPortableCardioReference(_ block: inout WorkoutTemplateBlock) {
+        guard block.kind == .run, block.routeID == nil,
+              block.exerciseID == nil, block.exerciseSnapshot == nil,
+              block.exerciseSlug == nil || ATHLTHIntervalCardioExercise.allCases.contains(where: { $0.slug == block.exerciseSlug })
+        else { return }
+        let treadmill = block.treadmillInclinePercent != nil
+        let walking = block.cardioActivity == .walking
+        block.exerciseSlug = ATHLTHIntervalCardioExercise(walking: walking, treadmill: treadmill).slug
     }
 
     static func validationError(for workout: PlannedSession) -> String? {
@@ -213,8 +226,9 @@ enum ATHLTHQuickRunTimelineAdapter {
             if environment != .outdoor {
                 recipe[index].routeID = nil
             }
+            refreshPortableCardioReference(&recipe[index])
         }
-        copy.workoutBlocks = recipe
+        copy.workoutBlocks = ATHLTHCardioRecipePolicy.normalized(recipe)
         switch environment {
         case .outdoor: copy.workoutCategory = "running"
         case .indoor: copy.workoutCategory = "indoor"
