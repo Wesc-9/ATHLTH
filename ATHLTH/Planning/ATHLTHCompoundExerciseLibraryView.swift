@@ -140,13 +140,7 @@ struct ATHLTHCompoundExerciseLibraryView: View {
                                 )
                             } label: {
                                 HStack(spacing: 12) {
-                                    Image(systemName: item.category == .strength
-                                        ? "dumbbell" : "figure.run")
-                                        .font(.title3.weight(.medium))
-                                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                        .frame(width: 46, height: 46)
-                                        .background(ATHLTHPlanDesign.selectedSurface,
-                                                    in: RoundedRectangle(cornerRadius: 13))
+                                    ATHLTHCompoundArtwork(blocks: item.blocks, symbol: item.category == .strength ? "dumbbell" : "figure.run", size: 40)
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(item.title)
                                             .font(.subheadline.weight(.semibold))
@@ -215,6 +209,57 @@ struct ATHLTHCompoundExerciseLibraryView: View {
 }
 
 /// Full prescription before insertion: no warm-up/cool-down duplication.
+/// Use the library entry for each role once, independently of the round count.
+struct ATHLTHCompoundArtwork: View {
+    @EnvironmentObject private var library: ExerciseLibraryStore
+    let blocks: [WorkoutTemplateBlock]
+    let symbol: String
+    let size: CGFloat
+
+    static func roles(in blocks: [WorkoutTemplateBlock]) -> [WorkoutTemplateBlock] {
+        guard blocks.contains(where: \.isRestOrActiveRecovery),
+              let effort = blocks.first(where: { $0.kind == .run && !$0.isActiveRecovery })
+        else { return [] }
+        return [effort, blocks.first(where: \.isActiveRecovery)].compactMap { $0 }
+    }
+
+    var body: some View {
+        let roles = Self.roles(in: blocks)
+        HStack(spacing: 2) {
+            if roles.isEmpty {
+                Image(systemName: symbol)
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(width: size, height: size)
+            } else {
+                ForEach(roles.indices, id: \.self) { index in
+                    let block = roles[index]
+                    let choice = ATHLTHIntervalCardioExercise(block: block)
+                    referenceArtwork(block, choice: choice, side: size)
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func referenceArtwork(_ block: WorkoutTemplateBlock,
+                                     choice: ATHLTHIntervalCardioExercise, side: CGFloat) -> some View {
+        let reference: WorkoutTemplateBlock = {
+            var copy = block
+            if copy.exerciseSlug == nil && copy.exerciseID == nil && copy.exerciseSnapshot == nil {
+                copy.exerciseSlug = choice.slug
+            }
+            return copy
+        }()
+        if let entry = library.entryForWorkoutArtwork(reference) {
+            ExerciseArtwork(entry: entry, size: side).equatable()
+        } else {
+            Image(systemName: choice.cardioChoice.symbol(walking: choice.walking))
+                .frame(width: side, height: side)
+        }
+    }
+}
+
 struct ATHLTHCompoundExerciseDetailView: View {
     @EnvironmentObject private var session: AppSessionStore
     @Environment(\.dismiss) private var dismiss
@@ -311,6 +356,9 @@ struct ATHLTHCompoundExerciseDetailView: View {
                         }
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(ATHLTHAdvancedWorkoutPalette.accentInk)
+                        if !ATHLTHCompoundArtwork.roles(in: displayBlocks).isEmpty {
+                            ATHLTHCompoundArtwork(blocks: displayBlocks, symbol: "figure.run", size: 76)
+                        }
                         Text(exercise.detail)
                             .font(.subheadline)
                             .foregroundStyle(ATHLTHAdvancedWorkoutPalette.secondary)

@@ -670,11 +670,7 @@ struct ExerciseLibraryView: View {
             } label: {
                 if displayMode == .grid {
                     VStack(alignment: .leading, spacing: 7) {
-                        Image(systemName: activity.symbol)
-                            .font(.system(size: 28, weight: .medium))
-                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                            .frame(width: 64, height: 64)
-                            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
+                        ATHLTHCompoundArtwork(blocks: item.blocks, symbol: activity.symbol, size: 38)
                         Text(ATHLTHLibraryName.exerciseCard(item.title, grid: true))
                             .font(.subheadline.weight(.semibold)).lineLimit(2)
                             .minimumScaleFactor(0.87)
@@ -686,11 +682,7 @@ struct ExerciseLibraryView: View {
                     .frame(maxWidth: .infinity, minHeight: 137, alignment: .topLeading)
                 } else {
                     HStack(spacing: 13) {
-                        Image(systemName: activity.symbol)
-                            .font(.system(size: 25, weight: .medium))
-                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                            .frame(width: 68, height: 68)
-                            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
+                        ATHLTHCompoundArtwork(blocks: item.blocks, symbol: activity.symbol, size: 38)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(item.title).font(.subheadline.weight(.semibold))
                             Text(activity.title + " · " + item.category.title)
