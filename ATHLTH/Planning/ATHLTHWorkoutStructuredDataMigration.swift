@@ -154,6 +154,6 @@ extension Array where Element == WorkoutTemplateBlock {
     /// Non-destructive upgrade; the user's stored plan remains unchanged until
     /// an explicit edit/save. In particular, no guessed zone/pace/weight values.
     func recoveringLegacyStructuredTargets() -> [WorkoutTemplateBlock] {
-        map(ATHLTHWorkoutStructuredDataMigration.normalize)
+        ATHLTHCardioRecipePolicy.normalized(map(ATHLTHWorkoutStructuredDataMigration.normalize))
     }
 }

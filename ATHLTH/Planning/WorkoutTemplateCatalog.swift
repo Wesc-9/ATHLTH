@@ -875,8 +875,14 @@ struct WorkoutTemplateCatalogEntry: Identifiable, Codable, Hashable {
     let tags: [String]
     let sourceLabel: String?
     let sourceURL: String?
-    let blocks: [WorkoutTemplateBlock]
+    private(set) var blocks: [WorkoutTemplateBlock]
     let sortOrder: Int
+
+    func withCardioReferences() -> Self {
+        var copy = self
+        copy.blocks = ATHLTHCardioRecipePolicy.normalized(blocks)
+        return copy
+    }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -962,11 +968,11 @@ struct WorkoutTemplateCatalogEntry: Identifiable, Codable, Hashable {
 extension WorkoutTemplateCatalogEntry {
     /// A single offline baseline used everywhere, even without connectivity.
     static let bundledCatalog: [WorkoutTemplateCatalogEntry] =
-        fallbackCatalog + ATHLTHCuratedStrengthWorkouts.entries +
+        (fallbackCatalog + ATHLTHCuratedStrengthWorkouts.entries +
         ATHLTHPremiumStrengthSessions.entries +
         ATHLTHZonedPlanLibrary.workoutCatalogEntries +
         ATHLTHGymCoachStrengthLibrary.workoutCatalogEntries +
-        ATHLTHRecoveryRecipe.catalogEntries
+        ATHLTHRecoveryRecipe.catalogEntries).map { $0.withCardioReferences() }
 }
 
 @MainActor
@@ -1064,7 +1070,7 @@ final class WorkoutTemplateCatalogStore: ObservableObject {
                 .filter { !publishedSlugs.contains($0.slug) }
             searchIndex.removeAll(keepingCapacity: true)
             contentRevision &+= 1
-            entries = (remote + localOnly).sorted {
+            entries = (remote.map { $0.withCardioReferences() } + localOnly).sorted {
                 $0.sortOrder == $1.sortOrder
                     ? $0.title < $1.title : $0.sortOrder < $1.sortOrder
             }
@@ -6451,7 +6457,8 @@ struct WorkoutTemplateBuilderView: View {
                 guard !draftActive else { return }
                 restoreWorkoutDraft()
                 blocks = ATHLTHIntervalCardioExercise.bindingMissingReferences(
-                    blocks, entries: exerciseLibrary.selectableExercises)
+                    ATHLTHCardioRecipePolicy.normalized(blocks),
+                    entries: exerciseLibrary.selectableExercises, includeOrdinaryRuns: true)
                 if !draftRestored {
                     collapsedGroupIDs = Set(blocks.compactMap(\.groupID))
                 }
@@ -12465,6 +12472,7 @@ struct WorkoutTemplateBuilderView: View {
         rest.groupID = id
         rest.groupKind = .intervals
         rest.groupRounds = 4
+        rest = ATHLTHActiveRecovery.convert(rest, active: true)
         return ATHLTHIntervalCardioExercise.bindingMissingReferences(
             [run, rest], entries: exerciseLibrary.selectableExercises)
     }

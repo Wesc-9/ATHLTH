@@ -455,7 +455,7 @@ enum ATHLTHZonedPlanLibrary {
         // until a swimming engine is available.
         if isSwimming { return [] }
         if isCycling { return result.filter { $0.activityTag == "cycling" || $0.kind == .rest } }
-        return result
+        return ATHLTHCardioRecipePolicy.normalized(result)
     }
 
     private static func append(
@@ -535,11 +535,15 @@ enum ATHLTHZonedPlanLibrary {
             let blockPhase: WorkoutPhaseKind = recovery ? .recovery : phase
             let isCycling = sport == "cycling"
             let description = (step.descriptionEn ?? "").lowercased()
-            let isActiveRecovery =
-                ["jog", "run", "spin", "ride", "pedal", "walk", "cycle"]
-                    .contains { description.contains($0) } ||
+            let explicitlyStopped = description.contains("full rest (stopped)") ||
+                description.contains("rest before simulated start")
+            let isActiveRecovery = !explicitlyStopped && (
+                ATHLTHCardioRecipePolicy.isExplicitActiveRecovery(description) ||
+                ["spin", "ride", "pedal", "cycle", "downhill"].contains { description.contains($0) } ||
                 (step.distanceM ?? 0) > 0 ||
-                (step.distanceKm ?? 0) > 0
+                (step.distanceKm ?? 0) > 0 ||
+                (step.zone != nil && !description.contains("measurement"))
+            )
             let passiveRest = blockPhase == .recovery && !isActiveRecovery
             let copy = ATHLTHZonedLocalization.stepCopy(
                 sourceEnglish: step.descriptionEn ?? (recovery ? "Recovery" : "Effort"),
@@ -567,7 +571,11 @@ enum ATHLTHZonedPlanLibrary {
                 notes: instructions.isEmpty ? nil : instructions,
                 phase: blockPhase,
                 targetHeartRateZone: zone?.athlthZone,
-                cardioActivity: isCycling ? nil : .running
+                cardioActivity: isCycling || passiveRest || instructionOnly ? nil :
+                    (ATHLTHCardioRecipePolicy.walkingMentioned(description) ? .walking :
+                        (recovery && !ATHLTHCardioRecipePolicy.runningMentioned(description) &&
+                            (step.distanceM ?? 0) <= 0 && (step.distanceKm ?? 0) <= 0 &&
+                            step.zone == nil ? .walking : .running))
             )
             block.activityTag = isCycling ? "cycling" :
                 (instructionOnly ? nil :

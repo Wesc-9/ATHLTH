@@ -169,7 +169,11 @@ enum ATHLTHIntervalCardioExercise: String, CaseIterable, Hashable {
             (block.cardioActivity == nil || block.cardioActivity == .running || block.cardioActivity == .walking)
     }
 
-    static func addingMissingReference(_ block: WorkoutTemplateBlock, includeOrdinaryRuns: Bool = false) -> WorkoutTemplateBlock {
+    static func addingMissingReference(_ block: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
+        addingMissingReference(block, includeOrdinaryRuns: false)
+    }
+
+    static func addingMissingReference(_ block: WorkoutTemplateBlock, includeOrdinaryRuns: Bool) -> WorkoutTemplateBlock {
         guard eligible(block, includeOrdinaryRuns: includeOrdinaryRuns),
               block.exerciseID == nil, block.exerciseSnapshot == nil,
               block.routeID == nil, block.exerciseSlug == nil || block.exerciseSlug == ""
@@ -227,5 +231,70 @@ enum ATHLTHIntervalCardioExercise: String, CaseIterable, Hashable {
             }
             return block
         }
+    }
+}
+
+
+/// One lossless migration for published, personal, coach and legacy recipes.
+/// Only actual cardio and explicitly moving recoveries become exercises.
+/// Generic timed rests remain passive; routes and custom identities survive.
+enum ATHLTHCardioRecipePolicy {
+    private static func words(_ title: String) -> Set<String> {
+        Set(title.lowercased().components(separatedBy: CharacterSet.letters.inverted).filter { !$0.isEmpty })
+    }
+
+    static func walkingMentioned(_ title: String) -> Bool {
+        !words(title).isDisjoint(with: ["walk", "walking", "walked", "gå", "gåing", "gange", "gang", "gåtur", "gåpause", "gangoppvarming"])
+    }
+
+    static func runningMentioned(_ title: String) -> Bool {
+        !words(title).isDisjoint(with: ["jog", "jogging", "jogged", "run", "running", "jogg", "løp", "løping", "nedjogg", "nedjogging"])
+    }
+
+    static func isExplicitActiveRecovery(_ title: String) -> Bool {
+        let lower = title.lowercased()
+        return walkingMentioned(title) || runningMentioned(title) ||
+            lower.contains("active recovery") || lower.contains("aktiv pause") ||
+            lower.contains("active rest") || lower.contains("aktiv restitusjon")
+    }
+
+    static func normalize(_ source: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
+        guard source.kind == .run || source.kind == .rest,
+              source.activityTag == nil || source.activityTag == "active_recovery",
+              source.wellnessKind == nil else { return source }
+        var block = source
+        let explicitIdentity = block.exerciseID != nil || block.exerciseSnapshot != nil ||
+            (block.exerciseSlug?.isEmpty == false)
+        let movingRecovery = block.kind == .rest && block.resolvedPhase == .recovery &&
+            (isExplicitActiveRecovery(block.title) || (block.distanceMeters ?? 0) > 0)
+        if movingRecovery {
+            block.kind = .run
+            block.activityTag = "active_recovery"
+        }
+        if block.kind == .rest {
+            // A passive pause is not an exercise. Do not retain the old
+            // source converter's spurious running activity on it.
+            if !explicitIdentity { block.cardioActivity = nil }
+            return block
+        }
+        if block.resolvedPhase == .recovery && block.groupKind?.isStrengthGroup != true {
+            block.activityTag = "active_recovery"
+        }
+        if !explicitIdentity {
+            if walkingMentioned(block.title) {
+                block.cardioActivity = .walking
+            } else if movingRecovery || block.cardioActivity == nil {
+                if runningMentioned(block.title) {
+                    block.cardioActivity = .running
+                } else if block.isActiveRecovery {
+                    block.cardioActivity = .walking
+                }
+            }
+        }
+        return ATHLTHIntervalCardioExercise.addingMissingReference(block, includeOrdinaryRuns: true)
+    }
+
+    static func normalized(_ blocks: [WorkoutTemplateBlock]) -> [WorkoutTemplateBlock] {
+        blocks.map(normalize)
     }
 }
