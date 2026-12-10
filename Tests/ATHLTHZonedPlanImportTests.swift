@@ -228,7 +228,7 @@ final class ATHLTHZonedPlanImportTests: XCTestCase {
     }
 
     @MainActor
-    func testRestCanBecomeActiveJogAndBackWithoutLosingIntervalGroupOrTime() {
+    func testRestCanBecomeActiveWalkAndBackWithoutLosingIntervalGroupOrTime() {
         let id = UUID()
         var rest = WorkoutTemplateBlock(
             sequence: 3, kind: .rest, title: "Rest",
@@ -244,7 +244,7 @@ final class ATHLTHZonedPlanImportTests: XCTestCase {
         let active = ATHLTHActiveRecovery.convert(rest, active: true)
         XCTAssertTrue(active.isActiveRecovery)
         XCTAssertEqual(active.kind, .run)
-        XCTAssertEqual(active.cardioActivity, .running)
+        XCTAssertEqual(active.cardioActivity, .walking)
         XCTAssertEqual(active.targetHeartRateZone, 1)
         XCTAssertEqual(active.durationSeconds, 120)
         XCTAssertEqual(active.groupID, id)
