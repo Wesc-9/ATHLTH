@@ -72,4 +72,20 @@ final class ATHLTHPlannedRoutePreviewPolicyTests: XCTestCase {
             ATHLTHPlannedRoutePreviewPolicy.distanceKilometers(for: [])
         )
     }
+
+    func testMultipleRoutesKeepIndependentIdentityAndPrimaryFallback() {
+        let first = UUID()
+        let second = UUID()
+        var a = run("First route", meters: 4_000)
+        a.routeID = first
+        var b = run("Second route", meters: 2_600)
+        b.routeID = second
+        let free = run("Free run", meters: 1_000)
+        let blocks = [a, free, b]
+        XCTAssertEqual(ATHLTHPlannedRoutePreviewPolicy.explicitRouteIDs(in: blocks), [first, second])
+        XCTAssertEqual(ATHLTHPlannedRoutePreviewPolicy.routeID(for: b, in: blocks, selectedRouteID: first, routeTitle: a.title), second)
+        XCTAssertNil(ATHLTHPlannedRoutePreviewPolicy.routeID(for: free, in: blocks, selectedRouteID: first, routeTitle: a.title))
+        XCTAssertEqual(ATHLTHPlannedRoutePreviewPolicy.activeRouteID(selectedRouteID: first, routeTitle: a.title, blocks: [free, b]), second)
+        XCTAssertEqual(ATHLTHPlannedRoutePreviewPolicy.distanceKilometers(for: blocks) ?? 0, 7.6, accuracy: 0.000001)
+    }
 }
