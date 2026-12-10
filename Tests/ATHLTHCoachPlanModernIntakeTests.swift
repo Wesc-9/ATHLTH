@@ -286,6 +286,28 @@ final class ATHLTHCoachPlanModernIntakeTests: XCTestCase {
         XCTAssertEqual(skipped.first?.targetWeightKilograms, 40)
     }
 
+    func testLongStrengthPreparationUsesDistinctMovementsWithinBudget() throws {
+        let first = ExerciseSnapshot(name: "Bench press", instructions: [],
+            primaryMuscles: ["Chest"], equipment: ["Barbell"], imageURL: nil)
+        let second = ExerciseSnapshot(name: "Seated row", instructions: [],
+            primaryMuscles: ["Back"], equipment: ["Cable"], imageURL: nil)
+        let exercises = [first, second].map {
+            PlannedExercise(id: UUID(), exerciseID: UUID(), embeddedExercise: $0,
+                sets: 3, reps: 8, targetWeightKilograms: 40, targetRPE: 8, restSeconds: 90, notes: nil)
+        }
+        let main = ATHLTHUniversalCoachPolicy.uniformStrengthBlocks(exercises)
+        let prepared = try XCTUnwrap(ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
+            main, kind: .strength, include: true, skip: false, maximumMinutes: 25))
+        let warmup = prepared.filter { $0.resolvedPhase == .warmup }
+        XCTAssertEqual(warmup.map(\.exerciseID), main.map(\.exerciseID))
+        XCTAssertEqual(warmup.map(\.setCount), [2, 1])
+        XCTAssertTrue(warmup.allSatisfy { $0.targetWeightKilograms == nil && $0.targetEffortRPE == 3 })
+        XCTAssertEqual(prepared.filter { $0.resolvedPhase == .main }.map(\.setCount), [3, 3])
+        XCTAssertLessThanOrEqual(try XCTUnwrap(ATHLTHWorkoutDurationEstimator.previewSeconds(for: prepared)), 1500)
+        XCTAssertNil(ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
+            main, kind: .strength, include: true, skip: false, maximumMinutes: 10))
+    }
+
     func testSingleWorkoutAutomaticPreparationDoesNotInventWarmupWhenAbsent() {
         let main = WorkoutTemplateBlock(sequence: 1, kind: .exercise, title: "Press",
             exerciseSlug: nil, distanceMeters: nil, repetitions: 10,
