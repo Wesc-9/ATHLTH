@@ -156,7 +156,7 @@ struct AIProgramBuilderView: View {
     @State private var planTargetDate = Calendar.current.date(byAdding: .day, value: 56, to: Date()) ?? Date()
     @State private var primaryPlanOutcome: ATHLTHAIProgramIntake.Outcome?
     private enum CompactCoachSection: String, Equatable {
-        case goal, muscles, format, duration, experience, location, homeEquipment, exclusions, injuries, warmup, finish, intensity, exercisePreference, variation, readiness, notes
+        case goal, muscles, format, duration, experience, location, homeEquipment, exclusions, injuries, warmup, finish, intensity, weightSuggestions, exercisePreference, variation, readiness, notes
     }
     @State private var expandedCompactSection: CompactCoachSection?
     @State private var compactOptionsExpanded = false
@@ -182,6 +182,9 @@ struct AIProgramBuilderView: View {
         }
     }
     @State private var warmupChoice: WarmupChoice = .yes
+    @State private var finishChoice: WarmupChoice = .automatic
+    @State private var singleCoachWeightSuggestions = true
+    @State private var singleCoachAlternativeUnavailable = false
     @State private var includeCooldownJog = false
     @State private var includeStretching = false
     @State private var standaloneBikeConfirmed = false
@@ -289,6 +292,8 @@ struct AIProgramBuilderView: View {
         let trainingPlace: ATHLTHTrainingPlace?
         let gymEquipment: Set<String>
         let warmup: WarmupChoice
+        let finish: WarmupChoice
+        let weightSuggestions: Bool
         let cooldownJog: Bool
         let stretching: Bool
         let equipmentExpanded: Bool
@@ -316,7 +321,7 @@ struct AIProgramBuilderView: View {
             goalIDs: selectedGoalIDs, stage: coachJourneyStage == .generating ? .intake : coachJourneyStage,
             preview: preview, endurancePreference: endurancePreference,
             intensity: singleIntensity, exercisePreference: singleExercisePreference, variation: singleVariation,
-            flexibleDuration: singleFlexibleDuration, trainingPlace: singleTrainingPlace, gymEquipment: singleGymEquipment, warmup: warmupChoice, cooldownJog: includeCooldownJog, stretching: includeStretching,
+            flexibleDuration: singleFlexibleDuration, trainingPlace: singleTrainingPlace, gymEquipment: singleGymEquipment, warmup: warmupChoice, finish: finishChoice, weightSuggestions: singleCoachWeightSuggestions, cooldownJog: includeCooldownJog, stretching: includeStretching,
             equipmentExpanded: showEquipmentExclusions, injuryExpanded: showInjuryDetails,
             compactSection: expandedCompactSection, compactOptionsExpanded: compactOptionsExpanded,
             historyExpanded: showCoachHistoryDetails, usesReadiness: planUsesReadiness,
@@ -343,6 +348,8 @@ struct AIProgramBuilderView: View {
         singleTrainingPlace = saved.trainingPlace
         singleGymEquipment = saved.gymEquipment
         warmupChoice = saved.warmup
+        finishChoice = saved.finish
+        singleCoachWeightSuggestions = saved.weightSuggestions
         includeCooldownJog = saved.cooldownJog
         includeStretching = saved.stretching
         showEquipmentExclusions = saved.equipmentExpanded
@@ -477,7 +484,7 @@ struct AIProgramBuilderView: View {
             !intake.availableDays.isEmpty || intake.sessionDurationMinutes != nil ||
             intake.coachChoosesDuration || !intake.varyWeeks || !intake.locations.isEmpty ||
             !intake.equipment.isEmpty || !intake.unavailableEquipment.isEmpty ||
-            intake.method != nil || endurancePreference != .automatic || warmupChoice != .yes || includeCooldownJog || includeStretching ||
+            intake.method != nil || endurancePreference != .automatic || warmupChoice != .yes || finishChoice != .automatic || !singleCoachWeightSuggestions || includeCooldownJog || includeStretching ||
             !intake.injuries.isEmpty || intake.injuryStatus != nil ||
             !intake.injuryNotes.isEmpty || !intake.excludedMovements.isEmpty ||
             !coachFocusNotes.isEmpty || !selectedGoalIDs.isEmpty ||
@@ -639,7 +646,7 @@ struct AIProgramBuilderView: View {
             }
             .onChange(of: singleCoachCheckpoint) { old, new in
                 if let old, let new, !restoringSingleCoach, preview != nil,
-                   old.intensity != new.intensity || old.exercisePreference != new.exercisePreference || old.variation != new.variation || old.flexibleDuration != new.flexibleDuration || old.trainingPlace != new.trainingPlace || old.gymEquipment != new.gymEquipment || old.usesReadiness != new.usesReadiness || old.extraRecovery != new.extraRecovery {
+                   old.finish != new.finish || old.weightSuggestions != new.weightSuggestions || old.intensity != new.intensity || old.exercisePreference != new.exercisePreference || old.variation != new.variation || old.flexibleDuration != new.flexibleDuration || old.trainingPlace != new.trainingPlace || old.gymEquipment != new.gymEquipment || old.usesReadiness != new.usesReadiness || old.extraRecovery != new.extraRecovery {
                     preview = nil; coachJourneyStage = .intake
                 }
                 checkpointSingleCoach()
@@ -911,7 +918,12 @@ struct AIProgramBuilderView: View {
                     blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout),
                     isRunning: workout.kind == .running || workout.kind == .walking,
                     showsExerciseArtwork: true,
-                    opensLibraryExerciseDetails: true))
+                    opensLibraryExerciseDetails: true,
+                    showsCoachWeightSuggestions: true))
+                if singleCoachAlternativeUnavailable {
+                    Text(ATHLTHLocalization.choose(english: "No different validated workout fits these choices. Adjust the setup for more options.", norwegian: "Ingen annen kvalitetssikret økt passer disse valgene. Juster oppsettet for flere alternativer."))
+                        .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                }
             }
         }
     }
@@ -930,7 +942,8 @@ struct AIProgramBuilderView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("athlth-coach-choose-single-workout")
             Button {
-                Task { await generatePreview() }
+                let title = draft.weeks.flatMap(\.days).flatMap(\.sessions).first?.title
+                Task { await generatePreview(previousTitle: title) }
             } label: {
                 Text(ATHLTHLocalization.choose(english: "New suggestion", norwegian: "Nytt forslag"))
                     .font(.subheadline.weight(.medium))
@@ -1062,6 +1075,16 @@ struct AIProgramBuilderView: View {
                         }
                     }
                 }
+                compactCoachRule
+                compactCoachRow(.warmup, icon: "figure.walk", title: ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"),
+                    value: warmupChoice.title) {
+                    singleCoachWarmupChoices
+                }
+                compactCoachRule
+                compactCoachRow(.finish, icon: "figure.cooldown", title: ATHLTHLocalization.choose(english: "Finish", norwegian: "Avslutning"),
+                    value: finishChoice.title) {
+                    compactCoachFinishChoices
+                }
             }
 
             compactCoachSurface {
@@ -1070,7 +1093,7 @@ struct AIProgramBuilderView: View {
                         compactOptionsExpanded.toggle()
                         if !compactOptionsExpanded,
                            let section = expandedCompactSection,
-                           [.warmup, .finish, .exclusions, .injuries, .intensity, .exercisePreference, .variation, .readiness].contains(section) {
+                           [.exclusions, .injuries, .intensity, .weightSuggestions, .exercisePreference, .variation, .readiness].contains(section) {
                             expandedCompactSection = nil
                         }
                     }
@@ -1082,7 +1105,7 @@ struct AIProgramBuilderView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(ATHLTHLocalization.choose(english: "Fine-tune", norwegian: "Tilpasninger"))
                                 .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHTrainDesign.ink)
-                            Text(ATHLTHLocalization.choose(english: "Warm-up, cooldown, equipment, limitations", norwegian: "Oppvarming, avslutning, utstyr, begrensninger"))
+                            Text(ATHLTHLocalization.choose(english: "Intensity, equipment, limitations", norwegian: "Intensitet, utstyr, begrensninger"))
                                 .font(.caption2).foregroundStyle(ATHLTHTrainDesign.secondary)
                         }
                         Spacer(minLength: 5)
@@ -1098,23 +1121,6 @@ struct AIProgramBuilderView: View {
                 }.buttonStyle(.plain)
                     .accessibilityIdentifier("athlth-coach-compact-options")
                 if compactOptionsExpanded || standaloneIntake.validationIssues.contains("injuryEntries") {
-                compactCoachRule
-                compactCoachRow(.warmup, icon: "figure.walk", title: ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"),
-                    value: warmupChoice.title) {
-                    singleCoachWarmupChoices
-                }
-                compactCoachRule
-                compactCoachRow(.finish, icon: "figure.cooldown", title: ATHLTHLocalization.choose(english: "Finish", norwegian: "Avslutning"),
-                    value: compactFinishSummary) {
-                    HStack(spacing: 8) {
-                        if standaloneIntake.modeWeights[.running] != nil {
-                            singleCoachTile(ATHLTHLocalization.choose(english: "Cooldown jog", norwegian: "Nedjogging"),
-                                icon: "figure.run", selected: includeCooldownJog) { includeCooldownJog.toggle() }
-                        }
-                        singleCoachTile(ATHLTHLocalization.choose(english: "Stretching", norwegian: "Uttøying"),
-                            icon: "figure.cooldown", selected: includeStretching) { includeStretching.toggle() }
-                    }
-                }
                 compactCoachRule
                 compactCoachRow(.exclusions, icon: "minus.circle", title: ATHLTHLocalization.choose(english: "Unavailable equipment", norwegian: "Utilgjengelig utstyr"),
                     value: standaloneIntake.unavailableEquipment.isEmpty ? compactNone :
@@ -1143,6 +1149,17 @@ struct AIProgramBuilderView: View {
                     Toggle("Ekstra rom for restitusjon", isOn: $planExtraRecovery).font(.subheadline)
                 }
                 if standaloneIntake.hasStrengthSelection {
+                    compactCoachRule
+                    compactCoachRow(.weightSuggestions, icon: "scalemass", title: ATHLTHLocalization.choose(english: "Weight suggestions", norwegian: "Vektforslag"),
+                        value: singleCoachWeightSuggestions ? WarmupChoice.yes.title : WarmupChoice.no.title) {
+                        Picker(ATHLTHLocalization.choose(english: "Weight suggestions", norwegian: "Vektforslag"), selection: $singleCoachWeightSuggestions) {
+                            Text(WarmupChoice.yes.title).tag(true)
+                            Text(WarmupChoice.no.title).tag(false)
+                        }
+                        .pickerStyle(.segmented).labelsHidden()
+                        Text(ATHLTHLocalization.choose(english: "Only comparable logged loads are suggested. You choose the actual load.", norwegian: "Kun sammenlignbare, registrerte vekter foreslås. Du velger selv belastningen."))
+                            .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                    }
                     compactCoachRule
                     compactCoachRow(.exercisePreference, icon: "heart", title: "Øvelsespreferanser", value: singleExercisePreference.title) {
                         coachChoiceGrid {
@@ -1193,7 +1210,7 @@ struct AIProgramBuilderView: View {
 
     private var compactOptionCount: Int {
         let finish = includeStretching || (standaloneIntake.modeWeights[.running] != nil && includeCooldownJog)
-        return [warmupChoice != .yes, finish, !standaloneIntake.unavailableEquipment.isEmpty,
+        return [finish && finishChoice == .automatic, !singleCoachWeightSuggestions && standaloneIntake.hasStrengthSelection, !standaloneIntake.unavailableEquipment.isEmpty,
             standaloneIntake.injuryStatus == .considerations,
             !coachFocusNotes.isEmpty || !selectedGoalIDs.isEmpty,
             planExtraRecovery, singleIntensity != .automatic, singleExercisePreference != .balanced,
@@ -1245,6 +1262,21 @@ struct AIProgramBuilderView: View {
                     .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
             }
         }
+    }
+
+    private var compactCoachFinishChoices: some View {
+        Picker(ATHLTHLocalization.choose(english: "Finish", norwegian: "Avslutning"), selection: Binding(
+            get: { finishChoice },
+            set: { choice in
+                finishChoice = choice
+                includeCooldownJog = choice == .yes && standaloneIntake.modeWeights[.running] != nil
+                includeStretching = choice == .yes && standaloneIntake.modeWeights[.running] == nil
+            })) {
+            ForEach(WarmupChoice.allCases, id: \.self) { choice in
+                Text(choice.title).tag(choice)
+            }
+        }
+        .pickerStyle(.segmented).labelsHidden()
     }
 
     private var compactFinishSummary: String {
@@ -4419,7 +4451,7 @@ struct AIProgramBuilderView: View {
     }
 
     @MainActor
-    private func generatePreview() async {
+    private func generatePreview(previousTitle: String? = nil) async {
         guard session.signedIn, session.hasPaidAccess else {
             errorMessage = (session.signedIn ? AIProgramError.premiumRequired : AIProgramError.sessionExpired).localizedDescription
             return
@@ -4547,12 +4579,15 @@ struct AIProgramBuilderView: View {
                 singleWorkoutTraditionalOnly: isSingleWorkout && standaloneIntake.method == .traditional,
                 singleWorkoutWarmup: isSingleWorkout && warmupChoice == .yes,
                 singleWorkoutSkipWarmup: isSingleWorkout && warmupChoice == .no,
+                singleWorkoutSuggestWeights: !isSingleWorkout || singleCoachWeightSuggestions,
+                singleWorkoutSkipCooldown: isSingleWorkout && finishChoice == .no,
+                singleWorkoutPreviousTitle: isSingleWorkout ? previousTitle : nil,
                 singleWorkoutIntensity: isSingleWorkout ? singleIntensity : .automatic,
                 singleWorkoutExercisePreference: isSingleWorkout ? singleExercisePreference : .balanced,
                 singleWorkoutVariation: isSingleWorkout ? singleVariation : .automatic,
                 singleWorkoutFlexibleDuration: isSingleWorkout && singleFlexibleDuration,
-                singleWorkoutCooldownJog: isSingleWorkout && standaloneIntake.modeWeights[.running] != nil && includeCooldownJog,
-                singleWorkoutStretching: isSingleWorkout && includeStretching,
+                singleWorkoutCooldownJog: isSingleWorkout && standaloneIntake.modeWeights[.running] != nil && (includeCooldownJog || finishChoice == .yes),
+                singleWorkoutStretching: isSingleWorkout && (includeStretching || (finishChoice == .yes && standaloneIntake.modeWeights[.running] == nil)),
                 composeSingleWorkout: isSingleWorkout,
                 selectedMuscleGroups: isStandaloneCoachJourney ? standaloneIntake.muscleGroups : [],
                 endurancePreference: isSingleWorkout ? endurancePreference : .automatic,
@@ -4602,6 +4637,8 @@ struct AIProgramBuilderView: View {
             }
             expandedPreviewWeeks.removeAll()
             preview = effectiveProposal
+            singleCoachAlternativeUnavailable = isSingleWorkout && previousTitle != nil &&
+                effectiveProposal.weeks.flatMap(\.days).flatMap(\.sessions).first?.title == previousTitle
             if isStandaloneCoachJourney {
                 coachPreviewWeek = 1
                 coachJourneyStage = .preview
