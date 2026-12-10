@@ -21,6 +21,30 @@ final class ATHLTHSimpleWorkoutOutlineTests: XCTestCase {
         )
     }
 
+    func testNativeStrengthParentKeepsSetsAndExternalPauseSeparate() {
+        var exercise = WorkoutTemplateBlock(sequence: 1, kind: .exercise,
+            title: "Bench press", exerciseSlug: nil, distanceMeters: nil,
+            repetitions: 8, durationSeconds: nil, targetWeightKilograms: 40,
+            loadNote: nil, notes: nil, phase: .main)
+        exercise.setCount = 3
+        exercise.restBetweenSetsSeconds = 90
+        let pause = WorkoutTemplateBlock(sequence: 2, kind: .rest,
+            title: "Pause", exerciseSlug: nil, distanceMeters: nil,
+            repetitions: nil, durationSeconds: 60, targetWeightKilograms: nil,
+            loadNote: nil, notes: nil, phase: .recovery)
+        var second = exercise
+        second.sequence = 3
+        second.title = "Seated row"
+        second.editorDragID = UUID()
+
+        let items = ATHLTHBasicFormatProjection.items(for: [exercise, pause, second])
+        XCTAssertEqual(items.map(\.id), [0, 1, 2])
+        XCTAssertEqual(items.map(\.representedSteps), [1, 1, 1])
+        XCTAssertFalse(items[0].title.contains("×"))
+        XCTAssertTrue(items[0].detail.contains("3"))
+        XCTAssertEqual(items[1].title, pause.title)
+    }
+
     func testOneMinuteIntervalsCompactIntoSingleSimpleMainGroup() {
         var recipe = [
             block("Warm up", phase: .warmup, index: 1, duration: 600)
