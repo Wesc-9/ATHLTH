@@ -554,6 +554,8 @@ struct AIProgramBuilderView: View {
                 if isSingleWorkout && (coachJourneyStage == .intake ||
                     (coachJourneyStage == .preview && preview == nil)) {
                     AnyView(compactCoachFooter)
+                } else if isSingleWorkout && coachJourneyStage == .preview, let draft = preview {
+                    AnyView(compactCoachPreviewFooter(draft))
                 } else if isStandaloneCoachJourney && !isSingleWorkout &&
                     (coachJourneyStage == .intake || (coachJourneyStage == .preview && preview == nil)) {
                     AnyView(planIntakeFooter)
@@ -900,33 +902,38 @@ struct AIProgramBuilderView: View {
                     isRunning: workout.kind == .running || workout.kind == .walking,
                     showsExerciseArtwork: true,
                     opensLibraryExerciseDetails: true))
-                Button {
-                    Task { await generatePreview() }
-                } label: {
-                    Label(ATHLTHLocalization.choose(english: "Generate another workout", norwegian: "Be ATHLTH Coach om et nytt forslag"),
-                          systemImage: "arrow.clockwise")
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .buttonStyle(.bordered)
-                .tint(ATHLTHTrainDesign.bronze)
-                Button {
-                    applyPreview(draft)
-                } label: {
-                    Label(ATHLTHLocalization.choose(english: "Choose this workout", norwegian: "Velg denne økten"),
-                          systemImage: "calendar.badge.plus")
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                        .background(ATHLTHTrainDesign.bronze.gradient, in: RoundedRectangle(cornerRadius: 16))
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("athlth-coach-choose-single-workout")
-                Text(ATHLTHLocalization.choose(
-                    english: "Review scheduling and editing after choosing the workout.",
-                    norwegian: "Tidspunkt og tilpasninger håndteres etter at du har valgt økten."))
-                    .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
             }
         }
+    }
+
+    private func compactCoachPreviewFooter(_ draft: AIProgramDraft) -> some View {
+        VStack(spacing: 4) {
+            Button {
+                applyPreview(draft)
+            } label: {
+                Text(ATHLTHLocalization.choose(english: "Choose this workout", norwegian: "Velg denne økten"))
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(ATHLTHTrainDesign.bronze.gradient, in: RoundedRectangle(cornerRadius: 16))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-coach-choose-single-workout")
+            Button {
+                Task { await generatePreview() }
+            } label: {
+                Text(ATHLTHLocalization.choose(english: "New suggestion", norwegian: "Nytt forslag"))
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(ATHLTHTrainDesign.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-coach-new-single-workout")
+        }
+        .padding(.horizontal, 20).padding(.vertical, 8)
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
+        .background(.regularMaterial)
     }
 
     // Single-session layout: visible values first, only one inline editor
@@ -946,7 +953,7 @@ struct AIProgramBuilderView: View {
             .padding(.horizontal, 4)
             compactCoachActivity
             compactCoachSurface {
-                compactCoachRow(.goal, icon: "target", title: ATHLTHLocalization.choose(english: "Goal", norwegian: "Mål"),
+                compactCoachRow(.goal, icon: "target", title: ATHLTHLocalization.choose(english: "Workout goal", norwegian: "Mål med økten"),
                     value: compactGoalSummary, missing: standaloneIntake.outcomes.isEmpty ||
                         standaloneIntake.validationIssues.contains("targetExerciseName") ||
                         standaloneIntake.validationIssues.contains("targetLiftKilograms")) {
@@ -961,7 +968,7 @@ struct AIProgramBuilderView: View {
                 }
                 if !standaloneIntake.modeWeights.isEmpty {
                     compactCoachRule
-                    compactCoachRow(.format, icon: "slider.horizontal.3", title: ATHLTHLocalization.choose(english: "Workout format", norwegian: "Øktform"),
+                    compactCoachRow(.format, icon: "slider.horizontal.3", title: ATHLTHLocalization.choose(english: "Workout format", norwegian: "Treningsformat"),
                         value: compactFormatSummary) {
                         compactCoachFormat
                     }
@@ -1242,7 +1249,7 @@ struct AIProgramBuilderView: View {
     }
 
     private var compactCoachActivity: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 8) {
             ForEach(ATHLTHAIProgramIntake.singleWorkoutActivityChoices) { mode in
                 let chosen = standaloneIntake.modeWeights[mode] != nil
                 Button {
@@ -1258,22 +1265,21 @@ struct AIProgramBuilderView: View {
                     expandedCompactSection = standaloneIntake.outcomes.isEmpty ? .goal : nil
                 } label: {
                     VStack(spacing: 6) {
-                        Image(systemName: mode.symbol).font(.system(size: 22, weight: .medium))
+                        Image(systemName: mode.symbol).font(.system(size: 23, weight: .medium))
+                            .foregroundStyle(ATHLTHTrainDesign.bronze)
                         Text(mode == .walking ? ATHLTHLocalization.choose(english: "Walk", norwegian: "Gå") : mode.title)
-                            .font(.subheadline.weight(chosen ? .semibold : .medium))
-                        Capsule().fill(chosen ? ATHLTHTrainDesign.bronze : Color.clear)
-                            .frame(width: 27, height: 2)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHTrainDesign.ink)
+                            .lineLimit(1).minimumScaleFactor(0.75)
                     }
-                    .foregroundStyle(chosen ? ATHLTHTrainDesign.bronze : ATHLTHTrainDesign.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 65)
+                    .frame(maxWidth: .infinity, minHeight: 72)
+                    .background(chosen ? ATHLTHTrainDesign.paleGold.opacity(0.65) : ATHLTHTrainDesign.canvas, in: RoundedRectangle(cornerRadius: 15))
+                    .overlay { RoundedRectangle(cornerRadius: 15).strokeBorder(ATHLTHTrainDesign.bronze.opacity(chosen ? 0.7 : 0.15), lineWidth: 0.8) }
                     .contentShape(Rectangle())
                 }.buttonStyle(.plain)
                     .accessibilityAddTraits(chosen ? .isSelected : [])
             }
         }
-        .padding(.vertical, 4)
-        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 21))
-        .overlay { RoundedRectangle(cornerRadius: 21).strokeBorder(ATHLTHPlanDesign.outline.opacity(0.65), lineWidth: 0.7) }
         .accessibilityLabel(ATHLTHLocalization.choose(english: "Activity", norwegian: "Treningsform"))
     }
 
@@ -1310,7 +1316,7 @@ struct AIProgramBuilderView: View {
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(ATHLTHTrainDesign.bronze.opacity(0.8))
                 }
-                .frame(minHeight: 48)
+                .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
