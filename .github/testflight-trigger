@@ -463,3 +463,4 @@ ATHLTH 3.2.0 — authorized retry 2026-12-10 after Swift 6 library inspector Env
 ATHLTH 3.2.0 authorized retry 2026-12-10: split iPad inspector SwiftUI expression and explicitly type environment action; full release gate retained.
 ATHLTH 3.2.0 — retry authorized internal TestFlight after explicit opaque View return fix in WorkoutTemplateCatalog; retain full release gate.
 ATHLTH 3.2.0 — retry after updating compact-phone schedule layout XCTest to unified plan initializer; retain all assertions and full release gate.
+ATHLTH 3.2.0 — authorized internal TestFlight retry after running-main-section walking-recovery classification fix and regression alignment with unified plan journey and default walking recovery. Previous upload skipped; retain all exact-commit release gates, signing, internal-only distribution and archive verification. No bypass or version bump.
