@@ -100,6 +100,10 @@ permissions:
   contents: write
   actions: read
 
+env:
+  # One approved internal upload, not a reusable release mode. Future pushes use the full gate.
+  ATHLTH_INTERNAL_IPAD_ONCE: ${{ github.ref == 'refs/heads/release/v3.2.0' && github.event_name == 'push' && github.event.head_commit.message == 'ATHLTH 3.2.0 internal TestFlight one-time iPad compatibility exception 2026-12-10' && '1' || '0' }}
+
 jobs:
   release-checks:
     if: ${{ !((github.ref == 'refs/heads/release/v3.1.6' || github.ref == 'refs/heads/release/v3.1.8' || github.ref == 'refs/heads/release/v3.1.9' || github.ref == 'refs/heads/release/v3.2.0') && github.event_name == 'push' && github.event.created) && !contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4"]'), github.ref) }}
@@ -277,7 +281,7 @@ jobs:
         run: xcodegen generate
 
       - name: Verify internal-only TestFlight export option exists
-        if: env.ATHLTH_GARMIN_INTERNAL_TEST == '1' || env.ATHLTH_INTERNAL_ONCE_152 == '1' || env.ATHLTH_INTERNAL_314 == '1'
+        if: env.ATHLTH_GARMIN_INTERNAL_TEST == '1' || env.ATHLTH_INTERNAL_ONCE_152 == '1' || env.ATHLTH_INTERNAL_314 == '1' || env.ATHLTH_INTERNAL_IPAD_ONCE == '1'
         shell: bash
         run: |
           xcodebuild -help > "$RUNNER_TEMP/xcodebuild-help.txt" 2>&1 || true
@@ -568,7 +572,7 @@ jobs:
           </dict>
           </plist>
           EOF
-          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_152" = "1" ] || [ "$ATHLTH_INTERNAL_314" = "1" ]; then
+          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_152" = "1" ] || [ "$ATHLTH_INTERNAL_314" = "1" ] || [ "$ATHLTH_INTERNAL_IPAD_ONCE" = "1" ]; then
             /usr/libexec/PlistBuddy -c 'Add :testFlightInternalTestingOnly bool true' "$RUNNER_TEMP/ValidationExportOptions.plist"
             test "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$RUNNER_TEMP/ValidationExportOptions.plist")" = true
           fi
@@ -715,7 +719,7 @@ jobs:
           </dict>
           </plist>
           EOF
-          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_152" = "1" ] || [ "$ATHLTH_INTERNAL_314" = "1" ]; then
+          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_152" = "1" ] || [ "$ATHLTH_INTERNAL_314" = "1" ] || [ "$ATHLTH_INTERNAL_IPAD_ONCE" = "1" ]; then
             /usr/libexec/PlistBuddy -c 'Add :testFlightInternalTestingOnly bool true' "$RUNNER_TEMP/ExportOptions.plist"
             test "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$RUNNER_TEMP/ExportOptions.plist")" = true
           fi
