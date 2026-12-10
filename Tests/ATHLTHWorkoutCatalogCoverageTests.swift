@@ -129,7 +129,7 @@ final class ATHLTHWorkoutCatalogCoverageTests: XCTestCase {
         let rests = steps.filter { $0.isRestOrActiveRecovery }
         XCTAssertEqual(rests.count, 19)
         XCTAssertTrue(rests.allSatisfy {
-            $0.isActiveRecovery && $0.cardioActivity == .running &&
+            $0.isActiveRecovery && $0.cardioActivity == .walking &&
             $0.resolvedPhase == .recovery && $0.durationSeconds == 30
         })
         let efforts = steps.filter { $0.kind == .run && !$0.isRestOrActiveRecovery && $0.resolvedPhase == .main }
