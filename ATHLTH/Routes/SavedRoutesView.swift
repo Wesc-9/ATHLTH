@@ -94,14 +94,52 @@ struct ATHLTHRouteBrowseCriteria: Equatable {
     var isActive: Bool { needsGeometry || length != nil }
     var key: String { [surface?.rawValue ?? "", length?.rawValue ?? "", direction?.rawValue ?? ""].joined(separator: "|") }
 
-    func matches(_ route: TrainingRoute) -> Bool {
+    func matches(_ route: TrainingRoute, metadata: PublicTrailRecord? = nil) -> Bool {
         if let length, !length.matches(route.distanceKilometers) { return false }
-        if let surface,
-           (ATHLTHRouteDetailsPolicy.cleanedSurfaces(route.surfacePercentages ?? [:])[surface.rawValue] ?? 0) <= 0 { return false }
+        if let surface {
+            let manual = ATHLTHRouteDetailsPolicy.cleanedSurfaces(route.surfacePercentages ?? [:])
+            // Known proportions take precedence; documented categories can
+            // still match when a source provides no percentage coverage.
+            if !manual.isEmpty {
+                guard (manual[surface.rawValue] ?? 0) > 0 else { return false }
+            } else {
+                guard Self.documentedSurface(metadata?.surfaceSummary, matches: surface,
+                    kartverket: metadata?.source == "kartverket_turrutebasen") else { return false }
+            }
+        }
         if let direction {
-            guard route.coordinates.count >= 2, ATHLTHRouteDetailsPolicy.shape(route) == direction.shape else { return false }
+            let documented: ATHLTHRouteDetailsPolicy.Shape?
+            switch metadata?.routeShape?.lowercased() {
+            case "loop", "circuit": documented = .loop
+            case "out-and-back", "out_and_back", "return": documented = .outAndBack
+            case "point-to-point", "point_to_point", "linear": documented = .pointToPoint
+            default: documented = nil
+            }
+            if let documented {
+                guard documented == direction.shape else { return false }
+            } else {
+                guard route.coordinates.count >= 2, ATHLTHRouteDetailsPolicy.shape(route) == direction.shape else { return false }
+            }
         }
         return true
+    }
+
+    static func documentedSurface(_ raw: String?, matches surface: ATHLTHRouteSurface, kartverket: Bool) -> Bool {
+        let parts = (raw ?? "").lowercased().split(separator: ";").map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return parts.contains { part in
+            if kartverket {
+                return (ATHLTHRouteDetailsPolicy.kartverketSurfacePercentages(part)[surface.rawValue] ?? 0) > 0
+            }
+            switch (surface, part) {
+            case (.asphalt, "asphalt"), (.asphalt, "asfalt"), (.asphalt, "concrete"),
+                 (.gravel, "gravel"), (.gravel, "grus"), (.gravel, "fine_gravel"),
+                 (.trail, "trail"), (.trail, "sti"), (.dirt, "dirt"), (.dirt, "ground"),
+                 (.dirt, "earth"), (.track, "running_track"): return true
+            default: return false
+            }
+        }
     }
 }
 
@@ -190,6 +228,7 @@ struct SavedRoutesView: View {
     var favoritesOnly = false
     @State private var criteria = ATHLTHRouteBrowseCriteria()
     @State private var remoteFavorites: [TrainingRoute] = []
+    @State private var remoteFavoriteMetadata: [UUID: PublicTrailRecord] = [:]
     @State private var loadingRemoteFavorites = false
 
     @AppStorage("athlth.routes.picker.sort.v1") private var sortPreference = SavedRouteSort.nearest.rawValue
@@ -290,11 +329,13 @@ struct SavedRoutesView: View {
         loadingRemoteFavorites = true
         defer { if session.profile.userID == account { loadingRemoteFavorites = false } }
         var resolved: [TrainingRoute] = []
+        var metadata: [UUID: PublicTrailRecord] = [:]
         for id in ids.sorted(by: { $0.uuidString < $1.uuidString }) {
             guard !Task.isCancelled, session.profile.userID == account else { return }
             do {
                 if let trail = try await SupabasePublicTrailDiscoveryService().fetch(id: id) {
                     resolved.append(trail.trainingRoute)
+                    metadata[id] = trail
                 } else {
                     let record: CommunityRouteRecord = try await SupabaseEnvironment.client
                         .from("community_routes").select().eq("id", value: id).single().execute().value
@@ -304,6 +345,14 @@ struct SavedRoutesView: View {
         }
         guard !Task.isCancelled, session.profile.userID == account else { return }
         remoteFavorites = resolved
+        remoteFavoriteMetadata = metadata
+    }
+
+    private func favoriteItemID(_ route: TrainingRoute) -> String {
+        if favoritesOnly, let source = route.sharedSourceRouteID, favoriteIDs.contains(source) {
+            return source.uuidString
+        }
+        return route.id.uuidString
     }
 
     private func selectRoute(_ route: TrainingRoute, action: (TrainingRoute) -> Void) {
@@ -329,7 +378,7 @@ struct SavedRoutesView: View {
             let matchesSearch = needle.isEmpty ||
                 [route.title, route.startName ?? "", route.endName ?? ""]
                     .contains { $0.localizedCaseInsensitiveContains(needle) }
-            return visible && (criteria.length != nil || matchesLength(route.distanceKilometers)) && criteria.matches(route) && matchesSearch
+            return visible && (criteria.length != nil || matchesLength(route.distanceKilometers)) && criteria.matches(route, metadata: remoteFavoriteMetadata[route.id] ?? route.sharedSourceRouteID.flatMap { remoteFavoriteMetadata[$0] }) && matchesSearch
         }
         let located = candidates.map {
             PositionedSavedRoute(route: $0, startDistanceKilometers: startDistance(for: $0))
@@ -569,6 +618,7 @@ struct SavedRoutesView: View {
         }
         .onChange(of: session.profile.userID) { _, userID in
             remoteFavorites.removeAll()
+            remoteFavoriteMetadata.removeAll()
             preferredColumns = ATHLTHLibraryColumnPreference.load(userID: userID)
         }
         .onChange(of: preferredColumns) { _, count in
@@ -623,7 +673,7 @@ struct SavedRoutesView: View {
                 columns: $preferredColumns,
                 compactHeader: true,
                 additionalMenuContent: { AnyView(savedMenuActions) },
-                additionalFilterCount: (lengthPreference == 0 ? 0 : 1) + (sort == .nearest ? 0 : 1)
+                additionalFilterCount: (lengthPreference == 0 ? 0 : 1) + (sort == .nearest ? 0 : 1) + (criteria.isActive ? 1 : 0)
             )
         }
     }
@@ -840,7 +890,7 @@ struct SavedRoutesView: View {
                 .accessibilityLabel(tr("Start workout", "Start økt"))
             }
             LibraryFavoriteButton(
-                kind: .route, itemID: route.id.uuidString,
+                kind: .route, itemID: favoriteItemID(route),
                 title: route.title,
                 subtitle: String(format: "%.1f km", route.distanceKilometers),
                 icon: "map.fill"
@@ -962,7 +1012,7 @@ struct SavedRoutesView: View {
                     .accessibilityLabel(tr("Use route", "Bruk rute"))
                 } else {
                     LibraryFavoriteButton(
-                        kind: .route, itemID: route.id.uuidString,
+                        kind: .route, itemID: favoriteItemID(route),
                         title: route.title,
                         subtitle: String(format: "%.1f km", route.distanceKilometers),
                         icon: "map.fill"
@@ -1027,7 +1077,7 @@ struct SavedRoutesView: View {
                 }
                 Spacer(minLength: 4)
                 LibraryFavoriteButton(
-                    kind: .route, itemID: route.id.uuidString,
+                    kind: .route, itemID: favoriteItemID(route),
                     title: route.title,
                     subtitle: String(format: "%.1f km", route.distanceKilometers),
                     icon: "map.fill"
