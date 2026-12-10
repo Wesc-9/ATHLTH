@@ -5949,7 +5949,7 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private var canSave: Bool {
-        let routeDistanceGoal = selectedRouteID != nil &&
+        let routeDistanceGoal = activeRouteID != nil &&
             blocks.contains { $0.kind == .run &&
                 ($0.distanceMeters ?? 0) > 0 &&
                 $0.isIndoor != true }
@@ -6106,10 +6106,6 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private var activeRouteID: UUID? {
-        if let routeID = blocks.first(where: {
-            $0.kind == .run && $0.isIndoor != true && $0.routeID != nil
-        })?.routeID { return routeID }
-        guard let selectedRouteID else { return nil }
         let routeTitle = session.savedRoutes.first {
             $0.id == selectedRouteID
         }?.title
@@ -9106,7 +9102,7 @@ struct WorkoutTemplateBuilderView: View {
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(ATHLTHPlanDesign.ink)
                                     .lineLimit(2)
-                                let routeStep = portion.count == 1 && portion.first?.routeID != nil
+                                let routeStep = portion.count == 1 && (portion.first?.routeID != nil || routeForRunBlock(item.id) != nil)
                                 if !routeStep && !item.detail.isEmpty {
                                     Text(item.detail)
                                         .font(.caption)
@@ -10650,6 +10646,7 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private func useRoute(_ route: TrainingRoute, in phase: WorkoutPhaseKind) {
+        guard route.distanceKilometers.isFinite, route.distanceKilometers > 0 else { return }
         selectedPhase = phase
         // A walking workout in a training plan may have no initialActivity:
         // its source category lives on the existing canonical walking block.
@@ -11445,8 +11442,8 @@ struct WorkoutTemplateBuilderView: View {
 
     @ViewBuilder
     private func blockArtwork(_ block: WorkoutTemplateBlock, size: CGFloat) -> some View {
-        if let routeID = block.routeID,
-           let route = session.savedRoutes.first(where: { $0.id == routeID || $0.sharedSourceRouteID == routeID }) {
+        if let index = blocks.firstIndex(where: { $0.editorDragID == block.editorDragID }),
+           let route = routeForRunBlock(index) {
             RouteMapSnapshotThumbnail(route: route, height: size)
                 .frame(width: size, height: size)
                 .clipShape(RoundedRectangle(cornerRadius: 11))
@@ -11475,27 +11472,12 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private func routeForRunBlock(_ index: Int) -> TrainingRoute? {
-        guard blocks.indices.contains(index), blocks[index].kind == .run,
-              blocks[index].isIndoor != true else { return nil }
-        let block = blocks[index]
-        if let routeID = block.routeID {
-            return session.savedRoutes.first { $0.id == routeID }
-        }
-        guard let selectedRouteID,
-              let selectedRoute = session.savedRoutes.first(where: {
-                  $0.id == selectedRouteID
-              }) else { return nil }
-        // Old saved workouts did not store the per-step route link.
-        // Use the original route title first, or a single outdoor
-        // distance step if there is no ambiguity.
-        if block.title == selectedRoute.title { return selectedRoute }
-        let eligible = blocks.filter {
-            $0.kind == .run && $0.isIndoor != true &&
-            ($0.distanceMeters ?? 0) > 0 && $0.routeID == nil
-        }
-        return eligible.count == 1 &&
-            eligible[0].editorDragID == block.editorDragID
-                ? selectedRoute : nil
+        guard blocks.indices.contains(index) else { return nil }
+        let title = session.savedRoutes.first { $0.id == selectedRouteID }?.title
+        guard let routeID = ATHLTHPlannedRoutePreviewPolicy.routeID(
+            for: blocks[index], in: blocks, selectedRouteID: selectedRouteID, routeTitle: title
+        ) else { return nil }
+        return session.savedRoutes.first { $0.id == routeID || $0.sharedSourceRouteID == routeID }
     }
 
     private func updateRouteStepIfNeeded(_ id: UUID) {
