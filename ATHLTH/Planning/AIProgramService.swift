@@ -455,6 +455,50 @@ enum ATHLTHUniversalCoachPolicy {
         return result.enumerated().map { ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1) }
     }
 
+    /// Single-session choice is enforced on the executable timeline before ranking.
+    /// For strength, replace generic warm-up notes with an actual practice set
+    /// of a library movement already selected for the main session.
+    static func singleWorkoutPreparation(_ blocks: [WorkoutTemplateBlock], kind: WorkoutKind,
+                                         include: Bool, skip: Bool,
+                                         maximumMinutes: Int?) -> [WorkoutTemplateBlock]? {
+        guard !blocks.isEmpty else { return nil }
+        if skip {
+            let remaining = blocks.filter { $0.resolvedPhase != .warmup }
+            guard remaining.contains(where: { $0.resolvedPhase == .main && ($0.kind == .exercise || $0.kind == .run) }) else { return nil }
+            return remaining.enumerated().map {
+                ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1)
+            }
+        }
+        guard kind == .strength else {
+            return include ? explicitSingleWorkoutWarmup(blocks, kind: kind, maximumMinutes: maximumMinutes) : blocks
+        }
+        let generic = blocks.contains { $0.resolvedPhase == .warmup && $0.kind == .note }
+        var result = blocks.filter { !($0.resolvedPhase == .warmup && $0.kind == .note) }
+        let hasPreparation = result.contains { $0.resolvedPhase == .warmup && ($0.kind == .exercise || $0.kind == .run) }
+        if !hasPreparation && (include || generic) {
+            guard let source = result.first(where: {
+                $0.resolvedPhase == .main && $0.kind == .exercise &&
+                $0.exerciseID != nil && $0.exerciseSnapshot != nil && ($0.repetitions ?? 0) > 0
+            }) else { return nil }
+            var practice = WorkoutTemplateBlock(sequence: 1, kind: .exercise,
+                title: source.title, exerciseSlug: source.exerciseSlug,
+                distanceMeters: nil, repetitions: 8, durationSeconds: nil,
+                targetWeightKilograms: nil, loadNote: nil,
+                notes: ATHLTHLocalization.choose(english: "Use a light, comfortable load.", norwegian: "Velg en lett, komfortabel belastning."),
+                phase: .warmup)
+            practice.exerciseID = source.exerciseID
+            practice.exerciseSnapshot = source.exerciseSnapshot
+            practice.targetEffortRPE = 3
+            practice.setCount = 1
+            result.insert(practice, at: 0)
+        }
+        guard let duration = ATHLTHWorkoutDurationEstimator.previewSeconds(for: result),
+              maximumMinutes.map({ duration <= Double($0 * 60) }) ?? true else { return nil }
+        return result.enumerated().map {
+            ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1)
+        }
+    }
+
     /// Prefer coverage of distinct known patterns without inventing exercises.
     /// Keep the original ranking within each pattern, and fill from the same
     /// eligible catalog when fewer patterns are available.
@@ -2211,6 +2255,7 @@ final class AIProgramService {
         bikeEquipmentConfirmed: Bool = false,
         singleWorkoutTraditionalOnly: Bool = false,
         singleWorkoutWarmup: Bool = false,
+        singleWorkoutSkipWarmup: Bool = false,
         singleWorkoutIntensity: ATHLTHUniversalCoachPolicy.SessionIntensity = .automatic,
         singleWorkoutExercisePreference: ATHLTHUniversalCoachPolicy.ExercisePreference = .balanced,
         singleWorkoutVariation: ATHLTHUniversalCoachPolicy.SessionVariation = .automatic,
@@ -2443,13 +2488,17 @@ final class AIProgramService {
                 workout.workoutBlocks = blocks
             }
             if singleWorkoutTraditionalOnly && blocks.contains(where: { $0.groupKind?.isStrengthGroup == true }) { return }
-            if singleWorkoutWarmup {
-                guard let prepared = ATHLTHUniversalCoachPolicy.explicitSingleWorkoutWarmup(blocks, kind: workout.kind,
+            if composeSingleWorkout || singleWorkoutWarmup || singleWorkoutSkipWarmup {
+                guard let prepared = ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
+                    blocks, kind: workout.kind, include: singleWorkoutWarmup, skip: singleWorkoutSkipWarmup,
                     maximumMinutes: request.aiChoosesDuration ? nil : minuteCeiling) else { return }
                 blocks = prepared
-                let duration = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks).map { Int(ceil($0 / 60)) }
+                let duration = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks,
+                    defaultActivity: workout.kind == .walking ? .walking : .running).map { Int(ceil($0 / 60)) }
                 ATHLTHUnifiedWorkout.apply(blocks: blocks, title: workout.title, routeID: workout.routeID,
                     estimatedMinutes: duration, to: &workout)
+                guard ATHLTHWorkoutExerciseBinding.bind(&workout, library: library).isReady else { return }
+                blocks = workout.resolvedWorkoutBlocks
             }
             if singleWorkoutCooldownJog || singleWorkoutStretching {
                 // Respect explicit exclusions and the existing duration gate.
