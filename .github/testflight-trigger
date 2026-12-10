@@ -461,3 +461,4 @@ ATHLTH 3.1.9 build 159 — user-authorized one-time internal-only TestFlight exc
 ATHLTH 3.2.0 — user-authorized TestFlight upload 2026-12-10; include latest unified plan creation, plan drafts and iPad library inspectors; retain full same-commit release acceptance gates.
 ATHLTH 3.2.0 — authorized retry 2026-12-10 after Swift 6 library inspector EnvironmentKey concurrency fix; retain full same-commit release gate.
 ATHLTH 3.2.0 authorized retry 2026-12-10: split iPad inspector SwiftUI expression and explicitly type environment action; full release gate retained.
+ATHLTH 3.2.0 — retry authorized internal TestFlight after explicit opaque View return fix in WorkoutTemplateCatalog; retain full release gate.

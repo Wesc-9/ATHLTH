@@ -2129,7 +2129,7 @@ struct WorkoutTemplateLibraryView: View {
             running: allRunningTemplates,
             saved: allSavedWorkouts
         )
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
         if usesPickerSourceTabs {
             pickerSourceHeader
                 .padding(.horizontal, ATHLTHLibraryAlphabetLayout.leading)
