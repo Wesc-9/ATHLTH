@@ -135,7 +135,10 @@ jobs:
     runs-on: xcode-27
     # Independent iPad launch check using a universal app from the same SHA.
     # If no shareable artifact exists, build locally as before.
-    timeout-minutes: 60
+    # A universal Debug build takes 36–43 minutes on hosted Xcode 27.
+    # Give the complete smoke suite the same job budget as Release; individual
+    # simctl calls remain bounded and all launch/visual assertions are required.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - name: Verify iPad simulator-selection regressions
