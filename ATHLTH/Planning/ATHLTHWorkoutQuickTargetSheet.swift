@@ -172,9 +172,10 @@ struct ATHLTHWorkoutQuickTargetSheet: View {
                 VStack(alignment: .leading, spacing: 15) {
                     identity
 
-                    // In the initial state, read the actual prescription
-                    // first. When a goal is selected, move its controls
-                    // directly below the identity so they are easy to edit.
+                    // Keep the workout overview above personal targets,
+                    // regardless of which goal is selected.
+                    workoutInformation
+
                     if isRunning && selectedKind != .none {
                         VStack(alignment: .leading, spacing: 11) {
                             Text(tr("PERSONAL TARGET", "PERSONLIG MÅL"))
@@ -204,8 +205,6 @@ struct ATHLTHWorkoutQuickTargetSheet: View {
                         .id("personal-target-controls")
                     }
 
-                    workoutInformation
-
                     Label(
                         tr(
                             "Personal targets apply only to your copy. The original workout and recoveries stay unchanged.",
@@ -225,7 +224,7 @@ struct ATHLTHWorkoutQuickTargetSheet: View {
             .onChange(of: selectedKind) { _, kind in
                 if kind != .none {
                     withAnimation(.easeInOut(duration: 0.2)) {
-                        scrollProxy.scrollTo("personal-target-controls", anchor: .top)
+                        scrollProxy.scrollTo("personal-target-controls", anchor: .bottom)
                     }
                 }
             }
