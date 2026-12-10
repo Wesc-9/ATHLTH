@@ -428,6 +428,9 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         var showRecovery = false
         var scopedRecovery: Bool? = nil
     }
+    @State private var outerCardDrag = ATHLTHLiveCardDrag()
+    @GestureState private var outerCardGestureActive = false
+    @State private var originalSelectedPhase: WorkoutPhaseKind?
     @State private var dragMotion = ATHLTHStudioDragMotion()
     @State private var dragFingerOffsetY: CGFloat = 0
     @State private var dragGeometry = ATHLTHStudioScrollFrameCache()
@@ -593,6 +596,10 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         }
         .animation(.easeInOut(duration: 0.18), value: visiblePhases)
         .coordinateSpace(name: "athlthWorkoutStudio")
+        .simultaneousGesture(outerCardReorderGesture, including: advanced ? .all : .none)
+        .onChange(of: outerCardGestureActive) { wasActive, isActive in
+            if wasActive && !isActive && outerCardDrag.activeID != nil { cancelOuterCardReorder() }
+        }
         // A native Menu with thirteen items resets its scroll position when
         // live workout/settings data updates the parent. A persistent sheet
         // owns scrolling independently of those updates and keeps the same
@@ -774,9 +781,15 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 .zIndex(100)
             }
         }
-        .onDisappear { cancelLiveReorder() }
+        .onDisappear {
+            cancelLiveReorder()
+            cancelOuterCardReorder()
+        }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { cancelLiveReorder() }
+            if phase != .active {
+                cancelLiveReorder()
+                cancelOuterCardReorder()
+            }
         }
         .onChange(of: advanced) { _, isAdvanced in
             if !isAdvanced { cancelLiveReorder() }
@@ -1070,50 +1083,108 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         return accepted
     }
 
-    @ViewBuilder
     private func nativeDragRow<Content: View>(
         id: UUID, phase: WorkoutPhaseKind, isFormat: Bool = false,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        if ATHLTHDeviceRole.isIPad, onNativeMove != nil, !isFormat {
-            HStack(alignment: .top, spacing: 4) {
-                Image(systemName: "line.3.horizontal")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(bronze)
-                    .frame(width: 25, height: 44)
-                    .contentShape(Rectangle())
-                    .draggable(ATHLTHStudioDragPayload.block(editor: nativeDragEditorID, id: id).encoded)
-                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Drag workout block", norwegian: "Dra treningsblokk"))
-                content()
-                    .frame(maxWidth: .infinity)
-            }
+        content()
             .modifier(ATHLTHStudioRowDropTarget { values in
+                // Native drag is still used for copying exercises from the
+                // iPad library, never for a local workout card move.
                 receiveLibraryExercise(values, phase: phase, before: id)
             })
-        } else if onNativeMove != nil, !isFormat {
-            content()
-                .modifier(ATHLTHStudioRowDropTarget { values in
-                    receiveLibraryExercise(values, phase: phase, before: id)
-                })
-        } else {
-            content()
+            .modifier(ATHLTHLiveCardDragModifier(drag: outerCardDrag, id: id,
+                coordinateSpace: "athlthWorkoutStudio"))
+    }
+
+    private var outerReorderRows: [ATHLTHLiveCardDrag.Row] {
+        var seen = Set<UUID>()
+        let presented = ATHLTHWorkoutPhaseDeletionPolicy.presentedPhases(for: blocks, visiblePhases: visiblePhases)
+        return blocks.enumerated().compactMap { index, block in
+            let group = block.groupID ?? block.editorDragID
+            guard seen.insert(group).inserted, outerCardDrag.frames[block.editorDragID] != nil else { return nil }
+            return .init(id: block.editorDragID, phase: presented[index])
+        }
+    }
+
+    private var outerCardReorderGesture: some Gesture {
+        LongPressGesture(minimumDuration: 0.22, maximumDistance: 10)
+            .sequenced(before: DragGesture(minimumDistance: 0,
+                                          coordinateSpace: .named("athlthWorkoutStudio")))
+            .updating($outerCardGestureActive) { value, active, _ in
+                if case .second(true, _) = value { active = true }
+            }
+            .onChanged { value in
+                if case .second(true, let movement?) = value { updateOuterCardReorder(movement) }
+            }
+            .onEnded { value in
+                if case .second(true, _) = value { finishOuterCardReorder() }
+                else { cancelOuterCardReorder() }
+            }
+    }
+
+    private func updateOuterCardReorder(_ movement: DragGesture.Value) {
+        guard draggingID == nil else { return }
+        let rows = outerReorderRows
+        if outerCardDrag.activeID == nil {
+            guard outerCardDrag.begin(at: movement.startLocation, rows: rows,
+                blocks: blocks, phases: visiblePhases, gripWidth: 28, gripHeight: 58) else { return }
+            originalSelectedPhase = selectedPhase
+        }
+        guard let id = outerCardDrag.activeID else { return }
+        let direction = outerCardDrag.track(movement.location)
+        guard let destination = outerCardDrag.destination(rows: rows, direction: direction,
+            point: movement.location, emptyPhaseOnly: true) else { return }
+        let phase: WorkoutPhaseKind
+        let target: UUID?
+        switch destination {
+        case .row(let row): phase = row.phase; target = row.id
+        case .phase(let value): phase = value; target = nil
+        }
+        let moved = ATHLTHStudioBlockReorder.moving(id, to: phase, over: target, in: blocks)
+        guard moved != blocks || moved.map(\.editorDragID) != blocks.map(\.editorDragID) else { return }
+        withAnimation(.interactiveSpring(response: 0.25, dampingFraction: 0.88)) {
+            if let source = rows.first(where: { $0.id == id }) { visiblePhases.insert(source.phase) }
+            visiblePhases.insert(phase)
+            selectedPhase = phase
+            blocks = moved
+        }
+    }
+
+    private func finishOuterCardReorder() {
+        guard outerCardDrag.activeID != nil else { return }
+        withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.9)) {
+            outerCardDrag.reset()
+            originalSelectedPhase = nil
+        }
+    }
+
+    private func cancelOuterCardReorder() {
+        guard outerCardDrag.activeID != nil else { return }
+        let original = outerCardDrag.originalBlocks
+        let originalPhases = outerCardDrag.originalPhases
+        withAnimation(.easeOut(duration: 0.16)) {
+            outerCardDrag.reset()
+            blocks = original
+            visiblePhases = originalPhases
+            if let originalSelectedPhase { selectedPhase = originalSelectedPhase }
+            originalSelectedPhase = nil
         }
     }
 
     /// Same grip and neutral surface as ordinary exercise rows.
-    /// Only the group header carries the whole-group drag token.
+    /// The host gesture lifts the entire group from its header grip.
     private func formatHeader<Content: View>(
         first: WorkoutTemplateBlock?, phase: WorkoutPhaseKind,
         @ViewBuilder content: () -> Content
     ) -> some View {
         HStack(spacing: 4) {
-            if let first, onNativeMove != nil {
+            if first != nil {
                 Image(systemName: "line.3.horizontal")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(ink.opacity(0.31))
                     .frame(width: 21, height: 58)
                     .contentShape(Rectangle())
-                    .draggable(ATHLTHStudioDragPayload.block(editor: nativeDragEditorID, id: first.editorDragID).encoded)
                     .accessibilityLabel(ATHLTHLocalization.choose(
                         english: "Drag entire workout group", norwegian: "Dra hele treningsgruppen"))
             } else {
@@ -1241,7 +1312,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                                         position: item.position + 1,
                                         onReorderCancel: { cancelLiveReorder(item.id) },
                                         alwaysShowsSets: true,
-                                        showsPosition: false
+                                        showsPosition: false,
+                                        usesHostReorderGesture: true
                                     )
                                     .onGeometryChange(for: CGRect.self) { geometry in
                                         geometry.frame(in: .named("athlthWorkoutStudio"))
@@ -1290,14 +1362,16 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             else if libraryDropPhase == phase { libraryDropPhase = nil }
         }
         .shadow(color: bronze.opacity(0.055), radius: 10, y: 5)
-        .zIndex(draggingID.map { id in
+        .zIndex((outerCardDrag.activeID ?? draggingID).map { id in
             rows.contains { $0.editorDragID == id }
         } == true ? 5 : 0)
         .onGeometryChange(for: CGRect.self) { geometry in
             geometry.frame(in: .named("athlthWorkoutStudio"))
         } action: { _, frame in
             if dragGeometry.phaseFrames[phase] != frame { dragGeometry.phaseFrames[phase] = frame }
+            outerCardDrag.phaseFrames[phase] = frame
         }
+        .onDisappear { outerCardDrag.phaseFrames.removeValue(forKey: phase) }
     }
 
     /// Superset and circuit are separate persisted kinds, sharing one
@@ -1967,7 +2041,8 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             onReplace: block.kind == .exercise && (block.repetitions ?? 0) > 0 && block.durationSeconds == nil && block.individualSetTargets?.isEmpty != false && block.compoundExerciseID == nil && block.sourceLoadAlternativesKilograms?.isEmpty != false && (block.groupKind == nil || block.groupKind == .circuit || block.groupKind == .superset) ? { _ = actions.perform(.replaceExercise(block.editorDragID)) } : nil,
             onInfo: block.exerciseID != nil || block.exerciseSlug != nil ? { _ = actions.perform(.exerciseInfo(block.editorDragID)) } : nil,
             onReorderCancel: { cancelLiveReorder(block.editorDragID) },
-            showsPosition: false
+            showsPosition: false,
+            usesHostReorderGesture: advanced && block.groupID == nil && routeAsWholeWorkout == nil
         )
         .overlay {
             if inlineSelectedID == block.editorDragID {
@@ -1998,6 +2073,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
 
     /// Start once and update only the floating view's position per gesture event.
     private func trackReorder(_ id: UUID, finger: CGPoint) -> CGFloat? {
+        guard outerCardDrag.activeID == nil else { return nil }
         if draggingID == nil {
             guard let startFrame = dragGeometry.rowFrames[id] else { return nil }
             dragFingerOffsetY = finger.y - startFrame.midY

@@ -335,7 +335,7 @@ final class ATHLTHStudioBlockReorderTests: XCTestCase {
         let a = step("A"), b = step("B"), c = step("C", phase: .main)
         let rows = [a, b, c].map { ATHLTHLiveCardDrag.Row(id: $0.editorDragID, phase: $0.resolvedPhase) }
         let frames = Dictionary(uniqueKeysWithValues: rows.enumerated().map { index, row in
-            (row.id, CGRect(x: 0, y: index * 100, width: 300, height: 80))
+            (row.id, CGRect(x: 0, y: CGFloat(index * 100), width: 300, height: 80))
         })
         XCTAssertNil(ATHLTHLiveCardDrag.crossedRow(rows: rows, source: a.editorDragID,
             frames: frames, centerY: 130, direction: 12))

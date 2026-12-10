@@ -17,6 +17,7 @@ struct ATHLTHStrengthGroupRow: View {
     // their existing compact, expandable presentation.
     var alwaysShowsSets = false
     var showsPosition = true
+    var usesHostReorderGesture = false
 
     @State private var expanded = false
     @State private var editingSet: SetSelection?
@@ -169,7 +170,8 @@ struct ATHLTHStrengthGroupRow: View {
                     withAnimation(.easeInOut(duration: 0.18)) { expanded.toggle() }
                 },
                 onReorderCancel: onReorderCancel,
-                showsPosition: showsPosition
+                showsPosition: showsPosition,
+                usesHostReorderGesture: usesHostReorderGesture
             )
 
             if alwaysShowsSets || expanded {
