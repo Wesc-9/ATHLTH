@@ -13686,6 +13686,50 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
         } ?? "Åpen varighet"
     }
 
+    private func changedTargets(_ revised: [WorkoutTemplateBlock]) -> [String] {
+        let original = Dictionary(source.map { ($0.editorDragID, $0) }, uniquingKeysWith: { first, _ in first })
+        var lines: [String] = []
+        for step in revised {
+            guard let old = original[step.editorDragID] else {
+                lines.append("Ny: " + step.title)
+                continue
+            }
+            var changes: [String] = []
+            if old.setCount != step.setCount, let count = step.setCount {
+                changes.append("\(old.setCount ?? 1) → \(count) sett")
+            }
+            if old.restBetweenSetsSeconds != step.restBetweenSetsSeconds, let rest = step.restBetweenSetsSeconds {
+                changes.append("Pause: " + ATHLTHWorkoutDurationEstimator.conciseDuration(old.restBetweenSetsSeconds ?? 0) +
+                               " → " + ATHLTHWorkoutDurationEstimator.conciseDuration(rest))
+            }
+            if old.durationSeconds != step.durationSeconds, let seconds = step.durationSeconds {
+                changes.append(ATHLTHWorkoutDurationEstimator.conciseDuration(old.durationSeconds ?? 0) +
+                               " → " + ATHLTHWorkoutDurationEstimator.conciseDuration(seconds))
+            }
+            if old.targetHeartRateZone != step.targetHeartRateZone, let zone = step.targetHeartRateZone {
+                changes.append("Pulssone: S\(zone)")
+            }
+            if old.targetPaceSecondsPerKilometer != step.targetPaceSecondsPerKilometer {
+                if let pace = step.targetPaceSecondsPerKilometer {
+                    let total = Int(pace.rounded())
+                    changes.append(String(format: "Målfart: %d:%02d min/km", total / 60, total % 60))
+                } else { changes.append("Fjerner fartsmål") }
+            }
+            if old.targetEffortRPE != step.targetEffortRPE, let effort = step.targetEffortRPE {
+                changes.append("RPE: \(effort)")
+            }
+            if old.targetWeightKilograms != step.targetWeightKilograms && step.targetWeightKilograms == nil {
+                changes.append("Velg vekt på nytt")
+            }
+            if old.title != step.title { changes.append(old.title + " → " + step.title) }
+            if !changes.isEmpty { lines.append(step.title + " · " + changes.joined(separator: " · ")) }
+        }
+        if lines.isEmpty && revised.map(\.editorDragID) != source.map(\.editorDragID) {
+            lines.append("Endret rekkefølge i økten")
+        }
+        return lines
+    }
+
     private func invalidate() {
         proposals = []; analyzed = false; notice = nil
     }
@@ -13892,6 +13936,17 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
                                         if let revised = proposal.revised {
                                             LabeledContent("Før / etter", value: duration(source) + " / " + duration(revised))
                                                 .font(.caption)
+                                            let changes = changedTargets(revised)
+                                            if !changes.isEmpty {
+                                                DisclosureGroup("Hva endres? (\(changes.count))") {
+                                                    ForEach(Array(changes.enumerated()), id: \.offset) { item in
+                                                        Text(item.element)
+                                                            .font(.caption).foregroundStyle(muted)
+                                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                                    }
+                                                }
+                                                .font(.subheadline.weight(.medium))
+                                            }
                                             DisclosureGroup("Se foreslått økt") {
                                                 ATHLTHWorkoutCompactOutlineView(blocks: revised, isRunning: hasCardio, showsExerciseArtwork: true, showsPhaseLabels: true)
                                             }
