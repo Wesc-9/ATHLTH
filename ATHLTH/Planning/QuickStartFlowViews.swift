@@ -2014,9 +2014,7 @@ struct RunQuickStartSheet: View {
             }
             .sheet(isPresented: $showingRoutes) {
                 NavigationStack {
-                    SavedRoutesView(
-                        selectionTitle: "Choose Route"
-                    ) { route in
+                    RouteLibraryListView(source: .mine, onSelect: { route in
                         let changedType = mode != .route
                         selectedRoute = route
                         if changedType {
@@ -2031,7 +2029,7 @@ struct RunQuickStartSheet: View {
                         mode = .route
                         showingAllRunTypes = false
                         showingRoutes = false
-                    }
+                    })
                 }
             }
             .sheet(isPresented: $showingRunningLibrary, onDismiss: {
@@ -4790,18 +4788,14 @@ struct WalkQuickStartSheet: View {
             }
             .sheet(isPresented: $showingWalkingRoutes) {
                 NavigationStack {
-                    SavedRoutesView(
-                        selectionTitle: ATHLTHLocalization.choose(
-                            english: "Choose walking route", norwegian: "Velg gårute"
-                        )
-                    ) { route in
+                    RouteLibraryListView(source: .mine, quickStartActivity: .walking, onSelect: { route in
                         walkEnvironment = .outdoor
                         selectedWalkingRoute = route
                         customWalk = nil
                         showingAllWalkTypes = false
                         walkingRouteChoiceTouched = true
                         showingWalkingRoutes = false
-                    }
+                    })
                 }
             }
             .sheet(isPresented: $showingWalkBuilder, onDismiss: {
