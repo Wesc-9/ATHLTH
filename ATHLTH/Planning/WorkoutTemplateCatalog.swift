@@ -12413,34 +12413,8 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private func intervalSeed(in phase: WorkoutPhaseKind) -> [WorkoutTemplateBlock] {
-        let id = UUID()
-        var run = WorkoutTemplateBlock(
-            sequence: 0, kind: .run,
-            title: tr("Run interval", "Løpeintervall"),
-            exerciseSlug: nil, distanceMeters: nil,
-            repetitions: nil, durationSeconds: 120,
-            targetWeightKilograms: nil, loadNote: nil,
-            notes: nil, phase: phase
-        )
-        run.groupID = id
-        run.groupKind = .intervals
-        run.groupRounds = 4
-        run.cardioActivity = .running
-        run.durationSeconds = 240
-
-        var rest = WorkoutTemplateBlock(
-            sequence: 1, kind: .rest,
-            title: tr("Recovery", "Pause"),
-            exerciseSlug: nil, distanceMeters: nil,
-            repetitions: nil, durationSeconds: 60,
-            targetWeightKilograms: nil, loadNote: nil,
-            notes: nil, phase: phase
-        )
-        rest.groupID = id
-        rest.groupKind = .intervals
-        rest.groupRounds = 4
-        return ATHLTHIntervalCardioExercise.bindingMissingReferences(
-            [run, rest], entries: exerciseLibrary.selectableExercises)
+        ATHLTHIntervalRecipeEditing.newSeed(in: phase, walking: false,
+            activeRecovery: false, entries: exerciseLibrary.selectableExercises)
     }
 
     /// Moving one interval effort must bring every recovery in that group.

@@ -32,8 +32,10 @@ struct ATHLTHCompoundExercise: Identifiable {
     let isPersonal: Bool
     let familyID: String
     let protocolID: String
+    var studioMetadata: ExerciseSnapshot? = nil
 
     var isWalking: Bool {
+        if let activity = studioMetadata?.activityCategory { return activity == .walking }
         let efforts = blocks.filter { $0.kind == .run && !$0.isActiveRecovery }
         return !efforts.isEmpty && efforts.allSatisfy { $0.cardioActivity == .walking }
     }
@@ -276,7 +278,7 @@ enum ATHLTHCompoundExerciseCatalog {
                     blocks: item.blocks,
                     sourceIDs: [section.id, section.sourceWorkoutID],
                     isPersonal: true, familyID: item.familyID,
-                    protocolID: item.protocolID
+                    protocolID: item.protocolID, studioMetadata: section.studioMetadata
                 ))
             }
         }
@@ -302,7 +304,7 @@ enum ATHLTHCompoundExerciseCatalog {
                     blocks: old.blocks,
                     sourceIDs: Array(Set(old.sourceIDs + item.sourceIDs)),
                     isPersonal: old.isPersonal, familyID: old.familyID,
-                    protocolID: old.protocolID
+                    protocolID: old.protocolID, studioMetadata: old.studioMetadata
                 )
             } else {
                 index[item.id] = unique.count

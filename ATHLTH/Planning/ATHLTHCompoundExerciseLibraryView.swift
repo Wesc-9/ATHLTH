@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// One browser for full main-section exercises: public curated prescriptions
 /// and explicitly saved private exercises, not automatic workout snapshots.
@@ -40,7 +41,7 @@ struct ATHLTHCompoundExerciseLibraryView: View {
         if runningOnly {
             return [.intervals, .threshold, .hills, .fartlek, .running]
         }
-        if walkingOnly { return [.running] }
+        if walkingOnly { return [.intervals, .running] }
         return ATHLTHCompoundExercise.Category.allCases.filter { $0 != .strength && $0 != .hybrid && $0 != .other }
     }
 
@@ -287,7 +288,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
     }
 
     private func prepareIntervalDraft() {
-        guard intervalDraft == nil, exercise.isRunning,
+        guard intervalDraft == nil, exercise.isRunning || exercise.isWalking,
               exercise.blocks.contains(where: \.isRestOrActiveRecovery) else { return }
         let prepared = exercise.blocksForReuse(in: insertionPhase)
         guard let id = prepared.first?.groupID,
@@ -343,7 +344,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
                 // planned-session editor instead of an unframed text header.
                 ATHLTHWorkoutDetailsCard(
                     activityTitle: exercise.title,
-                    symbol: exercise.isRunning ? "figure.run" : "dumbbell",
+                    symbol: exercise.isWalking ? "figure.walk" : (exercise.isRunning ? "figure.run" : "dumbbell"),
                     showsTimingLabel: false
                 ) {
                     VStack(alignment: .leading, spacing: 10) {
@@ -356,7 +357,11 @@ struct ATHLTHCompoundExerciseDetailView: View {
                         }
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(ATHLTHAdvancedWorkoutPalette.accentInk)
-                        if !ATHLTHCompoundArtwork.roles(in: displayBlocks).isEmpty {
+                        if let url = exercise.studioMetadata?.imageURL,
+                           let image = UIImage(contentsOfFile: url.path) {
+                            Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 180)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                        } else if !ATHLTHCompoundArtwork.roles(in: displayBlocks).isEmpty {
                             ATHLTHCompoundArtwork(blocks: displayBlocks, symbol: "figure.run", size: 76)
                         }
                         Text(exercise.detail)
@@ -369,6 +374,28 @@ struct ATHLTHCompoundExerciseDetailView: View {
                 .accessibilityIdentifier("athlth-compound-exercise-hero")
 
                 if exercise.isRunning { runningGuidanceCard }
+                if let metadata = exercise.studioMetadata {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(metadata.instructions.enumerated()), id: \.offset) { _, line in
+                            Text(line).font(.subheadline)
+                        }
+                        if !metadata.primaryMuscles.isEmpty {
+                            Label(metadata.primaryMuscles.joined(separator: ", "), systemImage: "figure.arms.open")
+                        }
+                        if let secondary = metadata.secondaryMuscles, !secondary.isEmpty {
+                            Text(secondary.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
+                        }
+                        if !metadata.equipment.isEmpty {
+                            Label(metadata.equipment.joined(separator: ", "), systemImage: "dumbbell")
+                        }
+                        if let url = metadata.videoURL {
+                            Link(ATHLTHLocalization.choose(english: "Exercise video", norwegian: "Øvelsesvideo"), destination: url)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .athlthPlanCard(radius: 19)
+                }
 
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 8) {

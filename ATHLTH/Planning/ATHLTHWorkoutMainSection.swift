@@ -13,6 +13,7 @@ struct ATHLTHWorkoutMainSection: Codable, Identifiable {
     // Missing on legacy automatic snapshots; only an explicit user action opts in.
     var explicitlySavedAsExercise: Bool? = nil
     var originCompoundExerciseID: String? = nil
+    var studioMetadata: ExerciseSnapshot? = nil
 
     /// The running picker must remain running-only, while the shared library
     /// can also index strength, cycling, mobility and hybrid main sections.
@@ -101,6 +102,35 @@ enum ATHLTHWorkoutMainSectionLibrary {
             blocks: blocks, savedAt: Date(),
             explicitlySavedAsExercise: true, originCompoundExerciseID: exercise.id
         ))
+        AccountLocalStorage.write(saved, name: storageName, userID: userID)
+        ATHLTHTrainingDataChangeSignal.post(userID: userID)
+        return true
+    }
+
+    @discardableResult
+    static func saveCreatedInterval(metadata: ExerciseSnapshot, blocks: [WorkoutTemplateBlock], userID: UUID) -> Bool {
+        guard let id = metadata.libraryExerciseID,
+              let activity = metadata.activityCategory,
+              activity == .running || activity == .walking,
+              !metadata.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let group = blocks.first?.groupID,
+              blocks.allSatisfy({ $0.groupID == group && $0.groupKind == .intervals &&
+                  ($0.kind == .run || $0.kind == .rest) }),
+              ATHLTHIntervalRecipeEditing.summary(for: group, in: blocks) != nil
+        else { return false }
+        var saved = load(userID: userID)
+        guard !saved.contains(where: { $0.id == id }) else { return false }
+        let normalized = blocks.enumerated().map { index, original in
+            var block = original
+            block.phase = original.isRestOrActiveRecovery ? .recovery : .main
+            block.sequence = index + 1
+            return block
+        }
+        saved.append(ATHLTHWorkoutMainSection(
+            id: id, sourceWorkoutID: id, title: metadata.name,
+            kind: activity == .walking ? .walking : .running,
+            blocks: normalized, savedAt: Date(),
+            explicitlySavedAsExercise: true, studioMetadata: metadata))
         AccountLocalStorage.write(saved, name: storageName, userID: userID)
         ATHLTHTrainingDataChangeSignal.post(userID: userID)
         return true

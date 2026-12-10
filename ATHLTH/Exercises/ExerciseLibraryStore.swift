@@ -1990,7 +1990,7 @@ final class ExerciseLibraryStore: ObservableObject {
         return try saveCustomImageData(data, exerciseID: exerciseID)
     }
 
-    private func saveCustomImageData(
+    func saveCustomImageData(
         _ data: Data,
         exerciseID: UUID
     ) throws -> URL {

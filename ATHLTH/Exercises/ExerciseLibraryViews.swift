@@ -363,6 +363,7 @@ enum ATHLTHExerciseBrowseActivity: String, CaseIterable, Identifiable {
     }
 
     static func compound(_ item: ATHLTHCompoundExercise) -> Self {
+        if let activity = item.studioMetadata?.activityCategory { return activity == .walking ? .walking : .running }
         let efforts = item.blocks.filter { $0.kind == .run && !$0.isRestOrActiveRecovery }
         if !efforts.isEmpty && efforts.allSatisfy({ $0.cardioActivity?.rawValue == "walking" }) {
             return item.blocks.contains(where: { $0.kind == .exercise }) ? .other : .walking
@@ -1390,6 +1391,13 @@ struct ExerciseLibraryView: View {
         }
         .sheet(isPresented: $showingCreateExercise.keepingPresentedWhenInactive(scenePhase)) {
             CustomExerciseEditorView(onSaved: { _ in
+                selectedSection = .mine
+                standaloneFavorites = false
+                clearBrowseFilters()
+                query = ""
+                queryInput = ""
+            }, onSavedCompound: {
+                refreshCompoundRecords()
                 selectedSection = .mine
                 standaloneFavorites = false
                 clearBrowseFilters()
@@ -3309,13 +3317,16 @@ struct CustomExerciseEditorView: View {
     /// Allows the active-workout queue to use a newly created exercise
     /// immediately, without requiring a second search in the library.
     var onSaved: ((ExerciseLibraryEntry) -> Void)? = nil
+    var onSavedCompound: (() -> Void)? = nil
 
     init(
         editing: ExerciseLibraryEntry? = nil,
-        onSaved: ((ExerciseLibraryEntry) -> Void)? = nil
+        onSaved: ((ExerciseLibraryEntry) -> Void)? = nil,
+        onSavedCompound: (() -> Void)? = nil
     ) {
         self.editing = editing
         self.onSaved = onSaved
+        self.onSavedCompound = onSavedCompound
         _name = State(initialValue: editing?.exercise.name ?? "")
         _activityCategory = State(initialValue: editing?.exercise.activityCategory ?? .strength)
         _assessmentMethod = State(initialValue: editing?.exercise.assessmentMethod)
@@ -3365,6 +3376,52 @@ struct CustomExerciseEditorView: View {
 
     @State private var name = ""
     @State private var activityCategory: ATHLTHExerciseActivity = .strength
+    @State private var intervalBlocks: [WorkoutTemplateBlock] = []
+    @State private var intervalEditorBlocks: [WorkoutTemplateBlock] = []
+    @State private var showingIntervalEditor = false
+
+    private var canCreateInterval: Bool {
+        editing == nil && onSavedCompound != nil &&
+        (activityCategory == .walking || activityCategory == .running)
+    }
+    private var usesInterval: Bool { canCreateInterval && !intervalBlocks.isEmpty }
+
+    private func openIntervalEditor() {
+        let seed = ATHLTHIntervalRecipeEditing.newSeed(in: .main,
+            walking: activityCategory == .walking, activeRecovery: true,
+            entries: library.selectableExercises)
+        guard let id = seed.first?.groupID else { return }
+        intervalEditorBlocks = usesInterval ? intervalBlocks :
+            (ATHLTHIntervalGroupEditing.individualSteps(in: seed, groupID: id,
+                keepingEditableGroup: true) ?? seed)
+        showingIntervalEditor = true
+    }
+
+    private var exerciseFormatRow: some View {
+        HStack {
+            Label(ATHLTHLocalization.choose(english: "Format", norwegian: "Format"),
+                  systemImage: "square.stack.3d.up")
+            Spacer()
+            Menu {
+                Button(ATHLTHLocalization.choose(english: "Standard", norwegian: "Standard")) {
+                    intervalBlocks = []
+                }
+                Button(ATHLTHLocalization.choose(english: "Intervals", norwegian: "Intervall")) {
+                    openIntervalEditor()
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Text(usesInterval
+                        ? ATHLTHLocalization.choose(english: "Intervals", norwegian: "Intervall")
+                        : ATHLTHLocalization.choose(english: "Standard", norwegian: "Standard"))
+                    Image(systemName: "chevron.up.chevron.down").font(.caption)
+                }
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "Choose format", norwegian: "Velg format"))
+        }
+        .accessibilityIdentifier("exercise-studio-format")
+    }
     @State private var assessmentMethod: ATHLTHAssessmentMethod?
     @State private var primaryMuscles:
         Set<ExerciseMuscleGroup> = []
@@ -3906,6 +3963,10 @@ struct CustomExerciseEditorView: View {
                             .frame(width: bounds.size.width,
                                    height: bounds.size.height)
                             .clipped()
+                    } else if usesInterval {
+                        ATHLTHCompoundArtwork(blocks: intervalBlocks,
+                            symbol: activityCategory.systemImage, size: 82)
+                            .offset(x: bounds.size.width * 0.21, y: -8)
                     } else {
                         Image(systemName: activityCategory.systemImage)
                             .font(.system(size: 83, weight: .ultraLight))
@@ -4050,6 +4111,7 @@ struct CustomExerciseEditorView: View {
                     ))
                     .accessibilityIdentifier("exercise-studio-muscles-side-by-side")
 
+                    if canCreateInterval { exerciseFormatRow }
                     equipmentEditor
                     strengthLoadBasisEditor
                 }
@@ -4176,14 +4238,14 @@ struct CustomExerciseEditorView: View {
                                 )
                             }
                             .buttonStyle(.plain)
-                            .disabled(editing?.exercise.sharedSourceExerciseID != nil &&
+                            .disabled((editing?.exercise.sharedSourceExerciseID != nil || usesInterval) &&
                                       option != .privateOnly)
                             .accessibilityIdentifier(
                                 "exercise-visibility-\(option.rawValue)"
                             )
                         }
                     }
-                    Text(exerciseVisibilityExplanation)
+                    Text(usesInterval ? ATHLTHLocalization.choose(english: "Created intervals are private in Mine.", norwegian: "Egne intervaller lagres privat under Mine.") : exerciseVisibilityExplanation)
                         .font(.caption)
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     if editing?.exercise.sharedSourceExerciseID != nil {
@@ -4221,7 +4283,7 @@ struct CustomExerciseEditorView: View {
                                     .whitespacesAndNewlines
                             )
                             .isEmpty ||
-                        primaryMuscles.isEmpty ||
+                        (primaryMuscles.isEmpty && !usesInterval) ||
                         isImportingVideo
                     )
                 }
@@ -4231,6 +4293,18 @@ struct CustomExerciseEditorView: View {
             }
             .sheet(isPresented: $showingEquipmentPicker) {
                 equipmentSelectionSheet
+            }
+            .sheet(isPresented: $showingIntervalEditor) {
+                if let id = intervalEditorBlocks.first?.groupID {
+                    ATHLTHIntervalGroupAdjustmentView(groupID: id, blocks: intervalEditorBlocks) { recipe in
+                        intervalBlocks = recipe
+                        visibility = .privateOnly
+                    }
+                    .environmentObject(library)
+                }
+            }
+            .onChange(of: activityCategory) { _, category in
+                if category != .running && category != .walking { intervalBlocks = [] }
             }
             .sheet(item: $friendShareDraft, onDismiss: { dismiss() }) { draft in
                 ATHLTHDirectShareSheet(
@@ -4330,6 +4404,34 @@ struct CustomExerciseEditorView: View {
                 return
             }
 
+            if usesInterval {
+                let id = UUID()
+                let imageURL = try selectedImageData.map {
+                    try library.saveCustomImageData($0, exerciseID: id)
+                }
+                let metadata = ExerciseSnapshot(
+                    libraryExerciseID: id, name: savedName,
+                    instructions: splitLines(instructions),
+                    assessmentMethod: assessmentMethod.flatMap {
+                        ATHLTHAssessmentMethod.available(for: activityCategory).contains($0) ? $0 : nil
+                    },
+                    activityCategory: activityCategory,
+                    primaryMuscles: selectedMuscleValues(primaryMuscles),
+                    secondaryMuscles: selectedMuscleValues(secondaryMuscles),
+                    equipment: resolvedEquipment, imageURL: imageURL,
+                    videoURL: previewVideoURL)
+                guard ATHLTHWorkoutMainSectionLibrary.saveCreatedInterval(metadata: metadata,
+                    blocks: intervalBlocks, userID: session.profile.userID) else {
+                    studioError = ATHLTHLocalization.choose(english: "Could not save the interval.",
+                        norwegian: "Kunne ikke lagre intervallet. Kontroller oppsettet.")
+                    return
+                }
+                didSaveExercise = true
+                importedVideoURL = nil
+                onSavedCompound?()
+                dismiss()
+                return
+            }
             let scopedVisibility: ATHLTHExerciseVisibility =
                 editing?.exercise.sharedSourceExerciseID == nil
                     ? visibility : .privateOnly
