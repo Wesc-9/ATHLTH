@@ -3933,6 +3933,12 @@ final class StrengthWorkoutStore: ObservableObject {
                             queue[last].sets[setIndex].restSeconds =
                                 setIndex + 1 < queue[last].sets.count ? capped : 0
                         }
+                    } else if block.groupID == nil, queue[last].groupID == nil,
+                              let finalSet = queue[last].sets.indices.last {
+                        // A separate recovery after a conventional exercise
+                        // belongs to its final set, not every working set.
+                        queue[last].restSecondsOverride = nil
+                        queue[last].sets[finalSet].restSeconds = capped
                     } else {
                         queue[last].restSecondsOverride = capped
                         for setIndex in queue[last].sets.indices {
@@ -3986,6 +3992,10 @@ final class StrengthWorkoutStore: ObservableObject {
                                 (block.groupKind == nil ? 90 : 0),
                             0
                         ), 3_600)),
+                    plannedRPE: block.targetEffortRPE.map(Double.init),
+                    plannedRIR: block.targetRepsInReserve.map(Double.init),
+                    plannedSetType: block.resolvedPhase == .warmup ? .warmUp : nil,
+                    plannedNote: block.notes,
                     isWarmUp: block.resolvedPhase == .warmup,
                     targetKind: timed ? .time : .reps,
                     plannedDurationSeconds: block.durationSeconds.flatMap { seconds in
