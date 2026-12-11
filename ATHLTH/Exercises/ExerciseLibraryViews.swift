@@ -692,10 +692,15 @@ struct ExerciseLibraryView: View {
                         }
                         Spacer(minLength: 0)
                     }
-                    .padding(.trailing, 34)
+                    .padding(.trailing, onSelectCompound == nil ? 34 : 70)
                 }
             }
             .buttonStyle(.plain)
+            if displayMode == .grid, let onSelectCompound {
+                Divider()
+                    .padding(.top, 6)
+                compoundQuickAddButton(item, onSelect: onSelectCompound, grid: true)
+            }
         }
         .foregroundStyle(ATHLTHPlanDesign.ink)
         .padding(12)
@@ -705,10 +710,17 @@ struct ExerciseLibraryView: View {
                 .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8)
         }
         .overlay(alignment: .topTrailing) {
-            LibraryFavoriteButton(kind: .exercise, itemID: item.id,
-                title: item.title, subtitle: item.category.title + " · " + item.detail,
-                icon: activity.symbol)
-                .padding(8)
+            if let onSelectCompound {
+                if displayMode != .grid {
+                    compoundQuickAddButton(item, onSelect: onSelectCompound, grid: false)
+                        .padding(8)
+                }
+            } else {
+                LibraryFavoriteButton(kind: .exercise, itemID: item.id,
+                    title: item.title, subtitle: item.category.title + " · " + item.detail,
+                    icon: activity.symbol)
+                    .padding(8)
+            }
         }
         .contextMenu {
             if item.isPersonal && item.sourceIDs.contains(where: savedMainSectionIDs.contains) {
@@ -723,6 +735,52 @@ struct ExerciseLibraryView: View {
             }
         }
         .accessibilityIdentifier("compound-exercise-" + item.id)
+    }
+
+    private func compoundQuickAddButton(
+        _ item: ATHLTHCompoundExercise,
+        onSelect: @escaping ([WorkoutTemplateBlock]) -> Void,
+        grid: Bool
+    ) -> some View {
+        Button {
+            onSelect(item.blocksForReuse(in: insertionPhase))
+        } label: {
+            if grid {
+                HStack(spacing: 6) {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.system(size: 17, weight: .medium))
+                    Text(ATHLTHLocalization.choose(english: "Add", norwegian: "Legg til"))
+                        .font(.system(size: 11, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.9)
+                }
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .contentShape(Rectangle())
+            } else {
+                VStack(spacing: 3) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 18, weight: .bold))
+                    Text(ATHLTHLocalization.choose(english: "Add", norwegian: "Legg til"))
+                        .font(.system(size: 10, weight: .semibold))
+                }
+                .foregroundStyle(ATHLTHTheme.accentDeep)
+                .frame(width: 62, height: 53)
+                .background(ATHLTHTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(ATHLTHTheme.accent.opacity(0.20), lineWidth: 0.8)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(!selectionEnabled)
+        .opacity(selectionEnabled ? 1 : 0.4)
+        .accessibilityLabel(ATHLTHLocalization.choose(
+            english: "Add " + item.title + " to workout",
+            norwegian: "Legg til " + item.title + " i økten"
+        ))
+        .accessibilityIdentifier("compound-exercise-add-" + item.id)
     }
 
     private var freeStrengthShortcutLabel: some View {
