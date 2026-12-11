@@ -459,8 +459,9 @@ enum ATHLTHUniversalCoachPolicy {
     /// Keep their working sets on one parent block, not a series of separate
     /// exercise cards. Existing individually authored targets use the normal bridge.
     static func uniformStrengthBlocks(_ exercises: [PlannedExercise]) -> [WorkoutTemplateBlock] {
-        exercises.enumerated().map { index, exercise in
-            var block = WorkoutTemplateBlock(sequence: index + 1, kind: .exercise,
+        var blocks: [WorkoutTemplateBlock] = []
+        for (index, exercise) in exercises.enumerated() {
+            var block = WorkoutTemplateBlock(sequence: blocks.count + 1, kind: .exercise,
                 title: exercise.embeddedExercise.name, exerciseSlug: nil,
                 distanceMeters: nil, repetitions: exercise.reps, durationSeconds: nil,
                 targetWeightKilograms: exercise.targetWeightKilograms, loadNote: nil,
@@ -472,7 +473,32 @@ enum ATHLTHUniversalCoachPolicy {
             block.targetEffortRPE = exercise.targetRPE.flatMap {
                 $0.isFinite && (1...10).contains($0) ? Int($0.rounded()) : nil
             }
-            return block
+            blocks.append(block)
+            // Recovery between movements is an explicit step. Reuse the
+            // exercise's recovery target; never add a final trailing pause.
+            if index < exercises.count - 1, let rest = exercise.restSeconds, rest > 0 {
+                blocks.append(WorkoutTemplateBlock(sequence: blocks.count + 1, kind: .rest,
+                    title: ATHLTHLocalization.choose(english: "Rest", norwegian: "Pause"),
+                    exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+                    durationSeconds: Double(rest), targetWeightKilograms: nil, loadNote: nil,
+                    notes: nil, phase: .recovery))
+            }
+        }
+        return blocks
+    }
+
+    /// Remove a whole optional phase, including its associated recoveries,
+    /// but never split a format spanning phases or strip main-set rest.
+    static func removingOptionalPhase(_ phase: WorkoutPhaseKind, from blocks: [WorkoutTemplateBlock]) -> [WorkoutTemplateBlock] {
+        let sections = ATHLTHWorkoutPhaseOutline.sections(for: blocks)
+        let removedIndices = Set(sections.filter { $0.phase == phase }.flatMap(\.indices))
+        let preservedGroups = Set(blocks.enumerated().compactMap { index, block in
+            removedIndices.contains(index) ? nil : block.groupID
+        })
+        return blocks.enumerated().filter { index, block in
+            !removedIndices.contains(index) || block.groupID.map { preservedGroups.contains($0) } == true
+        }.enumerated().map {
+            ATHLTHWorkoutPhasePlacement.renumbered($0.element.element, sequence: $0.offset + 1)
         }
     }
 
@@ -484,8 +510,9 @@ enum ATHLTHUniversalCoachPolicy {
                                          maximumMinutes: Int?) -> [WorkoutTemplateBlock]? {
         guard !blocks.isEmpty else { return nil }
         if skip {
-            let remaining = blocks.filter { $0.resolvedPhase != .warmup }
-            guard remaining.contains(where: { $0.resolvedPhase == .main && ($0.kind == .exercise || $0.kind == .run) }) else { return nil }
+            let remaining = removingOptionalPhase(.warmup, from: blocks)
+            guard !remaining.contains(where: { $0.resolvedPhase == .warmup }),
+                  remaining.contains(where: { $0.resolvedPhase == .main && ($0.kind == .exercise || $0.kind == .run) }) else { return nil }
             return remaining.enumerated().map {
                 ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1)
             }
@@ -2554,10 +2581,8 @@ final class AIProgramService {
                 blocks = workout.resolvedWorkoutBlocks
             }
             if singleWorkoutSkipCooldown {
-                blocks = blocks.filter { $0.resolvedPhase != .cooldown }.enumerated().map {
-                    ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1)
-                }
-                guard let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) else { return }
+                blocks = ATHLTHUniversalCoachPolicy.removingOptionalPhase(.cooldown, from: blocks)
+                guard !blocks.contains(where: { $0.resolvedPhase == .cooldown }), let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) else { return }
                 ATHLTHUnifiedWorkout.apply(blocks: blocks, title: workout.title, routeID: workout.routeID,
                     estimatedMinutes: Int(ceil(seconds / 60)), to: &workout)
             } else if singleWorkoutCooldownJog || singleWorkoutStretching {
@@ -2726,8 +2751,13 @@ final class AIProgramService {
             let intent = ATHLTHUniversalCoachPolicy.intent(goal: trainingGoal + " " + sessionGoal)
             let basePrescription = ATHLTHUniversalCoachPolicy.strengthPrescription(
                 intent: intent, hasRecordedExperience: provenExperience, compound: true, minutes: minutes)
-            let budget = max(0, minutes * 60 - 240)
-            let maximumExercises = min(6, max(distributed[.circuit] != nil && minutes >= 15 ? 3 : 1, budget / basePrescription.estimatedSeconds))
+            let reserve = composeSingleWorkout && singleWorkoutSkipWarmup ? 0 : 240
+            let budget = max(0, minutes * 60 - reserve)
+            // Account for explicit exercise transitions during composition,
+            // not only in the preview after movements have been selected.
+            let perExercise = basePrescription.estimatedSeconds +
+                (composeSingleWorkout ? max(0, basePrescription.restSeconds - 60) : 0)
+            let maximumExercises = min(6, max(distributed[.circuit] != nil && minutes >= 15 ? 3 : 1, budget / perExercise))
             let requestedMuscles = selectedMuscleGroups.subtracting(["Full body"])
             let explicitMuscles = composeSingleWorkout && !selectedMuscleGroups.contains("Full body") && !requestedMuscles.isEmpty
             let profiles: [ATHLTHCoachSessionFocus] = explicitMuscles ? [.strength] :
