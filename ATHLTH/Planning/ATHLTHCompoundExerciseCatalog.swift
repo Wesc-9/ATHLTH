@@ -49,7 +49,9 @@ struct ATHLTHCompoundExercise: Identifiable {
             rests.compactMap(\.durationSeconds).reduce(0, +)
         let amount = main.count > 1
             ? ATHLTHLocalization.choose(english: "\(main.count) efforts", norwegian: "\(main.count) drag")
-            : ATHLTHLocalization.choose(english: "\(blocks.count) steps", norwegian: "\(blocks.count) deler")
+            : (blocks.count == 1
+                ? ATHLTHLocalization.choose(english: "1 step", norwegian: "1 del")
+                : ATHLTHLocalization.choose(english: "\(blocks.count) steps", norwegian: "\(blocks.count) deler"))
         guard durations > 0 else { return amount }
         return amount + " · " + "\(Int(durations / 60)) min"
     }
