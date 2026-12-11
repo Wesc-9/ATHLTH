@@ -271,6 +271,35 @@ final class ATHLTHStrengthGroupedSetTests: XCTestCase {
         }
     }
 
+    func testExplicitMovementRecoveryPreservesRestBetweenWorkingSets() {
+        var first = exercise(8, weight: 40)
+        first.targetEffortRPE = 8
+        first.restBetweenSetsSeconds = 90
+        let rest = WorkoutTemplateBlock(sequence: 2, kind: .rest,
+            title: "Pause", exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+            durationSeconds: 120, targetWeightKilograms: nil, loadNote: nil,
+            notes: nil, phase: .recovery)
+        var second = exercise()
+        second.sequence = 3
+        let logs = StrengthWorkoutStore.strengthExerciseLogsFromBlocks([first, rest, second])
+        XCTAssertEqual(logs.count, 2)
+        XCTAssertNil(logs[0].restSecondsOverride)
+        XCTAssertEqual(logs[0].sets.map(\.restSeconds), [90, 90, 120])
+        XCTAssertEqual(logs[0].sets.map(\.plannedRPE), [8, 8, 8])
+        XCTAssertTrue(logs[0].sets.allSatisfy { $0.isWarmUp == false })
+    }
+
+    func testLibraryPreparationCarriesWarmupTypeAndEffortIntoLiveSets() {
+        var preparation = exercise(8, weight: 10, sets: 2)
+        preparation.phase = .warmup
+        preparation.targetEffortRPE = 3
+        let logs = StrengthWorkoutStore.strengthExerciseLogsFromBlocks([preparation, exercise()])
+        XCTAssertEqual(logs.count, 2)
+        XCTAssertTrue(logs[0].isWarmUpExercise)
+        XCTAssertTrue(logs[0].sets.allSatisfy { $0.plannedSetType == .warmUp && $0.isWarmUp == true && $0.plannedRPE == 3 })
+        XCTAssertFalse(logs[1].isWarmUpExercise)
+    }
+
     func testOneParentCreatesIndividualExecutionSetsAndPauses() {
         var block = exercise()
         var targets = ATHLTHWorkoutSetExpansion.targets(for: block)
