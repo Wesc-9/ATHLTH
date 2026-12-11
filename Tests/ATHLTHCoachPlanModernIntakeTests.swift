@@ -333,6 +333,47 @@ final class ATHLTHCoachPlanModernIntakeTests: XCTestCase {
         XCTAssertEqual(blocks.expandedForExecution().filter { $0.kind == .exercise }.count, 3)
     }
 
+    func testConventionalCoachRecipeIncludesRestBetweenExercisesOnly() throws {
+        let movement = ExerciseSnapshot(name: "Press", instructions: [],
+            primaryMuscles: ["Chest"], equipment: ["Barbell"], imageURL: nil)
+        let exercises = (0..<2).map { _ in
+            PlannedExercise(id: UUID(), exerciseID: UUID(), embeddedExercise: movement,
+                sets: 3, reps: 8, targetWeightKilograms: 30, targetRPE: 7, restSeconds: 90, notes: nil)
+        }
+        let blocks = ATHLTHUniversalCoachPolicy.uniformStrengthBlocks(exercises)
+        XCTAssertEqual(blocks.map(\.kind), [.exercise, .rest, .exercise])
+        XCTAssertEqual(blocks.map(\.sequence), [1, 2, 3])
+        XCTAssertEqual(blocks[1].durationSeconds, 90)
+        XCTAssertEqual(blocks[1].resolvedPhase, .recovery)
+        XCTAssertEqual(blocks.last?.setCount, 3)
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks), 732)
+    }
+
+    func testSkippingWarmupDoesNotLeaveItsRecoveryOrRemoveMainRecovery() throws {
+        let warmup = WorkoutTemplateBlock(sequence: 1, kind: .run, title: "Walk",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 120,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .warmup)
+        var rest = warmup
+        rest.sequence = 2
+        rest.kind = .rest
+        rest.phase = .recovery
+        rest.durationSeconds = 30
+        var work = warmup
+        work.sequence = 3
+        work.phase = .main
+        work.durationSeconds = 240
+        var mainRest = rest
+        mainRest.sequence = 4
+        var nextWork = work
+        nextWork.sequence = 5
+        let remaining = try XCTUnwrap(ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
+            [warmup, rest, work, mainRest, nextWork], kind: .running,
+            include: false, skip: true, maximumMinutes: 20))
+        XCTAssertEqual(remaining.map(\.sequence), [1, 2, 3])
+        XCTAssertEqual(remaining.map(\.kind), [.run, .rest, .run])
+        XCTAssertEqual(remaining.map(\.durationSeconds), [240, 30, 240])
+    }
+
     func testSingleCoachPrefillRecognizesMultipleMusclesAndExcludedEquipment() {
         let parsed = ATHLTHSingleCoachTextPrefill.parse("45 minutter bryst og rygg uten stang, på treningssenter")
         XCTAssertEqual(parsed.minutes, 45)
