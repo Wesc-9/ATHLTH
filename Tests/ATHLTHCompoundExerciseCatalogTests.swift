@@ -4,6 +4,42 @@ import XCTest
 
 @MainActor
 final class ATHLTHCompoundExerciseCatalogTests: XCTestCase {
+    func testDownhillLibraryExerciseUsesSameCompactIntervalGroupWithoutChangingTargets() throws {
+        var effort = WorkoutTemplateBlock(sequence: 1, kind: .run, title: "Downhill",
+            exerciseSlug: nil, distanceMeters: 250, repetitions: nil, durationSeconds: nil,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .main)
+        effort.targetGradientPercent = -10
+        effort.targetHeartRateZone = 3
+        effort.cardioActivity = .running
+        var recovery = WorkoutTemplateBlock(sequence: 2, kind: .rest, title: "Walk uphill",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 180,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .recovery)
+        recovery = ATHLTHActiveRecovery.convert(recovery, active: true)
+        recovery.cardioActivity = .walking
+        recovery.targetHeartRateZone = 1
+        let source = [effort, recovery, effort, recovery, effort]
+        let item = ATHLTHCompoundExercise(id: "downhill", title: "Downhill", category: .hills,
+            blocks: source, sourceIDs: [], isPersonal: false, familyID: "hill", protocolID: "hill")
+        let grouped = item.blocksForReuse()
+        let id = try XCTUnwrap(grouped.first?.groupID)
+        XCTAssertTrue(grouped.allSatisfy { $0.groupID == id && $0.groupRounds == 1 })
+        let summary = try XCTUnwrap(ATHLTHIntervalRecipeEditing.summary(for: id, in: grouped))
+        XCTAssertEqual(summary.rounds, 3)
+        XCTAssertEqual(summary.recoveryCount, 2)
+        XCTAssertFalse(summary.hasFinalRecovery)
+        let compact = ATHLTHStudioPhaseRenderRows.CompactInterval(summary: summary, members: grouped)
+        XCTAssertEqual(compact.title, "3 × 250 m")
+        XCTAssertEqual(compact.effortTargets.incline, .value(-10))
+        let executed = grouped.expandedForExecution()
+        XCTAssertEqual(executed.count, source.count)
+        XCTAssertEqual(executed.map(\.distanceMeters), source.map(\.distanceMeters))
+        XCTAssertEqual(executed.map(\.durationSeconds), source.map(\.durationSeconds))
+        XCTAssertEqual(executed.map(\.targetGradientPercent), source.map(\.targetGradientPercent))
+        XCTAssertEqual(executed.map(\.targetHeartRateZone), source.map(\.targetHeartRateZone))
+        XCTAssertEqual(executed.map(\.isRestOrActiveRecovery), source.map(\.isRestOrActiveRecovery))
+        XCTAssertTrue(item.blocks.allSatisfy { $0.groupID == nil })
+    }
+
     func testStudioCreatesIndependentWalkingIntervalInMine() throws {
         let owner = UUID()
         let other = UUID()
