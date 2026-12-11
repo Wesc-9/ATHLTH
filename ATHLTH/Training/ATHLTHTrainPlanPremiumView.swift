@@ -2697,69 +2697,6 @@ struct ATHLTHTrainPlanPremiumView: View {
 
 
 
-    private func premiumWorkoutStructure(_ workout: PlannedSession) -> some View {
-        let blocks = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
-        let visible = advanced ? blocks : Array(blocks.prefix(4))
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label(tr("Workout timeline", "Øktens tidslinje"),
-                      systemImage: "list.number")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(graphite)
-                Spacer(minLength: 5)
-                Text("\(blocks.count) " + tr("blocks", "blokker"))
-                    .font(.caption)
-                    .foregroundStyle(secondaryInk)
-            }
-            if blocks.isEmpty {
-                Label(
-                    tr("No detailed steps have been registered.",
-                       "Ingen detaljerte øktblokker ennå."),
-                    systemImage: "square.stack.3d.up"
-                )
-                .font(.subheadline)
-                .foregroundStyle(secondaryInk)
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(soft, in: RoundedRectangle(cornerRadius: 12))
-            } else {
-                VStack(alignment: .leading, spacing: 9) {
-                    ForEach(Array(visible.enumerated()), id: \.offset) { index, block in
-                        premiumStructureBlock(
-                            block,
-                            preceding: index == 0 ? nil : visible[index - 1]
-                        )
-                    }
-                }
-                if blocks.count > visible.count {
-                    Button {
-                        advanced = true
-                    } label: {
-                        Label(
-                            tr("Show every workout detail", "Vis alle øktdetaljene"),
-                            systemImage: "arrow.down.right.and.arrow.up.left"
-                        )
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(graphite)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(soft, in: RoundedRectangle(cornerRadius: 12))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            if let duration = ATHLTHPlannedWorkoutPresentation.duration(for: workout) {
-                Label(duration, systemImage: "clock")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(secondaryInk)
-            }
-            if let playlist = workout.spotifyPlaylist {
-                Label(playlist.name, systemImage: "music.note.list")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(secondaryInk)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
 
     private func premiumStructureBlock(
         _ block: WorkoutTemplateBlock, preceding: WorkoutTemplateBlock?
@@ -2828,47 +2765,6 @@ struct ATHLTHTrainPlanPremiumView: View {
         }
     }
 
-    private func premiumWorkoutFacts(_ workout: PlannedSession) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            premiumFact(tr("Activity", "Aktivitet"), workout.kind.title,
-                        symbol: workout.kind.systemImage)
-            if let duration = ATHLTHPlannedWorkoutPresentation.duration(for: workout) {
-                premiumFact(tr("Duration", "Varighet"), duration, symbol: "clock")
-            }
-            if let distance = workout.targetDistanceKilometers {
-                premiumFact(tr("Target distance", "Måldistanse"),
-                            String(format: "%.1f km", distance),
-                            symbol: "figure.run")
-            }
-            if let playlist = workout.spotifyPlaylist {
-                premiumFact(
-                    tr("Spotify playlist", "Spotify-spilleliste"),
-                    playlist.name,
-                    symbol: "music.note.list"
-                )
-            }
-            if workout.spotifyAutoplayOnStart != nil {
-                premiumFact(
-                    tr("Start music with workout", "Start musikk med økten"),
-                    workout.spotifyAutoplayOnStart == true
-                        ? tr("On", "På") : tr("Off", "Av"),
-                    symbol: "play.circle"
-                )
-            }
-            if let scheduled = workout.scheduledStart {
-                premiumFact(tr("Planned time", "Planlagt tidspunkt"),
-                            scheduled.formatted(.dateTime.hour().minute()),
-                            symbol: "calendar")
-            }
-            if let place = workout.plannedTrainingPlace {
-                premiumFact(tr("Training place", "Treningssted"),
-                            place.name, symbol: "mappin")
-            }
-            let blocks = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
-            premiumFact(tr("Training steps", "Treningsblokker"),
-                        "\(blocks.count)", symbol: "list.number")
-        }
-    }
 
     private func premiumFact(
         _ title: String, _ value: String, symbol: String
@@ -2890,64 +2786,8 @@ struct ATHLTHTrainPlanPremiumView: View {
         .background(soft, in: RoundedRectangle(cornerRadius: 12))
     }
 
-    private func premiumWorkoutRoute(_ workout: PlannedSession) -> some View {
-        VStack(alignment: .leading, spacing: 11) {
-            Label(tr("Route", "Rute"), systemImage: "map")
-                .font(.subheadline.weight(.semibold))
-            Text(workout.routeID == nil
-                ? tr("No route has been added to this workout.",
-                     "Ingen rute er knyttet til denne økten.")
-                : tr("A route is attached to this workout. Open workout details to view it.",
-                     "En rute er knyttet til økten. Åpne øktdetaljene for å se den."))
-                .font(.caption)
-                .foregroundStyle(secondaryInk)
-        }
-        .padding(13)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(soft, in: RoundedRectangle(cornerRadius: 12))
-    }
 
-    private func premiumWorkoutCoach(_ workout: PlannedSession) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Label(tr("Coach notes", "Trenernotater"),
-                  systemImage: "text.bubble")
-                .font(.subheadline.weight(.semibold))
-            Text((workout.notes?.trimmingCharacters(in: .whitespacesAndNewlines)
-                .isEmpty == false ? workout.notes : nil) ??
-                tr("No notes have been added yet.",
-                   "Ingen trenernotater er lagt inn ennå."))
-                .font(.subheadline)
-                .foregroundStyle(secondaryInk)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(13)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(soft, in: RoundedRectangle(cornerRadius: 12))
-    }
 
-    private func premiumWorkoutHistory(
-        _ workout: PlannedSession, plan: TrainingPlan
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label(tr("Workout history", "Økthistorikk"),
-                  systemImage: "clock.arrow.circlepath")
-                .font(.subheadline.weight(.semibold))
-            Text(isPremiumPlanWorkoutCompleted(workout, plan: plan)
-                ? tr("This planned workout is recorded as completed.",
-                     "Denne planlagte økten er registrert som gjennomført.")
-                : tr("This session has not been completed yet.",
-                     "Denne økten er ennå ikke registrert som fullført."))
-                .font(.caption)
-                .foregroundStyle(secondaryInk)
-            Text(tr("Recorded results can be viewed under Progress.",
-                    "Registrerte prestasjoner finner du under Fremgang."))
-                .font(.caption)
-                .foregroundStyle(secondaryInk)
-        }
-        .padding(13)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(soft, in: RoundedRectangle(cornerRadius: 12))
-    }
 
 
     // MARK: - Copy a complete day without discarding scheduled sessions
