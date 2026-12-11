@@ -670,7 +670,7 @@ struct AIProgramBuilderView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 10)
                 .padding(.bottom, 36)
-                .frame(maxWidth: 760)
+                .frame(maxWidth: isSingleWorkout && coachJourneyStage == .intake ? 1000 : 760)
                 .frame(maxWidth: .infinity)
             }
             // Each journey stage has a different content height. Keeping the
@@ -1130,6 +1130,22 @@ struct AIProgramBuilderView: View {
             }
             .padding(.horizontal, 4)
             compactCoachActivity
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 16) {
+                    compactCoachPrimaryChoices.frame(minWidth: 350, maxWidth: .infinity)
+                    compactCoachSecondaryChoices.frame(minWidth: 350, maxWidth: .infinity)
+                }
+                VStack(alignment: .leading, spacing: 14) {
+                    compactCoachPrimaryChoices
+                    compactCoachSecondaryChoices
+                }
+            }
+            singleCoachEvidenceHeader
+        }
+        .accessibilityIdentifier("athlth-coach-compact-intake")
+    }
+
+    private var compactCoachPrimaryChoices: some View {
             compactCoachSurface {
                 compactCoachRow(.goal, icon: "target", title: ATHLTHLocalization.choose(english: "Workout goal", norwegian: "Mål med økten"),
                     value: compactGoalSummary, missing: standaloneIntake.outcomes.isEmpty ||
@@ -1241,7 +1257,10 @@ struct AIProgramBuilderView: View {
                     compactCoachFinishChoices
                 }
             }
+    }
 
+    private var compactCoachSecondaryChoices: some View {
+        VStack(alignment: .leading, spacing: 14) {
             compactCoachSurface {
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) {
@@ -1359,9 +1378,7 @@ struct AIProgramBuilderView: View {
                     Text(ATHLTHLocalization.choose(english: "Your goal, duration, equipment and restrictions are retained.", norwegian: "Mål, varighet, utstyr og begrensninger beholdes."))
                 }
             }
-            singleCoachEvidenceHeader
         }
-        .accessibilityIdentifier("athlth-coach-compact-intake")
     }
 
     private var singleReadinessSummary: String {
@@ -1518,6 +1535,7 @@ struct AIProgramBuilderView: View {
                         .foregroundStyle(ATHLTHTrainDesign.bronze).frame(width: 22)
                     Text(title).font(.subheadline.weight(.medium)).foregroundStyle(ATHLTHTrainDesign.ink)
                         .fixedSize(horizontal: false, vertical: true)
+                        .layoutPriority(1)
                     Spacer(minLength: 6)
                     Text(value).font(.subheadline.weight(missing ? .semibold : .regular))
                         .foregroundStyle(missing ? ATHLTHTrainDesign.bronze : ATHLTHTrainDesign.secondary)
