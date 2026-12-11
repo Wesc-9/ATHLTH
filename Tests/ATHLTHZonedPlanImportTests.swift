@@ -312,6 +312,13 @@ final class ATHLTHZonedPlanImportTests: XCTestCase {
         XCTAssertEqual(ATHLTHZonedLocalization.planTitle("5k-debutant", english: "5K Beginner"),
                        "Din første 5 km")
         XCTAssertEqual(ATHLTHZonedLocalization.text("Progressive jog"), "Progressiv jogg")
+        XCTAssertEqual(ATHLTHZonedLocalization.text("5K Pace"), "5 km-fart")
+        XCTAssertEqual(ATHLTHZonedLocalization.text("5K Pace Introduction"), "Introduksjon til 5 km-fart")
+        XCTAssertEqual(ATHLTHZonedLocalization.text("5K Time Trial"), "5 km testløp")
+        XCTAssertEqual(ATHLTHZonedLocalization.text("Short Hill Repeats"), "Korte bakkedrag")
+        XCTAssertEqual(ATHLTHZonedLocalization.text("Marathon Pace Introduction"), "Introduksjon til maratonfart")
+        UserDefaults.standard.set("en", forKey: "settings.language")
+        XCTAssertEqual(ATHLTHZonedLocalization.text("5K Pace Introduction"), "5K Pace Introduction")
     }
 
 
