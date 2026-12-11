@@ -299,7 +299,7 @@ final class ATHLTHCoachPlanModernIntakeTests: XCTestCase {
         let prepared = try XCTUnwrap(ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
             main, kind: .strength, include: true, skip: false, maximumMinutes: 25))
         let warmup = prepared.filter { $0.resolvedPhase == .warmup }
-        XCTAssertEqual(warmup.map(\.exerciseID), main.map(\.exerciseID))
+        XCTAssertEqual(warmup.map(\.exerciseID), main.filter { $0.kind == .exercise }.map(\.exerciseID))
         XCTAssertEqual(warmup.map(\.setCount), [2, 1])
         XCTAssertTrue(warmup.allSatisfy { $0.targetWeightKilograms == nil && $0.targetEffortRPE == 3 })
         XCTAssertEqual(prepared.filter { $0.resolvedPhase == .main }.map(\.setCount), [3, 3])
