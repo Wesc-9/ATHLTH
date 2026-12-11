@@ -290,7 +290,16 @@ struct ATHLTHCompoundExerciseDetailView: View {
     private func prepareIntervalDraft() {
         guard intervalDraft == nil, exercise.isRunning || exercise.isWalking,
               (exercise.blocks.contains(where: \.isRestOrActiveRecovery) || exercise.studioMetadata != nil) else { return }
-        let prepared = exercise.blocksForReuse(in: insertionPhase)
+        var prepared = exercise.blocksForReuse(in: insertionPhase)
+        // Native compact repeat recipes use the same explicit-step editor.
+        // Only expand an entire valid interval group, retaining every step.
+        if let id = prepared.first?.groupID,
+           prepared.allSatisfy({ $0.groupID == id && $0.groupKind == .intervals }),
+           (prepared.first?.groupRounds ?? 1) > 1,
+           let expanded = ATHLTHIntervalGroupEditing.individualSteps(
+                in: prepared, groupID: id, keepingEditableGroup: true) {
+            prepared = expanded
+        }
         guard let id = prepared.first?.groupID,
               prepared.allSatisfy({ $0.groupID == id }),
               ATHLTHIntervalRecipeEditing.summary(for: id, in: prepared) != nil else { return }

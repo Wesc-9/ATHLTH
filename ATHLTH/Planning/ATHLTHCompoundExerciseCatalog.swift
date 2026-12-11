@@ -59,14 +59,15 @@ struct ATHLTHCompoundExercise: Identifiable {
     func blocksForReuse(in phase: WorkoutPhaseKind = .main, sourceBlocks: [WorkoutTemplateBlock]? = nil) -> [WorkoutTemplateBlock] {
         let blocks = sourceBlocks ?? self.blocks
         var groupIDs: [UUID: UUID] = [:]
-        // Legacy 4×4 recipes are expanded work/recovery rows without group
-        // metadata. Group only genuinely alternating running intervals;
-        // never recast mixed sport/strength blocks as running intervals.
-        let canGroupIntervals = category == .intervals &&
-            blocks.count >= 3 &&
+        // Group by actual recipe structure, not the catalog category.
+        // Hills, threshold and fartlek may contain the same explicit
+        // effort/recovery sequence as a traditional interval. Preserve
+        // existing native formats and never recast mixed or split phases.
+        let canGroupIntervals = (3...40).contains(blocks.count) &&
+            blocks.allSatisfy { $0.groupID == nil && $0.groupKind == nil } &&
             blocks.enumerated().allSatisfy { index, step in
                 index.isMultiple(of: 2)
-                    ? step.kind == .run && !step.isActiveRecovery
+                    ? step.kind == .run && !step.isRestOrActiveRecovery && step.resolvedPhase == .main
                     : step.isRestOrActiveRecovery
             }
         let generatedGroup = canGroupIntervals ? UUID() : nil
