@@ -306,7 +306,17 @@ struct ATHLTHiPadStudioRootView: View {
 
     var body: some View {
         let _ = appearanceTheme
-        studioNavigationContent
+        studioWeekPresentation(studioInspectorPresentation(studioNavigationContent))
+    }
+
+    // Build 160 on physical iPad overflowed its main-thread stack while
+    // resolving the generic sheet/cover/task type in studioPresentationContent.
+    // Concrete AnyView input/output and non-inlined factories bound the
+    // metadata depth; an opaque some View getter alone does not.
+    // Preserve modifier order, bindings and dismissal handlers.
+    @inline(never)
+    private func studioInspectorPresentation(_ content: AnyView) -> AnyView {
+        AnyView(content
         .athlthStablePresentationBoundary()
         #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)
         .background { GarminPersonalAccountBoundary().frame(width: 0, height: 0) }
@@ -331,6 +341,12 @@ struct ATHLTHiPadStudioRootView: View {
             .background(canvas)
             .inspectorColumnWidth(min: 340, ideal: 420, max: 510)
         }
+        )
+    }
+
+    @inline(never)
+    private func studioWeekPresentation(_ content: AnyView) -> AnyView {
+        AnyView(content
         .sheet(isPresented: $showingWorkoutDetail, onDismiss: {
             inspectedWeekDate = nil
             selectedWorkout = nil
@@ -413,11 +429,11 @@ struct ATHLTHiPadStudioRootView: View {
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
         }
+        )
     }
 
-    // Separate opaque view stages keep SwiftUI's generic modifier chains
-    // independently type-checked without changing presentation order or state.
-    private var studioPresentationContent: some View {
+    private var studioPresentationContent: AnyView {
+        let shell = AnyView(
         studioSplitView
         .navigationSplitViewStyle(.balanced)
         .athlthStablePresentationBoundary()
@@ -427,6 +443,17 @@ struct ATHLTHiPadStudioRootView: View {
         // adaptive side-by-side presentation differ on iPad.
         .environment(\.athlthStudioFullscreenEditing, true)
         .tint(gold)
+        )
+        let training = studioTrainPresentations(shell)
+        let calendar = studioCalendarPresentations(training)
+        let panels = studioPanelPresentations(calendar)
+        let standalone = studioStandalonePresentation(panels)
+        return studioGoalSyncTask(standalone)
+    }
+
+    @inline(never)
+    private func studioTrainPresentations(_ content: AnyView) -> AnyView {
+        AnyView(content
         .fullScreenCover(isPresented: $showingTrain.keepingPresentedWhenInactive(scenePhase)) {
             ATHLTHStudioTrainWorkspaceView(navigationRequest: $trainRequest)
         }
@@ -437,6 +464,12 @@ struct ATHLTHiPadStudioRootView: View {
             )
             .environmentObject(session)
         }
+        )
+    }
+
+    @inline(never)
+    private func studioCalendarPresentations(_ content: AnyView) -> AnyView {
+        AnyView(content
         .sheet(item: $selectedCalendarPlanOverview, onDismiss: {
             if pendingCalendarPlanDetail {
                 pendingCalendarPlanDetail = false
@@ -470,6 +503,12 @@ struct ATHLTHiPadStudioRootView: View {
             Text(studioLaunchError ?? "")
         }
         .athlthStablePresentationBoundary()
+        )
+    }
+
+    @inline(never)
+    private func studioPanelPresentations(_ content: AnyView) -> AnyView {
+        AnyView(content
         .sheet(isPresented: $showingPlanSync) {
             ATHLTHStudioPlanSyncPanel(sync: studioPlanSync)
                 .environmentObject(session)
@@ -477,6 +516,12 @@ struct ATHLTHiPadStudioRootView: View {
         .fullScreenCover(isPresented: $showingPresentation) {
             ATHLTHStudioPresentationView()
         }
+        )
+    }
+
+    @inline(never)
+    private func studioStandalonePresentation(_ content: AnyView) -> AnyView {
+        AnyView(content
         .sheet(item: $selectedStandaloneWorkout, onDismiss: {
             if let resume = pendingStandaloneResume {
                 pendingStandaloneResume = nil
@@ -510,6 +555,12 @@ struct ATHLTHiPadStudioRootView: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
+        )
+    }
+
+    @inline(never)
+    private func studioGoalSyncTask(_ content: AnyView) -> AnyView {
+        AnyView(content
         // Keep goal sync live while Studio is foregrounded, as on iPhone.
         .task(id: "\(session.profile.userID.uuidString)|\(session.signedIn)|\(String(describing: scenePhase))") {
             guard session.signedIn, scenePhase == .active else { return }
@@ -520,11 +571,18 @@ struct ATHLTHiPadStudioRootView: View {
                 await goalAccountSync.sync(session: session, goals: goalStore)
             }
         }
+        )
     }
 
-    private var studioLifecycleContent: some View {
-        studioPresentationContent
-        .athlthStablePresentationBoundary()
+    private var studioLifecycleContent: AnyView {
+        let launch = studioLaunchLifecycle(studioPresentationContent)
+        let account = studioAccountLifecycle(launch)
+        return studioSceneLifecycle(account)
+    }
+
+    @inline(never)
+    private func studioLaunchLifecycle(_ content: AnyView) -> AnyView {
+        AnyView(content
         .task(id: "\(shortcutNavigationToken)|\(scenePhase == .active)|\(session.signedIn)") {
             guard scenePhase == .active, session.signedIn,
                   let route = ATHLTHShortcutNavigation.consume(shortcutNavigationToken) else { return }
@@ -622,6 +680,12 @@ struct ATHLTHiPadStudioRootView: View {
                 Task { await studioPlanSync.sync(session: session) }
             }
         }
+        )
+    }
+
+    @inline(never)
+    private func studioAccountLifecycle(_ content: AnyView) -> AnyView {
+        AnyView(content
         .onChange(of: session.profile.userID) { _, _ in
             clearAccountBoundStudioSelection()
             studioPlanSync.switchAccount(
@@ -661,6 +725,12 @@ struct ATHLTHiPadStudioRootView: View {
                   session.signedIn, accountID == session.profile.userID else { return }
             goalAccountSync.scheduleSync(session: session, goals: goalStore)
         }
+        )
+    }
+
+    @inline(never)
+    private func studioSceneLifecycle(_ content: AnyView) -> AnyView {
+        AnyView(content
         .onChange(of: session.trainingPlans) { _, _ in
             // Saving the local plan remains immediate and independent of
             // network; account sync preserves legacy opt-outs and conflict checks.
@@ -686,11 +756,16 @@ struct ATHLTHiPadStudioRootView: View {
         .onChange(of: sidebarVisibility) { _, visibility in
             persistSidebarVisibility(visibility)
         }
+        )
     }
 
-    private var studioNavigationContent: some View {
-        studioLifecycleContent
-        .athlthStablePresentationBoundary()
+    private var studioNavigationContent: AnyView {
+        studioNavigationCheckpoint(studioSelectionObservers(studioLifecycleContent))
+    }
+
+    @inline(never)
+    private func studioSelectionObservers(_ content: AnyView) -> AnyView {
+        AnyView(content
         .onChange(of: selection) { _, destination in
             Logger(subsystem: "com.wesc9.athlth", category: "Navigation").notice("Studio destination: \(destination.rawValue, privacy: .public)")
             // openStudio(_:) already resets navigation and side destinations.
@@ -709,6 +784,12 @@ struct ATHLTHiPadStudioRootView: View {
         .onChange(of: studioAutoFocus) { _, focused in
             sidebarVisibility = focused ? .detailOnly : (sidebarUserVisible ? .all : .detailOnly)
         }
+        )
+    }
+
+    @inline(never)
+    private func studioNavigationCheckpoint(_ content: AnyView) -> AnyView {
+        AnyView(content
         .onChange(of: sidebarPage) { _, page in
             Logger(subsystem: "com.wesc9.athlth", category: "Navigation").notice("Studio sidebar: \(page?.rawValue ?? "none", privacy: .public)")
             savedSidebarPage = page?.rawValue ?? ""
@@ -733,6 +814,7 @@ struct ATHLTHiPadStudioRootView: View {
             }
             // The focused planning workspace temporarily hides Studio navigation.
         }
+        )
     }
 
     private var studioAutoFocus: Bool {
