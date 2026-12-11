@@ -658,6 +658,17 @@ struct ATHLTHCompoundExerciseDetailView: View {
         group: UUID, summary: ATHLTHIntervalRecipeEditing.Summary
     ) -> some View {
         let compact = ATHLTHStudioPhaseRenderRows.CompactInterval(summary: summary, members: displayBlocks)
+        let efforts = displayBlocks.filter { $0.kind == .run && !$0.isRestOrActiveRecovery }
+        let recoveries = displayBlocks.filter(\.isRestOrActiveRecovery)
+        let downhillTitle = ATHLTHLocalization.choose(english: "Downhill running", norwegian: "Løping i nedoverbakke")
+        let returnTitle = ATHLTHLocalization.choose(english: "Walk back uphill", norwegian: "Gå tilbake opp bakken")
+        let downhill = !efforts.isEmpty && efforts.allSatisfy {
+            $0.title == downhillTitle && $0.cardioActivity == .running &&
+            ($0.targetGradientPercent ?? 0) < 0
+        }
+        let walkingReturn = !recoveries.isEmpty && recoveries.allSatisfy {
+            $0.title == returnTitle && $0.isActiveRecovery && $0.cardioActivity == .walking
+        }
         return VStack(alignment: .leading, spacing: 10) {
             Button {
                 showingFullIntervalSequence.toggle()
@@ -699,7 +710,9 @@ struct ATHLTHCompoundExerciseDetailView: View {
             ATHLTHCompactIntervalRows(
                 compact: compact,
                 onEffort: { editRecoveryFirst = false; editInterval = group },
-                onRecovery: { editRecoveryFirst = true; editInterval = group }
+                onRecovery: { editRecoveryFirst = true; editInterval = group },
+                effortTitleOverride: downhill ? downhillTitle : nil,
+                recoveryTitleOverride: walkingReturn ? returnTitle : nil
             )
 
             Label(
