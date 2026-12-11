@@ -70,6 +70,7 @@ on:
       - release/v3.1.9
       - release/v3.2.0
       - release/v3.2.1
+      - fix/v3.2.1-size-cleanup
       # Run an independent iPad smoke check on v2.2.5 as well as the
       # 11/13-inch checks that follow the complete XCTest build. This
       # detects iPad compile/launch regressions without waiting for the
@@ -336,6 +337,18 @@ jobs:
           test -x "$APP/ATHLTH"
           python3 -c 'import plistlib,sys; p=plistlib.load(open(sys.argv[1],"rb")); assert {1,2}.issubset(p["UIDeviceFamily"]), "Expected universal iPhone/iPad app"' "$APP/Info.plist"
           echo "ATHLTH_IPAD_SMOKE_APP=$APP" >> "$GITHUB_ENV"
+
+      - name: Measure optimized simulator app
+        shell: bash
+        run: |
+          python3 scripts/audit_app_size.py --app "$ATHLTH_IPAD_SMOKE_APP" --output "$RUNNER_TEMP/athlth-ipad-optimized-size.json"
+
+      - name: Preserve optimized size report
+        uses: actions/upload-artifact@v4
+        with:
+          name: athlth-ipad-optimized-size-${{ matrix.size }}
+          path: ${{ runner.temp }}/athlth-ipad-optimized-size.json
+          retention-days: 30
 
       - name: Launch optimized Release app on iPad
         shell: bash

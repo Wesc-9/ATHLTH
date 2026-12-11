@@ -7333,38 +7333,6 @@ struct WorkoutTemplateBuilderView: View {
         .accessibilityIdentifier("athlth-ipad-workbench-phase-overview")
     }
 
-    private var workbenchExtras: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text(tr("Extras", "Ekstra"))
-                .font(.headline).foregroundStyle(studioInk)
-            audioCoachEntry
-            if !usesDirectTrainTogetherSetup {
-                workbenchAction(tr("ATHLTH Coach · build workout", "ATHLTH Coach · bygg økt"), symbol: "sparkles") {
-                    openWorkbenchCoach()
-                }
-                .accessibilityIdentifier("athlth-ipad-workbench-coach")
-                workbenchAction(tr("Gear", "Utstyr"), symbol: "shoeprints.fill") { selectedWorkoutExtra = .gear }
-                if initialActivity == .running || initialActivity == .walking || hasRunning || hasWalking {
-                    workbenchAction(activeRoute?.title ?? tr("Route", "Rute"), symbol: "map") {
-                        studioRoutePhase = selectedPhase
-                        showingStudioRoutePicker = true
-                    }
-                }
-                if initialActivity == .running {
-                    workbenchAction(tr("Ghost race", "Ghost race"), symbol: "trophy") {
-                        loadGuidanceDefaultsIfNeeded()
-                        if ghostDraft.targetTimeText.isEmpty { ghostDraft.load(route: activeRoute, settings: settings) }
-                        selectedWorkoutExtra = .ghostRace
-                    }
-                }
-                if onInvitePlannedFriend != nil {
-                    workbenchAction(tr("Plan with a friend", "Planlegg med en venn"), symbol: "person.2", action: openInlineFriendPlan)
-                    inlineFriendPlanSection
-                }
-                workoutExtrasMenu
-            }
-        }
-    }
 
     @ViewBuilder
     private var overviewCoachActions: some View {
@@ -9672,31 +9640,6 @@ struct WorkoutTemplateBuilderView: View {
         }
     }
 
-    private func overviewExerciseEditor(_ block: WorkoutTemplateBlock) -> AnyView? {
-        guard !studioAdvanced, let index = blocks.firstIndex(where: { $0.editorDragID == block.editorDragID }) else { return nil }
-        if block.kind == .run {
-            let ids = overviewExerciseTargetIDs.isEmpty ? Set([block.editorDragID]) : overviewExerciseTargetIDs
-            return AnyView(ATHLTHWorkoutTargetsQuickSheet(
-                blocks: $blocks, advanced: false, includedBlockIDs: ids,
-                exerciseTitle: block.title,
-                routeLockedBlockIDs: Set(blocks.indices.compactMap { i in routeForRunBlock(i) != nil ? blocks[i].editorDragID : nil }),
-                embedded: true
-            ))
-        }
-        if block.kind == .exercise && block.assessmentMethod == nil && block.individualSetTargets?.isEmpty != false && block.compoundExerciseID == nil {
-            return AnyView(ATHLTHOverviewStrengthTargets(block: $blocks[index]))
-        }
-        return AnyView(Button {
-            selectedExerciseInfo = nil
-            Task { @MainActor in
-                await Task.yield()
-                openStudioStepEditor(blockID: block.editorDragID)
-            }
-        } label: {
-            Label(tr("Edit individual targets", "Rediger individuelle mål"), systemImage: "slider.horizontal.3")
-                .font(.subheadline.weight(.semibold))
-        }.buttonStyle(.bordered))
-    }
 
     private func openQuickStep(_ id: UUID) {
         guard let step = blocks.first(where: { $0.editorDragID == id }), step.groupID == nil,

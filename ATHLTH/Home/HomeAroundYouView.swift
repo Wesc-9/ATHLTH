@@ -2754,16 +2754,6 @@ struct AroundYouExploreView: View {
         selectRoute(matched.trainingRoute)
     }
 
-    private func routePreviewEstimates(
-        for route: TrainingRoute
-    ) -> (walk: TimeInterval, run: TimeInterval)? {
-        let published = publicTrailDiscovery.trails.first { $0.id == route.id }
-        return ATHLTHExploreRouteMapPolicy.estimatedTimes(
-            distanceKilometers: route.distanceKilometers,
-            publicWalkSeconds: published?.estimatedWalkSeconds,
-            publicRunSeconds: published?.estimatedRunSeconds
-        )
-    }
 
     private func routeEstimatedMinutes(_ seconds: TimeInterval) -> String {
         let minutes = max(1, Int((seconds / 60).rounded()))
@@ -3390,26 +3380,6 @@ struct AroundYouExploreView: View {
         .background(Color.white.opacity(0.42), in: RoundedRectangle(cornerRadius: 16))
     }
 
-    private func compactLeaderboardSummary(
-        _ attempts: [RouteAttemptRecord]
-    ) -> String {
-        attempts
-            .enumerated()
-            .map { index, attempt in
-                "\(index + 1). " +
-                compactAthleteName(
-                    attempt
-                ) +
-                " " +
-                routeClock(
-                    attempt
-                        .durationSeconds
-                )
-            }
-            .joined(
-                separator: "  ·  "
-            )
-    }
 
     @ViewBuilder
     private func routeDistanceMetrics(
@@ -4465,52 +4435,6 @@ struct AroundYouExploreView: View {
             .map(\.0)
     }
 
-    private var nearbyChallenges: [ATHLTHChallenge] {
-        let currentUserID = session.profile.userID
-
-        let candidates = challenges.visibleChallenges.filter { challenge in
-            challenge.status != .cancelled &&
-            (
-                challenge.visibility == .publicProfile ||
-                challenge.creatorID == currentUserID ||
-                challenge.participants.contains {
-                    $0.userID == currentUserID
-                }
-            )
-        }
-
-        guard let location = locationStore.location else {
-            return candidates.filter {
-                challengeCoordinate($0) != nil
-            }
-        }
-
-        return candidates
-            .compactMap {
-                challenge ->
-                    (ATHLTHChallenge, CLLocationDistance)?
-                in
-                guard let coordinate =
-                        challengeCoordinate(challenge)
-                else {
-                    return nil
-                }
-
-                let distance = CLLocation(
-                    latitude: coordinate.latitude,
-                    longitude: coordinate.longitude
-                )
-                .distance(from: location)
-
-                guard distance <= 50_000 else {
-                    return nil
-                }
-
-                return (challenge, distance)
-            }
-            .sorted { $0.1 < $1.1 }
-            .map(\.0)
-    }
 
     private func challengeCoordinate(
         _ challenge: ATHLTHChallenge
