@@ -464,40 +464,40 @@ final class RunningWorkoutLibraryStore: ObservableObject {
         ),
         template(
             1,
-            title: "Easy 30",
+            title: ATHLTHLocalization.choose(english: "Easy 30", norwegian: "Rolig løping · 30 min"),
             type: .easy,
-            summary: "30 minutes at a relaxed conversational effort.",
+            summary: ATHLTHLocalization.choose(english: "30 minutes at a relaxed conversational effort.", norwegian: "30 minutter i rolig snakketempo."),
             blocks: [
-                timeBlock(.steady, "Easy running", minutes: 30, intensity: .easy)
+                timeBlock(.steady, ATHLTHLocalization.choose(english: "Easy running", norwegian: "Rolig løping"), minutes: 30, intensity: .easy)
             ]
         ),
         template(
             2,
-            title: "Recovery 25",
+            title: ATHLTHLocalization.choose(english: "Recovery 25", norwegian: "Restitusjonsløp · 25 min"),
             type: .recovery,
-            summary: "Short recovery run with low effort throughout.",
+            summary: ATHLTHLocalization.choose(english: "Short recovery run with low effort throughout.", norwegian: "Kort restitusjonsløp med lav intensitet hele veien."),
             blocks: [
-                timeBlock(.steady, "Recovery running", minutes: 25, intensity: rpe(3))
+                timeBlock(.steady, ATHLTHLocalization.choose(english: "Recovery running", norwegian: "Restitusjonsløping"), minutes: 25, intensity: rpe(3))
             ]
         ),
         template(
             3,
-            title: "Long Run 15K",
+            title: ATHLTHLocalization.choose(english: "Long Run 15K", norwegian: "Langtur · 15 km"),
             type: .longRun,
-            summary: "A steady 15 km long run at an easy, controlled effort.",
+            summary: ATHLTHLocalization.choose(english: "A steady 15 km long run at an easy, controlled effort.", norwegian: "15 km langtur i jevnt, rolig og kontrollert tempo."),
             blocks: [
-                distanceBlock(.steady, "Long run", meters: 15_000, intensity: .easy)
+                distanceBlock(.steady, ATHLTHLocalization.choose(english: "Long run", norwegian: "Langtur"), meters: 15_000, intensity: .easy)
             ]
         ),
         template(
             4,
-            title: "Tempo 3 × 10",
+            title: ATHLTHLocalization.choose(english: "Tempo 3 × 10", norwegian: "Tempo · 3 × 10 min"),
             type: .tempo,
-            summary: "Three controlled ten-minute tempo blocks with short easy recoveries.",
+            summary: ATHLTHLocalization.choose(english: "Three controlled ten-minute tempo blocks with short easy recoveries.", norwegian: "Tre kontrollerte tempodrag på ti minutter med korte, rolige pauser."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 10, intensity: .easy),
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 10, intensity: .easy),
                 timeBlock(.work, "Tempo", minutes: 10, intensity: rpe(7), repetitions: 3, recoverySeconds: 120),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
@@ -515,196 +515,196 @@ final class RunningWorkoutLibraryStore: ObservableObject {
             6,
             title: "4 × 1 km",
             type: .threshold,
-            summary: "Four kilometre repeats around threshold effort.",
+            summary: ATHLTHLocalization.choose(english: "Four kilometre repeats around threshold effort.", norwegian: "Fire drag på én kilometer rundt terskelintensitet."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 15, intensity: .easy),
-                distanceBlock(.work, "1 km repeats", meters: 1_000, intensity: rpe(8), repetitions: 4, recoverySeconds: 120),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 15, intensity: .easy),
+                distanceBlock(.work, ATHLTHLocalization.choose(english: "1 km repeats", norwegian: "1 km-drag"), meters: 1_000, intensity: rpe(8), repetitions: 4, recoverySeconds: 120),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             7,
-            title: "8 × 60 sec Hills",
+            title: ATHLTHLocalization.choose(english: "8 × 60 sec Hills", norwegian: "8 × 60 sek bakkedrag"),
             type: .hills,
-            summary: "Eight strong uphill efforts with easy recovery between reps.",
+            summary: ATHLTHLocalization.choose(english: "Eight strong uphill efforts with easy recovery between reps.", norwegian: "Åtte harde bakkedrag med rolig pause mellom dragene."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 15, intensity: .easy),
-                timeBlock(.work, "Uphill reps", minutes: 1, intensity: rpe(9), repetitions: 8, recoverySeconds: 90),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 15, intensity: .easy),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "Uphill reps", norwegian: "Bakkedrag"), minutes: 1, intensity: rpe(9), repetitions: 8, recoverySeconds: 90),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             8,
-            title: "Fartlek 10 × 1",
+            title: ATHLTHLocalization.choose(english: "Fartlek 10 × 1", norwegian: "Fartslek · 10 × 1 min"),
             type: .fartlek,
-            summary: "Ten one-minute surges with one minute easy between.",
+            summary: ATHLTHLocalization.choose(english: "Ten one-minute surges with one minute easy between.", norwegian: "Ti fartsøkninger på ett minutt med ett rolig minutt mellom."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 10, intensity: .easy),
-                timeBlock(.work, "Fast / easy", minutes: 1, intensity: rpe(8), repetitions: 10, recoverySeconds: 60),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 10, intensity: .easy),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "Fast / easy", norwegian: "Raskt / rolig"), minutes: 1, intensity: rpe(8), repetitions: 10, recoverySeconds: 60),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             9,
-            title: "Easy 20",
+            title: ATHLTHLocalization.choose(english: "Easy 20", norwegian: "Rolig løping · 20 min"),
             type: .easy,
-            summary: "A short, relaxed run for low-stress aerobic volume.",
+            summary: ATHLTHLocalization.choose(english: "A short, relaxed run for low-stress aerobic volume.", norwegian: "Kort, rolig løpetur med lav belastning for aerob utholdenhet."),
             blocks: [
-                timeBlock(.steady, "Easy running", minutes: 20, intensity: .easy)
+                timeBlock(.steady, ATHLTHLocalization.choose(english: "Easy running", norwegian: "Rolig løping"), minutes: 20, intensity: .easy)
             ]
         ),
         template(
             10,
-            title: "Easy 40",
+            title: ATHLTHLocalization.choose(english: "Easy 40", norwegian: "Rolig løping · 40 min"),
             type: .easy,
-            summary: "Forty minutes of comfortable, conversational running.",
+            summary: ATHLTHLocalization.choose(english: "Forty minutes of comfortable, conversational running.", norwegian: "40 minutter med behagelig løping i snakketempo."),
             blocks: [
-                timeBlock(.steady, "Easy running", minutes: 40, intensity: .easy)
+                timeBlock(.steady, ATHLTHLocalization.choose(english: "Easy running", norwegian: "Rolig løping"), minutes: 40, intensity: .easy)
             ]
         ),
         template(
             11,
-            title: "Easy 50",
+            title: ATHLTHLocalization.choose(english: "Easy 50", norwegian: "Rolig løping · 50 min"),
             type: .easy,
-            summary: "Fifty minutes at an easy effort with no pace pressure.",
+            summary: ATHLTHLocalization.choose(english: "Fifty minutes at an easy effort with no pace pressure.", norwegian: "50 minutter med rolig innsats uten krav til tempo."),
             blocks: [
-                timeBlock(.steady, "Easy running", minutes: 50, intensity: .easy)
+                timeBlock(.steady, ATHLTHLocalization.choose(english: "Easy running", norwegian: "Rolig løping"), minutes: 50, intensity: .easy)
             ]
         ),
         template(
             12,
-            title: "Easy 60",
+            title: ATHLTHLocalization.choose(english: "Easy 60", norwegian: "Rolig løping · 60 min"),
             type: .easy,
-            summary: "One hour of easy aerobic running at a controlled effort.",
+            summary: ATHLTHLocalization.choose(english: "One hour of easy aerobic running at a controlled effort.", norwegian: "En time med rolig aerob løping i kontrollert tempo."),
             blocks: [
-                timeBlock(.steady, "Easy running", minutes: 60, intensity: .easy)
+                timeBlock(.steady, ATHLTHLocalization.choose(english: "Easy running", norwegian: "Rolig løping"), minutes: 60, intensity: .easy)
             ]
         ),
         template(
             13,
-            title: "Recovery 20",
+            title: ATHLTHLocalization.choose(english: "Recovery 20", norwegian: "Restitusjonsløp · 20 min"),
             type: .recovery,
-            summary: "Twenty minutes of very light running to keep the legs moving.",
+            summary: ATHLTHLocalization.choose(english: "Twenty minutes of very light running to keep the legs moving.", norwegian: "20 minutter med svært lett løping for å holde beina i bevegelse."),
             blocks: [
-                timeBlock(.steady, "Recovery running", minutes: 20, intensity: rpe(2.5))
+                timeBlock(.steady, ATHLTHLocalization.choose(english: "Recovery running", norwegian: "Restitusjonsløping"), minutes: 20, intensity: rpe(2.5))
             ]
         ),
         template(
             14,
-            title: "Recovery 30",
+            title: ATHLTHLocalization.choose(english: "Recovery 30", norwegian: "Restitusjonsløp · 30 min"),
             type: .recovery,
-            summary: "Thirty minutes of gentle running at an intentionally low effort.",
+            summary: ATHLTHLocalization.choose(english: "Thirty minutes of gentle running at an intentionally low effort.", norwegian: "30 minutter med lett løping og bevisst lav intensitet."),
             blocks: [
-                timeBlock(.steady, "Recovery running", minutes: 30, intensity: rpe(3))
+                timeBlock(.steady, ATHLTHLocalization.choose(english: "Recovery running", norwegian: "Restitusjonsløping"), minutes: 30, intensity: rpe(3))
             ]
         ),
         template(
             15,
-            title: "Shakeout 15",
+            title: ATHLTHLocalization.choose(english: "Shakeout 15", norwegian: "Lett jogg · 15 min"),
             type: .recovery,
-            summary: "A very short shakeout for the day before a hard session or race.",
+            summary: ATHLTHLocalization.choose(english: "A very short shakeout for the day before a hard session or race.", norwegian: "Svært kort og rolig jogg dagen før en hard økt eller konkurranse."),
             blocks: [
-                timeBlock(.steady, "Shakeout", minutes: 15, intensity: rpe(2.5))
+                timeBlock(.steady, ATHLTHLocalization.choose(english: "Shakeout", norwegian: "Lett jogg"), minutes: 15, intensity: rpe(2.5))
             ]
         ),
         template(
             16,
-            title: "Long Run 8K",
+            title: ATHLTHLocalization.choose(english: "Long Run 8K", norwegian: "Langtur · 8 km"),
             type: .longRun,
-            summary: "An approachable eight-kilometre long run at easy effort.",
+            summary: ATHLTHLocalization.choose(english: "An approachable eight-kilometre long run at easy effort.", norwegian: "En overkommelig langtur på åtte kilometer i rolig tempo."),
             blocks: [
-                distanceBlock(.steady, "Long run", meters: 8_000, intensity: .easy)
+                distanceBlock(.steady, ATHLTHLocalization.choose(english: "Long run", norwegian: "Langtur"), meters: 8_000, intensity: .easy)
             ]
         ),
         template(
             17,
-            title: "Long Run 10K",
+            title: ATHLTHLocalization.choose(english: "Long Run 10K", norwegian: "Langtur · 10 km"),
             type: .longRun,
-            summary: "Ten kilometres of steady easy running.",
+            summary: ATHLTHLocalization.choose(english: "Ten kilometres of steady easy running.", norwegian: "Ti kilometer i jevnt og rolig tempo."),
             blocks: [
-                distanceBlock(.steady, "Long run", meters: 10_000, intensity: .easy)
+                distanceBlock(.steady, ATHLTHLocalization.choose(english: "Long run", norwegian: "Langtur"), meters: 10_000, intensity: .easy)
             ]
         ),
         template(
             18,
-            title: "Long Run 12K",
+            title: ATHLTHLocalization.choose(english: "Long Run 12K", norwegian: "Langtur · 12 km"),
             type: .longRun,
-            summary: "Twelve kilometres at a sustainable conversational effort.",
+            summary: ATHLTHLocalization.choose(english: "Twelve kilometres at a sustainable conversational effort.", norwegian: "Tolv kilometer i et behagelig snakketempo."),
             blocks: [
-                distanceBlock(.steady, "Long run", meters: 12_000, intensity: .easy)
+                distanceBlock(.steady, ATHLTHLocalization.choose(english: "Long run", norwegian: "Langtur"), meters: 12_000, intensity: .easy)
             ]
         ),
         template(
             19,
-            title: "Long Run 18K",
+            title: ATHLTHLocalization.choose(english: "Long Run 18K", norwegian: "Langtur · 18 km"),
             type: .longRun,
-            summary: "Eighteen kilometres of controlled aerobic running.",
+            summary: ATHLTHLocalization.choose(english: "Eighteen kilometres of controlled aerobic running.", norwegian: "18 kilometer med kontrollert aerob innsats."),
             blocks: [
-                distanceBlock(.steady, "Long run", meters: 18_000, intensity: .easy)
+                distanceBlock(.steady, ATHLTHLocalization.choose(english: "Long run", norwegian: "Langtur"), meters: 18_000, intensity: .easy)
             ]
         ),
         template(
             20,
-            title: "Long Run 90",
+            title: ATHLTHLocalization.choose(english: "Long Run 90", norwegian: "Langtur · 90 min"),
             type: .longRun,
-            summary: "Ninety minutes at an easy effort for aerobic endurance.",
+            summary: ATHLTHLocalization.choose(english: "Ninety minutes at an easy effort for aerobic endurance.", norwegian: "90 minutter med rolig innsats for aerob utholdenhet."),
             blocks: [
-                timeBlock(.steady, "Long run", minutes: 90, intensity: .easy)
+                timeBlock(.steady, ATHLTHLocalization.choose(english: "Long run", norwegian: "Langtur"), minutes: 90, intensity: .easy)
             ]
         ),
         template(
             21,
-            title: "Tempo 20 Continuous",
+            title: ATHLTHLocalization.choose(english: "Tempo 20 Continuous", norwegian: "Sammenhengende tempo · 20 min"),
             type: .tempo,
-            summary: "A continuous twenty-minute tempo segment between easy running.",
+            summary: ATHLTHLocalization.choose(english: "A continuous twenty-minute tempo segment between easy running.", norwegian: "Et sammenhengende tempodrag på 20 minutter mellom rolige løpsdeler."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 12, intensity: .easy),
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 12, intensity: .easy),
                 timeBlock(.work, "Tempo", minutes: 20, intensity: rpe(7)),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             22,
-            title: "Tempo 2 × 15",
+            title: ATHLTHLocalization.choose(english: "Tempo 2 × 15", norwegian: "Tempo · 2 × 15 min"),
             type: .tempo,
-            summary: "Two longer tempo blocks with three minutes easy between.",
+            summary: ATHLTHLocalization.choose(english: "Two longer tempo blocks with three minutes easy between.", norwegian: "To lengre tempodrag med tre rolige minutter mellom."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 12, intensity: .easy),
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 12, intensity: .easy),
                 timeBlock(.work, "Tempo", minutes: 15, intensity: rpe(7), repetitions: 2, recoverySeconds: 180),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             23,
-            title: "Tempo 4 × 8",
+            title: ATHLTHLocalization.choose(english: "Tempo 4 × 8", norwegian: "Tempo · 4 × 8 min"),
             type: .tempo,
-            summary: "Four controlled eight-minute tempo blocks with short recoveries.",
+            summary: ATHLTHLocalization.choose(english: "Four controlled eight-minute tempo blocks with short recoveries.", norwegian: "Fire kontrollerte tempodrag på åtte minutter med korte pauser."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 12, intensity: .easy),
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 12, intensity: .easy),
                 timeBlock(.work, "Tempo", minutes: 8, intensity: rpe(7), repetitions: 4, recoverySeconds: 120),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             24,
-            title: "Tempo 5 × 6",
+            title: ATHLTHLocalization.choose(english: "Tempo 5 × 6", norwegian: "Tempo · 5 × 6 min"),
             type: .tempo,
-            summary: "Five six-minute tempo repetitions with ninety seconds easy.",
+            summary: ATHLTHLocalization.choose(english: "Five six-minute tempo repetitions with ninety seconds easy.", norwegian: "Fem tempodrag på seks minutter med 90 sekunder rolig pause."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 12, intensity: .easy),
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 12, intensity: .easy),
                 timeBlock(.work, "Tempo", minutes: 6, intensity: rpe(7), repetitions: 5, recoverySeconds: 90),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             25,
-            title: "Threshold 3 × 1 km",
+            title: ATHLTHLocalization.choose(english: "Threshold 3 × 1 km", norwegian: "Terskel · 3 × 1 km"),
             type: .threshold,
-            summary: "Three kilometre repeats at controlled threshold effort.",
+            summary: ATHLTHLocalization.choose(english: "Three kilometre repeats at controlled threshold effort.", norwegian: "Tre drag på én kilometer med kontrollert terskelintensitet."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 15, intensity: .easy),
-                distanceBlock(.work, "Threshold reps", meters: 1_000, intensity: rpe(8), repetitions: 3, recoverySeconds: 120),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 15, intensity: .easy),
+                distanceBlock(.work, ATHLTHLocalization.choose(english: "Threshold reps", norwegian: "Terskeldrag"), meters: 1_000, intensity: rpe(8), repetitions: 3, recoverySeconds: 120),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
@@ -720,281 +720,281 @@ final class RunningWorkoutLibraryStore: ObservableObject {
         ),
         template(
             27,
-            title: "Threshold 3 × 2 km",
+            title: ATHLTHLocalization.choose(english: "Threshold 3 × 2 km", norwegian: "Terskel · 3 × 2 km"),
             type: .threshold,
-            summary: "Three longer threshold repeats with easy recovery between.",
+            summary: ATHLTHLocalization.choose(english: "Three longer threshold repeats with easy recovery between.", norwegian: "Tre lengre terskeldrag med rolig pause mellom."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 15, intensity: .easy),
-                distanceBlock(.work, "Threshold reps", meters: 2_000, intensity: rpe(8), repetitions: 3, recoverySeconds: 180),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 15, intensity: .easy),
+                distanceBlock(.work, ATHLTHLocalization.choose(english: "Threshold reps", norwegian: "Terskeldrag"), meters: 2_000, intensity: rpe(8), repetitions: 3, recoverySeconds: 180),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             28,
-            title: "Threshold 4 × 6 min",
+            title: ATHLTHLocalization.choose(english: "Threshold 4 × 6 min", norwegian: "Terskel · 4 × 6 min"),
             type: .threshold,
-            summary: "Four six-minute threshold efforts with two minutes easy.",
+            summary: ATHLTHLocalization.choose(english: "Four six-minute threshold efforts with two minutes easy.", norwegian: "Fire terskeldrag på seks minutter med to rolige minutter mellom."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 15, intensity: .easy),
-                timeBlock(.work, "Threshold", minutes: 6, intensity: rpe(8), repetitions: 4, recoverySeconds: 120),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 15, intensity: .easy),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "Threshold", norwegian: "Terskel"), minutes: 6, intensity: rpe(8), repetitions: 4, recoverySeconds: 120),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             29,
-            title: "Threshold 5 × 5 min",
+            title: ATHLTHLocalization.choose(english: "Threshold 5 × 5 min", norwegian: "Terskel · 5 × 5 min"),
             type: .threshold,
-            summary: "Five five-minute threshold efforts with ninety seconds easy.",
+            summary: ATHLTHLocalization.choose(english: "Five five-minute threshold efforts with ninety seconds easy.", norwegian: "Fem terskeldrag på fem minutter med 90 sekunder rolig pause."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 15, intensity: .easy),
-                timeBlock(.work, "Threshold", minutes: 5, intensity: rpe(8), repetitions: 5, recoverySeconds: 90),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 15, intensity: .easy),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "Threshold", norwegian: "Terskel"), minutes: 5, intensity: rpe(8), repetitions: 5, recoverySeconds: 90),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             30,
             title: "8 × 200 m",
             type: .intervals,
-            summary: "Eight quick 200 m repetitions with short jogging recovery.",
+            summary: ATHLTHLocalization.choose(english: "Eight quick 200 m repetitions with short jogging recovery.", norwegian: "Åtte raske drag på 200 meter med kort joggepause."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 12, intensity: .easy),
-                distanceBlock(.work, "200 m repeats", meters: 200, intensity: rpe(8.5), repetitions: 8, recoveryMeters: 200),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 12, intensity: .easy),
+                distanceBlock(.work, ATHLTHLocalization.choose(english: "200 m repeats", norwegian: "200 m-drag"), meters: 200, intensity: rpe(8.5), repetitions: 8, recoveryMeters: 200),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             31,
             title: "10 × 400 m",
             type: .intervals,
-            summary: "Ten 400 m repetitions with controlled recovery.",
+            summary: ATHLTHLocalization.choose(english: "Ten 400 m repetitions with controlled recovery.", norwegian: "Ti drag på 400 meter med kontrollert pause."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 15, intensity: .easy),
-                distanceBlock(.work, "400 m repeats", meters: 400, intensity: rpe(8.5), repetitions: 10, recoverySeconds: 90),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 15, intensity: .easy),
+                distanceBlock(.work, ATHLTHLocalization.choose(english: "400 m repeats", norwegian: "400 m-drag"), meters: 400, intensity: rpe(8.5), repetitions: 10, recoverySeconds: 90),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             32,
             title: "5 × 800 m",
             type: .intervals,
-            summary: "Five 800 m intervals at a strong controlled effort.",
+            summary: ATHLTHLocalization.choose(english: "Five 800 m intervals at a strong controlled effort.", norwegian: "Fem intervaller på 800 meter med hard, kontrollert innsats."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 15, intensity: .easy),
-                distanceBlock(.work, "800 m repeats", meters: 800, intensity: rpe(8.5), repetitions: 5, recoverySeconds: 120),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 15, intensity: .easy),
+                distanceBlock(.work, ATHLTHLocalization.choose(english: "800 m repeats", norwegian: "800 m-drag"), meters: 800, intensity: rpe(8.5), repetitions: 5, recoverySeconds: 120),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             33,
             title: "6 × 800 m",
             type: .intervals,
-            summary: "Six 800 m repetitions with two minutes easy recovery.",
+            summary: ATHLTHLocalization.choose(english: "Six 800 m repetitions with two minutes easy recovery.", norwegian: "Seks drag på 800 meter med to minutter rolig pause."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 15, intensity: .easy),
-                distanceBlock(.work, "800 m repeats", meters: 800, intensity: rpe(8.5), repetitions: 6, recoverySeconds: 120),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 15, intensity: .easy),
+                distanceBlock(.work, ATHLTHLocalization.choose(english: "800 m repeats", norwegian: "800 m-drag"), meters: 800, intensity: rpe(8.5), repetitions: 6, recoverySeconds: 120),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             34,
             title: "12 × 1 min",
             type: .intervals,
-            summary: "Twelve one-minute hard efforts with one minute easy between.",
+            summary: ATHLTHLocalization.choose(english: "Twelve one-minute hard efforts with one minute easy between.", norwegian: "Tolv harde ettminuttsdrag med ett rolig minutt mellom."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 12, intensity: .easy),
-                timeBlock(.work, "Fast reps", minutes: 1, intensity: rpe(9), repetitions: 12, recoverySeconds: 60),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 12, intensity: .easy),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "Fast reps", norwegian: "Raske drag"), minutes: 1, intensity: rpe(9), repetitions: 12, recoverySeconds: 60),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             35,
             title: "8 × 2 min",
             type: .intervals,
-            summary: "Eight two-minute hard repetitions with equal easy recovery.",
+            summary: ATHLTHLocalization.choose(english: "Eight two-minute hard repetitions with equal easy recovery.", norwegian: "Åtte harde tominuttsdrag med like lange, rolige pauser."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 12, intensity: .easy),
-                timeBlock(.work, "Fast reps", minutes: 2, intensity: rpe(8.5), repetitions: 8, recoverySeconds: 120),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 12, intensity: .easy),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "Fast reps", norwegian: "Raske drag"), minutes: 2, intensity: rpe(8.5), repetitions: 8, recoverySeconds: 120),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             36,
-            title: "Fartlek 6 × 2",
+            title: ATHLTHLocalization.choose(english: "Fartlek 6 × 2", norwegian: "Fartslek · 6 × 2 min"),
             type: .fartlek,
-            summary: "Six two-minute surges with ninety seconds relaxed running.",
+            summary: ATHLTHLocalization.choose(english: "Six two-minute surges with ninety seconds relaxed running.", norwegian: "Seks fartsøkninger på to minutter med 90 sekunder rolig løping."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 10, intensity: .easy),
-                timeBlock(.work, "Surges", minutes: 2, intensity: rpe(8), repetitions: 6, recoverySeconds: 90),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 10, intensity: .easy),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "Surges", norwegian: "Fartsøkninger"), minutes: 2, intensity: rpe(8), repetitions: 6, recoverySeconds: 90),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             37,
-            title: "Fartlek Ladder",
+            title: ATHLTHLocalization.choose(english: "Fartlek Ladder", norwegian: "Pyramidefartslek"),
             type: .fartlek,
-            summary: "A 1-2-3-4-3-2-1 minute ladder with easy running between efforts.",
+            summary: ATHLTHLocalization.choose(english: "A 1-2-3-4-3-2-1 minute ladder with easy running between efforts.", norwegian: "Drag på 1–2–3–4–3–2–1 min med rolig løping mellom."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 10, intensity: .easy),
-                timeBlock(.work, "1 min fast", minutes: 1, intensity: rpe(8), recoverySeconds: 60),
-                timeBlock(.work, "2 min fast", minutes: 2, intensity: rpe(8), recoverySeconds: 60),
-                timeBlock(.work, "3 min fast", minutes: 3, intensity: rpe(8), recoverySeconds: 90),
-                timeBlock(.work, "4 min fast", minutes: 4, intensity: rpe(8), recoverySeconds: 120),
-                timeBlock(.work, "3 min fast", minutes: 3, intensity: rpe(8), recoverySeconds: 90),
-                timeBlock(.work, "2 min fast", minutes: 2, intensity: rpe(8), recoverySeconds: 60),
-                timeBlock(.work, "1 min fast", minutes: 1, intensity: rpe(8)),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 10, intensity: .easy),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "1 min fast", norwegian: "1 min raskt"), minutes: 1, intensity: rpe(8), recoverySeconds: 60),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "2 min fast", norwegian: "2 min raskt"), minutes: 2, intensity: rpe(8), recoverySeconds: 60),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "3 min fast", norwegian: "3 min raskt"), minutes: 3, intensity: rpe(8), recoverySeconds: 90),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "4 min fast", norwegian: "4 min raskt"), minutes: 4, intensity: rpe(8), recoverySeconds: 120),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "3 min fast", norwegian: "3 min raskt"), minutes: 3, intensity: rpe(8), recoverySeconds: 90),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "2 min fast", norwegian: "2 min raskt"), minutes: 2, intensity: rpe(8), recoverySeconds: 60),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "1 min fast", norwegian: "1 min raskt"), minutes: 1, intensity: rpe(8)),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             38,
-            title: "Fartlek 5-4-3-2-1",
+            title: ATHLTHLocalization.choose(english: "Fartlek 5-4-3-2-1", norwegian: "Fartslek · 5–4–3–2–1 min"),
             type: .fartlek,
-            summary: "Descending five-to-one-minute efforts with two minutes easy between.",
+            summary: ATHLTHLocalization.choose(english: "Descending five-to-one-minute efforts with two minutes easy between.", norwegian: "Drag fra fem til ett minutt med to rolige minutter mellom."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 10, intensity: .easy),
-                timeBlock(.work, "5 min fast", minutes: 5, intensity: rpe(7.5), recoverySeconds: 120),
-                timeBlock(.work, "4 min fast", minutes: 4, intensity: rpe(8), recoverySeconds: 120),
-                timeBlock(.work, "3 min fast", minutes: 3, intensity: rpe(8), recoverySeconds: 120),
-                timeBlock(.work, "2 min fast", minutes: 2, intensity: rpe(8.5), recoverySeconds: 120),
-                timeBlock(.work, "1 min fast", minutes: 1, intensity: rpe(9)),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 10, intensity: .easy),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "5 min fast", norwegian: "5 min raskt"), minutes: 5, intensity: rpe(7.5), recoverySeconds: 120),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "4 min fast", norwegian: "4 min raskt"), minutes: 4, intensity: rpe(8), recoverySeconds: 120),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "3 min fast", norwegian: "3 min raskt"), minutes: 3, intensity: rpe(8), recoverySeconds: 120),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "2 min fast", norwegian: "2 min raskt"), minutes: 2, intensity: rpe(8.5), recoverySeconds: 120),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "1 min fast", norwegian: "1 min raskt"), minutes: 1, intensity: rpe(9)),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             39,
-            title: "Fartlek 12 × 30 sec",
+            title: ATHLTHLocalization.choose(english: "Fartlek 12 × 30 sec", norwegian: "Fartslek · 12 × 30 sek"),
             type: .fartlek,
-            summary: "Twelve short surges to add speed without a rigid interval session.",
+            summary: ATHLTHLocalization.choose(english: "Twelve short surges to add speed without a rigid interval session.", norwegian: "Tolv korte fartsøkninger uten en fastlåst intervalløkt."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 10, intensity: .easy),
-                timeBlock(.work, "30 sec surge", minutes: 0.5, intensity: rpe(8.5), repetitions: 12, recoverySeconds: 60),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 10, intensity: .easy),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "30 sec surge", norwegian: "30 sek fartsøkning"), minutes: 0.5, intensity: rpe(8.5), repetitions: 12, recoverySeconds: 60),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             40,
-            title: "10 × 45 sec Hills",
+            title: ATHLTHLocalization.choose(english: "10 × 45 sec Hills", norwegian: "10 × 45 sek bakkedrag"),
             type: .hills,
-            summary: "Ten compact uphill efforts with a relaxed return recovery.",
+            summary: ATHLTHLocalization.choose(english: "Ten compact uphill efforts with a relaxed return recovery.", norwegian: "Ti korte bakkedrag med rolig retur som pause."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 15, intensity: .easy),
-                timeBlock(.work, "Uphill reps", minutes: 0.75, intensity: rpe(9), repetitions: 10, recoverySeconds: 75),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 15, intensity: .easy),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "Uphill reps", norwegian: "Bakkedrag"), minutes: 0.75, intensity: rpe(9), repetitions: 10, recoverySeconds: 75),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             41,
-            title: "6 × 90 sec Hills",
+            title: ATHLTHLocalization.choose(english: "6 × 90 sec Hills", norwegian: "6 × 90 sek bakkedrag"),
             type: .hills,
-            summary: "Six longer hill repetitions at strong controlled effort.",
+            summary: ATHLTHLocalization.choose(english: "Six longer hill repetitions at strong controlled effort.", norwegian: "Seks lengre bakkedrag med hard, kontrollert innsats."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 15, intensity: .easy),
-                timeBlock(.work, "Uphill reps", minutes: 1.5, intensity: rpe(8.5), repetitions: 6, recoverySeconds: 120),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 15, intensity: .easy),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "Uphill reps", norwegian: "Bakkedrag"), minutes: 1.5, intensity: rpe(8.5), repetitions: 6, recoverySeconds: 120),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             42,
-            title: "Hill Pyramid",
+            title: ATHLTHLocalization.choose(english: "Hill Pyramid", norwegian: "Bakkepyramide"),
             type: .hills,
-            summary: "A varied uphill ladder from 30 to 90 seconds and back down.",
+            summary: ATHLTHLocalization.choose(english: "A varied uphill ladder from 30 to 90 seconds and back down.", norwegian: "Varierte bakkedrag fra 30 til 90 sekunder og tilbake."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 15, intensity: .easy),
-                timeBlock(.work, "30 sec uphill", minutes: 0.5, intensity: rpe(8), recoverySeconds: 60),
-                timeBlock(.work, "45 sec uphill", minutes: 0.75, intensity: rpe(8), recoverySeconds: 75),
-                timeBlock(.work, "60 sec uphill", minutes: 1, intensity: rpe(8.5), recoverySeconds: 90),
-                timeBlock(.work, "90 sec uphill", minutes: 1.5, intensity: rpe(8.5), recoverySeconds: 120),
-                timeBlock(.work, "60 sec uphill", minutes: 1, intensity: rpe(8.5), recoverySeconds: 90),
-                timeBlock(.work, "45 sec uphill", minutes: 0.75, intensity: rpe(8), recoverySeconds: 75),
-                timeBlock(.work, "30 sec uphill", minutes: 0.5, intensity: rpe(8)),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 15, intensity: .easy),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "30 sec uphill", norwegian: "30 sek motbakke"), minutes: 0.5, intensity: rpe(8), recoverySeconds: 60),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "45 sec uphill", norwegian: "45 sek motbakke"), minutes: 0.75, intensity: rpe(8), recoverySeconds: 75),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "60 sec uphill", norwegian: "60 sek motbakke"), minutes: 1, intensity: rpe(8.5), recoverySeconds: 90),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "90 sec uphill", norwegian: "90 sek motbakke"), minutes: 1.5, intensity: rpe(8.5), recoverySeconds: 120),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "60 sec uphill", norwegian: "60 sek motbakke"), minutes: 1, intensity: rpe(8.5), recoverySeconds: 90),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "45 sec uphill", norwegian: "45 sek motbakke"), minutes: 0.75, intensity: rpe(8), recoverySeconds: 75),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "30 sec uphill", norwegian: "30 sek motbakke"), minutes: 0.5, intensity: rpe(8)),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             43,
-            title: "5K Pace 5 × 1 km",
+            title: ATHLTHLocalization.choose(english: "5K Pace 5 × 1 km", norwegian: "5 km-fart · 5 × 1 km"),
             type: .racePace,
-            summary: "Five one-kilometre repetitions around a strong 5K-style effort.",
+            summary: ATHLTHLocalization.choose(english: "Five one-kilometre repetitions around a strong 5K-style effort.", norwegian: "Fem drag på én kilometer rundt konkurranseintensitet for 5 km."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 15, intensity: .easy),
-                distanceBlock(.work, "5K effort", meters: 1_000, intensity: rpe(8.5), repetitions: 5, recoverySeconds: 120),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 15, intensity: .easy),
+                distanceBlock(.work, ATHLTHLocalization.choose(english: "5K effort", norwegian: "5 km-intensitet"), meters: 1_000, intensity: rpe(8.5), repetitions: 5, recoverySeconds: 120),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             44,
-            title: "10K Pace 3 × 2 km",
+            title: ATHLTHLocalization.choose(english: "10K Pace 3 × 2 km", norwegian: "10 km-fart · 3 × 2 km"),
             type: .racePace,
-            summary: "Three two-kilometre blocks around a controlled 10K-style effort.",
+            summary: ATHLTHLocalization.choose(english: "Three two-kilometre blocks around a controlled 10K-style effort.", norwegian: "Tre drag på to kilometer rundt kontrollert konkurranseintensitet for 10 km."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 15, intensity: .easy),
-                distanceBlock(.work, "10K effort", meters: 2_000, intensity: rpe(8), repetitions: 3, recoverySeconds: 180),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 15, intensity: .easy),
+                distanceBlock(.work, ATHLTHLocalization.choose(english: "10K effort", norwegian: "10 km-intensitet"), meters: 2_000, intensity: rpe(8), repetitions: 3, recoverySeconds: 180),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             45,
-            title: "Half Marathon Pace 2 × 4 km",
+            title: ATHLTHLocalization.choose(english: "Half Marathon Pace 2 × 4 km", norwegian: "Halvmaratonfart · 2 × 4 km"),
             type: .racePace,
-            summary: "Two longer blocks at a steady half-marathon-style effort.",
+            summary: ATHLTHLocalization.choose(english: "Two longer blocks at a steady half-marathon-style effort.", norwegian: "To lengre drag med jevn halvmaratonintensitet."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 15, intensity: .easy),
-                distanceBlock(.work, "Half marathon effort", meters: 4_000, intensity: rpe(7), repetitions: 2, recoverySeconds: 180),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 15, intensity: .easy),
+                distanceBlock(.work, ATHLTHLocalization.choose(english: "Half marathon effort", norwegian: "Halvmaratonintensitet"), meters: 4_000, intensity: rpe(7), repetitions: 2, recoverySeconds: 180),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             46,
-            title: "Marathon Pace 3 × 3 km",
+            title: ATHLTHLocalization.choose(english: "Marathon Pace 3 × 3 km", norwegian: "Maratonfart · 3 × 3 km"),
             type: .racePace,
-            summary: "Three three-kilometre blocks at a controlled marathon-style effort.",
+            summary: ATHLTHLocalization.choose(english: "Three three-kilometre blocks at a controlled marathon-style effort.", norwegian: "Tre drag på tre kilometer med kontrollert maratonintensitet."),
             blocks: [
-                timeBlock(.warmup, "Warm-up", minutes: 15, intensity: .easy),
-                distanceBlock(.work, "Marathon effort", meters: 3_000, intensity: rpe(6.5), repetitions: 3, recoverySeconds: 180),
-                timeBlock(.cooldown, "Cool-down", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 15, intensity: .easy),
+                distanceBlock(.work, ATHLTHLocalization.choose(english: "Marathon effort", norwegian: "Maratonintensitet"), meters: 3_000, intensity: rpe(6.5), repetitions: 3, recoverySeconds: 180),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             47,
-            title: "Progression 45",
+            title: ATHLTHLocalization.choose(english: "Progression 45", norwegian: "Progressiv løping · 45 min"),
             type: .progression,
-            summary: "Start easy, build through a steady middle section, and finish strong.",
+            summary: ATHLTHLocalization.choose(english: "Start easy, build through a steady middle section, and finish strong.", norwegian: "Start rolig, øk til jevn innsats midtveis og avslutt sterkere."),
             blocks: [
-                timeBlock(.steady, "Easy start", minutes: 15, intensity: .easy),
-                timeBlock(.steady, "Steady middle", minutes: 15, intensity: rpe(5)),
-                timeBlock(.work, "Strong finish", minutes: 15, intensity: rpe(7))
+                timeBlock(.steady, ATHLTHLocalization.choose(english: "Easy start", norwegian: "Rolig start"), minutes: 15, intensity: .easy),
+                timeBlock(.steady, ATHLTHLocalization.choose(english: "Steady middle", norwegian: "Jevn midtdel"), minutes: 15, intensity: rpe(5)),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "Strong finish", norwegian: "Sterk avslutning"), minutes: 15, intensity: rpe(7))
             ]
         ),
         template(
             48,
-            title: "Progression 60",
+            title: ATHLTHLocalization.choose(english: "Progression 60", norwegian: "Progressiv løping · 60 min"),
             type: .progression,
-            summary: "A one-hour progression from easy running to a controlled strong finish.",
+            summary: ATHLTHLocalization.choose(english: "A one-hour progression from easy running to a controlled strong finish.", norwegian: "En times progressiv løping fra rolig start til kontrollert, sterk avslutning."),
             blocks: [
-                timeBlock(.steady, "Easy start", minutes: 20, intensity: .easy),
-                timeBlock(.steady, "Steady middle", minutes: 20, intensity: rpe(5.5)),
-                timeBlock(.work, "Strong finish", minutes: 20, intensity: rpe(7))
+                timeBlock(.steady, ATHLTHLocalization.choose(english: "Easy start", norwegian: "Rolig start"), minutes: 20, intensity: .easy),
+                timeBlock(.steady, ATHLTHLocalization.choose(english: "Steady middle", norwegian: "Jevn midtdel"), minutes: 20, intensity: rpe(5.5)),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "Strong finish", norwegian: "Sterk avslutning"), minutes: 20, intensity: rpe(7))
             ]
         ),
         template(
             49,
-            title: "Progressive 10K",
+            title: ATHLTHLocalization.choose(english: "Progressive 10K", norwegian: "Progressiv løping · 10 km"),
             type: .progression,
-            summary: "Ten kilometres split into easy, steady and strong closing sections.",
+            summary: ATHLTHLocalization.choose(english: "Ten kilometres split into easy, steady and strong closing sections.", norwegian: "Ti kilometer fordelt på rolig start, jevn midtdel og sterk avslutning."),
             blocks: [
-                distanceBlock(.steady, "Easy start", meters: 4_000, intensity: .easy),
-                distanceBlock(.steady, "Steady middle", meters: 3_000, intensity: rpe(5.5)),
-                distanceBlock(.work, "Strong finish", meters: 3_000, intensity: rpe(7))
+                distanceBlock(.steady, ATHLTHLocalization.choose(english: "Easy start", norwegian: "Rolig start"), meters: 4_000, intensity: .easy),
+                distanceBlock(.steady, ATHLTHLocalization.choose(english: "Steady middle", norwegian: "Jevn midtdel"), meters: 3_000, intensity: rpe(5.5)),
+                distanceBlock(.work, ATHLTHLocalization.choose(english: "Strong finish", norwegian: "Sterk avslutning"), meters: 3_000, intensity: rpe(7))
             ]
         ),
         template(
             50,
-            title: "Fast Finish Long Run 16K",
+            title: ATHLTHLocalization.choose(english: "Fast Finish Long Run 16K", norwegian: "Langtur med rask avslutning · 16 km"),
             type: .progression,
-            summary: "Twelve easy kilometres followed by four kilometres at a stronger controlled effort.",
+            summary: ATHLTHLocalization.choose(english: "Twelve easy kilometres followed by four kilometres at a stronger controlled effort.", norwegian: "Tolv rolige kilometer etterfulgt av fire kilometer med høyere, kontrollert intensitet."),
             blocks: [
-                distanceBlock(.steady, "Easy long run", meters: 12_000, intensity: .easy),
-                distanceBlock(.work, "Fast finish", meters: 4_000, intensity: rpe(7))
+                distanceBlock(.steady, ATHLTHLocalization.choose(english: "Easy long run", norwegian: "Rolig langtur"), meters: 12_000, intensity: .easy),
+                distanceBlock(.work, ATHLTHLocalization.choose(english: "Fast finish", norwegian: "Rask avslutning"), meters: 4_000, intensity: rpe(7))
             ]
         )
     ]
