@@ -21,6 +21,31 @@ final class ATHLTHSimpleWorkoutOutlineTests: XCTestCase {
         )
     }
 
+    func testCoachPreparationOnlyFoldsContiguousExactLibraryMatches() {
+        let id = UUID()
+        var warmup = WorkoutTemplateBlock(sequence: 1, kind: .exercise, title: "Press",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: 8, durationSeconds: nil,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .warmup)
+        warmup.exerciseID = id
+        warmup.setCount = 2
+        var main = warmup
+        main.phase = .main
+        main.sequence = 2
+        main.setCount = 3
+        let exact = ATHLTHCoachPreparationProjection.byMainIndex([warmup, main])
+        XCTAssertEqual(exact, [1: [0]])
+        XCTAssertEqual(ATHLTHCoachPreparationProjection.inlineIndices(exact), [0])
+
+        var other = warmup
+        other.exerciseID = UUID()
+        let earlier = ATHLTHCoachPreparationProjection.byMainIndex([warmup, other, main])
+        XCTAssertEqual(earlier, [2: [0]])
+        XCTAssertTrue(ATHLTHCoachPreparationProjection.inlineIndices(earlier).isEmpty)
+        XCTAssertTrue(ATHLTHCoachPreparationProjection.byMainIndex([warmup, main, main]).isEmpty)
+        XCTAssertTrue(ATHLTHCoachPreparationProjection.byMainIndex([main, warmup]).isEmpty)
+        XCTAssertTrue(ATHLTHCoachPreparationProjection.byMainIndex([other, main]).isEmpty)
+    }
+
     func testNativeStrengthParentKeepsSetsAndExternalPauseSeparate() {
         var exercise = WorkoutTemplateBlock(sequence: 1, kind: .exercise,
             title: "Bench press", exerciseSlug: nil, distanceMeters: nil,
