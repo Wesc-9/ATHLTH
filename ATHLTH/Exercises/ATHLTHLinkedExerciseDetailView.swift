@@ -14,6 +14,8 @@ struct ATHLTHLinkedExerciseDetailView: View {
     var originalCreatorUsername: String? = nil
     var originalExerciseID: UUID? = nil
     var workoutEditor: AnyView? = nil
+    var coachWeightSuggestion = false
+    var preparationBlocks: [WorkoutTemplateBlock] = []
 
     @State private var imported = false
 
@@ -82,6 +84,10 @@ struct ATHLTHLinkedExerciseDetailView: View {
 
     private var plannedTargets: [(label: String, value: String)] {
         var result: [(label: String, value: String)] = []
+        let warmupSets = preparationBlocks.reduce(0) { $0 + max(1, $1.setCount ?? 1) }
+        if warmupSets > 0 {
+            result.append((ATHLTHLocalization.choose(english: "Warm-up sets", norwegian: "Oppvarmingssett"), "\(warmupSets)"))
+        }
         if let sets = block.setCount, sets > 0 {
             result.append((
                 ATHLTHLocalization.choose(english: "Sets", norwegian: "Sett"),
@@ -104,12 +110,17 @@ struct ATHLTHLinkedExerciseDetailView: View {
                 ATHLTHWorkoutStepCopy.duration(rest)
             ))
         }
+        if let rpe = block.targetEffortRPE {
+            result.append(("RPE", "\(rpe)/10"))
+        }
         if let rir = block.targetRepsInReserve {
             result.append(("RIR", "\(rir)"))
         }
         if let weight = block.targetWeightKilograms, weight > 0 {
             result.append((
-                ATHLTHLocalization.choose(english: "Target weight", norwegian: "Målvekt"),
+                coachWeightSuggestion
+                    ? ATHLTHLocalization.choose(english: "Suggested weight", norwegian: "Vektforslag")
+                    : ATHLTHLocalization.choose(english: "Target weight", norwegian: "Målvekt"),
                 "\(weight.formatted()) kg"
             ))
         }
@@ -127,6 +138,21 @@ struct ATHLTHLinkedExerciseDetailView: View {
                 ))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(ATHLTHPlanDesign.ink)
+            }
+            if !preparationBlocks.isEmpty {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(ATHLTHLocalization.choose(english: "Preparation for this exercise", norwegian: "Oppvarming til denne øvelsen"))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    ForEach(Array(preparationBlocks.enumerated()), id: \.offset) { _, warmup in
+                        Text(warmup.targetText ?? warmup.title)
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                    }
+                    Text(ATHLTHLocalization.choose(english: "Follow the workout order. These sets are not working sets.", norwegian: "Følg rekkefølgen i økten. Disse settene er ikke arbeidssett."))
+                        .font(.caption2)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
