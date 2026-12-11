@@ -263,6 +263,7 @@ struct ATHLTHCompoundArtwork: View {
 
 struct ATHLTHCompoundExerciseDetailView: View {
     @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var library: ExerciseLibraryStore
     @Environment(\.dismiss) private var dismiss
 
     let exercise: ATHLTHCompoundExercise
@@ -303,7 +304,8 @@ struct ATHLTHCompoundExerciseDetailView: View {
         guard let id = prepared.first?.groupID,
               prepared.allSatisfy({ $0.groupID == id }),
               ATHLTHIntervalRecipeEditing.summary(for: id, in: prepared) != nil else { return }
-        intervalDraft = prepared
+        intervalDraft = ATHLTHIntervalCardioExercise.bindingMissingReferences(
+            prepared, entries: library.allExercises)
     }
     @State private var measuredIntervalResults: [ATHLTHCompoundExerciseProgress.Result] = []
     @State private var fourByFourResults: [ATHLTHFourByFourRecords.Result] = []
@@ -642,7 +644,9 @@ struct ATHLTHCompoundExerciseDetailView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let onSelect {
                 ATHLTHExerciseSelectionFooter(disabled: selectionDisabled) {
-                    onSelect(exercise.blocksForReuse(in: insertionPhase, sourceBlocks: intervalDraft))
+                    let reusable = exercise.blocksForReuse(in: insertionPhase, sourceBlocks: intervalDraft)
+                    onSelect(ATHLTHIntervalCardioExercise.bindingMissingReferences(
+                        reusable, entries: library.allExercises))
                     dismiss()
                 }
             }

@@ -316,6 +316,25 @@ final class ATHLTHZonedPlanImportTests: XCTestCase {
 
 
     @MainActor
+    func testTechnicalDownhillUsesRunningAndWalkingReturn() throws {
+        let source = try XCTUnwrap(ATHLTHZonedPlanLibrary.workouts.first { $0.id == "HIL-011" })
+        let timeline = ATHLTHZonedPlanLibrary.blocks(for: source)
+        let work = timeline.filter { $0.kind == .run && $0.resolvedPhase == .main }
+        let returns = timeline.filter(\.isActiveRecovery)
+        XCTAssertEqual(work.count, 7)
+        XCTAssertEqual(returns.count, 6)
+        XCTAssertTrue(work.allSatisfy {
+            $0.cardioActivity == .running && $0.exerciseSlug == "running" &&
+            $0.distanceMeters == 250 && $0.targetGradientPercent == -10 &&
+            $0.targetHeartRateZone == 3 && $0.treadmillInclinePercent == nil
+        })
+        XCTAssertTrue(returns.allSatisfy {
+            $0.kind == .run && $0.cardioActivity == .walking &&
+            $0.exerciseSlug == "walking" && $0.durationSeconds == 180 &&
+            $0.targetHeartRateZone == 1 && $0.resolvedPhase == .recovery
+        })
+    }
+
     func testZonedIntervalJogIsRecognizedAsActiveRecovery() throws {
         let source = try XCTUnwrap(ATHLTHZonedPlanLibrary.workouts.first { $0.id == "VMA-001" })
         let timeline = ATHLTHZonedPlanLibrary.blocks(for: source)

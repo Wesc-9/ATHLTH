@@ -541,6 +541,10 @@ enum ATHLTHZonedPlanLibrary {
                 (step.distanceM ?? 0) > 0 ||
                 (step.distanceKm ?? 0) > 0
             let passiveRest = blockPhase == .recovery && !isActiveRecovery
+            // The downhill protocol explicitly prescribes walking back up,
+            // not jogging. Retain distinct executable library activities.
+            let walkingReturn = !isCycling && recovery && description == "3-4 min walk back up"
+            let downhillEffort = !isCycling && !recovery && description == "downhill 200-300m (8-12% grade) controlled"
             let copy = ATHLTHZonedLocalization.stepCopy(
                 sourceEnglish: step.descriptionEn ?? (recovery ? "Recovery" : "Effort"),
                 durationSeconds: effectiveDuration,
@@ -558,7 +562,7 @@ enum ATHLTHZonedPlanLibrary {
                 kind: instructionOnly ? .note :
                     (passiveRest ? .rest : (isCycling ? .note : .run)),
                 title: copy.title,
-                exerciseSlug: nil,
+                exerciseSlug: walkingReturn ? "walking" : (downhillEffort ? "running" : nil),
                 distanceMeters: step.distanceM ?? step.distanceKm.map { $0 * 1_000 },
                 repetitions: nil,
                 durationSeconds: effectiveDuration,
@@ -567,7 +571,7 @@ enum ATHLTHZonedPlanLibrary {
                 notes: instructions.isEmpty ? nil : instructions,
                 phase: blockPhase,
                 targetHeartRateZone: zone?.athlthZone,
-                cardioActivity: isCycling ? nil : .running
+                cardioActivity: isCycling ? nil : (walkingReturn ? .walking : .running)
             )
             block.activityTag = isCycling ? "cycling" :
                 (instructionOnly ? nil :
