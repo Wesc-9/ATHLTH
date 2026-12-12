@@ -113,6 +113,21 @@ private struct TrainTogetherApproveDraftParameters: Encodable {
     }
 }
 
+/// Presence describes the room, not invitation acceptance or readiness.
+enum ATHLTHTrainTogetherRoomStatusPolicy {
+    static func visiblePresence(_ status: String, updatedAt: Date, now: Date = Date()) -> String? {
+        let age = now.timeIntervalSince(updatedAt)
+        guard age.isFinite, (0...40).contains(age),
+              status == "viewing" || status == "editing" else { return nil }
+        return status
+    }
+
+    static func countsAsReady(accepted: Bool, approved: Bool, ready: Bool,
+                              proposalsResolved: Bool) -> Bool {
+        accepted && approved && ready && proposalsResolved
+    }
+}
+
 /// A revision is meaningful only within its own workout room.
 enum ATHLTHTrainTogetherDraftAdmission {
     static func accepts(_ incoming: TrainTogetherLiveDraft, over current: TrainTogetherLiveDraft?) -> Bool {
@@ -1502,10 +1517,14 @@ struct TrainTogetherLiveDraftRoomView: View {
         let trace = ATHLTHPerformance.begin("LobbyPaceRefresh")
         defer { ATHLTHPerformance.end("LobbyPaceRefresh", id: trace) }
         do {
-            let options: [LobbyPaceOption] = try await SupabaseEnvironment.client.from("social_workout_lobby_pace_options")
+            let client = SupabaseEnvironment.client
+            // Independent reads can run in parallel; keep the authoritative
+            // server gate as the final check after loading the visible goals.
+            async let optionsQuery: [LobbyPaceOption] = client.from("social_workout_lobby_pace_options")
                 .select().eq("source_workout_id", value: sourceWorkoutID).execute().value
-            let rows: [LobbyPaceGoal] = try await SupabaseEnvironment.client.from("social_workout_lobby_pace_goals")
+            async let goalsQuery: [LobbyPaceGoal] = client.from("social_workout_lobby_pace_goals")
                 .select().eq("source_workout_id", value: sourceWorkoutID).execute().value
+            let (options, rows) = try await (optionsQuery, goalsQuery)
             let mode = options.first?.mode ?? "none"
             let proposals: [ATHLTHLobbyPaceProposal]
             if mode == "shared" {
@@ -1568,9 +1587,14 @@ struct TrainTogetherLiveDraftRoomView: View {
         let approvals = (draft.ownerApproved ? 1 : 0) + (draft.partnerApproved ? 1 : 0)
         let accepted = current == nil ? 1 + (partnerAccepted(draft) ? 1 : 0)
             : people.filter { $0.state == .accepted || $0.state == .creator }.count
-        let ready = people.filter(\.isReady).count
-        let effectiveApprovals = draft.proposedStart == nil && paceGate.permitsCoordinatedStart
-            ? approvals : min(approvals, 1)
+        let proposalsResolved = draft.proposedStart == nil && paceGate.permitsCoordinatedStart
+        let ready = people.filter { person in
+            ATHLTHTrainTogetherRoomStatusPolicy.countsAsReady(
+                accepted: person.state == .accepted || person.state == .creator,
+                approved: person.userID == draft.ownerID ? draft.ownerApproved : draft.partnerApproved,
+                ready: person.isReady, proposalsResolved: proposalsResolved)
+        }.count
+        let effectiveApprovals = proposalsResolved ? approvals : min(approvals, 1)
         let phase = ATHLTHLobbyPhase.resolve(
             total: 2, accepted: accepted, approved: effectiveApprovals,
             ready: ready, started: hasEnteredWorkoutExecution,
@@ -1624,7 +1648,9 @@ struct TrainTogetherLiveDraftRoomView: View {
 
     private func presenceStrip(_ draft: TrainTogetherLiveDraft) -> some View {
         let record = presence.first { $0.userID == otherID(draft) }
-        let status = record.flatMap { $0.updatedAt.timeIntervalSinceNow >= -40 ? $0.status : nil }
+        let status = record.flatMap {
+            ATHLTHTrainTogetherRoomStatusPolicy.visiblePresence($0.status, updatedAt: $0.updatedAt)
+        }
         return HStack(spacing: 8) {
             Image(systemName: status == "editing" ? "pencil.circle.fill" : status == "viewing" ? "person.crop.circle.badge.checkmark" : "person.crop.circle")
                 .foregroundStyle(accent)
@@ -2021,13 +2047,17 @@ struct TrainTogetherLiveDraftRoomView: View {
             if presence != orderedPresence { presence = orderedPresence }
             if let updatedHistory, history != updatedHistory { history = updatedHistory }
             if selectedTab == .recap, let sessionID = matchingSession?.id {
-                let results: [RoomFinalResult] = (try? await client.from("social_workout_final_results")
+                // A failed read is not an authoritative empty result.
+                // Keep the previous recap for the same session and show
+                // the existing retry/error state instead.
+                let results: [RoomFinalResult] = try await client.from("social_workout_final_results")
                     .select("user_id,duration_seconds,distance_meters,exercise_count")
-                    .eq("session_id", value: sessionID).execute().value) ?? []
+                    .eq("session_id", value: sessionID).execute().value
                 guard !Task.isCancelled, session.signedIn, session.profile.userID == owner,
                       client.auth.currentUser?.id == owner, matchingSession?.id == sessionID else { return }
-                if finalResults != results { finalResults = results }
-                finalResultsSessionID = sessionID
+                let orderedResults = results.sorted { $0.userID.uuidString < $1.userID.uuidString }
+                if finalResults != orderedResults { finalResults = orderedResults }
+                if finalResultsSessionID != sessionID { finalResultsSessionID = sessionID }
             }
             if roomDataError != nil { roomDataError = nil }
             if let sessionID = matchingSession?.id {
@@ -2040,7 +2070,11 @@ struct TrainTogetherLiveDraftRoomView: View {
             } else {
                 try await social.refreshWorkoutLobbyDiscovery()
             }
-        } catch { if !Task.isCancelled { roomDataError = tr("Could not update room information.", "Kunne ikke oppdatere rominformasjonen.") } }
+        } catch {
+            guard !Task.isCancelled, session.signedIn, session.profile.userID == owner,
+                  SupabaseEnvironment.client.auth.currentUser?.id == owner else { return }
+            roomDataError = tr("Could not update room information.", "Kunne ikke oppdatere rominformasjonen.")
+        }
     }
 
     private func infoPill(_ title: String, icon: String) -> some View {

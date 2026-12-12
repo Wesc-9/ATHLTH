@@ -472,6 +472,26 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
     }
 
 
+    func testRoomPresenceRejectsStaleFutureAndUnknownStatus() {
+        let now = Date(timeIntervalSince1970: 10000)
+        typealias Policy = ATHLTHTrainTogetherRoomStatusPolicy
+        XCTAssertEqual(Policy.visiblePresence("editing", updatedAt: now, now: now), "editing")
+        XCTAssertEqual(Policy.visiblePresence("viewing", updatedAt: now.addingTimeInterval(-40), now: now), "viewing")
+        XCTAssertNil(Policy.visiblePresence("viewing", updatedAt: now.addingTimeInterval(-41), now: now))
+        XCTAssertNil(Policy.visiblePresence("editing", updatedAt: now.addingTimeInterval(1), now: now))
+        XCTAssertNil(Policy.visiblePresence("away", updatedAt: now, now: now))
+        XCTAssertNil(Policy.visiblePresence("accepted", updatedAt: now, now: now))
+    }
+
+    func testReadyCountRequiresCurrentApprovalAndResolvedProposals() {
+        typealias Policy = ATHLTHTrainTogetherRoomStatusPolicy
+        XCTAssertTrue(Policy.countsAsReady(accepted: true, approved: true, ready: true, proposalsResolved: true))
+        XCTAssertFalse(Policy.countsAsReady(accepted: false, approved: true, ready: true, proposalsResolved: true))
+        XCTAssertFalse(Policy.countsAsReady(accepted: true, approved: false, ready: true, proposalsResolved: true))
+        XCTAssertFalse(Policy.countsAsReady(accepted: true, approved: true, ready: false, proposalsResolved: true))
+        XCTAssertFalse(Policy.countsAsReady(accepted: true, approved: true, ready: true, proposalsResolved: false))
+    }
+
     func testSharedLobbyPhasePreservesAcceptanceApprovalAndReadyGates() {
         func phase(_ accepted: Int, _ approved: Int, _ ready: Int) -> ATHLTHLobbyPhase {
             .resolve(total: 2, accepted: accepted, approved: approved, ready: ready,
