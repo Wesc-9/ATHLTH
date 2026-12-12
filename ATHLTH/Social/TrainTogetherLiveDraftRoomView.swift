@@ -189,12 +189,26 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
         result.routeID = edited.routeID
         result.workoutCategory = edited.workoutCategory
         result.workoutBlocks = edited.workoutBlocks
+        // A revision without an explicit venue change keeps the agreed
+        // shared environment. Normalize newly authored steps as well.
+        result.trainTogetherIndoor = edited.trainTogetherIndoor ?? source.trainTogetherIndoor
+        if let indoor = result.trainTogetherIndoor {
+            result.workoutBlocks = result.workoutBlocks?.map {
+                ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(
+                    $0, environment: indoor ? .indoor : .outdoor)
+            }
+            if indoor {
+                result.routeID = nil
+                result.routeAlertConfiguration = nil
+            }
+        }
         // The unified blocks supersede legacy recipes, never duplicate them.
         result.exercises = edited.exercises
         result.runningWorkout = edited.runningWorkout
         result.runningWorkouts = edited.runningWorkouts
         result.audioCoachConfiguration = edited.audioCoachConfiguration
-        result.routeAlertConfiguration = edited.routeAlertConfiguration
+        result.routeAlertConfiguration = result.trainTogetherIndoor == true
+            ? nil : edited.routeAlertConfiguration
         result.ghostTargetDurationSeconds = nil
         result.ghostUpdates = nil
         result.lobbyRouteFreeGhostEnabled = nil
@@ -2377,8 +2391,12 @@ struct TrainTogetherLiveDraftRoomView: View {
         let source = selection.workout
         return WorkoutTemplateBuilderView(
             initialTitle: source.title,
-            initialBlocks: ATHLTHUnifiedWorkout.editorBlocks(from: source),
-            initialRouteID: source.routeID,
+            initialBlocks: ATHLTHUnifiedWorkout.editorBlocks(from: source).map { block in
+                guard let indoor = source.trainTogetherIndoor else { return block }
+                return ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(
+                    block, environment: indoor ? .indoor : .outdoor)
+            },
+            initialRouteID: source.trainTogetherIndoor == true ? nil : source.routeID,
             initialQuickAdd: selection.opensCoach ? "coach" : nil,
             initialDurationOverrideMinutes: source.durationMinutes,
             initialExtras: ATHLTHWorkoutPlannerExtras(
@@ -2404,7 +2422,8 @@ struct TrainTogetherLiveDraftRoomView: View {
                 let revision = TrainTogetherLiveDraftStore.mergingEditorRecipe(edited, into: source)
                 let saved = await live.save(revision, basedOn: selection.revision)
                 return saved ? nil : (live.errorMessage ?? tr("Could not save the workout.", "Kunne ikke lagre økten."))
-            }
+            },
+            initialRunEnvironment: source.trainTogetherIndoor.map { $0 ? .indoor : .outdoor }
         )
     }
 }

@@ -286,6 +286,30 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
     }
 
     @MainActor
+    func testSharedEditorPreservesIndoorVenueAndRemovesIncompatibleRoute() {
+        var original = workout(kind: .running)
+        original.trainTogetherIndoor = true
+        original.invitedPartnerID = UUID()
+        var edited = workout(kind: .running)
+        edited.routeID = UUID()
+        var run = WorkoutTemplateBlock(sequence: 1, kind: .run, title: "Run",
+            exerciseSlug: nil, distanceMeters: 500, repetitions: nil,
+            durationSeconds: nil, targetWeightKilograms: nil,
+            loadNote: nil, notes: nil, phase: .main)
+        run.routeID = edited.routeID
+        run.isIndoor = false
+        edited.workoutBlocks = [run]
+        let result = TrainTogetherLiveDraftStore.mergingEditorRecipe(edited, into: original)
+        XCTAssertEqual(result.id, original.id)
+        XCTAssertEqual(result.invitedPartnerID, original.invitedPartnerID)
+        XCTAssertEqual(result.trainTogetherIndoor, true)
+        XCTAssertNil(result.routeID)
+        XCTAssertNil(result.workoutBlocks?.first?.routeID)
+        XCTAssertEqual(result.workoutBlocks?.first?.isIndoor, true)
+        XCTAssertEqual(result.workoutBlocks?.first?.distanceMeters, 500)
+    }
+
+    @MainActor
     func testSharedEditorPreservesInvitationIdentityAndDate() {
         var original = workout(kind: .running)
         original.scheduledStart = Date(timeIntervalSince1970: 1_800_000_000)

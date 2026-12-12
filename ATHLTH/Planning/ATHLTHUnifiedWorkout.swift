@@ -14,11 +14,16 @@ enum ATHLTHUnifiedWorkout {
     static func editorBlocks(from workout: PlannedSession) -> [WorkoutTemplateBlock] {
         if !workout.resolvedWorkoutBlocks.isEmpty {
             return workout.resolvedWorkoutBlocks.map { source in
-                guard source.kind == .run, source.cardioActivity == nil,
-                      source.resolvedPhase == .warmup || source.resolvedPhase == .cooldown,
-                      workout.kind == .running || workout.kind == .walking else { return source }
+                guard source.kind == .run, source.cardioActivity == nil else { return source }
                 var block = source
-                block.cardioActivity = workout.kind == .walking ? .walking : .running
+                // Legacy walking recipes may omit the gait on the main
+                // effort as well as on their supporting phases.
+                if workout.kind == .walking {
+                    block.cardioActivity = .walking
+                } else if workout.kind == .running,
+                          source.resolvedPhase == .warmup || source.resolvedPhase == .cooldown {
+                    block.cardioActivity = .running
+                }
                 return block
             }
         }
@@ -37,6 +42,11 @@ enum ATHLTHUnifiedWorkout {
         )
         appendExercises(
             workout.exercises, phase: .main, to: &blocks
+        )
+        // Explicit recovery exercises are authored activities, not just
+        // inter-set rests. They must survive conversion to the shared editor.
+        appendExercises(
+            workout.exercises, phase: .recovery, to: &blocks
         )
         appendRunning(
             runTemplates, phase: .cooldown, to: &blocks

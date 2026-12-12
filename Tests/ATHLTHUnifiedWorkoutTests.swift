@@ -3,6 +3,37 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHUnifiedWorkoutTests: XCTestCase {
+    func testLegacyRecoveryExerciseIsNotLostWhenOpeningUnifiedEditor() {
+        let movement = ExerciseSnapshot(name: "Mobility", instructions: [],
+            primaryMuscles: [], equipment: [], imageURL: nil)
+        var recovery = PlannedExercise(
+            id: UUID(), exerciseID: nil, embeddedExercise: movement,
+            sets: 1, reps: 8, targetWeightKilograms: nil,
+            targetRPE: nil, restSeconds: nil, notes: nil)
+        recovery.workoutPhase = .recovery
+        var workout = makeWorkout(kind: .strength)
+        workout.exercises = [recovery]
+        let blocks = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
+        XCTAssertEqual(blocks.count, 1)
+        XCTAssertEqual(blocks.first?.resolvedPhase, .recovery)
+        XCTAssertEqual(blocks.first?.repetitions, 8)
+    }
+
+    func testExistingWalkingRecipeInheritsMissingMainGaitWithoutOverwritingExplicitRun() {
+        var walk = WorkoutTemplateBlock(sequence: 1, kind: .run, title: "Walk",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+            durationSeconds: 600, targetWeightKilograms: nil,
+            loadNote: nil, notes: nil, phase: .main)
+        walk.cardioActivity = nil
+        var run = walk
+        run.cardioActivity = .running
+        var workout = makeWorkout(kind: .walking)
+        workout.workoutBlocks = [walk, run]
+        XCTAssertEqual(ATHLTHUnifiedWorkout.editorBlocks(from: workout).map(\.cardioActivity),
+                       [.walking, .running])
+        XCTAssertNil(workout.workoutBlocks?.first?.cardioActivity)
+    }
+
     func testStrengthSuggestionBecomesOneTimelineIncludingRecovery() {
         let movement = ExerciseSnapshot(
             name: "Squat",
