@@ -44,10 +44,13 @@ struct ATHLTHPlannedWorkoutSummaryView: View {
 
     private var groups: [String] {
         var seen: Set<UUID> = []
-        return workout.resolvedWorkoutBlocks.compactMap { block in
+        let blocks = workout.resolvedWorkoutBlocks
+        return blocks.compactMap { block in
             guard let id = block.groupID, seen.insert(id).inserted,
                   let kind = block.groupKind else { return nil }
-            guard let rounds = block.groupRounds, rounds > 0 else { return kind.title }
+            let explicitRounds = kind == .intervals
+                ? ATHLTHIntervalRecipeEditing.summary(for: id, in: blocks)?.rounds : nil
+            guard let rounds = explicitRounds ?? block.groupRounds, rounds > 0 else { return kind.title }
             return kind.title + " · \(rounds) " + ATHLTHLocalization.choose(
                 english: "rounds", norwegian: "runder")
         }

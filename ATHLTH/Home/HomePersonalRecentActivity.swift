@@ -391,57 +391,30 @@ enum HomePersonalWorkoutCatalog {
     }
 
     static func strengthWorkout(
-        for workout:
-            SocialPublishableWorkout,
-        in history:
-            [StrengthWorkoutLog]
+        for workout: SocialPublishableWorkout,
+        in history: [StrengthWorkoutLog]
     ) -> StrengthWorkoutLog? {
-        if let exact =
-                history.first(
-                    where: {
-                        (
-                            $0.healthMetrics
-                                .healthKitWorkoutUUID ??
-                            $0.id
-                        ) ==
-                            workout.id
-                    }
-                ) {
+        guard workout.activity == .strength else { return nil }
+        if let exact = history.first(where: {
+            $0.isFinished && ($0.id == workout.id ||
+                $0.healthMetrics.healthKitWorkoutUUID == workout.id)
+        }) {
             return exact
         }
 
-        guard workout.activity ==
-                .strength
-        else {
-            return nil
+        // Never attach a different explicitly linked recording's sets to
+        // this workout. A legacy time match must also agree on duration;
+        // if there is more than one plausible log, omit local detail.
+        guard workout.duration.isFinite, workout.duration > 0 else { return nil }
+        let candidates = history.filter {
+            $0.isFinished && $0.healthMetrics.healthKitWorkoutUUID == nil &&
+                $0.recordedSessionDuration.isFinite && $0.recordedSessionDuration > 0 &&
+                abs($0.startedAt.timeIntervalSince(workout.startDate)) < 120 &&
+                abs($0.recordedSessionDuration - workout.duration) < 120
         }
-
-        return history
-            .filter(\.isFinished)
-            .min {
-                abs(
-                    $0.startedAt
-                        .timeIntervalSince(
-                            workout.startDate
-                        )
-                ) <
-                abs(
-                    $1.startedAt
-                        .timeIntervalSince(
-                            workout.startDate
-                        )
-                )
-            }
-            .flatMap {
-                abs(
-                    $0.startedAt
-                        .timeIntervalSince(
-                            workout.startDate
-                        )
-                ) <= 120
-                    ? $0
-                    : nil
-            }
+        guard let candidate = candidates.first,
+              candidates.allSatisfy({ $0.id == candidate.id }) else { return nil }
+        return candidate
     }
 
     static func phoneWorkout(

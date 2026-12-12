@@ -57,8 +57,11 @@ enum ATHLTHInProgressWorkoutSummaryPolicy {
                 continuation = true
             } else if kind == .exercise, continuation {
                 guard step.phase == "free", let row = freeRow else { return nil }
-                rows[row].seconds += step.activeSeconds
-                rows[row].meters += step.distanceMeters
+                let seconds = rows[row].seconds + step.activeSeconds
+                let meters = rows[row].meters + step.distanceMeters
+                guard seconds.isFinite, meters.isFinite else { return nil }
+                rows[row].seconds = seconds
+                rows[row].meters = meters
                 continuation = false
                 continue
             } else {
@@ -115,7 +118,8 @@ enum ATHLTHInProgressWorkoutSummaryPolicy {
             else if step.phase == "rest" { otherRest += step.activeSeconds }
             else { active += step.activeSeconds }
         }
-        guard abs(active + rest + otherRest - confirmedElapsed) <= 0.5 else { return nil }
+        let total = active + rest + otherRest
+        guard total.isFinite, abs(total - confirmedElapsed) <= 0.5 else { return nil }
         return Totals(activeSeconds: active, exercisePauseSeconds: otherRest, transitionSeconds: rest)
     }
 
@@ -149,7 +153,7 @@ enum ATHLTHInProgressWorkoutSummaryPolicy {
             }
             cursor = end
         }
-        guard cursor == asOf else { return nil }
+        guard cursor == asOf, (active + exercisePause + transition).isFinite else { return nil }
         return Totals(activeSeconds: active,
                       exercisePauseSeconds: exercisePause,
                       transitionSeconds: transition)

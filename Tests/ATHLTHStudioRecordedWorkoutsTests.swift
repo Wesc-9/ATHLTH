@@ -30,6 +30,25 @@ final class ATHLTHStudioRecordedWorkoutsTests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testStrengthDetailNeverUsesAnotherLinkedOrAmbiguousRecording() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let health = WorkoutSummary(localStrengthWorkout: strength(started: start))
+        let row = SocialPublishableWorkout(summary: health)
+        let linkedElsewhere = strength(healthID: UUID(), started: start)
+        let wrongDuration = strength(started: start, duration: 600)
+        XCTAssertNil(HomePersonalWorkoutCatalog.strengthWorkout(
+            for: row, in: [linkedElsewhere, wrongDuration]))
+        let legacy = strength(started: start)
+        XCTAssertEqual(HomePersonalWorkoutCatalog.strengthWorkout(
+            for: row, in: [linkedElsewhere, wrongDuration, legacy])?.id, legacy.id)
+        XCTAssertNil(HomePersonalWorkoutCatalog.strengthWorkout(
+            for: row, in: [legacy, strength(started: start)]))
+        let exact = strength(healthID: health.id, started: start)
+        XCTAssertEqual(HomePersonalWorkoutCatalog.strengthWorkout(
+            for: row, in: [legacy, exact])?.id, exact.id)
+    }
+
     func testRecordedProjectionInvalidatesOnHealthStrengthAndAccountChanges() {
         let projection = ATHLTHRecordedWorkoutProjection()
         let account = UUID()

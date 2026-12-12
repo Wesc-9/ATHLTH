@@ -7,6 +7,17 @@ final class ATHLTHInProgressWorkoutSummaryPolicyTests: XCTestCase {
         Date(timeIntervalSinceReferenceDate: 1000 + seconds)
     }
 
+    func testMergedFreeExerciseRejectsOverflowingMeasuredValues() {
+        let huge = Double.greatestFiniteMagnitude
+        let steps: [ATHLTHRecordedRunningStep] = [
+            .init(index: 0, title: "Run", phase: "free", activeSeconds: huge, distanceMeters: huge),
+            .init(index: 1, title: "Pause", phase: "rest", activeSeconds: 60, distanceMeters: 0),
+            .init(index: 2, title: "Run", phase: "free", activeSeconds: huge, distanceMeters: huge)
+        ]
+        XCTAssertNil(Policy.groupedRunningRows(
+            completed: steps, transitionIndices: [], exercisePauseIndices: [1]))
+    }
+
     func testResumeGroupsFreeExerciseButKeepsPauseAndTransitionSeparate() throws {
         let steps: [ATHLTHRecordedRunningStep] = [
             .init(index: 0, title: "Run", phase: "free", activeSeconds: 300, distanceMeters: 1000),
