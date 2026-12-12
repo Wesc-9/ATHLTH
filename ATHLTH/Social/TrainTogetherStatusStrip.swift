@@ -2573,6 +2573,24 @@ struct SharedWorkoutAction: Codable, Equatable, Identifiable {
     }
 }
 
+/// An unavailable network read is not consent to end a shared order.
+enum SharedWorkoutOrderRefreshPolicy {
+    enum Decision: Equatable {
+        case retain
+        case clear
+        case apply(SharedWorkoutAction)
+    }
+
+    static func decision(actions: [SharedWorkoutAction]?, phoneRecording: Bool) -> Decision {
+        guard phoneRecording else { return .clear }
+        guard let actions else { return .retain }
+        guard let action = actions.first(where: { $0.isOrder && $0.status == "accepted" }),
+              let order = action.payload.order, !order.isEmpty,
+              Set(order).count == order.count else { return .clear }
+        return .apply(action)
+    }
+}
+
 @MainActor
 enum SharedWorkoutActionAPI {
     private static var client: SupabaseClient { SupabaseEnvironment.client }
@@ -3265,9 +3283,9 @@ struct SharedWorkoutActionPanel: View {
             let rows = try await SharedWorkoutActionAPI.load(context)
             guard !Task.isCancelled, generation == actionRefreshGeneration,
                   social.currentUserID == context.userID else { return }
-            actions = rows
+            if actions != rows { actions = rows }
             lastActionFetchAt = Date()
-            loaded = true
+            if !loaded { loaded = true }
         } catch is CancellationError { } catch {
             guard !Task.isCancelled, generation == actionRefreshGeneration,
                   social.currentUserID == context.userID else { return }

@@ -30,6 +30,26 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         XCTAssertTrue(room.hasEnteredWorkoutExecution())
     }
 
+    func testSharedOrderSurvivesUnavailableReadButClearsOnConfirmedEnd() {
+        typealias Policy = SharedWorkoutOrderRefreshPolicy
+        let room = UUID(), source = UUID(), sender = UUID(), recipient = UUID()
+        let payload = SharedWorkoutActionPayload(title: "Shared order", order: [UUID(), UUID()])
+        func action(_ status: String, override: SharedWorkoutActionPayload? = nil) -> SharedWorkoutAction {
+            SharedWorkoutAction(id: UUID(), sourceID: source, sessionID: room,
+                senderID: sender, recipientID: recipient, kind: "sync", payload: override ?? payload, status: status)
+        }
+        let accepted = action("accepted")
+        XCTAssertEqual(Policy.decision(actions: [accepted], phoneRecording: true), .apply(accepted))
+        XCTAssertEqual(Policy.decision(actions: nil, phoneRecording: true), .retain)
+        XCTAssertEqual(Policy.decision(actions: [], phoneRecording: true), .clear)
+        XCTAssertEqual(Policy.decision(actions: [action("cancelled")], phoneRecording: true), .clear)
+        XCTAssertEqual(Policy.decision(actions: [action("pending")], phoneRecording: true), .clear)
+        XCTAssertEqual(Policy.decision(actions: [accepted], phoneRecording: false), .clear)
+        let id = UUID()
+        let invalid = action("accepted", override: .init(title: "Duplicate", order: [id, id]))
+        XCTAssertEqual(Policy.decision(actions: [invalid], phoneRecording: true), .clear)
+    }
+
     func testClockReplacementRequiresAcceptedAndExpiredOriginalClock() {
         let now = Date()
         let action = SharedWorkoutAction(id: UUID(), sourceID: UUID(), sessionID: UUID(),

@@ -842,16 +842,23 @@ struct ActiveStrengthWorkoutView: View {
                 guard !Task.isCancelled, social.currentUserID == userID,
                       social.recordingWorkoutSessionID == sessionID,
                       strength.activeWorkout?.id == workout.id else { return }
-                if let context, let action = actions?.first(where: { $0.isOrder && $0.status == "accepted" }),
-                   let order = action.payload.order, workout.captureDevice == .iPhone {
+                switch SharedWorkoutOrderRefreshPolicy.decision(
+                    actions: actions, phoneRecording: strength.activeWorkout?.captureDevice == .iPhone
+                ) {
+                case .retain:
+                    // Keep the accepted local execution order when a read
+                    // fails. The athlete can still explicitly leave it.
+                    break
+                case .clear:
+                    strength.clearSharedExecutionOrder()
+                case .apply(let action):
+                    guard let context, let order = action.payload.order else { break }
                     if strength.hasLocallyExitedSharedOrder(actionID: action.id, workoutID: workout.id) {
                         strength.clearSharedExecutionOrder()
                         try? await SharedWorkoutActionAPI.respond(context, action: action, status: "cancelled")
                     } else {
                         strength.applySharedExecutionOrder(order, workoutID: workout.id)
                     }
-                } else {
-                    strength.clearSharedExecutionOrder()
                 }
                 guard !Task.isCancelled, social.currentUserID == userID,
                       social.recordingWorkoutSessionID == sessionID,
