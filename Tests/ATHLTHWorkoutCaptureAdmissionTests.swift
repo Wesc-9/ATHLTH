@@ -28,6 +28,39 @@ final class ATHLTHWorkoutCaptureAdmissionTests: XCTestCase {
         return workout
     }
 
+    func testOversizedRecipeCannotEnterAnyRecordingOwner() {
+        let running = session(.running, blocks: (1...1001).map {
+            block(.run, sequence: $0)
+        })
+        XCTAssertFalse(ATHLTHWorkoutCaptureAdmission.hasCompleteExecutionRecipe(running))
+        XCTAssertEqual(ATHLTHPlannedWorkoutCaptureRoute.resolve(running, device: .iPhone), .unavailable)
+        XCTAssertEqual(ATHLTHPlannedWorkoutCaptureRoute.resolve(running, device: .appleWatch), .unavailable)
+        XCTAssertNil(ATHLTHWorkoutCaptureAdmission.watchKind(for: running))
+        XCTAssertThrowsError(try ATHLTHWorkoutCaptureAdmission.requireSupportedEnduranceCapture(
+            for: running, expectedKind: .running, device: .iPhone))
+        let strengthBlocks = (1...26).map { index -> WorkoutTemplateBlock in
+            var station = block(.exercise, sequence: index)
+            station.setCount = 20
+            station.restBetweenSetsSeconds = 30
+            return station
+        }
+        let strength = session(.strength, blocks: strengthBlocks)
+        XCTAssertEqual(ATHLTHPlannedWorkoutCaptureRoute.resolve(strength, device: .iPhone), .unavailable)
+        XCTAssertThrowsError(try ATHLTHWorkoutCaptureAdmission.requireSupportedStrengthCapture(for: strength))
+        XCTAssertTrue(ATHLTHWorkoutCaptureAdmission.hasCompleteExecutionRecipe(
+            session(.running, blocks: Array(running.resolvedWorkoutBlocks.prefix(1000)))))
+        XCTAssertTrue(ATHLTHWorkoutCaptureAdmission.hasCompleteExecutionRecipe(session(.strength)))
+    }
+
+    func testRouteFreeAdvancedQuickWorkoutDoesNotInheritStaleRoute() {
+        let unrelated = UUID()
+        let quick = session(.running, blocks: [block(.run)])
+        XCTAssertNil(ATHLTHPlannedEnduranceRecipePolicy.canonicalRouteID(
+            planned: nil, quickAdvanced: quick, quickWorkoutRouteID: unrelated))
+        XCTAssertEqual(ATHLTHPlannedEnduranceRecipePolicy.canonicalRouteID(
+            planned: nil, quickAdvanced: nil, quickWorkoutRouteID: unrelated), unrelated)
+    }
+
     func testAdvancedQuickRunPreparedCardRetainsModeAndOriginalIntervals() throws {
         let planned = session(.running, blocks: [
             block(.run, sequence: 1),

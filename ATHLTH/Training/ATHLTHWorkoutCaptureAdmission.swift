@@ -64,8 +64,10 @@ enum ATHLTHPlannedEnduranceRecipePolicy {
         quickAdvanced: PlannedSession?,
         quickWorkoutRouteID: UUID?
     ) -> UUID? {
-        if let planned { return planned.routeID }
-        return quickAdvanced?.routeID ?? quickWorkoutRouteID
+        if let source = canonicalSource(planned: planned, quickAdvanced: quickAdvanced) {
+            return source.routeID
+        }
+        return quickWorkoutRouteID
     }
 }
 
@@ -94,7 +96,9 @@ enum ATHLTHPlannedWorkoutCaptureRoute: Equatable {
     static func resolve(
         _ workout: PlannedSession, device: WorkoutCaptureDevice
     ) -> Self {
-        guard !workout.isExplicitRestDay else { return .unavailable }
+        guard !workout.isExplicitRestDay,
+              ATHLTHWorkoutCaptureAdmission.hasCompleteExecutionRecipe(workout)
+        else { return .unavailable }
         if ATHLTHHybridWorkoutLaunchPlan.isCandidate(workout) {
             guard ATHLTHHybridWorkoutLaunchPlan.parts(
                 for: workout, allowOutdoorGPS: device == .appleWatch
@@ -173,6 +177,12 @@ enum ATHLTHUniversalWorkoutAdmission {
 }
 
 enum ATHLTHWorkoutCaptureAdmission {
+    /// The shared expansion ceiling applies before any recorder is chosen.
+    /// An empty free workout is valid; an oversized authored timeline is not.
+    static func hasCompleteExecutionRecipe(_ workout: PlannedSession) -> Bool {
+        !ATHLTHUnifiedWorkout.editorBlocks(from: workout).exceedsExecutionLimit
+    }
+
     /// A legacy Watch result without an explicit source workout ID may be
     /// reconciled only with one pending plan of exactly the recorded sport.
     /// Time-window + unique pending ID checks stay in AppSessionStore.
@@ -189,6 +199,7 @@ enum ATHLTHWorkoutCaptureAdmission {
     static func watchKind(for workout: PlannedSession) -> WatchWorkoutKind? {
         let category = ATHLTHUnifiedActivityProfile.executionCategory(for: workout)
         guard !workout.isExplicitRestDay,
+              hasCompleteExecutionRecipe(workout),
               category != "hybrid",
               !workout.resolvedWorkoutBlocks.contains(where: {
                   $0.kind == .note
@@ -276,7 +287,7 @@ enum ATHLTHWorkoutCaptureAdmission {
     static func requireSupportedStrengthCapture(
         for workout: PlannedSession
     ) throws {
-        guard !workout.isExplicitRestDay else {
+        guard !workout.isExplicitRestDay, hasCompleteExecutionRecipe(workout) else {
             throw Rejection.requiresDedicatedActivityCapture
         }
         let blocks = workout.resolvedWorkoutBlocks
