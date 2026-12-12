@@ -381,6 +381,32 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         XCTAssertEqual(SocialStore.upsertingMinimizedLobby(updated, into: rooms), [updated, b])
     }
 
+    func testConcurrentLobbyReadsNeverRegressSameRoom() {
+        var order = SocialWorkoutLobbyReadOrder()
+        let room = UUID(), other = UUID()
+        let first = order.begin()
+        let second = order.begin()
+        XCTAssertTrue(order.accept(second, room: room))
+        XCTAssertFalse(order.accept(first, room: room))
+        XCTAssertTrue(order.accept(first, room: other))
+        XCTAssertFalse(order.accept(second, room: room))
+    }
+
+    func testBroadLobbyReadCannotEraseNewerRoomAndViceVersa() {
+        var order = SocialWorkoutLobbyReadOrder()
+        let room = UUID()
+        let broad = order.begin()
+        let individual = order.begin()
+        XCTAssertTrue(order.accept(individual, room: room))
+        XCTAssertFalse(order.accept(broad))
+        let delayedRoom = order.begin()
+        let freshBroad = order.begin()
+        XCTAssertTrue(order.accept(freshBroad))
+        XCTAssertFalse(order.accept(delayedRoom, room: room))
+        let freshRoom = order.begin()
+        XCTAssertTrue(order.accept(freshRoom, room: room))
+    }
+
     func testLobbyRefreshRejectsResponsesFromPriorAccountOrAuthenticationLifetime() {
         let originalAccount = UUID()
         let generation = UUID()

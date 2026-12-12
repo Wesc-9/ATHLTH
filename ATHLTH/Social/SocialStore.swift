@@ -19,6 +19,34 @@ struct SocialWorkoutLobbyRefreshScope: Equatable {
     }
 }
 
+/// Read ordering is scoped to one cache lifetime. Full-list reads overlap
+/// all rooms, while single-room reads overlap only that room.
+struct SocialWorkoutLobbyReadOrder {
+    private var issued: UInt64 = 0
+    private var latestFull: UInt64 = 0
+    private var latestRoom: [UUID: UInt64] = [:]
+
+    mutating func begin() -> UInt64 {
+        issued += 1
+        return issued
+    }
+
+    mutating func accept(_ ticket: UInt64, room: UUID? = nil) -> Bool {
+        guard ticket > 0, ticket <= issued, ticket > latestFull else { return false }
+        if let room {
+            guard ticket > (latestRoom[room] ?? 0) else { return false }
+            latestRoom[room] = ticket
+        } else {
+            // A broad snapshot started before an accepted individual read
+            // could erase a freshly accepted invitation or recording state.
+            guard ticket > (latestRoom.values.max() ?? 0) else { return false }
+            latestFull = ticket
+            latestRoom.removeAll(keepingCapacity: true)
+        }
+        return true
+    }
+}
+
 @MainActor
 final class SocialStore: ObservableObject {
     @Published private(set) var followerIDs: Set<UUID> = []
@@ -40,6 +68,7 @@ final class SocialStore: ObservableObject {
     @Published private(set) var mutedUserIDs: Set<UUID> = []
     @Published private(set) var inboxEvents: [SocialInboxEvent] = []
     private var workoutLobbyCacheGeneration = UUID()
+    private var workoutLobbyReadOrder = SocialWorkoutLobbyReadOrder()
     @Published private(set) var workoutSessions: [SocialWorkoutSessionRecord] = []
     @Published private(set) var workoutParticipants: [SocialWorkoutParticipantRecord] = []
     @Published private(set) var workoutInvites: [SocialWorkoutInviteDisplay] = []
@@ -346,6 +375,8 @@ final class SocialStore: ObservableObject {
             async let mutedTask = service.loadMutedUserIDs()
             async let inboxTask = service.loadInboxEvents()
             async let remoteChallengesTask = service.loadRemoteChallenges()
+            let lobbyScope = workoutLobbyRefreshScope
+            let lobbyTicket = workoutLobbyReadOrder.begin()
             async let workoutSessionsTask = service.loadWorkoutSessions()
             async let workoutParticipantsTask = service.loadWorkoutParticipants()
 
@@ -414,11 +445,14 @@ final class SocialStore: ObservableObject {
                 inboxEvents = inbox
             }
             syncApplicationIconBadge()
-            applyWorkoutSessions(
-                sessions: workoutSessions,
-                participants: workoutParticipants,
-                cards: visibleCards
-            )
+            if lobbyScope?.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) == true,
+               workoutLobbyReadOrder.accept(lobbyTicket) {
+                applyWorkoutSessions(
+                    sessions: workoutSessions,
+                    participants: workoutParticipants,
+                    cards: visibleCards
+                )
+            }
 
             if let challengeStore {
                 challengeStore
@@ -528,6 +562,8 @@ final class SocialStore: ObservableObject {
         defer { isHomeSocialStatusRefreshing = false }
 
         do {
+            let lobbyScope = workoutLobbyRefreshScope
+            let lobbyTicket = workoutLobbyReadOrder.begin()
             async let challengesTask = service.loadRemoteChallenges()
             async let sessionsTask = service.loadWorkoutSessions()
             async let participantsTask = service.loadWorkoutParticipants()
@@ -541,11 +577,14 @@ final class SocialStore: ObservableObject {
                 return
             }
             challengeStore.replaceWithRemoteChallenges(remoteChallenges)
-            applyWorkoutSessions(
-                sessions: sessions,
-                participants: participants,
-                cards: visibleProfiles
-            )
+            if lobbyScope?.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) == true,
+               workoutLobbyReadOrder.accept(lobbyTicket) {
+                applyWorkoutSessions(
+                    sessions: sessions,
+                    participants: participants,
+                    cards: visibleProfiles
+                )
+            }
             lastHomeSocialStatusAccountID = userID
             lastHomeSocialStatusRefreshAt = Date()
         } catch is CancellationError {
@@ -1763,12 +1802,14 @@ final class SocialStore: ObservableObject {
     /// or challenges. Keep the same authentication-lifetime guard as lobby reads.
     func refreshWorkoutLobbyDiscovery() async throws {
         guard let scope = workoutLobbyRefreshScope else { throw CancellationError() }
+        let ticket = workoutLobbyReadOrder.begin()
         async let sessions = service.loadWorkoutSessions()
         async let participants = service.loadWorkoutParticipants()
         let result = try await (sessions, participants)
         guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else {
             throw CancellationError()
         }
+        guard workoutLobbyReadOrder.accept(ticket) else { return }
         applyWorkoutSessions(sessions: result.0, participants: result.1, cards: visibleProfiles)
     }
 
@@ -1777,6 +1818,7 @@ final class SocialStore: ObservableObject {
         promoteToActive: Bool = true
     ) async throws {
         guard let scope = workoutLobbyRefreshScope else { throw CancellationError() }
+        let ticket = workoutLobbyReadOrder.begin()
         let (session, participants) =
             try await service.loadWorkoutLobby(
                 sessionID: sessionID
@@ -1785,6 +1827,15 @@ final class SocialStore: ObservableObject {
         // the same account is also a different authentication lifetime.
         guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else {
             throw CancellationError()
+        }
+
+        guard session.id == sessionID, participants.allSatisfy({ $0.sessionID == sessionID }) else {
+            throw CancellationError()
+        }
+        guard workoutLobbyReadOrder.accept(ticket, room: sessionID) else {
+            // A later successful read already owns this cache. Callers use
+            // the current cache, not the discarded response.
+            return
         }
 
         // Ready lobby checks the server while waiting for both athletes.
@@ -4204,6 +4255,7 @@ final class SocialStore: ObservableObject {
 
     private func reset() {
         workoutLobbyCacheGeneration = UUID()
+        workoutLobbyReadOrder = SocialWorkoutLobbyReadOrder()
         pendingSharedRoomLaunch = nil
         quickTrainFriendIDs = []
         preparedQuickTrainFriendIDs = nil
