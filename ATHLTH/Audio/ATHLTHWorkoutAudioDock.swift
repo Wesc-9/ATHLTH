@@ -234,9 +234,9 @@ struct ATHLTHWorkoutAudioDock: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     Text(subtitle)
-                        .font(.caption2)
+                        .font(.caption)
                         .foregroundStyle(ATHLTHTheme.mutedText)
-                        .lineLimit(1)
+                        .lineLimit(2)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -247,7 +247,7 @@ struct ATHLTHWorkoutAudioDock: View {
                         Image(systemName: "slider.horizontal.3")
                             .font(.system(size: 15))
                             .foregroundStyle(ATHLTHTheme.accentDeep)
-                            .frame(width: 35, height: 38)
+                            .frame(width: 44, height: 44)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(
@@ -266,7 +266,7 @@ struct ATHLTHWorkoutAudioDock: View {
                     coachActions
                     if coachEnabled && !coachManagedOnWatch {
                         ATHLTHAudioRouteControl(compact: true)
-                            .frame(width: 37, height: 35)
+                            .frame(width: 44, height: 44)
                     }
                 }
             }
@@ -449,11 +449,12 @@ struct ATHLTHWorkoutAudioDock: View {
                 .minimumScaleFactor(0.75)
                 .foregroundStyle(.white)
                 .padding(.horizontal, 10)
-                .frame(height: 38)
+                .frame(minHeight: 44)
                 .background(ATHLTHTheme.accentDeep, in: Capsule())
             }
             .buttonStyle(.plain)
             .disabled(coachPaused)
+            .opacity(coachPaused ? 0.45 : 1)
             .accessibilityLabel(
                 ATHLTHLocalization.choose(
                     english: "Speak workout status now",
@@ -564,7 +565,7 @@ struct ATHLTHWorkoutAudioDock: View {
             Image(systemName: systemImage)
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(ATHLTHTheme.accentDeep)
-                .frame(width: 36, height: 38)
+                .frame(width: 44, height: 44)
                 .background(Color.white.opacity(0.9), in: Circle())
                 .overlay {
                     Circle()

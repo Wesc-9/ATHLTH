@@ -112,3 +112,16 @@ final class AudioCoachVoicePausePolicyTests: XCTestCase {
     }
 
 }
+
+extension AudioCoachVoicePausePolicyTests {
+    @MainActor
+    func testStrengthMuteBeforeFirstMessageSurvivesWorkoutPauseOnly() {
+        let speaker = StrengthAudioCoachSpeaker()
+        speaker.setSpeechPaused(true)
+        XCTAssertTrue(speaker.speechPaused)
+        speaker.suspendPlayback()
+        XCTAssertTrue(speaker.speechPaused)
+        speaker.stop()
+        XCTAssertFalse(speaker.speechPaused)
+    }
+}

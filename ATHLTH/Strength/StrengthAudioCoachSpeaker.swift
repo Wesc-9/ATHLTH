@@ -43,22 +43,24 @@ final class StrengthAudioCoachSpeaker:
     /// Mutes strength speech only. Recording, rest timers and Watch haptics
     /// run independently and are never touched by this temporary setting.
     func setSpeechPaused(_ paused: Bool) {
-        guard latestConfiguration?.enabled == true else {
-            speechPaused = false
-            return
-        }
+        // The athlete may mute before the first announcement has supplied
+        // a configuration. The choice belongs to this workout.
         guard speechPaused != paused else { return }
         speechPaused = paused
+        if paused { suspendPlayback() }
+    }
+
+    /// A workout pause must not clear mute or previously delivered triggers.
+    func suspendPlayback() {
+        playbackGeneration = UUID()
+        pendingLocalSpokenEvent = nil
+        localSpeechWatchdog?.cancel()
+        localSpeechWatchdog = nil
         cueQueue.reset()
-        if paused {
-            playbackGeneration = UUID()
-            pendingLocalSpokenEvent = nil
-            localSpeechWatchdog?.cancel()
-            localSpeechWatchdog = nil
-            azureSpeech.stop()
-            synthesizer.stopSpeaking(at: .immediate)
-            deactivateAudioSession()
-        }
+        priorityCountdownUntil = nil
+        azureSpeech.stop()
+        synthesizer.stopSpeaking(at: .immediate)
+        deactivateAudioSession()
     }
 
     func replayLastMessage() {
@@ -345,12 +347,7 @@ final class StrengthAudioCoachSpeaker:
     }
 
     func stop() {
-        playbackGeneration = UUID()
-        pendingLocalSpokenEvent = nil
-        localSpeechWatchdog?.cancel()
-        localSpeechWatchdog = nil
-        cueQueue.reset()
-        priorityCountdownUntil = nil
+        suspendPlayback()
         eventLedger.reset()
         customStrengthWorkoutID = nil
         customStrengthSlots = [:]
@@ -358,11 +355,6 @@ final class StrengthAudioCoachSpeaker:
         lastCoachMessage = nil
         speechPaused = false
         latestConfiguration = nil
-        azureSpeech.stop()
-        synthesizer.stopSpeaking(
-            at: .immediate
-        )
-        deactivateAudioSession()
     }
 
     nonisolated func speechSynthesizer(

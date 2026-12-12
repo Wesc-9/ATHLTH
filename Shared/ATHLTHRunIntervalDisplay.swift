@@ -115,9 +115,9 @@ struct ATHLTHRunningIntervalPosition: Equatable {
             (step.phase == "work" || step.phase == "interval") &&
             step.measure != .open
         }
-        let total = steps.filter(isEffort).count
+        let total = steps.lazy.filter(isEffort).count
         guard total > 1 else { return nil }
-        let completedBefore = steps.prefix(currentIndex).filter(isEffort).count
+        let completedBefore = steps.prefix(currentIndex).lazy.filter(isEffort).count
         let current = steps[currentIndex]
         if isEffort(current) {
             return .init(
@@ -127,6 +127,7 @@ struct ATHLTHRunningIntervalPosition: Equatable {
             )
         }
         if current.phase == "recovery" || current.phase == "rest" {
+            guard completedBefore > 0 else { return nil }
             return .init(
                 ordinal: min(max(completedBefore, 1), total),
                 total: total,
@@ -134,5 +135,33 @@ struct ATHLTHRunningIntervalPosition: Equatable {
             )
         }
         return nil
+    }
+}
+
+/// A time-based snapshot can advance between messages. Never extrapolate
+/// meters or infer a phase transition on the receiving phone.
+enum ATHLTHMirroredStepMetric: Equatable {
+    case remainingSeconds(TimeInterval)
+    case remainingMeters(Double)
+    case elapsed(TimeInterval)
+    case open
+    case waiting
+
+    static func resolve(seconds: Double?, meters: Double?, elapsed: Double?,
+                        running: Bool, age: TimeInterval) -> Self {
+        guard !running || (age.isFinite && age >= -2 && age <= 25) else { return .waiting }
+        let offset = running ? max(0, age) : 0
+        if let seconds {
+            guard seconds.isFinite, seconds >= 0 else { return .waiting }
+            return .remainingSeconds(max(0, seconds - offset))
+        }
+        if let meters {
+            guard meters.isFinite, meters >= 0 else { return .waiting }
+            return .remainingMeters(ceil(meters))
+        }
+        if let elapsed, elapsed.isFinite, elapsed >= 0 {
+            return .elapsed(floor(elapsed + offset))
+        }
+        return .open
     }
 }

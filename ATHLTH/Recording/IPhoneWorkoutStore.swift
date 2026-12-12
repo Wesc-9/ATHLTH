@@ -1799,11 +1799,22 @@ final class IPhoneWorkoutStore:
     }
 
     func pause() {
+        pauseRecording(announce: true)
+    }
+
+    private func endCoachPlaybackPeriod() {
+        coachCueQueue.reset()
+        criticalCountdownEndsAt = nil
+        criticalCountdownKey = nil
+        guidancePriorityGate.reset()
+        deactivateCoachAudioSession()
+    }
+
+    private func pauseRecording(announce: Bool) {
         coachCadenceSensor.stop()
         guard var workout = active else {
             return
         }
-        coachCueQueue.discardWorkoutMotionCues()
 
         let now = Date()
 
@@ -1858,6 +1869,7 @@ final class IPhoneWorkoutStore:
         }
 
         active = workout
+        endCoachPlaybackPeriod()
         setNativeCapturePaused(true)
         autoPauseDetector.reset(
             enabled: false
@@ -1868,7 +1880,7 @@ final class IPhoneWorkoutStore:
         persistActiveCheckpoint(force: true)
         syncLiveActivity()
 
-        if workout
+        if announce, workout
             .audioCoachConfiguration?
             .enabled == true,
            workout
@@ -1904,7 +1916,6 @@ final class IPhoneWorkoutStore:
                   expectedWorkoutID: workout.id
               )
         else { return }
-        coachCueQueue.discardPreviousPauseCues()
 
         let environment =
             workout.runEnvironment ?? .outdoor
@@ -1931,6 +1942,7 @@ final class IPhoneWorkoutStore:
         workout.lastCheckpoint = now
         recoveredWorkoutLastCheckpoint = nil
         active = workout
+        endCoachPlaybackPeriod()
         setNativeCapturePaused(false)
         automaticPauseActive = false
         autoPauseDetector.reset(
@@ -2019,6 +2031,7 @@ final class IPhoneWorkoutStore:
         }
 
         automaticPauseActive = true
+        endCoachPlaybackPeriod()
         setNativeCapturePaused(true)
         lastLocation = nil
         coachPaceSampleAt = nil
@@ -2052,6 +2065,7 @@ final class IPhoneWorkoutStore:
         workout.resumedAt = date
         workout.lastCheckpoint = date
         automaticPauseActive = false
+        endCoachPlaybackPeriod()
         setNativeCapturePaused(false)
         lastLocation = nil
         coachPaceSampleAt = nil
@@ -2071,7 +2085,10 @@ final class IPhoneWorkoutStore:
               ) else { return }
         let performanceID = ATHLTHPerformance.begin("PhoneWorkoutFinish")
         defer { ATHLTHPerformance.end("PhoneWorkoutFinish", id: performanceID) }
-        pause()
+        // Finalization freezes the clock without announcing a temporary pause.
+        // An already paused session may still have a pending spoken message.
+        if current.resumedAt == nil { endCoachPlaybackPeriod() }
+        pauseRecording(announce: false)
 
         guard var workout = active,
               let userID = accountID
@@ -2162,7 +2179,7 @@ final class IPhoneWorkoutStore:
         // Deliver the completion recap while the finished workout is still
         // the active coach context. Previously active became nil before
         // speak(), so its voice policy silently rejected the announcement.
-        if let coach = workout.audioCoachConfiguration, coach.enabled {
+        if let coach = workout.audioCoachConfiguration, coach.enabled, !coachSpeechPaused {
             let records = ATHLTHPhoneRunningRecordEvidence.announcement(
                 current: workout, history: history
             )
@@ -5196,11 +5213,13 @@ final class IPhoneWorkoutStore:
             // Let number "1" finish before the short phase announcement.
             let sessionID = workout.id
             let audioConfiguration = workout.audioCoachConfiguration
+            let boundary = coachCueQueue.boundary(step: nextIndex)
             Task { @MainActor [weak self] in
                 do { try await Task.sleep(for: .milliseconds(650)) }
                 catch { return }
                 guard let self, self.active?.id == sessionID,
-                      self.active?.structuredStepIndex == nextIndex else { return }
+                      self.coachCueQueue.permits(boundary, currentStep: self.currentCoachRunningStepIndex)
+                else { return }
                 let norwegian = self.localizedCoachPhrase(
                     english: "en", norwegian: "no",
                     configuration: audioConfiguration
@@ -5214,7 +5233,7 @@ final class IPhoneWorkoutStore:
                         finishedPhase: step.phase, norwegian: norwegian
                     ),
                     configuration: audioConfiguration,
-                    priority: .structuredStep
+                    priority: .structuredStep, event: boundary.event
                 )
             }
             return

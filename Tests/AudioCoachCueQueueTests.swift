@@ -274,3 +274,33 @@ final class AudioCoachCueQueueTests: XCTestCase {
 
 
 }
+
+extension AudioCoachCueQueueTests {
+    func testBoundaryCannotCrossPauseHandoffOrCompletionEvenWhenStepIsUnchanged() {
+        var queue = ATHLTHCoachCueQueue()
+        let first = queue.boundary(step: 1, at: origin)
+        let tick = origin.addingTimeInterval(0.65)
+        XCTAssertTrue(queue.permits(first, currentStep: 1, now: tick))
+        XCTAssertFalse(queue.permits(first, currentStep: nil, now: tick))
+        XCTAssertFalse(queue.permits(first, currentStep: 2, now: tick))
+        XCTAssertFalse(queue.permits(first, currentStep: 1, now: origin.addingTimeInterval(4.1)))
+        queue.discardWorkoutMotionCues()
+        queue.discardPreviousPauseCues()
+        XCTAssertFalse(queue.permits(first, currentStep: 1, now: tick))
+        let second = queue.boundary(step: 1, at: origin)
+        queue.reset()
+        XCTAssertFalse(queue.permits(second, currentStep: 1, now: tick))
+        let third = queue.boundary(step: 1, at: origin)
+        queue.discardForWorkoutCompletion()
+        XCTAssertFalse(queue.permits(third, currentStep: 1, now: tick))
+    }
+
+    func testPauseDropsQueuedStartAndResume() {
+        var queue = ATHLTHCoachCueQueue()
+        for kind in [ATHLTHCoachEventKind.workoutStart, .workoutResume, .workoutPause] {
+            XCTAssertTrue(queue.enqueue(cue(kind, key: kind.rawValue, priority: .structuredStep), now: origin))
+        }
+        queue.discardWorkoutMotionCues()
+        XCTAssertEqual(queue.pending.map(\.event.kind), [.workoutPause])
+    }
+}

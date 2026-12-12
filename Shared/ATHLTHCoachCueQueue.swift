@@ -14,6 +14,27 @@ struct ATHLTHCoachQueuedCue: Hashable {
 struct ATHLTHCoachCueQueue {
     static let maximumPending = 6
 
+    /// The same step number can recur after pause/resume or a new workout.
+    /// Bind delayed boundary alerts to the uninterrupted playback period.
+    private var period = UUID()
+
+    struct Boundary {
+        fileprivate let period: UUID
+        let event: ATHLTHCoachEvent
+    }
+
+    func boundary(step: Int, at date: Date = Date()) -> Boundary {
+        Boundary(period: period, event: ATHLTHCoachEvent(
+            kind: .runningStep, key: "recovery:\(step)", priority: .structuredStep,
+            createdAt: date, validFor: 4, runningStepIndex: step
+        ))
+    }
+
+    func permits(_ boundary: Boundary, currentStep: Int?, now: Date = Date()) -> Bool {
+        boundary.period == period && boundary.event.runningStepIndex == currentStep &&
+            boundary.event.isFresh(at: now)
+    }
+
     private(set) var pending: [ATHLTHCoachQueuedCue] = []
 
     @discardableResult
@@ -105,12 +126,14 @@ struct ATHLTHCoachCueQueue {
     /// lifecycle/manual messages; delayed sensor, pace, distance and rest
     /// cues must not be read as if the athlete were still exercising.
     mutating func discardWorkoutMotionCues() {
+        period = UUID()
         pending.removeAll { cue in
             switch cue.event.kind {
             case .runningStep, .routineMilestone, .targetAlert,
-                 .routeAlert, .ghostUpdate, .strengthSet, .strengthRest:
+                 .routeAlert, .ghostUpdate, .strengthSet, .strengthRest,
+                 .workoutStart, .workoutResume:
                 return true
-            case .workoutStart, .workoutPause, .workoutResume,
+            case .workoutPause,
                  .workoutComplete, .manualStatus:
                 return false
             }
@@ -120,6 +143,7 @@ struct ATHLTHCoachCueQueue {
     /// Resuming invalidates the previous pause/readiness instruction,
     /// particularly after Bluetooth route changes delay speech.
     mutating func discardPreviousPauseCues() {
+        period = UUID()
         pending.removeAll { cue in
             cue.event.kind == .workoutPause ||
                 cue.event.kind == .workoutStart
@@ -133,6 +157,7 @@ struct ATHLTHCoachCueQueue {
     }
 
     mutating func reset() {
+        period = UUID()
         pending.removeAll(keepingCapacity: true)
     }
 }

@@ -6855,11 +6855,13 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             if action == nil {
                 announceCurrentStructuredStep(prefix: "Next")
             } else if action != .numbersOnly {
+                let boundary = coachCueQueue.boundary(step: nextIndex)
                 Task { @MainActor [weak self] in
                     do { try await Task.sleep(for: .milliseconds(650)) }
                     catch { return }
-                    guard let self, self.state == .running,
-                          self.structuredStepIndex == nextIndex else { return }
+                    guard let self, self.coachCueQueue.permits(
+                        boundary, currentStep: self.currentCoachRunningStepIndex
+                    ) else { return }
                     if action == .nextStep {
                         self.announceCurrentStructuredStep(prefix: "Next")
                     } else {
@@ -6875,7 +6877,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                                 finishedPhase: finishedStep?.phase,
                                 norwegian: norwegian
                             ),
-                            priority: .structuredStep
+                            priority: .structuredStep, event: boundary.event
                         )
                     }
                 }
@@ -9143,7 +9145,9 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
         switch decision {
         case .drop:
-            if priority >= .ghostImportant {
+            // The fallback queue carries neither the deadline nor the
+            // local-only delivery flag. Do not replay a timed cue later.
+            if deadline == nil, priority >= .ghostImportant {
                 let queuedEvent = event ??
                     ATHLTHCoachEventFallback.event(for: priority)
                 coachCueQueue.enqueue(
@@ -9214,6 +9218,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                         self.audioCoachActivationTask = nil
                         self.guidancePriorityGate.voiceDidFinish()
                         if activated { self.deactivateAudioCoachAudioSession() }
+                    } else if activated, self.audioCoachActivationTask == nil,
+                              self.pendingWatchCoachReplay == nil, !self.speechSynthesizer.isSpeaking {
+                        // A cancelled Bluetooth activation can complete after
+                        // pause. Release ducking only if no replacement owns it.
+                        self.deactivateAudioCoachAudioSession()
                     }
                     return
                 }
@@ -9430,6 +9439,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             // Fall through to the Watch-specific route policy below.
         }
 
+        guard !Task.isCancelled else { return false }
         do {
             // The alternate Watch route must preserve the SAME mixing
             // options. Previously the fallback discarded .duckOthers, so
@@ -9803,7 +9813,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         // The metrics recap must be immediate and offline. A potentially
         // slow HealthKit history query must never delay basic completion
         // narration after the recording session ends.
-        if audioCoachConfiguration.enabled {
+        if audioCoachConfiguration.enabled, !coachSpeechPaused {
             let savedResult = result
             if audioCoachConfiguration.shouldAnnounceWorkoutComplete {
                 let recap = ATHLTHWorkoutCompletionSpokenSummary.make(
@@ -9832,6 +9842,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 audioCoachConfiguration.activeCustomRules.contains {
                     $0.trigger == .personalRecordConfirmed
                 }) {
+                let deadline = Date().addingTimeInterval(15)
                 Task { @MainActor [weak self] in
                     guard let self,
                           let records = await self.verifiedWatchRunningRecords(
@@ -9858,8 +9869,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                         context: context, sport: self.kind.rawValue,
                         lastSlots: &lastSlots
                     ).map(\.text).joined(separator: ". ")
-                    for _ in 0..<60 {
-                        guard self.state == .completed,
+                    while !Task.isCancelled && Date() < deadline {
+                        guard self.state == .completed, !self.coachSpeechPaused,
                               self.completedResult?.id == savedResult.id,
                               self.audioCoachConfiguration.enabled else { return }
                         if !self.speechSynthesizer.isSpeaking &&
@@ -9873,7 +9884,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                                     : preferred,
                                 priority: .structuredStep,
                                 forceLocal: true,
-                                rememberForReplay: false
+                                rememberForReplay: false,
+                                deadline: deadline
                             )
                             return
                         }
@@ -10940,16 +10952,30 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         }
     }
 
+    private func endCoachPlaybackPeriod() {
+        coachCueQueue.reset()
+        countdownPriorityEndsAt = nil
+        countdownNumberKey = nil
+        guidancePriorityGate.reset()
+        pendingWatchCoachReplay = nil
+        pendingLocalCoachEvent = nil
+        audioCoachActivationGeneration = UUID()
+        audioCoachActivationTask?.cancel()
+        audioCoachActivationTask = nil
+        speechSynthesizer.stopSpeaking(at: .immediate)
+        deactivateAudioCoachAudioSession()
+    }
+
     private func publishState(_ newState: WatchWorkoutState) {
-        switch newState {
-        case .paused:
-            coachCueQueue.discardWorkoutMotionCues()
-        case .ending, .completed, .failed:
-            coachCueQueue.discardForWorkoutCompletion()
-        case .running:
-            coachCueQueue.discardPreviousPauseCues()
-        case .idle, .preparing:
-            break
+        if state != newState {
+            switch newState {
+            case .paused, .ending, .completed, .failed:
+                endCoachPlaybackPeriod()
+            case .running where state == .paused:
+                endCoachPlaybackPeriod()
+            default:
+                break
+            }
         }
         publish {
             self.state = newState

@@ -133,6 +133,7 @@ final class MirroredWorkoutAudioCoach:
         _ configuration:
             WatchAudioCoachConfiguration
     ) {
+        suspendForWatchFallback()
         ATHLTHCompletionRecapSpeaker.shared.stop()
         let configuration = configuration.deliveryConfiguration
         self.configuration =
@@ -212,6 +213,18 @@ final class MirroredWorkoutAudioCoach:
             return
         }
 
+        // Stop in-flight remote synthesis as well as queued speech. Do this
+        // only on a transition, so a repeated snapshot cannot cut off the
+        // pause announcement or generate a second start.
+        if snapshot.state != lastState,
+           snapshot.state == .paused || (snapshot.state == .running && lastState == .paused) ||
+           snapshot.state == .ending || snapshot.state == .completed || snapshot.state == .failed {
+            suspendForWatchFallback()
+            priorityCountdownUntil = nil
+            priorityCountdownKey = nil
+            currentRunningStepIndex = nil
+        }
+
         // Strength cues are authored on Watch. Never synthesize a second
         // set/rest plan from snapshots on iPhone.
         if snapshot.kind == .strength {
@@ -229,16 +242,6 @@ final class MirroredWorkoutAudioCoach:
         let previousState = lastState
         lastState = snapshot.state
         workoutStartedAt = snapshot.startedAt
-        if snapshot.state == .paused {
-            cueQueue.discardWorkoutMotionCues()
-        } else if snapshot.state == .running && previousState == .paused {
-            cueQueue.discardPreviousPauseCues()
-        } else if snapshot.state == .completed ||
-                  snapshot.state == .failed ||
-                  snapshot.state == .ending {
-            cueQueue.discardForWorkoutCompletion()
-        }
-
         if snapshot.state == .running,
            !announcedStart {
             announcedStart = true
@@ -290,8 +293,8 @@ final class MirroredWorkoutAudioCoach:
         let runningSteps = ATHLTHAudioCoachSportPolicy.supportsRunningSteps(
             snapshot.kind.rawValue
         )
-        currentRunningStepIndex = snapshot.state == .running && runningSteps
-            ? snapshot.runningStepIndex : nil
+        currentRunningStepIndex = snapshot.state == .running && runningSteps &&
+            snapshot.runningAwaitingMainStart != true ? snapshot.runningStepIndex : nil
         if snapshot.state == .running,
            ATHLTHCoachSensorFreshness.isFresh(
                sampledAt: snapshot.capturedAt,
@@ -355,7 +358,7 @@ final class MirroredWorkoutAudioCoach:
         _ cue: ATHLTHStrengthMirroredCoachCue,
         verifiedWorkoutStart: Date
     ) {
-        guard configuration.enabled, !finished,
+        guard configuration.enabled, !finished, lastState != .paused,
               cue.isValid(for: verifiedWorkoutStart),
               !receivedStrengthCueIDs.contains(cue.id)
         else { return }
@@ -672,11 +675,13 @@ final class MirroredWorkoutAudioCoach:
         )
         if action == .numbersOnly { return }
         if action == .shortAlert {
-            let capturedAt = snapshot.capturedAt
+            let boundary = cueQueue.boundary(step: index, at: snapshot.capturedAt)
             Task { @MainActor [weak self] in
                 do { try await Task.sleep(for: .milliseconds(650)) }
                 catch { return }
-                guard let self, self.lastStepIndex == index, !self.finished else { return }
+                guard let self, self.lastState == .running, !self.finished,
+                      self.cueQueue.permits(boundary, currentStep: self.currentRunningStepIndex)
+                else { return }
                 let norwegian = self.phrase(english: "en", norwegian: "no") == "no"
                 self.speak(
                     scoped.map {
@@ -687,12 +692,7 @@ final class MirroredWorkoutAudioCoach:
                         finishedPhase: priorPhase, norwegian: norwegian
                     ),
                     priority: .structuredStep,
-                    event: ATHLTHCoachEvent(
-                        kind: .runningStep,
-                        key: "recovery:\(index)",
-                        priority: .structuredStep,
-                        createdAt: capturedAt, validFor: 15, runningStepIndex: index
-                    )
+                    event: boundary.event
                 )
             }
             return

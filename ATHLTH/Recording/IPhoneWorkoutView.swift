@@ -616,6 +616,18 @@ private struct IPhoneWorkoutLiveMetricsPanel: View {
         .transaction { $0.animation = nil }
     }
 
+    private func nextStepPreview(_ step: WatchRunningWorkoutStep,
+                                 position: ATHLTHRunningIntervalPosition?) -> String {
+        let label: String
+        if let position, !position.isRecovery {
+            label = ATHLTHLocalization.choose(english: "Next interval", norwegian: "Neste drag") +
+                " \(position.ordinal) / \(position.total)"
+        } else {
+            label = ATHLTHLocalization.choose(english: "Next", norwegian: "Neste")
+        }
+        return label + " · " + step.title
+    }
+
     /// One compact, stable footer inside the main metric card; never show
     /// the previous 242-point circular step card above workout metrics.
     @ViewBuilder
@@ -647,30 +659,28 @@ private struct IPhoneWorkoutLiveMetricsPanel: View {
                 HStack(alignment: .center, spacing: 13) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(step.phase == "free"
-                            ? ATHLTHLocalization.choose(
-                                english: "Free running", norwegian: "Fri løping")
-                            : (interval?.isRecovery == true
-                                ? ATHLTHLocalization.choose(
-                                    english: "Recovery", norwegian: "Pause")
-                                : step.title))
+                            ? (workout.walking
+                                ? ATHLTHLocalization.choose(english: "Free walking", norwegian: "Fri gange")
+                                : ATHLTHLocalization.choose(english: "Free running", norwegian: "Fri løping"))
+                            : step.title)
                             .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
+                            .lineLimit(2)
                             .minimumScaleFactor(0.78)
-                        if let interval {
-                            Text(interval.isRecovery
-                                ? ATHLTHLocalization.choose(
-                                    english: "Next", norwegian: "Neste") +
-                                    " \(interval.nextOrdinal) / \(interval.total)"
-                                : "\(interval.ordinal) / \(interval.total)")
+                        if let interval, !interval.isRecovery {
+                            Text(ATHLTHLocalization.choose(english: "Interval", norwegian: "Drag") +
+                                 " \(interval.ordinal) / \(interval.total)")
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(ATHLTHTrainDesign.secondary)
-                        } else if let next = plan.steps.dropFirst(index + 1).first {
-                            Text(ATHLTHLocalization.choose(
-                                english: "Next", norwegian: "Neste"
-                            ) + ": " + next.title)
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHTrainDesign.secondary)
-                            .lineLimit(1)
+                        }
+                        if plan.steps.indices.contains(index + 1) {
+                            let next = plan.steps[index + 1]
+                            let nextPosition = interval?.isRecovery == true
+                                ? ATHLTHRunningIntervalPosition.resolve(steps: plan.steps, currentIndex: index + 1)
+                                : nil
+                            Text(nextStepPreview(next, position: nextPosition))
+                                .font(.caption)
+                                .foregroundStyle(ATHLTHTrainDesign.secondary)
+                                .lineLimit(2)
                         }
                     }
                     Spacer(minLength: 5)
@@ -688,11 +698,11 @@ private struct IPhoneWorkoutLiveMetricsPanel: View {
                                 .font(.system(size: 22, weight: .bold, design: .rounded))
                                 .monospacedDigit()
                         } else if let remainingMeters, step.measure == .distance {
-                            Text(String(format: "%.0f m", remainingMeters))
+                            Text(String(format: "%.0f m", ceil(remainingMeters)))
                                 .font(.system(size: 22, weight: .bold, design: .rounded))
                                 .monospacedDigit()
                         } else {
-                            Text(ATHLTHRunStepCountdown.display(elapsed))
+                            Text(ATHLTHRunStepCountdown.display(floor(elapsed)))
                                 .font(.system(size: 22, weight: .bold, design: .rounded))
                                 .monospacedDigit()
                         }

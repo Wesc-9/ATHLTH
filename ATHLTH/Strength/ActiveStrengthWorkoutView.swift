@@ -676,6 +676,9 @@ struct ActiveStrengthWorkoutView: View {
                     return
                 }
 
+                restCueTask?.cancel()
+                statusCoachTask?.cancel()
+                strengthCoach.stop()
                 watchFinishTimeoutTask?.cancel()
                 watchFinishTimeoutTask = nil
                 finishInProgress = false
@@ -795,7 +798,7 @@ struct ActiveStrengthWorkoutView: View {
                 if paused {
                     restCueTask?.cancel()
                     statusCoachTask?.cancel()
-                    strengthCoach.stop()
+                    strengthCoach.suspendPlayback()
                 } else {
                     scheduleRestCues(for: strength.restEndsAt)
                     scheduleStatusCoach()
@@ -1949,7 +1952,9 @@ struct ActiveStrengthWorkoutView: View {
                     )
                 }
 
-                guard !Task.isCancelled,
+                guard !Task.isCancelled, !strength.isManuallyPaused,
+                      strength.activeWorkout?.id == workout.id,
+                      Date().timeIntervalSince(restEndsAt) <= 4,
                       strength.restEndsAt ==
                         restEndsAt
                 else {
@@ -2045,7 +2050,7 @@ struct ActiveStrengthWorkoutView: View {
         statusCoachTask?.cancel()
         statusCoachTask = nil
 
-        guard let workout =
+        guard !strength.isManuallyPaused, let workout =
                 strength.activeWorkout,
               workout.captureDevice ==
                 .iPhone,
@@ -2079,7 +2084,7 @@ struct ActiveStrengthWorkoutView: View {
                             )
                     )
 
-                    guard !Task.isCancelled,
+                    guard !Task.isCancelled, !strength.isManuallyPaused,
                           let active =
                             strength.activeWorkout,
                           active.id ==

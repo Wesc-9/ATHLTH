@@ -81,3 +81,30 @@ final class ATHLTHLiveIntervalPresentationTests: XCTestCase {
         XCTAssertEqual(transfer?.autoStartMainAfterWarmup, false)
     }
 }
+
+extension ATHLTHLiveIntervalPresentationTests {
+    func testMirroredStepUsesTheMeasuredUnitAndFreezesPausedClocks() {
+        typealias Metric = ATHLTHMirroredStepMetric
+        XCTAssertEqual(Metric.resolve(seconds: nil, meters: 67.2, elapsed: 17, running: true, age: 3),
+                       .remainingMeters(68))
+        XCTAssertEqual(Metric.resolve(seconds: 20, meters: nil, elapsed: 10, running: true, age: 3),
+                       .remainingSeconds(17))
+        XCTAssertEqual(Metric.resolve(seconds: 20, meters: nil, elapsed: 10, running: false, age: 40),
+                       .remainingSeconds(20))
+        XCTAssertEqual(Metric.resolve(seconds: nil, meters: nil, elapsed: 10.4, running: true, age: 3),
+                       .elapsed(13))
+        XCTAssertEqual(Metric.resolve(seconds: nil, meters: nil, elapsed: nil, running: true, age: 0),
+                       .open)
+    }
+
+    func testMirroredStepNeverReplaysStaleOrInvalidNumbers() {
+        for age in [26.0, -3.0, .nan, .infinity] {
+            XCTAssertEqual(ATHLTHMirroredStepMetric.resolve(
+                seconds: 20, meters: nil, elapsed: 10, running: true, age: age
+            ), .waiting)
+        }
+        XCTAssertEqual(ATHLTHMirroredStepMetric.resolve(
+            seconds: nil, meters: .nan, elapsed: 10, running: true, age: 0
+        ), .waiting)
+    }
+}
