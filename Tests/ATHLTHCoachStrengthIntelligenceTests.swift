@@ -88,6 +88,20 @@ final class ATHLTHCoachStrengthIntelligenceTests: XCTestCase {
         XCTAssertNil(ATHLTHCoachStrengthComparableHistory.targetEvidence(for: removed.exercises[0]))
     }
 
+    func testDifferentLocalIDsForSameHealthWorkoutCountOnlyOnce() {
+        var first = workout(daysAgo: 5)
+        var second = workout(daysAgo: 4)
+        let healthID = UUID()
+        first.healthMetrics.healthKitWorkoutUUID = healthID
+        second.healthMetrics.healthKitWorkoutUUID = healthID
+        let result = ATHLTHCoachStrengthIntelligence.snapshot(from: [first, second], now: now)
+        XCTAssertEqual(result.completedStrengthSessions, 1)
+        XCTAssertEqual(result.completedWorkingSets, 3)
+        XCTAssertFalse(result.exerciseSignals.contains { $0.recommendation == "review_small_increase" })
+        XCTAssertTrue(ATHLTHCoachStrengthIntelligence.review(
+            workout: second, history: [first], now: now)?.progressionReviewExercises.isEmpty == true)
+    }
+
     func testInvalidDuplicateDoesNotHideValidStrengthEvidence() {
         let valid = workout(daysAgo: 3)
         var invalid = valid

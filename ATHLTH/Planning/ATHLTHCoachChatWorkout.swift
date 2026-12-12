@@ -294,10 +294,8 @@ enum ATHLTHCoachChatWorkoutFactory {
         guard candidates.count >= count + intake.alternatives - 1 else { return [] }
         let now = Date()
         let earliest = now.addingTimeInterval(-56 * 86_400)
-        let recent = history.filter { log in
-            let date = log.endedAt ?? log.startedAt
-            return log.isFinished && date >= earliest && date <= now
-        }.sorted { ($0.endedAt ?? $0.startedAt) > ($1.endedAt ?? $1.startedAt) }
+        let recent = ATHLTHCoachStrengthComparableHistory.independentCompletedWorkouts(
+            history, now: now, earliest: earliest)
         let experienced = intake.experience != .beginner && Set(recent.map(\.id)).count >= 2
         if (method == .emom || method == .amrap) && !experienced { return [] }
         var drafts: [ATHLTHCoachChatWorkoutDraft] = []
@@ -380,7 +378,9 @@ enum ATHLTHCoachChatWorkoutFactory {
                     targetWeightKilograms: progression?.weightKg, targetRPE: prescription.rpe,
                     restSeconds: prescription.restSeconds,
                     notes: progression?.addedRep == true ? ATHLTHLocalization.choose(
-                        english: "Review one additional repetition at the same recorded load.", norwegian: "Vurder én ekstra repetisjon med samme registrerte belastning.") : nil)
+                        english: "Review one additional repetition at the same recorded load.", norwegian: "Vurder én ekstra repetisjon med samme registrerte belastning.") : progression != nil ? ATHLTHLocalization.choose(
+                        english: "Suggested load from comparable completed sets. Adjust before training if needed.",
+                        norwegian: "Forslag til vekt basert på sammenlignbare, gjennomførte sett. Juster ved behov før trening.") : nil)
             }
             let title = (method == .traditional ? intake.focus.title : intake.focus.title + " · " + method.title)
                 + (intake.alternatives > 1 ? " · \(variant + 1)" : "")

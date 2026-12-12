@@ -290,6 +290,23 @@ final class ATHLTHCoachStrengthComparableHistoryTests: XCTestCase {
             )
         }
     }
+    func testDuplicateHealthRecordingAndReversedDatesCannotSupportProgression() {
+        let entry = exercise(sets: [workingSet(), workingSet()])
+        var first = workout(daysAgo: 7, exercises: [entry])
+        let healthID = UUID()
+        first.healthMetrics.healthKitWorkoutUUID = healthID
+        var duplicate = workout(daysAgo: 6, exercises: [entry])
+        duplicate.healthMetrics.healthKitWorkoutUUID = healthID
+        var invalid = workout(daysAgo: 1, exercises: [entry])
+        invalid.endedAt = invalid.startedAt.addingTimeInterval(-1)
+        let history = [first, duplicate, invalid]
+        XCTAssertEqual(ATHLTHCoachStrengthComparableHistory.sessions(
+            for: entry, in: history, now: now).count, 1)
+        XCTAssertNil(ATHLTHCoachStrengthComparableHistory.nextRepetitionTarget(
+            for: entry.exercise, history: history, sets: 2, reps: 8,
+            allowAdditionalRep: true, now: now))
+    }
+
     func testNextTargetUsesTwoComparableSessionsAndNeverIncreasesWeight() {
         var successful = workingSet()
         successful.completedReps = 9

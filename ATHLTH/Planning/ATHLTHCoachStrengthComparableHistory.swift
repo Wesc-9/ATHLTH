@@ -164,6 +164,31 @@ enum ATHLTHCoachStrengthComparableHistory {
         )
     }
 
+    /// One completed HealthKit recording is one exposure even if imported
+    /// under different local IDs. Validate chronology before deduplicating.
+    static func independentCompletedWorkouts(
+        _ history: [StrengthWorkoutLog], now: Date, earliest: Date
+    ) -> [StrengthWorkoutLog] {
+        var localIDs = Set<UUID>()
+        var healthIDs = Set<UUID>()
+        return history.filter { log in
+            guard log.isFinished, let end = log.endedAt,
+                  log.startedAt.timeIntervalSince1970.isFinite,
+                  end.timeIntervalSince1970.isFinite else { return false }
+            return log.startedAt <= end && end <= now && end >= earliest
+        }.sorted {
+            ($0.endedAt ?? $0.startedAt) > ($1.endedAt ?? $1.startedAt)
+        }.filter { log in
+            guard !localIDs.contains(log.id) else { return false }
+            if let healthID = log.healthMetrics.healthKitWorkoutUUID {
+                guard !healthIDs.contains(healthID) else { return false }
+                healthIDs.insert(healthID)
+            }
+            localIDs.insert(log.id)
+            return true
+        }
+    }
+
     struct RepetitionTarget: Equatable {
         let weightKg: Double
         let reps: Int
@@ -178,14 +203,10 @@ enum ATHLTHCoachStrengthComparableHistory {
                                      allowAdditionalRep: Bool, now: Date = Date()) -> RepetitionTarget? {
         guard (2...5).contains(sets), (1...30).contains(reps),
               identityKey(for: snapshot) != nil else { return nil }
-        var seen = Set<UUID>()
-        let recent = history.filter {
-            $0.isFinished && $0.startedAt <= now &&
-            ($0.endedAt ?? $0.startedAt) <= now &&
-            ($0.endedAt ?? $0.startedAt) >= now.addingTimeInterval(-56 * 86_400)
-        }.sorted { ($0.endedAt ?? $0.startedAt) > ($1.endedAt ?? $1.startedAt) }
+        let recent = independentCompletedWorkouts(history, now: now,
+            earliest: now.addingTimeInterval(-56 * 86_400))
         var matched: [[StrengthSetLog]] = []
-        for workout in recent where seen.insert(workout.id).inserted {
+        for workout in recent {
             let exercises = workout.exercises.filter { isSameExercise(snapshot, $0.exercise) }
             guard !exercises.isEmpty else { continue }
             guard exercises.count == 1, let exercise = exercises.first,
@@ -250,19 +271,8 @@ enum ATHLTHCoachStrengthComparableHistory {
         let maximum = min(max(limit, 0), 12)
         guard maximum > 0 else { return [] }
 
-        var seenWorkoutIDs = Set<UUID>()
-        return history
-            .filter { workout in
-                workout.isFinished &&
-                workout.startedAt <= now &&
-                (workout.endedAt ?? workout.startedAt) <= now &&
-                (workout.endedAt ?? workout.startedAt) >= earliest
-            }
-            .sorted {
-                ($0.endedAt ?? $0.startedAt) > ($1.endedAt ?? $1.startedAt)
-            }
+        return independentCompletedWorkouts(history, now: now, earliest: earliest)
             .compactMap { workout -> Session? in
-                guard seenWorkoutIDs.insert(workout.id).inserted else { return nil }
                 let matching = workout.exercises.filter { candidate in
                     candidate.isEmbeddedRunningInterval != true &&
                     signature.matches(Signature(candidate.exercise))

@@ -84,7 +84,12 @@ enum ATHLTHCoachStrengthIntelligence {
         }, by: { $0.0 })
         // Evaluate historical workouts as of their own completion, not using
         // later records or a second imported copy of the current workout.
-        let earlier = history.filter { $0.id != workout.id && ($0.endedAt ?? $0.startedAt) < end }
+        let originalHealthID = workout.healthMetrics.healthKitWorkoutUUID
+        let earlier = history.filter {
+            $0.id != workout.id &&
+                (originalHealthID == nil || $0.healthMetrics.healthKitWorkoutUUID != originalHealthID) &&
+                ($0.endedAt ?? $0.startedAt) < end
+        }
         for exercise in exercises {
             skipped += max(0, exercise.auditedSkippedSets)
             for set in exercise.sets where set.countsTowardTrainingLoad && set.skippedAt == nil {
@@ -173,15 +178,8 @@ enum ATHLTHCoachStrengthIntelligence {
         let days = min(max(windowDays, 1), 56)
         let start = now.addingTimeInterval(-Double(days) * 86_400)
         let recentCutoff = now.addingTimeInterval(-7 * 86_400)
-        var seenLogs = Set<UUID>()
-        let completed = history.filter { log in
-            let date = log.endedAt ?? log.startedAt
-            return log.isFinished &&
-                log.startedAt.timeIntervalSinceReferenceDate.isFinite &&
-                date.timeIntervalSinceReferenceDate.isFinite &&
-                log.startedAt <= date && date <= now && date >= start &&
-                seenLogs.insert(log.id).inserted
-        }
+        let completed = ATHLTHCoachStrengthComparableHistory.independentCompletedWorkouts(
+            history, now: now, earliest: start)
         var grouped: [String: (display: String, entries: [SessionEvidence])] = [:]
         var totalSets = 0
         var totalVolume = 0.0
