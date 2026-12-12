@@ -36,6 +36,7 @@ struct ATHLTHInsightsView: View {
     @State private var showingCheckIn = false
     @State private var showingReadinessExplanation = false
     @State private var recoverySnapshot = RecoveryTrendSnapshot.empty
+    @State private var reports: [ATHLTHPeriodReport] = []
     @State private var trainingDays: [ATHLTHInsightsTrainingDay] = []
     @State private var muscleSummary: ATHLTHInsightsMuscleSummary = .empty
     @State private var muscleRecoveryStatuses: [MuscleRecoveryStatus] = []
@@ -144,6 +145,7 @@ struct ATHLTHInsightsView: View {
                 workoutProjectionGate.reset()
                 muscleProjectionGate.reset()
                 lastInsightsWorkouts = nil
+                reports = []
                 trainingDays = []
                 muscleSummary = .empty
                 muscleRecoveryStatuses = []
@@ -286,7 +288,11 @@ struct ATHLTHInsightsView: View {
         defer { ATHLTHPerformance.end("InsightsWorkoutDerivedData", id: signpost) }
         let updated = InsightsSessionBaselines.calculate(workouts: workouts, at: now)
         if sessionBaselines != updated { sessionBaselines = updated }
-        trainingDays = ATHLTHInsightsTrainingDay.make(from: workouts, at: now)
+        let start = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now)) ?? now
+        trainingDays = ATHLTHInsightsTrainingDay.make(
+            from: WorkoutSummary.completedHistory(workouts, from: start, through: now), at: now
+        )
+        reports = ATHLTHPeriodReport.completedPeriods(workouts, now: now, calendar: calendar)
     }
 
     private func updateMuscleProjection(_ history: [StrengthWorkoutLog]) {
@@ -352,7 +358,7 @@ struct ATHLTHInsightsView: View {
         Group {
             ATHLTHInsightsTrainingSignalsCard(
                 trainingLoad: recoverySnapshot.trainingLoad,
-                trainingDays: trainingDays
+                trainingDays: trainingDays, reports: reports
             )
             recoveryHistoryCard
         }
@@ -1187,9 +1193,9 @@ private struct ATHLTHInsightsCoverHero: View {
                 // opaque dark overlay previously obscuring the Insights art.
                 LinearGradient(
                     stops: [
-                        .init(color: Color(red: 0.99, green: 0.985, blue: 0.965)
+                        .init(color: ATHLTHInsightsStyle.canvas
                             .opacity(0.91), location: 0),
-                        .init(color: Color(red: 0.99, green: 0.985, blue: 0.965)
+                        .init(color: ATHLTHInsightsStyle.canvas
                             .opacity(0.73), location: 0.39),
                         .init(color: .clear, location: 0.88)
                     ],

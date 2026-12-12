@@ -46,6 +46,8 @@ struct ATHLTHInsightZoneDistribution: Equatable {
 struct ATHLTHInsightsTrainingSignalsCard: View {
     let trainingLoad: RecoveryTrainingLoadSummary
     let trainingDays: [ATHLTHInsightsTrainingDay]
+    let reports: [ATHLTHPeriodReport]
+    @State private var showMonth = false
 
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var session: AppSessionStore
@@ -102,7 +104,8 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
     }
 
     private var signalsRefreshKey: String {
-        "\(health.lastSuccessfulRefreshAt?.timeIntervalSince1970 ?? 0):" +
+        "\(session.profile.userID):\(health.hasRequestedAuthorization):\(health.shouldDeferAutomaticHealthWork):" +
+            "\(health.lastSuccessfulRefreshAt?.timeIntervalSince1970 ?? 0):" +
             "\(session.onboardingProfile?.maximumHeartRateBPM ?? 0)"
     }
 
@@ -195,13 +198,67 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
             // The old floating "Training signals" title repeated the tab name
             // and visually separated the load card from the image.
             loadCard
+            if health.hasRequestedAuthorization, health.healthDataAvailable,
+               let report = reports.first(where: { $0.monthly == showMonth }) {
+                reportCard(report)
+            }
             qualityCard
             responseCard
             coachingCard
         }
+        .onChange(of: session.profile.userID) { _, _ in
+            zones = nil
+            runs = []
+            cachedRunComparison = nil
+            recoveryDays = []
+        }
         .task(id: signalsRefreshKey) {
             await refreshMeasuredSignals()
         }
+    }
+
+    private func reportCard(_ report: ATHLTHPeriodReport) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            heading(tr("Training report", "Treningsrapport"), icon: "calendar")
+            Picker(tr("Period", "Periode"), selection: $showMonth) {
+                Text(tr("Last week", "Forrige uke")).tag(false)
+                Text(tr("Last month", "Forrige måned")).tag(true)
+            }
+            .pickerStyle(.segmented)
+            Text(report.start.formatted(date: .abbreviated, time: .omitted) + " – " +
+                 report.lastDay.formatted(date: .abbreviated, time: .omitted))
+                .font(.caption).foregroundStyle(ATHLTHInsightsStyle.muted)
+            if report.sessions == 0 {
+                Text(tr("No workouts recorded in this period.", "Ingen registrerte økter i perioden."))
+                    .font(.subheadline)
+            } else {
+                Text(durationLabel(report.minutes))
+                    .font(.title2.weight(.semibold).monospacedDigit())
+                let sessions = report.sessions == 1 ? tr("1 workout", "1 økt") :
+                    tr("\(report.sessions) workouts", "\(report.sessions) økter")
+                let days = report.days == 1 ? tr("1 active day", "1 aktiv dag") :
+                    tr("\(report.days) active days", "\(report.days) aktive dager")
+                Text(sessions + " · " + days).font(.subheadline)
+                if let delta = report.deltaMinutes {
+                    let period = report.monthly ? tr("the month before", "måneden før") :
+                        tr("the week before", "uken før")
+                    let difference = delta > 0
+                        ? tr("\(delta) min more than ", "\(delta) min mer enn ")
+                        : tr("\(-delta) min less than ", "\(-delta) min mindre enn ")
+                    Text(delta == 0 ? tr("Same training time as ", "Like lang treningstid som ") + period
+                                     : difference + period)
+                        .font(.subheadline.weight(.medium))
+                } else {
+                    Text(tr("No recorded time in the preceding period.",
+                            "Ingen registrert treningstid i perioden før."))
+                        .font(.caption).foregroundStyle(ATHLTHInsightsStyle.muted)
+                }
+            }
+        }
+        .foregroundStyle(ATHLTHInsightsStyle.ink)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .athlthInsightsSurface()
     }
 
     private var loadCard: some View {
@@ -603,6 +660,7 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
             return
         }
 
+        let owner = session.profile.userID
         isLoading = true
         let hrMax = session.onboardingProfile?.maximumHeartRateBPM
         async let zoneQuery = health.insightHeartRateZoneDistribution(
@@ -616,7 +674,8 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
         let (distribution, runValues, recoveryValues) = await (
             zoneQuery, runningQuery, recoveryQuery
         )
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, owner == session.profile.userID,
+              health.hasRequestedAuthorization, !health.shouldDeferAutomaticHealthWork else { return }
         zones = distribution
         let sortedRuns = runValues.sorted { $0.endDate > $1.endDate }
         runs = sortedRuns
@@ -630,5 +689,47 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
         }
         recoveryDays = recoveryValues
         isLoading = false
+    }
+}
+
+/// Two closed calendar periods. Assign overnight sessions by start date.
+/// Both periods use the same completed-workout eligibility and identity rules.
+struct ATHLTHPeriodReport {
+    let monthly: Bool
+    let start: Date
+    let lastDay: Date
+    let sessions: Int
+    let days: Int
+    let minutes: Double
+    let deltaMinutes: Int?
+
+    static func completedPeriods(_ workouts: [WorkoutSummary], now: Date,
+                                 calendar: Calendar) -> [Self] {
+        let components: [Calendar.Component] = [.weekOfYear, .month]
+        return components.compactMap { unit -> Self? in
+            guard let end = calendar.dateInterval(of: unit, for: now)?.start,
+                  let start = calendar.date(byAdding: unit, value: -1, to: end),
+                  let previous = calendar.date(byAdding: unit, value: -1, to: start),
+                  let last = calendar.date(byAdding: .day, value: -1, to: end) else { return nil }
+            let completed = WorkoutSummary.completedHistory(workouts, from: previous, through: now)
+            var days = Set<Date>()
+            var sessions = 0
+            var seconds = 0.0
+            var prior = 0.0
+            for workout in completed where workout.startDate < end {
+                if workout.startDate < start {
+                    prior += workout.duration
+                } else {
+                    days.insert(calendar.startOfDay(for: workout.startDate))
+                    sessions += 1
+                    seconds += workout.duration
+                }
+            }
+            let minutes = seconds / 60
+            let change = minutes.rounded() - (prior / 60).rounded()
+            return Self(monthly: unit == .month, start: start, lastDay: last,
+                        sessions: sessions, days: days.count, minutes: minutes,
+                        deltaMinutes: prior > 0 ? Int(exactly: change) : nil)
+        }
     }
 }

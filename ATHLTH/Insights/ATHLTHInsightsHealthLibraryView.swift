@@ -524,29 +524,33 @@ struct ATHLTHInsightsSleepStagesCard: View {
     }
 
     private var stages: [(String, TimeInterval, Color)] {
+        let navy = ATHLTHTheme.isMidnight
+        let light = navy ? Color(red: 0.36, green: 0.52, blue: 0.69) : Color(red: 0.75, green: 0.67, blue: 0.53)
+        let deep = navy ? ATHLTHTheme.planGoldInk : Color(red: 0.52, green: 0.49, blue: 0.45)
+        let rem = navy ? Color(red: 0.70, green: 0.81, blue: 0.91) : Color(red: 0.79, green: 0.80, blue: 0.78)
+        let deepTitle = ATHLTHLocalization.choose(english: "Deep", norwegian: "Dyp")
         if let g = garminStages {
             return [
-                ("Lett · Garmin", g.0, Color(red: 0.75, green: 0.67, blue: 0.53)),
-                ("Dyp", g.1, Color(red: 0.52, green: 0.49, blue: 0.45)),
-                ("REM", g.2, Color(red: 0.79, green: 0.80, blue: 0.78))
+                (ATHLTHLocalization.choose(english: "Light · Garmin", norwegian: "Lett · Garmin"), g.0, light),
+                (deepTitle, g.1, deep),
+                ("REM", g.2, rem)
             ]
         }
         return [
-            (ATHLTHLocalization.choose(english: "Core", norwegian: "Kjerne"),
-             health.sleep.core, Color(red: 0.75, green: 0.67, blue: 0.53)),
-            (ATHLTHLocalization.choose(english: "Deep", norwegian: "Dyp"),
-             health.sleep.deep, Color(red: 0.52, green: 0.49, blue: 0.45)),
-            ("REM", health.sleep.rem, Color(red: 0.79, green: 0.80, blue: 0.78))
+            (ATHLTHLocalization.choose(english: "Core", norwegian: "Kjerne"), health.sleep.core, light),
+            (deepTitle, health.sleep.deep, deep),
+            ("REM", health.sleep.rem, rem)
         ]
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
             Text(ATHLTHLocalization.choose(
-                english: "Last night's sleep stages", norwegian: "Siste søvns faser"
+                english: "Last night's sleep stages", norwegian: "Søvnfaser i natt"
             ))
             .font(.headline)
             .foregroundStyle(ATHLTHInsightsStyle.ink)
+            let stages = self.stages
             let total = stages.reduce(0.0) { $0 + $1.1 }
             if total > 0 {
                 GeometryReader { geo in

@@ -295,3 +295,40 @@ final class ATHLTHInsightsPremiumTests: XCTestCase {
         }
     }
 }
+
+extension ATHLTHInsightsPremiumTests {
+    func testWeeklyReportCountsCompletedSessionsOnceAndComparesClosedWeeks() throws {
+        var calendar = Calendar(identifier: .iso8601)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Oslo"))
+        let reference = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 4, day: 1)))
+        let monday = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 3, day: 23)))
+        func session(_ offset: Int, minutes: Int) throws -> WorkoutSummary {
+            let start = try XCTUnwrap(calendar.date(byAdding: .day, value: offset, to: monday))
+            let duration = Double(minutes * 60)
+            return WorkoutSummary(workout: HKWorkout(
+                activityType: .running, start: start, end: start.addingTimeInterval(duration),
+                duration: duration, totalEnergyBurned: nil, totalDistance: nil, metadata: nil
+            ))
+        }
+        let first = try session(0, minutes: 30)
+        let history = try [first, first, session(6, minutes: 20), session(7, minutes: 90),
+                           session(-7, minutes: 40), session(10, minutes: 10)]
+        let reports = ATHLTHPeriodReport.completedPeriods(history, now: reference, calendar: calendar)
+        let week = try XCTUnwrap(reports.first { !$0.monthly })
+        XCTAssertEqual(week.start, monday)
+        XCTAssertEqual(week.sessions, 2)
+        XCTAssertEqual(week.days, 2)
+        XCTAssertEqual(week.minutes, 50)
+        XCTAssertEqual(week.deltaMinutes, 10)
+        let month = try XCTUnwrap(reports.first { $0.monthly })
+        XCTAssertEqual(month.sessions, 4)
+        XCTAssertEqual(month.minutes, 180)
+        XCTAssertNil(month.deltaMinutes)
+    }
+
+    func testReportsDoNotInferAChangeFromEmptyHistory() {
+        let reports = ATHLTHPeriodReport.completedPeriods([], now: now, calendar: .current)
+        XCTAssertEqual(reports.count, 2)
+        XCTAssertTrue(reports.allSatisfy { $0.sessions == 0 && $0.days == 0 && $0.deltaMinutes == nil })
+    }
+}

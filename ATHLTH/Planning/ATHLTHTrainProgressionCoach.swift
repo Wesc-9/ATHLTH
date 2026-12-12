@@ -32,6 +32,34 @@ enum ATHLTHTrainProgressionCoach {
         let metTargets: Bool
     }
 
+    private struct Candidate {
+        let workout: PlannedSession
+        let date: Date
+        let weekNumber: Int
+    }
+
+    /// A moved session keeps its plan identity. Choose the next eligible
+    /// occurrence by actual schedule, including sessions moved out of a past week.
+    private static func upcomingStrengthSessions(
+        _ plan: TrainingPlan, start: Date, today: Date, calendar: Calendar,
+        completed: Set<UUID>, skipped: Set<UUID>
+    ) -> [Candidate] {
+        var candidates: [Candidate] = []
+        for (index, week) in plan.weeks.enumerated() {
+            for day in week.days {
+                let fallback = calendar.date(byAdding: .day, value: index * 7 + day.dayIndex - 1, to: start)
+                for workout in day.sessions where workout.kind == .strength {
+                    guard !completed.contains(workout.id), !skipped.contains(workout.id),
+                          workout.cancelledAt == nil, !workout.isExplicitRestDay,
+                          workout.trainTogetherMode == nil, workout.recoveryAdjustedAt == nil,
+                          let date = workout.scheduledStart ?? fallback, date >= today else { continue }
+                    candidates.append(Candidate(workout: workout, date: date, weekNumber: index + 1))
+                }
+            }
+        }
+        return candidates.sorted { $0.date < $1.date }
+    }
+
     static func suggestions(
         plan: TrainingPlan,
         strengthHistory: [StrengthWorkoutLog],
@@ -87,79 +115,70 @@ enum ATHLTHTrainProgressionCoach {
         let today = calendar.startOfDay(for: now)
         var suggestions: [Suggestion] = []
         var suggestedNames = Set<String>()
-        for (weekIndex, week) in plan.weeks.enumerated() {
-            for day in week.days.sorted(by: { $0.dayIndex < $1.dayIndex }) {
-                guard let scheduledDay = calendar.date(
-                    byAdding: .day,
-                    value: weekIndex * 7 + day.dayIndex - 1,
-                    to: startDay
-                ), scheduledDay >= today else { continue }
+        for candidate in upcomingStrengthSessions(
+            plan, start: startDay, today: today, calendar: calendar,
+            completed: completedSessionIDs, skipped: skippedSessionIDs
+        ) {
+            let workout = candidate.workout
+            for exercise in progressionExercises(workout) {
+                let name = exercise.embeddedExercise.displayName
+                guard let identityKey = ATHLTHCoachStrengthComparableHistory
+                    .identityKey(for: exercise.embeddedExercise),
+                      !suggestedNames.contains(identityKey),
+                      exercise.resolvedTargetKind == .reps,
+                      exercise.resolvedLoadKind == .weightKilograms,
+                      let current = plannedWorkingLoad(exercise),
+                      current > 0 else { continue }
 
-                for workout in day.sessions where workout.kind == .strength {
-                    guard !completedSessionIDs.contains(workout.id),
-                          !skippedSessionIDs.contains(workout.id),
-                          workout.cancelledAt == nil, !workout.isExplicitRestDay,
-                          workout.trainTogetherMode == nil, workout.recoveryAdjustedAt == nil,
-                          workout.scheduledStart.map({ calendar.startOfDay(for: $0) >= today }) ?? true else { continue }
-                    for exercise in progressionExercises(workout) {
-                        let name = exercise.embeddedExercise.displayName
-                        guard let identityKey = ATHLTHCoachStrengthComparableHistory
-                            .identityKey(for: exercise.embeddedExercise),
-                              !suggestedNames.contains(identityKey),
-                              exercise.resolvedTargetKind == .reps,
-                              exercise.resolvedLoadKind == .weightKilograms,
-                              let current = plannedWorkingLoad(exercise),
-                              current > 0 else { continue }
-
-                        let records = (evidenceByIdentity[identityKey] ?? [])
-                            .filter {
-                                $0.date < now &&
-                                ATHLTHCoachStrengthComparableHistory.isSameExercise(
-                                    $0.exercise, exercise.embeddedExercise
-                                )
-                            }
-                            .sorted { $0.date > $1.date }
-                        // Require two distinct verified finished sessions,
-                        // not two sets from the same session.
-                        var unique: [Evidence] = []
-                        var usedIDs = Set<UUID>()
-                        for record in records where usedIDs.insert(record.workoutID).inserted {
-                            unique.append(record)
-                            if unique.count == 2 { break }
-                        }
-                        let assessment = ATHLTHCoachStrengthDecision.assess(
-                            evidence: unique.map {
-                                ATHLTHCoachStrengthDecision.Evidence(
-                                    workoutID: $0.workoutID,
-                                    date: $0.date,
-                                    workingSetIDs: $0.workingSetIDs,
-                                    minimumWorkingWeightKg: $0.minimumWorkingWeightKg,
-                                    metTargets: $0.metTargets
-                                )
-                            },
-                            prescribedLoadKg: current,
-                            incrementKg: increaseKg
+                let records = (evidenceByIdentity[identityKey] ?? [])
+                    .filter {
+                        $0.date < now &&
+                        ATHLTHCoachStrengthComparableHistory.isSameExercise(
+                            $0.exercise, exercise.embeddedExercise
                         )
-                        guard assessment.action == .reviewSmallIncrease,
-                              let proposed = assessment.proposedWeightKg else { continue }
-                        suggestedNames.insert(identityKey)
-                        suggestions.append(Suggestion(
-                            workoutID: workout.id,
-                            exerciseID: exercise.id,
-                            exerciseName: name,
-                            workoutName: workout.title,
-                            scheduledDate: scheduledDay,
-                            weekNumber: weekIndex + 1,
-                            beforeLoad: current,
-                            proposedLoad: proposed,
-                            matchingFinishedWorkouts: assessment.sourceWorkoutIDs.count,
-                            workingSetsVerified: assessment.sourceSetIDs.count,
-                            reasoning: "ATHLTH Coach: targets verified in two distinct linked workouts. The proposed increase is limited and requires your approval.",
-                            sourceWorkoutIDs: assessment.sourceWorkoutIDs,
-                            sourceSetIDs: assessment.sourceSetIDs
-                        ))
                     }
+                    .sorted { $0.date > $1.date }
+                // Require two distinct verified finished sessions,
+                // not two sets from the same session.
+                var unique: [Evidence] = []
+                var usedIDs = Set<UUID>()
+                for record in records where usedIDs.insert(record.workoutID).inserted {
+                    unique.append(record)
+                    if unique.count == 2 { break }
                 }
+                let assessment = ATHLTHCoachStrengthDecision.assess(
+                    evidence: unique.map {
+                        ATHLTHCoachStrengthDecision.Evidence(
+                            workoutID: $0.workoutID,
+                            date: $0.date,
+                            workingSetIDs: $0.workingSetIDs,
+                            minimumWorkingWeightKg: $0.minimumWorkingWeightKg,
+                            metTargets: $0.metTargets
+                        )
+                    },
+                    prescribedLoadKg: current,
+                    incrementKg: increaseKg
+                )
+                guard assessment.action == .reviewSmallIncrease,
+                      let proposed = assessment.proposedWeightKg else { continue }
+                suggestedNames.insert(identityKey)
+                suggestions.append(Suggestion(
+                    workoutID: workout.id,
+                    exerciseID: exercise.id,
+                    exerciseName: name,
+                    workoutName: workout.title,
+                    scheduledDate: candidate.date,
+                    weekNumber: candidate.weekNumber,
+                    beforeLoad: current,
+                    proposedLoad: proposed,
+                    matchingFinishedWorkouts: assessment.sourceWorkoutIDs.count,
+                    workingSetsVerified: assessment.sourceSetIDs.count,
+                    reasoning: ATHLTHLocalization.choose(
+                        english: "You met your targets in two separate workouts. Review the suggested increase before applying it.",
+                        norwegian: "Du nådde målene i to separate økter. Vurder den foreslåtte økningen før du godkjenner den."),
+                    sourceWorkoutIDs: assessment.sourceWorkoutIDs,
+                    sourceSetIDs: assessment.sourceSetIDs
+                ))
             }
         }
         return suggestions
@@ -268,118 +287,108 @@ enum ATHLTHTrainProgressionCoach {
         var volumeReviews: [VolumeReviewSuggestion] = []
         var usedExerciseKeys = Set<String>()
 
-        for (weekIndex, week) in plan.weeks.enumerated() {
-            for day in week.days {
-                guard let scheduled = calendar.date(
-                    byAdding: .day,
-                    value: weekIndex * 7 + day.dayIndex - 1,
-                    to: start
-                ), scheduled >= today else { continue }
-                for workout in day.sessions where workout.kind == .strength {
-                    guard !completedSessionIDs.contains(workout.id),
-                          !skippedSessionIDs.contains(workout.id),
-                          workout.cancelledAt == nil, !workout.isExplicitRestDay,
-                          workout.trainTogetherMode == nil, workout.recoveryAdjustedAt == nil,
-                          workout.scheduledStart.map({ calendar.startOfDay(for: $0) >= today }) ?? true else { continue }
-                    for planned in progressionExercises(workout) {
-                        guard planned.resolvedTargetKind == .reps,
-                              planned.resolvedLoadKind == .weightKilograms,
-                              let prescription = uniformRepetitionPrescription(planned),
-                              range.lower <= prescription.reps,
-                              prescription.reps <= range.upper,
-                              let identity = ATHLTHCoachStrengthComparableHistory
-                                  .identityKey(for: planned.embeddedExercise),
-                              !usedExerciseKeys.contains(identity) else { continue }
+        for candidate in upcomingStrengthSessions(
+            plan, start: start, today: today, calendar: calendar,
+            completed: completedSessionIDs, skipped: skippedSessionIDs
+        ) {
+            let workout = candidate.workout
+            for planned in progressionExercises(workout) {
+                guard planned.resolvedTargetKind == .reps,
+                      planned.resolvedLoadKind == .weightKilograms,
+                      let prescription = uniformRepetitionPrescription(planned),
+                      range.lower <= prescription.reps,
+                      prescription.reps <= range.upper,
+                      let identity = ATHLTHCoachStrengthComparableHistory
+                          .identityKey(for: planned.embeddedExercise),
+                      !usedExerciseKeys.contains(identity) else { continue }
 
-                        var sessionEvidence: [ATHLTHCoachStrengthRepetitionVolume.Session] = []
-                        for logged in completed {
-                            let date = logged.endedAt ?? logged.startedAt
-                            let matches = logged.exercises.filter {
-                                ATHLTHCoachStrengthComparableHistory.isSameExercise(
-                                    $0.exercise, planned.embeddedExercise
-                                )
-                            }
-                            guard !matches.isEmpty else { continue }
-                            // Multiple occurrences in one workout are not
-                            // independent successes; require manual review.
-                            let sample = matches.count == 1 ? matches.first.flatMap {
-                                ATHLTHCoachStrengthRepetitionVolume.evidence(
-                                    workoutID: logged.id,
-                                    date: date,
-                                    exercise: $0,
-                                    prescribedLoadKg: prescription.load
-                                )
-                            } : nil
-                            if let sample {
-                                sessionEvidence.append(sample)
-                            } else {
-                                // An invalid latest attempt cannot vanish and
-                                // reveal older successes as the most recent.
-                                sessionEvidence.append(
-                                    ATHLTHCoachStrengthRepetitionVolume.Session(
-                                        workoutID: logged.id,
-                                        date: date,
-                                        workingSetIDs: [],
-                                        minimumReps: 0,
-                                        minimumWeightKg: 0,
-                                        allTargetsMet: false,
-                                        effortSupportsMore: false
-                                    )
-                                )
-                            }
-                        }
-                        let assessment = ATHLTHCoachStrengthRepetitionVolume.assess(
-                            sessions: sessionEvidence,
-                            goal: goal,
-                            range: range,
-                            prescribedReps: prescription.reps,
+                var sessionEvidence: [ATHLTHCoachStrengthRepetitionVolume.Session] = []
+                for logged in completed {
+                    let date = logged.endedAt ?? logged.startedAt
+                    let matches = logged.exercises.filter {
+                        ATHLTHCoachStrengthComparableHistory.isSameExercise(
+                            $0.exercise, planned.embeddedExercise
+                        )
+                    }
+                    guard !matches.isEmpty else { continue }
+                    // Multiple occurrences in one workout are not
+                    // independent successes; require manual review.
+                    let sample = matches.count == 1 ? matches.first.flatMap {
+                        ATHLTHCoachStrengthRepetitionVolume.evidence(
+                            workoutID: logged.id,
+                            date: date,
+                            exercise: $0,
                             prescribedLoadKg: prescription.load
                         )
-                        switch assessment.action {
-                        case .reviewOneMoreRep:
-                            guard let next = assessment.proposedReps else { continue }
-                            usedExerciseKeys.insert(identity)
-                            result.append(RepetitionSuggestion(
-                                workoutID: workout.id,
-                                exerciseID: planned.id,
-                                exerciseName: planned.embeddedExercise.displayName,
-                                workoutName: workout.title,
-                                scheduledDate: scheduled,
-                                beforeReps: prescription.reps,
-                                proposedReps: next,
-                                prescribedWeightKg: prescription.load,
-                                supportingSessions: min(2, assessment.sourceWorkoutIDs.count),
-                                supportingSets: assessment.sourceSetIDs.count,
-                                sourceWorkoutIDs: Array(assessment.sourceWorkoutIDs.prefix(2)),
-                                sourceSetIDs: assessment.sourceSetIDs
-                            ))
-                        case .reviewTrainingVolume:
-                            guard goal == .buildMuscle else { continue }
-                            // The review is justified by the latest THREE
-                            // separate workouts. Do not count an optional
-                            // fourth observation in the visible set total.
-                            let sourceIDs = Array(assessment.sourceWorkoutIDs.prefix(3))
-                            let eligibleIDs = Set(sourceIDs)
-                            let verifiedSetCount = sessionEvidence
-                                .filter { eligibleIDs.contains($0.workoutID) }
-                                .reduce(0) { $0 + $1.workingSetIDs.count }
-                            usedExerciseKeys.insert(identity)
-                            volumeReviews.append(VolumeReviewSuggestion(
-                                workoutID: workout.id,
-                                exerciseID: planned.id,
-                                exerciseName: planned.embeddedExercise.displayName,
-                                workoutName: workout.title,
-                                scheduledDate: scheduled,
-                                currentReps: prescription.reps,
-                                currentWeightKg: prescription.load,
-                                comparableWorkouts: min(3, assessment.sourceWorkoutIDs.count),
-                                verifiedWorkingSets: verifiedSetCount,
-                                sourceWorkoutIDs: sourceIDs
-                            ))
-                        case .collectEvidence, .hold:
-                            break
-                        }
+                    } : nil
+                    if let sample {
+                        sessionEvidence.append(sample)
+                    } else {
+                        // An invalid latest attempt cannot vanish and
+                        // reveal older successes as the most recent.
+                        sessionEvidence.append(
+                            ATHLTHCoachStrengthRepetitionVolume.Session(
+                                workoutID: logged.id,
+                                date: date,
+                                workingSetIDs: [],
+                                minimumReps: 0,
+                                minimumWeightKg: 0,
+                                allTargetsMet: false,
+                                effortSupportsMore: false
+                            )
+                        )
                     }
+                }
+                let assessment = ATHLTHCoachStrengthRepetitionVolume.assess(
+                    sessions: sessionEvidence,
+                    goal: goal,
+                    range: range,
+                    prescribedReps: prescription.reps,
+                    prescribedLoadKg: prescription.load
+                )
+                switch assessment.action {
+                case .reviewOneMoreRep:
+                    guard let next = assessment.proposedReps else { continue }
+                    usedExerciseKeys.insert(identity)
+                    result.append(RepetitionSuggestion(
+                        workoutID: workout.id,
+                        exerciseID: planned.id,
+                        exerciseName: planned.embeddedExercise.displayName,
+                        workoutName: workout.title,
+                        scheduledDate: candidate.date,
+                        beforeReps: prescription.reps,
+                        proposedReps: next,
+                        prescribedWeightKg: prescription.load,
+                        supportingSessions: min(2, assessment.sourceWorkoutIDs.count),
+                        supportingSets: assessment.sourceSetIDs.count,
+                        sourceWorkoutIDs: Array(assessment.sourceWorkoutIDs.prefix(2)),
+                        sourceSetIDs: assessment.sourceSetIDs
+                    ))
+                case .reviewTrainingVolume:
+                    guard goal == .buildMuscle else { continue }
+                    // The review is justified by the latest THREE
+                    // separate workouts. Do not count an optional
+                    // fourth observation in the visible set total.
+                    let sourceIDs = Array(assessment.sourceWorkoutIDs.prefix(3))
+                    let eligibleIDs = Set(sourceIDs)
+                    let verifiedSetCount = sessionEvidence
+                        .filter { eligibleIDs.contains($0.workoutID) }
+                        .reduce(0) { $0 + $1.workingSetIDs.count }
+                    usedExerciseKeys.insert(identity)
+                    volumeReviews.append(VolumeReviewSuggestion(
+                        workoutID: workout.id,
+                        exerciseID: planned.id,
+                        exerciseName: planned.embeddedExercise.displayName,
+                        workoutName: workout.title,
+                        scheduledDate: candidate.date,
+                        currentReps: prescription.reps,
+                        currentWeightKg: prescription.load,
+                        comparableWorkouts: min(3, assessment.sourceWorkoutIDs.count),
+                        verifiedWorkingSets: verifiedSetCount,
+                        sourceWorkoutIDs: sourceIDs
+                    ))
+                case .collectEvidence, .hold:
+                    break
                 }
             }
         }

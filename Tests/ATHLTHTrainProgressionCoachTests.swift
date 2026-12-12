@@ -499,3 +499,33 @@ final class ATHLTHTrainProgressionCoachTests: XCTestCase {
         XCTAssertEqual(exercise.setTargets?[1].weightKilograms, 14)
     }
 }
+
+extension ATHLTHTrainProgressionCoachTests {
+    func testMovedWorkoutUsesNextActualDateAndRetainsOriginalPlanIdentity() throws {
+        var plan = makePlan(weeks: 4)
+        let first = plan.weeks[0].days[0].sessions[0].id
+        let second = plan.weeks[1].days[0].sessions[0].id
+        let third = plan.weeks[2].days[0].sessions[0].id
+        let fourth = plan.weeks[3].days[0].sessions[0].id
+        let history = [logged(first, offset: 0), logged(second, offset: 1)]
+        let today = date(week: 3).addingTimeInterval(86400)
+        func next(_ current: TrainingPlan, skipped: Set<UUID> = []) -> ATHLTHTrainProgressionCoach.Suggestion? {
+            ATHLTHTrainProgressionCoach.suggestions(
+                plan: current, strengthHistory: history,
+                completedSessionIDs: [first, second], skippedSessionIDs: skipped,
+                increaseKg: 1, now: today
+            ).first
+        }
+        XCTAssertEqual(next(plan)?.workoutID, fourth)
+        let moved = today.addingTimeInterval(86400)
+        plan.weeks[2].days[0].sessions[0].scheduledStart = moved
+        let suggestion = try XCTUnwrap(next(plan))
+        XCTAssertEqual(suggestion.workoutID, third)
+        XCTAssertEqual(suggestion.weekNumber, 3)
+        XCTAssertEqual(suggestion.scheduledDate, moved)
+        XCTAssertEqual(next(plan, skipped: [third])?.workoutID, fourth)
+        plan.weeks[2].days[0].sessions[0].scheduledStart = date(week: 5)
+        XCTAssertEqual(next(plan)?.workoutID, fourth)
+        XCTAssertNil(next(plan, skipped: [third, fourth]))
+    }
+}

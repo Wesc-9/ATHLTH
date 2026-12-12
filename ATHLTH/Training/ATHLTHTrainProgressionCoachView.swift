@@ -34,16 +34,23 @@ struct ATHLTHTrainProgressionCoachView: View {
     @State private var pendingRunning: RunningProposal?
     @State private var runningConfirmationVisible = false
 
-    private let ink = Color(red: 0.17, green: 0.17, blue: 0.18)
-    private let muted = Color(red: 0.47, green: 0.45, blue: 0.43)
-    private let champagne = Color(red: 0.65, green: 0.53, blue: 0.35)
-    private let paper = Color(red: 0.986, green: 0.977, blue: 0.963)
-    private let border = Color(red: 0.89, green: 0.87, blue: 0.84)
+    private var ink: Color { ATHLTHTrainDesign.ink }
+    private var muted: Color { ATHLTHTrainDesign.secondary }
+    private var accentInk: Color { ATHLTHTheme.planGoldInk }
+    private var paper: Color { ATHLTHTrainDesign.canvas }
+    private var border: Color { ATHLTHTheme.planGoldRule }
 
     private var plan: TrainingPlan? { session.trainingPlan(withID: planID) }
 
-    private var rawLoadSuggestions: [ATHLTHTrainProgressionCoach.Suggestion] {
-        guard let plan else { return [] }
+    private struct PlanStatus {
+        let plan: TrainingPlan
+        let completed: Set<UUID>
+        let skipped: Set<UUID>
+        let now: Date
+    }
+
+    private var planStatus: PlanStatus? {
+        guard let plan else { return nil }
         let sessions = plan.weeks.flatMap(\.days).flatMap(\.sessions)
         let completed = Set(sessions.compactMap { workout -> UUID? in
             session.isPlanSessionCompleted(
@@ -56,12 +63,17 @@ struct ATHLTHTrainProgressionCoachView: View {
             session.isPlanSessionSkipped(planID: planID, sessionID: workout.id)
                 ? workout.id : nil
         })
+        return PlanStatus(plan: plan, completed: completed, skipped: skipped, now: Date())
+    }
+
+    private func loadSuggestions(_ status: PlanStatus?) -> [ATHLTHTrainProgressionCoach.Suggestion] {
+        guard let status else { return [] }
         return ATHLTHTrainProgressionCoach.suggestions(
-            plan: plan,
+            plan: status.plan,
             strengthHistory: strength.workoutHistory,
-            completedSessionIDs: completed,
-            skippedSessionIDs: skipped,
-            increaseKg: incrementKg
+            completedSessionIDs: status.completed,
+            skippedSessionIDs: status.skipped,
+            increaseKg: incrementKg, now: status.now
         )
     }
 
@@ -78,30 +90,18 @@ struct ATHLTHTrainProgressionCoachView: View {
         )
     }
 
-    private var combinedRepetitionReviews: (
+    private func combinedRepetitionReviews(_ status: PlanStatus?) -> (
         repetitions: [ATHLTHTrainProgressionCoach.RepetitionSuggestion],
         volumes: [ATHLTHTrainProgressionCoach.VolumeReviewSuggestion]
     ) {
-        guard let plan, let range = selectedRepRange else { return ([], []) }
-        let sessions = plan.weeks.flatMap(\.days).flatMap(\.sessions)
-        let completed = Set(sessions.compactMap { workout -> UUID? in
-            session.isPlanSessionCompleted(
-                planID: planID, sessionID: workout.id,
-                healthWorkouts: health.workouts,
-                strengthHistory: strength.workoutHistory
-            ) ? workout.id : nil
-        })
-        let skipped = Set(sessions.compactMap { workout -> UUID? in
-            session.isPlanSessionSkipped(planID: planID, sessionID: workout.id)
-                ? workout.id : nil
-        })
+        guard let status, let range = selectedRepRange else { return ([], []) }
         return ATHLTHTrainProgressionCoach.progressionReviews(
-            plan: plan,
+            plan: status.plan,
             strengthHistory: strength.workoutHistory,
-            completedSessionIDs: completed,
-            skippedSessionIDs: skipped,
+            completedSessionIDs: status.completed,
+            skippedSessionIDs: status.skipped,
             range: range,
-            now: Date(),
+            now: status.now,
             calendar: .current
         )
     }
@@ -110,9 +110,10 @@ struct ATHLTHTrainProgressionCoachView: View {
         // Compute each Coach review only once per render, not repeatedly for
         // the empty state and each list. This avoids expensive history scans
         // while interacting with the controls.
-        let reviews = combinedRepetitionReviews
+        let status = planStatus
+        let reviews = combinedRepetitionReviews(status)
         let repFirst = Set(reviews.repetitions.map(\.exerciseID))
-        let weightSuggestions = rawLoadSuggestions.filter {
+        let weightSuggestions = loadSuggestions(status).filter {
             !repFirst.contains($0.exerciseID)
         }
         return NavigationStack {
@@ -275,7 +276,7 @@ struct ATHLTHTrainProgressionCoachView: View {
             Text(proposal.result.workout.title).font(.subheadline)
             Text(ATHLTHWorkoutDurationEstimator.conciseDuration(proposal.result.beforeSeconds) + " → " +
                  ATHLTHWorkoutDurationEstimator.conciseDuration(proposal.result.afterSeconds))
-                .font(.title3.weight(.semibold)).foregroundStyle(champagne)
+                .font(.title3.weight(.semibold)).foregroundStyle(accentInk)
             Text(tr("Two recent, explicitly linked runs with the same recipe met the recorded duration. This is not evidence that you should run faster.",
                     "To nylige, koblede løpeturer med samme oppskrift oppfylte tidsmålet. Dette betyr ikke at du bør løpe raskere."))
                 .font(.caption).foregroundStyle(muted)
@@ -286,7 +287,7 @@ struct ATHLTHTrainProgressionCoachView: View {
                 Text(tr("Review change", "Se gjennom endringen"))
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity, minHeight: 44)
-            }.buttonStyle(.bordered).tint(champagne)
+            }.buttonStyle(.bordered).tint(accentInk)
         }
         .padding(15).frame(maxWidth: .infinity, alignment: .leading)
         .background(.white, in: RoundedRectangle(cornerRadius: 17))
@@ -368,7 +369,7 @@ struct ATHLTHTrainProgressionCoachView: View {
             Text(tr("YOUR PROGRESS. YOUR DECISION.", "DIN FREMGANG. DITT VALG."))
                 .font(.system(size: 10, weight: .semibold))
                 .tracking(1.6)
-                .foregroundStyle(champagne)
+                .foregroundStyle(accentInk)
             Text(tr("Ready for the next step?", "Klar for neste steg?"))
                 .font(.system(size: 31, weight: .regular, design: .serif))
                 .foregroundStyle(ink)
@@ -393,12 +394,12 @@ struct ATHLTHTrainProgressionCoachView: View {
         return VStack(alignment: .leading, spacing: 11) {
             HStack(spacing: 8) {
                 Image(systemName: "chart.xyaxis.line")
-                    .foregroundStyle(champagne)
+                    .foregroundStyle(accentInk)
                 Text(tr("ATHLTH COACH · TRAINING EVIDENCE",
                         "ATHLTH COACH · TRENINGSGRUNNLAG"))
                     .font(.system(size: 10, weight: .semibold))
                     .tracking(1.2)
-                    .foregroundStyle(champagne)
+                    .foregroundStyle(accentInk)
             }
             Text(evidence.summary)
                 .font(.subheadline)
@@ -424,7 +425,7 @@ struct ATHLTHTrainProgressionCoachView: View {
                           ? "equal" : "circle.dotted")
                         .font(.caption.weight(.semibold))
                         .frame(width: 20)
-                        .foregroundStyle(champagne)
+                        .foregroundStyle(accentInk)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(ATHLTHLocalization.isNorwegian
                              ? ATHLTHExerciseNameLocalization.norwegianName(for: exercise.exercise)
@@ -462,7 +463,7 @@ struct ATHLTHTrainProgressionCoachView: View {
             Text(tr("SUGGESTED LOAD ADJUSTMENT", "VALGFRI BELASTNINGSØKNING"))
                 .font(.system(size: 10, weight: .semibold))
                 .tracking(1.4)
-                .foregroundStyle(champagne)
+                .foregroundStyle(accentInk)
             Picker(tr("Increase", "Økning"), selection: $incrementKg) {
                 Text("+0,5 kg").tag(0.5)
                 Text("+1 kg").tag(1.0)
@@ -491,13 +492,13 @@ struct ATHLTHTrainProgressionCoachView: View {
             Text(tr("REPETITION PROGRESSION", "PROGRESJON I REPETISJONER"))
                 .font(.system(size: 10, weight: .semibold))
                 .tracking(1.4)
-                .foregroundStyle(champagne)
+                .foregroundStyle(accentInk)
             Toggle(isOn: $repetitionOptionsEnabled) {
                 Text(tr("Review repetition targets", "Vurder repetisjonsmål"))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ink)
             }
-            .tint(champagne)
+            .tint(accentInk)
 
             if repetitionOptionsEnabled {
                 Text(tr(
@@ -547,7 +548,7 @@ struct ATHLTHTrainProgressionCoachView: View {
         HStack(alignment: .top, spacing: 13) {
             Image(systemName: "checkmark.shield")
                 .font(.system(size: 25, weight: .ultraLight))
-                .foregroundStyle(champagne)
+                .foregroundStyle(accentInk)
             VStack(alignment: .leading, spacing: 6) {
                 Text(tr("No verified suggestions yet",
                         "Ingen dokumenterte forslag foreløpig"))
@@ -573,7 +574,7 @@ struct ATHLTHTrainProgressionCoachView: View {
             HStack(spacing: 11) {
                 Image(systemName: "dumbbell")
                     .font(.system(size: 20, weight: .light))
-                    .foregroundStyle(champagne)
+                    .foregroundStyle(accentInk)
                     .frame(width: 30)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.exerciseName)
@@ -586,7 +587,7 @@ struct ATHLTHTrainProgressionCoachView: View {
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "sparkle")
-                    .foregroundStyle(champagne)
+                    .foregroundStyle(accentInk)
             }
 
             HStack(alignment: .firstTextBaseline) {
@@ -600,7 +601,7 @@ struct ATHLTHTrainProgressionCoachView: View {
                 }
                 Spacer()
                 Image(systemName: "arrow.right")
-                    .foregroundStyle(champagne)
+                    .foregroundStyle(accentInk)
                 Spacer()
                 VStack(alignment: .trailing, spacing: 4) {
                     Text(item.proposedLoad.formatted() + " kg")
@@ -646,7 +647,7 @@ struct ATHLTHTrainProgressionCoachView: View {
                 .font(.caption)
                 .foregroundStyle(muted)
             }
-            .tint(champagne)
+            .tint(accentInk)
 
             Button {
                 guard confirmedLoadEquipment.contains(item.exerciseID) else { return }
@@ -680,11 +681,11 @@ struct ATHLTHTrainProgressionCoachView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Image(systemName: "repeat")
-                    .foregroundStyle(champagne)
+                    .foregroundStyle(accentInk)
                 Text("ATHLTH COACH · " + tr("REPETITIONS", "REPETISJONER"))
                     .font(.caption.weight(.semibold))
                     .tracking(0.8)
-                    .foregroundStyle(champagne)
+                    .foregroundStyle(accentInk)
                 Spacer()
             }
             Text(item.exerciseName)
@@ -699,7 +700,7 @@ struct ATHLTHTrainProgressionCoachView: View {
                 Text("\(item.beforeReps)")
                     .font(.system(size: 28, weight: .light, design: .rounded))
                 Image(systemName: "arrow.right")
-                    .foregroundStyle(champagne)
+                    .foregroundStyle(accentInk)
                 Text("\(item.proposedReps)")
                     .font(.system(size: 28, weight: .light, design: .rounded))
                 Text(tr("reps", "reps"))
@@ -760,12 +761,12 @@ struct ATHLTHTrainProgressionCoachView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "chart.bar.xaxis")
-                    .foregroundStyle(champagne)
+                    .foregroundStyle(accentInk)
                 Text(tr("ATHLTH COACH · VOLUME REVIEW",
                         "ATHLTH COACH · VURDER TRENINGSMENGDE"))
                     .font(.system(size: 10, weight: .semibold))
                     .tracking(1.2)
-                    .foregroundStyle(champagne)
+                    .foregroundStyle(accentInk)
                 Spacer()
             }
             Text(item.exerciseName)
@@ -844,7 +845,7 @@ struct ATHLTHTrainProgressionCoachView: View {
                     Image(systemName: expanded ? "chevron.up" : "chevron.down")
                 }
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(champagne)
+                .foregroundStyle(accentInk)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
@@ -871,7 +872,7 @@ struct ATHLTHTrainProgressionCoachView: View {
                         }
                         HStack(alignment: .top, spacing: 8) {
                             Image(systemName: "checkmark.circle")
-                                .foregroundStyle(champagne)
+                                .foregroundStyle(accentInk)
                                 .padding(.top, 2)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(workout.title)
