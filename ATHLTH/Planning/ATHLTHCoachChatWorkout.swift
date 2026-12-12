@@ -205,7 +205,9 @@ enum ATHLTHCoachChatWorkoutFactory {
         // the initiating account or disclose personal prescribed loads.
         let shared = intake.forTogether == true
         let history = shared ? [] : history
-        let favoriteExerciseIDs = shared ? Set<UUID>() : favoriteExerciseIDs
+        let favoriteExerciseIDs = shared ? Set<UUID>() : Set(favoriteExerciseIDs.map {
+            ATHLTHCoachPreferences.canonicalExerciseID($0)
+        })
         let aerobicEvidence = shared ? [:] : aerobicEvidence
         let blocked = Set(excludedExerciseIDs.map { ATHLTHCoachPreferences.canonicalExerciseID($0) })
         let library = library.filter {
@@ -274,7 +276,9 @@ enum ATHLTHCoachChatWorkoutFactory {
             })
         let ranked = eligible.enumerated().map { offset, entry in
             (offset: offset, entry: entry, score: ATHLTHUniversalCoachPolicy.exerciseSuitability(entry, intent: intent) +
-                ATHLTHUniversalCoachPolicy.favoriteBonus(id: entry.id, favorites: favoriteExerciseIDs))
+                ATHLTHUniversalCoachPolicy.favoriteBonus(
+                    id: ATHLTHCoachPreferences.canonicalExerciseID(entry.id),
+                    favorites: favoriteExerciseIDs))
         }
         let candidates = ranked.sorted {
             $0.score == $1.score ? $0.offset < $1.offset : $0.score > $1.score
@@ -296,7 +300,7 @@ enum ATHLTHCoachChatWorkoutFactory {
         }.sorted { ($0.endedAt ?? $0.startedAt) > ($1.endedAt ?? $1.startedAt) }
         let experienced = intake.experience != .beginner && Set(recent.map(\.id)).count >= 2
         if (method == .emom || method == .amrap) && !experienced { return [] }
-         var drafts: [ATHLTHCoachChatWorkoutDraft] = []
+        var drafts: [ATHLTHCoachChatWorkoutDraft] = []
         for variant in 0..<intake.alternatives {
             let start = min(variant * count, candidates.count - count - (intake.alternatives - 1 - variant))
             let ordered = Array(candidates[start...]) + Array(candidates[..<start])
@@ -323,15 +327,37 @@ enum ATHLTHCoachChatWorkoutFactory {
                     entries = fallback
                 }
             } else {
-                var distinct: [ExerciseLibraryEntry] = []
-                var families = Set<String>()
-                for entry in ordered where distinct.count < count {
-                    if families.insert(ATHLTHUniversalCoachPolicy.strengthFamily(entry)).inserted {
-                        distinct.append(entry)
+                let used = Set(drafts.map { Set($0.workout.resolvedWorkoutBlocks.compactMap(\.exerciseID)) })
+                // Keep the ranked muscle-specific shortlist, but search
+                // additional rotations before rejecting a duplicate option.
+                // All rotations use the same already-filtered library.
+                func familySelection(_ pool: [ExerciseLibraryEntry]) -> [ExerciseLibraryEntry] {
+                    var distinct: [ExerciseLibraryEntry] = []
+                    var families = Set<String>()
+                    for entry in pool where distinct.count < count {
+                        if families.insert(ATHLTHUniversalCoachPolicy.strengthFamily(entry)).inserted {
+                            distinct.append(entry)
+                        }
+                    }
+                    let chosen = Set(distinct.map(\.id))
+                    return Array((distinct + pool.filter { !chosen.contains($0.id) }).prefix(count))
+                }
+                var selected: [ExerciseLibraryEntry]?
+                for offset in 0..<min(ordered.count, 12) {
+                    let rotated = Array(ordered[offset...]) + Array(ordered[..<offset])
+                    let option = familySelection(rotated)
+                    if !used.contains(Set(option.map(\.id))) {
+                        selected = option
+                        break
                     }
                 }
-                let used = Set(distinct.map(\.id))
-                entries = Array((distinct + ordered.filter { !used.contains($0.id) }).prefix(count))
+                if selected == nil {
+                    selected = (0...(candidates.count - count)).lazy.map {
+                        Array(candidates[$0..<($0 + count)])
+                    }.first { !used.contains(Set($0.map(\.id))) }
+                }
+                guard let selected else { return [] }
+                entries = selected
             }
             let sequenced = entries.enumerated().map { offset, entry in
                 (offset: offset, entry: entry, tier: ATHLTHUniversalCoachPolicy.compoundStrengthMovement(entry) ? 0 : 1)
@@ -342,7 +368,7 @@ enum ATHLTHCoachChatWorkoutFactory {
             let exercises = orderedEntries.map { entry in
                 let snapshot = entry.exercise.snapshot
                  let prescription = ATHLTHUniversalCoachPolicy.strengthPrescription(intent: intent,
-                    hasRecordedExperience: intake.experience != .beginner && recent.count >= 2,
+                    hasRecordedExperience: experienced,
                     compound: ATHLTHUniversalCoachPolicy.compoundStrengthMovement(entry),
                     minutes: intake.minutes)
                 let progression = method == .traditional && !isStaticCore(entry)

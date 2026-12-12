@@ -41,6 +41,30 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertFalse(drafts.contains { ATHLTHCoachLibraryGate.hasOnlyLibraryReferences($0.workout, library: []) })
     }
 
+    @MainActor func testFocusedAlternativesRemainDistinctAndHonorExclusions() {
+        let entries = (1...6).map { index -> ExerciseLibraryEntry in
+            let exercise = Exercise(id: UUID(), origin: .publicCatalog, ownerID: nil,
+                name: "Back movement \(index)", instructions: [], primaryMuscles: ["Back"],
+                secondaryMuscles: [], equipment: ["Dumbbell"], imageURL: nil,
+                isVisibleOutsideOwnerLibrary: true)
+            return ExerciseLibraryEntry(id: exercise.id, exercise: exercise,
+                source: .athlthCatalog, sourceIdentifier: nil,
+                summary: nil, tips: [], category: "Strength", difficulty: nil,
+                bodyPart: "Back", imageStartURL: nil, imagePeakURL: nil)
+        }
+        var intake = ATHLTHCoachChatWorkoutIntake()
+        intake.focus = .back
+        intake.alternatives = 3
+        let drafts = ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries,
+            favoriteExerciseIDs: [entries[0].id, entries[1].id],
+            excludedExerciseIDs: [entries[0].id])
+        XCTAssertEqual(drafts.count, 3)
+        let selected = drafts.map { Set($0.workout.resolvedWorkoutBlocks.compactMap(\.exerciseID)) }
+        XCTAssertEqual(Set(selected).count, 3)
+        XCTAssertTrue(selected.first?.contains(entries[1].id) == true)
+        XCTAssertFalse(selected.contains { $0.contains(entries[0].id) })
+    }
+
     func testCoreRequestSynonyms() {
         for request in ["Lag en økt for mage", "Create an abs workout", "Create an abdominal workout"] {
             XCTAssertEqual(ATHLTHCoachChatWorkoutIntake.prefilled(from: request).focus, .core)
