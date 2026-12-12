@@ -2,16 +2,16 @@ import SwiftUI
 
 /// Local advanced editor palette; shared UI opts in through environment.
 enum ATHLTHAdvancedWorkoutPalette {
-    static let canvas = Color(red: 250.0 / 255, green: 248.0 / 255, blue: 244.0 / 255)
-    static let paper = Color.white
+    static var canvas: Color { ATHLTHTheme.isMidnight ? ATHLTHTheme.canvasTop : Color(red: 250.0 / 255, green: 248.0 / 255, blue: 244.0 / 255) }
+    static var paper: Color { ATHLTHTheme.isMidnight ? ATHLTHTheme.card : Color.white }
     static var gold: Color { ATHLTHTheme.premiumGold }
     static var paleGold: Color { ATHLTHTheme.planPaleGold }
     static var rule: Color { ATHLTHTheme.planGoldRule }
     static var accentInk: Color { ATHLTHTheme.planGoldInk }
     static var ink: Color { ATHLTHTheme.usesFlatSurfaces ? ATHLTHTheme.primaryText : Color(red: 32.0 / 255, green: 32.0 / 255, blue: 32.0 / 255) }
-    static let secondary = Color(red: 105.0 / 255, green: 99.0 / 255, blue: 89.0 / 255)
-    static let groupSurface = Color(red: 252.0 / 255, green: 249.0 / 255, blue: 242.0 / 255)
-    static let neutralSurface = Color(red: 240.0 / 255, green: 237.0 / 255, blue: 231.0 / 255)
+    static var secondary: Color { ATHLTHTheme.isMidnight ? ATHLTHTheme.mutedText : Color(red: 105.0 / 255, green: 99.0 / 255, blue: 89.0 / 255) }
+    static var groupSurface: Color { ATHLTHTheme.isMidnight ? ATHLTHTheme.cardWarm : Color(red: 252.0 / 255, green: 249.0 / 255, blue: 242.0 / 255) }
+    static var neutralSurface: Color { ATHLTHTheme.isMidnight ? ATHLTHTheme.surfaceStone : Color(red: 240.0 / 255, green: 237.0 / 255, blue: 231.0 / 255) }
 }
 
 private struct ATHLTHAdvancedWorkoutColorsKey: EnvironmentKey {
@@ -30,11 +30,11 @@ extension EnvironmentValues {
 /// carries small text. These tokens are scoped to Train, not the global app.
 enum ATHLTHTrainDesign {
     // Near-white cream: reserve stronger gold for controls and selection.
-    static let canvas = Color(red: 252.0 / 255, green: 251.0 / 255, blue: 248.0 / 255)
-    static let paper = Color(red: 1.0, green: 0.997, blue: 0.985)
+    static var canvas: Color { ATHLTHTheme.isMidnight ? ATHLTHTheme.canvasTop : Color(red: 252.0 / 255, green: 251.0 / 255, blue: 248.0 / 255) }
+    static var paper: Color { ATHLTHTheme.isMidnight ? ATHLTHTheme.card : Color(red: 1.0, green: 0.997, blue: 0.985) }
     static var ink: Color { ATHLTHTheme.usesFlatSurfaces ? ATHLTHTheme.primaryText : Color(red: 0.13, green: 0.15, blue: 0.14) }
     static var inkLift: Color { ATHLTHTheme.usesFlatSurfaces ? ATHLTHTheme.accentDeep : Color(red: 0.23, green: 0.25, blue: 0.21) }
-    static let secondary = Color(red: 0.39, green: 0.40, blue: 0.37)
+    static var secondary: Color { ATHLTHTheme.isMidnight ? ATHLTHTheme.mutedText : Color(red: 0.37, green: 0.38, blue: 0.35) }
     // Compatibility name for existing text/control call sites.
     static var bronze: Color { ATHLTHTheme.planGoldInk }
     static var gold: Color { ATHLTHTheme.premiumGold }

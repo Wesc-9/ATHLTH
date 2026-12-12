@@ -40,6 +40,7 @@ final class SubscriptionStore: ObservableObject {
 
     private var updatesTask: Task<Void, Never>?
     private var started = false
+    private var entitlementRefreshID = UUID()
 
     var hasActiveSubscription: Bool {
         activeEntitlement != nil
@@ -153,8 +154,12 @@ final class SubscriptionStore: ObservableObject {
     }
 
     func refreshEntitlements() async {
+        let requestID = UUID()
+        entitlementRefreshID = requestID
         isRefreshingEntitlements = true
-        defer { isRefreshingEntitlements = false }
+        defer {
+            if entitlementRefreshID == requestID { isRefreshingEntitlements = false }
+        }
 
         var bestEntitlement: StoreSubscriptionEntitlement?
         var bestProof: AppStoreTransactionProof?
@@ -192,6 +197,7 @@ final class SubscriptionStore: ObservableObject {
             }
         }
 
+        guard entitlementRefreshID == requestID, !Task.isCancelled else { return }
         activeEntitlement = bestEntitlement
 
         if let bestProof {

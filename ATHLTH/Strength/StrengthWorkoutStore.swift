@@ -6732,7 +6732,7 @@ final class StrengthWorkoutStore: ObservableObject {
         var finished = updated[index]
         if let existing = finished.healthMetrics.healthKitWorkoutUUID,
            existing != incomingUUID { return false }
-        finished.healthMetrics = metrics
+        finished.healthMetrics = metrics.fillingMissingValues(from: finished.healthMetrics)
         updated[index] = finished
         do {
             try AccountLocalStorage.writeChecked(

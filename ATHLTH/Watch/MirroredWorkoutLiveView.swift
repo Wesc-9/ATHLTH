@@ -696,11 +696,12 @@ struct MirroredWorkoutLiveView: View {
                         // below the scrollable health and Coach content.
                     } else {
                         ContentUnavailableView(
-                            "Waiting for Apple Watch",
+                            ATHLTHLocalization.choose(english: "Waiting for Apple Watch", norwegian: "Venter på Apple Watch"),
                             systemImage: "applewatch",
-                            description: Text(
-                                "Start an ATHLTH workout on Apple Watch to mirror it here."
-                            )
+                            description: Text(mirroring.errorMessage ?? ATHLTHLocalization.choose(
+                                english: "Start a workout in ATHLTH on your watch. If it’s already running, keep your watch near your iPhone while it reconnects.",
+                                norwegian: "Start en økt i ATHLTH på klokken. Hvis økten allerede er i gang, hold klokken nær iPhonen mens forbindelsen gjenopprettes."
+                            ))
                         )
                     }
                 }

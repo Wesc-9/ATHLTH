@@ -2897,7 +2897,7 @@ struct IPhoneWorkoutView: View {
                 .foregroundStyle(
                     ATHLTHTheme.mutedText
                 )
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
 
             Spacer(minLength: 0)
         }

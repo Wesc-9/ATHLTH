@@ -5,14 +5,14 @@ import SwiftUI
 enum ATHLTHArenaLightStyle {
     // Shared editorial palette from Training Plan. All Arena surfaces use
     // these tokens, rather than introducing a competing green dashboard.
-    static let paper = ATHLTHPlanDesign.warmCanvas
-    static let canvas = paper
-    static let surface = ATHLTHPlanDesign.surface
-    static let ink = ATHLTHPlanDesign.ink
-    static let secondary = ATHLTHPlanDesign.secondaryInk
-    static let warmGold = ATHLTHPlanDesign.accentInk
-    static let soft = ATHLTHPlanDesign.warmSurface
-    static let line = ATHLTHPlanDesign.warmDivider
+    static var paper: Color { ATHLTHPlanDesign.warmCanvas }
+    static var canvas: Color { paper }
+    static var surface: Color { ATHLTHPlanDesign.surface }
+    static var ink: Color { ATHLTHPlanDesign.ink }
+    static var secondary: Color { ATHLTHPlanDesign.secondaryInk }
+    static var warmGold: Color { ATHLTHPlanDesign.accentInk }
+    static var soft: Color { ATHLTHPlanDesign.warmSurface }
+    static var line: Color { ATHLTHPlanDesign.warmDivider }
     // Retain contrast on older dark competitive hero sections.
     static let action = Color(red: 0.075, green: 0.31, blue: 0.255)
     static let forest = Color(red: 0.055, green: 0.215, blue: 0.185)

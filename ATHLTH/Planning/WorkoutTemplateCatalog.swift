@@ -670,7 +670,36 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
 /// Explicit rest blocks inside groups are respected; stand-alone sets insert
 /// recovery only *between* sets, never after the final set.
 extension Array where Element == WorkoutTemplateBlock {
+    static var executionLimitMessage: String {
+        ATHLTHLocalization.choose(
+            english: "This workout exceeds 1,000 steps including rests. Reduce the number of sets or rounds.",
+            norwegian: "Økten har over 1 000 steg med pauser. Reduser antall sett eller runder."
+        )
+    }
+
+    var exceedsExecutionLimit: Bool {
+        // Skip allocating execution steps on every editor redraw for ordinary recipes.
+        guard count > 1_000 / 39 else { return false }
+        var upperBound = 0
+        for block in self {
+            if block.groupID != nil {
+                upperBound += 20
+            } else if block.kind == .exercise {
+                let sets = Swift.min(20, Swift.max(1, block.setCount ?? 1))
+                upperBound += sets + ((block.restBetweenSetsSeconds ?? 0) > 0 ? sets - 1 : 0)
+            } else {
+                upperBound += 1
+            }
+            if upperBound > 1_000 { return expandedSteps(limit: 1_001).count > 1_000 }
+        }
+        return false
+    }
+
     func expandedForExecution() -> [WorkoutTemplateBlock] {
+        expandedSteps(limit: 1_000)
+    }
+
+    private func expandedSteps(limit: Int) -> [WorkoutTemplateBlock] {
         var output: [WorkoutTemplateBlock] = []
         var cursor = 0
 
@@ -679,7 +708,7 @@ extension Array where Element == WorkoutTemplateBlock {
                     origin: WorkoutTemplateBlock? = nil,
                     round: Int? = nil, totalRounds: Int? = nil,
                     stationCount: Int? = nil) {
-            guard output.count < 1000 else { return }
+            guard output.count < limit else { return }
             var item = WorkoutTemplateBlock(
                 sequence: output.count + 1,
                 kind: source.kind,
@@ -715,6 +744,7 @@ extension Array where Element == WorkoutTemplateBlock {
             item.exerciseID = source.exerciseID
             item.exerciseSnapshot = source.exerciseSnapshot
             item.wellnessKind = source.wellnessKind
+            item.wellnessGuideID = source.wellnessGuideID
             item.activityTag = source.activityTag
             item.treadmillInclinePercent = source.treadmillInclinePercent
             item.targetEffortRPE = source.targetEffortRPE
@@ -743,7 +773,7 @@ extension Array where Element == WorkoutTemplateBlock {
             output.append(item)
         }
 
-        while cursor < count && output.count < 1000 {
+        while cursor < count && output.count < limit {
             let current = self[cursor]
             if let groupID = current.groupID, current.groupKind != nil {
                 let start = cursor
@@ -755,6 +785,7 @@ extension Array where Element == WorkoutTemplateBlock {
                 let stationCount = members.filter { $0.kind == .exercise }.count
                 for round in 1...rounds {
                     for (position, member) in members.enumerated() {
+                        if output.count == limit { return output }
                         // A recovery at the end of an interval group is a
                         // between-round break, not a mandatory final pause.
                         if round == rounds && position == members.count - 1
@@ -5951,7 +5982,13 @@ struct WorkoutTemplateBuilderView: View {
         quickStartFooter != nil && initialActivity == .strength && blocks.isEmpty
     }
 
+    private var sharedVenueConflict: Bool {
+        usesDirectTrainTogetherSetup && studioBasicRunEnvironment == .outdoor &&
+            blocks.contains { $0.kind == .run && ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0) }
+    }
+
     private var canSave: Bool {
+        guard !blocks.exceedsExecutionLimit, !sharedVenueConflict else { return false }
         let routeDistanceGoal = activeRouteID != nil &&
             blocks.contains { $0.kind == .run &&
                 ($0.distanceMeters ?? 0) > 0 &&
@@ -7987,7 +8024,17 @@ struct WorkoutTemplateBuilderView: View {
                 copyPickerSheet
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if isPlannedWorkout && studioAdvanced {
+                if blocks.exceedsExecutionLimit || sharedVenueConflict {
+                    Text(sharedVenueConflict
+                        ? tr("Choose Indoor or replace the treadmill step to train outdoors.",
+                             "Velg Innendørs eller bytt ut mølleøvelsen for å trene ute.")
+                        : [WorkoutTemplateBlock].executionLimitMessage)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(ATHLTHTheme.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding()
+                        .background(ATHLTHTheme.card)
+                } else if isPlannedWorkout && studioAdvanced {
                     // Only the overview can save, invite or launch recording.
                     EmptyView()
                 } else if let quickStartFooter {

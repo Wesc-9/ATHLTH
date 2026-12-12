@@ -3,9 +3,9 @@ import SwiftUI
 /// A single visual contract for the training-plan experience.
 /// Uses the existing ATHLTH brand palette instead of introducing a second app theme.
 enum ATHLTHPlanDesign {
-    static let canvas = Color(red: 0.991, green: 0.986, blue: 0.979)
+    static var canvas: Color { ATHLTHTheme.isMidnight ? ATHLTHTheme.canvasTop : Color(red: 0.991, green: 0.986, blue: 0.979) }
     static var ink: Color { ATHLTHTheme.primaryText }
-    static let secondaryInk = Color(red: 0.43, green: 0.42, blue: 0.41)
+    static var secondaryInk: Color { ATHLTHTheme.isMidnight ? ATHLTHTheme.mutedText : Color(red: 0.39, green: 0.38, blue: 0.37) }
     static var accent: Color { ATHLTHTheme.premiumGold }
     // The same readable contrast companion as the training-plan palette.
     static var accentInk: Color { ATHLTHTheme.planGoldInk }
@@ -14,8 +14,8 @@ enum ATHLTHPlanDesign {
     static var selectedSurface: Color { ATHLTHTheme.planPaleGold.opacity(0.45) }
     // Shared editorial surfaces for Train, Library, Community and onboarding.
     // Keep the legacy palette API intact while individual screens migrate.
-    static let warmCanvas = Color(red: 0.986, green: 0.978, blue: 0.963)
-    static let warmSurface = Color(red: 0.964, green: 0.951, blue: 0.929)
+    static var warmCanvas: Color { ATHLTHTheme.isMidnight ? ATHLTHTheme.canvasTop : Color(red: 0.986, green: 0.978, blue: 0.963) }
+    static var warmSurface: Color { ATHLTHTheme.isMidnight ? ATHLTHTheme.cardWarm : Color(red: 0.964, green: 0.951, blue: 0.929) }
     static var warmDivider: Color { ATHLTHTheme.planGoldRule }
     // Outgoing messages need white-text contrast; plain champagne is too light.
     static var outgoingMessage: Color { ATHLTHTheme.usesFlatSurfaces ? ATHLTHTheme.primaryAction : Color(red: 0.38, green: 0.29, blue: 0.21) }

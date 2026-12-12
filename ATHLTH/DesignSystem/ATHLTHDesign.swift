@@ -98,8 +98,8 @@ enum ATHLTHTheme {
     // Readable foreground for small text and controls on light surfaces.
     static var planGoldInk: Color { palette.planGoldInk }
     static var premiumGoldSoft: Color { premiumGold.opacity(0.14) }
-    static let champagne = Color(red: 0.93, green: 0.87, blue: 0.76)
-    static let champagneSoft = champagne.opacity(0.18)
+    static var champagne: Color { isMidnight ? paletteColor(0xB7CFE6) : Color(red: 0.93, green: 0.87, blue: 0.76) }
+    static var champagneSoft: Color { champagne.opacity(0.18) }
     static let vitality = Color(red: 0.24, green: 0.47, blue: 0.38)
     static let vitalitySoft = vitality.opacity(0.12)
     static let recoveryBlue = Color(red: 0.31, green: 0.52, blue: 0.72)
@@ -108,14 +108,15 @@ enum ATHLTHTheme {
     // Warm stone canvas + subtly tinted surfaces keep the app light without
     // reading as flat white. Existing names are retained to avoid breaking
     // screens that already depend on the theme API.
-    static let canvasTop = Color(red: 0.986, green: 0.978, blue: 0.962)
-    static let canvasBottom = Color(red: 0.961, green: 0.950, blue: 0.932)
-    static let card = Color(red: 0.995, green: 0.992, blue: 0.984).opacity(0.98)
-    static let cardWarm = Color(red: 0.975, green: 0.956, blue: 0.922)
-    static let surfaceStone = Color(red: 0.967, green: 0.956, blue: 0.937)
+    static var isMidnight: Bool { ATHLTHAppearance.current == .midnightNavy }
+    static var canvasTop: Color { isMidnight ? paletteColor(0xF6F9FC) : Color(red: 0.986, green: 0.978, blue: 0.962) }
+    static var canvasBottom: Color { isMidnight ? paletteColor(0xE9EFF6) : Color(red: 0.961, green: 0.950, blue: 0.932) }
+    static var card: Color { isMidnight ? paletteColor(0xFFFFFF) : Color(red: 0.995, green: 0.992, blue: 0.984).opacity(0.98) }
+    static var cardWarm: Color { isMidnight ? paletteColor(0xEDF3FA) : Color(red: 0.975, green: 0.956, blue: 0.922) }
+    static var surfaceStone: Color { isMidnight ? paletteColor(0xE8EEF5) : Color(red: 0.967, green: 0.956, blue: 0.937) }
     static let surfaceSage = Color(red: 0.925, green: 0.950, blue: 0.934)
     static var primaryText: Color { palette.primaryText }
-    static let mutedText = Color(red: 0.43, green: 0.46, blue: 0.53)
+    static var mutedText: Color { isMidnight ? paletteColor(0x495D73) : Color(red: 0.35, green: 0.38, blue: 0.44) }
     static let border = Color.black.opacity(0.055)
     static let divider = Color.black.opacity(0.065)
 }

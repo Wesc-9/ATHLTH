@@ -124,6 +124,7 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
     @Published private(set) var withdrawnSourceIDs: Set<UUID> = []
     // A failed or in-flight lookup is not proof that this is a legacy room.
     @Published private(set) var confirmedMissingSourceID: UUID?
+    @Published private(set) var staleSourceID: UUID?
 
     func isWithdrawn(_ sourceID: UUID) -> Bool { withdrawnSourceIDs.contains(sourceID) }
 
@@ -295,6 +296,7 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
             guard !Task.isCancelled, client.auth.currentUser?.id == owner,
                   latestRequestedSourceID == sourceID else { return }
             guard rows.first.map({ $0.ownerID == owner || $0.partnerID == owner }) ?? true else { return }
+            if staleSourceID != nil { staleSourceID = nil }
             confirmedMissingSourceID = rows.isEmpty && !isWithdrawn(sourceID) ? sourceID : nil
             apply(rows.first)
             guard !isWithdrawn(sourceID) else { return }
@@ -304,6 +306,7 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
         } catch {
             guard !Task.isCancelled, client.auth.currentUser?.id == owner,
                   latestRequestedSourceID == sourceID else { return }
+            if staleSourceID != sourceID { staleSourceID = sourceID }
             if !quiet { errorMessage = error.localizedDescription }
         }
     }
@@ -354,7 +357,7 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
     func negotiateStart(_ date: Date?, accept: Bool, basedOn revision: Int) async -> Bool {
         guard let current = draft, !isWorking, current.revision == revision,
               current.cancelledAt == nil else {
-            errorMessage = "Økten er endret. Oppdater før du svarer."
+            errorMessage = ATHLTHLocalization.choose(english: "The workout changed. Refresh before replying.", norwegian: "Økten er endret. Oppdater før du svarer.")
             return false
         }
         isWorking = true
@@ -382,7 +385,7 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
     func approve(basedOn revision: Int? = nil) async {
         guard let current = draft, !isWorking, current.proposedStart == nil else { return }
         guard revision == nil || revision == current.revision else {
-            errorMessage = "Økten er endret. Oppdater før du godkjenner."
+            errorMessage = ATHLTHLocalization.choose(english: "The workout changed. Refresh before approving.", norwegian: "Økten er endret. Oppdater før du godkjenner.")
             return
         }
         isWorking = true
@@ -399,8 +402,9 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
             guard !isWithdrawn(updated.sourceWorkoutID) else { return }
             if errorMessage != nil { errorMessage = nil }
         } catch {
-            errorMessage = error.localizedDescription
+            let failure = error.localizedDescription
             await refresh(current.sourceWorkoutID, quiet: true)
+            errorMessage = failure
         }
     }
 
@@ -882,6 +886,18 @@ struct TrainTogetherLiveDraftRoomView: View {
                               systemImage: "info.circle")
                             .font(.subheadline.weight(.medium))
                     }
+                }
+                if live.staleSourceID == sourceWorkoutID {
+                    VStack(alignment: .leading) {
+                        Label(tr("Unable to refresh. The workout may have changed.",
+                                 "Kunne ikke oppdatere. Økten kan ha blitt endret."),
+                              systemImage: "arrow.triangle.2.circlepath")
+                        Button(tr("Retry", "Prøv igjen")) {
+                            Task { await live.refresh(sourceWorkoutID) }
+                        }
+                        .frame(minHeight: 44)
+                    }
+                    .font(.subheadline)
                 }
                 if let roomDataError {
                     Text(roomDataError).font(.caption).foregroundStyle(.secondary)
@@ -2183,7 +2199,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             Divider()
             approvalRow(name(draft.partnerID), approved: draft.partnerApproved)
             if draft.proposedStart != nil {
-                Label("Avklar datoforslaget før dere godkjenner økten.", systemImage: "calendar.badge.clock")
+                Label(tr("Resolve the proposed date before approving the workout.", "Avklar datoforslaget før dere godkjenner økten."), systemImage: "calendar.badge.clock")
                     .font(.subheadline).foregroundStyle(.secondary)
             } else if draft.bothApproved && !paceGate.permitsCoordinatedStart {
                 Label(paceGate.detail ?? tr("Checking pace choices…", "Kontrollerer tempovalg…"),
@@ -2227,7 +2243,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             } else {
-                Button { Task { await live.approve() } } label: {
+                Button { Task { await live.approve(basedOn: draft.revision) } } label: {
                     Label(mineApproved ? tr("Waiting for ", "Venter på ") + name(otherID(draft))
                           : tr("Approve this workout", "Godkjenn denne økten"),
                           systemImage: mineApproved ? "clock" : "checkmark.circle")

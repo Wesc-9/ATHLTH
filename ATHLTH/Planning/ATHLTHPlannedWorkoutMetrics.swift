@@ -37,7 +37,12 @@ enum ATHLTHPlannedWorkoutMetrics {
     static func runningLocation(for blocks: [WorkoutTemplateBlock], sharedEnvironment: RunEnvironment? = nil) -> RunningLocation? {
         if let sharedEnvironment {
             switch sharedEnvironment {
-            case .outdoor: return .outdoor
+            case .outdoor:
+                let runs = blocks.filter { $0.kind == .run }
+                if runs.contains(where: { ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0) }) {
+                    return runs.allSatisfy { ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0) } ? .treadmill : .mixed
+                }
+                return .outdoor
             case .treadmill: return .treadmill
             case .indoor:
                 let runs = blocks.filter { $0.kind == .run && !$0.isActiveRecovery }
@@ -79,7 +84,7 @@ enum ATHLTHPlannedWorkoutMetrics {
     ) -> Double? {
         guard !blocks.isEmpty else { return nil }
         let steps = blocks.expandedForExecution()
-        guard steps.count <= 1_000 else { return nil }
+        guard steps.count < 1_000 || !blocks.exceedsExecutionLimit else { return nil }
         var totalMeters = 0.0
         var hasMovement = false
 
@@ -195,7 +200,7 @@ enum ATHLTHPlannedWorkoutMetrics {
     ) -> DistancePreview? {
         guard !blocks.isEmpty else { return nil }
         let steps = blocks.expandedForExecution()
-        guard !steps.isEmpty, steps.count <= 1_000 else { return nil }
+        guard !steps.isEmpty, steps.count < 1_000 || !blocks.exceedsExecutionLimit else { return nil }
         var totalMeters = 0.0
         var assumed = false
         var estimatedDistance = false

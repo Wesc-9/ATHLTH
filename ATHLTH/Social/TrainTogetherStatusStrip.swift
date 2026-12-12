@@ -194,7 +194,13 @@ struct TrainTogetherStatusStrip: View {
                                   let elapsed = state.payload.elapsedSeconds, elapsed.isFinite {
                             Text("\(Int(max(0, elapsed) / 60)) min" + (state.payload.distanceMeters.map { String(format: " · %.2f km", $0 / 1000) } ?? ""))
                                 .font(.caption2.monospacedDigit())
-                        } else { Text(statusText(person)).font(.caption2) }
+                        } else {
+                            Label(statusText(person), systemImage: person.readyAt != nil &&
+                                person.workoutStartedAt == nil && person.launchFailedAt == nil &&
+                                person.workoutFinishedAt == nil ? "checkmark.circle.fill" : "circle")
+                                .font(.caption.weight(.medium))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         if let state = companion.liveStates.first(where: { $0.userID == person.userID && $0.sessionID == sessionID }),
                            person.workoutFinishedAt == nil,
                            Date().timeIntervalSince(state.updatedAt) <= 20,

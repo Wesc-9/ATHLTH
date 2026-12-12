@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Offline, ATHLTH-authored gentle breathing and stretching guidance.
 struct ATHLTHWellnessGuide: Identifiable, Hashable {
@@ -281,6 +282,38 @@ enum ATHLTHWellnessBlockFactory {
     }
 }
 
+struct ATHLTHWellnessArtwork: View {
+    let guideID: String?
+    @State private var image: UIImage?
+    @State private var loadedID: String?
+
+    var body: some View {
+        Group {
+            if let image, let guideID, loadedID == guideID {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: 480)
+                    .clipShape(RoundedRectangle(cornerRadius: 13))
+                    .accessibilityHidden(true)
+            } else {
+                Color.clear.frame(height: 0)
+            }
+        }
+        .task(id: guideID) {
+            guard let guideID,
+                  ATHLTHWellnessGuide.all.contains(where: { $0.id == guideID }),
+                  let url = Bundle.main.url(forResource: "guide-\(guideID)", withExtension: "webp",
+                                            subdirectory: "ATHLTHExerciseArtwork.bundle"),
+                  let prepared = await ATHLTHLocalExerciseThumbnailLoader.shared.thumbnail(
+                    for: url, maxPixels: 640
+                  ), !Task.isCancelled else { return }
+            loadedID = guideID
+            image = prepared.image
+        }
+    }
+}
+
 struct ATHLTHWellnessGuideTimer: View {
     let guide: ATHLTHWellnessGuide
     var autoStart = false
@@ -303,6 +336,7 @@ struct ATHLTHWellnessGuideTimer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
+            ATHLTHWellnessArtwork(guideID: guide.id)
             Text(guide.instructions)
                 .font(.subheadline)
                 .foregroundStyle(ATHLTHTheme.primaryText)
@@ -364,10 +398,12 @@ struct ATHLTHWellnessGuideTimer: View {
             running = autoStart
         }
         .task(id: running) {
+            let deadline = ContinuousClock.now + .seconds(remaining)
             while running && remaining > 0 {
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled && running else { return }
-                remaining = max(0, remaining - 1)
+                let left = ContinuousClock.now.duration(to: deadline).components
+                remaining = max(0, Int(left.seconds) + (left.attoseconds > 0 ? 1 : 0))
             }
             if remaining == 0 { running = false }
         }

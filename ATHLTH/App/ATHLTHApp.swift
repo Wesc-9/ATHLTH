@@ -6573,8 +6573,10 @@ struct AppRootView: View {
     }
 
     private func submitLatestStoreProofIfPossible() async {
+        let owner = appSession.profile.userID
         guard appSession.signedIn,
-              let proof = subscriptionStore.latestTransactionProof
+              let proof = subscriptionStore.latestTransactionProof,
+              proof.appAccountToken == nil || proof.appAccountToken == owner
         else {
             return
         }
@@ -6582,7 +6584,10 @@ struct AppRootView: View {
         do {
             try await subscriptionBackend.submit(proof)
 
-            if let bootstrap = try? await accountService.loadCurrentUser() {
+            if appSession.signedIn, appSession.profile.userID == owner,
+               let bootstrap = try? await accountService.loadCurrentUser(),
+               bootstrap.profile.id == owner, appSession.signedIn,
+               appSession.profile.userID == owner {
                 appSession.applyBackendBootstrap(bootstrap)
             }
         } catch {

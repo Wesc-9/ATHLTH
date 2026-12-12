@@ -4,10 +4,10 @@ import UIKit
 import Supabase
 
 private enum ATHLTHPetStyle {
-    static let ink = ATHLTHTheme.primaryText
-    static let muted = ATHLTHTheme.mutedText
-    static let gold = ATHLTHTheme.premiumGold
-    static let bronze = ATHLTHTheme.accentDeep
+    static var ink: Color { ATHLTHTheme.primaryText }
+    static var muted: Color { ATHLTHTheme.mutedText }
+    static var gold: Color { ATHLTHTheme.premiumGold }
+    static var bronze: Color { ATHLTHTheme.accentDeep }
     static let border = ATHLTHTheme.border
 }
 

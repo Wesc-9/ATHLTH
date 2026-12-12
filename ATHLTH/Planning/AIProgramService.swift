@@ -267,7 +267,7 @@ enum ATHLTHUniversalCoachPolicy {
     static func passesRecipeQualityGate(_ workout: PlannedSession, libraryIDs: Set<UUID>,
                                        maximumMinutes: Int?) -> Bool {
         let blocks = workout.resolvedWorkoutBlocks
-        guard !blocks.isEmpty,
+        guard !blocks.isEmpty, !blocks.exceedsExecutionLimit,
               ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(workout, ids: libraryIDs),
               ATHLTHPlanDraftValidator.nativeBlockIssues(blocks).isEmpty,
               ATHLTHPlanDraftValidator.timedGroupIssues(blocks).isEmpty else { return false }
@@ -3215,7 +3215,12 @@ final class AIProgramService {
                     let wanted = ATHLTHCoachModeAllocation.next(targets: quotas,
                         counts: generatedCounts, previous: previousKind)
                     let eligibleIndices = selected.indices.filter { wanted == nil || candidateModes[$0] == wanted }
-                    let index = eligibleIndices.min { lhs, rhs in
+                    let adjacentDemand = demandHistory.contains(datePosition - 1) ||
+                        demandHistory.contains(datePosition + 1)
+                    let preferLighter = !composeSingleWorkout && (adjacentDemand || recoveryStart)
+                    let lighter = preferLighter ? eligibleIndices.filter { !candidateDemand[$0] } : []
+                    let pool = lighter.isEmpty ? eligibleIndices : lighter
+                    let index = pool.min { lhs, rhs in
                         func score(_ index: Int) -> Int {
                             let workout = selected[index]
                             let phasePenalty = phase == .build ? 0 :
@@ -3394,6 +3399,12 @@ final class AIProgramService {
                     var reasons = [composedIDs.contains(source.id)
                         ? ATHLTHLocalization.choose(english: "Composed from eligible library exercises or activities.", norwegian: "Satt sammen av aktuelle øvelser eller aktiviteter fra biblioteket.")
                         : ATHLTHLocalization.choose(english: "Selected an existing compatible library recipe.", norwegian: "Valgt blant kompatible treningsøkter i biblioteket.")]
+                    if preferLighter && !lighter.isEmpty && lighter.count < eligibleIndices.count {
+                        reasons.append(ATHLTHLocalization.choose(
+                            english: recoveryStart ? "A lighter session fits your recovery start." : "A lighter session separates demanding training days.",
+                            norwegian: recoveryStart ? "En lettere økt gir deg den rolige starten du valgte." : "Du får en lettere økt fordi en av nabodagene har høy belastning."
+                        ))
+                    }
                     if !candidateAnchors[index].isDisjoint(with: previousStrengthAnchors[weekday, default: []]) {
                         reasons.append(ATHLTHLocalization.choose(english: "Retains familiar key movements for comparable progress across weeks.", norwegian: "Beholder sentrale øvelser fra forrige uke for sammenlignbar progresjon."))
                     }

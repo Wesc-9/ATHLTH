@@ -294,7 +294,19 @@ PY
 # diagnostic probes. Keep the same live PID, category, exact marker and visual
 # assertions; a longer log window never substitutes for a successful screenshot.
 # Verify real signed-out startup on both 11- and 13-inch iPads.
-LAUNCH_OUTPUT=$(simctl_bounded "launch iPad onboarding" 65 launch "$UDID" com.wesc9.athlth)
+# Cold CoreSimulator launches can stall before returning a PID. As for tabs,
+# retry only a timeout, after checking services, with all UI checks intact.
+if LAUNCH_OUTPUT=$(simctl_bounded "launch iPad onboarding" 65 launch "$UDID" com.wesc9.athlth); then
+  :
+else
+  launch_status=$?
+  if [ "$launch_status" -ne 124 ]; then
+    exit "$launch_status"
+  fi
+  simctl_bounded "probe services after onboarding timeout" 45 spawn "$UDID" launchctl list \
+    >> "$RUNNER_TEMP/athlth-ipad-diagnostics.txt" 2>&1 || exit 124
+  LAUNCH_OUTPUT=$(simctl_bounded "retry launch iPad onboarding" 90 launch --terminate-running-process "$UDID" com.wesc9.athlth)
+fi
 echo "$LAUNCH_OUTPUT"
 LAUNCH_PID=$(echo "$LAUNCH_OUTPUT" | awk -F': ' '/com\.wesc9\.athlth:/ {print $2}')
 sleep 5

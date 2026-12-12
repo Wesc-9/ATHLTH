@@ -3,10 +3,36 @@ import { readFileSync } from 'node:fs';
 // Contrast is a measurable part of the visual contract, independent of Xcode.
 // This does not replace rendered Dynamic Type / VoiceOver / device review.
 const source = readFileSync(new URL('../ATHLTH/DesignSystem/ATHLTHTrainDesign.swift', import.meta.url), 'utf8');
-function color(name) {
-  const match = source.match(new RegExp(`static let ${name} = Color\\(red: ([\\d.]+), green: ([\\d.]+), blue: ([\\d.]+)\\)`));
-  if (!match) throw new Error(`Missing explicit Train color: ${name}`);
-  return match.slice(1).map(Number);
+const design = readFileSync(new URL('../ATHLTH/DesignSystem/ATHLTHDesign.swift', import.meta.url), 'utf8');
+const train = source.slice(source.indexOf('enum ATHLTHTrainDesign {'));
+
+function rgb(expression) {
+  const hex = expression.match(/paletteColor\(0x([a-f0-9]{6})\)/i);
+  if (hex) return hex[1].match(/../g).map(pair => parseInt(pair, 16) / 255);
+  const components = expression.match(/Color\(red: ([\d. /]+), green: ([\d. /]+), blue: ([\d. /]+)\)/);
+  if (!components) throw new Error('Missing color in ' + expression);
+  return components.slice(1).map(component => {
+    const [value, divisor = 1] = component.split('/').map(Number);
+    return value / divisor;
+  });
+}
+
+function colors(theme) {
+  const palette = design.split('let ' + theme + 'Palette = Palette(')[1].split('\n    )')[0];
+  const token = name => rgb(palette.split(name + ': ')[1].split('\n')[0]);
+  const fallback = name => rgb(train.split('static var ' + name + ': Color')[1].split('\n')[0]);
+  const cool = name => rgb(design.split('static var ' + name + ': Color')[1].split('\n')[0]);
+  return {
+    ink: theme === 'original' ? fallback('ink') : token('primaryText'),
+    inkLift: theme === 'original' ? fallback('inkLift') : token('accentDeep'),
+    secondary: theme === 'midnightNavy' ? cool('mutedText') : fallback('secondary'),
+    paper: theme === 'midnightNavy' ? cool('card') : fallback('paper'),
+    canvas: theme === 'midnightNavy' ? cool('canvasTop') : fallback('canvas'),
+    bronze: token('planGoldInk'),
+    paleGold: token('planPaleGold'),
+    action: token('accent'),
+    premium: token('premiumGold')
+  };
 }
 function luminance(rgb) {
   const linear = rgb.map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
@@ -16,23 +42,22 @@ function contrast(first, second) {
   const values = [luminance(first), luminance(second)].sort((a, b) => b - a);
   return (values[0] + 0.05) / (values[1] + 0.05);
 }
-let failed = false;
-for (const foreground of ['ink', 'secondary', 'bronze']) {
-  for (const background of ['paper', 'canvas', 'paleGold']) {
-    const ratio = contrast(color(foreground), color(background));
-    console.log(`${foreground} on ${background}: ${ratio.toFixed(2)}:1`);
-    if (ratio < 4.5) failed = true;
+for (const theme of ['original', 'champagne', 'midnightNavy']) {
+  const values = colors(theme);
+  const white = [1, 1, 1];
+  function check(text, background, label) {
+    const ratio = contrast(text, background);
+    console.log(theme, label, ratio.toFixed(2));
+    if (!(ratio >= 4.5)) process.exitCode = 1;
   }
-}
-const selectedContrast = contrast([1, 1, 1], color('ink'));
-console.log(`White on selected navigation / primary action: ${selectedContrast.toFixed(2)}:1`);
-if (selectedContrast < 4.5) failed = true;
-for (const background of ['ink', 'inkLift']) {
-  for (const foreground of [[1, 1, 1], color('paleGold')]) {
-    const ratio = contrast(foreground, color(background));
-    console.log(`Light text on ${background}: ${ratio.toFixed(2)}:1`);
-    if (ratio < 4.5) failed = true;
+  for (const foreground of ['ink', 'secondary', 'bronze']) {
+    for (const background of ['paper', 'canvas', 'paleGold']) {
+      check(values[foreground], values[background], foreground + ' on ' + background);
+    }
   }
+  for (const background of ['ink', 'inkLift', 'action']) {
+    check(white, values[background], 'white on ' + background);
+    check(values.paleGold, values[background], 'light on ' + background);
+  }
+  check(theme === 'midnightNavy' ? white : values.ink, values.premium, 'premium button');
 }
-if (failed) throw new Error('Train text contrast falls below WCAG AA 4.5:1');
-console.log('Train text color pairs meet WCAG AA. Rendered review remains required.');

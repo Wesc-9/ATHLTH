@@ -742,6 +742,10 @@ struct StructuredWorkoutSessionView: View {
 
     private func startOrRestoreSession() {
         guard !hasStarted else { return }
+        guard !workout.resolvedWorkoutBlocks.exceedsExecutionLimit else {
+            persistenceErrorMessage = [WorkoutTemplateBlock].executionLimitMessage
+            return
+        }
         guard executionRecipe.hasStructuredSteps else {
             persistenceErrorMessage = ATHLTHLocalization.choose(
                 english: "This workout has no executable steps. Add a workout stage before starting.",
@@ -1474,6 +1478,7 @@ struct StructuredWorkoutSessionView: View {
             }
             liveTargets(for: block)
             if block.wellnessKind != nil, let seconds = block.durationSeconds, seconds > 0 {
+                ATHLTHWellnessArtwork(guideID: block.wellnessGuideID)
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let effective = ATHLTHStructuredWorkoutClock.at(context.date, pause: pausedAt) ?? context.date
                     let elapsed = hasStarted ? max(0, effective.timeIntervalSince(stepEnteredAt)) : 0

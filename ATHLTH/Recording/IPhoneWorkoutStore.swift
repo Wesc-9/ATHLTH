@@ -1139,7 +1139,7 @@ final class IPhoneWorkoutStore:
         if environment == .outdoor,
            manager.authorizationStatus != .authorizedAlways,
            manager.authorizationStatus != .authorizedWhenInUse {
-            message = "Allow location access in iPhone Settings to record an outdoor workout."
+            message = ATHLTHLocalization.choose(english: "Allow location access in iPhone Settings to record an outdoor workout.", norwegian: "Gi tilgang til posisjon i Innstillinger på iPhone for å registrere en utendørsøkt.")
             // A permanent denial must not block all future sports.
             if manager.authorizationStatus == .denied ||
                 manager.authorizationStatus == .restricted {
@@ -1259,7 +1259,7 @@ final class IPhoneWorkoutStore:
         )
 
         if environment == .outdoor {
-            message = "Waiting for a reliable GPS signal. Keep your iPhone with you."
+            message = ATHLTHLocalization.choose(english: "Waiting for a reliable GPS signal. Keep your iPhone with you.", norwegian: "Venter på et stabilt GPS-signal. Ha iPhonen med deg.")
             manager.distanceFilter =
                 autoPauseEnabled ? 1 : 5
             manager.allowsBackgroundLocationUpdates = true
@@ -1913,7 +1913,7 @@ final class IPhoneWorkoutStore:
            manager.authorizationStatus != .authorizedAlways,
            manager.authorizationStatus != .authorizedWhenInUse {
             message =
-                "Allow location access in iPhone Settings before resuming."
+                ATHLTHLocalization.choose(english: "Allow location access in iPhone Settings before resuming.", norwegian: "Gi tilgang til posisjon i Innstillinger på iPhone før du fortsetter.")
             return
         }
 
@@ -2302,7 +2302,7 @@ final class IPhoneWorkoutStore:
               let end = workout.end,
               healthStore.authorizationStatus(for: .workoutType()) == .sharingAuthorized
         else {
-            message = "Workout saved in ATHLTH. Enable Apple Health workout access to copy it to your history."
+            message = ATHLTHLocalization.choose(english: "Workout saved in ATHLTH. Enable Apple Health workout access to copy it to your history.", norwegian: "Økten er lagret i ATHLTH. Gi tilgang til treningsøkter i Apple Helse for å kopiere den dit.")
             return
         }
 
@@ -2345,6 +2345,7 @@ final class IPhoneWorkoutStore:
             let saved: HKWorkout
             let distanceWritten: Bool
 
+            var routeCopyFailed = false
             if let existing {
                 saved = existing
                 distanceWritten = true
@@ -2356,7 +2357,7 @@ final class IPhoneWorkoutStore:
                 guard history.first(where: {
                     $0.id == workout.id
                 })?.healthID == nil else {
-                    message = "This workout is already linked to Apple Health. No duplicate was created."
+                    message = ATHLTHLocalization.choose(english: "This workout is already linked to Apple Health. No duplicate was created.", norwegian: "Økten er allerede koblet til Apple Helse.")
                     return
                 }
                 let result = try await buildHealthWorkout(
@@ -2385,8 +2386,7 @@ final class IPhoneWorkoutStore:
                             metadata: nil
                         )
                     } catch {
-                        message =
-                            "Workout saved to Apple Health; the GPS route remains available in ATHLTH."
+                        routeCopyFailed = true
                     }
                 }
             }
@@ -2403,19 +2403,26 @@ final class IPhoneWorkoutStore:
             guard ATHLTHPhoneHealthExportPolicy.canLinkHealthKitWorkout(
                 saved.uuid, to: workout.id, history: history
             ) else {
-                message = "Apple Health recording identity conflicts with saved workout history."
+                message = ATHLTHLocalization.choose(english: "Apple Health recording identity conflicts with saved workout history.", norwegian: "Økten i Apple Helse er koblet til en annen registrering i historikken.")
                 return
             }
 
-            if let index = history.firstIndex(
-                where: { $0.id == workout.id }
-            ) {
-                history[index].healthID = saved.uuid
-            }
-            persistHistory()
-            if let index = history.firstIndex(where: { $0.id == workout.id }),
-               PhoneWorkoutCompletionJournal.read(userID: userID)?.id == workout.id {
-                try? PhoneWorkoutCompletionJournal.save(history[index], userID: userID)
+            guard let index = history.firstIndex(where: { $0.id == workout.id }) else { return }
+            var linkedHistory = history
+            linkedHistory[index].healthID = saved.uuid
+            do {
+                try AccountLocalStorage.writeChecked(linkedHistory, name: "phoneHistory", userID: userID)
+                history = linkedHistory
+                ATHLTHTrainingDataChangeSignal.post(userID: userID)
+                if PhoneWorkoutCompletionJournal.read(userID: userID)?.id == workout.id {
+                    try PhoneWorkoutCompletionJournal.save(linkedHistory[index], userID: userID)
+                }
+            } catch {
+                message = ATHLTHLocalization.choose(
+                    english: "Saved to Apple Health. ATHLTH could not finish saving the local link. Retry the sync.",
+                    norwegian: "Lagret i Apple Helse. ATHLTH kunne ikke fullføre lokal lagring av koblingen. Prøv å synkronisere igjen."
+                )
+                return
             }
 
             // The local journal and HealthKit identity are now committed.
@@ -2431,14 +2438,20 @@ final class IPhoneWorkoutStore:
                 userID: userID
             )
 
-            if message?.contains("GPS route remains") != true {
+            guard accountID == userID else { return }
+            if routeCopyFailed {
+                message = ATHLTHLocalization.choose(
+                    english: "Workout saved to Apple Health. The GPS route is available in ATHLTH.",
+                    norwegian: "Økten er lagret i Apple Helse. GPS-ruten finnes i ATHLTH."
+                )
+            } else {
                 if workout.distanceMeters > 0,
                    !distanceWritten {
                     message =
-                        "Workout saved to ATHLTH and Apple Health. Allow ATHLTH to write walking/running distance in Health settings to include distance there."
+                        ATHLTHLocalization.choose(english: "Workout saved to ATHLTH and Apple Health. Allow ATHLTH to write walking/running distance in Health settings to include distance there.", norwegian: "Økten er lagret i ATHLTH og Apple Helse. Gi ATHLTH skrivetilgang til gang- og løpsdistanse i Helse for å ta med distansen.")
                 } else {
                     message =
-                        "Workout saved to ATHLTH and Apple Health."
+                        ATHLTHLocalization.choose(english: "Workout saved to ATHLTH and Apple Health.", norwegian: "Økten er lagret i ATHLTH og Apple Helse.")
                 }
             }
 
@@ -2446,7 +2459,7 @@ final class IPhoneWorkoutStore:
         } catch {
             if accountID == userID {
                 message =
-                    "Saved in ATHLTH. Apple Health copy failed: \(error.localizedDescription). You can retry below."
+                    ATHLTHLocalization.choose(english: "Saved in ATHLTH. Apple Health copy failed: \(error.localizedDescription). You can retry below.", norwegian: "Lagret i ATHLTH. Kopiering til Apple Helse mislyktes. \(error.localizedDescription) Prøv igjen nedenfor.")
             }
         }
     }
@@ -6879,7 +6892,7 @@ final class IPhoneWorkoutStore:
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         Task { @MainActor in
             guard self.active?.runEnvironment == .outdoor else { return }
-            self.message = "GPS is unavailable. Time continues; distance will resume when the signal returns."
+            self.message = ATHLTHLocalization.choose(english: "GPS is unavailable. Time continues; distance will resume when the signal returns.", norwegian: "GPS er utilgjengelig. Tiden går videre, og distansen måles igjen når signalet er tilbake.")
             self.lastLocation = nil
             self.coachPaceSampleAt = nil
         }

@@ -30,6 +30,39 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
         return block
     }
 
+    func testWellnessGuideSurvivesExpansionAndTriggersSideCue() throws {
+        let guide = try XCTUnwrap(ATHLTHWellnessGuide.all.first { $0.id == "hip" })
+        let recipe = ATHLTHWellnessBlockFactory.block(for: guide, phase: .main)
+        let step = try XCTUnwrap([recipe].expandedForExecution().first)
+        XCTAssertEqual(step.wellnessGuideID, "hip")
+        XCTAssertEqual(ATHLTHWellnessSideCuePolicy.switchTime(guideID: step.wellnessGuideID, duration: 80), 40)
+    }
+
+    func testOversizedWorkoutCannotReportTruncatedDistance() {
+        var blocks = Array(repeating: makeRunBlock(meters: 100), count: 1_000)
+        XCTAssertFalse(blocks.exceedsExecutionLimit)
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.estimatedDistanceKilometers(for: blocks), 100)
+        blocks.append(makeRunBlock(meters: 100))
+        XCTAssertTrue(blocks.exceedsExecutionLimit)
+        XCTAssertNil(ATHLTHPlannedWorkoutMetrics.previewDistance(for: blocks))
+        XCTAssertNil(ATHLTHPlannedWorkoutMetrics.estimatedDistanceKilometers(for: blocks))
+    }
+
+    func testMixedSharedOutdoorAndTreadmill() {
+        var treadmill = makeRunBlock(indoor: true)
+        treadmill.exerciseSlug = "treadmill-running"
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.runningLocation(
+            for: [makeRunBlock(), treadmill], sharedEnvironment: .outdoor), .mixed)
+    }
+
+    func testLateWatchDataPreservesSamples() {
+        let saved = LinkedHealthWorkoutMetrics(healthKitWorkoutUUID: UUID(), activeCalories: 120, averageHeartRate: 124)
+        let update = LinkedHealthWorkoutMetrics(healthKitWorkoutUUID: saved.healthKitWorkoutUUID, activeCalories: 123)
+        let merged = update.fillingMissingValues(from: saved)
+        XCTAssertEqual(merged.averageHeartRate, 124)
+        XCTAssertEqual(merged.activeCalories, 123)
+    }
+
     func testStrengthExerciseCountExcludesCardioRecoveryAndNotes() {
         var strength = makeRunBlock()
         strength.kind = .exercise

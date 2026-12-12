@@ -7,12 +7,12 @@ import UIKit
 /// Challenge reuses the Training Plan visual language rather than carrying
 /// its own green/blue palette or heavier card treatments.
 private enum ChallengePlanTheme {
-    static let canvas = ATHLTHPlanDesign.canvas
-    static let ink = ATHLTHPlanDesign.ink
-    static let secondary = ATHLTHPlanDesign.secondaryInk
-    static let gold = ATHLTHPlanDesign.accent
-    static let line = ATHLTHPlanDesign.outline
-    static let soft = ATHLTHTheme.cardWarm.opacity(0.54)
+    static var canvas: Color { ATHLTHPlanDesign.canvas }
+    static var ink: Color { ATHLTHPlanDesign.ink }
+    static var secondary: Color { ATHLTHPlanDesign.secondaryInk }
+    static var gold: Color { ATHLTHPlanDesign.accent }
+    static var line: Color { ATHLTHPlanDesign.outline }
+    static var soft: Color { ATHLTHTheme.cardWarm.opacity(0.54) }
     static let radius = ATHLTHPlanDesign.cardRadius
 }
 

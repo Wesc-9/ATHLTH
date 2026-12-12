@@ -349,6 +349,15 @@ struct StrengthAdvancedConfiguration:
 }
 
 struct LinkedHealthWorkoutMetrics: Codable, Hashable {
+    // A delayed Watch result may contain only a subset of the original samples.
+    func fillingMissingValues(from saved: Self) -> Self {
+        Self(healthKitWorkoutUUID: healthKitWorkoutUUID ?? saved.healthKitWorkoutUUID,
+             duration: duration ?? saved.duration,
+             activeCalories: activeCalories ?? saved.activeCalories,
+             averageHeartRate: averageHeartRate ?? saved.averageHeartRate,
+             maxHeartRate: maxHeartRate ?? saved.maxHeartRate)
+    }
+
     var healthKitWorkoutUUID: UUID?
     var duration: TimeInterval?
     var activeCalories: Double?

@@ -33,7 +33,7 @@ actor ATHLTHLocalExerciseThumbnailLoader {
     private lazy var diskDirectory: URL? = {
         guard let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
         let version = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "unknown"
-        let directory = root.appendingPathComponent("ExerciseThumbnails-v1-" + version, isDirectory: true)
+        let directory = root.appendingPathComponent("ExerciseThumbnails-v1-" + version + "-2", isDirectory: true)
         if let siblings = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
             for sibling in siblings where sibling.lastPathComponent.hasPrefix("ExerciseThumbnails-v1-") && sibling != directory {
                 try? FileManager.default.removeItem(at: sibling)
