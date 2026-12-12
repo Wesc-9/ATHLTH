@@ -509,7 +509,7 @@ private struct ATHLTHSceneRootView: View {
             guard appSession.signedIn, scenePhase == .active,
                   !appSession.previewModeEnabled else { return }
             let owner = appSession.profile.userID
-            func maySync() -> Bool {
+            @MainActor func maySync() -> Bool {
                 !Task.isCancelled && appSession.signedIn &&
                     appSession.profile.userID == owner && scenePhase == .active &&
                     !appSession.previewModeEnabled

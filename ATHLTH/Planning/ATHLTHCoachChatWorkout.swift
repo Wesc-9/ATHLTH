@@ -413,7 +413,7 @@ enum ATHLTHCoachChatWorkoutFactory {
                     // another warm-up/cooldown around the returned workout.
                     let restSeconds = kind == .circuit
                         ? ATHLTHUniversalCoachPolicy.circuitRoundRestSeconds(
-                            hasRecordedExperience: experienced, targetRPE: 6,
+                            intent: intent, hasRecordedExperience: experienced, targetRPE: 6,
                             stationCount: stations.count)
                         : 75
                     blocks = ATHLTHUniversalCoachPolicy.groupedStrength(

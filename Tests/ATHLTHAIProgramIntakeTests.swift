@@ -2,6 +2,26 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHAIProgramIntakeTests: XCTestCase {
+    func testExplicitSessionStrengthGoalOverridesBroaderPlan() {
+        typealias Policy = ATHLTHUniversalCoachPolicy
+        XCTAssertEqual(Policy.strengthIntent(sessionGoal: "muskelvekst",
+            trainingGoal: "maksstyrke"), .hypertrophy)
+        XCTAssertEqual(Policy.strengthIntent(sessionGoal: "maksstyrke",
+            trainingGoal: "muskelvekst"), .maximalStrength)
+        XCTAssertEqual(Policy.strengthIntent(sessionGoal: "generell styrke",
+            trainingGoal: "muskelvekst"), .general)
+        XCTAssertEqual(Policy.strengthIntent(sessionGoal: "Rygg",
+            trainingGoal: "muskelvekst"), .hypertrophy)
+        let strength = Policy.strengthPrescription(intent: .maximalStrength,
+            hasRecordedExperience: true, compound: true, minutes: 40)
+        let hypertrophy = Policy.strengthPrescription(intent: .hypertrophy,
+            hasRecordedExperience: true, compound: true, minutes: 40)
+        XCTAssertLessThan(strength.reps, hypertrophy.reps)
+        XCTAssertGreaterThan(strength.restSeconds, hypertrophy.restSeconds)
+        XCTAssertEqual(Policy.strengthPrescription(intent: .maximalStrength,
+            hasRecordedExperience: false, compound: true, minutes: 40).reps, 10)
+    }
+
     func testCircuitRecoveryAdaptsToEffortExperienceAndGoal() {
         XCTAssertEqual(ATHLTHUniversalCoachPolicy.circuitRoundRestSeconds(
             hasRecordedExperience: true, targetRPE: 6, stationCount: 3), 60)

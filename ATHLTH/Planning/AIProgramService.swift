@@ -578,6 +578,20 @@ enum ATHLTHUniversalCoachPolicy {
         return .general
     }
 
+    /// A session's explicit strength objective takes precedence over the
+    /// broader plan. Unspecified or unrecognized session text inherits the
+    /// plan instead of accidentally overriding its objective.
+    static func strengthIntent(sessionGoal: String, trainingGoal: String) -> StrengthIntent {
+        let session = intent(goal: sessionGoal)
+        if session != .general { return session }
+        let normalized = sessionGoal.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if ["general", "general fitness", "general strength", "generell styrke",
+            "generell fysisk form", "generell form", "allmenn styrke"].contains(normalized) {
+            return .general
+        }
+        return intent(goal: trainingGoal)
+    }
+
     static func strengthPrescription(intent: StrengthIntent, hasRecordedExperience: Bool,
                                      compound: Bool, minutes: Int) -> StrengthPrescription {
         let sets = hasRecordedExperience && minutes >= 35 ? 3 : 2
@@ -2273,7 +2287,8 @@ final class AIProgramService {
             return actual == .circuit && distributed[.circuit] == nil && distributed[.strength] != nil
                 ? .strength : actual
         }
-        let strengthIntent = ATHLTHUniversalCoachPolicy.intent(goal: trainingGoal + " " + sessionGoal)
+        let strengthIntent = ATHLTHUniversalCoachPolicy.strengthIntent(
+            sessionGoal: sessionGoal, trainingGoal: trainingGoal)
         let locked = Set(request.existingDays.filter { !$0.existingSessions.isEmpty }.map {
             ($0.weekNumber - 1) * 7 + $0.dayIndex
         })
@@ -2605,7 +2620,7 @@ final class AIProgramService {
             let recordedNames = Set(recentCompletedSessions.flatMap { $0.sessions }.map(ATHLTHExerciseReferenceResolver.key))
             let familiarForPreference = recentNames.union(recordedNames)
             let provenExperience = (request.coachStrengthContext?.completedStrengthSessions ?? 0) >= 8
-            let intent = ATHLTHUniversalCoachPolicy.intent(goal: trainingGoal + " " + sessionGoal)
+            let intent = strengthIntent
             let basePrescription = ATHLTHUniversalCoachPolicy.strengthPrescription(
                 intent: intent, hasRecordedExperience: provenExperience, compound: true, minutes: minutes)
             let budget = max(0, minutes * 60 - 240)
