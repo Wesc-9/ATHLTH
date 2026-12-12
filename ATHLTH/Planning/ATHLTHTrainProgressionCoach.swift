@@ -60,6 +60,25 @@ enum ATHLTHTrainProgressionCoach {
         return candidates.sorted { $0.date < $1.date }
     }
 
+    // One planned workout supplies at most one observation, even after a sync retry.
+    private static func progressionLogs(_ plan: TrainingPlan, history: [StrengthWorkoutLog],
+                                        skipped: Set<UUID>, now: Date) -> [StrengthWorkoutLog] {
+        let ids = Set(plan.weeks.flatMap(\.days).flatMap(\.sessions).filter {
+            $0.kind == .strength && !$0.isExplicitRestDay && $0.cancelledAt == nil && !skipped.contains($0.id)
+        }.map(\.id))
+        let cutoff = now.addingTimeInterval(-56 * 86_400)
+        var seen = Set<UUID>()
+        var grouped: [UUID: [StrengthWorkoutLog]] = [:]
+        for log in history {
+            let end = log.endedAt ?? log.startedAt
+            guard log.isFinished, log.startedAt <= end, end >= cutoff, end <= now,
+                  let id = log.plannedSessionID, ids.contains(id), seen.insert(log.id).inserted else { continue }
+            grouped[id, default: []].append(log)
+        }
+        return grouped.values.compactMap { $0.count == 1 ? $0.first : nil }
+            .sorted { $0.startedAt > $1.startedAt }
+    }
+
     static func suggestions(
         plan: TrainingPlan,
         strengthHistory: [StrengthWorkoutLog],
@@ -72,19 +91,9 @@ enum ATHLTHTrainProgressionCoach {
         guard increaseKg.isFinite, (0.5...5).contains(increaseKg),
               let start = plan.startDate else { return [] }
 
-        let plannedIDs = Set(plan.weeks.flatMap(\.days)
-            .flatMap(\.sessions).map(\.id))
-        let cutoff = now.addingTimeInterval(-56 * 86_400)
-        let logList = strengthHistory.filter {
-            $0.isFinished && $0.startedAt <= now &&
-            ($0.endedAt ?? $0.startedAt) >= cutoff &&
-            ($0.endedAt ?? $0.startedAt) <= now &&
-            $0.plannedSessionID.map(plannedIDs.contains) == true
-        }
+        let logList = progressionLogs(plan, history: strengthHistory, skipped: skippedSessionIDs, now: now)
         var evidenceByIdentity: [String: [Evidence]] = [:]
-        var seenLogIDs = Set<UUID>()
         for log in logList {
-            guard seenLogIDs.insert(log.id).inserted else { continue }
             var grouped: [String: [StrengthExerciseLog]] = [:]
             for entry in log.exercises {
                 guard let key = ATHLTHCoachStrengthComparableHistory
@@ -273,14 +282,8 @@ enum ATHLTHTrainProgressionCoach {
         guard let goal = plan.builderProfile?.goal,
               goal == .getStronger || goal == .buildMuscle,
               let planStart = plan.startDate else { return ([], []) }
-        let plannedIDs = Set(plan.weeks.flatMap(\.days).flatMap(\.sessions).map(\.id))
-        let cutoff = now.addingTimeInterval(-56 * 86_400)
-        let completed = strengthHistory.filter {
-            $0.isFinished &&
-            $0.plannedSessionID.map(plannedIDs.contains) == true &&
-            ($0.endedAt ?? $0.startedAt) < now &&
-            ($0.endedAt ?? $0.startedAt) >= cutoff
-        }
+        let completed = progressionLogs(plan, history: strengthHistory, skipped: skippedSessionIDs, now: now)
+            .filter { ($0.endedAt ?? $0.startedAt) < now }
         let start = calendar.startOfDay(for: planStart)
         let today = calendar.startOfDay(for: now)
         var result: [RepetitionSuggestion] = []

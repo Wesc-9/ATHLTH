@@ -7,6 +7,12 @@ struct CoachPlanAdaptationView: View {
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var strength: StrengthWorkoutStore
 
+    private struct WorkoutChoice: Identifiable {
+        let id: UUID
+        let label: String
+    }
+
+    @State private var choices: [WorkoutChoice] = []
     @State private var userNotes = ""
     @State private var dailyFormAssessment: ATHLTHDailyFormPolicy.Assessment?
     @State private var isGenerating = false
@@ -117,18 +123,30 @@ struct CoachPlanAdaptationView: View {
             }
             .background(
                 ATHLTHPremiumCanvas(
-                    accent: ATHLTHTheme.vitality.opacity(0.34)
+                    accent: ATHLTHTheme.planGoldInk.opacity(0.34)
                 )
             )
             .navigationTitle("ATHLTH Coach")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
+                    Button(tr("Done", "Ferdig")) {
                         dismiss()
                     }
                 }
             }
+        }
+        .onChange(of: session.profile.userID) { _, _ in
+            userNotes = ""
+            choices = []
+            includeWorkoutEvidence = false
+            errorMessage = nil
+            infoMessage = nil
+        }
+        .onChange(of: userNotes) { _, _ in
+            choices = []
+            infoMessage = nil
+            errorMessage = nil
         }
         .task(id: session.profile.userID) { refreshDailyForm() }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("athlth.dailyCheckInDidUpdate"))) { _ in refreshDailyForm() }
@@ -136,12 +154,12 @@ struct CoachPlanAdaptationView: View {
 
     private var intro: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("ADAPT YOUR PLAN")
+            Text(tr("ADAPT YOUR PLAN", "TILPASS PLANEN"))
                 .font(.caption2.weight(.bold))
                 .tracking(2.4)
                 .foregroundStyle(ATHLTHTheme.mutedText)
 
-            Text("Life changed. Your plan can too.")
+            Text(tr("Life changed. Your plan can too.", "Tilpass planen til hverdagen"))
                 .font(
                     .system(
                         size: 31,
@@ -152,7 +170,7 @@ struct CoachPlanAdaptationView: View {
                 .foregroundStyle(ATHLTHTheme.primaryText)
 
             Text(
-                "ATHLTH Coach reviews your current plan, goals and recent training, then proposes changes. Nothing is changed until you accept."
+                tr("ATHLTH Coach reviews your current plan, goals and recent training, then proposes changes. Nothing is changed until you accept.", "Coach vurderer planen og foreslår én endring om gangen. Du godkjenner før noe endres.")
             )
             .font(.subheadline)
             .foregroundStyle(ATHLTHTheme.mutedText)
@@ -197,11 +215,11 @@ struct CoachPlanAdaptationView: View {
                  : ATHLTHLocalization.choose(english: "SELECTED", norwegian: "VALGT"))
                 .font(.caption2.weight(.bold))
                 .tracking(1.2)
-                .foregroundStyle(ATHLTHTheme.vitality)
+                .foregroundStyle(ATHLTHTheme.planGoldInk)
         }
         .padding(15)
         .background(
-            Color.white.opacity(0.78),
+            ATHLTHTrainDesign.paper.opacity(0.78),
             in: RoundedRectangle(
                 cornerRadius: 22,
                 style: .continuous
@@ -281,13 +299,55 @@ struct CoachPlanAdaptationView: View {
         }
     }
 
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    private func workoutChoices(_ plan: TrainingPlan, eligible: Set<UUID>) -> [WorkoutChoice] {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        guard let end = calendar.date(byAdding: .day, value: ATHLTHCoachAdaptationPolicy.horizon(userNotes),
+                                      to: today) else { return [] }
+        var result: [WorkoutChoice] = []
+        for day in ATHLTHCoachAdaptationPolicy.calendarDays(in: plan, calendar: calendar)
+            where day.date >= today && day.date < end {
+            for workout in day.sessions where eligible.contains(workout.id) {
+                guard !workout.isExplicitRestDay, workout.trainTogetherMode == nil, workout.cancelledAt == nil,
+                      workout.scheduledStart.map({ calendar.isDate($0, inSameDayAs: day.date) }) ?? true else { continue }
+                let date = workout.scheduledStart?.formatted(date: .abbreviated, time: .shortened)
+                    ?? day.date.formatted(date: .abbreviated, time: .omitted)
+                result.append(WorkoutChoice(id: workout.id, label: "\(date) · \(workout.title)"))
+            }
+        }
+        return result
+    }
+
+    @ViewBuilder private func choiceList(_ plan: TrainingPlan) -> some View {
+        if !choices.isEmpty {
+            Text(tr("Which upcoming workout should Coach review?", "Hvilken kommende økt skal Coach vurdere?"))
+                .font(.subheadline.bold())
+            ForEach(choices) { choice in
+                Button {
+                    Task { await generate(for: plan, selected: choice.id) }
+                } label: {
+                    Label(choice.label, systemImage: "calendar")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(ATHLTHTheme.accentSoft, in: RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+                .disabled(isGenerating)
+            }
+        }
+    }
+
     private func requestCard(_ plan: TrainingPlan) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("What changed?")
+            Text(tr("What changed?", "Hva har endret seg?"))
                 .font(.title3.weight(.bold))
 
             Text(
-                "Optional. Tell ATHLTH Coach about travel, a busy week, missed sessions or a change in availability."
+                tr("Optional. Tell ATHLTH Coach about travel, a busy week, missed sessions or a change in availability.", "Velg et forslag eller fortell hva du vil endre.")
             )
             .font(.caption)
             .foregroundStyle(ATHLTHTheme.mutedText)
@@ -314,12 +374,19 @@ struct CoachPlanAdaptationView: View {
                 }
             }
 
+            if ATHLTHCoachAdaptationPolicy.missedRequest(userNotes) {
+                Text(tr("Choose an upcoming workout to check the spacing. Missing health data alone never marks a workout as skipped.",
+                        "Velg en kommende økt for å vurdere avstanden mellom øktene. Manglende helsedata alene betyr ikke at du har hoppet over en økt."))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHTheme.mutedText)
+            }
             TextEditor(text: $userNotes)
+                .accessibilityLabel(tr("Note to Coach", "Beskjed til Coach"))
                 .frame(minHeight: 96)
                 .padding(10)
                 .scrollContentBackground(.hidden)
                 .background(
-                    Color.white.opacity(0.74),
+                    ATHLTHTrainDesign.paper.opacity(0.74),
                     in: RoundedRectangle(
                         cornerRadius: 16,
                         style: .continuous
@@ -378,9 +445,10 @@ struct CoachPlanAdaptationView: View {
                     systemImage: "checkmark.circle.fill"
                 )
                 .font(.caption)
-                .foregroundStyle(ATHLTHTheme.vitality)
+                .foregroundStyle(ATHLTHTheme.planGoldInk)
             }
 
+            choiceList(plan)
             Button {
                 Task {
                     await generate(for: plan)
@@ -396,8 +464,8 @@ struct CoachPlanAdaptationView: View {
 
                     Text(
                         isGenerating
-                            ? "ATHLTH Coach is reviewing…"
-                            : "Review my plan"
+                            ? tr("ATHLTH Coach is reviewing…", "Coach vurderer planen …")
+                            : tr("Review my plan", "Vurder planen")
                     )
                 }
                 .font(.headline)
@@ -417,7 +485,7 @@ struct CoachPlanAdaptationView: View {
         }
         .padding(17)
         .background(
-            Color.white.opacity(0.66),
+            ATHLTHTrainDesign.paper.opacity(0.66),
             in: RoundedRectangle(
                 cornerRadius: 24,
                 style: .continuous
@@ -430,10 +498,10 @@ struct CoachPlanAdaptationView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 15) {
             VStack(alignment: .leading, spacing: 5) {
-                Text("YOUR PLAN, ADAPTED")
+                Text(tr("YOUR PLAN, ADAPTED", "FORSLAG TIL ENDRING"))
                     .font(.caption2.weight(.bold))
                     .tracking(2.2)
-                    .foregroundStyle(ATHLTHTheme.vitality)
+                    .foregroundStyle(ATHLTHTheme.planGoldInk)
 
                 Text(proposal.headline)
                     .font(
@@ -457,13 +525,13 @@ struct CoachPlanAdaptationView: View {
 
             VStack(alignment: .leading, spacing: 5) {
                 Label(
-                    "Why these changes?",
+                    tr("Why these changes?", "Hvorfor denne endringen?"),
                     systemImage: "lightbulb.max.fill"
                 )
                 .font(.subheadline.weight(.semibold))
 
                 Text(
-                    "ATHLTH Coach uses the context available in ATHLTH and your note above. It does not assume missing health data means you skipped training."
+                    tr("ATHLTH Coach uses the context available in ATHLTH and your note above. It does not assume missing health data means you skipped training.", "Coach vurderer planen og beskjeden din. Manglende helsedata betyr ikke at du har hoppet over en økt.")
                 )
                 .font(.caption)
                 .foregroundStyle(ATHLTHTheme.mutedText)
@@ -475,7 +543,7 @@ struct CoachPlanAdaptationView: View {
                     session.dismissCoachPlanProposal()
                     infoMessage = "Proposal dismissed. Your plan was not changed."
                 } label: {
-                    Text("Keep current plan")
+                    Text(tr("Keep current plan", "Behold planen"))
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .frame(height: 50)
@@ -486,7 +554,7 @@ struct CoachPlanAdaptationView: View {
                     Task { await apply(proposal) }
                 } label: {
                     Label(
-                        "Accept changes",
+                        tr("Accept changes", "Godkjenn endringen"),
                         systemImage: "checkmark"
                     )
                     .font(.subheadline.weight(.semibold))
@@ -503,7 +571,7 @@ struct CoachPlanAdaptationView: View {
         }
         .padding(17)
         .background(
-            Color.white.opacity(0.76),
+            ATHLTHTrainDesign.paper.opacity(0.76),
             in: RoundedRectangle(
                 cornerRadius: 25,
                 style: .continuous
@@ -558,7 +626,7 @@ struct CoachPlanAdaptationView: View {
                         )
                     )
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(ATHLTHTheme.vitality)
+                    .foregroundStyle(ATHLTHTheme.planGoldInk)
                 } else if let targetDate = change.targetDate {
                     Text(
                         targetDate.formatted(
@@ -567,7 +635,7 @@ struct CoachPlanAdaptationView: View {
                         )
                     )
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(ATHLTHTheme.vitality)
+                    .foregroundStyle(ATHLTHTheme.planGoldInk)
                 }
 
                 if !change.reason.isEmpty {
@@ -595,7 +663,7 @@ struct CoachPlanAdaptationView: View {
 
         if !records.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Text("RECENT COACH CHANGES")
+                Text(tr("RECENT COACH CHANGES", "SISTE ENDRINGER FRA COACH"))
                     .font(.caption2.weight(.bold))
                     .tracking(2)
                     .foregroundStyle(ATHLTHTheme.mutedText)
@@ -620,17 +688,17 @@ struct CoachPlanAdaptationView: View {
                         Spacer()
 
                         if record.revertedAt != nil {
-                            Text("Undone")
+                            Text(tr("Undone", "Angret"))
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(ATHLTHTheme.mutedText)
                         } else {
-                            Button("Undo") {
+                            Button(tr("Undo", "Angre")) {
                                 if session.revertCoachPlanAdaptation(record.id) {
                                     appliedRecordID = nil
                                     infoMessage = "The previous plan version was restored."
                                 } else {
                                     errorMessage =
-                                        "This change can no longer be undone because the plan has been edited since."
+                                        tr("This change can no longer be undone because the plan has been edited since.", "Planen er endret siden sist. Du kan ikke lenger angre denne endringen.")
                                 }
                             }
                             .font(.caption.weight(.semibold))
@@ -638,7 +706,7 @@ struct CoachPlanAdaptationView: View {
                     }
                     .padding(13)
                     .background(
-                        Color.white.opacity(0.64),
+                        ATHLTHTrainDesign.paper.opacity(0.64),
                         in: RoundedRectangle(
                             cornerRadius: 17,
                             style: .continuous
@@ -655,18 +723,18 @@ struct CoachPlanAdaptationView: View {
                 .font(.title2)
                 .foregroundStyle(ATHLTHTheme.accentDeep)
 
-            Text("Start a training plan first")
+            Text(tr("Start a training plan first", "Start en treningsplan først"))
                 .font(.headline)
 
             Text(
-                "ATHLTH Coach needs an active plan before it can propose safe changes."
+                tr("ATHLTH Coach needs an active plan before it can propose safe changes.", "Coach trenger en aktiv treningsplan for å foreslå endringer.")
             )
             .font(.subheadline)
             .foregroundStyle(ATHLTHTheme.mutedText)
         }
         .padding(18)
         .background(
-            Color.white.opacity(0.72),
+            ATHLTHTrainDesign.paper.opacity(0.72),
             in: RoundedRectangle(
                 cornerRadius: 22,
                 style: .continuous
@@ -676,8 +744,9 @@ struct CoachPlanAdaptationView: View {
 
     @MainActor
     private func generate(
-        for plan: TrainingPlan
+        for plan: TrainingPlan, selected: UUID? = nil
     ) async {
+        guard !isGenerating else { return }
         guard session.signedIn, session.hasPaidAccess else {
             errorMessage = (session.signedIn ? AIProgramError.premiumRequired : AIProgramError.sessionExpired).localizedDescription
             return
@@ -710,13 +779,31 @@ struct CoachPlanAdaptationView: View {
         )
 
         do {
-            let eligibleIDs = ATHLTHPlanReviewEligibility.editableIDs(
+            var eligibleIDs = ATHLTHPlanReviewEligibility.editableIDs(
                 in: plan, store: session, healthWorkouts: health.workouts,
                 strengthHistory: strength.workoutHistory)
+            let skippedIDs = Set(plan.weeks.flatMap(\.days).flatMap(\.sessions).filter {
+                session.isPlanSessionSkipped(planID: plan.id, sessionID: $0.id)
+            }.map(\.id))
+            eligibleIDs.subtract(skippedIDs)
+            choices = []
+            if selected != nil || ATHLTHCoachAdaptationPolicy.missedRequest(userNotes)
+                || ATHLTHCoachLocalPlanReview.isMoveRequest(userNotes) {
+                let available = workoutChoices(plan, eligible: eligibleIDs)
+                guard let selected, available.contains(where: { $0.id == selected }) else {
+                    choices = available
+                    if available.isEmpty {
+                        infoMessage = tr("No upcoming workout can be changed in this period.",
+                                         "Ingen kommende økter kan endres i denne perioden.")
+                    }
+                    return
+                }
+                eligibleIDs = [selected]
+            }
             let evidence = CoachHistoryPermission.isEnabled(userID: requestOwner)
                 ? ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: health.workouts) : [:]
             let generated = try await service.generate(request: request, plan: plan, eligibleIDs: eligibleIDs,
-                aerobicEvidence: evidence)
+                skippedIDs: skippedIDs, aerobicEvidence: evidence)
             guard session.signedIn, session.profile.userID == requestOwner else { return }
 
             guard !generated.changes.isEmpty else {
@@ -728,7 +815,7 @@ struct CoachPlanAdaptationView: View {
 
             guard session.stageCoachPlanProposal(generated) else {
                 errorMessage =
-                    "Your plan changed while ATHLTH Coach was reviewing it. Run the review again."
+                    tr("Your plan changed while ATHLTH Coach was reviewing it. Run the review again.", "Planen ble endret under vurderingen. Prøv igjen.")
                 return
             }
         } catch {

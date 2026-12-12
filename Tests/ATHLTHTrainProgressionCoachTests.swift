@@ -529,3 +529,20 @@ extension ATHLTHTrainProgressionCoachTests {
         XCTAssertNil(next(plan, skipped: [third, fourth]))
     }
 }
+
+extension ATHLTHTrainProgressionCoachTests {
+    func testProgressionRequiresTwoDistinctNonSkippedSessions() {
+        let plan = makePlan(weeks: 3)
+        let ids = plan.weeks.map { $0.days[0].sessions[0].id }
+        let first = logged(ids[0], offset: 0)
+        let second = logged(ids[1], offset: 1)
+        func suggests(_ logs: [StrengthWorkoutLog], skipped: Set<UUID> = []) -> Bool {
+            !ATHLTHTrainProgressionCoach.suggestions(plan: plan, strengthHistory: logs,
+                completedSessionIDs: Set(ids.prefix(2)).subtracting(skipped),
+                skippedSessionIDs: skipped, now: date(week: 3)).isEmpty
+        }
+        XCTAssertTrue(suggests([first, second]))
+        XCTAssertFalse(suggests([first, second], skipped: [ids[1]]))
+        XCTAssertFalse(suggests([first, logged(ids[0], offset: 1)]))
+    }
+}

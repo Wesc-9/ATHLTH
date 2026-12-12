@@ -156,3 +156,37 @@ final class ATHLTHCoachLocalPlanReviewTests: XCTestCase {
     }
 
 }
+
+extension ATHLTHCoachLocalPlanReviewTests {
+    @MainActor func testMissedWorkoutOnlyMovesForBetterSpacingAndRespectsActualDates() throws {
+        let suite = "ATHLTHSpacing.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = AppSessionStore(defaults: defaults)
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        var plan = try XCTUnwrap(store.createTrainingPlan(title: "Spacing", summary: "", weekCount: 1, startDate: today))
+        func run(_ date: Date? = nil) -> PlannedSession {
+            PlannedSession(id: UUID(), title: "Run", kind: .running,
+                scheduledStart: date, durationMinutes: 30, targetDistanceKilometers: nil,
+                targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: [], notes: nil)
+        }
+        let first = run()
+        let tomorrow = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: today))
+        let peer = run(tomorrow)
+        plan.weeks[0].days[0].sessions = [first]
+        plan.weeks[0].days[6].sessions = [peer]
+        let notes = "Jeg gikk glipp av en økt"
+        let change = try XCTUnwrap(ATHLTHCoachAdaptationPolicy.candidates(
+            in: plan, eligibleIDs: [first.id], notes: notes, now: today).first)
+        XCTAssertEqual(change.targetDate, calendar.date(byAdding: .day, value: 3, to: today))
+        XCTAssertTrue(ATHLTHCoachAdaptationPolicy.candidates(in: plan, eligibleIDs: [first.id],
+            notes: notes, skippedIDs: [peer.id], now: today).isEmpty)
+        let move = try XCTUnwrap(ATHLTHCoachAdaptationPolicy.candidates(in: plan, eligibleIDs: [first.id],
+            notes: "Flytt økt", skippedIDs: [peer.id], now: today).first)
+        XCTAssertNotEqual(move.targetDate, tomorrow)
+        plan.weeks[0].days[1].sessions = [run()]
+        XCTAssertTrue(ATHLTHCoachAdaptationPolicy.candidates(in: plan,
+            eligibleIDs: [plan.weeks[0].days[1].sessions[0].id], notes: "Flytt økten i dag", now: today).isEmpty)
+    }
+}

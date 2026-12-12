@@ -167,36 +167,73 @@ enum ATHLTHCoachAdaptationPolicy {
         let sessions: [PlannedSession]
     }
 
+    static func missedRequest(_ notes: String) -> Bool {
+        let input = notes.lowercased()
+        return ["missed", "skipped", "gikk glipp", "ikke gjennomført", "uteblitt",
+                "hoppet over", "rakk ikke", "fikk ikke trent"].contains { input.contains($0) }
+    }
+
+    static func horizon(_ notes: String) -> Int {
+        let input = notes.lowercased()
+        return ["next two weeks", "next 14 days", "neste to uker", "neste 14 dager", "kommende to uker"]
+            .contains { input.contains($0) } ? 14 : 7
+    }
+
+    static func calendarDays(in plan: TrainingPlan, calendar: Calendar) -> [Day] {
+        guard let start = plan.startDate else { return [] }
+        let first = calendar.startOfDay(for: start)
+        var days: [Day] = []
+        for week in plan.weeks where week.weekNumber > 0 && week.weekNumber <= plan.weeks.count {
+            for day in week.days where (1...7).contains(day.dayIndex) {
+                let offset = (week.weekNumber - 1) * 7 + day.dayIndex - 1
+                guard let date = calendar.date(byAdding: .day, value: offset, to: first),
+                      ATHLTHTrainingPlanSchedule.contains(date, start: start, end: plan.endDate,
+                          weekCount: plan.weeks.count, calendar: calendar) else { continue }
+                days.append(Day(week: week.weekNumber, date: date, sessions: day.sessions))
+            }
+        }
+        return days.sorted { $0.date < $1.date }
+    }
+
+    // Also protect a date occupied by a workout moved from another day.
+    static func occupiedDates(in plan: TrainingPlan, calendar: Calendar) -> Set<Date> {
+        Set(plan.weeks.flatMap(\.days).flatMap(\.sessions).compactMap { workout in
+            guard workout.cancelledAt == nil, let date = workout.scheduledStart else { return nil }
+            return calendar.startOfDay(for: date)
+        })
+    }
+
     static func candidates(in plan: TrainingPlan, eligibleIDs: Set<UUID>,
-                           notes: String, now: Date = Date(),
+                           notes: String, skippedIDs: Set<UUID> = [], now: Date = Date(),
                            calendar: Calendar = .current,
                            aerobicEvidence: [ATHLTHCoachMode: ATHLTHUniversalCoachPolicy.AerobicEvidence] = [:]) -> [CoachPlanChange] {
         func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
-        guard let start = plan.startDate else { return [] }
+        guard plan.startDate != nil else { return [] }
         let text = notes.lowercased()
         let lighter = ["shorter", "reduce", "less", "easier", "lighter", "kortere", "reduser", "roligere", "lettere", "mindre"].contains { text.contains($0) }
         let rest = ["recovery day", "rest day", "hviledag", "sykdom", "illness"].contains { text.contains($0) }
         let move = ["move ", "reschedule", "postpone", "flytt", "utsett", "busy", "travel", "travelt", "reise"].contains { text.contains($0) }
-        let missed = ["missed", "skipped", "gikk glipp", "ikke gjennomført", "uteblitt", "hoppet over"].contains { text.contains($0) }
+        let missed = missedRequest(notes)
+        let todayOnly = text.contains("i dag") || text.contains("today")
         let evidenceReview = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
             ["review", "gjennomgå", "vurder", "oppdater"].contains { text.contains($0) }
         let today = calendar.startOfDay(for: now)
-        let all: [Day] = plan.weeks.enumerated().flatMap { week, item in
-            item.days.compactMap { day -> Day? in
-                guard (1...7).contains(day.dayIndex),
-                      let date = calendar.date(byAdding: .day, value: week * 7 + day.dayIndex - 1,
-                                               to: calendar.startOfDay(for: start)) else { return nil }
-                guard ATHLTHTrainingPlanSchedule.contains(date, start: start, end: plan.endDate,
-                    weekCount: plan.weeks.count, calendar: calendar) else { return nil }
-                return Day(week: week, date: date, sessions: day.sessions)
+        let all = calendarDays(in: plan, calendar: calendar)
+        let occupied = occupiedDates(in: plan, calendar: calendar)
+        guard let end = calendar.date(byAdding: .day, value: horizon(notes), to: today) else { return [] }
+        // Use effective dates even if the stored day and scheduled date differ.
+        var neighbors: [Date: [PlannedSession]] = [:]
+        for day in all {
+            for workout in day.sessions where !workout.isExplicitRestDay &&
+                workout.cancelledAt == nil && !skippedIDs.contains(workout.id) {
+                let date = calendar.startOfDay(for: workout.scheduledStart ?? day.date)
+                neighbors[date, default: []].append(workout)
             }
-        }.sorted { $0.date < $1.date }
+        }
         var results: [CoachPlanChange] = []
-        // A multiweek review is explicit; still apply one proposal at a time.
-        let multiweek = ["next two weeks", "next 14 days", "neste to uker", "neste 14 dager", "kommende to uker"]
-            .contains { text.contains($0) }
-        for day in all.filter({ $0.date >= today }).prefix(multiweek ? 14 : 7) {
-            for workout in day.sessions where eligibleIDs.contains(workout.id) {
+        for day in all where day.date >= today && day.date < end {
+            if todayOnly && day.date != today { continue }
+            for workout in day.sessions where eligibleIDs.contains(workout.id) && !skippedIDs.contains(workout.id) {
                 guard !workout.isExplicitRestDay, workout.cancelledAt == nil, workout.trainTogetherMode == nil,
                       workout.scheduledStart.map({ calendar.isDate($0, inSameDayAs: day.date) }) ?? true else { continue }
                 if lighter && !rest, let duration = workout.durationMinutes,
@@ -236,8 +273,9 @@ enum ATHLTHCoachAdaptationPolicy {
                 let muscles = ATHLTHCoachScheduleVariety.muscleKeys(blocks)
                 func crowding(at date: Date) -> Int {
                     var result = 0
-                    for neighbor in all where abs(calendar.dateComponents([.day], from: date, to: neighbor.date).day ?? 99) == 1 {
-                        for other in neighbor.sessions where other.id != workout.id && !other.isExplicitRestDay && other.cancelledAt == nil {
+                    for offset in [-1, 1] {
+                        guard let date = calendar.date(byAdding: .day, value: offset, to: date) else { continue }
+                        for other in neighbors[date] ?? [] where other.id != workout.id {
                             let otherBlocks = other.resolvedWorkoutBlocks
                             result += muscles.intersection(ATHLTHCoachScheduleVariety.muscleKeys(otherBlocks)).count * 5
                             if demanding && ATHLTHUniversalCoachPolicy.isDemanding(otherBlocks) { result += 30 }
@@ -247,15 +285,17 @@ enum ATHLTHCoachAdaptationPolicy {
                     return result
                 }
                 let before = crowding(at: day.date)
-                let targets = all.filter {
-                    $0.week == day.week && $0.date > day.date && $0.sessions.isEmpty &&
-                    permitsCoachMove(to: $0.date, in: plan, calendar: calendar) &&
-                    crowding(at: $0.date) <= before && (!missed || move || rest || crowding(at: $0.date) < before)
-                }.sorted { lhs, rhs in
-                    let l = crowding(at: lhs.date), r = crowding(at: rhs.date)
-                    return l == r ? lhs.date < rhs.date : l < r
+                let targets = all.compactMap { target -> (day: Day, score: Int)? in
+                    guard target.week == day.week, target.date > day.date, target.date < end,
+                          target.sessions.isEmpty, !occupied.contains(target.date),
+                          permitsCoachMove(to: target.date, in: plan, calendar: calendar) else { return nil }
+                    let score = crowding(at: target.date)
+                    guard score <= before, !missed || move || rest || score < before else { return nil }
+                    return (target, score)
                 }
-                if let target = targets.first {
+                if let target = targets.min(by: {
+                    $0.score == $1.score ? $0.day.date < $1.day.date : $0.score < $1.score
+                })?.day {
                     results.append(CoachPlanChange(kind: .moveWorkout, sessionID: workout.id,
                         sourceDate: day.date, targetDate: target.date, title: workout.title,
                         summary: tr("Move to \(target.date.formatted(date: .abbreviated, time: .omitted))",
@@ -281,11 +321,12 @@ final class CoachPlanAdaptationService {
         request: CoachPlanAdaptationRequest,
         plan: TrainingPlan? = nil,
         eligibleIDs: Set<UUID> = [],
+        skippedIDs: Set<UUID> = [],
         aerobicEvidence: [ATHLTHCoachMode: ATHLTHUniversalCoachPolicy.AerobicEvidence] = [:]
     ) async throws -> CoachPlanChangeProposal {
         let candidates: [CoachPlanChange]
         if let plan, plan.id == request.planID, plan.version == request.planVersion {
-            candidates = ATHLTHCoachAdaptationPolicy.candidates(in: plan, eligibleIDs: eligibleIDs, notes: request.userNotes, aerobicEvidence: aerobicEvidence)
+            candidates = ATHLTHCoachAdaptationPolicy.candidates(in: plan, eligibleIDs: eligibleIDs, notes: request.userNotes, skippedIDs: skippedIDs, aerobicEvidence: aerobicEvidence)
         } else { candidates = [] }
         try Task.checkCancellation()
         return CoachPlanChangeProposal(

@@ -3555,7 +3555,7 @@ final class AppSessionStore: ObservableObject {
         guard var plan = trainingPlan(withID: proposal.planID),
               proposal.status == .proposed,
               proposal.isStillValid(for: plan),
-              pendingCoachPlanProposal?.id == proposal.id,
+              pendingCoachPlanProposal == proposal,
               proposal.changes.count == 1
         else {
             return false
@@ -3637,6 +3637,8 @@ final class AppSessionStore: ObservableObject {
                       target.week == source.week, target.day != source.day,
                       ATHLTHCoachAdaptationPolicy.permitsCoachMove(to: targetDate, in: plan, calendar: calendar),
                       calendar.startOfDay(for: targetDate) > calendar.startOfDay(for: sourceDate),
+                      !ATHLTHCoachAdaptationPolicy.occupiedDates(in: plan, calendar: calendar)
+                        .contains(calendar.startOfDay(for: targetDate)),
                       plan.weeks[target.week].days[target.day].sessions.isEmpty
                 else { return false }
 
@@ -3824,6 +3826,10 @@ final class AppSessionStore: ObservableObject {
         coachPlanAdaptationHistory[index].revertedAt = Date()
 
         replaceTrainingPlan(restored)
+        if let id = record.proposal.changes.first?.sessionID,
+           let original = restored.weeks.flatMap(\.days).flatMap(\.sessions).first(where: { $0.id == id }) {
+            PlannedWorkoutReminderScheduler.sync(original)
+        }
         persistAccountContent()
         return true
     }
