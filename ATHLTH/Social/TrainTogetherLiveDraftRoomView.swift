@@ -113,6 +113,26 @@ private struct TrainTogetherApproveDraftParameters: Encodable {
     }
 }
 
+/// A revision is meaningful only within its own workout room.
+enum ATHLTHTrainTogetherDraftAdmission {
+    static func accepts(_ incoming: TrainTogetherLiveDraft, over current: TrainTogetherLiveDraft?) -> Bool {
+        guard let current, current.sourceWorkoutID == incoming.sourceWorkoutID else { return true }
+        guard current.ownerID == incoming.ownerID, current.partnerID == incoming.partnerID,
+              incoming.revision >= current.revision else { return false }
+        if incoming.cancelledAt != nil { return true }
+        if current.cancelledAt != nil { return false }
+        return incoming.revision > current.revision ||
+            ((!current.ownerApproved || incoming.ownerApproved) &&
+             (!current.partnerApproved || incoming.partnerApproved))
+    }
+
+    static func permitsResponse(sourceID: UUID, ownerID: UUID,
+                                currentSourceID: UUID?, currentOwnerID: UUID?,
+                                cancelled: Bool) -> Bool {
+        !cancelled && sourceID == currentSourceID && ownerID == currentOwnerID
+    }
+}
+
 /// Database compare-and-swap protects concurrent edits. Realtime is a wakeup
 /// signal only; every notification reloads the authorized current revision.
 @MainActor
@@ -136,6 +156,8 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
     private var refreshInFlight = false
     private var pendingRefreshSourceID: UUID?
     private var latestRequestedSourceID: UUID?
+    private var latestRequestedOwnerID: UUID?
+    private var mutationGeneration = UUID()
     private var cachedWorkoutID: UUID?
     private var cachedWorkoutRevision: Int?
     private var cachedWorkout: PlannedSession?
@@ -159,6 +181,7 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
     /// same revision) if two network requests finish out of order.
     private func apply(_ incoming: TrainTogetherLiveDraft?) {
         if let incoming {
+            guard ATHLTHTrainTogetherDraftAdmission.accepts(incoming, over: draft) else { return }
             if incoming.cancelledAt != nil {
                 withdrawnSourceIDs.insert(incoming.sourceWorkoutID)
                 if draft?.sourceWorkoutID == incoming.sourceWorkoutID { draft = nil }
@@ -167,15 +190,27 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
             }
             guard !isWithdrawn(incoming.sourceWorkoutID) else { return }
         }
-        if let current = draft, let incoming {
-            if incoming.revision < current.revision { return }
-            if incoming.revision == current.revision,
-               (current.ownerApproved && !incoming.ownerApproved ||
-                current.partnerApproved && !incoming.partnerApproved) {
-                return
-            }
-        }
         if draft != incoming { draft = incoming }
+    }
+
+    private func responseIsCurrent(sourceID: UUID, owner: UUID) -> Bool {
+        ATHLTHTrainTogetherDraftAdmission.permitsResponse(
+            sourceID: sourceID, ownerID: owner,
+            currentSourceID: latestRequestedSourceID,
+            currentOwnerID: client.auth.currentUser?.id,
+            cancelled: Task.isCancelled
+        ) && latestRequestedOwnerID == owner
+    }
+
+    private func applyMutation(_ updated: TrainTogetherLiveDraft, sourceID: UUID, owner: UUID) -> Bool {
+        guard responseIsCurrent(sourceID: sourceID, owner: owner),
+              updated.sourceWorkoutID == sourceID,
+              updated.ownerID == owner || updated.partnerID == owner else { return false }
+        // A SELECT started before this acknowledged write cannot clear or
+        // overwrite the newer local result, including a nil/legacy response.
+        mutationGeneration = UUID()
+        apply(updated)
+        return !isWithdrawn(sourceID)
     }
 
     static func mergingEditorRecipe(_ edited: PlannedSession, into source: PlannedSession) -> PlannedSession {
@@ -280,21 +315,37 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
 
     func refresh(_ sourceID: UUID, quiet: Bool = false) async {
         guard let owner = client.auth.currentUser?.id else { return }
+        if latestRequestedOwnerID != owner || latestRequestedSourceID != sourceID {
+            if latestRequestedOwnerID != owner {
+                withdrawnSourceIDs = []
+            }
+            draft = nil
+            confirmedMissingSourceID = nil
+            staleSourceID = nil
+            errorMessage = nil
+            mutationGeneration = UUID()
+        }
         latestRequestedSourceID = sourceID
+        latestRequestedOwnerID = owner
         if refreshInFlight {
             pendingRefreshSourceID = sourceID
             return
         }
 
         refreshInFlight = true
+        let requestGeneration = mutationGeneration
         if !quiet && draft == nil { isLoading = true }
         defer {
             if isLoading { isLoading = false }
             refreshInFlight = false
             if let pending = pendingRefreshSourceID {
                 pendingRefreshSourceID = nil
+                let pendingOwner = latestRequestedOwnerID
                 Task { @MainActor [weak self] in
-                    await self?.refresh(pending, quiet: true)
+                    guard let self, self.latestRequestedSourceID == pending,
+                          self.latestRequestedOwnerID == pendingOwner,
+                          self.client.auth.currentUser?.id == pendingOwner else { return }
+                    await self.refresh(pending, quiet: true)
                 }
             }
         }
@@ -307,9 +358,10 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
                 .limit(1)
                 .execute()
                 .value
-            guard !Task.isCancelled, client.auth.currentUser?.id == owner,
-                  latestRequestedSourceID == sourceID else { return }
-            guard rows.first.map({ $0.ownerID == owner || $0.partnerID == owner }) ?? true else { return }
+            guard responseIsCurrent(sourceID: sourceID, owner: owner),
+                  requestGeneration == mutationGeneration else { return }
+            guard rows.first.map({ $0.sourceWorkoutID == sourceID &&
+                ($0.ownerID == owner || $0.partnerID == owner) }) ?? true else { return }
             if staleSourceID != nil { staleSourceID = nil }
             confirmedMissingSourceID = rows.isEmpty && !isWithdrawn(sourceID) ? sourceID : nil
             apply(rows.first)
@@ -318,8 +370,8 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
         } catch is CancellationError {
             return
         } catch {
-            guard !Task.isCancelled, client.auth.currentUser?.id == owner,
-                  latestRequestedSourceID == sourceID else { return }
+            guard responseIsCurrent(sourceID: sourceID, owner: owner),
+                  requestGeneration == mutationGeneration else { return }
             if staleSourceID != sourceID { staleSourceID = sourceID }
             if !quiet { errorMessage = error.localizedDescription }
         }
@@ -352,25 +404,25 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
                     snapshot: try Self.encode(proposed)
                 )
             ).execute().value
-            guard !Task.isCancelled, client.auth.currentUser?.id == owner else { return false }
-            // The RPC returns the authoritative new revision. No follow-up
-            // SELECT is needed just to reflect the athlete's own edit.
-            apply(updated)
-            guard !isWithdrawn(updated.sourceWorkoutID) else { return false }
+            guard applyMutation(updated, sourceID: current.sourceWorkoutID, owner: owner) else { return false }
             if errorMessage != nil { errorMessage = nil }
             return true
         } catch {
+            guard responseIsCurrent(sourceID: current.sourceWorkoutID, owner: owner) else { return false }
             let failure = error.localizedDescription
             await refresh(current.sourceWorkoutID, quiet: true)
-            errorMessage = failure
+            if responseIsCurrent(sourceID: current.sourceWorkoutID, owner: owner) {
+                errorMessage = failure
+            }
             return false
         }
     }
 
     @discardableResult
     func negotiateStart(_ date: Date?, accept: Bool, basedOn revision: Int) async -> Bool {
-        guard let current = draft, !isWorking, current.revision == revision,
-              current.cancelledAt == nil else {
+        guard let owner = client.auth.currentUser?.id, let current = draft, !isWorking,
+              current.ownerID == owner || current.partnerID == owner,
+              current.revision == revision, current.cancelledAt == nil else {
             errorMessage = ATHLTHLocalization.choose(english: "The workout changed. Refresh before replying.", norwegian: "Økten er endret. Oppdater før du svarer.")
             return false
         }
@@ -384,20 +436,24 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
                     accept: accept, start: date?.timeIntervalSinceReferenceDate
                 )
             ).execute().value
-            apply(updated)
-            guard !isWithdrawn(updated.sourceWorkoutID) else { return false }
+            guard applyMutation(updated, sourceID: current.sourceWorkoutID, owner: owner) else { return false }
             errorMessage = nil
             return true
         } catch {
+            guard responseIsCurrent(sourceID: current.sourceWorkoutID, owner: owner) else { return false }
             let failure = error.localizedDescription
             await refresh(current.sourceWorkoutID, quiet: true)
-            errorMessage = failure
+            if responseIsCurrent(sourceID: current.sourceWorkoutID, owner: owner) {
+                errorMessage = failure
+            }
             return false
         }
     }
 
     func approve(basedOn revision: Int? = nil) async {
-        guard let current = draft, !isWorking, current.proposedStart == nil else { return }
+        guard let owner = client.auth.currentUser?.id, let current = draft, !isWorking,
+              current.ownerID == owner || current.partnerID == owner,
+              current.cancelledAt == nil, current.proposedStart == nil else { return }
         guard revision == nil || revision == current.revision else {
             errorMessage = ATHLTHLocalization.choose(english: "The workout changed. Refresh before approving.", norwegian: "Økten er endret. Oppdater før du godkjenner.")
             return
@@ -412,13 +468,15 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
                     expectedRevision: current.revision
                 )
             ).execute().value
-            apply(updated)
-            guard !isWithdrawn(updated.sourceWorkoutID) else { return }
+            guard applyMutation(updated, sourceID: current.sourceWorkoutID, owner: owner) else { return }
             if errorMessage != nil { errorMessage = nil }
         } catch {
+            guard responseIsCurrent(sourceID: current.sourceWorkoutID, owner: owner) else { return }
             let failure = error.localizedDescription
             await refresh(current.sourceWorkoutID, quiet: true)
-            errorMessage = failure
+            if responseIsCurrent(sourceID: current.sourceWorkoutID, owner: owner) {
+                errorMessage = failure
+            }
         }
     }
 

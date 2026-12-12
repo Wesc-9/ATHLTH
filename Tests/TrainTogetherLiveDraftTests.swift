@@ -247,6 +247,46 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         XCTAssertEqual(ATHLTHMeetingCheckInPolicy.evaluate(fix(63.4012, accuracy: 30), meeting: meeting, now: now), .inaccurate)
     }
 
+    func testDraftResponseScopeRejectsOtherRoomAccountAndCancellation() {
+        let owner = UUID(), room = UUID()
+        typealias Policy = ATHLTHTrainTogetherDraftAdmission
+        XCTAssertTrue(Policy.permitsResponse(sourceID: room, ownerID: owner,
+            currentSourceID: room, currentOwnerID: owner, cancelled: false))
+        XCTAssertFalse(Policy.permitsResponse(sourceID: room, ownerID: owner,
+            currentSourceID: UUID(), currentOwnerID: owner, cancelled: false))
+        XCTAssertFalse(Policy.permitsResponse(sourceID: room, ownerID: owner,
+            currentSourceID: room, currentOwnerID: UUID(), cancelled: false))
+        XCTAssertFalse(Policy.permitsResponse(sourceID: room, ownerID: owner,
+            currentSourceID: room, currentOwnerID: owner, cancelled: true))
+    }
+
+    func testRevisionComparisonIsScopedToRoomAndParticipants() throws {
+        let first = try decodedDraft(workout: workout(kind: .running),
+            ownerApproved: 4, partnerApproved: 4, editMode: "collaborative")
+        let other = try decodedDraft(workout: workout(kind: .running),
+            ownerApproved: nil, partnerApproved: nil, editMode: "collaborative")
+        XCTAssertTrue(ATHLTHTrainTogetherDraftAdmission.accepts(other, over: first))
+        // Encode a valid same-room row with the original participants.
+        let snapshot = first.workoutSnapshot
+        var row: [String: Any] = [
+            "source_workout_id": first.sourceWorkoutID.uuidString,
+            "owner_id": first.ownerID.uuidString, "partner_id": first.partnerID.uuidString,
+            "edit_mode": first.editMode, "participation_mode": first.participationMode,
+            "workout_snapshot": snapshot, "revision": 3,
+            "owner_approved_revision": 3, "partner_approved_revision": 3
+        ]
+        func decode() throws -> TrainTogetherLiveDraft {
+            try JSONDecoder().decode(TrainTogetherLiveDraft.self, from: JSONSerialization.data(withJSONObject: row))
+        }
+        XCTAssertFalse(ATHLTHTrainTogetherDraftAdmission.accepts(try decode(), over: first))
+        row["revision"] = 4
+        XCTAssertFalse(ATHLTHTrainTogetherDraftAdmission.accepts(try decode(), over: first))
+        row["revision"] = 5
+        XCTAssertTrue(ATHLTHTrainTogetherDraftAdmission.accepts(try decode(), over: first))
+        row["partner_id"] = UUID().uuidString
+        XCTAssertFalse(ATHLTHTrainTogetherDraftAdmission.accepts(try decode(), over: first))
+    }
+
     func testBothMustApproveTheSameRevisionBeforeReady() throws {
         let session = workout(kind: .running)
         let pending = try decodedDraft(
