@@ -2,6 +2,32 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHWorkoutDurationEstimatorTests: XCTestCase {
+    func testDurationRejectsTruncatedExecutionButAcceptsExactLimit() {
+        let step = block(.run, "Short effort", seconds: 1)
+        let exact = Array(repeating: step, count: 1_000)
+        let oversized = exact + [step]
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: exact), 1_000)
+        XCTAssertNil(ATHLTHWorkoutDurationEstimator.minutes(for: oversized))
+        XCTAssertNil(ATHLTHWorkoutDurationEstimator.previewSeconds(for: oversized))
+        XCTAssertNil(ATHLTHWorkoutDurationEstimator.overviewDuration(for: oversized))
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.conciseDuration(.greatestFiniteMagnitude), "–")
+    }
+
+    func testExpandedClockAndRouteMetadataSurviveReexpansion() throws {
+        var station = block(.exercise, "Squat", reps: 10)
+        station.groupID = UUID()
+        station.groupKind = .emom
+        station.groupRounds = 3
+        station.groupClockSeconds = 60
+        let expanded = [station].expandedForExecution()
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: [station]), 180)
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: expanded), 180)
+        XCTAssertEqual(expanded.expandedForExecution().first?.executionGroupID, station.groupID)
+        var route = block(.run, "Route", seconds: 600)
+        route.routeID = UUID()
+        XCTAssertEqual([route].expandedForExecution().first?.routeID, route.routeID)
+    }
+
     func testOverviewIncludesKnownWorkoutDespiteOpenCardio() throws {
         let free = block(.run, "Free run")
         let work = block(.run, "Effort", seconds: 60)

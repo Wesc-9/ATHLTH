@@ -50,6 +50,16 @@ final class ATHLTHWorkoutSelectionOverviewTests: XCTestCase {
         XCTAssertEqual(legacy.title, "Wall armhevings · 1/3")
     }
 
+    func testOverviewNeverPresentsTruncatedStrengthRecipeAsComplete() {
+        let station = strength(sets: 20, rest: 30)
+        let oversized = Array(repeating: station, count: 26)
+        XCTAssertTrue(oversized.exceedsExecutionLimit)
+        let metrics = ATHLTHWorkoutSelectionOverview.metrics(for: oversized)
+        XCTAssertNil(metrics.totalSeconds)
+        XCTAssertEqual(metrics.executedStepCount, 0)
+        XCTAssertTrue(ATHLTHWorkoutSelectionOverview.rows(for: oversized).isEmpty)
+    }
+
     func testThreeSetsHaveTwoBetweenSetPausesAndOneExercise() {
         let workout = [strength()]
         let metrics = ATHLTHWorkoutSelectionOverview.metrics(for: workout)

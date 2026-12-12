@@ -125,8 +125,7 @@ enum ATHLTHWorkoutSelectionOverview {
         for blocks: [WorkoutTemplateBlock],
         defaultActivity: WorkoutCardioActivity = .running
     ) -> Metrics {
-        let executed = blocks.expandedForExecution()
-        guard executed.count <= 1_000 else {
+        guard !blocks.exceedsExecutionLimit else {
             return Metrics(
                 exerciseCount: 0, setCount: 0, pauseCount: 0,
                 totalSeconds: nil, restSeconds: nil, activeSeconds: nil,
@@ -135,6 +134,7 @@ enum ATHLTHWorkoutSelectionOverview {
             )
         }
 
+        let executed = blocks.expandedForExecution()
         let strength = executed.filter { $0.kind == .exercise }
         let identifiers = Set(strength.map { block in
             if let id = block.exerciseID ?? block.exerciseSnapshot?.libraryExerciseID {
@@ -209,8 +209,8 @@ enum ATHLTHWorkoutSelectionOverview {
     /// An intervening generic/transition rest, changed phase, circuit, EMOM,
     /// or unrelated exercise breaks the group. The actual recipe is untouched.
     static func rows(for blocks: [WorkoutTemplateBlock]) -> [Row] {
+        guard !blocks.exceedsExecutionLimit else { return [] }
         let executed = blocks.expandedForExecution()
-        guard executed.count <= 1_000 else { return [] }
         var result: [Row] = []
         var index = 0
         while index < executed.count {

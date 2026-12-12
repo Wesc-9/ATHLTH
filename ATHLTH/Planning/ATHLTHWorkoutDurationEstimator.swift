@@ -103,8 +103,8 @@ enum ATHLTHWorkoutDurationEstimator {
     /// Compact precise duration used in the workout builder and review.
     /// Display never rounds an interval up to a fictitious five-minute target.
     static func conciseDuration(_ seconds: TimeInterval) -> String {
-        guard seconds.isFinite, seconds >= 0 else { return "–" }
-        let value = Int(seconds.rounded())
+        guard seconds.isFinite, seconds >= 0,
+              let value = Int(exactly: seconds.rounded()) else { return "–" }
         let hours = value / 3_600
         let minutes = (value / 60) % 60
         let remainder = value % 60
@@ -126,9 +126,9 @@ enum ATHLTHWorkoutDurationEstimator {
         defaultActivity: WorkoutCardioActivity = .running,
         allowPartial: Bool = false
     ) -> TimeInterval? {
-        guard !blocks.isEmpty else { return nil }
+        guard !blocks.isEmpty, !blocks.exceedsExecutionLimit else { return nil }
         let steps = blocks.expandedForExecution()
-        guard !steps.isEmpty, steps.count <= 1_000 else { return nil }
+        guard !steps.isEmpty else { return nil }
 
         var seconds = 0.0
         var hasActivity = false

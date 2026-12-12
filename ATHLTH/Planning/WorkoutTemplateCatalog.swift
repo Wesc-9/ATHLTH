@@ -730,6 +730,7 @@ extension Array where Element == WorkoutTemplateBlock {
             // for every expanded effort/recovery, including repeated rounds.
             item.targetPaceMaxSecondsPerKilometer = source.targetPaceMaxSecondsPerKilometer
             item.manuallyAdvance = source.manuallyAdvance
+            item.routeID = source.routeID
             if let strengthSet {
                 item.repetitions = strengthSet.repetitions ?? source.repetitions
                 item.targetWeightKilograms = strengthSet.weightKilograms ?? source.targetWeightKilograms
@@ -762,6 +763,15 @@ extension Array where Element == WorkoutTemplateBlock {
             item.targetMovementTempo = source.targetMovementTempo
             item.sourceSupersetGroupIndex = source.sourceSupersetGroupIndex
             item.sourceLoadAlternativesKilograms = source.sourceLoadAlternativesKilograms
+            // Already-expanded rows can be inspected by the same estimator.
+            // Keep their clock identity rather than counting EMOM/AMRAP as
+            // ordinary repetitions when an overview expands them again.
+            item.executionGroupKind = source.executionGroupKind
+            item.executionGroupID = source.executionGroupID
+            item.executionRound = source.executionRound
+            item.executionTotalRounds = source.executionTotalRounds
+            item.executionGroupClockSeconds = source.executionGroupClockSeconds
+            item.executionStationCount = source.executionStationCount
             if let origin {
                 item.executionGroupKind = origin.groupKind
                 item.executionGroupID = origin.groupID
