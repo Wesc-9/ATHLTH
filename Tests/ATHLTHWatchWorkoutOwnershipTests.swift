@@ -45,6 +45,28 @@ final class ATHLTHWatchWorkoutOwnershipTests: XCTestCase {
         XCTAssertTrue(ATHLTHWatchCompletedResultOutbox.acknowledge(result.id, in: pending).isEmpty)
     }
 
+    func testOfflineOutboxReplaysOriginalAfterAccountSwitchAndRestart() throws {
+        let owner = UUID()
+        var original = completedResult()
+        original.accountOwnerID = owner
+        original.universalWorkoutID = UUID()
+        var duplicate = original
+        duplicate.id = UUID()
+        let queued = ATHLTHWatchCompletedResultOutbox.enqueue(original, into: [])
+        let restored = try JSONDecoder().decode(
+            [WatchWorkoutResult].self, from: JSONEncoder().encode(queued))
+        let pending = ATHLTHWatchCompletedResultOutbox.enqueue(duplicate, into: restored)
+        XCTAssertEqual(pending.map(\.id), [original.id])
+        XCTAssertTrue(ATHLTHWatchCompletedResultOutbox.eligible(
+            pending, linkedOwner: UUID(), queuedIDs: []).isEmpty)
+        XCTAssertEqual(ATHLTHWatchCompletedResultOutbox.eligible(
+            pending, linkedOwner: owner, queuedIDs: []).map(\.id), [original.id])
+        XCTAssertEqual(ATHLTHWatchCompletedResultOutbox.acknowledge(
+            duplicate.id, in: pending).map(\.id), [original.id])
+        XCTAssertTrue(ATHLTHWatchCompletedResultOutbox.acknowledge(
+            original.id, in: pending).isEmpty)
+    }
+
     func testMatchingSignedInOwnerAcceptsDelayedWatchResult() {
         let owner = UUID()
         XCTAssertTrue(ATHLTHWatchWorkoutOwnershipPolicy.canApply(

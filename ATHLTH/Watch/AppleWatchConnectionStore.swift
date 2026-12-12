@@ -1953,6 +1953,13 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
             pending: pendingWorkoutResults
         ) else { return }
 
+        // Commit the received result before optional presentation/history
+        // side effects. The queued original can be reconciled on next launch
+        // if the phone terminates during one of those operations.
+        pendingWorkoutResults.append(result)
+        pendingWorkoutResults.sort { $0.endedAt < $1.endedAt }
+        persistWorkoutResultState()
+
         // Watch workout activity is a device-level lock, not an account's
         // training history. Release the completed session even after an
         // account switch, without clearing any newer active Watch session.
@@ -1986,13 +1993,6 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
             }
         }
 
-        pendingWorkoutResults
-            .append(result)
-        pendingWorkoutResults.sort {
-            $0.endedAt < $1.endedAt
-        }
-
-        persistWorkoutResultState()
         lastCompletedWorkout =
             pendingWorkoutResults.first
     }

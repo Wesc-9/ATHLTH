@@ -4366,6 +4366,12 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             finishing = false
             kind = recoveredKind
             universalWorkoutID = nil
+            // A missing or unrelated checkpoint must not inherit the
+            // previous recorder's account or relay identity. Recovery
+            // may continue even when account setup is no longer available.
+            workoutOwnerID = nil
+            activeRelayRequestID = nil
+            plannedCalendarSessionID = nil
             startedAt =
                 recovered.startDate ??
                 builder.startDate ??
@@ -9815,8 +9821,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 strengthCommandJournal
         }
 
-        rememberRelayCompletionProof(for: result)
+        // Queue the full result before the smaller relay proof or any
+        // optional completion side effects. Both still refer to the same
+        // original HealthKit workout and captured owner.
         sendToPhone(result)
+        rememberRelayCompletionProof(for: result)
         WatchRouteStore.shared.clearCompletedPetSelection()
 
         completedHealthKitWorkout = workout
