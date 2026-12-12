@@ -195,10 +195,15 @@ enum StructuredWorkoutCompletionStore {
         userID: UUID,
         defaults: UserDefaults = .standard
     ) -> Bool {
-        var history = AccountLocalStorage.read(
-            [StructuredWorkoutCompletion].self, name: storageName,
-            userID: userID, defaults: defaults
-        ) ?? []
+        let key = AccountLocalStorage.key(storageName, userID: userID)
+        var history: [StructuredWorkoutCompletion] = []
+        if defaults.object(forKey: key) != nil {
+            guard let existing = AccountLocalStorage.read(
+                [StructuredWorkoutCompletion].self, name: storageName,
+                userID: userID, defaults: defaults
+            ) else { return false }
+            history = existing
+        }
         // A planned session is a single completion target. Reopening its
         // recording screen must not generate a second history entry.
         // Unlinked library workouts remain repeatable.
@@ -2204,7 +2209,7 @@ struct StructuredWorkoutSessionView: View {
         completion.isWellnessSession = ATHLTHRecoveryEveningModePolicy.isAvailable(for: workout, blocks: blocks)
         completion.activeDurationSeconds = activeElapsed(at: completion.endedAt)
         completion.actualStepResults = results.values.sorted {
-            $0.stepID < $1.stepID
+            $0.stepID.compare($1.stepID, options: .numeric) == .orderedAscending
         }
         completion.timedOutModes = Array(amrapTimedOutGroups).map { $0.uuidString }
         guard StructuredWorkoutCompletionStore.save(

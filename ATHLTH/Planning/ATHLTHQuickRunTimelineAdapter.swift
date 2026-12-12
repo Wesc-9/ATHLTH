@@ -65,6 +65,21 @@ enum ATHLTHBasicRunGoalRecipe {
 }
 
 enum ATHLTHQuickRunTimelineAdapter {
+    static func completionMeasure(for block: WorkoutTemplateBlock) -> WatchRunningStepMeasure {
+        if let seconds = block.durationSeconds, seconds.isFinite, seconds > 0 { return .time }
+        if let meters = block.distanceMeters, meters.isFinite, meters > 0 { return .distance }
+        return .open
+    }
+
+    static func isFreeStep(_ steps: [WatchRunningWorkoutStep]) -> Bool {
+        guard steps.count == 1, let step = steps.first else { return false }
+        return step.measure == .open && step.phase == "work" &&
+            step.targetPaceMinSecondsPerKilometer == nil && step.targetPaceMaxSecondsPerKilometer == nil &&
+            step.targetHeartRateZone == nil && step.targetHeartRatePercentMin == nil &&
+            step.targetHeartRatePercentMax == nil && step.intensityText == nil &&
+            (step.targetTreadmillInclinePercent ?? 0) == 0
+    }
+
     /// Seed the existing studio with a single course at the athlete's
     /// chosen phase. The route is not a second independent workout.
     static func routeBlock(
@@ -162,8 +177,9 @@ enum ATHLTHQuickRunTimelineAdapter {
                 norwegian: "Bruk enten ute- eller innendørs løping i én økt."
             )
         }
+        guard !blocks.exceedsExecutionLimit else { return [WorkoutTemplateBlock].executionLimitMessage }
         let expanded = blocks.expandedForExecution()
-        guard !expanded.isEmpty, expanded.count <= 1000,
+        guard !expanded.isEmpty,
               expanded.allSatisfy({ block in
                   if let distance = block.distanceMeters,
                      (!distance.isFinite || distance <= 0) { return false }
@@ -238,9 +254,7 @@ enum ATHLTHQuickRunTimelineAdapter {
         guard validationError(for: workout) == nil else { return nil }
 
         let steps = ATHLTHUniversalWorkoutExecutionRecipe(workout: workout).blocks.expandedForExecution().map { block in
-            let measure: WatchRunningStepMeasure =
-                block.distanceMeters != nil ? .distance :
-                block.durationSeconds != nil ? .time : .open
+            let measure = completionMeasure(for: block)
             let phase: String
             if block.isRestOrActiveRecovery || block.resolvedPhase == .recovery {
                 phase = "recovery"
@@ -269,22 +283,20 @@ enum ATHLTHQuickRunTimelineAdapter {
                 targetPaceMaxSecondsPerKilometer: pace.map { max($0, block.targetPaceMaxSecondsPerKilometer ?? $0) },
                 phase: phase,
                 targetHeartRateZone: block.targetHeartRateZone,
-                targetTreadmillInclinePercent: block.treadmillInclinePercent,
+                targetHeartRatePercentMin: block.targetHeartRatePercentMin,
+                targetHeartRatePercentMax: block.targetHeartRatePercentMax,
+                targetTreadmillInclinePercent: block.isIndoor == true ? block.treadmillInclinePercent : nil,
+                ghostFollowsRecovery: phase == "recovery" && block.kind != .rest,
+                ghostSourceSegmentID: block.ghostSegmentID,
                 coachBrief: coachText.isEmpty ? nil : coachText,
+                recoveryStyle: phase == "recovery" ? (block.kind == .rest ? .passive : .activeJog) : nil,
                 manuallyAdvance: block.manuallyAdvance
             )
         }
         var liveSteps = steps
         // An open-ended goal is still a structured work step. Only a
         // genuinely target-free single run may discard its workout identity.
-        let openSingle = liveSteps.count == 1 &&
-            liveSteps.first?.measure == .open &&
-            liveSteps.first?.phase == "work" &&
-            liveSteps.first?.targetPaceMinSecondsPerKilometer == nil &&
-            liveSteps.first?.targetPaceMaxSecondsPerKilometer == nil &&
-            liveSteps.first?.targetHeartRateZone == nil &&
-            liveSteps.first?.intensityText == nil &&
-            (liveSteps.first?.targetTreadmillInclinePercent ?? 0) == 0
+        let openSingle = isFreeStep(liveSteps)
         if openSingle { liveSteps[0].phase = "free" }
         var result = WatchRunningWorkoutTransfer(
             title: title,
@@ -295,7 +307,7 @@ enum ATHLTHQuickRunTimelineAdapter {
         )
         // Timed steps advance normally. The shared running engine exposes
         // manual Next independently for every open-ended step.
-        result.autoAdvanceTimedSteps = true
+        result.autoAdvanceTimedSteps = workout.resolvedRunningWorkouts.allSatisfy { $0.autoAdvanceTimedSteps != false }
         // An open warm-up must always expose the manual transition button.
         result.autoStartMainAfterWarmup = !steps.contains {
             $0.phase == "warmup" && $0.measure == .open

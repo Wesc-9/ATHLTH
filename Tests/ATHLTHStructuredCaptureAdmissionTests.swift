@@ -4,6 +4,24 @@ import XCTest
 
 @MainActor
 final class ATHLTHStructuredCaptureAdmissionTests: XCTestCase {
+    @MainActor
+    func testUnreadableStructuredHistorySurvivesFinishAttempt() throws {
+        let suite = "StructuredHistoryRecovery." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let owner = UUID()
+        let key = AccountLocalStorage.key("structuredWorkoutHistory", userID: owner)
+        let original = Data("unreadable history".utf8)
+        defaults.set(original, forKey: key)
+        let start = Date()
+        let receipt = StructuredWorkoutCompletion(id: UUID(), workoutTemplateID: nil,
+            sourceWorkoutID: UUID(), title: "Test", category: nil, startedAt: start,
+            endedAt: start.addingTimeInterval(60), completedBlockCount: 1, totalBlockCount: 1)
+        XCTAssertFalse(StructuredWorkoutCompletionStore.save(receipt, userID: owner, defaults: defaults))
+        XCTAssertEqual(defaults.data(forKey: key), original)
+    }
+
+
     func testStructuredWorkoutReservesOneSlotUntilExplicitRelease() throws {
         let suite = "ATHLTH.structured.admission.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

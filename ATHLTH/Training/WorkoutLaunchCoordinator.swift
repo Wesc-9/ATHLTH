@@ -294,16 +294,7 @@ struct PlannedWorkoutWatchBuilder {
     ) -> [WatchRunningWorkoutStep] {
         blocks.expandedForExecution().compactMap { block in
             guard block.kind == .run || block.kind == .rest else { return nil }
-            let measure: WatchRunningStepMeasure
-            if let seconds = block.durationSeconds,
-               seconds.isFinite, seconds > 0 {
-                measure = .time
-            } else if let distance = block.distanceMeters,
-                      distance.isFinite, distance > 0 {
-                measure = .distance
-            } else {
-                measure = .open
-            }
+            let measure = ATHLTHQuickRunTimelineAdapter.completionMeasure(for: block)
             let phase: String
             if block.isRestOrActiveRecovery || block.resolvedPhase == .recovery {
                 phase = "recovery"
@@ -381,7 +372,7 @@ struct PlannedWorkoutWatchBuilder {
                     $0.treadmillInclinePercent != nil
                 })?.treadmillInclinePercent,
                 autoPauseEnabled: autoPauseEnabled ?? workout.autoPauseEnabled,
-                autoAdvanceTimedSteps: true,
+                autoAdvanceTimedSteps: workout.resolvedRunningWorkouts.allSatisfy { $0.autoAdvanceTimedSteps != false },
                 autoStartMainAfterWarmup:
                     workout.resolvedRunningWorkouts.first?.autoStartMainAfterWarmup,
                 intervalCoachCueEverySeconds:
@@ -1110,6 +1101,13 @@ enum WorkoutLaunchCoordinator {
                 }
             }
 
+            guard phoneWorkout.active != nil || phoneWorkout.hasPendingLaunch else {
+                throw NSError(domain: "ATHLTH.PhoneLaunch", code: 1, userInfo: [
+                    NSLocalizedDescriptionKey: phoneWorkout.message ?? ATHLTHLocalization.choose(
+                        english: "The iPhone could not start recording.", norwegian: "iPhone kunne ikke starte registreringen.")
+                ])
+            }
+
             // Only a deliberately chosen track, and only for iPhone-owned
             // workouts. Apple Watch retains independent Spotify playback.
             let effortSong = configuration.advancedWorkout?.spotifyIntervalTrack
@@ -1597,6 +1595,13 @@ enum WorkoutLaunchCoordinator {
                     )
                 }
             }
+            guard phoneWorkout.active != nil || phoneWorkout.hasPendingLaunch else {
+                throw NSError(domain: "ATHLTH.PhoneLaunch", code: 1, userInfo: [
+                    NSLocalizedDescriptionKey: phoneWorkout.message ?? ATHLTHLocalization.choose(
+                        english: "The iPhone could not start recording.", norwegian: "iPhone kunne ikke starte registreringen.")
+                ])
+            }
+
             if phoneWorkout.active != nil {
                 watchConnection.updateLocalWorkoutActivity(
                     isActive: true,
@@ -1640,8 +1645,7 @@ enum WorkoutLaunchCoordinator {
             autoPauseEnabled: configuration.autoPauseEnabled
         )
         if walkingRecipe != nil, plannedWalkingWorkout == nil, selectedWalkingRoute == nil,
-           watchWorkout.steps.count == 1, watchWorkout.steps.first?.measure == .open,
-           watchWorkout.steps.first?.phase == "work" {
+           ATHLTHQuickRunTimelineAdapter.isFreeStep(watchWorkout.steps) {
             watchWorkout.steps[0].phase = "free"
             watchWorkout.sourceWorkoutID = nil
         }

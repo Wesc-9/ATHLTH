@@ -24,6 +24,53 @@ final class ATHLTHQuickRunTimelineAdapterTests: XCTestCase {
         return session
     }
 
+    func testPlannedAndQuickUseSameCompletionRuleAndKeepBothTargets() throws {
+        var effort = block("Drag", phase: .main, seconds: 240)
+        effort.distanceMeters = 1_000
+        effort.targetHeartRatePercentMin = 85
+        effort.targetHeartRatePercentMax = 95
+        let source = workout([effort])
+        let quick = try XCTUnwrap(ATHLTHQuickRunTimelineAdapter.transfer(
+            from: source, title: source.title, routeAlerts: .standard, autoPauseEnabled: false
+        )?.steps.first)
+        let planned = try XCTUnwrap(PlannedWorkoutWatchBuilder.runningTransfer(
+            from: source, routeAlerts: .standard
+        ).steps.first)
+        for step in [quick, planned] {
+            XCTAssertEqual(step.measure, .time)
+            XCTAssertEqual(step.distanceMeters, 1_000)
+            XCTAssertEqual(step.durationSeconds, 240)
+            XCTAssertEqual(step.targetHeartRatePercentMin, 85)
+            XCTAssertEqual(step.targetHeartRatePercentMax, 95)
+        }
+    }
+
+    func testOpenStepWithPercentHeartRateTargetKeepsItsIdentity() throws {
+        var effort = block("Rolig", phase: .main, seconds: 60)
+        effort.durationSeconds = nil
+        effort.targetHeartRatePercentMin = 65
+        let source = workout([effort])
+        let quick = try XCTUnwrap(ATHLTHQuickRunTimelineAdapter.transfer(
+            from: source, title: source.title, routeAlerts: .standard, autoPauseEnabled: false))
+        XCTAssertEqual(quick.sourceWorkoutID, source.id)
+        XCTAssertEqual(quick.steps.first?.phase, "work")
+        effort.cardioActivity = .walking
+        let walking = PlannedWorkoutWatchBuilder.runningStepsFromEditedBlocks([effort])
+        XCTAssertFalse(ATHLTHQuickRunTimelineAdapter.isFreeStep(walking))
+    }
+
+    func testQuickRunRejectsOverlongRecipeBeforeTruncatingSteps() {
+        let effort = block("Drag", phase: .main, seconds: 30)
+        let source = workout((1...1_001).map { index in
+            var step = effort
+            step.sequence = index
+            return step
+        })
+        XCTAssertNotNil(ATHLTHQuickRunTimelineAdapter.validationError(for: source))
+        XCTAssertNil(ATHLTHQuickRunTimelineAdapter.transfer(
+            from: source, title: source.title, routeAlerts: .standard, autoPauseEnabled: false))
+    }
+
     func testManualTimedStepKeepsTargetAcrossTransfer() throws {
         var step = block("Manual run", phase: .main, seconds: 300)
         step.manuallyAdvance = true
