@@ -56,6 +56,12 @@ struct ATHLTHCoachCueQueue {
         // Only the latest instruction about a changing condition is useful.
         // Distinct structured steps and workout lifecycle cues can coexist.
         if cue.event.kind.coalescesPendingSpeech {
+            // Transport may deliver an older state after the new one.
+            // Do not replace the latest instruction with obsolete advice.
+            guard !pending.contains(where: {
+                $0.event.kind == cue.event.kind &&
+                    $0.event.createdAt > cue.event.createdAt
+            }) else { return false }
             pending.removeAll {
                 $0.event.kind == cue.event.kind
             }
@@ -180,6 +186,11 @@ extension ATHLTHCoachEventKind {
 /// event from their originating engine. No raw metrics or message text are
 /// used to identify events.
 enum ATHLTHCoachEventFallback {
+    /// Time-critical cues must not wait for external voice synthesis.
+    static func prefersImmediateLocalSpeech(for priority: ATHLTHGuidancePriority) -> Bool {
+        priority >= .targetCritical
+    }
+
     static func event(
         for priority: ATHLTHGuidancePriority,
         at now: Date = Date()

@@ -154,6 +154,25 @@ final class AudioCoachCueQueueTests: XCTestCase {
         XCTAssertEqual(queue.popNext(now: origin.addingTimeInterval(2))?.event.key, "next")
     }
 
+    func testDelayedOlderAlertCannotOverwriteNewerPendingState() {
+        var queue = ATHLTHCoachCueQueue()
+        let now = origin.addingTimeInterval(3)
+        for kind in [ATHLTHCoachEventKind.targetAlert, .routeAlert, .strengthRest] {
+            XCTAssertTrue(queue.enqueue(
+                cue(kind, key: "new", priority: .targetCritical, offset: 2), now: now))
+            XCTAssertFalse(queue.enqueue(
+                cue(kind, key: "old", priority: .targetCritical, offset: 1), now: now))
+            XCTAssertEqual(queue.popNext(now: now)?.event.key, "new")
+        }
+    }
+
+    func testTimeCriticalVoiceDoesNotWaitForRemoteSynthesis() {
+        XCTAssertTrue(ATHLTHCoachEventFallback.prefersImmediateLocalSpeech(for: .targetCritical))
+        XCTAssertTrue(ATHLTHCoachEventFallback.prefersImmediateLocalSpeech(for: .routeCritical))
+        XCTAssertFalse(ATHLTHCoachEventFallback.prefersImmediateLocalSpeech(for: .structuredStep))
+        XCTAssertFalse(ATHLTHCoachEventFallback.prefersImmediateLocalSpeech(for: .routineCoach))
+    }
+
     func testRejectsDuplicateKeysAndExpiredAlerts() {
         var queue = ATHLTHCoachCueQueue()
         let event = cue(.runningStep, key: "three", priority: .structuredStep)

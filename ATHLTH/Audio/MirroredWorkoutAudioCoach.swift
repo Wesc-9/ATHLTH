@@ -1416,7 +1416,9 @@ final class MirroredWorkoutAudioCoach:
             configuration
                 .resolvedSpeechVolume
 
-        let routedToAzure = azureCoachSpeech.begin(
+        let freshnessEvent = event ?? ATHLTHCoachEventFallback.event(for: priority)
+        let routedToAzure = !ATHLTHCoachEventFallback.prefersImmediateLocalSpeech(for: priority) &&
+            azureCoachSpeech.begin(
             spokenText,
             voiceIdentifier: configuration.voiceIdentifier,
             duckMusic: configuration.shouldDuckOtherAudio,
@@ -1425,9 +1427,8 @@ final class MirroredWorkoutAudioCoach:
                 guard let self,
                       self.playbackGeneration == generation,
                       self.configuration.enabled, !self.finished else { return false }
-                guard let event else { return true }
-                return event.isFresh() && (event.runningStepIndex == nil ||
-                    event.runningStepIndex == self.currentRunningStepIndex)
+                return freshnessEvent.isFresh() && (freshnessEvent.runningStepIndex == nil ||
+                    freshnessEvent.runningStepIndex == self.currentRunningStepIndex)
             },
             onFallback: { [weak self] in
                 guard let self,

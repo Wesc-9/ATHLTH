@@ -89,7 +89,7 @@ final class ATHLTHAzureWorkoutSpeech:
 
         // Never wait for an external service before giving workout feedback.
         timeoutTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(5.0))
+            try? await Task.sleep(for: .seconds(3.5))
             guard !Task.isCancelled else { return }
             self?.fallback(generation, shouldStart: shouldStart)
         }
