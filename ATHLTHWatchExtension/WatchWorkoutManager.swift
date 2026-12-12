@@ -10154,7 +10154,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             startedAt: startedAt,
             capturedAt: now,
             elapsedTime: elapsedTime,
-            heartRate: heartRate,
+            // A new transport timestamp is not a new pulse measurement.
+            // Keep the existing display grace period; coach freshness
+            // continues to use its stricter sensor timestamp.
+            heartRate: ATHLTHWorkoutMirrorContinuity.displayHeartRate(
+                heartRate, sampledAt: coachHeartRateSampleAt, now: now),
             activeCalories: activeCalories,
             distanceMeters: distanceMeters,
             averageHeartRate: averageHeartRate,
@@ -10401,7 +10405,9 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             try await workoutSession.sendToRemoteWorkoutSession(data: data)
             guard workoutSession === self.workoutSession, generation == mirrorConnectionGeneration else { return }
             clearMirrorWarning()
-            lastMirrorSnapshotSentAt = now
+            // Concurrent forced snapshots may finish sending in a
+            // different order. Never move the throttle clock backwards.
+            lastMirrorSnapshotSentAt = max(lastMirrorSnapshotSentAt ?? now, now)
 
             // The phone may become available after Watch start or reconnection.
             // Re-advertise without interrupting the original workout session.
@@ -10472,8 +10478,10 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
               coachHeartRateSampleAt.map({ sampledAt >= $0 }) ?? true else { return }
         coachHeartRateSampleAt = sampledAt
         captureAppleLiveHeartRateZones(from: builder)
-        let average = statistics.averageQuantity()?.doubleValue(for: unit)
-        let maximum = statistics.maximumQuantity()?.doubleValue(for: unit)
+        let average = ATHLTHWorkoutSummaryEngine.positive(
+            statistics.averageQuantity()?.doubleValue(for: unit))
+        let maximum = ATHLTHWorkoutSummaryEngine.positive(
+            statistics.maximumQuantity()?.doubleValue(for: unit))
         publish {
             if self.heartRate != latest { self.heartRate = latest }
             if let average, self.averageHeartRate != average { self.averageHeartRate = average }

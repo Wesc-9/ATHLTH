@@ -4,6 +4,13 @@ import Foundation
 /// identical Watch workout. A newly started workout may have the same sport,
 /// but must start without the previous one's pulse, distance or calories.
 enum ATHLTHWorkoutMirrorContinuity {
+    /// Wire compatibility: zero means no current pulse on the live mirror.
+    /// Recorded average/maximum and the original HealthKit data are separate.
+    static func displayHeartRate(_ value: Double, sampledAt: Date?, now: Date) -> Double {
+        ATHLTHCoachSensorFreshness.validDisplayHeartRate(value, sampledAt: sampledAt, now: now)
+            ? value : 0
+    }
+
     static func retryDelayMilliseconds(attempt: Int, lowPower: Bool) -> Int {
         let delays = [350, 3_000, 10_000, 30_000, 60_000, 120_000]
         let delay = delays[min(max(attempt, 0), delays.count - 1)]
@@ -76,6 +83,10 @@ enum ATHLTHWorkoutMirrorContinuity {
     ) -> Bool {
         guard incoming.capturedAt.timeIntervalSince1970.isFinite else {
             return false
+        }
+        if let start = incoming.startedAt {
+            guard start.timeIntervalSince1970.isFinite,
+                  incoming.capturedAt >= start else { return false }
         }
         guard let previous else { return true }
         guard previous.kind == incoming.kind else { return false }

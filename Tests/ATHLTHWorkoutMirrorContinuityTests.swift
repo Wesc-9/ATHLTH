@@ -25,6 +25,32 @@ final class ATHLTHWorkoutMirrorContinuityTests: XCTestCase {
         )
     }
 
+    func testMirrorPulseUsesSensorTimestampRatherThanTransportTimestamp() {
+        let now = startedAt.addingTimeInterval(180)
+        XCTAssertEqual(ATHLTHWorkoutMirrorContinuity.displayHeartRate(
+            151, sampledAt: now.addingTimeInterval(-30), now: now), 151)
+        XCTAssertEqual(ATHLTHWorkoutMirrorContinuity.displayHeartRate(
+            151, sampledAt: now.addingTimeInterval(-46), now: now), 0)
+        XCTAssertEqual(ATHLTHWorkoutMirrorContinuity.displayHeartRate(
+            151, sampledAt: nil, now: now), 0)
+        XCTAssertEqual(ATHLTHWorkoutMirrorContinuity.displayHeartRate(
+            .nan, sampledAt: now, now: now), 0)
+        XCTAssertEqual(ATHLTHWorkoutMirrorContinuity.displayHeartRate(
+            151, sampledAt: now.addingTimeInterval(3), now: now), 0)
+    }
+
+    func testFirstMirrorPacketCannotPrecedeItsOwnStart() {
+        var invalid = snapshot()
+        invalid.startedAt = invalid.capturedAt.addingTimeInterval(1)
+        XCTAssertFalse(ATHLTHWorkoutMirrorContinuity.acceptsLiveSnapshot(
+            previous: nil, incoming: invalid))
+        invalid.startedAt = Date(timeIntervalSince1970: .infinity)
+        XCTAssertFalse(ATHLTHWorkoutMirrorContinuity.acceptsLiveSnapshot(
+            previous: nil, incoming: invalid))
+        XCTAssertTrue(ATHLTHWorkoutMirrorContinuity.acceptsLiveSnapshot(
+            previous: nil, incoming: snapshot()))
+    }
+
     func testRecordedLiveStageEvidenceRoundTripsWithoutInventingLegacyResults() throws {
         var live = snapshot()
         live.recordedLiveRunningSteps = [
