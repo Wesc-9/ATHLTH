@@ -255,6 +255,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     private var mirrorWarning: String?
     private var iPhoneVoiceLease = ATHLTHAudioCoachVoiceLease()
     private var lastMirrorSnapshotSentAt: Date?
+    private var routineMirrorSendGeneration: UUID?
     private var nativeRunningSpeedSampleAt: Date?
     private var lastCoachMirrorInvitationSentAt: Date?
     private var appliedRunningAppendCommands = Set<UUID>()
@@ -10136,10 +10137,17 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
             needsLivePrecision: needsLivePrecisionForPowerPolicy
         )
-        if !force, stateOverride == nil,
-           let lastMirrorSnapshotSentAt,
-           now.timeIntervalSince(lastMirrorSnapshotSentAt) < mirrorInterval {
-            return
+        let urgent = force || stateOverride != nil
+        guard ATHLTHWorkoutMirrorContinuity.maySendSnapshot(
+            urgent: urgent,
+            routineInFlight: routineMirrorSendGeneration == generation,
+            lastSentAt: lastMirrorSnapshotSentAt, now: now, interval: mirrorInterval
+        ) else { return }
+        if !urgent { routineMirrorSendGeneration = generation }
+        defer {
+            if !urgent, routineMirrorSendGeneration == generation {
+                routineMirrorSendGeneration = nil
+            }
         }
 
         let currentRunningStep =
@@ -11632,17 +11640,11 @@ private extension WatchWorkoutManager {
             return
         }
 
-        capturedRouteLocations =
-            capturedRouteLocations
-                .enumerated()
-                .compactMap {
-                    index,
-                    location in
-
-                    index.isMultiple(of: 2)
-                        ? location
-                        : nil
-                }
+        let count = capturedRouteLocations.count
+        capturedRouteLocations = capturedRouteLocations.enumerated().compactMap { index, location in
+            ATHLTHWorkoutMirrorContinuity.retainsRouteCacheIndex(index, count: count)
+                ? location : nil
+        }
     }
 
     func appendRenderedRoutePointIfNeeded(
@@ -11690,16 +11692,13 @@ private extension WatchWorkoutManager {
             return
         }
 
+        let count = routePoints.count
         routePoints =
             routePoints
                 .enumerated()
-                .compactMap {
-                    index,
-                    point in
-
-                    index.isMultiple(of: 2)
-                        ? point
-                        : nil
+                .compactMap { index, point in
+                    ATHLTHWorkoutMirrorContinuity.retainsRouteCacheIndex(index, count: count)
+                        ? point : nil
                 }
                 .enumerated()
                 .map {

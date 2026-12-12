@@ -25,6 +25,32 @@ final class ATHLTHWorkoutMirrorContinuityTests: XCTestCase {
         )
     }
 
+    func testRoutineMirrorBackpressureNeverBlocksExplicitTransitions() {
+        let now = startedAt.addingTimeInterval(180)
+        func permits(urgent: Bool = false, busy: Bool = false,
+                     last: Date? = nil) -> Bool {
+            ATHLTHWorkoutMirrorContinuity.maySendSnapshot(
+                urgent: urgent, routineInFlight: busy,
+                lastSentAt: last, now: now, interval: 2)
+        }
+        XCTAssertTrue(permits())
+        XCTAssertFalse(permits(busy: true))
+        XCTAssertFalse(permits(last: now.addingTimeInterval(-1)))
+        XCTAssertTrue(permits(last: now.addingTimeInterval(-2)))
+        XCTAssertTrue(permits(urgent: true, busy: true, last: now))
+    }
+
+    func testRouteCacheThinningAlwaysRetainsLatestPoint() {
+        for count in [241, 6001, 6002] {
+            let kept = (0..<count).filter {
+                ATHLTHWorkoutMirrorContinuity.retainsRouteCacheIndex($0, count: count)
+            }
+            XCTAssertEqual(kept.first, 0)
+            XCTAssertEqual(kept.last, count - 1)
+            XCTAssertLessThanOrEqual(kept.count, count / 2 + 1)
+        }
+    }
+
     func testMirrorPulseUsesSensorTimestampRatherThanTransportTimestamp() {
         let now = startedAt.addingTimeInterval(180)
         XCTAssertEqual(ATHLTHWorkoutMirrorContinuity.displayHeartRate(

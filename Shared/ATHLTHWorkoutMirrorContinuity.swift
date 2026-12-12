@@ -11,6 +11,23 @@ enum ATHLTHWorkoutMirrorContinuity {
             ? value : 0
     }
 
+    /// Routine telemetry is disposable: a newer sample can replace a
+    /// delayed one. Explicit workout transitions must bypass this gate.
+    static func maySendSnapshot(
+        urgent: Bool, routineInFlight: Bool, lastSentAt: Date?,
+        now: Date, interval: TimeInterval
+    ) -> Bool {
+        if urgent { return true }
+        guard !routineInFlight else { return false }
+        return lastSentAt.map { now.timeIntervalSince($0) >= interval } ?? true
+    }
+
+    /// Thin only the in-memory route preview/comparison cache. The original
+    /// accepted GPS samples are still inserted into the HealthKit route.
+    static func retainsRouteCacheIndex(_ index: Int, count: Int) -> Bool {
+        index.isMultiple(of: 2) || index == count - 1
+    }
+
     static func retryDelayMilliseconds(attempt: Int, lowPower: Bool) -> Int {
         let delays = [350, 3_000, 10_000, 30_000, 60_000, 120_000]
         let delay = delays[min(max(attempt, 0), delays.count - 1)]
