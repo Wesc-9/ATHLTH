@@ -112,13 +112,19 @@ enum ATHLTHWorkoutPhasePlacement {
 
         // Preserve the existing order when the requested phase already
         // matches every member. This avoids unexpected jumps on reselect.
-        if affectedIndices.allSatisfy({ blocks[$0].resolvedPhase == phase }) {
+        let presented = ATHLTHWorkoutPhaseDeletionPolicy.presentedPhases(
+            for: blocks, visiblePhases: [.warmup, .main, .recovery, .cooldown]
+        )
+        if affectedIndices.allSatisfy({ presented[$0] == phase }) {
             return blocks
         }
 
         let members = affectedIndices.map { index -> WorkoutTemplateBlock in
             var copy = blocks[index]
-            copy.phase = phase
+            // An interval's recovery keeps its execution phase while the
+            // complete group follows the destination in the visible timeline.
+            copy.phase = copy.groupKind == .intervals && copy.isRestOrActiveRecovery
+                ? .recovery : phase
             copy.assessmentMethod = ATHLTHAssessmentMethod.normalized(
                 copy.assessmentMethod, for: copy
             )
@@ -278,10 +284,12 @@ enum ATHLTHWorkoutPhaseDeletionPolicy {
         from blocks: [WorkoutTemplateBlock],
         visiblePhases: Set<WorkoutPhaseKind>
     ) -> [WorkoutTemplateBlock] {
+        let presented = presentedPhases(for: blocks, visiblePhases: visiblePhases)
+        let removed = blocks.indices.filter { presented[$0] == phase }
+        guard !removed.isEmpty else { return blocks }
+        let affectedGroups = Set(removed.compactMap { blocks[$0].groupID })
         var remaining = blocks.enumerated().compactMap { index, block in
-            presentedPhase(
-                at: index, in: blocks, visiblePhases: visiblePhases
-            ) == phase ? nil : block
+            presented[index] == phase ? nil : block
         }
 
         // Deleting Main deletes its interval recoveries as well; it cannot
@@ -296,10 +304,13 @@ enum ATHLTHWorkoutPhaseDeletionPolicy {
 
         for i in remaining.indices {
             if let groupID = remaining[i].groupID,
-               (groupSizes[groupID] ?? 0) < 2 {
+               affectedGroups.contains(groupID),
+               (groupSizes[groupID] ?? 0) < 2,
+               remaining[i].groupKind?.usesGroupClock != true {
                 remaining[i].groupID = nil
                 remaining[i].groupKind = nil
                 remaining[i].groupRounds = nil
+                remaining[i].groupClockSeconds = nil
             }
         }
 

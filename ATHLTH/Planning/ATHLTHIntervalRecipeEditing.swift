@@ -66,14 +66,16 @@ enum ATHLTHIntervalRecipeEditing {
             }
         }
         let total: TimeInterval? = items.allSatisfy({
-            $0.durationSeconds != nil && $0.durationSeconds! >= 0
+            guard let seconds = $0.durationSeconds else { return false }
+            return seconds.isFinite && seconds >= 0
         }) ? items.reduce(0) { $0 + ($1.durationSeconds ?? 0) } : nil
         return Summary(
             groupID: groupID,
             displayName: suggestedName(for: items),
             rounds: efforts.count,
             hasFinalRecovery: items.last?.isRestOrActiveRecovery == true,
-            recoveryCount: recovering.count, exactSeconds: total
+            recoveryCount: recovering.count,
+            exactSeconds: total.flatMap { $0.isFinite ? $0 : nil }
         )
     }
 
@@ -175,6 +177,10 @@ enum ATHLTHIntervalRecipeEditing {
                 updated[index].targetEffortRPE = sharedWork.targetEffortRPE
                 updated[index].treadmillInclinePercent = sharedWork.treadmillInclinePercent
                 updated[index].isIndoor = sharedWork.isIndoor
+                if sharedWork.isIndoor == true ||
+                    ATHLTHRunningLibraryExerciseAdapter.isTreadmill(sharedWork) {
+                    updated[index].routeID = nil
+                }
                 updated[index].cardioActivity = sharedWork.cardioActivity
                 updated[index].exerciseSlug = sharedWork.exerciseSlug
                 updated[index].exerciseID = sharedWork.exerciseID
@@ -221,6 +227,10 @@ enum ATHLTHIntervalRecipeEditing {
                 updated[index].treadmillInclinePercent =
                     active ? sharedRecovery.treadmillInclinePercent : nil
                 updated[index].isIndoor = active ? sharedRecovery.isIndoor : nil
+                if !active || sharedRecovery.isIndoor == true ||
+                    ATHLTHRunningLibraryExerciseAdapter.isTreadmill(sharedRecovery) {
+                    updated[index].routeID = nil
+                }
                 updated[index].notes = sharedRecovery.notes
             }
         }

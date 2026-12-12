@@ -17,6 +17,58 @@ final class ATHLTHWorkoutPhasePlacementTests: XCTestCase {
         return result
     }
 
+    func testReselectingIntervalPhaseDoesNotMoveGroupAndMovingKeepsRecovery() {
+        let id = UUID()
+        var effort = block("Effort", phase: .main, group: id)
+        effort.groupKind = .intervals
+        effort.groupRounds = 4
+        var recovery = block("Recovery", phase: .recovery, group: id)
+        recovery.groupKind = .intervals
+        recovery.groupRounds = 4
+        recovery.activityTag = "active_recovery"
+        recovery.cardioActivity = .walking
+        recovery.durationSeconds = 60
+        let original = [effort, recovery, block("Other effort", phase: .main)]
+        XCTAssertEqual(ATHLTHWorkoutPhasePlacement.relocatingSelection(
+            at: 1, to: .main, in: original), original)
+        let moved = ATHLTHWorkoutPhasePlacement.relocatingSelection(
+            at: 1, to: .cooldown, in: original)
+        XCTAssertEqual(moved.map(\.title), ["Other effort", "Effort", "Recovery"])
+        XCTAssertEqual(moved.map(\.resolvedPhase), [.main, .cooldown, .recovery])
+        XCTAssertEqual(moved.last?.groupID, id)
+        XCTAssertEqual(moved.last?.durationSeconds, 60)
+        XCTAssertEqual(moved.last?.editorDragID, recovery.editorDragID)
+    }
+
+    func testDeletingOtherCategoryPreservesSingleStationEMOM() {
+        var station = block("Squat", phase: .main, group: UUID())
+        station.kind = .exercise
+        station.groupKind = .emom
+        station.groupRounds = 5
+        station.groupClockSeconds = 60
+        station.durationSeconds = nil
+        station.repetitions = 8
+        let original = [block("Warm-up", phase: .warmup), station]
+        let remaining = ATHLTHWorkoutPhaseDeletionPolicy.removing(
+            .warmup, from: original, visiblePhases: [.warmup, .main])
+        XCTAssertEqual(remaining.first?.groupID, station.groupID)
+        XCTAssertEqual(remaining.first?.groupKind, .emom)
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: remaining), 300)
+        XCTAssertEqual(ATHLTHWorkoutPhaseDeletionPolicy.removing(
+            .cooldown, from: original, visiblePhases: [.warmup, .main, .cooldown]), original)
+    }
+
+    func testConvertingActiveRecoveryToPassiveRemovesRoute() {
+        var recovery = block("Walk", phase: .recovery)
+        recovery.activityTag = "active_recovery"
+        recovery.cardioActivity = .walking
+        recovery.routeID = UUID()
+        let paused = ATHLTHActiveRecovery.convert(recovery, active: false)
+        XCTAssertEqual(paused.kind, .rest)
+        XCTAssertNil(paused.routeID)
+        XCTAssertEqual(paused.durationSeconds, recovery.durationSeconds)
+    }
+
     func testWarmupAddedBeforeMainAndCooldown() {
         let items = [block("Strength", phase: .main),
                      block("Cool down", phase: .cooldown)]

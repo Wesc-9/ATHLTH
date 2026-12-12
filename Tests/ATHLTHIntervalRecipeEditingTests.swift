@@ -4,6 +4,15 @@ import XCTest
 
 final class ATHLTHIntervalRecipeEditingTests: XCTestCase {
     @MainActor
+    func testIntervalSummaryDoesNotReportInfiniteDuration() throws {
+        let (id, source) = recipe()
+        var invalid = source
+        invalid[0].durationSeconds = .infinity
+        let summary = try XCTUnwrap(ATHLTHIntervalRecipeEditing.summary(for: id, in: invalid))
+        XCTAssertNil(summary.exactSeconds)
+    }
+
+    @MainActor
     func testNewInlineIntervalsUseActiveWalkingRecovery() {
         let blocks = ATHLTHPlanInlineGroupFactory.intervals(
             rounds: 3, workSeconds: 60, recoverySeconds: 30,

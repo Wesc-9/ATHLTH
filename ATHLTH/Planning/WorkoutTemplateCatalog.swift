@@ -880,6 +880,7 @@ enum ATHLTHActiveRecovery {
             block.kind = .rest
             block.title = ATHLTHLocalization.choose(english: "Rest", norwegian: "Pause")
             block.activityTag = nil
+            block.routeID = nil
             block.cardioActivity = nil
             block.exerciseSlug = nil
             block.exerciseID = nil
