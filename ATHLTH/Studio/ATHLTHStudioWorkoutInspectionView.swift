@@ -48,10 +48,14 @@ struct ATHLTHStudioWorkoutInspectionView: View {
         var id: String { metric.rawValue }
     }
 
+    private func measured(_ value: Double?) -> Int? {
+        ATHLTHWorkoutSummaryEngine.roundedInteger(ATHLTHWorkoutSummaryEngine.positive(value))
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text(workout.activity.rawValue)
+                Text(workout.studioActivityTitle)
                     .font(.title2.weight(.semibold))
                 Text(workout.startDate.formatted(date: .complete, time: .shortened))
                     .font(.subheadline)
@@ -59,7 +63,7 @@ struct ATHLTHStudioWorkoutInspectionView: View {
 
                 LabeledContent(
                     ATHLTHLocalization.choose(english: "Duration", norwegian: "Varighet"),
-                    value: "\(Int(workout.duration / 60)) min"
+                    value: workout.studioDurationText
                 )
                 if let distance = workout.distanceKilometers {
                     LabeledContent(
@@ -67,16 +71,28 @@ struct ATHLTHStudioWorkoutInspectionView: View {
                         value: String(format: "%.2f km", distance)
                     )
                 }
-                if let energy = workout.activeEnergyKilocalories {
+                if let energy = measured(workout.activeEnergyKilocalories) {
                     LabeledContent(
-                        ATHLTHLocalization.choose(english: "Active energy", norwegian: "Aktiv energi"),
-                        value: "\(Int(energy)) kcal"
+                        ATHLTHLocalization.choose(english: "Active energy", norwegian: "Aktive kalorier"),
+                        value: "\(energy) kcal"
+                    )
+                }
+                if let average = measured(workout.averageHeartRate) {
+                    LabeledContent(
+                        ATHLTHLocalization.choose(english: "Average heart rate", norwegian: "Snittpuls"),
+                        value: "\(average) bpm"
+                    )
+                }
+                if let peak = measured(workout.maximumHeartRate) {
+                    LabeledContent(
+                        ATHLTHLocalization.choose(english: "Peak heart rate", norwegian: "Makspuls"),
+                        value: "\(peak) bpm"
                     )
                 }
                 Divider()
                 HStack(spacing: 9) {
                     Image(systemName: "heart.text.square")
-                        .foregroundStyle(ATHLTHStudioStyle.gold)
+                        .foregroundStyle(ATHLTHTrainDesign.bronze)
                     Text(ATHLTHLocalization.choose(
                         english: "Native HealthKit workout zones",
                         norwegian: "Treningssoner fra Apple HealthKit"
@@ -147,10 +163,10 @@ struct ATHLTHStudioWorkoutInspectionView: View {
                     }
                     GeometryReader { geometry in
                         Capsule()
-                            .fill(ATHLTHStudioStyle.outline.opacity(0.45))
+                            .fill(ATHLTHTrainDesign.rule.opacity(0.45))
                             .overlay(alignment: .leading) {
                                 Capsule()
-                                    .fill(ATHLTHStudioStyle.gold)
+                                    .fill(ATHLTHTrainDesign.bronze)
                                     .frame(width: max(0, geometry.size.width * entry.seconds / maxSeconds))
                             }
                     }
@@ -159,7 +175,7 @@ struct ATHLTHStudioWorkoutInspectionView: View {
             }
         }
         .padding(15)
-        .background(ATHLTHStudioStyle.canvas, in: RoundedRectangle(cornerRadius: 16))
+        .background(ATHLTHTrainDesign.canvas, in: RoundedRectangle(cornerRadius: 16))
     }
 
     private func zoneRangeText(_ zone: ZoneDuration, metric: Metric) -> String {

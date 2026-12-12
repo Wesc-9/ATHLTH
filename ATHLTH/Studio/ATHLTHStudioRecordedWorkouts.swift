@@ -25,67 +25,111 @@ enum ATHLTHStudioRecordedWorkouts {
         localStrength: [StrengthWorkoutLog],
         localEndurance: [WorkoutSummary] = []
     ) -> [WorkoutSummary] {
-        var combined = health
-        var knownIDs = Set(health.map(\.id))
-        // Group existing Health strength workouts into two-minute buckets.
-        // This avoids re-sorting the entire Health history every time Home
-        // observes a new HealthKit or local-strength store update.
-        func bucket(for date: Date) -> Int {
-            Int(floor(date.timeIntervalSince1970 / 120))
-        }
-        var healthStrengthByBucket: [Int: [WorkoutSummary]] = [:]
-        for workout in health where workout.activity == .strength {
-            healthStrengthByBucket[bucket(for: workout.startDate), default: []]
-                .append(workout)
-        }
-
-        func hasMatchingHealth(start: Date, duration: TimeInterval) -> Bool {
-            let index = bucket(for: start)
-            // Adjacent buckets preserve the previous strict +/-120 second
-            // start-time and duration window, including bucket boundaries.
-            for near in (index - 1)...(index + 1) {
-                guard let candidates = healthStrengthByBucket[near] else {
-                    continue
-                }
-                if candidates.contains(where: {
-                    abs($0.startDate.timeIntervalSince(start)) < 120 &&
-                        abs($0.duration - duration) < 120
-                }) {
-                    return true
-                }
+        var byID: [UUID: WorkoutSummary] = [:]
+        func insert(_ item: WorkoutSummary) {
+            if let existing = byID[item.id] {
+                guard existing.activity == item.activity else { return }
+                byID[item.id] = WorkoutSummary(primary: existing, fallback: item)
+            } else {
+                byID[item.id] = item
             }
-            return false
         }
-
+        for item in health { insert(item) }
+        let matches = ATHLTHStrengthHistoryMatch.legacyMatches(
+            health: Array(byID.values), logs: localStrength)
         for local in localStrength {
-            guard let ended = local.endedAt,
-                  ended >= local.startedAt else { continue }
-
-            let recordedID = local.healthMetrics.healthKitWorkoutUUID ?? local.id
-            if knownIDs.contains(recordedID) || knownIDs.contains(local.id) {
-                continue
-            }
-
-            let localDuration = ended.timeIntervalSince(local.startedAt)
-            if hasMatchingHealth(start: local.startedAt, duration: localDuration) {
-                continue
-            }
-
-            knownIDs.insert(recordedID)
-            knownIDs.insert(local.id)
-            combined.append(WorkoutSummary(localStrengthWorkout: local))
+            guard let ended = local.endedAt, ended >= local.startedAt,
+                  matches[local.id] == nil else { continue }
+            let summary = WorkoutSummary(localStrengthWorkout: local)
+            if local.id != summary.id, byID[local.id] != nil, byID[summary.id] == nil { continue }
+            insert(summary)
         }
-        // HealthKit links are authoritative. Only merge completed phone
-        // workouts with the exact same recording identity, never by title.
-        for local in localEndurance where local.endDate >= local.startDate {
-            guard knownIDs.insert(local.id).inserted else { continue }
-            combined.append(local)
+        for local in localEndurance where local.endDate >= local.startDate { insert(local) }
+        return byID.values.sorted { $0.startDate > $1.startDate }
+    }
+}
+
+/// Resolve only legacy logs without a HealthKit link. Explicit identities
+/// reserve their rows before time matching, regardless of input order.
+enum ATHLTHStrengthHistoryMatch {
+    static func legacyMatches(health: [WorkoutSummary], logs: [StrengthWorkoutLog]) -> [UUID: UUID] {
+        guard !health.isEmpty, logs.contains(where: {
+            $0.isFinished && $0.healthMetrics.healthKitWorkoutUUID == nil
+        }) else { return [:] }
+        var reserved = Set<UUID>()
+        for log in logs where log.isFinished {
+            reserved.insert(log.id)
+            if let id = log.healthMetrics.healthKitWorkoutUUID { reserved.insert(id) }
         }
-        return combined.sorted { $0.startDate > $1.startDate }
+        func bucket(_ date: Date) -> TimeInterval {
+            (date.timeIntervalSinceReferenceDate / 120).rounded(.down)
+        }
+        var buckets: [TimeInterval: [WorkoutSummary]] = [:]
+        var exact = Set<UUID>()
+        for item in health where item.activity == .strength {
+            if reserved.contains(item.id) { exact.insert(item.id); continue }
+            guard item.duration.isFinite, item.duration > 0,
+                  item.startDate.timeIntervalSinceReferenceDate.isFinite else { continue }
+            buckets[bucket(item.startDate), default: []].append(item)
+        }
+        var result: [UUID: UUID] = [:]
+        var consumed = Set<UUID>()
+        for log in logs where log.isFinished && log.healthMetrics.healthKitWorkoutUUID == nil &&
+            !exact.contains(log.id) && result[log.id] == nil {
+            let seconds = log.recordedSessionDuration
+            guard seconds > 0, log.startedAt.timeIntervalSinceReferenceDate.isFinite else { continue }
+            let key = bucket(log.startedAt)
+            var best: (id: UUID, delta: TimeInterval)?
+            for slot in [key - 1, key, key + 1] {
+                for item in buckets[slot] ?? [] where !consumed.contains(item.id) {
+                    let delta = abs(item.startDate.timeIntervalSince(log.startedAt))
+                    guard delta < 120, abs(item.duration - seconds) < 120 else { continue }
+                    if let best, delta > best.delta ||
+                        (delta == best.delta && item.id.uuidString >= best.id.uuidString) { continue }
+                    best = (item.id, delta)
+                }
+            }
+            if let best {
+                result[log.id] = best.id
+                consumed.insert(best.id)
+            }
+        }
+        return result
     }
 }
 
 extension WorkoutSummary {
+    @MainActor var studioActivityTitle: String {
+        if isSports, let sportName, !sportName.isEmpty { return sportName }
+        return HomeCompletedWorkoutPresentation.title(for: activity)
+    }
+
+    var studioDurationText: String {
+        ATHLTHWorkoutSummaryEngine.durationText(ATHLTHWorkoutSummaryEngine.positive(duration))
+    }
+
+
+    // Only identical recordings can supply missing measurements. A time-only
+    // match suppresses duplicates but is never used to transfer health data.
+    fileprivate init(primary: Self, fallback: Self) {
+        id = primary.id
+        activity = primary.activity
+        startDate = primary.startDate
+        endDate = primary.endDate
+        duration = ATHLTHWorkoutSummaryEngine.positive(primary.duration) ?? fallback.duration
+        isSports = primary.isSports
+        sportName = primary.sportName
+        isIndoor = primary.isIndoor ?? fallback.isIndoor
+        distanceMeters = ATHLTHWorkoutSummaryEngine.positive(primary.distanceMeters)
+            ?? ATHLTHWorkoutSummaryEngine.positive(fallback.distanceMeters)
+        activeEnergyKilocalories = ATHLTHWorkoutSummaryEngine.positive(primary.activeEnergyKilocalories)
+            ?? ATHLTHWorkoutSummaryEngine.positive(fallback.activeEnergyKilocalories)
+        averageHeartRate = ATHLTHWorkoutSummaryEngine.positive(primary.averageHeartRate)
+            ?? ATHLTHWorkoutSummaryEngine.positive(fallback.averageHeartRate)
+        maximumHeartRate = ATHLTHWorkoutSummaryEngine.positive(primary.maximumHeartRate)
+            ?? ATHLTHWorkoutSummaryEngine.positive(fallback.maximumHeartRate)
+    }
+
     /// The underlying workout is kept in ATHLTH's account-scoped local store.
     /// Do not invent Health metrics that the user never recorded.
     init?(localPhoneWorkout workout: PhoneWorkout) {
@@ -98,8 +142,10 @@ extension WorkoutSummary {
         endDate = end
         duration = elapsed
         distanceMeters = workout.distanceMeters.isFinite && workout.distanceMeters > 0 ? workout.distanceMeters : nil
-        activeEnergyKilocalories = workout.measuredActiveCalories
-        isIndoor = workout.runEnvironment.map { $0 == .treadmill }
+        activeEnergyKilocalories = ATHLTHWorkoutSummaryEngine.positive(workout.measuredActiveCalories)
+        averageHeartRate = ATHLTHWorkoutSummaryEngine.positive(workout.measuredAverageHeartRate)
+        maximumHeartRate = ATHLTHWorkoutSummaryEngine.positive(workout.measuredMaximumHeartRate)
+        isIndoor = workout.runEnvironment.map { $0 == .treadmill || $0 == .indoor }
     }
 
     init(localStrengthWorkout: StrengthWorkoutLog) {
@@ -108,9 +154,11 @@ extension WorkoutSummary {
         activity = .strength
         startDate = localStrengthWorkout.startedAt
         endDate = localStrengthWorkout.endedAt ?? localStrengthWorkout.startedAt
-        duration = max(0, endDate.timeIntervalSince(startDate))
+        duration = localStrengthWorkout.recordedSessionDuration
         distanceMeters = nil
-        activeEnergyKilocalories = localStrengthWorkout.healthMetrics.activeCalories
+        activeEnergyKilocalories = ATHLTHWorkoutSummaryEngine.positive(localStrengthWorkout.healthMetrics.activeCalories)
+        averageHeartRate = ATHLTHWorkoutSummaryEngine.positive(localStrengthWorkout.healthMetrics.averageHeartRate)
+        maximumHeartRate = ATHLTHWorkoutSummaryEngine.positive(localStrengthWorkout.healthMetrics.maxHeartRate)
         isIndoor = nil
     }
 }

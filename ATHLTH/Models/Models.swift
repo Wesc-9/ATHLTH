@@ -666,9 +666,7 @@ extension HKWorkout {
                 for: .kilocalorie()
             )
 
-        return value.isFinite
-            ? value
-            : nil
+        return value.isFinite && value > 0 ? value : nil
     }
 }
 
@@ -701,11 +699,11 @@ struct WorkoutSummary: Identifiable, Hashable {
         default: break
         }
         if sportName != nil { isSports = true }
-        if isSports, let type = HKObjectType.quantityType(forIdentifier: .heartRate),
+        if let type = HKObjectType.quantityType(forIdentifier: .heartRate),
            let statistics = workout.statistics(for: type) {
             let unit = HKUnit.count().unitDivided(by: .minute())
-            averageHeartRate = statistics.averageQuantity()?.doubleValue(for: unit)
-            maximumHeartRate = statistics.maximumQuantity()?.doubleValue(for: unit)
+            averageHeartRate = ATHLTHWorkoutSummaryEngine.positive(statistics.averageQuantity()?.doubleValue(for: unit))
+            maximumHeartRate = ATHLTHWorkoutSummaryEngine.positive(statistics.maximumQuantity()?.doubleValue(for: unit))
         }
         activity = WorkoutActivity(healthKitType: workout.workoutActivityType)
         startDate = workout.startDate

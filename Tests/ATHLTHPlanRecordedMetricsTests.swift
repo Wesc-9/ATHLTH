@@ -138,9 +138,10 @@ final class ATHLTHPlanRecordedMetricsTests: XCTestCase {
         let target = session(kind: .strength, plannedMinutes: 60)
         store.addSession(target, toDay: plan.weeks[0].days[0].id, inPlan: plan.id)
         let saved = try XCTUnwrap(store.trainingPlan(withID: plan.id))
-        let completed = strengthLog(
-            sessionID: target.id, start: start, minutes: 50
+        var completed = strengthLog(
+            sessionID: target.id, start: start, minutes: 55
         )
+        completed.excludedRecoverySeconds = 300
         let report = ATHLTHPlanRecordedMetrics.inspect(
             plan: saved, store: store, healthWorkouts: [],
             strengthHistory: [completed]

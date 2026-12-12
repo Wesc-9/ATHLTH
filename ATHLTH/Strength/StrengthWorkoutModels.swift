@@ -886,6 +886,15 @@ struct StrengthWorkoutLog: Identifiable, Codable, Hashable {
     /// Stable presentation choice; adding sets need not change the UI mode.
     var simplePresentation: Bool? = nil
 
+    /// Completed strength uses the recorder's final duration when available.
+    /// Otherwise exclude explicit pauses and recovery gaps, retaining rest between sets.
+    var recordedSessionDuration: TimeInterval {
+        guard let end = endedAt, end >= startedAt else { return 0 }
+        if let seconds = healthMetrics.duration, seconds.isFinite, seconds > 0 { return seconds }
+        let seconds = elapsedSessionSeconds(at: end)
+        return seconds.isFinite ? seconds : 0
+    }
+
     /// One pure elapsed clock for live strength, hybrid, summary and
     /// recovery. Only explicit checkpoint downtime is excluded; ordinary
     /// exercise rest remains part of the workout's elapsed time.

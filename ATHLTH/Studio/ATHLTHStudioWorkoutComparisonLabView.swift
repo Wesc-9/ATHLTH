@@ -99,6 +99,12 @@ struct ATHLTHStudioWorkoutComparisonLabView: View {
             points.filter { $0.run == 1 }.count >= 3
     }
 
+    private func metric(_ value: Double?, fallback: Double?, unit: String) -> String {
+        let measured = ATHLTHWorkoutSummaryEngine.positive(value) ?? ATHLTHWorkoutSummaryEngine.positive(fallback)
+        guard let number = ATHLTHWorkoutSummaryEngine.roundedInteger(measured) else { return "—" }
+        return "\(number) \(unit)"
+    }
+
     private func pace(_ workout: WorkoutSummary) -> String {
         guard let km = workout.distanceKilometers, km > 0.25,
               workout.duration.isFinite, workout.duration > 0 else { return "—" }
@@ -117,11 +123,11 @@ struct ATHLTHStudioWorkoutComparisonLabView: View {
                               systemImage: "waveform.path.ecg")
                             .font(.caption.weight(.bold))
                             .tracking(1.4)
-                            .foregroundStyle(ATHLTHStudioStyle.gold)
+                            .foregroundStyle(ATHLTHTrainDesign.gold)
                         Text(tr("Compare recorded runs at the same course progress",
                                 "Sammenlign løpeturer ved samme ruteprogresjon"))
                             .font(.title2.weight(.semibold))
-                            .foregroundStyle(ATHLTHStudioStyle.ink)
+                            .foregroundStyle(ATHLTHTrainDesign.ink)
 
                         ViewThatFits(in: .horizontal) {
                             HStack(alignment: .top, spacing: 13) {
@@ -155,11 +161,11 @@ struct ATHLTHStudioWorkoutComparisonLabView: View {
                                             series: .value("Run", point.run)
                                         )
                                         .foregroundStyle(point.run == 0
-                                            ? ATHLTHStudioStyle.gold :
-                                                ATHLTHStudioStyle.ink)
+                                            ? ATHLTHTrainDesign.gold :
+                                                ATHLTHTrainDesign.ink)
                                     }
                                     RuleMark(x: .value("Selected %", markerProgress))
-                                        .foregroundStyle(ATHLTHStudioStyle.outline)
+                                        .foregroundStyle(ATHLTHTrainDesign.rule)
                                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                                 }
                                 .frame(height: geo.size.width >= 800 ? 300 : 210)
@@ -195,7 +201,7 @@ struct ATHLTHStudioWorkoutComparisonLabView: View {
                             .foregroundStyle(.secondary)
                         }
                         .padding(18)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 20))
+                        .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 20))
                         Text(tr(
                             "Heart-rate numbers are whole-workout averages and peaks. Per-second pulse and pace curves are not shown until their actual HealthKit samples can be paired reliably.",
                             "Pulsverdiene er gjennomsnitt og topper for hele økten. Puls- og tempokurver per sekund vises ikke før de faktiske HealthKit-målingene kan kobles sikkert."
@@ -207,7 +213,7 @@ struct ATHLTHStudioWorkoutComparisonLabView: View {
                     .padding(geo.size.width < 650 ? 14 : 28)
                     .frame(maxWidth: .infinity)
                 }
-                .background(ATHLTHStudioStyle.canvas.ignoresSafeArea())
+                .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
             }
             .navigationTitle(tr("Workout Lab", "Øktlaboratorium"))
             .navigationBarTitleDisplayMode(.inline)
@@ -254,12 +260,12 @@ struct ATHLTHStudioWorkoutComparisonLabView: View {
                     y: .value("km/t", point.speed)
                 )
                 .position(by: .value("Session", point.run))
-                .foregroundStyle(point.run == 0 ? ATHLTHStudioStyle.gold : ATHLTHStudioStyle.ink)
+                .foregroundStyle(point.run == 0 ? ATHLTHTrainDesign.gold : ATHLTHTrainDesign.ink)
             }
             .frame(height: wide ? 250 : 180)
             ForEach(Array(intervalRecords.enumerated()), id: \.element.id) { index, record in
                 HStack {
-                    Circle().fill(index == 0 ? ATHLTHStudioStyle.gold : ATHLTHStudioStyle.ink)
+                    Circle().fill(index == 0 ? ATHLTHTrainDesign.gold : ATHLTHTrainDesign.ink)
                         .frame(width: 9, height: 9)
                     Text(record.completedAt.formatted(date: .abbreviated, time: .shortened))
                     Spacer()
@@ -275,7 +281,7 @@ struct ATHLTHStudioWorkoutComparisonLabView: View {
                 .foregroundStyle(.secondary)
         }
         .padding(18)
-        .background(.white, in: RoundedRectangle(cornerRadius: 20))
+        .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 20))
         .accessibilityIdentifier("athlth-ipad-compare-recorded-intervals")
     }
 
@@ -286,7 +292,7 @@ struct ATHLTHStudioWorkoutComparisonLabView: View {
             HStack(spacing: 9) {
                 Circle()
                     .fill(index == 0
-                        ? ATHLTHStudioStyle.gold : ATHLTHStudioStyle.ink)
+                        ? ATHLTHTrainDesign.gold : ATHLTHTrainDesign.ink)
                     .frame(width: 10, height: 10)
                 Text(workout.startDate.formatted(
                     date: .abbreviated, time: .shortened
@@ -294,7 +300,7 @@ struct ATHLTHStudioWorkoutComparisonLabView: View {
                 .font(.headline)
             }
             LabeledContent(tr("Duration", "Varighet"),
-                           value: "\(Int(workout.duration / 60)) min")
+                           value: workout.studioDurationText)
             LabeledContent(tr("Distance", "Distanse"),
                 value: workout.distanceKilometers.map {
                     String(format: "%.2f km", $0)
@@ -303,19 +309,15 @@ struct ATHLTHStudioWorkoutComparisonLabView: View {
             LabeledContent(tr("Average pace", "Snittempo"),
                            value: pace(workout))
             LabeledContent(tr("Average heart rate", "Snittpuls"),
-                value: details[workout.id]?.averageHeartRate.map {
-                    "\(Int($0.rounded())) bpm"
-                } ?? "—"
-            )
+                value: metric(details[workout.id]?.averageHeartRate, fallback: workout.averageHeartRate, unit: "bpm"))
             LabeledContent(tr("Peak heart rate", "Makspuls"),
-                value: details[workout.id]?.maxHeartRate.map {
-                    "\(Int($0.rounded())) bpm"
-                } ?? "—"
-            )
+                value: metric(details[workout.id]?.maxHeartRate, fallback: workout.maximumHeartRate, unit: "bpm"))
+            LabeledContent(tr("Active energy", "Aktive kalorier"),
+                value: metric(workout.activeEnergyKilocalories, fallback: nil, unit: "kcal"))
         }
         .font(.subheadline)
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.white, in: RoundedRectangle(cornerRadius: 20))
+        .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 20))
     }
 }

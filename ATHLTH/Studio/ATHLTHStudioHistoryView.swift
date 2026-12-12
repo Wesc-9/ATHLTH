@@ -24,6 +24,7 @@ struct ATHLTHStudioHistoryView: View {
     @State private var showingWorkoutLab = false
     private struct SearchKey: Equatable {
         let query: String
+        let norwegian: Bool
         let locale: String
         let timeZone: String
         let calendar: Calendar.Identifier
@@ -35,6 +36,11 @@ struct ATHLTHStudioHistoryView: View {
     @State private var sortedMemo = ATHLTHProjectionMemo<[WorkoutSummary], [WorkoutSummary]>()
     @State private var searchMemo = ATHLTHProjectionMemo<SearchKey, [WorkoutSummary]>()
 
+    private func activityLabel(_ raw: String) -> String {
+        guard let activity = WorkoutActivity(rawValue: raw) else { return raw }
+        return HomeCompletedWorkoutPresentation.title(for: activity)
+    }
+
     private var workouts: [WorkoutSummary] {
         let source = recordings
         let ordered = sortedMemo.value(for: source) {
@@ -42,7 +48,7 @@ struct ATHLTHStudioHistoryView: View {
         }
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         let day = Calendar.current.startOfDay(for: Date())
-        let key = SearchKey(query: query, locale: Locale.current.identifier,
+        let key = SearchKey(query: query, norwegian: ATHLTHLocalization.isNorwegian, locale: Locale.current.identifier,
                             timeZone: TimeZone.current.identifier,
                             calendar: Calendar.current.identifier, workouts: ordered,
                             period: period, activity: activityFilter, day: day)
@@ -52,6 +58,7 @@ struct ATHLTHStudioHistoryView: View {
                 (start.map { date in workout.startDate >= date } ?? true)
                 && (activityFilter.isEmpty || workout.activity.rawValue == activityFilter)
                 && (query.isEmpty || workout.activity.rawValue.localizedCaseInsensitiveContains(query)
+                    || workout.studioActivityTitle.localizedCaseInsensitiveContains(query)
                     || workout.startDate.formatted(date: .abbreviated, time: .omitted).localizedCaseInsensitiveContains(query))
             }
         }
@@ -71,7 +78,7 @@ struct ATHLTHStudioHistoryView: View {
                 }
             }
         }
-        .background(ATHLTHStudioStyle.canvas)
+        .background(ATHLTHTrainDesign.canvas)
     }
 
     private func historyIndex(_ visibleWorkouts: [WorkoutSummary], inline: Bool) -> some View {
@@ -118,10 +125,10 @@ struct ATHLTHStudioHistoryView: View {
                     Menu {
                         Button(ATHLTHLocalization.choose(english: "All activities", norwegian: "Alle aktiviteter")) { activityFilter = "" }
                         ForEach(Array(Set(recordings.map { $0.activity.rawValue })).sorted(), id: \.self) { activity in
-                            Button(activity) { activityFilter = activity }
+                            Button(activityLabel(activity)) { activityFilter = activity }
                         }
                     } label: {
-                        Label(activityFilter.isEmpty ? ATHLTHLocalization.choose(english: "Activity", norwegian: "Aktivitet") : activityFilter,
+                        Label(activityFilter.isEmpty ? ATHLTHLocalization.choose(english: "Activity", norwegian: "Aktivitet") : activityLabel(activityFilter),
                               systemImage: "line.3.horizontal.decrease.circle")
                             .lineLimit(1)
                     }
@@ -146,17 +153,17 @@ struct ATHLTHStudioHistoryView: View {
                     } label: {
                         HStack(spacing: 16) {
                             Image(systemName: "figure.mixed.cardio")
-                                .foregroundStyle(ATHLTHStudioStyle.gold)
+                                .foregroundStyle(ATHLTHTrainDesign.bronze)
                                 .frame(width: 32)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(workout.activity.rawValue).font(.headline)
+                                Text(workout.studioActivityTitle).font(.headline)
                                 Text(workout.startDate.formatted(
                                     date: .abbreviated, time: .shortened
                                 ))
                                 .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 4)
-                            Text("\(Int(workout.duration / 60)) min")
+                            Text(workout.studioDurationText)
                                 .foregroundStyle(.secondary)
                             if let km = workout.distanceKilometers {
                                 Text(String(format: "%.1f km", km))
@@ -189,10 +196,10 @@ struct ATHLTHStudioHistoryView: View {
                             : ATHLTHLocalization.choose(english: "Compare workout", norwegian: "Sammenlign økt"))
                     }
                     .buttonStyle(.bordered)
-                    .tint(ATHLTHStudioStyle.gold)
+                    .tint(ATHLTHTrainDesign.bronze)
                     .accessibilityIdentifier("athlth-ipad-history-compare")
                 }
-                .listRowBackground(inline && inspectedID == workout.id ? ATHLTHStudioStyle.gold.opacity(0.15) : Color.white)
+                .listRowBackground(inline && inspectedID == workout.id ? ATHLTHTrainDesign.bronze.opacity(0.15) : ATHLTHTrainDesign.paper)
             }
             .listStyle(.plain)
             .searchable(text: $searchText, prompt: ATHLTHLocalization.choose(
@@ -200,7 +207,7 @@ struct ATHLTHStudioHistoryView: View {
             ))
             }
         }
-        .background(ATHLTHStudioStyle.canvas)
+        .background(ATHLTHTrainDesign.canvas)
         .onChange(of: session.profile.userID) { _, _ in
             clearHistorySelection()
         }
@@ -291,7 +298,7 @@ struct ATHLTHStudioHistoryView: View {
                 )
                 .font(.caption.weight(.bold))
                 .tracking(1)
-                .foregroundStyle(ATHLTHStudioStyle.gold)
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
                 Spacer(minLength: 4)
                 Button {
                     showingWorkoutLab = true
@@ -304,7 +311,7 @@ struct ATHLTHStudioHistoryView: View {
                     )
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(ATHLTHStudioStyle.ink)
+                .tint(ATHLTHTrainDesign.ink)
                 .accessibilityIdentifier("athlth-ipad-open-workout-lab")
                 Button {
                     compared = []
@@ -339,10 +346,10 @@ struct ATHLTHStudioHistoryView: View {
             .foregroundStyle(.secondary)
         }
         .padding(17)
-        .background(.white, in: RoundedRectangle(cornerRadius: 19))
+        .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 19))
         .overlay {
             RoundedRectangle(cornerRadius: 19)
-                .stroke(ATHLTHStudioStyle.outline.opacity(0.65))
+                .stroke(ATHLTHTrainDesign.rule.opacity(0.65))
         }
         .accessibilityIdentifier("athlth-ipad-workout-comparison")
     }
@@ -363,14 +370,14 @@ struct ATHLTHStudioHistoryView: View {
                 date: .abbreviated, time: .shortened
             ))
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(ATHLTHStudioStyle.ink)
-            Text(workout.activity.rawValue)
+            .foregroundStyle(ATHLTHTrainDesign.ink)
+            Text(workout.studioActivityTitle)
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Divider()
             metric(
                 ATHLTHLocalization.choose(english: "Duration", norwegian: "Varighet"),
-                value: "\(Int(workout.duration / 60)) min"
+                value: workout.studioDurationText
             )
             metric(
                 ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse"),
@@ -392,11 +399,11 @@ struct ATHLTHStudioHistoryView: View {
                 .font(.caption.weight(.medium))
             }
             .buttonStyle(.borderless)
-            .foregroundStyle(ATHLTHStudioStyle.gold)
+            .foregroundStyle(ATHLTHTrainDesign.bronze)
         }
         .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ATHLTHStudioStyle.canvas,
+        .background(ATHLTHTrainDesign.canvas,
                     in: RoundedRectangle(cornerRadius: 14))
     }
 
@@ -405,7 +412,7 @@ struct ATHLTHStudioHistoryView: View {
             Text(title).foregroundStyle(.secondary)
             Spacer(minLength: 8)
             Text(value)
-                .foregroundStyle(ATHLTHStudioStyle.ink)
+                .foregroundStyle(ATHLTHTrainDesign.ink)
                 .monospacedDigit()
         }
         .font(.subheadline)

@@ -328,8 +328,8 @@ extension ATHLTHStudioRecordedWorkoutsTests {
         let start = Date(timeIntervalSinceReferenceDate: 12_119)
         let local = strength(started: start)
         let near = WorkoutSummary(localStrengthWorkout: strength(started: start.addingTimeInterval(2)))
-        let boundary = WorkoutSummary(localStrengthWorkout: strength(started: start.addingTimeInterval(-120)))
-        let outside = WorkoutSummary(localStrengthWorkout: strength(started: start.addingTimeInterval(121)))
+        let boundary = WorkoutSummary(localStrengthWorkout: strength(started: start.addingTimeInterval(-119)))
+        let outside = WorkoutSummary(localStrengthWorkout: strength(started: start.addingTimeInterval(120)))
         let summaries = [boundary, outside, near]
         let single = HomePersonalWorkoutCatalog.merge(healthSummaries: summaries,
             strengthHistory: [local], phoneHistory: [])
@@ -354,5 +354,83 @@ extension ATHLTHStudioRecordedWorkoutsTests {
         let hidden = HomePersonalWorkoutCatalog.merge(healthSummaries: [health],
             strengthHistory: [explicit], phoneHistory: [], excludedIDs: [health.id])
         XCTAssertTrue(hidden.isEmpty)
+    }
+}
+
+extension ATHLTHStudioRecordedWorkoutsTests {
+    @MainActor func testOneHealthRowCannotHideTwoLocalSessionsOrOverrideExplicitLink() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let health = WorkoutSummary(localStrengthWorkout: strength(started: start))
+        let legacy = strength(started: start)
+        let linked = strength(healthID: health.id, started: start)
+        let other = strength(started: start)
+        for logs in [[legacy, linked], [linked, legacy], [legacy, other]] {
+            let studio = ATHLTHStudioRecordedWorkouts.merged(health: [health, health], localStrength: logs)
+            let home = HomePersonalWorkoutCatalog.merge(
+                healthSummaries: [health, health], strengthHistory: logs, phoneHistory: [])
+            XCTAssertEqual(studio.count, 2)
+            XCTAssertEqual(home.count, 2)
+        }
+        let separate = strength(healthID: UUID(), started: start)
+        XCTAssertEqual(ATHLTHStudioRecordedWorkouts.merged(health: [health], localStrength: [separate]).count, 2)
+    }
+
+    @MainActor func testExactHealthLinkFillsMissingMeasurementsWithoutAddingCalories() throws {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        var original = strength(started: start, duration: 1200)
+        original.healthMetrics.averageHeartRate = 132
+        original.healthMetrics.activeCalories = 202
+        let health = WorkoutSummary(localStrengthWorkout: original)
+        var log = strength(healthID: health.id, started: start, duration: 1500)
+        log.healthMetrics.averageHeartRate = 128
+        log.healthMetrics.maxHeartRate = 170
+        log.healthMetrics.activeCalories = 199
+        let studio = try XCTUnwrap(ATHLTHStudioRecordedWorkouts.merged(
+            health: [health, health], localStrength: [log]).first)
+        let home = try XCTUnwrap(HomePersonalWorkoutCatalog.merge(
+            healthSummaries: [health], strengthHistory: [log], phoneHistory: []).first)
+        XCTAssertEqual(studio.duration, 1200)
+        XCTAssertEqual(home.duration, studio.duration)
+        XCTAssertEqual(studio.averageHeartRate, 132)
+        XCTAssertEqual(home.recordedAverageHeartRate, studio.averageHeartRate)
+        XCTAssertEqual(studio.maximumHeartRate, 170)
+        XCTAssertEqual(home.recordedMaximumHeartRate, studio.maximumHeartRate)
+        XCTAssertEqual(studio.activeEnergyKilocalories, 202)
+        XCTAssertEqual(home.activeEnergyKilocalories, studio.activeEnergyKilocalories)
+    }
+
+    func testStrengthSummaryExcludesRecoveryButPreservesFinalRecorderDuration() {
+        var log = strength(duration: 1800)
+        log.excludedRecoverySeconds = 300
+        log.healthMetrics.averageHeartRate = .nan
+        log.healthMetrics.maxHeartRate = -1
+        log.healthMetrics.activeCalories = .infinity
+        let local = WorkoutSummary(localStrengthWorkout: log)
+        XCTAssertEqual(local.duration, 1500)
+        XCTAssertEqual(SocialPublishableWorkout(strengthWorkout: log).duration, 1500)
+        XCTAssertNil(local.averageHeartRate)
+        XCTAssertNil(local.maximumHeartRate)
+        XCTAssertNil(local.activeEnergyKilocalories)
+        log.healthMetrics.duration = 1400
+        XCTAssertEqual(WorkoutSummary(localStrengthWorkout: log).duration, 1400)
+        XCTAssertEqual(SocialPublishableWorkout(strengthWorkout: log).duration, 1400)
+    }
+
+    func testPhoneIndoorSummaryIncludesFinalRunningSegmentAndPulse() throws {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let end = start.addingTimeInterval(600)
+        var phone = PhoneWorkout(walking: true, start: start, end: end,
+            accumulatedSeconds: 120, resumedAt: start.addingTimeInterval(300), lastCheckpoint: end)
+        phone.runEnvironment = .indoor
+        phone.measuredAverageHeartRate = 114
+        phone.measuredMaximumHeartRate = 156
+        phone.measuredActiveCalories = 61
+        let summary = try XCTUnwrap(WorkoutSummary(localPhoneWorkout: phone))
+        XCTAssertEqual(summary.duration, 420)
+        XCTAssertEqual(SocialPublishableWorkout(phoneWorkout: phone).duration, 420)
+        XCTAssertEqual(summary.isIndoor, true)
+        XCTAssertEqual(summary.averageHeartRate, 114)
+        XCTAssertEqual(summary.maximumHeartRate, 156)
+        XCTAssertEqual(summary.activeEnergyKilocalories, 61)
     }
 }

@@ -17,6 +17,8 @@ struct ATHLTHStudioWeekDayInspectorView: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var strength: StrengthWorkoutStore
+    @EnvironmentObject private var phone: IPhoneWorkoutStore
+    @State private var projection = ATHLTHRecordedWorkoutProjection()
     @State private var showsAllWorkoutSteps = false
 
     let date: Date
@@ -26,24 +28,20 @@ struct ATHLTHStudioWeekDayInspectorView: View {
     let onInspectRecorded: (WorkoutSummary) -> Void
     let onPlanWorkout: (Date) -> Void
 
-    private let ink = ATHLTHStudioStyle.ink
-    private let gold = ATHLTHStudioStyle.gold
-    private let canvas = ATHLTHStudioStyle.canvas
-    private let outline = ATHLTHStudioStyle.outline
+    private let ink = ATHLTHTrainDesign.ink
+    private let gold = ATHLTHTrainDesign.gold
+    private let canvas = ATHLTHTrainDesign.canvas
+    private let outline = ATHLTHTrainDesign.rule
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
 
-    private var selectedDay: ATHLTHStudioHomeWeek.Day? {
+    private func day(for recordings: [WorkoutSummary]) -> ATHLTHStudioHomeWeek.Day? {
         ATHLTHStudioHomeWeek.make(
             plans: session.trainingPlans,
             standalone: session.standalonePlannedSessions,
-            recorded: ATHLTHStudioRecordedWorkouts.merged(
-                health: health.healthDataAvailable &&
-                    health.hasRequestedAuthorization ? health.workouts : [],
-                localStrength: strength.workoutHistory
-            ),
+            recorded: recordings,
             pausedPlanIDs: session.pausedTrainingPlanIDs,
             deactivatedPlanIDs: session.deactivatedTrainingPlanIDs,
             now: date
@@ -53,9 +51,11 @@ struct ATHLTHStudioWeekDayInspectorView: View {
     }
 
     var body: some View {
+        let recordings = projection.recordings(session: session, health: health, strength: strength, phone: phone)
+        let selectedDay = day(for: recordings)
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                dateHeading
+                dateHeading(selectedDay)
 
                 if let selectedDay {
                     if selectedDay.planned.isEmpty &&
@@ -66,7 +66,7 @@ struct ATHLTHStudioWeekDayInspectorView: View {
                         if !selectedDay.planned.isEmpty {
                             sectionTitle(tr("Planned workouts", "Planlagte økter"))
                             ForEach(selectedDay.planned) { item in
-                                plannedCard(item)
+                                plannedCard(item, recordings: recordings)
                             }
                         }
 
@@ -92,7 +92,7 @@ struct ATHLTHStudioWeekDayInspectorView: View {
                                     Spacer()
                                 }
                                 .padding(15)
-                                .background(.white, in:
+                                .background(ATHLTHTrainDesign.paper, in:
                                     RoundedRectangle(cornerRadius: 15)
                                 )
                             }
@@ -128,7 +128,7 @@ struct ATHLTHStudioWeekDayInspectorView: View {
         .accessibilityIdentifier("athlth-ipad-week-day-inspector")
     }
 
-    private var dateHeading: some View {
+    private func dateHeading(_ selectedDay: ATHLTHStudioHomeWeek.Day?) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             Text(tr("WEEKLY PLAN", "UKESPLAN"))
                 .font(.system(size: 10, weight: .semibold))
@@ -167,9 +167,9 @@ struct ATHLTHStudioWeekDayInspectorView: View {
     }
 
     private func plannedCard(
-        _ item: ATHLTHStudioSchedule.Occurrence
+        _ item: ATHLTHStudioSchedule.Occurrence, recordings: [WorkoutSummary]
     ) -> some View {
-        let done = completed(item)
+        let done = completed(item, recordings: recordings)
         let skipped = item.planID.map {
             session.isPlanSessionSkipped(
                 planID: $0, sessionID: item.workout.id
@@ -211,7 +211,7 @@ struct ATHLTHStudioWeekDayInspectorView: View {
                     skipped ? "minus.circle" : "calendar"
             )
             .font(.caption.weight(.medium))
-            .foregroundStyle(done ? Color.green : ink.opacity(0.66))
+            .foregroundStyle(done ? ATHLTHTrainDesign.bronze : ink.opacity(0.66))
 
             HStack(spacing: 7) {
                 metric(
@@ -373,7 +373,7 @@ struct ATHLTHStudioWeekDayInspectorView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.white, in: RoundedRectangle(cornerRadius: 18))
+        .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 18))
         .overlay {
             RoundedRectangle(cornerRadius: 18)
                 .strokeBorder(outline.opacity(0.9), lineWidth: 1)
@@ -408,9 +408,9 @@ struct ATHLTHStudioWeekDayInspectorView: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(workout.activity.rawValue.capitalized)
+                    Text(workout.studioActivityTitle)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(ink)
                     Text(workout.startDate.formatted(date: .omitted, time: .shortened))
@@ -418,7 +418,7 @@ struct ATHLTHStudioWeekDayInspectorView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 5)
-                Text("\(Int(workout.duration / 60)) min")
+                Text(workout.studioDurationText)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(ink)
                 Image(systemName: "chevron.right")
@@ -426,7 +426,7 @@ struct ATHLTHStudioWeekDayInspectorView: View {
                     .foregroundStyle(.secondary)
             }
             .padding(14)
-            .background(.white, in: RoundedRectangle(cornerRadius: 14))
+            .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 14))
         }
         .buttonStyle(.plain)
         .accessibilityHint(tr("Inspect the recorded workout", "Åpne registrert økt"))
@@ -449,16 +449,16 @@ struct ATHLTHStudioWeekDayInspectorView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
-        .background(.white, in: RoundedRectangle(cornerRadius: 18))
+        .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 18))
     }
 
-    private func completed(_ item: ATHLTHStudioSchedule.Occurrence) -> Bool {
+    private func completed(_ item: ATHLTHStudioSchedule.Occurrence, recordings: [WorkoutSummary]) -> Bool {
         guard let planID = item.planID else { return false }
         return session.isPlanSessionCompleted(
             planID: planID,
             sessionID: item.workout.id,
-            healthWorkouts: health.workouts,
-            strengthHistory: strength.workoutHistory
+            healthWorkouts: recordings,
+            strengthHistory: strength.recordingAccountID == session.profile.userID ? strength.workoutHistory : []
         )
     }
 }

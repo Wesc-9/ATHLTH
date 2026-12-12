@@ -117,16 +117,8 @@ enum ATHLTHPlanRecordedMetrics {
                    validPositive(linkedHealth.duration) {
                     measuredSeconds = linkedHealth.duration
                 } else if let strengthLog {
-                    if let duration = strengthLog.healthMetrics.duration,
-                       validPositive(duration) {
-                        measuredSeconds = duration
-                    } else if let endedAt = strengthLog.endedAt,
-                              validPositive(endedAt.timeIntervalSince(strengthLog.startedAt)) {
-                        // Elapsed strength-log time may include pauses.
-                        measuredSeconds = endedAt.timeIntervalSince(strengthLog.startedAt)
-                    } else {
-                        measuredSeconds = nil
-                    }
+                    let seconds = strengthLog.recordedSessionDuration
+                    measuredSeconds = validPositive(seconds) ? seconds : nil
                 } else {
                     measuredSeconds = nil
                 }

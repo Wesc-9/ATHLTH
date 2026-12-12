@@ -1621,9 +1621,9 @@ struct SocialPublishableWorkout: Identifiable, Hashable {
     let activity: WorkoutActivity
     let startDate: Date
     let endDate: Date
-    let duration: TimeInterval
-    let distanceMeters: Double?
-    let activeEnergyKilocalories: Double?
+    private(set) var duration: TimeInterval
+    private(set) var distanceMeters: Double?
+    private(set) var activeEnergyKilocalories: Double?
     let isIndoor: Bool?
     let strengthMuscleGroups: [String]?
     let strengthExerciseCount: Int?
@@ -1708,6 +1708,24 @@ struct SocialPublishableWorkout: Identifiable, Hashable {
         }
     }
 
+    // Preserve the local exercise/route details and enrich the display only
+    // with measurements belonging to this exact HealthKit recording.
+    func includingHealthMetrics(_ health: Self?) -> Self {
+        guard let health, health.id == id, health.activity == activity,
+              health.source == "Apple Health" else { return self }
+        var result = self
+        result.duration = ATHLTHWorkoutSummaryEngine.positive(health.duration) ?? duration
+        result.distanceMeters = ATHLTHWorkoutSummaryEngine.positive(health.distanceMeters) ?? distanceMeters
+        result.activeEnergyKilocalories = ATHLTHWorkoutSummaryEngine.positive(health.activeEnergyKilocalories)
+            ?? activeEnergyKilocalories
+        result.recordedAverageHeartRate = ATHLTHWorkoutSummaryEngine.positive(health.recordedAverageHeartRate)
+            ?? recordedAverageHeartRate
+        result.recordedMaximumHeartRate = ATHLTHWorkoutSummaryEngine.positive(health.recordedMaximumHeartRate)
+            ?? recordedMaximumHeartRate
+        if activity == .strength { result.strengthWorkoutAverageHeartRateBPM = result.recordedAverageHeartRate }
+        return result
+    }
+
     init(summary: WorkoutSummary) {
         id = summary.id
         isSports = summary.isSports
@@ -1763,22 +1781,17 @@ struct SocialPublishableWorkout: Identifiable, Hashable {
         strengthCardioDurationSeconds = cardioSeconds > 0 ? cardioSeconds : nil
         strengthCardioMeasuredMeters = watchedMeters > 0 ? watchedMeters : nil
         strengthCardioEstimatedMeters = estimatedMeters > 0 ? estimatedMeters : nil
-        strengthWorkoutAverageHeartRateBPM = strengthWorkout.healthMetrics.averageHeartRate
+        recordedAverageHeartRate = ATHLTHWorkoutSummaryEngine.positive(strengthWorkout.healthMetrics.averageHeartRate)
+        recordedMaximumHeartRate = ATHLTHWorkoutSummaryEngine.positive(strengthWorkout.healthMetrics.maxHeartRate)
+        strengthWorkoutAverageHeartRateBPM = recordedAverageHeartRate
         id = strengthWorkout.healthMetrics.healthKitWorkoutUUID ?? strengthWorkout.id
         title = strengthWorkout.title
         activity = .strength
         startDate = strengthWorkout.startedAt
         endDate = strengthWorkout.endedAt ?? strengthWorkout.startedAt
-        duration = max(
-            max(
-                (strengthWorkout.endedAt ?? strengthWorkout.startedAt)
-                    .timeIntervalSince(strengthWorkout.startedAt),
-                0
-            ),
-            strengthWorkout.healthMetrics.duration ?? 0
-        )
+        duration = strengthWorkout.recordedSessionDuration
         distanceMeters = nil
-        activeEnergyKilocalories = strengthWorkout.healthMetrics.activeCalories
+        activeEnergyKilocalories = ATHLTHWorkoutSummaryEngine.positive(strengthWorkout.healthMetrics.activeCalories)
         isIndoor = true
 
         let performedExercises: [StrengthExerciseLog]
@@ -1919,27 +1932,9 @@ struct SocialPublishableWorkout: Identifiable, Hashable {
             phoneWorkout.end ??
             phoneWorkout.lastCheckpoint
 
-        let recordedDuration =
-            max(
-                phoneWorkout.accumulatedSeconds,
-                0
-            )
-        let elapsedFallback =
-            max(
-                endDate.timeIntervalSince(
-                    startDate
-                ),
-                0
-            )
-
-        duration =
-            recordedDuration > 0
-                ? recordedDuration
-                : elapsedFallback
-        distanceMeters =
-            phoneWorkout.distanceMeters > 0
-                ? phoneWorkout.distanceMeters
-                : nil
+        let recordedDuration = phoneWorkout.elapsed(at: endDate)
+        duration = recordedDuration.isFinite ? max(0, recordedDuration) : 0
+        distanceMeters = ATHLTHWorkoutSummaryEngine.positive(phoneWorkout.distanceMeters)
         activeEnergyKilocalories = ATHLTHWorkoutSummaryEngine.positive(phoneWorkout.measuredActiveCalories)
         recordedAverageHeartRate = ATHLTHWorkoutSummaryEngine.positive(phoneWorkout.measuredAverageHeartRate)
         recordedMaximumHeartRate = ATHLTHWorkoutSummaryEngine.positive(phoneWorkout.measuredMaximumHeartRate)
