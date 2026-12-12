@@ -34,6 +34,29 @@ enum ATHLTHPlannedWorkoutMetrics {
         return updated
     }
 
+    /// One editor admission rule for individual steps, compound recipes,
+    /// imported workouts and the final saved snapshot. A shared workout has
+    /// an authoritative venue; ordinary workouts inherit only unset values.
+    static func editorEnvironmentBlock(
+        _ block: WorkoutTemplateBlock,
+        environment: RunEnvironment,
+        shared: Bool,
+        inheritsCardioDefault: Bool
+    ) -> WorkoutTemplateBlock {
+        if shared { return sharedEnvironmentBlock(block, environment: environment) }
+        guard block.kind == .run else { return block }
+        if ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) {
+            return ATHLTHPlannedRunStepEditor.applyingIndoor(true, to: block)
+        }
+        // A saved outdoor route is an explicit environment, not an unset
+        // preference. Never discard it through default inheritance.
+        if block.routeID != nil, block.isIndoor == nil {
+            return ATHLTHPlannedRunStepEditor.applyingIndoor(false, to: block)
+        }
+        guard inheritsCardioDefault else { return block }
+        return ATHLTHPlannedRunStepEditor.inheritingIndoor(environment != .outdoor, to: block)
+    }
+
     static func runningLocation(for blocks: [WorkoutTemplateBlock], sharedEnvironment: RunEnvironment? = nil) -> RunningLocation? {
         if let sharedEnvironment {
             switch sharedEnvironment {
@@ -52,17 +75,13 @@ enum ATHLTHPlannedWorkoutMetrics {
         }
         let runs = blocks.filter { $0.kind == .run && !$0.isActiveRecovery }
         guard !runs.isEmpty else { return nil }
-        if runs.allSatisfy({
-            $0.isIndoor == true && $0.treadmillInclinePercent != nil
-        }) {
-            return .treadmill
+        func treadmill(_ block: WorkoutTemplateBlock) -> Bool {
+            ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) ||
+                (block.isIndoor == true && block.treadmillInclinePercent != nil)
         }
-        if runs.allSatisfy({ $0.isIndoor == true }) {
-            return .indoor
-        }
-        if runs.allSatisfy({ $0.isIndoor != true }) {
-            return .outdoor
-        }
+        if runs.allSatisfy({ treadmill($0) }) { return .treadmill }
+        if runs.allSatisfy({ treadmill($0) || $0.isIndoor == true }) { return .indoor }
+        if runs.allSatisfy({ !treadmill($0) && $0.isIndoor != true }) { return .outdoor }
         return .mixed
     }
 

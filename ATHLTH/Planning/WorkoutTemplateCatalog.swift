@@ -12140,9 +12140,7 @@ struct WorkoutTemplateBuilderView: View {
         let importingWholeWorkout = blocks.isEmpty
         let oldIDs = Set(blocks.map(\.editorDragID))
         blocks = ATHLTHWorkoutPhasePlacement.insertingRecipe(
-            usesDirectTrainTogetherSetup
-                ? source.map { ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock($0, environment: studioBasicRunEnvironment) }
-                : source,
+            source.map { preparedEnvironmentBlock($0) },
             into: blocks, destination: importingWholeWorkout ? nil : selectedPhase
         )
         if isPlannedWorkout && !studioAdvanced && initialActivity == .running {
@@ -12423,11 +12421,7 @@ struct WorkoutTemplateBuilderView: View {
         // The picker already returns an ordered, editable recipe. Insert
         // every effort and its recovery as one atomic sequence in the
         // selected section, irrespective of each block's source phase.
-        let inserted = selected.map { block -> WorkoutTemplateBlock in
-            usesDirectTrainTogetherSetup
-                ? ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(block, environment: studioBasicRunEnvironment)
-                : ATHLTHPlannedRunStepEditor.inheritingIndoor(studioBasicRunEnvironment != .outdoor, to: block)
-        }
+        let inserted = selected.map { preparedEnvironmentBlock($0) }
         if usesDirectTrainTogetherSetup && !blocks.contains(where: { $0.kind == .run }) && inserted.contains(where: { $0.kind == .run && $0.isIndoor == true && $0.treadmillInclinePercent != nil }) {
             studioBasicRunEnvironment = .indoor
         }
@@ -12491,9 +12485,7 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private func insertBlock(_ source: WorkoutTemplateBlock, toGroup groupID: UUID?) {
-        var block = usesDirectTrainTogetherSetup
-            ? ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(source, environment: studioBasicRunEnvironment)
-            : source
+        var block = preparedEnvironmentBlock(source)
         if let id = groupID,
            let first = blocks.first(where: { $0.groupID == id }) {
             block.groupID = id
@@ -12722,6 +12714,15 @@ struct WorkoutTemplateBuilderView: View {
     /// The compact environment picker in Workout Details is authoritative
     /// for the run blocks in both Basic and Advanced. Preserve explicit
     /// treadmill inclines instead of resetting every selection to 0%.
+    private func preparedEnvironmentBlock(_ block: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
+        ATHLTHPlannedWorkoutMetrics.editorEnvironmentBlock(
+            block, environment: studioBasicRunEnvironment,
+            shared: usesDirectTrainTogetherSetup,
+            inheritsCardioDefault: isPlannedWorkout &&
+                (initialActivity == .running || initialActivity == .walking)
+        )
+    }
+
     private func synchronizeRunningEnvironment() {
         guard isPlannedWorkout, initialActivity == .running || initialActivity == .walking || usesDirectTrainTogetherSetup else { return }
         // Only fill unassigned environments. Explicit per-step choices survive
@@ -12729,12 +12730,7 @@ struct WorkoutTemplateBuilderView: View {
         let place = studioBasicRunEnvironment
         for index in blocks.indices where blocks[index].kind == .run ||
             (usesDirectTrainTogetherSetup && blocks[index].kind == .exercise) {
-            var updated = blocks[index]
-            if usesDirectTrainTogetherSetup {
-                updated = ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(updated, environment: place)
-            } else {
-                updated = ATHLTHPlannedRunStepEditor.inheritingIndoor(place != .outdoor, to: updated)
-            }
+            let updated = preparedEnvironmentBlock(blocks[index])
             if blocks[index] != updated {
                 blocks[index] = updated
             }
@@ -12789,15 +12785,7 @@ struct WorkoutTemplateBuilderView: View {
             ? [ATHLTHPlannedRunStepEditor.inheritingIndoor(studioBasicRunEnvironment != .outdoor, to: ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock())]
             : blocks
 
-        snapshotBlocks = snapshotBlocks.map { block in
-            ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block)
-                ? ATHLTHPlannedRunStepEditor.applyingIndoor(true, to: block) : block
-        }
-        if usesDirectTrainTogetherSetup {
-            snapshotBlocks = snapshotBlocks.map {
-                ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock($0, environment: studioBasicRunEnvironment)
-            }
-        }
+        snapshotBlocks = snapshotBlocks.map { preparedEnvironmentBlock($0) }
         if !snapshotBlocks.isEmpty {
             snapshotBlocks[0].intervalGhostConfiguration =
                 intervalGhostConfiguration.isEnabled && intervalGhostConfiguration.isValid

@@ -125,6 +125,38 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
         XCTAssertEqual(outdoor[3], pause)
     }
 
+    func testEditorEnvironmentInheritsOnlyUnsetCardioAndPreservesRoute() {
+        let unset = makeRunBlock(seconds: 600)
+        var explicitOutdoor = unset
+        explicitOutdoor.isIndoor = false
+        var route = unset
+        route.routeID = UUID()
+        var treadmill = unset
+        treadmill.exerciseSlug = "treadmill-running"
+        var strength = unset
+        strength.kind = .exercise
+        let pause = rest(seconds: 30)
+        func prepare(_ block: WorkoutTemplateBlock, shared: Bool = false) -> WorkoutTemplateBlock {
+            ATHLTHPlannedWorkoutMetrics.editorEnvironmentBlock(
+                block, environment: .indoor, shared: shared, inheritsCardioDefault: true)
+        }
+        XCTAssertEqual(prepare(unset).isIndoor, true)
+        XCTAssertEqual(prepare(explicitOutdoor), explicitOutdoor)
+        XCTAssertEqual(prepare(route).routeID, route.routeID)
+        XCTAssertEqual(prepare(route).isIndoor, false)
+        XCTAssertEqual(prepare(route, shared: true).isIndoor, true)
+        XCTAssertNil(prepare(route, shared: true).routeID)
+        XCTAssertEqual(prepare(treadmill).isIndoor, true)
+        XCTAssertEqual(prepare(treadmill).treadmillInclinePercent, 0)
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.runningLocation(for: [treadmill]), .treadmill)
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.runningLocation(for: [explicitOutdoor, treadmill]), .mixed)
+        XCTAssertEqual(prepare(strength), strength)
+        XCTAssertEqual(prepare(strength, shared: true).isIndoor, true)
+        XCTAssertEqual(prepare(pause, shared: true), pause)
+        XCTAssertEqual(prepare(prepare(unset)), prepare(unset))
+        XCTAssertNil(ATHLTHWorkoutRunEnvironmentSync.applying(.indoor, to: route).routeID)
+    }
+
     func testSharedIndoorSettingPreservesTreadmillIncline() {
         let treadmill = makeRunBlock(indoor: true, incline: 4)
         let updated = ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(treadmill, environment: .indoor)

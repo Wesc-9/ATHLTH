@@ -13,6 +13,7 @@ enum ATHLTHWorkoutRunEnvironmentSync {
         updated.isIndoor = environment != .outdoor
         updated.treadmillInclinePercent = environment == .treadmill
             ? (block.treadmillInclinePercent ?? 0) : nil
+        if updated.isIndoor == true { updated.routeID = nil }
         return updated
     }
 }
