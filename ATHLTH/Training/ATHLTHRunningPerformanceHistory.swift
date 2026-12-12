@@ -91,7 +91,8 @@ struct ATHLTHCompletedRunningPerformance: Identifiable, Codable, Hashable {
     init?(watch: WatchWorkoutResult) {
         let recorded = watch.recordedRunningSteps ?? []
         let fullyStructured = watch.structuredWorkoutFullyCompleted == true &&
-            Self.validFullRecording(recorded, expectedCount: recorded.count)
+            Self.validFullRecording(recorded,
+                expectedCount: watch.structuredWorkoutExpectedStepCount ?? recorded.count)
         // Untrusted or partially transferred Watch minute evidence cannot
         // create a fake performance record with infinite speed or distance.
         let verifiedMinutes = (watch.recordedRunningMinutes ?? []).filter {

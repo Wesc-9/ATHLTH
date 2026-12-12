@@ -25,6 +25,28 @@ final class ATHLTHWorkoutMirrorContinuityTests: XCTestCase {
         )
     }
 
+    func testFinalPartialStageRetainsEvidenceWithoutClaimingFullCompletion() {
+        let first = ATHLTHRecordedRunningStep(
+            index: 0, title: "Warm-up", phase: "warmup", activeSeconds: 300, distanceMeters: 500)
+        let partial = ATHLTHRecordedRunningStep(
+            index: 1, title: "Interval", phase: "interval", activeSeconds: 45, distanceMeters: 180)
+        let rows = ATHLTHWatchFinalRunningEvidence.appendingPartial(
+            partial, to: [first], expectedCount: 3)
+        XCTAssertEqual(rows, [first, partial])
+        XCTAssertEqual(ATHLTHWatchFinalRunningEvidence.appendingPartial(
+            partial, to: rows, expectedCount: 3), rows)
+        XCTAssertFalse(ATHLTHWatchFinalRunningEvidence.isComplete(
+            declaredComplete: false, recorded: rows, expectedCount: 2))
+        XCTAssertFalse(ATHLTHWatchFinalRunningEvidence.isComplete(
+            declaredComplete: true, recorded: rows, expectedCount: 3))
+        XCTAssertTrue(ATHLTHWatchFinalRunningEvidence.isComplete(
+            declaredComplete: true, recorded: rows, expectedCount: 2))
+        var invalid = partial
+        invalid.activeSeconds = 0
+        XCTAssertEqual(ATHLTHWatchFinalRunningEvidence.appendingPartial(
+            invalid, to: [first], expectedCount: 3), [first])
+    }
+
     func testRoutineMirrorBackpressureNeverBlocksExplicitTransitions() {
         let now = startedAt.addingTimeInterval(180)
         func permits(urgent: Bool = false, busy: Bool = false,

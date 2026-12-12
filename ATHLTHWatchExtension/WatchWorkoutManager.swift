@@ -4998,17 +4998,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         if state == .running || state == .paused {
             guard allowsSharedWorkoutTransition(.finish) else { return }
         }
-        // Preserve the final open transition or exercise in the same result.
-        if structuredRunningWorkout?.steps.contains(where: { $0.isLiveExerciseTransition == true || $0.isLiveExercisePause == true }) == true,
-           !structuredWorkoutComplete, let step = currentStructuredRunningStep,
-           !recordedStructuredRunSteps.contains(where: { $0.index == structuredStepIndex }) {
-            recordedStructuredRunSteps.append(ATHLTHRecordedRunningStep(
-                index: structuredStepIndex, title: step.title, phase: step.phase,
-                activeSeconds: currentStructuredStepElapsedTime,
-                distanceMeters: currentStructuredStepDistanceMeters
-            ))
-            persistWorkoutRecoveryState()
-        }
+        // The final stage is captured from the original builder during
+        // finalization, after the final measured statistics are refreshed.
         publishState(.ending)
         session.end()
     }
@@ -6557,7 +6548,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     /// Sample actual Watch distance and time for ordinary treadmill sessions,
     /// including those without a structured interval workout.
     private func recordRunningMinuteIfDue(force: Bool = false) {
-        guard state == .running,
+        guard state == .running || (force && state == .ending && finishing),
               kind == .running || kind == .walking,
               !awaitingMainStart else { return }
 
@@ -9564,6 +9555,26 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         locationManager.allowsBackgroundLocationUpdates = false
 
         updateFinalStatistics(from: builder)
+        let confirmedElapsed = builder.elapsedTime
+        if confirmedElapsed.isFinite, confirmedElapsed >= 0 {
+            elapsedTime = confirmedElapsed
+        }
+        recordRunningMinuteIfDue(force: true)
+        if !structuredWorkoutComplete, !awaitingMainStart,
+           let plan = structuredRunningWorkout, let step = currentStructuredRunningStep {
+            let partial = ATHLTHRecordedRunningStep(
+                index: structuredStepIndex, title: step.title, phase: step.phase,
+                activeSeconds: currentStructuredStepElapsedTime,
+                distanceMeters: currentStructuredStepDistanceMeters,
+                targetPaceSecondsPerKilometer: step.targetPaceMinSecondsPerKilometer,
+                targetDurationSeconds: step.durationSeconds,
+                targetHeartRateZone: step.targetHeartRateZone,
+                targetTreadmillInclinePercent: step.targetTreadmillInclinePercent
+            )
+            recordedStructuredRunSteps = ATHLTHWatchFinalRunningEvidence.appendingPartial(
+                partial, to: recordedStructuredRunSteps, expectedCount: plan.steps.count)
+        }
+        persistWorkoutRecoveryState()
 
         builder.endCollection(
             withEnd: endDate
@@ -9790,18 +9801,16 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 samples: recordedStructuredRunMinutes)
         }
 
-        if structuredWorkoutComplete,
-           let structured = structuredRunningWorkout,
-           !structured.steps.isEmpty,
-           recordedStructuredRunSteps.count == structured.steps.count {
-            result.structuredWorkoutFullyCompleted = true
-            result.structuredWorkoutSourceID = structured.sourceWorkoutID
+        if let structured = structuredRunningWorkout {
+            let full = ATHLTHWatchFinalRunningEvidence.isComplete(
+                declaredComplete: structuredWorkoutComplete,
+                recorded: recordedStructuredRunSteps, expectedCount: structured.steps.count)
+            result.structuredWorkoutExpectedStepCount = structured.steps.count
+            result.structuredWorkoutFullyCompleted = full
+            // Preserve the old source-ID contract: only a fully finished
+            // prescription may link to completed performance history.
+            result.structuredWorkoutSourceID = full ? structured.sourceWorkoutID : nil
             result.structuredWorkoutTitle = structured.title
-            result.recordedRunningSteps = recordedStructuredRunSteps
-            result.recordedRunningMinutes = recordedStructuredRunMinutes
-        }
-
-        if structuredRunningWorkout?.steps.contains(where: { $0.isLiveExerciseTransition == true || $0.isLiveExercisePause == true }) == true {
             result.recordedRunningSteps = recordedStructuredRunSteps
         }
 

@@ -2236,6 +2236,33 @@ struct ATHLTHRecordedRunningStep: Codable, Hashable {
     }
 }
 
+/// Final recording evidence is independent of whether the athlete finished
+/// the prescription. Never turn an unstarted or invalid stage into work.
+enum ATHLTHWatchFinalRunningEvidence {
+    static func appendingPartial(
+        _ partial: ATHLTHRecordedRunningStep, to recorded: [ATHLTHRecordedRunningStep],
+        expectedCount: Int
+    ) -> [ATHLTHRecordedRunningStep] {
+        guard partial.index >= 0, partial.index < expectedCount,
+              partial.activeSeconds.isFinite, partial.activeSeconds > 0,
+              partial.distanceMeters.isFinite, partial.distanceMeters >= 0,
+              !recorded.contains(where: { $0.index == partial.index })
+        else { return recorded }
+        return recorded + [partial]
+    }
+
+    static func isComplete(
+        declaredComplete: Bool, recorded: [ATHLTHRecordedRunningStep], expectedCount: Int
+    ) -> Bool {
+        declaredComplete && expectedCount > 0 && recorded.count == expectedCount &&
+        Set(recorded.map(\.index)) == Set(0..<expectedCount) &&
+        recorded.allSatisfy {
+            $0.activeSeconds.isFinite && $0.activeSeconds >= 0 &&
+            $0.distanceMeters.isFinite && $0.distanceMeters >= 0
+        }
+    }
+}
+
 /// Watch-sampled interval timeline. A sample represents up to one minute,
 /// including a shorter final slice. Targets are never reported as measurements.
 struct ATHLTHRecordedRunningMinute: Codable, Hashable {
@@ -2283,8 +2310,9 @@ struct WatchWorkoutResult: Identifiable, Codable, Hashable {
     // planned Watch Today / prepared card. Optional for older Watch builds.
     var plannedCalendarSessionID: UUID? = nil
 
-    // These fields are optional for legacy results. They are populated only
-    // for structured sessions that actually reached their final step.
+    // Optional for legacy results. Partial sessions can carry measured
+    // stages and title without claiming full prescription completion.
+    var structuredWorkoutExpectedStepCount: Int? = nil
     var structuredWorkoutFullyCompleted: Bool? = nil
     var structuredWorkoutSourceID: UUID? = nil
     var structuredWorkoutTitle: String? = nil

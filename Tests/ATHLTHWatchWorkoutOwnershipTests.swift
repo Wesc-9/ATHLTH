@@ -50,8 +50,10 @@ final class ATHLTHWatchWorkoutOwnershipTests: XCTestCase {
         var original = completedResult()
         original.accountOwnerID = owner
         original.universalWorkoutID = UUID()
-        var duplicate = original
-        duplicate.id = UUID()
+        var duplicate = completedResult()
+        duplicate.accountOwnerID = original.accountOwnerID
+        duplicate.healthKitWorkoutUUID = original.healthKitWorkoutUUID
+        duplicate.universalWorkoutID = original.universalWorkoutID
         let queued = ATHLTHWatchCompletedResultOutbox.enqueue(original, into: [])
         let restored = try JSONDecoder().decode(
             [WatchWorkoutResult].self, from: JSONEncoder().encode(queued))
