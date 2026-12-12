@@ -31,6 +31,9 @@ struct RunRouteBuilderView: View {
     // the athlete's chosen pan and zoom instead of re-centering the map.
     @State private var hasFittedCalculatedRoute = false
     @State private var routeCalculationID = UUID()
+    @State private var pendingDirections: MKDirections?
+    @State private var pendingRouteSignature: String?
+    @State private var builderVisible = false
     @State private var returnOnSamePath = false
     @State private var alternatives: [RunRouteAlternative] = []
     @State private var selectedAlternativeID: UUID?
@@ -155,6 +158,11 @@ struct RunRouteBuilderView: View {
             ) {
                 saveRouteFooter
             }
+        }
+        .onAppear { builderVisible = true }
+        .onDisappear {
+            builderVisible = false
+            cancelRouteCalculation()
         }
         .task {
             if let initialSearchCenter {
@@ -826,12 +834,19 @@ struct RunRouteBuilderView: View {
         if mapUndoStack.count > 30 { mapUndoStack.removeFirst() }
     }
 
-    private func invalidateCalculatedRoute() {
+    private func cancelRouteCalculation() {
         routeCalculationID = UUID()
+        pendingDirections?.cancel()
+        pendingDirections = nil
+        pendingRouteSignature = nil
+        isCalculating = false
+    }
+
+    private func invalidateCalculatedRoute() {
+        cancelRouteCalculation()
         lastCalculatedSignature = ""
         alternatives = []
         selectedAlternativeID = nil
-        isCalculating = false
         returnOnSamePath = false
         errorMessage = nil
     }
@@ -1186,16 +1201,28 @@ struct RunRouteBuilderView: View {
     }
 
     @MainActor
+    private func directions(_ request: MKDirections.Request, calculationID: UUID) async throws -> MKDirections.Response {
+        guard calculationID == routeCalculationID, !Task.isCancelled else { throw CancellationError() }
+        let query = MKDirections(request: request)
+        pendingDirections = query
+        let response = try await query.calculate()
+        guard calculationID == routeCalculationID, !Task.isCancelled else { throw CancellationError() }
+        pendingDirections = nil
+        return response
+    }
+
+    @MainActor
     private func calculateRoutesIfReady(
         force: Bool = false
     ) async {
-        guard let startItem,
+        guard builderVisible, !Task.isCancelled, let startItem,
               let endItem
         else {
             return
         }
 
         let signature = routeSignature
+        guard pendingRouteSignature != signature else { return }
 
         if !force,
            !alternatives.isEmpty,
@@ -1203,12 +1230,17 @@ struct RunRouteBuilderView: View {
             return
         }
 
-        let calculationID = UUID()
-        routeCalculationID = calculationID
+        cancelRouteCalculation()
+        let calculationID = routeCalculationID
+        pendingRouteSignature = signature
         isCalculating = true
         errorMessage = nil
         defer {
-            if routeCalculationID == calculationID { isCalculating = false }
+            if routeCalculationID == calculationID {
+                pendingDirections = nil
+                pendingRouteSignature = nil
+                isCalculating = false
+            }
         }
 
         do {
@@ -1221,11 +1253,7 @@ struct RunRouteBuilderView: View {
                 request.transportType = .walking
                 request.requestsAlternateRoutes = true
 
-                let response =
-                    try await MKDirections(
-                        request: request
-                    )
-                    .calculate()
+                let response = try await directions(request, calculationID: calculationID)
 
                 mapped = response.routes
                     .prefix(3)
@@ -1253,7 +1281,7 @@ struct RunRouteBuilderView: View {
             } else {
                 mapped = [
                     try await calculateRouteThroughViaPoints(
-                        start: startItem,
+                        calculationID: calculationID, start: startItem,
                         finish: endItem
                     )
                 ]
@@ -1275,6 +1303,8 @@ struct RunRouteBuilderView: View {
                 hasFittedCalculatedRoute = true
                 updateMapRegion(for: first)
             }
+        } catch is CancellationError {
+            return
         } catch {
             if routeCalculationID == calculationID {
                 alternatives = []
@@ -1461,7 +1491,7 @@ struct RunRouteBuilderView: View {
 
     @MainActor
     private func calculateRouteThroughViaPoints(
-        start: MKMapItem,
+        calculationID: UUID, start: MKMapItem,
         finish: MKMapItem
     ) async throws -> RunRouteAlternative {
         let points =
@@ -1481,11 +1511,7 @@ struct RunRouteBuilderView: View {
             request.transportType = .walking
             request.requestsAlternateRoutes = false
 
-            let response =
-                try await MKDirections(
-                    request: request
-                )
-                .calculate()
+            let response = try await directions(request, calculationID: calculationID)
 
             guard let route = response.routes.first
             else {

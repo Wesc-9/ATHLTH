@@ -7079,17 +7079,14 @@ final class IPhoneWorkoutStore:
         var accepted = false
         var stateChanged = false
 
-        for location in locations {
-            guard
-                abs(
-                    location.timestamp
-                        .timeIntervalSinceNow
-                ) < 15,
-                location.horizontalAccuracy >= 0,
-                location.horizontalAccuracy <= 30
-            else {
-                continue
-            }
+        guard workout.resumedAt != nil || automaticPauseActive else { return }
+        let now = Date()
+        for location in locations.sorted(by: { $0.timestamp < $1.timestamp }) {
+            guard ATHLTHOutdoorFixPolicy.accepts(location,
+                      since: workout.resumedAt ?? workout.pauses?.last?.startedAt ?? workout.start,
+                      now: now, previous: lastLocation, accuracyLimit: 30, gap: 30),
+                  indoorLastReliableFix.map({ location.timestamp > $0 }) ?? true
+            else { continue }
 
             // Reliable GPS fixes must be counted even while GPS auto-pause
             // is active; otherwise a stationary treadmill session would

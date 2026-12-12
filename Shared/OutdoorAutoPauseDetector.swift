@@ -1,6 +1,25 @@
 import CoreLocation
 import Foundation
 
+/// Accept one chronological stream for breadcrumbs, route guidance and
+/// automatic pauses. A gap starts a new distance anchor without bridging it.
+enum ATHLTHOutdoorFixPolicy {
+    static func accepts(_ fix: CLLocation, since start: Date, now: Date,
+                        previous: CLLocation?, accuracyLimit: Double,
+                        gap: TimeInterval, checkRunningSpeed: Bool = true) -> Bool {
+        let age = now.timeIntervalSince(fix.timestamp)
+        guard CLLocationCoordinate2DIsValid(fix.coordinate), fix.altitude.isFinite,
+              fix.timestamp >= start, age >= 0, age < 15,
+              (0...accuracyLimit).contains(fix.horizontalAccuracy) else { return false }
+        guard let previous else { return true }
+        let seconds = fix.timestamp.timeIntervalSince(previous.timestamp)
+        guard seconds > 0 else { return false }
+        guard seconds <= gap, checkRunningSpeed else { return true }
+        let meters = fix.distance(from: previous)
+        return meters.isFinite && meters >= 0 && meters <= max(12 * seconds, 5)
+    }
+}
+
 enum OutdoorAutoPauseAction {
     case pause
     case resume
@@ -32,21 +51,24 @@ struct OutdoorAutoPauseDetector {
         _ location: CLLocation,
         walking: Bool
     ) -> OutdoorAutoPauseAction? {
-        guard enabled,
-              location.horizontalAccuracy >= 0,
-              location.horizontalAccuracy <= 30
-        else {
-            previousLocation = location
+        guard enabled else { return nil }
+        let previous = previousLocation
+        if let previous, location.timestamp <= previous.timestamp { return nil }
+        guard CLLocationCoordinate2DIsValid(location.coordinate),
+              (0...30).contains(location.horizontalAccuracy) else {
+            previousLocation = nil
             stationarySince = nil
             movingSince = nil
             return nil
         }
-
-        let previous = previousLocation
+        if let previous, location.timestamp.timeIntervalSince(previous.timestamp) > 15 {
+            stationarySince = nil
+            movingSince = nil
+        }
         previousLocation = location
 
         let measuredSpeed =
-            location.speed >= 0
+            location.speed.isFinite && location.speed >= 0
                 ? location.speed
                 : nil
 
@@ -81,10 +103,12 @@ struct OutdoorAutoPauseDetector {
             return distance / interval
         }()
 
-        let speed =
-            measuredSpeed ??
-            derivedSpeed ??
-            0
+        // Unknown speed is not evidence of standing still.
+        guard let speed = measuredSpeed ?? derivedSpeed else {
+            stationarySince = nil
+            movingSince = nil
+            return nil
+        }
 
         let pauseSpeed:
             CLLocationSpeed =

@@ -164,3 +164,37 @@ final class IPhoneWorkoutLiveRouteMetricsTests: XCTestCase {
         }
     }
 }
+
+extension IPhoneWorkoutLiveRouteMetricsTests {
+    private func outdoorFix(seconds: Double, latitude: Double = 60, speed: Double = -1) -> CLLocation {
+        CLLocation(coordinate: .init(latitude: latitude, longitude: 10), altitude: 0,
+                   horizontalAccuracy: 5, verticalAccuracy: 5, course: -1, speed: speed,
+                   timestamp: Date(timeIntervalSince1970: 1_700_000_000 + seconds))
+    }
+
+    func testJumpIsRejectedUntilANewAnchorIsNeeded() {
+        let previous = outdoorFix(seconds: 0)
+        func accepts(seconds: Double) -> Bool {
+            let fix = outdoorFix(seconds: seconds, latitude: 60.003)
+            return ATHLTHOutdoorFixPolicy.accepts(fix, since: previous.timestamp, now: fix.timestamp,
+                                                  previous: previous, accuracyLimit: 30, gap: 20)
+        }
+        XCTAssertFalse(accepts(seconds: -1))
+        XCTAssertFalse(accepts(seconds: 0))
+        XCTAssertFalse(accepts(seconds: 1))
+        XCTAssertTrue(accepts(seconds: 30))
+    }
+
+    func testAutoPauseRequiresContinuousEvidenceAfterSignalLoss() {
+        var detector = OutdoorAutoPauseDetector()
+        detector.reset(enabled: true)
+        XCTAssertNil(detector.evaluate(outdoorFix(seconds: 0, speed: 0), walking: false))
+        XCTAssertNil(detector.evaluate(outdoorFix(seconds: 20), walking: false))
+        XCTAssertNil(detector.evaluate(outdoorFix(seconds: 28), walking: false))
+        XCTAssertNotNil(detector.evaluate(outdoorFix(seconds: 36), walking: false))
+        XCTAssertTrue(detector.isAutoPaused)
+        XCTAssertNil(detector.evaluate(outdoorFix(seconds: 37, speed: 2), walking: false))
+        XCTAssertNotNil(detector.evaluate(outdoorFix(seconds: 39, speed: 2), walking: false))
+        XCTAssertFalse(detector.isAutoPaused)
+    }
+}

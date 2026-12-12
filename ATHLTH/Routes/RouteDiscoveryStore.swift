@@ -419,6 +419,8 @@ final class RouteDiscoveryStore: ObservableObject {
     private var lastRefreshAt: Date?
     private var lastNearbyRefreshAt: Date?
     private var lastNearbyCenter: CLLocation?
+    private var lastNearbyRadius: Double?
+    private var searchGeneration: UInt64 = 0
     private var nearbyGeneration: UInt64 = 0
     private var viewportTask: Task<Void, Never>?
 
@@ -472,9 +474,9 @@ final class RouteDiscoveryStore: ObservableObject {
 
         if !force,
            let lastNearbyRefreshAt,
-           let lastNearbyCenter,
+           let lastNearbyCenter, lastNearbyRadius == radiusKilometers,
            Date().timeIntervalSince(lastNearbyRefreshAt) < 180,
-           location.distance(from: lastNearbyCenter) < 1_500 {
+           location.distance(from: lastNearbyCenter) < min(1_500, radiusKilometers * 100) {
             return
         }
 
@@ -493,6 +495,7 @@ final class RouteDiscoveryStore: ObservableObject {
             guard !Task.isCancelled, nearbyGeneration == generation else { return }
             localRoutes = found
             lastNearbyCenter = location
+            lastNearbyRadius = radiusKilometers
             lastNearbyRefreshAt = Date()
             errorMessage = nil
         } catch is CancellationError {
@@ -525,6 +528,7 @@ final class RouteDiscoveryStore: ObservableObject {
                 localRoutes = found
                 lastNearbyRefreshAt = nil
                 lastNearbyCenter = nil
+                lastNearbyRadius = nil
                 errorMessage = nil
             } catch is CancellationError {
                 return
@@ -548,6 +552,8 @@ final class RouteDiscoveryStore: ObservableObject {
     }
 
     func search(_ query: String) async {
+        searchGeneration &+= 1
+        let generation = searchGeneration
         let requestedQuery = query.trimmingCharacters(
             in: .whitespacesAndNewlines
         )
@@ -559,17 +565,18 @@ final class RouteDiscoveryStore: ObservableObject {
 
         do {
             let results = try await service.searchRoutes(requestedQuery)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, generation == searchGeneration else { return }
             searchResults = results
         } catch is CancellationError {
             return
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, generation == searchGeneration else { return }
             searchResults = []
         }
     }
 
     func clearSearch() {
+        searchGeneration &+= 1
         searchResults = []
     }
 
@@ -612,31 +619,17 @@ final class RouteDiscoveryStore: ObservableObject {
         from location: CLLocation,
         radiusKilometers: Double = 35
     ) -> [CommunityRouteRecord] {
+        guard CLLocationCoordinate2DIsValid(location.coordinate),
+              radiusKilometers.isFinite, radiusKilometers > 0 else { return [] }
         let radiusMeters = radiusKilometers * 1_000
-
-        return routes
-            .filter { route in
-                CLLocation(
-                    latitude: route.centerLatitude,
-                    longitude: route.centerLongitude
-                )
-                .distance(from: location) <= radiusMeters
-            }
-            .sorted { lhs, rhs in
-                let lhsDistance = CLLocation(
-                    latitude: lhs.centerLatitude,
-                    longitude: lhs.centerLongitude
-                )
-                .distance(from: location)
-
-                let rhsDistance = CLLocation(
-                    latitude: rhs.centerLatitude,
-                    longitude: rhs.centerLongitude
-                )
-                .distance(from: location)
-
-                return lhsDistance < rhsDistance
-            }
+        let matches = routes.compactMap { route -> (route: CommunityRouteRecord, meters: Double)? in
+            let center = CLLocationCoordinate2D(latitude: route.centerLatitude, longitude: route.centerLongitude)
+            guard CLLocationCoordinate2DIsValid(center) else { return nil }
+            let meters = CLLocation(latitude: center.latitude, longitude: center.longitude).distance(from: location)
+            guard meters.isFinite, meters >= 0, meters <= radiusMeters else { return nil }
+            return (route, meters)
+        }
+        return matches.sorted { $0.meters < $1.meters }.map { $0.route }
     }
 }
 

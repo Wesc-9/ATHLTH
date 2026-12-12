@@ -401,6 +401,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     // distance source whenever it is delivering fresh workout statistics.
     private var gpsFallbackDistanceMeters: Double = 0
     private var lastAcceptedOutdoorLocation: CLLocation?
+    private var outdoorResumeDate: Date?
     private var healthKitDistanceMeters: Double = 0
     private var healthKitDistanceLastUpdatedAt: Date?
     private var coachHeartRateSampleAt: Date?
@@ -2670,6 +2671,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         // Do not bridge GPS or pace across a strength set or between runs.
         // The total measured distance remains cumulative in HealthKit.
         lastAcceptedOutdoorLocation = nil
+        outdoorResumeDate = nil
         lastRenderedRouteLocation = nil
         if !shouldCollect {
             hybridDistanceAnchor = nil
@@ -5062,6 +5064,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         lastRenderedRouteLocation = nil
         gpsFallbackDistanceMeters = 0
         lastAcceptedOutdoorLocation = nil
+        outdoorResumeDate = nil
         healthKitDistanceMeters = 0
         healthKitDistanceLastUpdatedAt = nil
         coachHeartRateSampleAt = nil
@@ -5242,6 +5245,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         lastRenderedRouteLocation = nil
         gpsFallbackDistanceMeters = 0
         lastAcceptedOutdoorLocation = nil
+        outdoorResumeDate = nil
         healthKitDistanceMeters = 0
         healthKitDistanceLastUpdatedAt = nil
         coachHeartRateSampleAt = nil
@@ -5772,6 +5776,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         locationManager.stopUpdatingLocation()
         locationManager.allowsBackgroundLocationUpdates = false
         lastAcceptedOutdoorLocation = nil
+        outdoorResumeDate = nil
         lastRenderedRouteLocation = nil
         treadmillInclinePercent = venue == .treadmill ? 0 : nil
         treadmillTargetPaceSecondsPerKilometer = nil
@@ -10759,6 +10764,10 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
         switch state {
         case .running:
+            if previousState == .paused || outdoorResumeDate == nil {
+                outdoorResumeDate = date
+                lastAcceptedOutdoorLocation = nil
+            }
             // Also honor system-initiated resume (Siri, workout UI, or
             // recovery). Explicit resume() already updated the clock, so
             // this only fills gaps without duplicating journal commands.
@@ -10811,6 +10820,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                strengthSession?.timedSetCountdown?.isRunning == true {
                 pauseTimedStrengthSet(allowIPhoneOnly: true)
             }
+            lastAcceptedOutdoorLocation = nil
             publishState(.paused)
             persistWorkoutRecoveryState()
 
@@ -11469,10 +11479,13 @@ private extension WatchWorkoutManager {
     func handleLocationSamples(
         _ samples: [WatchLocationSample]
     ) {
-        let filtered =
-            samples.map {
-                $0.makeLocation()
-            }
+        guard let startedAt, !finishing, !manualPauseActive,
+              state == .running || (state == .paused && automaticPauseActive) else { return }
+        let now = Date()
+        let filtered = samples.map { $0.makeLocation() }.filter {
+            ATHLTHOutdoorFixPolicy.accepts($0, since: max(startedAt, outdoorResumeDate ?? startedAt),
+                now: now, previous: nil, accuracyLimit: 50, gap: 20)
+        }
 
         guard !filtered.isEmpty else {
             return
@@ -11507,49 +11520,30 @@ private extension WatchWorkoutManager {
         // Treadmill sessions must not consume GPS points, pace or auto-pause.
         guard usesOutdoorGPS else { return }
 
-        let orderedLocations =
-            filtered.sorted {
-                $0.timestamp < $1.timestamp
-            }
-
-        if kind == .running {
-            for location in orderedLocations {
-                collectIndoorProbe(location)
-            }
-        }
-
-        if automaticPauseEnabled &&
+        var orderedLocations: [CLLocation] = []
+        let detectPauses = automaticPauseEnabled &&
             ATHLTHWorkoutHealthKitContinuityPolicy.mayAutoPause(
-                kind: kind,
-                hasStructuredIntervals: structuredRunningWorkout != nil
-            ) {
-            for location in orderedLocations {
-                if let action =
-                        autoPauseDetector.evaluate(
-                            location,
-                            walking:
-                                kind == .walking
-                        ) {
-                    switch action {
-                    case .pause:
-                        triggerAutomaticPause()
-                    case .resume:
-                        triggerAutomaticResume()
-                    }
+                kind: kind, hasStructuredIntervals: structuredRunningWorkout != nil)
+        for location in filtered.sorted(by: { $0.timestamp < $1.timestamp }) {
+            guard ATHLTHOutdoorFixPolicy.accepts(location, since: startedAt, now: now,
+                previous: orderedLocations.last ?? lastAcceptedOutdoorLocation,
+                accuracyLimit: 50, gap: 20, checkRunningSpeed: kind == .running || kind == .walking || kind == .strength)
+            else { continue }
+            if kind == .running { collectIndoorProbe(location) }
+            if detectPauses, let action = autoPauseDetector.evaluate(location, walking: kind == .walking) {
+                switch action {
+                case .pause: triggerAutomaticPause()
+                case .resume: triggerAutomaticResume()
                 }
+                // A queued batch must never bridge a pause or include samples
+                // from before HealthKit has confirmed the resume.
+                break
             }
+            guard state == .running, !automaticPauseActive else { continue }
+            recordFallbackDistance(using: location)
+            orderedLocations.append(location)
         }
-
-        if automaticPauseActive ||
-            state == .paused {
-            return
-        }
-
-        for location in orderedLocations {
-            recordFallbackDistance(
-                using: location
-            )
-        }
+        guard let latest = orderedLocations.last else { return }
 
         capturedRouteLocations
             .append(
@@ -11559,7 +11553,7 @@ private extension WatchWorkoutManager {
         compactCapturedRouteIfNeeded()
 
         routeBuilder?.insertRouteData(
-            filtered
+            orderedLocations
         ) { [weak self] success, error in
             guard !success,
                   let error
@@ -11575,17 +11569,7 @@ private extension WatchWorkoutManager {
             }
         }
 
-        if let latest =
-                filtered.max(
-                    by: {
-                        $0.timestamp <
-                        $1.timestamp
-                    }
-                ) {
-            updateOutdoorMetrics(
-                using: latest
-            )
-        }
+        updateOutdoorMetrics(using: latest)
 
         for location in orderedLocations {
             appendRenderedRoutePointIfNeeded(
