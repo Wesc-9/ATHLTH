@@ -22,6 +22,36 @@ final class RecoveryReadinessEngineTests:
         XCTAssertNil(result.score)
     }
 
+    func testMultipleTimestampsOnOneDayCannotBuildFiveDayBaseline() {
+        let now = Date()
+        let day = Calendar.current.startOfDay(for: now.addingTimeInterval(-86400))
+        let timestamps = (1...6).map { day.addingTimeInterval(Double($0) * 60) }
+        let result = RecoveryReadinessEngine.evaluate(
+            currentSleep: SleepSummary(totalAsleep: 8 * 3600, sleepEnd: now),
+            currentHeart: HeartSummary(restingHeartRate: 60, restingHeartRateDate: now,
+                                      hrvMilliseconds: 60, hrvDate: now),
+            sleepDays: dictionary(timestamps, value: 8 * 3600),
+            hrvDays: dictionary(timestamps, value: 60),
+            restingHeartRateDays: dictionary(timestamps, value: 60), now: now)
+        XCTAssertEqual(result.baselineDays, 1)
+        XCTAssertEqual(result.diagnostics?.sleepDays, 1)
+        XCTAssertNil(result.score)
+    }
+
+    func testDifferentDailySummaryTimestampsStillPairByCalendarDay() {
+        let now = Date()
+        let days = baselineDays(count: 5, endingAt: now)
+        let result = RecoveryReadinessEngine.evaluate(
+            currentSleep: SleepSummary(totalAsleep: 8 * 3600, sleepEnd: now),
+            currentHeart: HeartSummary(restingHeartRate: 60, restingHeartRateDate: now,
+                                      hrvMilliseconds: 60, hrvDate: now),
+            sleepDays: dictionary(days, value: 8 * 3600),
+            hrvDays: dictionary(days.map { $0.addingTimeInterval(60) }, value: 60),
+            restingHeartRateDays: dictionary(days.map { $0.addingTimeInterval(120) }, value: 60), now: now)
+        XCTAssertEqual(result.baselineDays, 5)
+        XCTAssertEqual(result.score, 100)
+    }
+
     func testRequiresFiveCommonBaselineDays() {
         let now = Date()
         let days = baselineDays(

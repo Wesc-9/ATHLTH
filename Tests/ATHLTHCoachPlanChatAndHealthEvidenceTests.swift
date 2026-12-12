@@ -53,6 +53,10 @@ final class ATHLTHCoachPlanChatAndHealthEvidenceTests: XCTestCase {
             now.addingTimeInterval(3600), now: now, maxAgeHours: 48))
         XCTAssertFalse(ATHLTHCoachHealthEvidence.valid(
             nil, now: now, maxAgeHours: 48))
+        XCTAssertFalse(ATHLTHCoachHealthEvidence.valid(
+            now.addingTimeInterval(1), now: now, maxAgeHours: 48))
+        XCTAssertFalse(ATHLTHCoachHealthEvidence.valid(
+            now, now: now, maxAgeHours: .infinity))
     }
 
     func testHealthEvidenceRoundTripsWithDateStrings() throws {

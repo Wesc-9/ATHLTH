@@ -17,6 +17,15 @@ final class ATHLTHDailyFormPolicyTests: XCTestCase {
         XCTAssertEqual(result.recommendation, .unavailable)
     }
 
+    func testSinglePositiveAnswerCannotEstablishNormalReadiness() {
+        let result = ATHLTHDailyFormPolicy.assess(entry: entry(energy: 5), measuredScore: nil)
+        XCTAssertNil(result.displayScore)
+        XCTAssertEqual(result.recommendation, .unavailable)
+        let warning = ATHLTHDailyFormPolicy.assess(entry: entry(energy: 1), measuredScore: nil)
+        XCTAssertEqual(warning.recommendation, .lighter)
+        XCTAssertEqual(warning.displayState(measuredState: .ready), .takeItEasy)
+    }
+
     func testLowEnergyOverridesGoodMeasuredReadinessWithoutChangingIt() {
         let result = ATHLTHDailyFormPolicy.assess(entry: entry(energy: 1), measuredScore: 90)
         XCTAssertEqual(result.measuredScore, 90)

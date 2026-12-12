@@ -4,16 +4,34 @@ enum RecoveryReadinessEngine {
     static func evaluate(
         currentSleep: SleepSummary,
         currentHeart: HeartSummary,
-        sleepDays: [Date: Double],
-        hrvDays: [Date: Double],
-        restingHeartRateDays: [Date: Double],
+        sleepDays rawSleepDays: [Date: Double],
+        hrvDays rawHRVDays: [Date: Double],
+        restingHeartRateDays rawRestingDays: [Date: Double],
         now: Date = Date(),
         lookbackDays: Int = 28,
         failedSignals: [RecoveryReadinessSignal] = []
     ) -> RecoveryReadinessSummary {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
-        let earliest = calendar.date(byAdding: .day, value: -max(1, lookbackDays), to: today) ?? today
+        let boundedLookback = min(max(1, lookbackDays), 366)
+        let earliest = calendar.date(byAdding: .day, value: -boundedLookback, to: today) ?? today
+        // Inputs are daily summaries. Repeated timestamped summaries of
+        // the same calendar day must never count as independent days.
+        // Prefer the latest valid summary, without summing duplicate data.
+        func dailyValues(_ input: [Date: Double]) -> [Date: Double] {
+            var result: [Date: Double] = [:]
+            for (timestamp, value) in input.filter({
+                $0.key.timeIntervalSinceReferenceDate.isFinite &&
+                    $0.key >= earliest && $0.key < today &&
+                    $0.value.isFinite && $0.value > 0
+            }).sorted(by: { $0.key < $1.key }) {
+                result[calendar.startOfDay(for: timestamp)] = value
+            }
+            return result
+        }
+        let sleepDays = dailyValues(rawSleepDays)
+        let hrvDays = dailyValues(rawHRVDays)
+        let restingHeartRateDays = dailyValues(rawRestingDays)
         func inBaseline(_ day: Date) -> Bool {
             day >= earliest && day < today
         }
@@ -102,7 +120,7 @@ enum RecoveryReadinessEngine {
                 }
 
         let diagnostics = RecoveryReadinessDiagnostics(
-            lookbackDays: lookbackDays,
+            lookbackDays: boundedLookback,
             requiredDays: 5,
             sleepDays: usableCount(sleepDays),
             hrvDays: usableCount(hrvDays),
@@ -271,8 +289,11 @@ enum RecoveryReadinessEngine {
             return nil
         }
 
-        return values.reduce(0, +) /
-            Double(values.count)
+        // Scaling before summing avoids overflow for malformed large
+        // finite inputs. Never return a non-finite personal baseline.
+        let divisor = Double(values.count)
+        let mean = values.reduce(0.0) { $0 + $1 / divisor }
+        return mean.isFinite && mean > 0 ? mean : nil
     }
 
     private static func clamp(

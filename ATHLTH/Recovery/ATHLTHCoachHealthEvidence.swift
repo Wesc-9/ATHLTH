@@ -11,9 +11,12 @@ struct ATHLTHCoachHealthEvidence: Codable, Hashable {
 
     static func valid(_ measurementAt: Date?, now: Date = Date(),
                       maxAgeHours: TimeInterval) -> Bool {
-        guard let measurementAt else { return false }
+        guard let measurementAt, maxAgeHours.isFinite, maxAgeHours >= 0,
+              maxAgeHours <= Double.greatestFiniteMagnitude / 3600 else { return false }
         let seconds = now.timeIntervalSince(measurementAt)
-        return seconds >= -300 && seconds <= maxAgeHours * 3600
+        // Match readiness and plan-advisor freshness: a future timestamp
+        // cannot establish that a measurement has actually been taken.
+        return seconds.isFinite && seconds >= 0 && seconds <= maxAgeHours * 3600
     }
 
     static func iso(_ date: Date?) -> String? {

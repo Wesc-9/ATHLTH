@@ -37,7 +37,10 @@ enum ATHLTHDailyFormPolicy {
 
         func displayState(measuredState: RecoveryReadinessState) -> RecoveryReadinessState {
             if illnessReported { return .recover }
-            guard let score = displayScore else { return measuredState }
+            guard let score = displayScore else {
+                if hasCheckInWarning && measuredState != .recover { return .takeItEasy }
+                return measuredState
+            }
             if score < 50 || measuredState == .recover { return .recover }
             if score < 65 || hasCheckInWarning || measuredState == .takeItEasy { return .takeItEasy }
             if score < 80 || measuredState == .balanced { return .balanced }
@@ -84,7 +87,7 @@ enum ATHLTHDailyFormPolicy {
         let recommendation: Recommendation
         if unwell { recommendation = .rest }
         else if !reasons.isEmpty || contextual.map({ $0 < 60 }) == true { recommendation = .lighter }
-        else if measured != nil || !values.isEmpty { recommendation = .normal }
+        else if measured != nil || subjective != nil { recommendation = .normal }
         else { recommendation = .unavailable }
         if reasons.isEmpty, recommendation == .normal {
             reasons.append(ATHLTHLocalization.choose(english: "No clear warning in the available signals. Follow how you feel; progression is not guaranteed.", norwegian: "Ingen tydelige varselsignaler i tilgjengelige data. Kjenn etter underveis; dette er ikke en garanti for økt kapasitet."))
