@@ -60,6 +60,7 @@ enum ATHLTHCoachAdaptationPolicy {
         guard workout.kind == .strength, !workout.isExplicitRestDay,
               workout.cancelledAt == nil, workout.trainTogetherMode == nil,
               workout.routeID == nil, workout.ghostTargetDurationSeconds == nil,
+              workout.recoveryAdjustedAt == nil,
               let blocks = workout.workoutBlocks, !blocks.isEmpty,
               blocks.allSatisfy({
                   ($0.groupKind == nil && $0.groupID == nil) ||

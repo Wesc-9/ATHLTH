@@ -156,6 +156,22 @@ final class ATHLTHPlanReviewMoveProposalTests: XCTestCase {
     }
 
     @MainActor
+    func testMoveDoesNotChooseDayOccupiedByRescheduledWorkout() throws {
+        let lift = workout(.strength), run = workout(.running)
+        var peer = workout(.walking)
+        let today = Calendar.current.startOfDay(for: Date())
+        let tomorrow = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: today))
+        peer.scheduledStart = tomorrow
+        let (_, defaults, suite, original) = try plan(dayWorkouts: [(1, [lift, run])])
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var adjusted = original
+        adjusted.weeks[0].days[6].sessions = [peer]
+        let finding = try suggestion(in: adjusted, kind: .mixedDay)
+        let preview = try XCTUnwrap(ATHLTHPlanReviewMoveProposal.suggest(for: finding, in: adjusted))
+        XCTAssertNotEqual(preview.targetDate, tomorrow)
+    }
+
+    @MainActor
     func testNoEmptyDayMeansNoSuggestion() throws {
         let lift = workout(.strength), run = workout(.running)
         var scheduled: [(Int, [PlannedSession])] = [(1, [run, lift])]

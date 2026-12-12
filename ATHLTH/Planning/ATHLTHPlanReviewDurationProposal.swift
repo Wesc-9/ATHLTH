@@ -47,11 +47,13 @@ enum ATHLTHPlanReviewDurationProposal {
         let today = calendar.startOfDay(for: referenceDate)
 
         guard let workout = day.sessions.first(where: { workout in
-            (eligibleWorkoutIDs?.contains(workout.id) ?? true) &&
-                (workout.durationMinutes ?? 0) <= 0 &&
-                calendar.startOfDay(
-                    for: workout.scheduledStart ?? fallbackDate
-                ) >= today
+            let date = calendar.startOfDay(for: workout.scheduledStart ?? fallbackDate)
+            return (eligibleWorkoutIDs?.contains(workout.id) ?? true) &&
+                !workout.isExplicitRestDay && workout.cancelledAt == nil &&
+                workout.trainTogetherMode == nil &&
+                (workout.durationMinutes ?? 0) <= 0 && date >= today &&
+                ATHLTHTrainingPlanSchedule.contains(date, start: start, end: plan.endDate,
+                    weekCount: plan.weeks.count, calendar: calendar)
         }) else { return nil }
 
         var seenIDs = Set<UUID>()
@@ -60,8 +62,10 @@ enum ATHLTHPlanReviewDurationProposal {
             .flatMap(\.sessions)
             .filter { peer in
                 peer.id != workout.id &&
-                    seenIDs.insert(peer.id).inserted &&
-                    peer.kind == workout.kind
+                    !peer.isExplicitRestDay && peer.cancelledAt == nil &&
+                    peer.trainTogetherMode == nil &&
+                    peer.kind == workout.kind &&
+                    seenIDs.insert(peer.id).inserted
             }
             .compactMap { $0.durationMinutes }
             .filter { (10...180).contains($0) }

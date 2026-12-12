@@ -67,6 +67,9 @@ final class ATHLTHCoachLocalPlanReviewTests: XCTestCase {
         XCTAssertEqual(edited.resolvedWorkoutBlocks.first?.targetWeightKilograms, 20)
         XCTAssertEqual(edited.resolvedWorkoutBlocks.first?.restBetweenSetsSeconds, 240)
         XCTAssertNotNil(ATHLTHCoachAdaptationPolicy.shorter(workout, minutes: try XCTUnwrap(edited.durationMinutes)))
+        workout.recoveryAdjustedAt = Date()
+        XCTAssertNil(ATHLTHCoachAdaptationPolicy.reducedStrength(workout))
+        workout.recoveryAdjustedAt = nil
         block.groupKind = .circuit
         block.groupID = UUID()
         workout.workoutBlocks = [block]

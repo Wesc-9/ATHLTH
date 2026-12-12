@@ -143,6 +143,18 @@ final class ATHLTHPlanReviewDurationProposalTests: XCTestCase {
     }
 
     @MainActor
+    func testCancelledPeersDoNotProvideDurationEvidence() throws {
+        let (_, defaults, suite, saved, _) = try prepared(peerMinutes: [30, 50])
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var edited = saved
+        edited.weeks[0].days[1].sessions[0].cancelledAt = Date()
+        let finding = try XCTUnwrap(ATHLTHPlanReviewAdvisor.inspect(edited).first {
+            $0.kind == .missingDuration
+        })
+        XCTAssertNil(ATHLTHPlanReviewDurationProposal.suggest(for: finding, in: edited))
+    }
+
+    @MainActor
     func testTooLittleEvidenceAndDifferentWorkoutKindsNeverSuggest() throws {
         let (session, defaults, suite, plan, _) = try prepared(
             peerMinutes: [45], targetKind: .strength

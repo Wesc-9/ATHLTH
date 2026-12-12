@@ -78,13 +78,15 @@ enum ATHLTHPlanReviewMoveProposal {
             return nil
         }
 
+        let occupied = ATHLTHCoachAdaptationPolicy.occupiedDates(in: plan, calendar: calendar)
         let availableDays = week.days.filter { day in
             guard day.sessions.isEmpty,
                   (1...7).contains(day.dayIndex),
                   let target = calendar.date(
                       byAdding: .day, value: day.dayIndex - 1, to: weekStart
                   ) else { return false }
-            return target >= today
+            return target >= today && !occupied.contains(target) &&
+                ATHLTHCoachAdaptationPolicy.permitsCoachMove(to: target, in: plan, calendar: calendar)
         }
         guard !availableDays.isEmpty else { return nil }
 
@@ -97,7 +99,11 @@ enum ATHLTHPlanReviewMoveProposal {
         }
         var candidates: [Candidate] = []
         for workout in sourceCandidates {
-            guard eligibleWorkoutIDs?.contains(workout.id) ?? true else {
+            guard (eligibleWorkoutIDs?.contains(workout.id) ?? true),
+                  workout.cancelledAt == nil, !workout.isExplicitRestDay,
+                  workout.trainTogetherMode == nil,
+                  ATHLTHTrainingPlanSchedule.contains(sourceDate, start: startDate, end: plan.endDate,
+                      weekCount: plan.weeks.count, calendar: calendar) else {
                 continue
             }
             // Do not trust an imported session with a conflicting date.
@@ -234,7 +240,9 @@ extension AppSessionStore {
                   byAdding: .day, value: target.dayIndex - 1, to: weekStart
               ),
               calendar.isDate(sourceDate, inSameDayAs: proposal.sourceDate),
-              calendar.isDate(targetDate, inSameDayAs: proposal.targetDate)
+              calendar.isDate(targetDate, inSameDayAs: proposal.targetDate),
+              !ATHLTHCoachAdaptationPolicy.occupiedDates(in: plan, calendar: calendar).contains(targetDate),
+              ATHLTHCoachAdaptationPolicy.permitsCoachMove(to: targetDate, in: plan, calendar: calendar)
         else { return false }
 
         return movePlanStudioWorkout(
