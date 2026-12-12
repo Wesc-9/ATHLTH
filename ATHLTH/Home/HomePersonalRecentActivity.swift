@@ -5222,7 +5222,6 @@ private struct HomePersonalWorkoutVisual:
 
     @State private var hasLoadedRoute = false
     @State private var routePreviewImage: UIImage?
-    @State private var treadmillAverageHeartRate: Double?
 
     private var hasLocalRoute:
         Bool {
@@ -5304,7 +5303,6 @@ private struct HomePersonalWorkoutVisual:
             .task(id: workout.id) {
                 guard !summaryOnly else { return }
                 await loadRoutePreviewIfNeeded()
-                await loadTreadmillHeartRateIfNeeded()
             }
     }
 
@@ -5317,7 +5315,7 @@ private struct HomePersonalWorkoutVisual:
            workout.isIndoor == true {
             HomeTreadmillRecentArtwork(
                 workout: workout,
-                averageHeartRate: summaryOnly ? workout.recordedAverageHeartRate : treadmillAverageHeartRate,
+                averageHeartRate: workout.recordedAverageHeartRate,
                 height: height
             )
         } else if workout.activity == .strength && summaryOnly {
@@ -5480,24 +5478,6 @@ private struct HomePersonalWorkoutVisual:
         }
 
         routePreviewImage = rendered
-    }
-
-    @MainActor
-    private func loadTreadmillHeartRateIfNeeded() async {
-        guard workout.activity == .running,
-              workout.isIndoor == true else {
-            treadmillAverageHeartRate = nil
-            return
-        }
-        // Optional: show a heart-rate value only when HealthKit has one.
-        // Never substitute the numbers from the design illustration.
-        let detail = await health.workoutDetail(for: workout.id)
-        guard !Task.isCancelled else { return }
-        let value = detail.averageHeartRate
-        treadmillAverageHeartRate =
-            (value?.isFinite == true && (value ?? 0) > 0)
-                ? value
-                : nil
     }
 
     private var isOutdoorActivity:

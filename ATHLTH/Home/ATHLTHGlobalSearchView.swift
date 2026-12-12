@@ -1253,14 +1253,17 @@ struct ATHLTHGlobalSearchView: View {
 
     @ViewBuilder
     private var searchResults: some View {
-        let users = matchingUsers
-        let exercises = matchingExercises
-        let eventResults = matchingEvents
-        let groupResults = matchingGroups
-        let routeResults = matchingRoutes
-        let challengeResults = matchingChallenges
+        let canSearch = normalizedQuery.count >= 2
+        let users = canSearch && (scope == .all || scope == .users) ? matchingUsers : []
+        let exercises = canSearch && (scope == .all || scope == .exercises) ? matchingExercises : []
+        let eventResults = canSearch && (scope == .all || scope == .events) ? matchingEvents : []
+        let groupResults = canSearch && (scope == .all || scope == .groups) ? matchingGroups : []
+        let routeResults = canSearch && (scope == .all || scope == .routes) ? matchingRoutes : []
+        let challengeResults = canSearch && (scope == .all || scope == .challenges) ? matchingChallenges : []
+        let empty = users.isEmpty && exercises.isEmpty && eventResults.isEmpty &&
+            groupResults.isEmpty && routeResults.isEmpty && challengeResults.isEmpty
 
-        if normalizedQuery.count < 2 {
+        if !canSearch {
             ContentUnavailableView(
                 ATHLTHLocalization.format(
                     english: "Keep typing",
@@ -1275,7 +1278,7 @@ struct ATHLTHGlobalSearchView: View {
                 )
             )
             .padding(.vertical, 70)
-        } else if visibleResultCount == 0 && isSearchingRemote {
+        } else if empty && isSearchingRemote {
             VStack(spacing: 12) {
                 ProgressView()
                     .controlSize(.regular)
@@ -1291,7 +1294,7 @@ struct ATHLTHGlobalSearchView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 64)
-        } else if visibleResultCount == 0 {
+        } else if empty {
             searchEmptyState
                 .padding(.top, 14)
         } else {
@@ -1493,30 +1496,6 @@ struct ATHLTHGlobalSearchView: View {
                     }
                 }
             }
-        }
-    }
-
-    private var visibleResultCount: Int {
-        switch scope {
-        case .all:
-            return matchingUsers.count +
-                matchingExercises.count +
-                matchingEvents.count +
-                matchingGroups.count +
-                matchingRoutes.count +
-                matchingChallenges.count
-        case .users:
-            return matchingUsers.count
-        case .exercises:
-            return matchingExercises.count
-        case .events:
-            return matchingEvents.count
-        case .groups:
-            return matchingGroups.count
-        case .routes:
-            return matchingRoutes.count
-        case .challenges:
-            return matchingChallenges.count
         }
     }
 

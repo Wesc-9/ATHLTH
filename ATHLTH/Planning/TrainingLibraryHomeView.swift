@@ -5741,11 +5741,39 @@ struct LibraryFavoritesView: View {
         }
     }
 
+    private enum FavoriteCatalog: Hashable { case exercise, workout, plan, compound }
+
+    private struct FavoriteCatalogRequest: Equatable {
+        let owner: UUID
+        let catalogs: Set<FavoriteCatalog>
+    }
+
+    private var neededCatalogs: Set<FavoriteCatalog> {
+        let kind = initialKind ?? (ownExerciseFavoritesOnly ? .exercise : selectedKind)
+        var catalogs = Set<FavoriteCatalog>()
+        for item in favorites.favorites where item.userID == session.profile.userID {
+            guard kind == nil || item.itemType == kind else { continue }
+            switch item.itemType {
+            case .exercise:
+                if item.itemID.hasPrefix("athlth-main:") || item.itemID.hasPrefix("athlth-personal-main:") {
+                    catalogs.insert(.compound)
+                } else {
+                    catalogs.insert(.exercise)
+                }
+            case .plan: catalogs.insert(.plan)
+            case .workout: catalogs.insert(.workout)
+            case .route: break
+            }
+        }
+        return catalogs
+    }
+
     private func refreshCompoundFavorites() {
         guard session.signedIn, initialKind == nil || initialKind == .exercise else {
             eligibleCompoundIDs = []; ownedCompoundIDs = []; compoundAccount = nil; return
         }
         let owner = session.profile.userID
+        guard neededCatalogs.contains(.compound) else { return }
         let items = ATHLTHCompoundExerciseCatalog.build(
             running: RunningWorkoutLibraryStore.builtInTemplates,
             workoutCatalog: workoutLibrary.entries,
@@ -5756,7 +5784,7 @@ struct LibraryFavoritesView: View {
         compoundAccount = owner
     }
 
-    private var displayedFavorites: [LibraryFavoriteRecord] {
+    private func displayedFavorites(from eligibleFavorites: [LibraryFavoriteRecord]) -> [LibraryFavoriteRecord] {
         let kindFiltered: [LibraryFavoriteRecord]
         if let kind = initialKind ?? selectedKind {
             kindFiltered = eligibleFavorites.filter { $0.itemType == kind }
@@ -5785,22 +5813,12 @@ struct LibraryFavoritesView: View {
     }
 
     var body: some View {
-        let matches = displayedFavorites
+        let catalogs = neededCatalogs
+        let eligible = eligibleFavorites
+        let matches = displayedFavorites(from: eligible)
         let page = ATHLTHLibraryAlphabetWindow.visible(
             matches, start: visibleStartIndex, limit: visibleLimit
         )
-        let exerciseIDs = Set(page.compactMap { item -> UUID? in
-            guard item.itemType == .exercise else { return nil }
-            return UUID(uuidString: item.itemID)
-        })
-        let exerciseEntries: [UUID: ExerciseLibraryEntry] = exerciseIDs.isEmpty
-            ? [:]
-            : Dictionary(
-                exerciseLibrary.allExercises.lazy
-                    .filter { exerciseIDs.contains($0.id) }
-                    .map { ($0.id, $0) },
-                uniquingKeysWith: { first, _ in first }
-            )
         let alphabet = ATHLTHLibraryAlphabetLookup(
             items: matches, id: { $0.id }, title: { $0.title }
         )
@@ -5824,7 +5842,7 @@ struct LibraryFavoritesView: View {
                 ) {
                     HStack(spacing: 8) {
                         LibraryStatPill(
-                            value: "\(eligibleFavorites.count)",
+                            value: "\(eligible.count)",
                             label: ATHLTHLocalization.choose(
                                 english: "saved", norwegian: "lagret"
                             ),
@@ -5834,14 +5852,14 @@ struct LibraryFavoritesView: View {
 
                         if let selectedKind {
                             LibraryStatPill(
-                                value: "\(eligibleFavorites.filter { $0.itemType == selectedKind }.count)",
+                                value: "\(eligible.filter { $0.itemType == selectedKind }.count)",
                                 label: selectedKind.title.lowercased(),
                                 icon: selectedKind.systemImage,
                                 tint: favoriteTint(selectedKind)
                             )
                         } else {
                             LibraryStatPill(
-                                value: "\(favoriteKindsInUse)",
+                                value: "\(Set(eligible.map(\.itemType)).count)",
                                 label: ATHLTHLocalization.choose(
                                     english: "types", norwegian: "typer"
                                 ),
@@ -5984,8 +6002,9 @@ struct LibraryFavoritesView: View {
                                 } label: {
                                     favoriteRow(
                                         item,
-                                        exerciseEntry: UUID(uuidString: item.itemID)
-                                            .flatMap { exerciseEntries[$0] }
+                                        exerciseEntry: item.itemType == .exercise
+                                            ? UUID(uuidString: item.itemID).flatMap { exerciseLibrary.entry(withID: $0) }
+                                            : nil
                                     )
                                 }
                                 .buttonStyle(.plain)
@@ -6119,26 +6138,14 @@ struct LibraryFavoritesView: View {
             refreshCompoundFavorites()
             recents.refresh()
             await favorites.refresh()
-            // Standalone tabs should not fetch three unrelated catalogues
-            // just to display a list of favorite metadata.
-            switch initialKind {
-            case .plan:
-                await planLibrary.refresh()
-            case .workout:
-                await workoutLibrary.refresh()
-            case .exercise:
-                async let exerciseRefresh: Void = exerciseLibrary.refresh()
-                async let catalogRefresh: Void = workoutLibrary.refresh()
-                _ = await (exerciseRefresh, catalogRefresh)
-                refreshCompoundFavorites()
-            case .route:
-                break // Route detail loader fetches only the opened route.
-            case nil:
-                async let plans: Void = planLibrary.refresh()
-                async let workouts: Void = workoutLibrary.refresh()
-                async let exercises: Void = exerciseLibrary.refresh()
-                _ = await (plans, workouts, exercises)
-            }
+        }
+        .task(id: FavoriteCatalogRequest(owner: session.profile.userID, catalogs: catalogs)) {
+            async let plans: Void = catalogs.contains(.plan) ? planLibrary.refresh() : ()
+            async let exercises: Void = catalogs.contains(.exercise) ? exerciseLibrary.refresh() : ()
+            async let workouts: Void = (catalogs.contains(.workout) || catalogs.contains(.compound))
+                ? workoutLibrary.refresh() : ()
+            _ = await (plans, exercises, workouts)
+            if catalogs.contains(.compound), !Task.isCancelled { refreshCompoundFavorites() }
         }
         }
     }
@@ -6199,13 +6206,7 @@ struct LibraryFavoritesView: View {
 
         case .exercise:
             if let id = UUID(uuidString: item.itemID),
-               let entry = exerciseLibrary.search(
-                    query: "",
-                    bodyPart: "All",
-                    equipment: "All"
-               ).first(
-                    where: { $0.id == id }
-               ) {
+               let entry = exerciseLibrary.entry(withID: id) {
                 ExerciseDetailView(
                     entry: entry,
                     selectionTitle: nil,
@@ -6401,9 +6402,6 @@ struct LibraryFavoritesView: View {
         }
     }
 
-    private var favoriteKindsInUse: Int {
-        Set(eligibleFavorites.map(\.itemType)).count
-    }
 
     private func favoriteTint(
         _ kind: LibraryFavoriteKind

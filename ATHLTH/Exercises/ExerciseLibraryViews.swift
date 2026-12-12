@@ -508,6 +508,7 @@ struct ExerciseLibraryView: View {
         ATHLTHLibraryWorkoutHistory.StrengthExerciseIndex.empty
 
     private func refreshExerciseHistory() {
+        guard displayMode == .list, selectedSection != .marketplace else { return }
         let history = AccountLocalStorage.read(
             [StrengthWorkoutLog].self, name: "strengthHistory",
             userID: session.profile.userID
@@ -1521,7 +1522,6 @@ struct ExerciseLibraryView: View {
         }
         .onAppear {
             refreshCompoundRecords()
-            refreshExerciseHistory()
             if let id = lastOpenedExerciseID {
                 pendingReturnExerciseID = id
                 lastOpenedExerciseID = nil
@@ -1547,9 +1547,11 @@ struct ExerciseLibraryView: View {
             refreshCompoundRecords()
             strengthHistoryIndex = .empty
             equipmentFilterPresentation = nil
-            refreshExerciseHistory()
             displayMode = .load(userID: userID)
             preferredColumns = ATHLTHLibraryColumnPreference.load(userID: userID)
+        }
+        .task(id: "\(session.profile.userID)|\(displayMode == .list && selectedSection != .marketplace)") {
+            refreshExerciseHistory()
         }
         .onChange(of: displayMode) { _, mode in
             mode.save(userID: session.profile.userID)
