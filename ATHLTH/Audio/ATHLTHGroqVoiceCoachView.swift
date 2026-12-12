@@ -22,9 +22,9 @@ final class ATHLTHGroqVoiceTurn: NSObject, ObservableObject, AVSpeechSynthesizer
     private var recordingExpiryTask: Task<Void, Never>?
     private var turnTask: Task<Void, Never>?
     private var turnGeneration = UUID()
-    private var previousCategory: AVAudioSession.Category?
-    private var previousMode: AVAudioSession.Mode?
-    private var previousOptions: AVAudioSession.CategoryOptions?
+    private var ownsMicrophoneSession = false
+    private let speechOwner = "groq-reply-" + UUID().uuidString
+    private var currentReply: AVSpeechUtterance?
 
     override init() {
         super.init()
@@ -35,8 +35,20 @@ final class ATHLTHGroqVoiceTurn: NSObject, ObservableObject, AVSpeechSynthesizer
         _ synthesizer: AVSpeechSynthesizer,
         didFinish utterance: AVSpeechUtterance
     ) {
+        finishReply(ObjectIdentifier(utterance))
+    }
+
+    nonisolated func speechSynthesizer(
+        _ synthesizer: AVSpeechSynthesizer,
+        didCancel utterance: AVSpeechUtterance
+    ) {
+        finishReply(ObjectIdentifier(utterance))
+    }
+
+    private nonisolated func finishReply(_ id: ObjectIdentifier) {
         Task { @MainActor [weak self] in
-            guard let self, self.phase == .speaking else { return }
+            guard let self, let reply = self.currentReply,
+                  ObjectIdentifier(reply) == id else { return }
             self.restoreAudioSession()
             self.phase = .idle
         }
@@ -74,7 +86,8 @@ final class ATHLTHGroqVoiceTurn: NSObject, ObservableObject, AVSpeechSynthesizer
         do {
             synthesizer.stopSpeaking(at: .immediate)
             let session = AVAudioSession.sharedInstance()
-            capturePreviousAudioSessionIfNeeded(session)
+            try ATHLTHSpokenAudioSession.beginExternalVoice()
+            ownsMicrophoneSession = true
             try session.setCategory(.playAndRecord, mode: .default,
                                     options: [.defaultToSpeaker, .allowBluetooth, .mixWithOthers])
             try session.setActive(true)
@@ -89,11 +102,11 @@ final class ATHLTHGroqVoiceTurn: NSObject, ObservableObject, AVSpeechSynthesizer
                 AVLinearPCMIsBigEndianKey: false,
                 AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
             ]
+            recordingURL = target
             let current = try AVAudioRecorder(url: target, settings: settings)
             guard current.prepareToRecord(), current.record() else {
                 throw ATHLTHGroqTurnFailure.microphone
             }
-            recordingURL = target
             recorder = current
             phase = .recording
             recordingExpiryTask = Task { [weak self] in
@@ -135,6 +148,7 @@ final class ATHLTHGroqVoiceTurn: NSObject, ObservableObject, AVSpeechSynthesizer
         guard phase == .recording, let recorder, let recordingURL else { return }
         let recordingSeconds = recorder.currentTime
         recorder.stop()
+        restoreAudioSession()
         self.recorder = nil
         recordingExpiryTask?.cancel()
         recordingExpiryTask = nil
@@ -171,12 +185,16 @@ final class ATHLTHGroqVoiceTurn: NSObject, ObservableObject, AVSpeechSynthesizer
                       !Task.isCancelled else { return }
                 self.question = output.transcript
                 self.answer = output.reply
+                do {
+                    try ATHLTHSpokenAudioSession.activate(
+                        duckOtherAudio: false, owner: self.speechOwner
+                    )
+                } catch {
+                    // The transcript remains readable while another audio owner is active.
+                    self.phase = .idle
+                    return
+                }
                 self.phase = .speaking
-                let session = AVAudioSession.sharedInstance()
-                try? session.setActive(false, options: .notifyOthersOnDeactivation)
-                try? session.setCategory(.playback, mode: .spokenAudio,
-                                         options: [.mixWithOthers])
-                try? session.setActive(true)
                 let utterance = AVSpeechUtterance(string: output.reply)
                 utterance.voice = ATHLTHCoachPreferredSystemVoice.resolve(
                     selectedIdentifier: selectedVoice,
@@ -184,6 +202,7 @@ final class ATHLTHGroqVoiceTurn: NSObject, ObservableObject, AVSpeechSynthesizer
                 )
                 utterance.rate = voiceRate
                 utterance.volume = voiceVolume
+                self.currentReply = utterance
                 self.synthesizer.speak(utterance)
             } catch {
                 guard self.turnGeneration == generation else { return }
@@ -220,23 +239,15 @@ final class ATHLTHGroqVoiceTurn: NSObject, ObservableObject, AVSpeechSynthesizer
         }
     }
 
-    private func capturePreviousAudioSessionIfNeeded(_ session: AVAudioSession) {
-        guard previousCategory == nil else { return }
-        previousCategory = session.category
-        previousMode = session.mode
-        previousOptions = session.categoryOptions
-    }
-
     private func restoreAudioSession() {
-        guard let category = previousCategory,
-              let mode = previousMode,
-              let options = previousOptions else { return }
-        let session = AVAudioSession.sharedInstance()
-        try? session.setActive(false, options: .notifyOthersOnDeactivation)
-        try? session.setCategory(category, mode: mode, options: options)
-        previousCategory = nil
-        previousMode = nil
-        previousOptions = nil
+        if ownsMicrophoneSession {
+            ownsMicrophoneSession = false
+            ATHLTHSpokenAudioSession.endExternalVoice()
+        }
+        if currentReply != nil {
+            currentReply = nil
+            ATHLTHSpokenAudioSession.deactivate(owner: speechOwner)
+        }
     }
 
     private func clearRecording() {

@@ -4977,10 +4977,7 @@ final class IPhoneWorkoutStore:
         )
         utterance.rate = max(configuration.resolvedSpeechRate, 0.55)
         utterance.volume = configuration.resolvedSpeechVolume
-        try? ATHLTHSpokenAudioSession.activate(
-            duckOtherAudio: configuration.shouldDuckOtherAudio,
-            owner: audioOwner
-        )
+        guard activatePhoneCoachSpeech(configuration) else { return }
         speechSynthesizer.speak(utterance)
         watchLocalCoachSpeech(utterance)
     }
@@ -5913,6 +5910,7 @@ final class IPhoneWorkoutStore:
             spokenPhrase,
             voiceIdentifier: configuration.voiceIdentifier,
             duckMusic: configuration.shouldDuckOtherAudio,
+            muteMusic: configuration.shouldMuteOtherAudio,
             shouldStart: { [weak self] in
                 guard let self, self.active != nil,
                       self.coachPlaybackGeneration == generation,
@@ -5929,10 +5927,7 @@ final class IPhoneWorkoutStore:
                       self.coachPlaybackGeneration == generation,
                       self.active != nil,
                       !self.coachSpeechPaused else { return }
-                try? ATHLTHSpokenAudioSession.activate(
-                    duckOtherAudio: configuration.shouldDuckOtherAudio,
-                    owner: self.audioOwner
-                )
+                guard self.activatePhoneCoachSpeech(configuration) else { return }
                 self.pendingLocalCoachEvent = event.map {
                     (utterance: utterance, event: $0)
                 }
@@ -5961,10 +5956,7 @@ final class IPhoneWorkoutStore:
             }
         )
         if !routedToAzure {
-            try? ATHLTHSpokenAudioSession.activate(
-                duckOtherAudio: configuration.shouldDuckOtherAudio,
-                owner: audioOwner
-            )
+            guard activatePhoneCoachSpeech(configuration) else { return }
             pendingLocalCoachEvent = event.map {
                 (utterance: utterance, event: $0)
             }
@@ -6013,6 +6005,20 @@ final class IPhoneWorkoutStore:
             priority: next.event.priority,
             event: next.event
         )
+    }
+
+    private func activatePhoneCoachSpeech(_ configuration: WatchAudioCoachConfiguration) -> Bool {
+        do {
+            try ATHLTHSpokenAudioSession.activate(
+                duckOtherAudio: configuration.shouldDuckOtherAudio,
+                muteOtherAudio: configuration.shouldMuteOtherAudio,
+                owner: audioOwner
+            )
+            return true
+        } catch {
+            guidancePriorityGate.voiceDidFinish()
+            return false
+        }
     }
 
     /// Some AirPods/Spotify handoffs lose AVSpeechSynthesizer's completion.

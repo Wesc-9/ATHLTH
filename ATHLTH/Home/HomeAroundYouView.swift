@@ -1007,6 +1007,7 @@ struct AroundYouExploreView: View {
     @EnvironmentObject private var routeDiscovery: RouteDiscoveryStore
     @EnvironmentObject private var publicTrailDiscovery: PublicTrailDiscoveryStore
     @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
+    @EnvironmentObject private var workoutMirroring: WorkoutMirroringStore
     @EnvironmentObject private var phoneWorkout: IPhoneWorkoutStore
     @EnvironmentObject private var gear: ProfileGearStore
     @EnvironmentObject private var spotify: SpotifyPlaybackStore
@@ -1998,8 +1999,7 @@ struct AroundYouExploreView: View {
                 watchConnected: watchConnection.isReady,
                 initialRoute: route
             ) { configuration in
-                launchRunFromExplore(configuration)
-                return nil
+                await launchRunFromExplore(configuration)
             }
         }
         .alert(
@@ -3692,50 +3692,59 @@ struct AroundYouExploreView: View {
         )
     }
 
+    @MainActor
     private func launchRunFromExplore(
         _ configuration: RunQuickStartConfiguration
-    ) {
-        Task { @MainActor in
-            await social.beginWorkoutWithFriends(
-                title: configuration.title,
-                kind: .running,
+    ) async -> String? {
+        let owner = session.profile.userID
+        var lobbyID: UUID?
+        if !configuration.friends.isEmpty {
+            let previousID = social.activeWorkoutSession?.id
+            guard await social.beginWorkoutWithFriends(
+                title: configuration.title, kind: .running,
                 friends: configuration.friends,
                 creatorName: session.profile.displayName,
-                creatorUsername: session.profile.username
-            )
-
-            do {
-                try await WorkoutLaunchCoordinator
-                    .startRunQuick(
-                        configuration: configuration,
-                        session: session,
-                        settings: settings,
-                        gear: gear,
-                        phoneWorkout: phoneWorkout,
-                        watchConnection:
-                            watchConnection,
-                        spotify: spotify,
-                        ghostRace: ghostRace
-                    )
-
-                if embeddedInStudio {
-                    // iPad queues a relay; a successful enqueue is not proof
-                    // that the remote recorder has started.
-                    routeActionMessage = ATHLTHLocalization.choose(
-                        english: "Start request sent. Check the selected device.",
-                        norwegian: "Startforespørsel sendt. Sjekk valgt enhet."
-                    )
-                } else {
-                    routeActionMessage =
-                        "\(configuration.title) started" +
-                        (configuration.captureDevice == .appleWatch
-                            ? " on Apple Watch." : " on iPhone.")
-                }
-            } catch {
-                await social.cancelActiveWorkout()
-                routeActionError =
-                    error.localizedDescription
+                creatorUsername: session.profile.username,
+                invitePayload: configuration.trainTogetherInvitePayload(savedRoutes: session.savedRoutes),
+                creatorCaptureDevice: configuration.captureDevice
+            ) else {
+                return social.errorMessage ?? ATHLTHLocalization.choose(
+                    english: "Could not start with friends.", norwegian: "Kunne ikke starte med venner."
+                )
             }
+            if let lobby = social.activeWorkoutSession, lobby.creatorID == owner, lobby.id != previousID {
+                lobbyID = lobby.id
+            }
+        }
+        guard !Task.isCancelled, session.profile.userID == owner else {
+            return ATHLTHLocalization.choose(english: "Start cancelled.", norwegian: "Start avbrutt.")
+        }
+        do {
+            try await WorkoutLaunchCoordinator.startRunQuick(
+                configuration: configuration, session: session, settings: settings,
+                gear: gear, phoneWorkout: phoneWorkout, watchConnection: watchConnection,
+                spotify: spotify, ghostRace: ghostRace, workoutMirroring: workoutMirroring
+            )
+            if !embeddedInStudio && configuration.captureDevice == .iPhone && phoneWorkout.active != nil {
+                routeActionMessage = ATHLTHLocalization.choose(
+                    english: "Recording on iPhone.", norwegian: "Opptaket er i gang på iPhone."
+                )
+            } else if !embeddedInStudio && configuration.captureDevice == .iPhone && phoneWorkout.hasPendingLaunch {
+                routeActionMessage = ATHLTHLocalization.choose(
+                    english: "Waiting for GPS on iPhone.", norwegian: "Venter på GPS på iPhone."
+                )
+            } else {
+                routeActionMessage = ATHLTHLocalization.choose(
+                    english: "Start request sent. Check the selected device.",
+                    norwegian: "Startforespørsel sendt. Sjekk valgt enhet."
+                )
+            }
+            return nil
+        } catch {
+            if let lobbyID, session.profile.userID == owner {
+                await social.cancelActiveWorkout(sessionID: lobbyID)
+            }
+            return error.localizedDescription
         }
     }
 
