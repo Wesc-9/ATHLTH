@@ -504,6 +504,19 @@ final class ATHLTHWorkoutMirrorContinuityTests: XCTestCase {
         ))
     }
 
+    func testCheckpointProbeRequiresIdleWatchWithNoPendingStartAndSavedState() {
+        for idle in [false, true] {
+            for canPrepare in [false, true] {
+                for saved in [false, true] {
+                    let allowed = ATHLTHWatchStartPreflightAdmissionPolicy.shouldProbeCheckpoint(
+                        idle: idle, canPrepare: canPrepare, hasCheckpoint: saved
+                    )
+                    XCTAssertEqual(allowed, [idle, canPrepare, saved] == [true, true, true])
+                }
+            }
+        }
+    }
+
     func testEveryWatchHealthKitStartPathSharesTransientPreflightAdmission() {
         XCTAssertTrue(ATHLTHWatchStartPreflightAdmissionPolicy.canReserve(
             pendingID: nil

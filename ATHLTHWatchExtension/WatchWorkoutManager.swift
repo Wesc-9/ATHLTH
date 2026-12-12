@@ -422,7 +422,20 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     private var lastRenderedRouteLocation: CLLocation?
     private let recoveryDefaultsKey =
         "athlth.watch.activeWorkoutRecovery.v1"
-    private var recoveryInProgress = false
+    @Published private(set) var recoveryInProgress = false
+    var hasWorkoutCheckpoint: Bool {
+        UserDefaults.standard.object(forKey: recoveryDefaultsKey) != nil
+    }
+
+    /// Only HealthKit can confirm that a saved recording is still active.
+    /// Use the delegate's recovery path, never start a replacement workout.
+    func resumeCheckpointIfNeeded() async {
+        guard ATHLTHWatchStartPreflightAdmissionPolicy.shouldProbeCheckpoint(
+            idle: state == .idle, canPrepare: canAcceptPreparedWorkout(),
+            hasCheckpoint: hasWorkoutCheckpoint
+        ) else { return }
+        await recoverActiveWorkout()
+    }
     private var workoutInitiatedLocallyOnWatch = false
     private let pendingRelayIdentityKey = "athlth.watch.pendingRemoteLaunch.v1"
     private let relayCompletionOutboxKey = "athlth.watch.remoteCompletionOutbox.v1"
@@ -4415,10 +4428,10 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                     )
             }
         } catch {
-            fail(
-                message:
-                    "ATHLTH couldn't recover the active workout: \(error.localizedDescription)"
-            )
+            fail(message: ATHLTHLocalization.choose(
+                english: "ATHLTH couldn't recover the active workout: \(error.localizedDescription)",
+                norwegian: "ATHLTH kunne ikke gjenoppta økten. \(error.localizedDescription)"
+            ))
         }
     }
 

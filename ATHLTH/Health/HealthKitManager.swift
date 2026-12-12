@@ -866,14 +866,26 @@ final class HealthKitManager: ObservableObject {
         return types
     }
 
+    // Startup and foreground recovery can reach HealthKit on the same turn.
+    // Share only the in-flight status check, never a cached permission answer.
+    private var authorizationCheck: Task<Bool, Never>?
+
     @discardableResult
     func restoreAuthorizationStateFromSystem() async -> Bool {
+        if let authorizationCheck { return await authorizationCheck.value }
+        let check = Task { @MainActor in
+            defer { self.authorizationCheck = nil }
+            return await self.readAuthorizationStateFromSystem()
+        }
+        authorizationCheck = check
+        return await check.value
+    }
+
+    private func readAuthorizationStateFromSystem() async -> Bool {
         guard healthDataAvailable else {
             authorizationReviewNeeded = false
             return false
         }
-
-        let hadLocalSetup = hasRequestedAuthorization
 
         do {
             let requestStatus =
@@ -882,6 +894,7 @@ final class HealthKitManager: ObservableObject {
                     read: readTypes
                 )
 
+            let hadLocalSetup = hasRequestedAuthorization
             switch requestStatus {
             case .unnecessary:
                 authorizationReviewNeeded = false
@@ -925,7 +938,7 @@ final class HealthKitManager: ObservableObject {
             // A request-status lookup is advisory. Never invalidate an
             // existing local connection because this lightweight check failed.
             authorizationReviewNeeded = false
-            return hadLocalSetup
+            return hasRequestedAuthorization
         }
     }
 
@@ -933,7 +946,10 @@ final class HealthKitManager: ObservableObject {
         authorizationError = nil
 
         guard healthDataAvailable else {
-            authorizationError = "Apple Health data isn't available on this device."
+            authorizationError = ATHLTHLocalization.choose(
+                english: "Apple Health data isn't available on this device.",
+                norwegian: "Apple Helse er ikke tilgjengelig på denne enheten."
+            )
             return
         }
 

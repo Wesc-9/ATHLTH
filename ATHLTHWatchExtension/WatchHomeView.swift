@@ -113,9 +113,31 @@ struct WatchHomeView: View {
             default: break
             }
         })
-        .onAppear { routeStore.requestTodayWorkoutSnapshot() }
+        .overlay {
+            // A phone status probe with no checkpoint should stay invisible.
+            if workoutManager.recoveryInProgress, !workoutManager.isWorkoutPresented,
+               workoutManager.hasWorkoutCheckpoint {
+                ZStack {
+                    WatchTheme.planCanvas.ignoresSafeArea()
+                    ProgressView(tr("Resuming workout…", "Gjenopptar økt …"))
+                        .foregroundStyle(WatchTheme.planInk)
+                        .multilineTextAlignment(.center)
+                }
+            }
+        }
+        .onAppear {
+            // Do not tie HealthKit recovery to the home view's lifetime:
+            // presenting the live cover can make Home disappear.
+            Task { @MainActor in
+                await workoutManager.resumeCheckpointIfNeeded()
+                if !workoutManager.isWorkoutPresented {
+                    routeStore.requestTodayWorkoutSnapshot()
+                }
+            }
+        }
         .onOpenURL { url in
-            guard url.scheme == "athlth-watch" else { return }
+            guard url.scheme == "athlth-watch", !workoutManager.isWorkoutPresented,
+                  !workoutManager.recoveryInProgress else { return }
             switch url.host {
             case "home": shortcutPath.removeAll(); routeStore.requestTodayWorkoutSnapshot()
             case "today": shortcutPath = [.planned]
@@ -218,16 +240,16 @@ struct WatchHomeView: View {
             GeometryReader { proxy in
                 let next = upcoming.first
                 ZStack(alignment: .topLeading) {
-                    RoundedRectangle(cornerRadius: 14).fill(Color(red: 0.24, green: 0.19, blue: 0.15))
+                    RoundedRectangle(cornerRadius: 14).fill(WatchTheme.heroBackground)
                     Image(next?.kind == .strength ? "WatchHomeStrength" : next?.kind == .walking ? "WatchHomeWalking" : "WatchHomeRunning")
                         .resizable().scaledToFill()
                         .frame(width: proxy.size.width, height: proxy.size.height).clipped()
-                    LinearGradient(colors: [.black.opacity(0.82), .black.opacity(0.62), .black.opacity(0.30)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    LinearGradient(colors: [.black.opacity(0.82), .black.opacity(0.68), .black.opacity(0.62)], startPoint: .topLeading, endPoint: .bottomTrailing)
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 3) {
                             Image(systemName: "calendar").font(.system(size: 8))
                             Text(tr("NEXT WORKOUT", "NESTE ØKT")).font(.system(size: 7, weight: .semibold)).tracking(0.5)
-                        }.foregroundStyle(Color(red: 0.99, green: 0.88, blue: 0.68))
+                        }.foregroundStyle(WatchTheme.heroLabel)
                         Text(next?.title ?? sharedLobbies.first?.title ?? tr("No planned workout", "Ingen planlagt økt"))
                             .font(.system(size: 12, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.8)
                         if let next {

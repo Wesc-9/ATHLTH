@@ -271,6 +271,10 @@ enum ATHLTHWatchPreparedLaunchReservationPolicy {
  
 /// Single transient Watch preflight admission shared by all HK start paths.
 enum ATHLTHWatchStartPreflightAdmissionPolicy {
+    static func shouldProbeCheckpoint(idle: Bool, canPrepare: Bool, hasCheckpoint: Bool) -> Bool {
+        idle && canPrepare && hasCheckpoint
+    }
+
     static func canReserve(pendingID: UUID?) -> Bool {
         pendingID == nil
     }

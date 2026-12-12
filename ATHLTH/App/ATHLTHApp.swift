@@ -1410,6 +1410,7 @@ struct AppRootView: View {
     @State private var authCallbackError: String?
     @State private var startupAuthenticationResolved = false
     @State private var offlineAccountRecoveryNeeded = false
+    @State private var recoveryAttemptID: UUID?
     @State private var pendingWorkoutReview: SocialPublishableWorkout?
     @State private var reviewPresentationTiming: (id: UUID, started: TimeInterval)?
     @State private var pendingWorkoutReviewVisibilityOverride: ProfileVisibility?
@@ -2020,7 +2021,7 @@ struct AppRootView: View {
             // One-time safe-launch migrations can then resume in this same
             // process; a genuinely interrupted Health refresh keeps the
             // stricter next-launch deferral to avoid a crash loop.
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
             _ = health.resumeDeferredHealthWorkAfterStableLaunch()
         }
 
@@ -2047,33 +2048,33 @@ struct AppRootView: View {
             return
         }
 
+        guard let startupUserID = signedInUserID, !offlineAccountRecoveryNeeded else { return }
         await health.refreshIfStale(maxAge: 90)
+        guard !Task.isCancelled, signedInUserID == startupUserID else { return }
         await officialWeeklyChallenges.syncCompletionState(
             workouts: health.workouts
         )
+        guard !Task.isCancelled, signedInUserID == startupUserID else { return }
         syncAppleHealthProfileDetailsIfNeeded()
         await goals.refreshAutomaticMilestones(
             health: health,
             strength: strengthWorkout
         )
+        guard !Task.isCancelled, signedInUserID == startupUserID else { return }
         notifications.syncGoalEvents(from: goals.goals)
         challengeStore.refreshStatuses()
         notifications.syncChallengeEvents(
             from: challengeStore.challenges,
             currentUserID: appSession.profile.userID
         )
-        let startupUserID =
-            appSession.profile.userID
 
         // Trophies and owned social snapshots are valuable but not needed
         // to make Home interactive. Let the first frame and gestures win,
         // then refresh these secondary surfaces shortly afterwards.
         Task { @MainActor in
-            try? await Task.sleep(
-                for: .milliseconds(700)
-            )
+            do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
 
-            guard appSession.signedIn,
+            guard scenePhase == .active, appSession.signedIn,
                   appSession.profile.userID ==
                     startupUserID
             else {
@@ -2081,6 +2082,7 @@ struct AppRootView: View {
             }
 
             await refreshTrophiesAndNotifications()
+            guard signedInUserID == startupUserID, scenePhase == .active else { return }
             await syncSocialOwnedData()
         }
 
@@ -2093,7 +2095,7 @@ struct AppRootView: View {
         appSession.applyStoreKitEntitlement(subscriptionStore.activeEntitlement)
         await submitLatestStoreProofIfPossible()
 
-        guard appSession.signedIn else { return }
+        guard !offlineAccountRecoveryNeeded, let owner = signedInUserID else { return }
 
         // Each independent network service may fail offline without
         // affecting the local session or blocking the workout recorder.
@@ -2111,16 +2113,19 @@ struct AppRootView: View {
             messages, gearRefresh, petRefresh, calendarRefresh
         )
 
-        // Reconcile invitations asynchronously, without blocking Home.
-        Task { await appSession.refreshRemoteSharedWorkoutUpdates() }
+        guard !Task.isCancelled, signedInUserID == owner, scenePhase == .active else { return }
+        Task { @MainActor in
+            guard signedInUserID == owner else { return }
+            await appSession.refreshRemoteSharedWorkoutUpdates()
+        }
 
-        guard appSession.signedIn else { return }
         if ATHLTHDeviceRole.isIPhone {
             await realtimeSocial.configureOnlinePresence(
                 appIsActive: true,
                 enabled: social.privacy?.showOnlineStatus ?? false
             )
         }
+        guard signedInUserID == owner, scenePhase == .active else { return }
         await realtimeSocial.refreshVisibleLiveSessions()
     }
 
@@ -2818,7 +2823,7 @@ struct AppRootView: View {
     private var lifecycleHealthSyncContent: AnyView {
         AnyView(
             lifecycleSessionContent
-        .task(id: "health-foreground-\(signedInUserID?.uuidString ?? "none")-\(startupAuthenticationResolved)-\(scenePhase == .active)-\(settings.appleHealthIntegrationEnabled)-\(workoutMirroring.hasActiveMirroredWorkout)") {
+        .task(id: "health-foreground-\(signedInUserID?.uuidString ?? "none")-\(startupAuthenticationResolved)-\(offlineAccountRecoveryNeeded)-\(scenePhase == .active)-\(settings.appleHealthIntegrationEnabled)-\(workoutMirroring.hasActiveMirroredWorkout)") {
             await refreshForegroundHealthAutomatically()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
@@ -3564,30 +3569,34 @@ struct AppRootView: View {
         }
     }
 
+    @MainActor
+    private func registerForegroundSession(owner: UUID) async {
+        guard !Task.isCancelled, signedInUserID == owner,
+              accountService.currentUserID == owner else { return }
+        _ = try? await accountService.accountSessions(
+            deviceKind: ATHLTHAccountSession.currentDeviceKind
+        )
+    }
+
     private var productionRootContent: AnyView {
         AnyView(lifecycleContent
         // Reconcile account entitlements after foregrounding iPhone or iPad.
         // A manual ATHLTH+ grant/revocation must not require a reinstall,
         // logout, purchase, or a user-initiated sync.
-        .task(id: "\(signedInUserID?.uuidString ?? "none")-\(startupAuthenticationResolved)-\(scenePhase == .active)") {
-            guard appSession.signedIn,
-                  startupAuthenticationResolved,
-                  scenePhase == .active,
-                  !appSession.previewModeEnabled,
-                  let signedInUserID else { return }
-            // Register the real authenticated session on foreground, not
-            // only when the user visits the device directory.
-            _ = try? await accountService.accountSessions(
-                deviceKind: ATHLTHAccountSession.currentDeviceKind
-            )
-            guard !Task.isCancelled, appSession.signedIn,
-                  appSession.profile.userID == signedInUserID else { return }
-            guard let bootstrap = try? await accountService.loadCurrentUser(),
-                  !Task.isCancelled,
-                  appSession.signedIn,
-                  appSession.profile.userID == signedInUserID,
-                  bootstrap.profile.id == signedInUserID else { return }
-            appSession.applyBackendBootstrap(bootstrap)
+        .task(id: "profile-\(signedInUserID?.uuidString ?? "none")-\(startupAuthenticationResolved)-\(offlineAccountRecoveryNeeded)-\(scenePhase == .active)") {
+            guard startupAuthenticationResolved, !offlineAccountRecoveryNeeded,
+                  scenePhase == .active, !appSession.previewModeEnabled,
+                  let owner = signedInUserID else { return }
+            // Validate the cached session once per activation. Device registration
+            // is independent and must not delay the profile and access refresh.
+            async let registration: Void = registerForegroundSession(owner: owner)
+            if let bootstrap = try? await accountService.restoreCurrentUser(),
+               !Task.isCancelled, scenePhase == .active, !offlineAccountRecoveryNeeded,
+               signedInUserID == owner, bootstrap.profile.id == owner,
+               accountService.currentUserID == owner {
+                appSession.applyBackendBootstrap(bootstrap)
+            }
+            await registration
         }
         .task(id: "\(signedInUserID?.uuidString ?? "none")-\(startupAuthenticationResolved)-\(scenePhase == .active)") {
             // First authenticated, foreground app opening after the free
@@ -3613,7 +3622,12 @@ struct AppRootView: View {
         .sheet(item: $postTrialOfferWindow) { window in
             ATHLTHPostTrialOfferSheet(window: window)
         }
-        .onChange(of: signedInUserID) { _, _ in
+        .onChange(of: signedInUserID) { _, newOwner in
+            lastFullLifecycleRefreshAt = nil
+            if newOwner == nil {
+                recoveryAttemptID = nil
+                offlineAccountRecoveryNeeded = false
+            }
             // Do not show a previously signed-in account's one-shot offer
             // after logout or account switching.
             postTrialOfferWindow = nil
@@ -3871,6 +3885,7 @@ struct AppRootView: View {
             return
         }
 
+        recoveryAttemptID = nil
         let keychainUserID = accountService.currentUserID
         let ready = appSession.restoreOfflineAccount(
             persistedAuthUserID: keychainUserID
@@ -3882,10 +3897,18 @@ struct AppRootView: View {
             offlineAccountRecoveryNeeded = appSession.signedIn
             startupAuthenticationResolved = true
             if appSession.signedIn {
+                let attempt = UUID()
+                recoveryAttemptID = attempt
+                let localOwner = signedInUserID
                 Task { @MainActor in
                     do {
                         guard let bootstrap = try await accountService.restoreCurrentUser(),
-                              appSession.signedIn else { return }
+                              !Task.isCancelled, recoveryAttemptID == attempt,
+                              offlineAccountRecoveryNeeded, signedInUserID == localOwner,
+                              accountService.currentUserID == bootstrap.profile.id,
+                              keychainUserID == nil || keychainUserID == bootstrap.profile.id
+                        else { return }
+                        recoveryAttemptID = nil
                         appSession.applyBackendBootstrap(bootstrap)
                         offlineAccountRecoveryNeeded = false
                     } catch {
@@ -3898,24 +3921,8 @@ struct AppRootView: View {
 
         offlineAccountRecoveryNeeded = false
         startupAuthenticationResolved = true
-        let expectedUserID = appSession.profile.userID
-        // Online reconciliation is deliberately detached from the launch
-        // gate. A timeout, airplane mode or transient server error must
-        // never erase saved plans or force a login during a workout.
-        Task { @MainActor in
-            do {
-                guard let bootstrap = try await accountService.restoreCurrentUser(),
-                      bootstrap.profile.id == expectedUserID,
-                      appSession.signedIn,
-                      appSession.profile.userID == expectedUserID
-                else { return }
-                appSession.applyBackendBootstrap(bootstrap)
-            } catch {
-                // Network and authentication failures are not treated as
-                // proof that this locally authenticated device signed out.
-                // Explicit sign-out / account deletion still clears the cache.
-            }
-        }
+        // The foreground task owns online reconciliation. Starting
+        // another fetch here races it and can apply an older profile last.
     }
 
     private func runFailsafeBackupLoop(
@@ -3952,7 +3959,7 @@ struct AppRootView: View {
               settings.appleHealthIntegrationEnabled else { return }
         let owner = appSession.profile.userID
         func mayRead() -> Bool {
-            !Task.isCancelled && scenePhase == .active &&
+            !Task.isCancelled && scenePhase == .active && !offlineAccountRecoveryNeeded &&
             appSession.signedIn && appSession.profile.userID == owner &&
             settings.appleHealthIntegrationEnabled &&
             !workoutMirroring.hasActiveMirroredWorkout &&
@@ -3989,6 +3996,12 @@ struct AppRootView: View {
     @MainActor
     private func resumeForegroundRefreshIfNeeded()
         async {
+        guard let owner = signedInUserID, startupAuthenticationResolved,
+              !offlineAccountRecoveryNeeded, scenePhase == .active,
+              !appSession.previewModeEnabled else { return }
+        func stillActive() -> Bool {
+            !Task.isCancelled && signedInUserID == owner && scenePhase == .active
+        }
         let now = Date()
 
         // A warm foreground can be the first unlocked opportunity after
@@ -3999,6 +4012,7 @@ struct AppRootView: View {
             if settings.appleHealthIntegrationEnabled, health.hasRequestedAuthorization,
                !health.shouldDeferAutomaticHealthWork,
                !workoutMirroring.hasActiveMirroredWorkout,
+               !ATHLTHWatchWorkoutRuntime.isMirroredWorkoutActive,
                !health.hasCompletedHealthReadThisLaunch || health.hasPendingHealthRead {
                 await health.refreshIfStale(maxAge: 0)
             }
@@ -4010,15 +4024,17 @@ struct AppRootView: View {
         if appSession.signedIn {
             // Network services must not hold up local HealthKit refresh.
             Task { @MainActor in
+                guard stillActive() else { return }
                 async let socialHome: Void = refreshSocialHomeCore()
                 async let messages: Void = messaging.refresh()
                 async let calendarRefresh: Void = syncCalendarIfAllowed()
                 _ = await (socialHome, messages, calendarRefresh)
+                guard stillActive() else { return }
                 await appSession.refreshRemoteSharedWorkoutUpdates()
             }
         }
 
-        guard health.hasRequestedAuthorization,
+        guard settings.appleHealthIntegrationEnabled, health.hasRequestedAuthorization,
               !health.shouldDeferAutomaticHealthWork,
               !workoutMirroring.hasActiveMirroredWorkout,
               !ATHLTHWatchWorkoutRuntime
@@ -4031,15 +4047,18 @@ struct AppRootView: View {
             maxAge:
                 minimumLifecycleRefreshInterval
         )
+        guard stillActive() else { return }
         await officialWeeklyChallenges
             .syncCompletionState(
                 workouts: health.workouts
             )
+        guard stillActive() else { return }
         syncAppleHealthProfileDetailsIfNeeded()
         await goals.refreshAutomaticMilestones(
             health: health,
             strength: strengthWorkout
         )
+        guard stillActive() else { return }
         notifications.syncGoalEvents(
             from: goals.goals
         )
@@ -4051,6 +4070,7 @@ struct AppRootView: View {
                 appSession.profile.userID
         )
         await refreshTrophiesAndNotifications()
+        guard stillActive() else { return }
         await syncSocialOwnedData()
     }
 
@@ -5138,6 +5158,7 @@ struct AppRootView: View {
         deliverSystemAlertsForImportedInbox: Bool = true,
         force: Bool = false
     ) async {
+        guard let owner = signedInUserID, !offlineAccountRecoveryNeeded else { return }
         await social.refreshHomeContext(
             notificationStore: notifications,
             deliverSystemAlertsForImportedInbox:
@@ -5145,6 +5166,8 @@ struct AppRootView: View {
             force: force
         )
 
+        guard !Task.isCancelled, signedInUserID == owner,
+              accountService.currentUserID == owner, social.privacy?.userID == owner else { return }
         if let privacy = social.privacy {
             if let visibility = ProfileVisibility(
                 rawValue: privacy.profileVisibility
@@ -5159,25 +5182,32 @@ struct AppRootView: View {
     }
 
     private func syncSocialOwnedData() async {
-        guard appSession.signedIn,
-              let privacy = social.privacy
+        guard let owner = signedInUserID, !offlineAccountRecoveryNeeded,
+              let privacy = social.privacy, privacy.userID == owner
         else {
             return
         }
 
+        func stillCurrent() -> Bool {
+            !Task.isCancelled && signedInUserID == owner && !offlineAccountRecoveryNeeded &&
+                accountService.currentUserID == owner && social.privacy?.userID == owner
+        }
+        guard stillCurrent() else { return }
         if ATHLTHDeviceRole.isIPhone {
             if privacy.sharePerformanceStats,
                let stats =
                     try? await health
-                        .profilePerformanceStats() {
+                        .profilePerformanceStats(),
+               stillCurrent(), social.privacy?.sharePerformanceStats == true {
                 await social
                     .syncOwnPerformance(stats)
             }
 
-            if privacy.shareRunningPRs,
+            if stillCurrent(), social.privacy?.shareRunningPRs == true, privacy.shareRunningPRs,
                let runningRecords =
                     try? await health
-                        .personalRecords() {
+                        .personalRecords(),
+               stillCurrent(), social.privacy?.shareRunningPRs == true {
                 await social
                     .publishRunningPersonalRecords(
                         runningRecords,
@@ -5187,7 +5217,7 @@ struct AppRootView: View {
                     )
             }
 
-            if privacy.shareStrengthPRs {
+            if stillCurrent(), social.privacy?.shareStrengthPRs == true, privacy.shareStrengthPRs {
                 await social
                     .publishStrengthRepPersonalRecords(
                         strengthWorkout
@@ -5198,12 +5228,13 @@ struct AppRootView: View {
                     )
             }
 
-            if privacy.shareTrophyCabinet {
+            if stillCurrent(), social.privacy?.shareTrophyCabinet == true, privacy.shareTrophyCabinet {
                 await social.syncOwnTrophies(
                     trophies.showcaseTrophies
                 )
 
-                if privacy.shareRecentActivity {
+                if stillCurrent(), social.privacy?.shareTrophyCabinet == true,
+                   social.privacy?.shareRecentActivity == true, privacy.shareRecentActivity {
                     await social
                         .publishTrophyUnlocks(
                             trophies.unlocks,
@@ -5215,6 +5246,7 @@ struct AppRootView: View {
             }
         }
 
+        guard stillCurrent() else { return }
         await social.syncChallenges(challengeStore)
     }
 

@@ -53,7 +53,13 @@ actor ATHLTHLocalExerciseThumbnailLoader {
         }.value
         if wrote {
             diskWrites += 1
-            if diskWrites % 16 == 1 { trimDiskCache() }
+            if diskWrites % 16 == 1, let directory = diskDirectory {
+                // Keep the writer reserved while pruning, but release the
+                // loader actor so visible cells can decode during the scan.
+                await Task.detached(priority: .background) {
+                    Self.trimDiskCache(in: directory)
+                }.value
+            }
         }
     }
 
@@ -63,9 +69,8 @@ actor ATHLTHLocalExerciseThumbnailLoader {
         return diskDirectory?.appendingPathComponent(digest.map { String(format: "%02x", $0) }.joined() + ".jpg")
     }
 
-    private func trimDiskCache() {
-        guard let directory = diskDirectory,
-              let files = try? FileManager.default.contentsOfDirectory(at: directory,
+    private static func trimDiskCache(in directory: URL) {
+        guard let files = try? FileManager.default.contentsOfDirectory(at: directory,
                   includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey]) else { return }
         let records = files.compactMap { url -> (URL, Int, Date)? in
             guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
