@@ -2671,21 +2671,26 @@ final class HealthKitManager: ObservableObject {
             startDate: trendStart,
             endDate: now
         )
-        async let trendWorkoutsTask = fetchWorkouts(
-            startDate: trendStart,
-            endDate: now
-        )
-        async let chronicWorkoutsTask = fetchWorkouts(
-            startDate: chronicStart,
-            endDate: now
+        // One read keeps the trend, 7-day load and 28-day average on the
+        // same snapshot even when Watch sync finishes while opening Insights.
+        async let loadWorkoutsTask = fetchWorkouts(
+            startDate: min(trendStart, chronicStart), endDate: now
         )
 
         let sleepByDay = (try? await sleepTask) ?? [:]
         let hrvByDay = (try? await hrvTask) ?? [:]
         let restingByDay = (try? await restingTask) ?? [:]
         let respiratoryByDay = (try? await respiratoryTask) ?? [:]
-        let trendWorkouts = (try? await trendWorkoutsTask) ?? []
-        let chronicWorkouts = (try? await chronicWorkoutsTask) ?? []
+        let fetchedWorkouts = (try? await loadWorkoutsTask) ?? []
+        var seenWorkouts = Set<UUID>()
+        let recorded = fetchedWorkouts.filter { workout in
+            let elapsed = workout.endDate.timeIntervalSince(workout.startDate)
+            return workout.endDate <= now && elapsed.isFinite && elapsed > 0 &&
+                workout.duration.isFinite && workout.duration > 0 && workout.duration <= elapsed + 1 &&
+                seenWorkouts.insert(workout.uuid).inserted
+        }
+        let trendWorkouts = recorded.filter { $0.startDate >= trendStart }
+        let chronicWorkouts = recorded.filter { $0.startDate >= chronicStart }
 
         var trainingMinutesByDay: [Date: Double] = [:]
 

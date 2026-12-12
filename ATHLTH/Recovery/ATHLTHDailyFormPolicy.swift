@@ -36,8 +36,8 @@ enum ATHLTHDailyFormPolicy {
         }
 
         func displayState(measuredState: RecoveryReadinessState) -> RecoveryReadinessState {
-            guard let score = displayScore else { return measuredState }
             if illnessReported { return .recover }
+            guard let score = displayScore else { return measuredState }
             if score < 50 || measuredState == .recover { return .recover }
             if score < 65 || hasCheckInWarning || measuredState == .takeItEasy { return .takeItEasy }
             if score < 80 || measuredState == .balanced { return .balanced }
@@ -91,7 +91,8 @@ enum ATHLTHDailyFormPolicy {
         }
         return Assessment(measuredScore: measured, subjectiveScore: subjective, contextualScore: contextual,
                           recommendation: recommendation, reasons: reasons, illnessReported: unwell,
-                          answeredCount: values.count + (entry?.feelsUnwell == nil ? 0 : 1))
+                          answeredCount: values.count + (entry?.feelsUnwell == nil ? 0 : 1)
+                              + (entry?.ratings.isEmpty == false ? 1 : 0))
     }
 
     /// Keep original measured readiness when a report does not call for

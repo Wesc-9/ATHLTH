@@ -270,8 +270,9 @@ final class RecoverySorenessStore: ObservableObject {
 
     var todayEntry: RecoverySorenessEntry? {
         let calendar = Calendar.current
+        let now = Date()
         return entries.first {
-            calendar.isDateInToday($0.date)
+            $0.date <= now && calendar.isDate($0.date, inSameDayAs: now)
         }
     }
 
@@ -769,6 +770,23 @@ enum MuscleRecoveryEngine {
     static let historyDays = 14
     static let baselineDays = 42
 
+    /// Match explicit recording identities only. Two separate workouts can
+    /// start within minutes of each other. Empty, future or interrupted logs
+    /// must not consume an identity or inflate recent training frequency.
+    static func recordedStrength(_ history: [StrengthWorkoutLog], since: Date, now: Date) -> [StrengthWorkoutLog] {
+        var seen = Set<UUID>()
+        return history.filter { log in
+            guard let end = log.endedAt, end >= since, end <= now,
+                  end > log.startedAt, log.startedAt.timeIntervalSinceReferenceDate.isFinite,
+                  log.exercises.contains(where: { $0.sets.contains(where: { $0.countsTowardTrainingLoad }) })
+            else { return false }
+            let ids: [UUID] = [Optional(log.id), log.watchSessionID, log.healthMetrics.healthKitWorkoutUUID].compactMap { $0 }
+            guard seen.isDisjoint(with: ids) else { return false }
+            seen.formUnion(ids)
+            return true
+        }
+    }
+
     static func statuses(
         history: [StrengthWorkoutLog],
         soreness: RecoverySorenessStore,
@@ -839,17 +857,7 @@ enum MuscleRecoveryEngine {
                 return []
             }
 
-            let workoutMinutes =
-                max(
-                    (
-                        workout.endedAt ??
-                        workout.startedAt
-                    )
-                    .timeIntervalSince(
-                        workout.startedAt
-                    ) / 60,
-                    0
-                )
+            let workoutMinutes = workout.recordedSessionDuration / 60
 
             var result:
                 [StrengthContribution] = []
@@ -884,10 +892,8 @@ enum MuscleRecoveryEngine {
         var baselineMinuteTotals:
             [String: Double] = [:]
 
-        for workout in history
-        where workout.isFinished &&
-            workout.startedAt >= baselineStart &&
-            workout.startedAt < cutoff {
+        let recorded = recordedStrength(history, since: baselineStart, now: now)
+        for workout in recorded where (workout.endedAt ?? workout.startedAt) < cutoff {
             for contribution in
                 contributions(for: workout) {
                 baselineSetTotals[
@@ -956,10 +962,7 @@ enum MuscleRecoveryEngine {
 
         var values: [String: Accumulator] = [:]
 
-        for workout in history
-        where workout.isFinished &&
-            workout.startedAt >= cutoff &&
-            (workout.endedAt ?? workout.startedAt) <= now {
+        for workout in recorded where (workout.endedAt ?? workout.startedAt) >= cutoff {
             let workoutDate =
                 workout.endedAt ??
                 workout.startedAt
@@ -1028,8 +1031,8 @@ enum MuscleRecoveryEngine {
             movementSessions = fallback
         }
         for session in movementSessions where session.endedAt >= cutoff && session.endedAt <= now {
-            let run = max(session.runningMinutes, 0)
-            let walk = max(session.walkingMinutes, 0)
+            let run = session.runningMinutes.isFinite ? max(session.runningMinutes, 0) : 0
+            let walk = session.walkingMinutes.isFinite ? max(session.walkingMinutes, 0) : 0
             for (group, runWeight, walkWeight) in [
                 ("Quads", 1.0, 0.48), ("Calves", 1.0, 0.58),
                 ("Hamstrings", 0.82, 0.28), ("Glutes", 0.88, 0.42),
@@ -1135,9 +1138,7 @@ enum MuscleRecoveryEngine {
 
         var names = Set<String>()
 
-        for workout in history
-        where workout.isFinished &&
-            workout.startedAt >= cutoff {
+        for workout in recordedStrength(history, since: cutoff, now: Date()) {
             for exercise in workout.exercises {
                 let completedSets =
                     exercise.sets

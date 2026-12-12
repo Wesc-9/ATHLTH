@@ -9,7 +9,7 @@ enum ATHLTHTrainRecoveryAdvisor {
     static func freshReadiness(_ readiness: RecoveryReadinessSummary,
                                sleepEnd: Date?, hrvDate: Date?, restingDate: Date?,
                                now: Date = Date()) -> RecoveryReadinessSummary? {
-        guard readiness.baselineDays >= 5, readiness.score != nil,
+        guard readiness.baselineDays >= 5, let score = readiness.score, (0...100).contains(score),
               readiness.state != .buildingBaseline,
               let sleepEnd, let hrvDate, let restingDate,
               [sleepEnd, hrvDate, restingDate].allSatisfy({
@@ -47,7 +47,7 @@ enum ATHLTHTrainRecoveryAdvisor {
         }
         let highSoreness = recent.contains { $0.soreness == .high }
         let lowEnergy = selfReportedEnergy.map { (1...2).contains($0) } ?? false
-        let lowReadiness = readiness.map { $0.baselineDays >= 5 && $0.score != nil &&
+        let lowReadiness = readiness.map { $0.baselineDays >= 5 && (0...100).contains($0.score ?? -1) &&
             ($0.state == .recover || $0.state == .takeItEasy) } ?? false
         let preferRest = highSoreness || lowEnergy || lowReadiness ||
             loaded.contains { $0.currentLoadScore(at: now) >= 0.84 }
@@ -120,6 +120,18 @@ enum ATHLTHTrainRecoveryAdvisor {
         }
     }
 
+    static func scheduledDay(for workout: PlannedSession, week: Int, day: Int,
+                             plan: TrainingPlan, calendar: Calendar = .current) -> Date? {
+        guard let start = plan.startDate, week > 0, week <= plan.weeks.count,
+              (1...7).contains(day), workout.cancelledAt == nil,
+              let nominal = calendar.date(byAdding: .day, value: (week - 1) * 7 + day - 1,
+                                          to: calendar.startOfDay(for: start)) else { return nil }
+        let date = calendar.startOfDay(for: workout.scheduledStart ?? nominal)
+        guard ATHLTHTrainingPlanSchedule.contains(date, start: start, end: plan.endDate,
+            weekCount: plan.weeks.count, calendar: calendar) else { return nil }
+        return date
+    }
+
     /// Only a *real* existing planned strength workout, scheduled for today
     /// or tomorrow, may receive an actionable suggestion. Other activity
     /// types receive no fabricated prescriptions.
@@ -133,19 +145,16 @@ enum ATHLTHTrainRecoveryAdvisor {
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> [Proposal] {
-        guard let start = plan.startDate else { return [] }
         let today = calendar.startOfDay(for: now)
-        let recentSessions = Set(strengthHistory.filter {
-            $0.isFinished &&
-                ($0.endedAt ?? $0.startedAt) <= now &&
-                now.timeIntervalSince($0.endedAt ?? $0.startedAt) <= 72 * 3600
-        }.map(\.id))
+        guard let latest = calendar.date(byAdding: .day, value: 1, to: today) else { return [] }
+        let recentSessions = MuscleRecoveryEngine.recordedStrength(
+            strengthHistory, since: now.addingTimeInterval(-72 * 3600), now: now)
 
         var signals: [Signal] = []
         if let energy = selfReportedEnergy, (1...5).contains(energy), energy <= 2 {
             signals.append(.lowSelfReportedEnergy)
         }
-        if let readiness, readiness.baselineDays >= 5, readiness.score != nil,
+        if let readiness, readiness.baselineDays >= 5, let score = readiness.score, (0...100).contains(score),
            readiness.state == .recover || readiness.state == .takeItEasy {
             signals.append(.lowRecentReadiness)
         }
@@ -155,23 +164,13 @@ enum ATHLTHTrainRecoveryAdvisor {
         guard !signals.isEmpty else { return [] }
 
         var output: [Proposal] = []
-        for (weekIndex, week) in plan.weeks.enumerated() {
+        for week in plan.weeks {
             for day in week.days {
-                guard let date = calendar.date(
-                    byAdding: .day,
-                    value: weekIndex * 7 + day.dayIndex - 1,
-                    to: calendar.startOfDay(for: start)
-                ), date >= today,
-                   let latest = calendar.date(byAdding: .day, value: 1, to: today),
-                   date <= latest else { continue }
                 for workout in day.sessions where workout.kind == .strength {
-                    guard !completedIDs.contains(workout.id),
-                          !skippedIDs.contains(workout.id),
-                          workout.recoveryAdjustedAt == nil, workout.cancelledAt == nil,
-                          !workout.isExplicitRestDay, workout.trainTogetherMode == nil,
-                          workout.scheduledStart.map({ calendar.startOfDay(for: $0) >= today }) ?? true,
-                          ATHLTHTrainingPlanSchedule.contains(date, start: start, end: plan.endDate,
-                              weekCount: plan.weeks.count, calendar: calendar) else { continue }
+                    guard !completedIDs.contains(workout.id), !skippedIDs.contains(workout.id),
+                          let date = scheduledDay(for: workout, week: week.weekNumber,
+                              day: day.dayIndex, plan: plan, calendar: calendar),
+                          date >= today, date <= latest else { continue }
                     guard let adapted = lighterStrengthSession(workout) else { continue }
                     let beforeSets = workingSets(in: workout)
                     let afterSets = workingSets(in: adapted)
@@ -191,7 +190,7 @@ enum ATHLTHTrainRecoveryAdvisor {
                 }
             }
         }
-        return output
+        return output.sorted { $0.scheduledDay < $1.scheduledDay }
     }
 
     /// A modest example adjustment for athlete review, not a physiological

@@ -93,3 +93,20 @@ final class ATHLTHDailyFormPolicyTests: XCTestCase {
         XCTAssertTrue(ATHLTHPostWorkoutFeedbackStore.entries(account: UUID(), defaults: defaults).isEmpty)
     }
 }
+
+extension ATHLTHDailyFormPolicyTests {
+    func testSorenessOnlyCheckInCanWarnWithoutInventingScore() {
+        var reported = entry()
+        reported.ratings = ["Quads": .high]
+        let result = ATHLTHDailyFormPolicy.assess(entry: reported, measuredScore: 88)
+        XCTAssertTrue(result.hasCheckInWarning)
+        XCTAssertNil(result.subjectiveScore)
+        XCTAssertEqual(result.displayState(measuredState: .ready), .takeItEasy)
+    }
+
+    func testIllnessWithoutMeasurementsDoesNotDisplayReady() {
+        let result = ATHLTHDailyFormPolicy.assess(entry: entry(unwell: true), measuredScore: nil)
+        XCTAssertNil(result.displayScore)
+        XCTAssertEqual(result.displayState(measuredState: .ready), .recover)
+    }
+}

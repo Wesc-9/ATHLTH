@@ -25,11 +25,24 @@ struct ATHLTHTrainRecoveryAdviceView: View {
     @State private var muscleRequest = UUID()
     @State private var loadingMuscleEvidence = false
 
-    private let ink = Color(red: 0.18, green: 0.18, blue: 0.18)
-    private let muted = Color(red: 0.46, green: 0.44, blue: 0.43)
-    private let accent = Color(red: 0.57, green: 0.48, blue: 0.37)
-    private let paper = Color(red: 0.985, green: 0.977, blue: 0.965)
-    private let line = Color(red: 0.89, green: 0.87, blue: 0.84)
+    @State private var dailyEntry: RecoverySorenessEntry?
+    @State private var pendingCheckIn: RecoverySorenessEntry?
+    @State private var pendingOwner: UUID?
+    @State private var pendingDay: Date?
+    private var ink: Color { ATHLTHTrainDesign.ink }
+    private var muted: Color { ATHLTHTrainDesign.secondary }
+    private var accent: Color { ATHLTHTrainDesign.bronze }
+    private var paper: Color { ATHLTHTrainDesign.canvas }
+    private var line: Color { ATHLTHTrainDesign.rule }
+
+    private var localHistory: [StrengthWorkoutLog] {
+        guard session.signedIn, strength.recordingAccountID == session.profile.userID else { return [] }
+        return strength.workoutHistory
+    }
+
+    private var reportsIllness: Bool {
+        ATHLTHDailyFormPolicy.assess(entry: dailyEntry, measuredScore: nil).illnessReported
+    }
 
     private var plan: TrainingPlan? {
         session.trainingPlan(withID: planID)
@@ -37,7 +50,7 @@ struct ATHLTHTrainRecoveryAdviceView: View {
 
     /// Missing or stale HealthKit input must not imply an accurate score.
     private var freshReadiness: RecoveryReadinessSummary? {
-        guard useHealthSignals else { return nil }
+        guard useHealthSignals, health.healthDataAvailable, health.hasRequestedAuthorization else { return nil }
         return ATHLTHTrainRecoveryAdvisor.freshReadiness(health.recovery,
             sleepEnd: health.sleep.sleepEnd, hrvDate: health.heart.hrvDate,
             restingDate: health.heart.restingHeartRateDate)
@@ -53,7 +66,7 @@ struct ATHLTHTrainRecoveryAdviceView: View {
             session.isPlanSessionCompleted(
                 planID: planID, sessionID: $0.id,
                 healthWorkouts: health.workouts,
-                strengthHistory: strength.workoutHistory
+                strengthHistory: localHistory
             ) ? $0.id : nil
         })
     }
@@ -72,26 +85,29 @@ struct ATHLTHTrainRecoveryAdviceView: View {
             plan: plan,
             completedIDs: completedIDs,
             skippedIDs: skippedIDs,
-            strengthHistory: strength.workoutHistory,
+            strengthHistory: localHistory,
             selfReportedEnergy: selectedEnergy,
             readiness: freshReadiness
         )
     }
 
     private var recoverableWorkouts: [PlannedSession] {
-        guard let plan, let start = plan.startDate else { return [] }
+        guard let plan, plan.weeks.contains(where: { week in
+            week.days.contains { day in
+                day.sessions.contains { $0.recoveryOriginalExercises != nil || $0.recoveryOriginalBlocks != nil }
+            }
+        }) else { return [] }
         let today = Calendar.current.startOfDay(for: Date())
-        return plan.weeks.enumerated().flatMap { weekIndex, week in
-            week.days.flatMap { day -> [PlannedSession] in
-                guard let date = Calendar.current.date(
-                    byAdding: .day,
-                    value: weekIndex * 7 + day.dayIndex - 1,
-                    to: Calendar.current.startOfDay(for: start)
-                ), date >= today else { return [] }
-                return day.sessions.filter {
-                    ($0.recoveryOriginalExercises != nil || $0.recoveryOriginalBlocks != nil) &&
-                    !completedIDs.contains($0.id) &&
-                    !skippedIDs.contains($0.id)
+        let done = completedIDs
+        let skipped = skippedIDs
+        return plan.weeks.flatMap { week in
+            week.days.flatMap { day in
+                day.sessions.filter { workout in
+                    guard workout.recoveryOriginalExercises != nil || workout.recoveryOriginalBlocks != nil,
+                          !done.contains(workout.id), !skipped.contains(workout.id),
+                          let date = ATHLTHTrainRecoveryAdvisor.scheduledDay(for: workout, week: week.weekNumber,
+                              day: day.dayIndex, plan: plan) else { return false }
+                    return date >= today
                 }
             }
         }
@@ -103,19 +119,28 @@ struct ATHLTHTrainRecoveryAdviceView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     heading
                     inputCard
-                    recoveryRecipeCard
-                    if let plan {
-                        if proposals.isEmpty {
-                            noProposals
-                        } else {
-                            ForEach(proposals) { proposal in
-                                proposedCard(proposal, planVersion: plan.version)
+                    if reportsIllness {
+                        Label(tr("You reported feeling unwell today. Coach is holding workout suggestions. Your plan is unchanged.",
+                                 "Du har meldt at du føler deg syk i dag. Coach viser ingen øktforslag nå. Planen er uendret."),
+                              systemImage: "moon.zzz")
+                            .foregroundStyle(ink)
+                            .padding(16)
+                            .recoverySurface(border: line)
+                    } else {
+                        recoveryRecipeCard
+                        if let plan {
+                            let suggestions = proposals
+                            if suggestions.isEmpty {
+                                noProposals
+                            } else {
+                                ForEach(suggestions) { proposal in
+                                    proposedCard(proposal, planVersion: plan.version)
+                                }
                             }
                         }
-                        if !recoverableWorkouts.isEmpty {
-                            undoSection
-                        }
                     }
+                    let adjusted = recoverableWorkouts
+                    if !adjusted.isEmpty { undoSection(adjusted) }
                     Label(tr(
                         "This is training guidance, not a medical assessment. Only you can decide whether to change a session.",
                         "Dette er treningsveiledning, ikke en medisinsk vurdering. Du bestemmer selv om en økt skal endres."
@@ -134,9 +159,28 @@ struct ATHLTHTrainRecoveryAdviceView: View {
                 Task { await refreshMuscleEvidence() }
             }
             .onChange(of: session.profile.userID) { _, _ in
+                energy = 0
+                dailyEntry = nil
+                pendingID = nil
+                pendingCheckIn = nil
+                pendingOwner = nil
+                pendingDay = nil
+                pendingEnergy = nil
+                pendingReadiness = nil
+                undoWorkoutID = nil
+                showingConfirmation = false
+                showUndoConfirmation = false
+                selectedRecoveryRecipe = nil
+                resultMessage = nil
                 muscleStatuses = []
                 muscleRequest = UUID()
                 useHealthSignals = false
+                Task { await refreshMuscleEvidence() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+                energy = 0
+                pendingID = nil
+                showingConfirmation = false
                 Task { await refreshMuscleEvidence() }
             }
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("athlth.dailyCheckInDidUpdate"))) { _ in
@@ -211,8 +255,15 @@ struct ATHLTHTrainRecoveryAdviceView: View {
         muscleStatuses = []
         loadingMuscleEvidence = true
         defer { if muscleRequest == request { loadingMuscleEvidence = false } }
-        let ratings = RecoverySorenessStore(accountID: owner).todayRatings
-        let history = strength.workoutHistory
+        dailyEntry = RecoverySorenessStore(accountID: owner).todayEntry
+        if reportsIllness {
+            pendingID = nil
+            showingConfirmation = false
+            selectedRecoveryRecipe = nil
+            return
+        }
+        let ratings = dailyEntry?.ratings ?? [:]
+        let history = localHistory
         var load = RecoveryTrendSnapshot.empty.trainingLoad
         // HealthKit movement evidence is used only after the existing opt-in.
         if useHealthSignals && health.healthDataAvailable && health.hasRequestedAuthorization &&
@@ -323,6 +374,13 @@ struct ATHLTHTrainRecoveryAdviceView: View {
                 Text("5").tag(5)
             }
             .pickerStyle(.segmented)
+            if let reported = dailyEntry?.energy, (1...5).contains(reported), energy != reported {
+                Button(tr("Use today's check-in", "Bruk dagens registrering") + " · \(reported)/5") {
+                    energy = reported
+                }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(accent)
+            }
             Text(tr(
                 "1 = very low energy · 5 = full of energy. Optional and not uploaded.",
                 "1 = svært lite energi · 5 = masse energi. Frivillig og sendes ikke ut av appen."
@@ -339,8 +397,8 @@ struct ATHLTHTrainRecoveryAdviceView: View {
             .tint(accent)
             .font(.subheadline)
             Text(tr(
-                "Off by default. When enabled, the already-authorized sleep, HRV and resting-heart-rate summary is evaluated locally. Nothing is sent to an AI service.",
-                "Av som standard. Når du slår på, vurderes allerede godkjente data om søvn, HRV og hvilepuls lokalt. Ingen opplysninger sendes til en AI-tjeneste."
+                "Off by default. When enabled, the already-authorized sleep, HRV, resting heart rate and movement history is evaluated locally. Nothing is sent to an AI service.",
+                "Av som standard. Når du slår på, vurderes allerede godkjente data om søvn, HRV, hvilepuls og bevegelseshistorikk lokalt. Ingen opplysninger sendes til en AI-tjeneste."
             ))
             .font(.caption)
             .foregroundStyle(muted)
@@ -428,6 +486,9 @@ struct ATHLTHTrainRecoveryAdviceView: View {
             .foregroundStyle(muted)
 
             Button {
+                pendingCheckIn = dailyEntry
+                pendingOwner = session.profile.userID
+                pendingDay = item.scheduledDay
                 pendingID = item.workoutID
                 pendingVersion = planVersion
                 pendingEnergy = selectedEnergy
@@ -444,7 +505,7 @@ struct ATHLTHTrainRecoveryAdviceView: View {
                 .foregroundStyle(.white)
                 .frame(height: 44)
                 .padding(.horizontal, 13)
-                .background(ink, in: RoundedRectangle(cornerRadius: 11))
+                .background(ATHLTHTheme.accentDeep, in: RoundedRectangle(cornerRadius: 11))
             }
             .buttonStyle(.plain)
         }
@@ -473,13 +534,13 @@ struct ATHLTHTrainRecoveryAdviceView: View {
         .background(paper, in: RoundedRectangle(cornerRadius: 10))
     }
 
-    private var undoSection: some View {
+    private func undoSection(_ adjusted: [PlannedSession]) -> some View {
         VStack(alignment: .leading, spacing: 11) {
             Text(tr("PREVIOUS ADJUSTMENTS", "TIDLIGERE TILPASNINGER"))
                 .font(.system(size: 10, weight: .semibold))
                 .tracking(1.3)
                 .foregroundStyle(accent)
-            ForEach(recoverableWorkouts) { workout in
+            ForEach(adjusted) { workout in
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(workout.title)
@@ -518,7 +579,24 @@ struct ATHLTHTrainRecoveryAdviceView: View {
     }
 
     private func approve() {
-        guard let workoutID = pendingID else { return }
+        defer {
+            pendingCheckIn = nil
+            pendingOwner = nil
+            pendingDay = nil
+            pendingEnergy = nil
+            pendingReadiness = nil
+            pendingID = nil
+        }
+        guard let workoutID = pendingID, pendingOwner == session.profile.userID,
+              session.signedIn, pendingEnergy == selectedEnergy, freshReadiness == pendingReadiness,
+              pendingCheckIn?.feelsUnwell != true,
+              RecoverySorenessStore(accountID: session.profile.userID).todayEntry == pendingCheckIn,
+              proposals.contains(where: { $0.workoutID == workoutID && $0.scheduledDay == pendingDay })
+        else {
+            resultMessage = tr("The plan or daily check-in changed. Review the suggestion again.",
+                               "Planen eller dagsformen er endret. Vurder forslaget på nytt.")
+            return
+        }
         let success = session.applyRecoveryAdjustment(
             planID: planID,
             workoutID: workoutID,
@@ -526,10 +604,8 @@ struct ATHLTHTrainRecoveryAdviceView: View {
             energy: pendingEnergy,
             readiness: freshReadiness,
             healthWorkouts: health.workouts,
-            strengthHistory: strength.workoutHistory
+            strengthHistory: localHistory
         )
-        pendingID = nil
-        pendingReadiness = nil
         resultMessage = success
             ? tr("Workout targets updated. You can undo the adjustment here.",
                  "Økten er justert. Du kan angre tilpasningen her.")
@@ -542,7 +618,7 @@ struct ATHLTHTrainRecoveryAdviceView: View {
         let success = session.undoRecoveryAdjustment(
             planID: planID, workoutID: workoutID,
             healthWorkouts: health.workouts,
-            strengthHistory: strength.workoutHistory
+            strengthHistory: localHistory
         )
         undoWorkoutID = nil
         resultMessage = success
@@ -558,7 +634,7 @@ struct ATHLTHTrainRecoveryAdviceView: View {
 
 private extension View {
     func recoverySurface(border: Color) -> some View {
-        self.background(.white, in: RoundedRectangle(cornerRadius: 15))
+        self.background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 15))
             .overlay {
                 RoundedRectangle(cornerRadius: 15)
                     .stroke(border, lineWidth: 0.7)

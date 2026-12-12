@@ -266,3 +266,53 @@ final class MuscleRecoveryMinuteWeightingTests: XCTestCase {
     }
 
 }
+
+extension MuscleRecoveryMinuteWeightingTests {
+    private func completedLog(end: Date, healthID: UUID? = nil) -> StrengthWorkoutLog {
+        let set = StrengthSetLog(id: UUID(), setNumber: 1, plannedReps: 8,
+            plannedWeightKilograms: 15, completedReps: 8, completedWeightKilograms: 15,
+            rpe: nil, completedAt: end, restSeconds: 90)
+        let exercise = StrengthExerciseLog(id: UUID(), plannedExerciseID: nil,
+            exercise: ExerciseSnapshot(name: "Curl", instructions: [], primaryMuscles: ["biceps"],
+                secondaryMuscles: [], equipment: [], imageURL: nil),
+            sets: [set], completedAt: end)
+        return StrengthWorkoutLog(id: UUID(), plannedSessionID: nil, watchSessionID: nil,
+            captureDevice: .iPhone, trackingMode: .advanced, title: "Test",
+            startedAt: end.addingTimeInterval(-3600), endedAt: end, exercises: [exercise],
+            healthMetrics: LinkedHealthWorkoutMetrics(healthKitWorkoutUUID: healthID,
+                duration: nil, activeCalories: nil, averageHeartRate: nil, maxHeartRate: nil))
+    }
+
+    func testLoadUsesRecordedDurationAndOneCopyOfEachSession() throws {
+        let end = Date().addingTimeInterval(-60)
+        let id = UUID()
+        var log = completedLog(end: end, healthID: id)
+        log.excludedRecoverySeconds = 900
+        let duplicate = completedLog(end: end, healthID: id)
+        let history = [log, log, duplicate, completedLog(end: end.addingTimeInterval(3600))]
+        let status = try XCTUnwrap(MuscleRecoveryEngine.statuses(history: history,
+            sorenessRatings: [:]).first(where: { $0.muscleGroup == "Arms" }))
+        XCTAssertEqual(status.completedSets, 1)
+        XCTAssertEqual(status.strengthMinutes, 45, accuracy: 0.001)
+        log.healthMetrics.duration = 1500
+        let measured = try XCTUnwrap(MuscleRecoveryEngine.statuses(history: [log],
+            sorenessRatings: [:]).first(where: { $0.muscleGroup == "Arms" }))
+        XCTAssertEqual(measured.strengthMinutes, 25, accuracy: 0.001)
+    }
+
+    func testRecentStrengthRejectsEmptyInvalidAndRepeatedWatchLogs() {
+        let now = Date()
+        var empty = completedLog(end: now)
+        empty.exercises = []
+        var invalid = completedLog(end: now)
+        invalid.startedAt = now.addingTimeInterval(1)
+        var first = completedLog(end: now)
+        var duplicate = completedLog(end: now)
+        first.watchSessionID = UUID()
+        duplicate.watchSessionID = first.watchSessionID
+        let separate = completedLog(end: now)
+        let result = MuscleRecoveryEngine.recordedStrength(
+            [empty, invalid, first, duplicate, separate], since: now.addingTimeInterval(-7200), now: now)
+        XCTAssertEqual(result.map(\.id), [first.id, separate.id])
+    }
+}

@@ -3933,17 +3933,16 @@ final class AppSessionStore: ObservableObject {
                 planID: planID, sessionID: workoutID,
                 healthWorkouts: healthWorkouts,
                 strengthHistory: strengthHistory
-              ), let start = plan.startDate else { return false }
+              ) else { return false }
         let today = Calendar.current.startOfDay(for: Date())
         for weekIndex in plan.weeks.indices {
             for dayIndex in plan.weeks[weekIndex].days.indices {
                 let day = plan.weeks[weekIndex].days[dayIndex]
                 guard let workoutIndex = day.sessions.firstIndex(where: {
                     $0.id == workoutID
-                }), let scheduled = Calendar.current.date(
-                    byAdding: .day,
-                    value: weekIndex * 7 + day.dayIndex - 1,
-                    to: Calendar.current.startOfDay(for: start)
+                }), let scheduled = ATHLTHTrainRecoveryAdvisor.scheduledDay(
+                    for: day.sessions[workoutIndex], week: plan.weeks[weekIndex].weekNumber,
+                    day: day.dayIndex, plan: plan
                 ), scheduled >= today else { continue }
                 guard let workout = ATHLTHTrainRecoveryAdvisor.restoringOriginal(day.sessions[workoutIndex]) else { return false }
                 plan.weeks[weekIndex].days[dayIndex]

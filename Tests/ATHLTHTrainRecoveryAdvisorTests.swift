@@ -249,3 +249,32 @@ final class ATHLTHTrainRecoveryAdvisorTests: XCTestCase {
         XCTAssertTrue(unknown.muscleGroups.isEmpty)
     }
 }
+
+extension ATHLTHTrainRecoveryAdvisorTests {
+    func testReschedulingInEitherDirectionUsesActualDayForSuggestions() throws {
+        let calendar = Calendar.current
+        let tomorrow = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: start))
+        let later = try XCTUnwrap(calendar.date(byAdding: .day, value: 4, to: start))
+        func dates(_ day: Int, movedTo date: Date) -> [Date] {
+            var source = plan(day: day)
+            source.weeks[0].days[0].sessions[0].scheduledStart = date
+            return ATHLTHTrainRecoveryAdvisor.proposals(plan: source, completedIDs: [],
+                skippedIDs: [], strengthHistory: [], selfReportedEnergy: 1,
+                readiness: nil, now: start).map(\.scheduledDay)
+        }
+        XCTAssertTrue(dates(1, movedTo: later).isEmpty)
+        XCTAssertTrue(dates(1, movedTo: start.addingTimeInterval(-600)).isEmpty)
+        XCTAssertEqual(dates(5, movedTo: tomorrow.addingTimeInterval(3600)), [tomorrow])
+    }
+
+    func testInvalidReadinessCannotReduceTargets() {
+        let invalid = RecoveryReadinessSummary(score: -1, state: .recover, detail: "",
+            baselineDays: 7, averageSleepDuration: nil, baselineHRVMilliseconds: nil,
+            baselineRestingHeartRate: nil)
+        XCTAssertNil(ATHLTHTrainRecoveryAdvisor.freshReadiness(invalid, sleepEnd: start,
+            hrvDate: start, restingDate: start, now: start))
+        XCTAssertTrue(ATHLTHTrainRecoveryAdvisor.proposals(plan: plan(), completedIDs: [],
+            skippedIDs: [], strengthHistory: [], selfReportedEnergy: nil, readiness: invalid,
+            now: start).isEmpty)
+    }
+}
