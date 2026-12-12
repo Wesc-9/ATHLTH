@@ -2053,24 +2053,20 @@ struct TrainingPlanLibraryView: View {
         defer { ATHLTHPerformance.end("PlanCatalogFilter", id: signpost) }
         let cleanQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let results = catalog.entries.filter { entry in
-            let categoryMatches =
-                selectedCategory == "all" || entry.category == selectedCategory
-            let muscleMatches =
-                selectedMuscle.map { entry.explicitlyTargets($0) } ?? true
-            let favoriteMatches = !favoritePlansOnly || favorites.isFavorite(
-                .plan, itemID: entry.id.uuidString
-            )
-            let searchMatches = ATHLTHWorkoutSearch.matches(
+            // Reject cheap filters before deriving session blueprints or
+            // localized search text. An empty query needs no search text.
+            guard selectedCategory == "all" || entry.category == selectedCategory,
+                  sessionsPerWeekFilter == nil || entry.sessionsPerWeek == sessionsPerWeekFilter,
+                  !favoritePlansOnly || favorites.isFavorite(.plan, itemID: entry.id.uuidString),
+                  selectedMuscle.map({ entry.explicitlyTargets($0) }) ?? true
+            else { return false }
+            guard !cleanQuery.isEmpty else { return true }
+            return ATHLTHWorkoutSearch.matches(
                 cleanQuery,
                 texts: [entry.title, entry.summary, entry.goal, entry.level,
                         entry.categoryTitle, entry.sessionOutline,
                         entry.tags.joined(separator: " ")]
             )
-
-            return categoryMatches && muscleMatches && favoriteMatches &&
-                (sessionsPerWeekFilter == nil ||
-                    entry.sessionsPerWeek == sessionsPerWeekFilter) &&
-                searchMatches
         }
 
         // Alphabetize the full filtered catalog, not just the first 50.
@@ -4219,6 +4215,31 @@ struct PersonalizeTrainingPlanView: View {
     }
 }
 
+/// Resolve explicit saved-source links in one pass over template tags,
+/// without comparing every template with every scheduled plan.
+enum ATHLTHPersonalPlanLinks {
+    static func projection(
+        scheduledIDs: Set<UUID>,
+        templates: [(id: UUID, tags: [String])],
+        favoriteIDs: Set<String>
+    ) -> (hiddenCopyIDs: Set<UUID>, matchedFavorites: Set<String>) {
+        let sources = Dictionary(uniqueKeysWithValues: scheduledIDs.map {
+            ("saved-source:" + $0.uuidString, $0.uuidString)
+        })
+        var hidden = Set<UUID>()
+        var matched = favoriteIDs
+        for template in templates {
+            let isFavorite = favoriteIDs.contains(template.id.uuidString)
+            for tag in template.tags {
+                guard let source = sources[tag] else { continue }
+                hidden.insert(template.id)
+                if isFavorite { matched.insert(source) }
+            }
+        }
+        return (hidden, matched)
+    }
+}
+
 struct MyTrainingPlansLibraryView: View {
     var onOpenPlan: ((UUID) -> Void)? = nil
     var onCreatePlan: (() -> Void)? = nil
@@ -4290,16 +4311,13 @@ struct MyTrainingPlansLibraryView: View {
         let scheduledIDs = Set(allScheduled.map(\.id))
         // A saved-source marker is the only reliable identity link. Never
         // collapse unrelated plans merely because they share a title.
-        let linkedCopies = session.planTemplates.filter { template in
-            scheduledIDs.contains(where: { template.tags.contains("saved-source:" + $0.uuidString) })
-        }
-        let hiddenCopyIDs = Set(linkedCopies.map(\.id))
-        let matchedFavorites = favoriteIDs.union(allScheduled.compactMap { plan in
-            linkedCopies.contains(where: {
-                $0.tags.contains("saved-source:" + plan.id.uuidString) &&
-                    favoriteIDs.contains($0.id.uuidString)
-            }) ? plan.id.uuidString : nil
-        })
+        let links = ATHLTHPersonalPlanLinks.projection(
+            scheduledIDs: scheduledIDs,
+            templates: session.planTemplates.map { (id: $0.id, tags: $0.tags) },
+            favoriteIDs: favoriteIDs
+        )
+        let hiddenCopyIDs = links.hiddenCopyIDs
+        let matchedFavorites = links.matchedFavorites
         let templates = session.planTemplates.filter {
             !hiddenCopyIDs.contains($0.id) && matchesPlan($0, favoriteIDs: matchedFavorites)
         }

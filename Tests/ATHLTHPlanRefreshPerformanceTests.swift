@@ -26,6 +26,25 @@ final class ATHLTHPlanRefreshPerformanceTests: XCTestCase {
         )
     }
 
+    func testPersonalPlanLinkProjectionOnlyHidesExplicitLinkedCopies() {
+        let scheduled = UUID(), otherScheduled = UUID(), staleSource = UUID()
+        let linked = UUID(), second = UUID(), unrelated = UUID(), stale = UUID()
+        let result = ATHLTHPersonalPlanLinks.projection(
+            scheduledIDs: [scheduled, otherScheduled],
+            templates: [
+                (linked, ["saved-source:" + scheduled.uuidString]),
+                (second, ["saved-source:" + otherScheduled.uuidString]),
+                (unrelated, ["ordinary-tag"]),
+                (stale, ["saved-source:" + staleSource.uuidString])
+            ],
+            favoriteIDs: [linked.uuidString, unrelated.uuidString]
+        )
+        XCTAssertEqual(result.hiddenCopyIDs, [linked, second])
+        XCTAssertEqual(result.matchedFavorites,
+                       [linked.uuidString, unrelated.uuidString, scheduled.uuidString])
+        XCTAssertFalse(result.matchedFavorites.contains(otherScheduled.uuidString))
+    }
+
     func testRepeatedNoOpPlanRefreshDoesNotInvalidateObservers() throws {
         let suite = "ATHLTHPlanPerformance.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

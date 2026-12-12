@@ -3292,10 +3292,14 @@ struct HomePersonalActivityHistoryView:
 
     private var allItems:
         [HomeActivityStreamItem] {
-        let local = HomeActivityStreamBuilder.make(
-            mine: myWorkouts,
-            social: social
-        )
+        // The personal-only scope must not build or sort the social feed.
+        let local: [HomeActivityStreamItem]
+        if showOnlyMine || scope == .mine {
+            local = myWorkouts.map { HomeActivityStreamItem(source: .mine($0)) }
+                .sorted { $0.date > $1.date }
+        } else {
+            local = HomeActivityStreamBuilder.make(mine: myWorkouts, social: social)
+        }
         #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)
         return (local + privateGarminItems).sorted { $0.date > $1.date }
         #else
@@ -3331,6 +3335,8 @@ struct HomePersonalActivityHistoryView:
     }
 
     var body: some View {
+        // The empty-state and lazy rows consume the same projection.
+        let visibleItems = filtered
         ZStack {
             ATHLTHPremiumCanvas(
                 accent:
@@ -3356,10 +3362,10 @@ struct HomePersonalActivityHistoryView:
                                 .vertical,
                                 60
                             )
-                    } else if filtered.isEmpty {
+                    } else if visibleItems.isEmpty {
                         emptyHistory
                     } else {
-                        ForEach(filtered) {
+                        ForEach(visibleItems) {
                             item in
                             historyItem(item)
                         }
@@ -3438,25 +3444,17 @@ struct HomePersonalActivityHistoryView:
     ) -> some View {
         switch item.source {
         case .mine(let workout):
+            let strengthLog = strengthWorkout(for: workout)
             NavigationLink {
                 HomePersonalActivityDestination(
                     workout: workout,
-                    strengthWorkout:
-                        strengthWorkout(
-                            for: workout
-                        )
+                    strengthWorkout: strengthLog
                 )
             } label: {
                 HomePersonalHistoryCard(
                     workout: workout,
-                    strengthWorkout:
-                        strengthWorkout(
-                            for: workout
-                        ),
-                    phoneWorkout:
-                        localPhoneWorkout(
-                            for: workout
-                        )
+                    strengthWorkout: strengthLog,
+                    phoneWorkout: localPhoneWorkout(for: workout)
                 )
             }
             .buttonStyle(.plain)
@@ -3777,14 +3775,6 @@ struct HomePersonalActivityHistoryView:
                     style: .continuous
                 )
         )
-    }
-
-    private var followingCount:
-        Int {
-        allItems.filter {
-            !$0.isMine
-        }
-        .count
     }
 
     private func strengthWorkout(
