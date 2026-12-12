@@ -506,9 +506,17 @@ private struct ATHLTHSceneRootView: View {
     private var sceneSync: AnyView {
         AnyView(sceneAccount
         .task(id: "\(appSession.profile.userID)-\(appSession.signedIn)-\(scenePhase == .active)") {
-            guard appSession.signedIn, scenePhase == .active else { return }
-            while !Task.isCancelled {
+            guard appSession.signedIn, scenePhase == .active,
+                  !appSession.previewModeEnabled else { return }
+            let owner = appSession.profile.userID
+            func maySync() -> Bool {
+                !Task.isCancelled && appSession.signedIn &&
+                    appSession.profile.userID == owner && scenePhase == .active &&
+                    !appSession.previewModeEnabled
+            }
+            while maySync() {
                 await accountService.syncWorkoutSetup(session: appSession, settings: settings)
+                guard maySync() else { return }
                 // One foreground cadence owns all low-priority account
                 // reconciliation. Goal edits still schedule an immediate
                 // debounced sync from their existing change observers.
@@ -518,7 +526,9 @@ private struct ATHLTHSceneRootView: View {
                     audio: audioCoachAccountSync, history: strengthAccountSync
                 )
                 await notifications.refreshAccountNotifications()
+                guard maySync() else { return }
                 await messaging.refreshPreferences()
+                guard maySync() else { return }
                 do { try await Task.sleep(for: .seconds(25)) } catch { return }
             }
         }

@@ -284,14 +284,19 @@ final class MessagingStore: ObservableObject {
                 return
             }
             // Never lose a pin/archive edit made while the request ran.
-            preferences = ATHLTHConversationPreferenceSyncService.merged(
+            let reconciled = ATHLTHConversationPreferenceSyncService.merged(
                 local: preferences, remote: merged
             )
-            applyPreferences()
-            if let data = try? JSONEncoder().encode(Array(preferences.values)) {
-                UserDefaults.standard.set(data, forKey: preferenceStorageKey(userID))
+            // An unchanged successful poll needs no projection rebuild,
+            // JSON encoding or disk write. Local edits persist separately.
+            if preferences != reconciled {
+                preferences = reconciled
+                applyPreferences()
+                if let data = try? JSONEncoder().encode(Array(preferences.values)) {
+                    UserDefaults.standard.set(data, forKey: preferenceStorageKey(userID))
+                }
             }
-            preferenceSyncError = nil
+            if preferenceSyncError != nil { preferenceSyncError = nil }
         } catch is CancellationError {
             return
         } catch {
