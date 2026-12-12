@@ -38,9 +38,10 @@ enum RecoveryDerivedSnapshotBuilder {
             )
         }
 
-        return await Task.detached(
+        let worker = Task.detached(
             priority: .utility
         ) {
+            guard !Task.isCancelled else { return RecoveryDerivedSnapshot.empty }
             let baselineStart =
                 Date().addingTimeInterval(
                     -Double(MuscleRecoveryEngine.baselineDays) * 86_400
@@ -59,6 +60,7 @@ enum RecoveryDerivedSnapshotBuilder {
                 )
                 .filter(\.isFinished)
 
+            guard !Task.isCancelled else { return RecoveryDerivedSnapshot.empty }
             return RecoveryDerivedSnapshot(
                 statuses:
                     MuscleRecoveryEngine.statuses(
@@ -75,6 +77,11 @@ enum RecoveryDerivedSnapshotBuilder {
                                 recentHistory
                         )
             )
-        }.value
+        }
+        return await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
     }
 }

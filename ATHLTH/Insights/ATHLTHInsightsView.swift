@@ -41,6 +41,22 @@ struct ATHLTHInsightsView: View {
     @State private var muscleSummary: ATHLTHInsightsMuscleSummary = .empty
     @State private var muscleRecoveryStatuses: [MuscleRecoveryStatus] = []
     @State private var muscleRecoveryRequest = UUID()
+    @State private var muscleRecoveryTask: Task<Void, Never>?
+    @State private var pendingMuscleRecoveryInput: MuscleRecoveryInput?
+
+    private struct MuscleRecoveryInput: Equatable {
+        let owner: UUID
+        let history: [StrengthWorkoutLog]
+        let ratings: [String: RecoverySorenessLevel]
+        let load: RecoveryTrainingLoadSummary
+    }
+
+    private func cancelMuscleRecovery() {
+        muscleRecoveryTask?.cancel()
+        muscleRecoveryTask = nil
+        pendingMuscleRecoveryInput = nil
+        muscleRecoveryRequest = UUID()
+    }
     @State private var recoveryHistory = ATHLTHRecoveryHistorySummary()
     @State private var recoveryHistoryRevision: Data?
     @State private var recoveryHistoryDay: Date?
@@ -149,7 +165,7 @@ struct ATHLTHInsightsView: View {
                 trainingDays = []
                 muscleSummary = .empty
                 muscleRecoveryStatuses = []
-                muscleRecoveryRequest = UUID()
+                cancelMuscleRecovery()
                 recoveryHistory = .init()
                 recoveryHistoryRevision = nil
                 recoveryHistoryDay = nil
@@ -163,6 +179,10 @@ struct ATHLTHInsightsView: View {
                 trendSnapshot = nil
                 lastInsightsRefreshAt = nil
             }
+            .onChange(of: isActive) { _, active in
+                if !active { cancelMuscleRecovery() }
+            }
+            .onDisappear { cancelMuscleRecovery() }
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
                 guard isActive else { return }
                 checkInStore.reloadFromStorage()
@@ -309,18 +329,27 @@ struct ATHLTHInsightsView: View {
     }
 
     private func refreshMuscleRecovery(_ history: [StrengthWorkoutLog]) {
-        let owner = session.profile.userID
-        let request = UUID()
-        muscleRecoveryRequest = request
-        let ratings = checkInStore.todayRatings
-        let load = recoverySnapshot.trainingLoad
-        Task { @MainActor in
+        guard isActive else { return }
+        let input = MuscleRecoveryInput(owner: session.profile.userID,
+            history: history, ratings: checkInStore.todayRatings,
+            load: recoverySnapshot.trainingLoad)
+        // Coalesce identical in-flight requests, not completed results:
+        // elapsed recovery still advances even without a new workout.
+        guard pendingMuscleRecoveryInput != input else { return }
+        cancelMuscleRecovery()
+        let request = muscleRecoveryRequest
+        pendingMuscleRecoveryInput = input
+        muscleRecoveryTask = Task { @MainActor in
             let snapshot = await RecoveryDerivedSnapshotBuilder.build(
-                history: history, sorenessRatings: ratings, activityLoad: load
+                history: input.history, sorenessRatings: input.ratings, activityLoad: input.load
             )
-            guard !Task.isCancelled, session.profile.userID == owner,
+            guard !Task.isCancelled, session.profile.userID == input.owner,
                   muscleRecoveryRequest == request else { return }
-            muscleRecoveryStatuses = snapshot.statuses
+            if muscleRecoveryStatuses != snapshot.statuses {
+                muscleRecoveryStatuses = snapshot.statuses
+            }
+            pendingMuscleRecoveryInput = nil
+            muscleRecoveryTask = nil
         }
     }
 

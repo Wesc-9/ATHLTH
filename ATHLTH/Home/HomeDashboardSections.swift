@@ -1941,6 +1941,11 @@ struct HomeWeeklyProgressStrip:
         let workouts: [WorkoutSummary]
         let workoutIndex: HomeWeeklyDayIndex<WorkoutSummary>
         let eventIndex: HomeWeeklyDayIndex<HomeScheduledCommunityEvent>
+        let runningDistanceKilometers: Double
+        let durationMinutes: Double
+        let strengthSessions: Int
+        let runningWalkingSessions: Int
+        let otherWorkouts: [WorkoutSummary]
     }
     @State private var weekHistoryMemo = ATHLTHProjectionMemo<WeekHistoryKey, WeekHistory>()
 
@@ -2636,10 +2641,34 @@ struct HomeWeeklyProgressStrip:
             defer { ATHLTHPerformance.end("HomeWeeklyHistoryIndex", id: signpost) }
             let visible = key.workouts.filter { key.interval.contains($0.startDate) }
             let weekEvents = key.events.filter { key.interval.contains($0.startsAt) }
+            var runningMeters = 0.0
+            var durationMinutes = 0.0
+            var strengthSessions = 0
+            var runningWalkingSessions = 0
+            var otherWorkouts: [WorkoutSummary] = []
+            for workout in visible {
+                durationMinutes += max(workout.duration / 60, 0)
+                switch workout.activity {
+                case .running:
+                    runningMeters += workout.distanceMeters ?? 0
+                    runningWalkingSessions += 1
+                case .walking:
+                    runningWalkingSessions += 1
+                case .strength:
+                    strengthSessions += 1
+                default:
+                    otherWorkouts.append(workout)
+                }
+            }
             return WeekHistory(
                 workouts: visible,
                 workoutIndex: HomeWeeklyDayIndex(rows: visible, calendar: key.calendar, date: { $0.startDate }),
-                eventIndex: HomeWeeklyDayIndex(rows: weekEvents, calendar: key.calendar, date: { $0.startsAt })
+                eventIndex: HomeWeeklyDayIndex(rows: weekEvents, calendar: key.calendar, date: { $0.startsAt }),
+                runningDistanceKilometers: runningMeters / 1_000,
+                durationMinutes: durationMinutes,
+                strengthSessions: strengthSessions,
+                runningWalkingSessions: runningWalkingSessions,
+                otherWorkouts: otherWorkouts
             )
         }
     }
@@ -2779,57 +2808,11 @@ struct HomeWeeklyProgressStrip:
         .accessibilityValue(value)
     }
 
-    private var visibleWeekRunningDistanceKilometers:
-        Double {
-        visibleWorkouts
-            .filter {
-                $0.activity == .running
-            }
-            .compactMap(
-                \.distanceMeters
-            )
-            .reduce(0, +) /
-            1_000
-    }
-
-    private var visibleWeekDurationMinutes:
-        Double {
-        visibleWorkouts.reduce(0) {
-            $0 +
-                max(
-                    $1.duration / 60,
-                    0
-                )
-        }
-    }
-
-    private var visibleWeekStrengthSessions:
-        Int {
-        visibleWorkouts
-            .filter {
-                $0.activity == .strength
-            }
-            .count
-    }
-
-    private var visibleWeekRunningWalkingSessions:
-        Int {
-        visibleWorkouts
-            .filter {
-                $0.activity == .running ||
-                    $0.activity == .walking
-            }
-            .count
-    }
-
-    private var visibleWeekOtherWorkouts:
-        [WorkoutSummary] {
-        visibleWorkouts.filter {
-            $0.activity != .running &&
-                $0.activity != .walking &&
-                $0.activity != .strength
-        }
-    }
+    private var visibleWeekRunningDistanceKilometers: Double { weekHistory.runningDistanceKilometers }
+    private var visibleWeekDurationMinutes: Double { weekHistory.durationMinutes }
+    private var visibleWeekStrengthSessions: Int { weekHistory.strengthSessions }
+    private var visibleWeekRunningWalkingSessions: Int { weekHistory.runningWalkingSessions }
+    private var visibleWeekOtherWorkouts: [WorkoutSummary] { weekHistory.otherWorkouts }
 
     // Display the relevant sport when all extra sessions share one
     // activity. Different extra sports are grouped in the fifth slot.

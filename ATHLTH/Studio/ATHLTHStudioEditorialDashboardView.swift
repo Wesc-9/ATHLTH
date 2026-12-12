@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import Charts
 
@@ -483,10 +484,10 @@ struct ATHLTHStudioEditorialDashboardView: View {
             garminStore.refresh(account: session.profile.userID)
         }
         #endif
-        .onReceive(health.$workouts) { _ in
+        .onReceive(health.$workouts.removeDuplicates()) { _ in
             scheduleProjectionRefresh()
         }
-        .onReceive(strength.$workoutHistory) { _ in
+        .onReceive(strength.$workoutHistory.removeDuplicates()) { _ in
             scheduleProjectionRefresh()
         }
         .onChange(of: recordedPhone.historyRevision) { _, _ in
@@ -501,10 +502,10 @@ struct ATHLTHStudioEditorialDashboardView: View {
         .onReceive(session.$standalonePlannedSessions) { _ in
             scheduleProjectionRefresh()
         }
-        .onReceive(session.$pausedTrainingPlanIDs) { _ in
+        .onReceive(session.$pausedTrainingPlanIDs.removeDuplicates()) { _ in
             scheduleProjectionRefresh()
         }
-        .onReceive(session.$deactivatedTrainingPlanIDs) { _ in
+        .onReceive(session.$deactivatedTrainingPlanIDs.removeDuplicates()) { _ in
             scheduleProjectionRefresh()
         }
         .onReceive(session.$manuallyCompletedPlanSessions) { _ in
