@@ -63,6 +63,35 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
         XCTAssertEqual(outdoor.isIndoor, false)
     }
 
+    func testSharedEnvironmentAppliesToStrengthCardioAndActiveRecovery() {
+        var strength = makeRunBlock(indoor: false)
+        strength.kind = .exercise
+        strength.title = "Squat"
+        strength.repetitions = 10
+        strength.targetWeightKilograms = 25
+        var walk = makeRunBlock(seconds: 60, indoor: false)
+        walk.cardioActivity = .walking
+        walk.phase = .recovery
+        walk.activityTag = "active_recovery"
+        let pause = rest(seconds: 30)
+        let source = [strength, makeRunBlock(seconds: 120, indoor: false), walk, pause]
+        let indoor = source.map {
+            ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock($0, environment: .indoor)
+        }
+        XCTAssertTrue(indoor.prefix(3).allSatisfy { $0.isIndoor == true })
+        XCTAssertEqual(indoor[0].repetitions, 10)
+        XCTAssertEqual(indoor[0].targetWeightKilograms, 25)
+        XCTAssertEqual(indoor[2].cardioActivity, .walking)
+        XCTAssertEqual(indoor[3], pause)
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.workoutLocation(for: indoor, defaultIndoor: false), .indoor)
+        let outdoor = indoor.map {
+            ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock($0, environment: .outdoor)
+        }
+        XCTAssertTrue(outdoor.prefix(3).allSatisfy { $0.isIndoor == false })
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.workoutLocation(for: outdoor, defaultIndoor: true), .outdoor)
+        XCTAssertEqual(outdoor[3], pause)
+    }
+
     func testSharedIndoorSettingPreservesTreadmillIncline() {
         let treadmill = makeRunBlock(indoor: true, incline: 4)
         let updated = ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(treadmill, environment: .indoor)
