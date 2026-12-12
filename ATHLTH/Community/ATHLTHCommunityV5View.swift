@@ -309,7 +309,11 @@ struct ATHLTHCommunityV5View: View {
     // MARK: - Community sections
 
     private var overview: some View {
-        LazyVStack(alignment: .leading, spacing: 20) {
+        let pending = pendingActionCount
+        let upcoming = upcomingSharedWorkouts
+        return LazyVStack(alignment: .leading, spacing: 20) {
+            if pending > 0 { pendingActions(count: pending) }
+            if !upcoming.isEmpty { sharedWorkoutsSection(upcoming) }
             if !social.mutualFollows.isEmpty {
                 CommunityFriendsVsFriendsCard(
                     currentUserID: session.profile.userID,
@@ -322,9 +326,7 @@ struct ATHLTHCommunityV5View: View {
                 )
             }
             communityCircle
-            if pendingActionCount > 0 { pendingActions }
             trainTogetherOverviewCard
-            if !upcomingSharedWorkouts.isEmpty { sharedWorkoutsSection }
             competitionSection
             myClubsSection
             if upcomingGathering != nil { nextGatheringCard }
@@ -565,13 +567,13 @@ struct ATHLTHCommunityV5View: View {
         .accessibilityIdentifier("athlth-community-circle")
     }
 
-    private var pendingActions: some View {
+    private func pendingActions(count: Int) -> some View {
         NavigationLink {
             ATHLTHCommunityActionCenterView()
         } label: {
             overviewRow(tr("Needs your attention", "Venter på deg"),
-                        detail: tr("\(pendingActionCount) pending invitations or requests",
-                                   "\(pendingActionCount) ventende invitasjoner eller forespørsler"),
+                        detail: tr("\(count) pending invitations or requests",
+                                   "\(count) ventende invitasjoner eller forespørsler"),
                         symbol: "tray.full")
                 .padding(14)
                 .communityReferenceCard()
@@ -580,10 +582,10 @@ struct ATHLTHCommunityV5View: View {
         .accessibilityIdentifier("athlth-community-pending-actions")
     }
 
-    private var sharedWorkoutsSection: some View {
+    private func sharedWorkoutsSection(_ workouts: [SocialWorkoutSessionRecord]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             editorialHeading(tr("Upcoming shared workouts", "Kommende fellesøkter"))
-            ForEach(upcomingSharedWorkouts) { workout in
+            ForEach(workouts) { workout in
                 NavigationLink {
                     TrainTogetherCreatorLobbyView(sessionID: workout.id)
                 } label: {

@@ -1313,6 +1313,36 @@ private struct HomeCalendarMessageObserver: View {
     }
 }
 
+struct ATHLTHTodayWorkoutSelection: Identifiable {
+    let planID: UUID?
+    let workout: PlannedSession
+    var id: UUID { workout.id }
+
+    @MainActor
+    static func next(session: AppSessionStore, health: HealthKitManager,
+                     strength: StrengthWorkoutStore) -> Self? {
+        guard session.signedIn else { return nil }
+        let plan = session.activePlan
+        let scheduled = plan.map { ATHLTHTrainingPlanSchedule.sessions(in: $0) } ?? []
+        if let plan, let workout = scheduled.first(where: {
+            !$0.isExplicitRestDay && $0.cancelledAt == nil &&
+            session.recordedTimes(for: $0.id)?.endedAt == nil &&
+            !session.isPlanSessionSkipped(planID: plan.id, sessionID: $0.id) &&
+            !session.isPlanSessionCompleted(planID: plan.id, sessionID: $0.id,
+                healthWorkouts: health.workouts, strengthHistory: strength.workoutHistory)
+        }) { return Self(planID: plan.id, workout: workout) }
+
+        let planIDs = Set(scheduled.map(\.id))
+        let independent = HomeTodayCalendarSchedule.workouts(plan: nil,
+            standalone: session.standalonePlannedSessions)
+        guard let workout = independent.first(where: {
+            !planIDs.contains($0.id) && !$0.isExplicitRestDay && $0.cancelledAt == nil &&
+            session.recordedTimes(for: $0.id)?.endedAt == nil
+        }) else { return nil }
+        return Self(planID: nil, workout: workout)
+    }
+}
+
 struct ATHLTHHomeView: View {
     var onSelectTab: (Int) -> Void = { _ in }
     var onOpenTrain:
@@ -1406,6 +1436,34 @@ struct ATHLTHHomeView: View {
         )
     }
 
+    private var homeActiveActionTitle: String? {
+        guard universalRecordingOccupied else { return nil }
+        let owner = session.profile.userID
+        if session.signedIn && workoutMirroring.canOpenLiveWorkout(owner: owner) {
+            return ATHLTHLocalization.choose(english: "Continue Apple Watch workout", norwegian: "Fortsett økt på Apple Watch")
+        }
+        if session.signedIn && ((phoneWorkout.recordingAccountID == owner && phoneWorkout.active != nil) ||
+            (strengthWorkout.recordingAccountID == owner && strengthWorkout.activeWorkout != nil)) {
+            return ATHLTHLocalization.choose(english: "Continue workout", norwegian: "Fortsett økt")
+        }
+        return ATHLTHLocalization.choose(english: "View workout status", norwegian: "Se øktstatus")
+    }
+
+    private func openExistingHomeWorkout() {
+        let owner = session.profile.userID
+        if session.signedIn && workoutMirroring.canOpenLiveWorkout(owner: owner) {
+            workoutMirroring.presentWorkout()
+        } else if session.signedIn, phoneWorkout.recordingAccountID == owner, phoneWorkout.active != nil,
+                  !phoneWorkout.hasRecoveredActiveWorkout {
+            phoneWorkout.presentWorkout()
+        } else if session.signedIn, strengthWorkout.recordingAccountID == owner, strengthWorkout.activeWorkout != nil,
+                  !strengthWorkout.hasRecoveredActiveWorkout {
+            showingHomeStrengthWorkout = true
+        } else {
+            onOpenTrain(.today)
+        }
+    }
+
     var body: some View {
         NavigationStack {
             ATHLTHPinnedHeroLayout(
@@ -1415,20 +1473,27 @@ struct ATHLTHHomeView: View {
                 performanceArea: .home
             ) {
                 ZStack(alignment: .topTrailing) {
+                    let activeAction = homeActiveActionTitle
+                    let displayed = activeAction == nil ? homeTodayPlanWorkout : nil
                     ATHLTHHomeDashboardHero(
                         imageName: "HomeHero",
-                        workout:
-                            homeTodayPlanWorkout?
-                                .workout,
+                        workout: displayed?.workout,
                         isStarting:
                             homeDirectStartInProgress,
+                        activeActionTitle: activeAction,
                         onStart: {
-                            guard let selection =
-                                    homeTodayPlanWorkout
-                            else {
+                            if activeAction != nil || universalRecordingOccupied {
+                                openExistingHomeWorkout()
+                                return
+                            }
+                            guard let selection = homeTodayPlanWorkout, selection.id == displayed?.id else {
                                 return
                             }
 
+                            guard let planID = selection.planID else {
+                                selectedHomeStandaloneWorkout = selection.workout
+                                return
+                            }
                             if homeCanStartDirectly(
                                 selection.workout
                             ) {
@@ -1438,9 +1503,7 @@ struct ATHLTHHomeView: View {
                             } else {
                                 onOpenTrain(
                                     .workout(
-                                        planID:
-                                            selection
-                                                .planID,
+                                        planID: planID,
                                         workoutID:
                                             selection
                                                 .workout
@@ -3674,29 +3737,9 @@ struct ATHLTHHomeView: View {
     }
 
 
-    private var homeTodayPlanWorkout: (
-        planID: UUID,
-        workout: PlannedSession
-    )? {
-        guard let plan = session.activePlan else {
-            return nil
-        }
-
-        let workout = homeTodaySessions(in: plan)
-            .first {
-                !homeIsPlanSessionCompleted(
-                    planID: plan.id,
-                    workout: $0
-                )
-            }
-
-        guard let workout else {
-            return nil
-        }
-
-        return (plan.id, workout)
+    private var homeTodayPlanWorkout: ATHLTHTodayWorkoutSelection? {
+        ATHLTHTodayWorkoutSelection.next(session: session, health: health, strength: strengthWorkout)
     }
-
 
     private func homeIsPlanSessionCompleted(
         planID: UUID,
@@ -6402,6 +6445,17 @@ struct ATHLTHTrainView: View {
 
     @inline(never)
     private func makeActiveTrainWorkoutCard() -> AnyView {
+        if session.signedIn, workoutMirroring.canOpenLiveWorkout(owner: session.profile.userID) {
+            return AnyView(Button {
+                guard session.signedIn, workoutMirroring.canOpenLiveWorkout(owner: session.profile.userID) else { return }
+                workoutMirroring.presentWorkout()
+            } label: {
+                Label(ATHLTHLocalization.choose(english: "Continue Apple Watch workout", norwegian: "Fortsett økt på Apple Watch"),
+                      systemImage: "applewatch")
+                    .frame(maxWidth: .infinity, minHeight: 48)
+            }
+            .buttonStyle(.borderedProminent))
+        }
         if phoneWorkout.hasRecoveredActiveWorkout ||
             strengthWorkout.hasRecoveredActiveWorkout {
             // Checkpoint review is the main card, not a second banner.
@@ -6859,7 +6913,11 @@ struct ATHLTHTrainView: View {
         let today = Date()
         let active = session.activePlan
         let activePlanID = active?.id
-        let sessions = active.map { todaySessions(in: $0) } ?? []
+        let sessions = active.map { plan in
+            todaySessions(in: plan).filter {
+                $0.cancelledAt == nil && !session.isPlanSessionSkipped(planID: plan.id, sessionID: $0.id)
+            }
+        } ?? []
         let planSessionIDs = Set(sessions.map(\.id))
         let standaloneToday = HomeTodayCalendarSchedule.workouts(
             plan: nil, standalone: session.standalonePlannedSessions, on: today

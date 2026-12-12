@@ -1059,6 +1059,10 @@ struct AroundYouExploreView: View {
     @State private var routeActionMessage: String?
     @State private var routeActionError: String?
     @State private var startingRoute = false
+    @State private var routeToSchedule: TrainingRoute?
+    @State private var schedulingOwner: UUID?
+    @State private var routeScheduleDate = Date()
+    @State private var scheduleWalking = false
     @State private var routeToStart: TrainingRoute?
     @State private var visibleRegion: MKCoordinateRegion?
     @State private var hasRequestedInitialVisibleSearch = false
@@ -1959,6 +1963,32 @@ struct AroundYouExploreView: View {
                     }
             }
         }
+        .sheet(item: $routeToSchedule) { route in
+            NavigationStack {
+                Form {
+                    Text(route.title).font(.headline)
+                    Picker(ATHLTHLocalization.choose(english: "Activity", norwegian: "Aktivitet"), selection: $scheduleWalking) {
+                        Text(ATHLTHLocalization.choose(english: "Run", norwegian: "Løping")).tag(false)
+                        Text(ATHLTHLocalization.choose(english: "Walk", norwegian: "Gå")).tag(true)
+                    }
+                    DatePicker(ATHLTHLocalization.choose(english: "Start time", norwegian: "Starttid"),
+                               selection: $routeScheduleDate, in: Date()...)
+                }
+                .navigationTitle(ATHLTHLocalization.choose(english: "Schedule route", norwegian: "Planlegg rute"))
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt")) { routeToSchedule = nil }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(ATHLTHLocalization.choose(english: "Schedule", norwegian: "Planlegg")) {
+                            scheduleSelectedRoute(route)
+                        }
+                        .disabled(!session.signedIn || schedulingOwner != session.profile.userID || routeScheduleDate <= Date())
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
         .athlthStudioEditor(item: $routeToStart, useFullScreen: embeddedInStudio) { route in
             RunQuickStartSheet(
                 trainingDeviceProvider:
@@ -2688,6 +2718,28 @@ struct AroundYouExploreView: View {
         return reverseSelectedRoute ? selectedGeometry.reverseCues : selectedGeometry.forwardCues
     }
 
+    private func scheduleSelectedRoute(_ route: TrainingRoute) {
+        guard session.signedIn, schedulingOwner == session.profile.userID,
+              routeToSchedule?.id == route.id, routeScheduleDate > Date(), route.coordinates.count >= 2 else { return }
+        let local: TrainingRoute
+        if let saved = session.savedRoutes.first(where: {
+            ($0.id == route.id || $0.sharedSourceRouteID == route.id) && $0.coordinates == route.coordinates
+        }) {
+            local = saved
+        } else {
+            // Preserve direction on the scheduled workout without modifying the original.
+            session.saveSharedRoute(route)
+            guard let copy = session.savedRoutes.first,
+                  copy.sharedSourceRouteID == (route.sharedSourceRouteID ?? route.id) else { return }
+            local = copy
+        }
+        let workout = PlannedSession(id: UUID(), title: route.title, kind: scheduleWalking ? .walking : .running,
+            scheduledStart: routeScheduleDate, durationMinutes: nil, targetDistanceKilometers: route.distanceKilometers,
+            targetPaceSecondsPerKilometer: nil, routeID: local.id, exercises: [], notes: nil)
+        session.addStandalonePlannedSession(workout)
+        routeToSchedule = nil
+    }
+
     private func routeForWorkout(_ route: TrainingRoute) -> TrainingRoute {
         reverseSelectedRoute
             ? ATHLTHExploreRoutePolicy.reversedForWorkout(route)
@@ -3092,68 +3144,35 @@ struct AroundYouExploreView: View {
             .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 8) {
-                if embeddedInStudio || isPublicTrailRoute(route) {
+                Menu {
                     Button {
                         routeToStart = routeForWorkout(route)
                     } label: {
-                        routePreviewActionLabel(
-                            title:
-                                ATHLTHLocalization.choose(
-                                    english: "Start",
-                                    norwegian: "Start"
-                                ),
-                            icon: "play.fill"
-                        )
+                        Label(ATHLTHLocalization.choose(english: "Start now", norwegian: "Start nå"), systemImage: "play.fill")
                     }
-                    .buttonStyle(.plain)
-                } else if settings
-                    .trainingDeviceProvider ==
-                    .appleWatch {
-                    Button {
-                        Task {
-                            await startRouteOnWatch(
-                                routeForWorkout(route)
-                            )
+                    if !embeddedInStudio, !isPublicTrailRoute(route), settings.trainingDeviceProvider == .appleWatch {
+                        Button {
+                            Task { await startRouteOnWatch(routeForWorkout(route)) }
+                        } label: {
+                            Label(ATHLTHLocalization.choose(english: "Start on Apple Watch", norwegian: "Start på Apple Watch"), systemImage: "applewatch")
                         }
-                    } label: {
-                        if startingRoute {
-                            ProgressView()
-                                .controlSize(.small)
-                                .frame(
-                                    maxWidth: .infinity
-                                )
-                                .frame(height: 42)
-                                .background(
-                                    Color.white
-                                        .opacity(0.48),
-                                    in:
-                                        RoundedRectangle(
-                                            cornerRadius:
-                                                14,
-                                            style:
-                                                .continuous
-                                        )
-                                )
-                        } else {
-                            routePreviewActionLabel(
-                                title:
-                                    ATHLTHLocalization.choose(
-                                        english:
-                                            "Start",
-                                        norwegian:
-                                            "Start"
-                                    ),
-                                icon:
-                                    "play.fill"
-                            )
+                        .disabled(startingRoute || !watchConnection.isReady)
+                    }
+                    if session.signedIn {
+                        Button {
+                            schedulingOwner = session.profile.userID
+                            routeScheduleDate = Date().addingTimeInterval(3600)
+                            scheduleWalking = isPublicTrailRoute(route)
+                            routeToSchedule = routeForWorkout(route)
+                        } label: {
+                            Label(ATHLTHLocalization.choose(english: "Schedule workout", norwegian: "Planlegg økt"), systemImage: "calendar")
                         }
                     }
-                    .buttonStyle(.plain)
-                    .disabled(
-                        startingRoute ||
-                        !watchConnection.isReady
-                    )
+                } label: {
+                    routePreviewActionLabel(title: ATHLTHLocalization.choose(english: "Use in workout", norwegian: "Bruk i økt"),
+                                            icon: "figure.run")
                 }
+                .disabled(route.coordinates.count < 2)
 
                 NavigationLink {
                     RouteDetailView(

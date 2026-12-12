@@ -342,6 +342,11 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
             state == .ending
     }
 
+    func canOpenLiveWorkout(owner: UUID) -> Bool {
+        guard let snapshot, snapshot.accountOwnerID == owner else { return false }
+        return snapshot.state == .running || snapshot.state == .paused
+    }
+
     func matchesCalendarWorkout(_ workoutID: UUID, owner: UUID) -> Bool {
         ATHLTHWatchCalendarResumePolicy.matches(owner: owner, workoutID: workoutID,
             snapshotOwner: snapshot?.accountOwnerID, snapshotWorkoutID: snapshot?.plannedCalendarSessionID,

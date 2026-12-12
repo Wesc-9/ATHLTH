@@ -300,11 +300,12 @@ struct ATHLTHHomeDashboardHero: View {
     let imageName: String
     let workout: PlannedSession?
     let isStarting: Bool
+    var activeActionTitle: String? = nil
     let onStart: () -> Void
     let onOpenPlan: () -> Void
 
     private var resolvedHeight: CGFloat {
-        workout == nil ? 218 : 248
+        workout == nil && activeActionTitle == nil ? 218 : 248
     }
 
     var body: some View {
@@ -327,7 +328,7 @@ struct ATHLTHHomeDashboardHero: View {
 
                 // The artwork is the Home identity. Only dim its lower
                 // edge when a planned-workout action needs readable text.
-                if workout != nil {
+                if workout != nil || activeActionTitle != nil {
                     LinearGradient(
                         stops: [
                             .init(color: .clear, location: 0.32),
@@ -345,7 +346,18 @@ struct ATHLTHHomeDashboardHero: View {
                     // Keep the functional planned-workout launcher below.
                     Spacer(minLength: 0)
 
-                    if let workout {
+                    if let activeActionTitle {
+                        Button(action: onStart) {
+                            Label(activeActionTitle, systemImage: "waveform.path.ecg")
+                                .font(.headline)
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 44)
+                                .foregroundStyle(ATHLTHTheme.primaryText)
+                                .background(.white, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("home-open-existing-workout")
+                    } else if let workout {
                         plannedWorkoutContent(
                             workout
                         )

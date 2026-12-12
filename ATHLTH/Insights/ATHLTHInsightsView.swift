@@ -19,6 +19,7 @@ struct ATHLTHInsightsView: View {
     var onSelectTab: (Int) -> Void = { _ in }
     var isActive: Bool = true
     var studioLayout: Bool = false
+    @State private var openedTodayWorkout: ATHLTHTodayWorkoutSelection?
 
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var strength: StrengthWorkoutStore
@@ -101,6 +102,13 @@ struct ATHLTHInsightsView: View {
                     initialQuestion: scenarioCoachPrompt,
                     submitInitialQuestion: true
                 )
+            }
+            .sheet(item: $openedTodayWorkout) { selection in
+                if let planID = selection.planID {
+                    PlannedWorkoutDetailView(planID: planID, workout: selection.workout, isHealthCompleted: false)
+                } else {
+                    HomeWeeklyStandaloneWorkoutDetailView(workout: selection.workout)
+                }
             }
             .sheet(isPresented: $showingCheckIn) {
                 RecoverySorenessLogView(store: checkInStore)
@@ -633,6 +641,30 @@ struct ATHLTHInsightsView: View {
         ATHLTHAppearance.current == .midnightNavy ? ATHLTHTheme.planGoldInk : Color(red: 0.72, green: 0.59, blue: 0.36)
     }
 
+    private func todayWorkoutLink(_ selection: ATHLTHTodayWorkoutSelection) -> some View {
+        let targets = Set(selection.workout.exercises.flatMap { exercise in
+            exercise.embeddedExercise.primaryMuscles.flatMap { StrengthMuscleResolver.regions(for: $0) }
+        })
+        let recovering = muscleRecoveryStatuses.filter {
+            !targets.isDisjoint(with: ATHLTHMuscleRecoveryPresentation.regions($0.muscleGroup)) &&
+            !ATHLTHMuscleRecoveryPresentation.isReady($0)
+        }
+        return VStack(alignment: .leading, spacing: 6) {
+            if !recovering.isEmpty {
+                Text(tr("Still recovering", "Fortsatt under restitusjon") + " · " +
+                    recovering.map { recoveryCoachMuscleName($0.muscleGroup) }.joined(separator: ", "))
+                    .font(.caption)
+            }
+            Button { openedTodayWorkout = selection } label: {
+                Label(tr("Open today's workout", "Åpne dagens økt") + " · " + selection.workout.title,
+                      systemImage: "calendar")
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(ATHLTHTrainDesign.bronze)
+        }
+    }
+
     private var readinessOverviewCard: some View {
         let assessment = dailyFormAssessment
         return VStack(alignment: .leading, spacing: 16) {
@@ -739,6 +771,9 @@ struct ATHLTHInsightsView: View {
                 .accessibilityHint(tr("Opens your check-in to enter or edit answers",
                                       "Åpner innsjekken for å registrere eller endre svar"))
                 .accessibilityIdentifier("athlth-readiness-check-in")
+            }
+            if isActive, let selection = ATHLTHTodayWorkoutSelection.next(session: session, health: health, strength: strength) {
+                todayWorkoutLink(selection)
             }
             if garminReading(.sleep) != nil || garminReading(.restingHeartRate) != nil || garminReading(.hrv) != nil {
                 Text(tr("Garmin measurements are displayed here. Measured recovery still uses the Apple Health baseline.",
