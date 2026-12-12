@@ -322,3 +322,37 @@ final class ATHLTHStudioAnalyticsTests: XCTestCase {
     }
 
 }
+
+extension ATHLTHStudioRecordedWorkoutsTests {
+    @MainActor func testHomeMatchesOnlyNearestAvailableHealthStrengthWithinTwoMinutes() {
+        let start = Date(timeIntervalSinceReferenceDate: 12_119)
+        let local = strength(started: start)
+        let near = WorkoutSummary(localStrengthWorkout: strength(started: start.addingTimeInterval(2)))
+        let boundary = WorkoutSummary(localStrengthWorkout: strength(started: start.addingTimeInterval(-120)))
+        let outside = WorkoutSummary(localStrengthWorkout: strength(started: start.addingTimeInterval(121)))
+        let summaries = [boundary, outside, near]
+        let single = HomePersonalWorkoutCatalog.merge(healthSummaries: summaries,
+            strengthHistory: [local], phoneHistory: [])
+        XCTAssertEqual(Set(single.map(\.id)), [local.id, boundary.id, outside.id])
+        let second = strength(started: start)
+        let both = HomePersonalWorkoutCatalog.merge(healthSummaries: summaries,
+            strengthHistory: [local, second], phoneHistory: [])
+        XCTAssertEqual(Set(both.map(\.id)), [local.id, second.id, outside.id])
+        let limited = HomePersonalWorkoutCatalog.merge(healthSummaries: [outside],
+            strengthHistory: [local], phoneHistory: [])
+        XCTAssertEqual(limited.count, 2)
+    }
+
+    @MainActor func testHomePreservesExplicitLinksAndExclusions() {
+        let start = Date.now
+        let health = WorkoutSummary(localStrengthWorkout: strength(started: start))
+        let explicit = strength(healthID: health.id, started: start)
+        let local = strength(started: start)
+        let result = HomePersonalWorkoutCatalog.merge(healthSummaries: [health],
+            strengthHistory: [explicit, local], phoneHistory: [])
+        XCTAssertEqual(Set(result.map(\.id)), [health.id, local.id])
+        let hidden = HomePersonalWorkoutCatalog.merge(healthSummaries: [health],
+            strengthHistory: [explicit], phoneHistory: [], excludedIDs: [health.id])
+        XCTAssertTrue(hidden.isEmpty)
+    }
+}

@@ -339,10 +339,14 @@ enum HomePersonalWorkoutCatalog {
         // they contain exercise names, set data and muscle metadata. Older or
         // interrupted logs may not yet have the HealthKit UUID, so remove a
         // near-identical Health summary by time before inserting the richer log.
-        for strengthWorkout in
-            strengthHistory
-            .filter(\.isFinished)
-        where !excludedIDs.contains(strengthWorkout.id) &&
+        // Build the time index only when an unlinked log actually needs it.
+        // A ±120 second match can only occur in the same or an adjacent bucket.
+        var healthBuckets: [TimeInterval: [UUID]]?
+        func bucket(_ date: Date) -> TimeInterval {
+            (date.timeIntervalSinceReferenceDate / 120).rounded(.down)
+        }
+        for strengthWorkout in strengthHistory
+        where strengthWorkout.isFinished && !excludedIDs.contains(strengthWorkout.id) &&
               strengthWorkout.healthMetrics
                 .healthKitWorkoutUUID
                 .map(excludedIDs.contains) != true {
@@ -354,24 +358,29 @@ enum HomePersonalWorkoutCatalog {
 
             // A linked HealthKit ID is authoritative; only unlinked legacy
             // recordings require the nearest-time fallback.
-            if strengthWorkout.healthMetrics.healthKitWorkoutUUID == nil,
-               let candidate = byID.values.lazy.filter({
-                   $0.activity == .strength && $0.source == "Apple Health"
-               }).min(by: {
-                   abs($0.startDate.timeIntervalSince(strengthWorkout.startedAt)) <
-                   abs($1.startDate.timeIntervalSince(strengthWorkout.startedAt))
-               }),
-               abs(
-                    candidate.startDate
-                        .timeIntervalSince(
-                            strengthWorkout
-                                .startedAt
-                        )
-               ) <= 120 {
-                byID.removeValue(
-                    forKey:
-                        candidate.id
-                )
+            if strengthWorkout.healthMetrics.healthKitWorkoutUUID == nil {
+                if healthBuckets == nil {
+                    var index: [TimeInterval: [UUID]] = [:]
+                    for item in byID.values where item.activity == .strength && item.source == "Apple Health" {
+                        index[bucket(item.startDate), default: []].append(item.id)
+                    }
+                    healthBuckets = index
+                }
+                let key = bucket(strengthWorkout.startedAt)
+                var nearest: UUID?
+                var distance: TimeInterval = 120
+                for slot in [key - 1, key, key + 1] {
+                    for id in healthBuckets?[slot] ?? [] {
+                        // A previous log may already have consumed or replaced this summary.
+                        guard let item = byID[id], item.source == "Apple Health" else { continue }
+                        let delta = abs(item.startDate.timeIntervalSince(strengthWorkout.startedAt))
+                        guard delta <= distance else { continue }
+                        if delta == distance, let nearest, nearest.uuidString < id.uuidString { continue }
+                        nearest = id
+                        distance = delta
+                    }
+                }
+                if let nearest { byID.removeValue(forKey: nearest) }
             }
 
             byID[workout.id] =

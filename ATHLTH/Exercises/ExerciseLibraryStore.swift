@@ -252,6 +252,7 @@ final class ExerciseLibraryStore: ObservableObject {
     private let liveArtworkMemo = ATHLTHBoundedProjectionMemo<LiveArtworkKey, ExerciseLibraryEntry?>(capacity: 12)
     private var displayNameRevision = -1
     private var cachedSelectableExercises: [ExerciseLibraryEntry]?
+    private var cachedEquipmentKeys: [UUID: [String]] = [:]
     private var cachedPrimaryFilters: [UUID: Set<String>] = [:]
     private var cachedBodyParts: [String]?
     private var cachedEquipmentOptions: [String]?
@@ -1018,6 +1019,7 @@ final class ExerciseLibraryStore: ObservableObject {
         displayNameRevision = -1
         cachedSelectableExercises = nil
         cachedPrimaryFilters.removeAll()
+        cachedEquipmentKeys.removeAll()
         cachedBodyParts = nil
         cachedEquipmentOptions = nil
         cachedBrowseEquipmentOptions = nil
@@ -1467,6 +1469,7 @@ final class ExerciseLibraryStore: ObservableObject {
         } else {
             candidates = orderedSelectable ?? []
         }
+        let equipmentKey = equipment.flatMap { $0 == "All" ? nil : Self.browseEquipmentKey($0) }
         let matches = candidates.filter { entry in
             let matchesBodyPart: Bool
             if let selected = selectedBodyPart {
@@ -1485,13 +1488,17 @@ final class ExerciseLibraryStore: ObservableObject {
                 matchesBodyPart = true
             }
 
-            let matchesEquipment = equipment.map { selected in
-                selected == "All" ||
-                Self.browseEquipment(entry).contains { Self.browseEquipmentKey($0) == Self.browseEquipmentKey(selected) }
-            } ?? true
-
-
-            guard matchesBodyPart && matchesEquipment else { return false }
+            guard matchesBodyPart else { return false }
+            if let equipmentKey {
+                let keys: [String]
+                if let cached = cachedEquipmentKeys[entry.id] {
+                    keys = cached
+                } else {
+                    keys = Self.browseEquipment(entry).map { Self.browseEquipmentKey($0) }
+                    cachedEquipmentKeys[entry.id] = keys
+                }
+                guard keys.contains(equipmentKey) else { return false }
+            }
             let matchesText: Bool
             if cleanQuery.isEmpty {
                 matchesText = true

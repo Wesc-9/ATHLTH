@@ -50,7 +50,7 @@ struct TrainTogetherMarketplaceView:
         )
     }
 
-    private func matchScore(_ post: TrainTogetherPost) -> Int {
+    private func matchScore(_ post: TrainTogetherPost, plannedKinds: Set<WorkoutKind>) -> Int {
         var score = 0
         if plannedKinds.contains(postKind(post)) { score += 3 }
         if social.isFollowing(post.creatorID) { score += 2 }
@@ -59,6 +59,11 @@ struct TrainTogetherMarketplaceView:
     }
 
     var body: some View {
+        // Share a single plan snapshot across ranking, map and match badges.
+        let kinds = marketplace.posts.isEmpty ? Set<WorkoutKind>() : plannedKinds
+        let visiblePosts = rankedPosts(plannedKinds: kinds)
+        let ownUpcomingPosts = self.ownUpcomingPosts
+        let pastJoinedPosts = self.pastJoinedPosts
         ScrollView {
             VStack(
                 alignment: .leading,
@@ -102,7 +107,7 @@ struct TrainTogetherMarketplaceView:
                                 marketplace
                             )
                         } label: {
-                            postCard(post)
+                            postCard(post, plannedKinds: kinds)
                         }
                         .buttonStyle(.plain)
                     }
@@ -127,10 +132,10 @@ struct TrainTogetherMarketplaceView:
                         } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: postKind(post).systemImage)
-                                    .foregroundStyle(ATHLTHTheme.vitality)
+                                    .foregroundStyle(ATHLTHTheme.planGoldInk)
                                     .frame(width: 35, height: 35)
                                     .background(
-                                        ATHLTHTheme.vitalitySoft,
+                                        ATHLTHTheme.accentSoft,
                                         in: RoundedRectangle(cornerRadius: 10)
                                     )
                                 VStack(alignment: .leading, spacing: 3) {
@@ -206,7 +211,7 @@ struct TrainTogetherMarketplaceView:
                                     TrainTogetherPostDetailView(postID: post.id)
                                         .environmentObject(marketplace)
                                 } label: {
-                                    postCard(post)
+                                    postCard(post, plannedKinds: kinds)
                                 }
                                 .buttonStyle(.plain)
 
@@ -338,7 +343,7 @@ struct TrainTogetherMarketplaceView:
                 Text("TRAIN TOGETHER")
                     .font(.system(size: 10, weight: .bold))
                     .tracking(1.8)
-                    .foregroundStyle(ATHLTHTheme.vitality)
+                    .foregroundStyle(ATHLTHTheme.planGoldInk)
 
                 Text(
                     ATHLTHLocalization.choose(
@@ -638,7 +643,7 @@ struct TrainTogetherMarketplaceView:
     }
 
     private func postCard(
-        _ post: TrainTogetherPost
+        _ post: TrainTogetherPost, plannedKinds: Set<WorkoutKind>
     ) -> some View {
         ATHLTHTrainTogetherSurface {
             VStack(
@@ -800,7 +805,7 @@ struct TrainTogetherMarketplaceView:
                     )
                 }
 
-                if matchScore(post) >= 3 {
+                if matchScore(post, plannedKinds: plannedKinds) >= 3 {
                     Label(
                         plannedKinds.contains(postKind(post))
                             ? ATHLTHLocalization.choose(
@@ -814,7 +819,7 @@ struct TrainTogetherMarketplaceView:
                         systemImage: "sparkles"
                     )
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(ATHLTHTheme.vitality)
+                    .foregroundStyle(ATHLTHTheme.planGoldInk)
                 }
 
                 HStack(spacing: 8) {
@@ -964,7 +969,7 @@ struct TrainTogetherMarketplaceView:
                         ? "checkmark.circle.fill" : "clock"
                 )
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(ATHLTHTheme.vitality)
+                .foregroundStyle(ATHLTHTheme.planGoldInk)
             } else {
                 Button {
                     if post.resolvedJoinPolicy == .open {
@@ -990,7 +995,7 @@ struct TrainTogetherMarketplaceView:
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(ATHLTHTheme.vitality)
+                .tint(ATHLTHTheme.accentDeep)
                 .controlSize(.regular)
                 .disabled(marketplace.isWorking)
             }
@@ -998,21 +1003,21 @@ struct TrainTogetherMarketplaceView:
         .padding(.horizontal, 4)
     }
 
-    private var visiblePosts:
-        [TrainTogetherPost] {
-        marketplace.posts
+    private func rankedPosts(plannedKinds: Set<WorkoutKind>) -> [TrainTogetherPost] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let now = Date()
+        let owner = session.profile.userID
+        let matching = marketplace.posts
             .filter { post in
                 guard
                     post.creatorID !=
-                        session
-                            .profile
-                            .userID,
+                        owner,
                     post.status ==
                         .open ||
                     post.status ==
                         .full,
                     post.scheduledStart >
-                        Date()
+                        now
                 else {
                     return false
                 }
@@ -1038,14 +1043,6 @@ struct TrainTogetherMarketplaceView:
                     return false
                 }
 
-                let query =
-                    searchText
-                        .trimmingCharacters(
-                            in:
-                                .whitespacesAndNewlines
-                        )
-                        .lowercased()
-
                 guard !query.isEmpty
                 else {
                     return true
@@ -1062,13 +1059,14 @@ struct TrainTogetherMarketplaceView:
                         .lowercased()
                         .contains(query)
             }
-            .sorted { lhs, rhs in
-                let a = matchScore(lhs)
-                let b = matchScore(rhs)
-                return a == b
-                    ? lhs.scheduledStart < rhs.scheduledStart
-                    : a > b
-            }
+        let ranked = matching.map { post in
+            (post: post, score: matchScore(post, plannedKinds: plannedKinds))
+        }
+        return ranked.sorted { lhs, rhs in
+            lhs.score == rhs.score
+                ? lhs.post.scheduledStart < rhs.post.scheduledStart
+                : lhs.score > rhs.score
+        }.map { $0.post }
     }
 
     private var ownUpcomingPosts:
@@ -1096,19 +1094,17 @@ struct TrainTogetherMarketplaceView:
     }
 
     private var pastJoinedPosts: [TrainTogetherPost] {
-        marketplace.posts
-            .filter { post in
-                post.scheduledStart < Date() &&
-                post.status != .cancelled &&
-                (
-                    post.creatorID == session.profile.userID ||
-                    marketplace.request(
-                        for: post.id,
-                        userID: session.profile.userID
-                    )?.state == .accepted
-                )
-            }
-            .sorted { $0.scheduledStart > $1.scheduledStart }
+        let now = Date()
+        let owner = session.profile.userID
+        // Preserve request(for:userID:)'s first-match semantics for duplicate responses.
+        var accepted: [UUID: Bool] = [:]
+        for request in marketplace.requests where request.requesterID == owner && accepted[request.postID] == nil {
+            accepted[request.postID] = request.state == .accepted
+        }
+        return marketplace.posts.filter { post in
+            post.scheduledStart < now && post.status != .cancelled &&
+                (post.creatorID == owner || accepted[post.id] == true)
+        }.sorted { $0.scheduledStart > $1.scheduledStart }
     }
 
     private var emptyState:
