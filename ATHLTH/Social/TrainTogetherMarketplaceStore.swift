@@ -410,10 +410,9 @@ final class TrainTogetherMarketplaceStore:
         for postID: UUID,
         userID: UUID
     ) -> TrainTogetherRequest? {
-        requests.first {
-            $0.postID == postID &&
-            $0.requesterID == userID
-        }
+        // Use the same per-post index as incoming and accepted requests.
+        // Grouping preserves source order and therefore first-match semantics.
+        requestsForPost(postID).first { $0.requesterID == userID }
     }
 
     func incomingRequests(

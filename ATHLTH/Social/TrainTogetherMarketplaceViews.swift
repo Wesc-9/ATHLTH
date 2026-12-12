@@ -42,12 +42,11 @@ struct TrainTogetherMarketplaceView:
                 .flatMap { $0.sessions }
         }
         let now = Date()
-        return Set(
-            planned.filter {
-                guard let start = $0.scheduledStart else { return false }
-                return start >= now && start < now.addingTimeInterval(14 * 86400)
-            }.map(\.kind)
-        )
+        let horizon = now.addingTimeInterval(14 * 86400)
+        return Set(planned.lazy.filter {
+            guard let start = $0.scheduledStart else { return false }
+            return start >= now && start < horizon
+        }.map(\.kind))
     }
 
     private func matchScore(_ post: TrainTogetherPost, plannedKinds: Set<WorkoutKind>) -> Int {
@@ -65,7 +64,7 @@ struct TrainTogetherMarketplaceView:
         let ownUpcomingPosts = self.ownUpcomingPosts
         let pastJoinedPosts = self.pastJoinedPosts
         ScrollView {
-            VStack(
+            LazyVStack(
                 alignment: .leading,
                 spacing: 18
             ) {
@@ -1071,18 +1070,16 @@ struct TrainTogetherMarketplaceView:
 
     private var ownUpcomingPosts:
         [TrainTogetherPost] {
-        marketplace.posts
+        let now = Date()
+        let owner = session.profile.userID
+        return marketplace.posts
             .filter {
-                $0.creatorID ==
-                    session
-                        .profile
-                        .userID &&
+                $0.creatorID == owner &&
                 (
                     $0.status == .open ||
                     $0.status == .full
                 ) &&
-                $0.scheduledStart >
-                    Date() &&
+                $0.scheduledStart > now &&
                 modeFilter.includes(
                     $0.resolvedParticipationMode
                 )

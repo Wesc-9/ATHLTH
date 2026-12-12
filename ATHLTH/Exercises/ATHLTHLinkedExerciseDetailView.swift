@@ -29,9 +29,8 @@ struct ATHLTHLinkedExerciseDetailView: View {
                 $0.exercise.sharedSourceExerciseID == sourceID
             }
         }
-        return ATHLTHExerciseReferenceResolver.resolve(
-            block, in: library.allExercises
-        )
+        // Reuse the library's revision-invalidated canonical resolver memo.
+        return library.entryForWorkoutArtwork(block)
     }
 
     private var previewSnapshot: ExerciseSnapshot {
@@ -49,11 +48,13 @@ struct ATHLTHLinkedExerciseDetailView: View {
         )
     }
 
-    private var displayEntry: ExerciseLibraryEntry {
+    private func displayEntry(matched: ExerciseLibraryEntry?) -> ExerciseLibraryEntry {
         if let matched { return matched }
         let details = previewSnapshot
         var exercise = Exercise(
-            id: block.exerciseID ?? UUID(),
+            // A preview is not a new library item. Keep the same identity
+            // across redraws so its image and detail state can be retained.
+            id: block.exerciseID ?? block.editorDragID,
             origin: .publicCatalog,
             ownerID: nil,
             name: details.name,
@@ -158,6 +159,7 @@ struct ATHLTHLinkedExerciseDetailView: View {
     }
 
     var body: some View {
+        let matchedEntry = matched
         NavigationStack {
             VStack(spacing: 0) {
                 if workoutEditor == nil && !plannedTargets.isEmpty {
@@ -165,7 +167,7 @@ struct ATHLTHLinkedExerciseDetailView: View {
                         .padding(.top, 8)
                         .padding(.bottom, 10)
                 }
-                if matched == nil {
+                if matchedEntry == nil {
                     HStack(spacing: 9) {
                         Image(systemName: "person.crop.square")
                         Text(block.exerciseSnapshot != nil
@@ -187,14 +189,14 @@ struct ATHLTHLinkedExerciseDetailView: View {
                 }
 
                 ExerciseDetailView(
-                    entry: displayEntry,
+                    entry: displayEntry(matched: matchedEntry),
                     selectionTitle: nil,
                     onSelect: nil,
                     workoutEditor: workoutEditor
                 )
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if matched == nil {
+                if matchedEntry == nil {
                     VStack(spacing: 7) {
                         Button {
                             let result = library.importSharedExercise(
