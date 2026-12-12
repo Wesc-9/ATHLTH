@@ -274,7 +274,8 @@ enum ATHLTHUniversalCoachPolicy {
         if let maximumMinutes {
             guard let estimate = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks,
                 defaultActivity: workout.kind == .walking ? .walking : .running),
-                estimate.isFinite, estimate > 0, estimate <= Double(maximumMinutes * 60) else { return false }
+                maximumMinutes > 0, estimate.isFinite, estimate > 0,
+                estimate <= Double(maximumMinutes) * 60 else { return false }
         }
         return true
     }
@@ -522,10 +523,12 @@ enum ATHLTHUniversalCoachPolicy {
         -> (sessions: [(position: Int, sessions: [String])], muscles: [Int: Set<String>]) {
         let cutoff = now.addingTimeInterval(-28 * 86_400)
         let day = calendar.startOfDay(for: anchor)
-        var seen = Set<UUID>()
         var sessions: [(position: Int, sessions: [String])] = []
         var muscles: [Int: Set<String>] = [:]
-        for log in history {
+        let independent = ATHLTHCoachStrengthComparableHistory.independentCompletedWorkouts(
+            history.filter { $0.startedAt >= cutoff && ATHLTHCoachStrengthComparableHistory.hasWorkingSetExposure($0) },
+            now: now, earliest: cutoff)
+        for log in independent {
             guard log.isFinished, let end = log.endedAt,
                   log.startedAt >= cutoff, log.startedAt <= end, end <= now,
                   log.startedAt.timeIntervalSinceReferenceDate.isFinite,
@@ -535,7 +538,7 @@ enum ATHLTHUniversalCoachPolicy {
                 exercise.isEmbeddedRunningInterval != true && !exercise.isWarmUpExercise &&
                     exercise.sets.contains { $0.countsTowardTrainingLoad && $0.isWarmUp != true && $0.plannedSetType != .warmUp }
             }
-            guard !completed.isEmpty, seen.insert(log.id).inserted else { continue }
+            guard !completed.isEmpty else { continue }
             sessions.append((position, completed.map { $0.exercise.name }))
             for exercise in completed {
                 muscles[position, default: []].formUnion(exercise.exercise.primaryMuscles.map(ATHLTHExerciseReferenceResolver.key))

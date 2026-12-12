@@ -85,9 +85,11 @@ enum ATHLTHCoachStrengthIntelligence {
         // Evaluate historical workouts as of their own completion, not using
         // later records or a second imported copy of the current workout.
         let originalHealthID = workout.healthMetrics.healthKitWorkoutUUID
+        let originalWatchID = workout.watchSessionID
         let earlier = history.filter {
             $0.id != workout.id &&
                 (originalHealthID == nil || $0.healthMetrics.healthKitWorkoutUUID != originalHealthID) &&
+                (originalWatchID == nil || $0.watchSessionID != originalWatchID) &&
                 ($0.endedAt ?? $0.startedAt) < end
         }
         for exercise in exercises {
@@ -292,9 +294,10 @@ enum ATHLTHCoachStrengthIntelligence {
         }
         return Snapshot(
             windowDays: days,
-            completedStrengthSessions: completed.count,
+            completedStrengthSessions: completed.filter(ATHLTHCoachStrengthComparableHistory.hasWorkingSetExposure).count,
             strengthSessionsLastSevenDays: completed.filter {
-                ($0.endedAt ?? $0.startedAt) >= recentCutoff
+                ($0.endedAt ?? $0.startedAt) >= recentCutoff &&
+                    ATHLTHCoachStrengthComparableHistory.hasWorkingSetExposure($0)
             }.count,
             completedWorkingSets: totalSets,
             recordedVolumeKg: (totalVolume * 10).rounded() / 10,

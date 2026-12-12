@@ -261,7 +261,7 @@ enum ATHLTHCoachChatWorkoutFactory {
                 if entry.exercise.snapshot.defaultStrengthTargetKind != .reps &&
                     !isStaticCore(entry) { return false }
                 let difficulty = entry.difficulty?.lowercased() ?? ""
-                if (intake.experience == .beginner || method != .traditional) && difficulty == "advanced" { return false }
+                if (shared || intake.experience == .beginner || method != .traditional) && difficulty == "advanced" { return false }
                 if method == .traditional &&
                     !ATHLTHUniversalCoachPolicy.suitableTraditionalStrength(entry, requestedGoal: "") { return false }
                 if method != .traditional {
@@ -296,7 +296,8 @@ enum ATHLTHCoachChatWorkoutFactory {
         let earliest = now.addingTimeInterval(-56 * 86_400)
         let recent = ATHLTHCoachStrengthComparableHistory.independentCompletedWorkouts(
             history, now: now, earliest: earliest)
-        let experienced = intake.experience != .beginner && Set(recent.map(\.id)).count >= 2
+        let experienced = !shared && intake.experience != .beginner &&
+            recent.filter(ATHLTHCoachStrengthComparableHistory.hasWorkingSetExposure).count >= 2
         if (method == .emom || method == .amrap) && !experienced { return [] }
         var drafts: [ATHLTHCoachChatWorkoutDraft] = []
         for variant in 0..<intake.alternatives {
@@ -392,7 +393,7 @@ enum ATHLTHCoachChatWorkoutFactory {
             for index in blocks.indices where blocks[index].kind == .exercise {
                 guard let id = blocks[index].exerciseID, timedIDs.contains(id) else { continue }
                 blocks[index].repetitions = nil
-                blocks[index].durationSeconds = intake.experience == .beginner ? 20 : 30
+                blocks[index].durationSeconds = shared || intake.experience == .beginner ? 20 : 30
                 blocks[index].targetEffortRPE = nil
             }
             if method == .traditional {

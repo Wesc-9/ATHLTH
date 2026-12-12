@@ -111,6 +111,26 @@ final class ATHLTHCoachStrengthIntelligenceTests: XCTestCase {
         XCTAssertEqual(result.completedWorkingSets, 3)
     }
 
+    func testWatchCopiesAndEmptySessionsDoNotInflateStrengthExperience() {
+        var first = workout(daysAgo: 5)
+        var duplicate = workout(daysAgo: 4)
+        first.watchSessionID = UUID()
+        duplicate.watchSessionID = first.watchSessionID
+        var empty = workout(daysAgo: 2)
+        empty.exercises = []
+        let history = [first, duplicate, empty]
+        let result = ATHLTHCoachStrengthIntelligence.snapshot(from: history, now: now)
+        XCTAssertEqual(result.completedStrengthSessions, 1)
+        XCTAssertEqual(result.strengthSessionsLastSevenDays, 1)
+        XCTAssertEqual(result.completedWorkingSets, 3)
+        XCTAssertFalse(result.exerciseSignals.contains { $0.recommendation == "review_small_increase" })
+        let dated = ATHLTHUniversalCoachPolicy.datedStrengthEvidence(
+            history: history, anchor: now, now: now)
+        XCTAssertEqual(dated.sessions.count, 1)
+        XCTAssertTrue(ATHLTHCoachStrengthIntelligence.review(
+            workout: duplicate, history: [first], now: now)?.progressionReviewExercises.isEmpty == true)
+    }
+
     func testDatedStrengthEvidenceRejectsReversedDatesAndWarmupOnly() {
         let valid = workout(daysAgo: 3)
         var invalid = valid

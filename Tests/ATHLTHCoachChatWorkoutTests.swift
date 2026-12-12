@@ -65,6 +65,30 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertFalse(selected.contains { $0.contains(entries[0].id) })
     }
 
+    @MainActor func testSharedStrengthDoesNotUseAdvancedExerciseFromInitiator() {
+        let entries = (1...3).map { index -> ExerciseLibraryEntry in
+            let exercise = Exercise(id: UUID(), origin: .publicCatalog, ownerID: nil,
+                name: "Back movement \(index)", instructions: [], primaryMuscles: ["Back"],
+                secondaryMuscles: [], equipment: ["Dumbbell"], imageURL: nil,
+                isVisibleOutsideOwnerLibrary: true)
+            return ExerciseLibraryEntry(id: exercise.id, exercise: exercise,
+                source: .athlthCatalog, sourceIdentifier: nil,
+                summary: nil, tips: [], category: "Strength",
+                difficulty: index == 1 ? "Advanced" : "Beginner",
+                bodyPart: "Back", imageStartURL: nil, imagePeakURL: nil)
+        }
+        var intake = ATHLTHCoachChatWorkoutIntake()
+        intake.focus = .back
+        intake.minutes = 20
+        intake.forTogether = true
+        let drafts = ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries,
+            favoriteExerciseIDs: [entries[0].id])
+        XCTAssertEqual(drafts.count, 1)
+        XCTAssertFalse(drafts.flatMap { $0.workout.resolvedWorkoutBlocks }.contains {
+            $0.exerciseID == entries[0].id || $0.targetWeightKilograms != nil
+        })
+    }
+
     func testCoreRequestSynonyms() {
         for request in ["Lag en økt for mage", "Create an abs workout", "Create an abdominal workout"] {
             XCTAssertEqual(ATHLTHCoachChatWorkoutIntake.prefilled(from: request).focus, .core)

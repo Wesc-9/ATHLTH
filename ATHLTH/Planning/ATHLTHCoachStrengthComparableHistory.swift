@@ -171,6 +171,7 @@ enum ATHLTHCoachStrengthComparableHistory {
     ) -> [StrengthWorkoutLog] {
         var localIDs = Set<UUID>()
         var healthIDs = Set<UUID>()
+        var watchIDs = Set<UUID>()
         return history.filter { log in
             guard log.isFinished, let end = log.endedAt,
                   log.startedAt.timeIntervalSince1970.isFinite,
@@ -180,12 +181,25 @@ enum ATHLTHCoachStrengthComparableHistory {
             ($0.endedAt ?? $0.startedAt) > ($1.endedAt ?? $1.startedAt)
         }.filter { log in
             guard !localIDs.contains(log.id) else { return false }
-            if let healthID = log.healthMetrics.healthKitWorkoutUUID {
-                guard !healthIDs.contains(healthID) else { return false }
-                healthIDs.insert(healthID)
-            }
+            if let healthID = log.healthMetrics.healthKitWorkoutUUID,
+               healthIDs.contains(healthID) { return false }
+            if let watchID = log.watchSessionID, watchIDs.contains(watchID) { return false }
+            if let healthID = log.healthMetrics.healthKitWorkoutUUID { healthIDs.insert(healthID) }
+            if let watchID = log.watchSessionID { watchIDs.insert(watchID) }
             localIDs.insert(log.id)
             return true
+        }
+    }
+
+    /// Count actual working-set exposure separately from the progression
+    /// timeline, which must retain skipped/latest failed prescriptions.
+    static func hasWorkingSetExposure(_ log: StrengthWorkoutLog) -> Bool {
+        log.exercises.contains { exercise in
+            exercise.isEmbeddedRunningInterval != true && !exercise.isWarmUpExercise &&
+                exercise.sets.contains {
+                    $0.countsTowardTrainingLoad && $0.isWarmUp != true &&
+                        $0.plannedSetType != .warmUp
+                }
         }
     }
 
