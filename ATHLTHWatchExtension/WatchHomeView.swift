@@ -55,28 +55,37 @@ struct WatchHomeView: View {
 
     var body: some View {
         NavigationStack(path: $shortcutPath) {
-            GeometryReader { proxy in
-                let compact = proxy.size.width < 180
-                let headerHeight: CGFloat = 26
-                let quickHeight: CGFloat = compact ? 46 : 50
-                let spacing: CGFloat = 4
-                let bottomPadding: CGFloat = 2
-                // Two shortcuts, each with a minimum 44-point target.
-                let minimumCardHeight: CGFloat = 44 * 2 + spacing
-                let fixedHeight = headerHeight + quickHeight + spacing * 2 + bottomPadding
-                let cardHeight = min(compact ? 104 : 116,
-                                     max(minimumCardHeight, proxy.size.height - fixedHeight))
-                let dashboard = dashboardContent(width: proxy.size.width, spacing: spacing,
-                                                 headerHeight: headerHeight, cardHeight: cardHeight,
-                                                 quickHeight: quickHeight, bottomPadding: bottomPadding)
-                Group {
-                    if proxy.size.height < fixedHeight + minimumCardHeight {
-                        ScrollView { dashboard }
-                    } else {
-                        dashboard
+            Group {
+                if workoutManager.prioritizesCheckpointRecovery {
+                    ProgressView(tr("Resuming workout…", "Gjenopptar økt …"))
+                        .foregroundStyle(WatchTheme.planInk)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    GeometryReader { proxy in
+                        let compact = proxy.size.width < 180
+                        let headerHeight: CGFloat = 26
+                        let quickHeight: CGFloat = compact ? 46 : 50
+                        let spacing: CGFloat = 4
+                        let bottomPadding: CGFloat = 2
+                        // Two shortcuts, each with a minimum 44-point target.
+                        let minimumCardHeight: CGFloat = 44 * 2 + spacing
+                        let fixedHeight = headerHeight + quickHeight + spacing * 2 + bottomPadding
+                        let cardHeight = min(compact ? 104 : 116,
+                                             max(minimumCardHeight, proxy.size.height - fixedHeight))
+                        let dashboard = dashboardContent(width: proxy.size.width, spacing: spacing,
+                                                         headerHeight: headerHeight, cardHeight: cardHeight,
+                                                         quickHeight: quickHeight, bottomPadding: bottomPadding)
+                        Group {
+                            if proxy.size.height < fixedHeight + minimumCardHeight {
+                                ScrollView { dashboard }
+                            } else {
+                                dashboard
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             // Fill the background, not the controls, through the system
             // insets. The clock and the bottom quick actions stay clear.
@@ -103,7 +112,8 @@ struct WatchHomeView: View {
         }
         .modifier(ATHLTHWatchNavigationHandler { target in
             // Keep the active workout visible; a shortcut must not interrupt it.
-            guard !workoutManager.isWorkoutPresented else { return }
+            guard !workoutManager.isWorkoutPresented,
+                  !workoutManager.prioritizesCheckpointRecovery else { return }
             switch target {
             case "today": shortcutPath = [.planned]
             case "dailyForm": shortcutPath = [.dailyForm]
@@ -113,31 +123,21 @@ struct WatchHomeView: View {
             default: break
             }
         })
-        .overlay {
-            // A phone status probe with no checkpoint should stay invisible.
-            if workoutManager.recoveryInProgress, !workoutManager.isWorkoutPresented,
-               workoutManager.hasWorkoutCheckpoint {
-                ZStack {
-                    WatchTheme.planCanvas.ignoresSafeArea()
-                    ProgressView(tr("Resuming workout…", "Gjenopptar økt …"))
-                        .foregroundStyle(WatchTheme.planInk)
-                        .multilineTextAlignment(.center)
-                }
-            }
-        }
         .onAppear {
             // Do not tie HealthKit recovery to the home view's lifetime:
             // presenting the live cover can make Home disappear.
             Task { @MainActor in
                 await workoutManager.resumeCheckpointIfNeeded()
-                if !workoutManager.isWorkoutPresented {
+                if !workoutManager.isWorkoutPresented,
+                   !workoutManager.recoveryInProgress {
                     routeStore.requestTodayWorkoutSnapshot()
                 }
             }
         }
         .onOpenURL { url in
             guard url.scheme == "athlth-watch", !workoutManager.isWorkoutPresented,
-                  !workoutManager.recoveryInProgress else { return }
+                  !workoutManager.recoveryInProgress,
+                  !workoutManager.prioritizesCheckpointRecovery else { return }
             switch url.host {
             case "home": shortcutPath.removeAll(); routeStore.requestTodayWorkoutSnapshot()
             case "today": shortcutPath = [.planned]

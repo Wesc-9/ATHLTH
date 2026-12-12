@@ -324,6 +324,15 @@ enum ATHLTHWatchPreparedLaunchReservationPolicy {
  
 /// Single transient Watch preflight admission shared by all HK start paths.
 enum ATHLTHWatchStartPreflightAdmissionPolicy {
+    static func prioritizesRecovery(idle: Bool, hasCheckpoint: Bool,
+                                    recovering: Bool, canPrepare: Bool) -> Bool {
+        idle && hasCheckpoint && (recovering || canPrepare)
+    }
+
+    static func allowsLegacyRemoteStart(observedPreparedTransfer: Bool) -> Bool {
+        !observedPreparedTransfer
+    }
+
     static func shouldProbeCheckpoint(idle: Bool, canPrepare: Bool, hasCheckpoint: Bool) -> Bool {
         idle && canPrepare && hasCheckpoint
     }

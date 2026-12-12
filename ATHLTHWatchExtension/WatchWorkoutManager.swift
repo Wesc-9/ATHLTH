@@ -439,6 +439,21 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         ) else { return }
         await recoverActiveWorkout()
     }
+    var prioritizesCheckpointRecovery: Bool {
+        ATHLTHWatchStartPreflightAdmissionPolicy.prioritizesRecovery(
+            idle: state == .idle, hasCheckpoint: hasWorkoutCheckpoint,
+            recovering: recoveryInProgress, canPrepare: canAcceptPreparedWorkout()
+        )
+    }
+
+    func reportPreparedLaunchUnavailable() {
+        guard canAcceptPreparedWorkout() else { return }
+        errorMessage = ATHLTHLocalization.choose(
+            english: "The prepared workout is not ready. Check the workout on iPhone and try again.",
+            norwegian: "Den klargjorte økten er ikke klar. Kontroller økten på iPhone og prøv igjen."
+        )
+    }
+
     private var workoutInitiatedLocallyOnWatch = false
     private let pendingRelayIdentityKey = "athlth.watch.pendingRemoteLaunch.v1"
     private let relayCompletionOutboxKey = "athlth.watch.remoteCompletionOutbox.v1"

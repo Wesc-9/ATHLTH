@@ -34,6 +34,9 @@ final class WatchAppDelegate: NSObject, WKApplicationDelegate {
         _ configuration: HKWorkoutConfiguration
     ) async {
         let manager = WatchWorkoutManager.shared
+        // Recover the existing recording before a remote launch can claim it.
+        await manager.resumeCheckpointIfNeeded()
+        guard manager.canAcceptPreparedWorkout() else { return }
         let routeStore = WatchRouteStore.shared
 
         // Run and walk share the same prepared handoff, so the original
@@ -53,9 +56,18 @@ final class WatchAppDelegate: NSObject, WKApplicationDelegate {
         // they never requested.
         let transferDeadline = requestedAt.addingTimeInterval(2)
         let routeDeadline = requestedAt.addingTimeInterval(15)
+        var observedPreparedTransfer = false
         while Date() < routeDeadline {
             // A second request must never create a second HKWorkoutSession.
             if !manager.canAcceptPreparedWorkout() { return }
+
+            if let candidate = routeStore.preparedWorkout,
+               candidate.kind == requestedKind,
+               candidate.startMode != nil,
+               candidate.startMode != .onWatch,
+               candidate.updatedAt >= requestedAt.addingTimeInterval(-20) {
+                observedPreparedTransfer = true
+            }
 
             // A partial planned-workout transfer must never fall through
             // to a generic free HealthKit start while its route is pending.
@@ -135,10 +147,15 @@ final class WatchAppDelegate: NSObject, WKApplicationDelegate {
             try? await Task.sleep(for: .milliseconds(200))
         }
 
-        // WatchConnectivity can be delayed while the Watch app wakes up.
-        // Do not drop the start request: record a normal HealthKit workout
-        // rather than leave the user with a false "sent" confirmation.
         routeStore.setAutomaticStartCountdown(nil)
+        // Preserve legacy starts only when no matching automatic card was
+        // observed. A missing route or superseded card is never a free run.
+        guard ATHLTHWatchStartPreflightAdmissionPolicy.allowsLegacyRemoteStart(
+            observedPreparedTransfer: observedPreparedTransfer
+        ) else {
+            manager.reportPreparedLaunchUnavailable()
+            return
+        }
         await manager.start(configuration: configuration)
     }
 

@@ -530,6 +530,26 @@ final class ATHLTHWorkoutMirrorContinuityTests: XCTestCase {
         ))
     }
 
+    func testCheckpointRecoveryTakesPriorityOverHomeBeforeAndDuringProbe() {
+        XCTAssertTrue(ATHLTHWatchStartPreflightAdmissionPolicy.prioritizesRecovery(
+            idle: true, hasCheckpoint: true, recovering: false, canPrepare: true))
+        XCTAssertTrue(ATHLTHWatchStartPreflightAdmissionPolicy.prioritizesRecovery(
+            idle: true, hasCheckpoint: true, recovering: true, canPrepare: false))
+        XCTAssertFalse(ATHLTHWatchStartPreflightAdmissionPolicy.prioritizesRecovery(
+            idle: true, hasCheckpoint: false, recovering: true, canPrepare: false))
+        XCTAssertFalse(ATHLTHWatchStartPreflightAdmissionPolicy.prioritizesRecovery(
+            idle: false, hasCheckpoint: true, recovering: true, canPrepare: false))
+        XCTAssertFalse(ATHLTHWatchStartPreflightAdmissionPolicy.prioritizesRecovery(
+            idle: true, hasCheckpoint: true, recovering: false, canPrepare: false))
+    }
+
+    func testMissingPreparedRouteCannotFallBackToFreeRun() {
+        XCTAssertFalse(ATHLTHWatchStartPreflightAdmissionPolicy.allowsLegacyRemoteStart(
+            observedPreparedTransfer: true))
+        XCTAssertTrue(ATHLTHWatchStartPreflightAdmissionPolicy.allowsLegacyRemoteStart(
+            observedPreparedTransfer: false))
+    }
+
     func testCheckpointProbeRequiresIdleWatchWithNoPendingStartAndSavedState() {
         for idle in [false, true] {
             for canPrepare in [false, true] {
