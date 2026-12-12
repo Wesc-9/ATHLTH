@@ -864,7 +864,8 @@ final class IPhoneWorkoutStore:
         reviewReadyFinishTiming = nil
         lastCompletedWorkout = nil
         active = userID.flatMap { AccountLocalStorage.read(PhoneWorkout.self, name: "phoneActive", userID: $0) }
-        if var workout = active, workout.resumedAt != nil {
+        let interrupted = active?.resumedAt != nil
+        if var workout = active, interrupted {
             workout.advanceTreadmillDistance(at: workout.lastCheckpoint)
             workout.accumulatedSeconds = workout.elapsed(at: workout.lastCheckpoint)
             workout.resumedAt = nil
@@ -916,6 +917,9 @@ final class IPhoneWorkoutStore:
             persistActiveCheckpoint(force: true)
         }
 
+        // Commit the paused state before showing recovery. A second termination
+        // must not leave other readers seeing the old running checkpoint.
+        if interrupted, active != nil { persistActiveCheckpoint(force: true) }
         recoveredWorkoutLastCheckpoint =
             active?.lastCheckpoint
         indoorSuggestionAvailable = active?.indoorPromptPending == true

@@ -250,7 +250,9 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     private var workoutOwnerID: UUID?
     private var finishing = false
     private var mirroringActive = false
-    private var mirroringRetryPending = false
+    private var mirrorConnectionTask: Task<Void, Never>?
+    private var mirrorConnectionGeneration = UUID()
+    private var mirrorWarning: String?
     private var iPhoneVoiceLease = ATHLTHAudioCoachVoiceLease()
     private var lastMirrorSnapshotSentAt: Date?
     private var nativeRunningSpeedSampleAt: Date?
@@ -4404,23 +4406,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
             if recovered.state == .running ||
                 recovered.state == .paused {
-                do {
-                    try await recovered
-                        .startMirroringToCompanionDevice()
-                    mirroringActive = true
-                    mirroringRetryPending = false
-                } catch {
-                    mirroringActive = false
-                    mirroringRetryPending = true
-                }
-
-                await sendLiveSnapshot(
-                    stateOverride:
-                        recovered.state == .paused
-                            ? .paused
-                            : .running,
-                    force: true
-                )
+                // Recovery must not wait for the companion to wake up.
+                scheduleMirrorConnection(recovered)
                 WatchHomeAssistantBridge.shared
                     .workoutStarted(
                         kind: kind,
@@ -5032,7 +5019,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         resetIndoorProbeForNewWorkout()
         finishing = false
         mirroringActive = false
-        mirroringRetryPending = false
+        cancelMirrorConnection()
         lastMirrorSnapshotSentAt = nil
         lastCoachMirrorInvitationSentAt = nil
         iPhoneVoiceLease.reset()
@@ -5420,10 +5407,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             }
             // The companion handshake may suspend for many seconds while
             // iPhone wakes. Keep the Watch recording independently of it.
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                await self.connectInitialWorkoutMirror(session)
-            }
+            scheduleMirrorConnection(session)
 
             // Return only the identity opened by THIS invocation. A different
             // active workout cannot acknowledge a competing prepared card.
@@ -5446,79 +5430,73 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         }
     }
 
-    private func connectInitialWorkoutMirror(_ session: HKWorkoutSession) async {
-        guard workoutSession === session, !finishing,
-              state == .running || state == .paused else { return }
-        let mirrorMeasurementStart = ProcessInfo.processInfo.systemUptime
-        do {
-            try await session.startMirroringToCompanionDevice()
-            guard workoutSession === session, !finishing,
-                  state == .running || state == .paused else { return }
-            NSLog("ATHLTH Watch start: companion mirror ready %.2fs", ProcessInfo.processInfo.systemUptime - mirrorMeasurementStart)
-            mirroringActive = true
-            mirroringRetryPending = false
-            await sendLiveSnapshot(
-                stateOverride: state == .paused ? .paused : .running,
-                force: true
-            )
-        } catch {
-            guard workoutSession === session, !finishing,
-                  state == .running || state == .paused else { return }
-            mirroringActive = false
-            mirroringRetryPending = true
-            await retryMirroringIfNeeded(session)
-        }
+    private func cancelMirrorConnection() {
+        mirrorConnectionGeneration = UUID()
+        mirrorConnectionTask?.cancel()
+        mirrorConnectionTask = nil
+        clearMirrorWarning()
     }
 
-    private func retryMirroringIfNeeded(
-        _ session: HKWorkoutSession
-    ) async {
-        guard mirroringRetryPending,
-              !mirroringActive,
-              workoutSession === session
-        else {
-            return
-        }
+    private func clearMirrorWarning() {
+        if let mirrorWarning, errorMessage == mirrorWarning { errorMessage = nil }
+        mirrorWarning = nil
+    }
 
-        // Give HealthKit a brief moment after the running-state callback.
-        try? await Task.sleep(
-            nanoseconds: 350_000_000
+    private func showMirrorWarning() {
+        guard errorMessage == nil else { return }
+        let message = coachPhrase(
+            english: "Waiting for iPhone. Recording continues on Apple Watch.",
+            norwegian: "Venter på iPhone. Økten registreres fortsatt på Apple Watch."
         )
+        mirrorWarning = message
+        errorMessage = message
+    }
 
-        guard mirroringRetryPending,
-              !mirroringActive,
-              workoutSession === session
-        else {
-            return
-        }
+    private func canConnectMirror(_ session: HKWorkoutSession) -> Bool {
+        workoutSession === session && !finishing && completedResult == nil &&
+            (state == .running || state == .paused)
+    }
 
-        // Claim the retry before suspending so a delegate callback cannot
-        // attempt a concurrent mirror connection for the same recording.
-        mirroringRetryPending = false
-        do {
-            try await session.startMirroringToCompanionDevice()
-            guard workoutSession === session, !finishing,
-                  state == .running || state == .paused else { return }
-            mirroringActive = true
-
-            publish {
-                if self.errorMessage?
-                    .contains("iPhone live") == true {
-                    self.errorMessage = nil
+    // One connection loop per recording. Never start another workout or
+    // builder to repair a lost companion link.
+    private func scheduleMirrorConnection(_ session: HKWorkoutSession, delayed: Bool = false) {
+        guard canConnectMirror(session), !mirroringActive, mirrorConnectionTask == nil else { return }
+        let generation = UUID()
+        mirrorConnectionGeneration = generation
+        mirrorConnectionTask = Task { @MainActor [weak self] in
+            var attempt = delayed ? 0 : -1
+            while !Task.isCancelled {
+                if attempt >= 0 {
+                    let delay = ATHLTHWorkoutMirrorContinuity.retryDelayMilliseconds(
+                        attempt: attempt, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
+                    do { try await Task.sleep(for: .milliseconds(delay)) }
+                    catch { return }
                 }
-            }
-
-            await sendLiveSnapshot(
-                stateOverride: state == .paused ? .paused : .running,
-                force: true
-            )
-        } catch {
-            guard workoutSession === session, !finishing,
-                  state == .running || state == .paused else { return }
-            mirroringRetryPending = false
-            publish {
-                self.errorMessage =
-                    "iPhone live metrics unavailable. Workout continues normally on Apple Watch."
+                guard let self, self.mirrorConnectionGeneration == generation else { return }
+                guard self.canConnectMirror(session), !self.mirroringActive else {
+                    self.mirrorConnectionTask = nil
+                    return
+                }
+                do {
+                    try await session.startMirroringToCompanionDevice()
+                } catch {
+                    guard self.mirrorConnectionGeneration == generation else { return }
+                    guard self.canConnectMirror(session) else {
+                        self.mirrorConnectionTask = nil
+                        return
+                    }
+                    if attempt >= 0 { self.showMirrorWarning() }
+                    attempt += 1
+                    continue
+                }
+                guard self.mirrorConnectionGeneration == generation else { return }
+                self.mirrorConnectionTask = nil
+                guard self.canConnectMirror(session) else { return }
+                self.mirroringActive = true
+                self.clearMirrorWarning()
+                self.lastCoachMirrorInvitationSentAt = nil
+                await self.sendLiveSnapshot(force: true)
+                return
             }
         }
     }
@@ -10106,6 +10084,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         force: Bool = false
     ) async {
         guard mirroringActive, let workoutSession else { return }
+        let generation = mirrorConnectionGeneration
 
         let now = Date()
 
@@ -10415,7 +10394,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
         do {
             try await workoutSession.sendToRemoteWorkoutSession(data: data)
-            guard workoutSession === self.workoutSession else { return }
+            guard workoutSession === self.workoutSession, generation == mirrorConnectionGeneration else { return }
+            clearMirrorWarning()
             lastMirrorSnapshotSentAt = now
 
             // The phone may become available after Watch start or reconnection.
@@ -10439,7 +10419,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                         try await workoutSession.sendToRemoteWorkoutSession(
                             data: invitationData
                         )
-                        if workoutSession === self.workoutSession {
+                        if workoutSession === self.workoutSession, generation == mirrorConnectionGeneration {
                             lastCoachMirrorInvitationSentAt = Date()
                         }
                     } catch {
@@ -10448,11 +10428,10 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 }
             }
         } catch {
-            guard workoutSession === self.workoutSession, self.state != .completed else { return }
-            publish {
-                self.errorMessage =
-                    "iPhone live metrics are temporarily unavailable. Workout continues normally."
-            }
+            guard canConnectMirror(workoutSession), generation == mirrorConnectionGeneration else { return }
+            // A single failed send is not a disconnect. The next successful
+            // sample clears the warning without replacing a recording error.
+            showMirrorWarning()
         }
     }
 
@@ -10761,6 +10740,14 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         }
     }
 
+    private func sendCurrentMirrorStateIfActive() {
+        guard let session = workoutSession else { return }
+        Task { @MainActor [weak self] in
+            guard let self, self.canConnectMirror(session) else { return }
+            await self.sendLiveSnapshot(force: true)
+        }
+    }
+
     private func handleWorkoutSessionState(
         _ state: HKWorkoutSessionState,
         date: Date
@@ -10802,22 +10789,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 )
             }
 
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-
-                if let workoutSession =
-                    self.workoutSession {
-                    await self
-                        .retryMirroringIfNeeded(
-                            workoutSession
-                        )
-                }
-
-                await self.sendLiveSnapshot(
-                    stateOverride: .running,
-                    force: true
-                )
-            }
+            sendCurrentMirrorStateIfActive()
 
         case .paused:
             // Strength set recovery/rest never pauses the HealthKit workout.
@@ -10857,12 +10829,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 )
             }
 
-            Task { @MainActor [weak self] in
-                await self?.sendLiveSnapshot(
-                    stateOverride: .paused,
-                    force: true
-                )
-            }
+            sendCurrentMirrorStateIfActive()
 
         case .stopped:
             // A system-initiated stop (including watchOS recovery) can be
@@ -10917,6 +10884,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         stopTimer()
         locationManager.stopUpdatingLocation()
         locationManager.allowsBackgroundLocationUpdates = false
+        cancelMirrorConnection()
         errorMessage = message
         state = .failed(message)
         WatchHomeAssistantBridge.shared
@@ -10935,6 +10903,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         stopTimer()
         locationManager.stopUpdatingLocation()
         locationManager.allowsBackgroundLocationUpdates = false
+        cancelMirrorConnection()
         publish {
             self.errorMessage = error.localizedDescription
             self.state = .failed(error.localizedDescription)
@@ -10967,6 +10936,9 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     }
 
     private func publishState(_ newState: WatchWorkoutState) {
+        if newState != .running && newState != .paused && newState != .preparing {
+            cancelMirrorConnection()
+        }
         if state != newState {
             switch newState {
             case .paused, .ending, .completed, .failed:
@@ -11172,6 +11144,22 @@ extension WatchWorkoutManager:
                   ), self.state != .completed,
                   self.completedResult == nil else { return }
             self.fail(message: message)
+        }
+    }
+
+    nonisolated func workoutSession(
+        _ workoutSession: HKWorkoutSession,
+        didDisconnectFromRemoteDeviceWithError error: Error?
+    ) {
+        let callbackIdentity = ObjectIdentifier(workoutSession)
+        Task { @MainActor [weak self] in
+            guard let self, let session = self.workoutSession,
+                  ObjectIdentifier(session) == callbackIdentity,
+                  self.canConnectMirror(session), self.mirroringActive else { return }
+            self.mirroringActive = false
+            self.iPhoneVoiceLease.reset()
+            self.lastCoachMirrorInvitationSentAt = nil
+            self.scheduleMirrorConnection(session, delayed: true)
         }
     }
 

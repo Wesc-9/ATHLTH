@@ -708,3 +708,57 @@ final class ATHLTHWorkoutMirrorContinuityTests: XCTestCase {
     }
 
 }
+
+extension ATHLTHWorkoutMirrorContinuityTests {
+    func testMixedBatchCannotLoseValidMetricsOrReplaceOwner() {
+        var current = snapshot()
+        current.universalWorkoutID = UUID()
+        current.accountOwnerID = UUID()
+        var valid = current
+        valid.capturedAt = current.capturedAt.addingTimeInterval(3)
+        valid.heartRate = 166
+        var foreign = valid
+        foreign.universalWorkoutID = UUID()
+        foreign.capturedAt = valid.capturedAt.addingTimeInterval(1)
+        var wrongOwner = valid
+        wrongOwner.accountOwnerID = UUID()
+        var missingOwner = valid
+        missingOwner.accountOwnerID = nil
+        for batch in [[foreign, valid], [valid, foreign], [wrongOwner, valid, missingOwner]] {
+            XCTAssertEqual(ATHLTHWorkoutMirrorContinuity.latestSnapshot(in: batch, current: current), valid)
+        }
+        XCTAssertNil(ATHLTHWorkoutMirrorContinuity.latestSnapshot(
+            in: [wrongOwner, foreign, missingOwner], current: current))
+    }
+
+    func testFirstWatchSampleMayPrecedePhoneAttachmentButNeverRewindRealMetrics() {
+        let current = snapshot()
+        var earlier = current
+        earlier.capturedAt = current.capturedAt.addingTimeInterval(-3)
+        XCTAssertEqual(ATHLTHWorkoutMirrorContinuity.latestSnapshot(
+            in: [earlier], current: current, waitingForFirstSample: true), earlier)
+        XCTAssertNil(ATHLTHWorkoutMirrorContinuity.latestSnapshot(in: [earlier], current: current))
+        earlier.capturedAt = current.capturedAt.addingTimeInterval(-16)
+        XCTAssertNil(ATHLTHWorkoutMirrorContinuity.latestSnapshot(
+            in: [earlier], current: current, waitingForFirstSample: true))
+    }
+
+    func testHealthKitCallbacksPreserveActiveTimeAndOriginalIdentity() throws {
+        var live = snapshot()
+        live.elapsedTime = 35
+        live.accountOwnerID = UUID()
+        live.universalWorkoutID = UUID()
+        let paused = try XCTUnwrap(ATHLTHWorkoutMirrorContinuity.applyingState(.paused, startedAt: nil, to: live))
+        XCTAssertEqual(paused.elapsedTime, 35)
+        XCTAssertEqual(ATHLTHWorkoutMirrorContinuity.applyingState(.running, startedAt: startedAt, to: paused), live)
+        let ending = try XCTUnwrap(ATHLTHWorkoutMirrorContinuity.applyingState(.ending, startedAt: nil, to: paused))
+        XCTAssertEqual(ending.elapsedTime, 35)
+        XCTAssertNil(ATHLTHWorkoutMirrorContinuity.applyingState(.running, startedAt: startedAt, to: ending))
+    }
+
+    func testWatchMirrorRetriesBackOffAndRespectLowPower() {
+        let delays = (0...7).map { ATHLTHWorkoutMirrorContinuity.retryDelayMilliseconds(attempt: $0, lowPower: false) }
+        XCTAssertEqual(delays, [350, 3000, 10000, 30000, 60000, 120000, 120000, 120000])
+        XCTAssertEqual(ATHLTHWorkoutMirrorContinuity.retryDelayMilliseconds(attempt: 2, lowPower: true), 20000)
+    }
+}

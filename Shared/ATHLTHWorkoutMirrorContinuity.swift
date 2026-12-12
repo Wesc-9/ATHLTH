@@ -4,6 +4,46 @@ import Foundation
 /// identical Watch workout. A newly started workout may have the same sport,
 /// but must start without the previous one's pulse, distance or calories.
 enum ATHLTHWorkoutMirrorContinuity {
+    static func retryDelayMilliseconds(attempt: Int, lowPower: Bool) -> Int {
+        let delays = [350, 3_000, 10_000, 30_000, 60_000, 120_000]
+        let delay = delays[min(max(attempt, 0), delays.count - 1)]
+        return lowPower && attempt >= 2 ? delay * 2 : delay
+    }
+
+    // HealthKit state changes are not duration samples. Preserve the Watch
+    // builder's active time, including across a pause and a reconnect.
+    static func applyingState(_ state: WatchWorkoutMirrorState, startedAt: Date?,
+                              to current: WatchWorkoutLiveSnapshot) -> WatchWorkoutLiveSnapshot? {
+        guard current.state != .completed, current.state != .failed,
+              current.state != .ending || state == .ending,
+              state != .preparing || current.state == .preparing else { return nil }
+        var result = current
+        result.state = state
+        result.startedAt = current.startedAt ?? startedAt
+        return result
+    }
+
+    // Check each packet against the established recording before comparing
+    // packets within a batch. A foreign first packet must not veto a valid one.
+    static func latestSnapshot(in batch: [WatchWorkoutLiveSnapshot],
+                               current: WatchWorkoutLiveSnapshot?,
+                               waitingForFirstSample: Bool = false) -> WatchWorkoutLiveSnapshot? {
+        var baseline = current
+        if waitingForFirstSample, var placeholder = current, let start = placeholder.startedAt {
+            // The Watch can send before iPhone finishes attaching. The phone
+            // placeholder is not a sensor sample. Allow only a short transit window.
+            placeholder.capturedAt = max(start, placeholder.capturedAt.addingTimeInterval(-15))
+            baseline = placeholder
+        }
+        var latest: WatchWorkoutLiveSnapshot?
+        for candidate in batch {
+            guard acceptsLiveSnapshot(previous: baseline, incoming: candidate),
+                  acceptsLiveSnapshot(previous: latest, incoming: candidate) else { continue }
+            latest = candidate
+        }
+        return latest
+    }
+
     static func mayCarryRecordedMetrics(
         previous: WatchWorkoutLiveSnapshot?,
         newKind: WatchWorkoutKind,
@@ -39,6 +79,8 @@ enum ATHLTHWorkoutMirrorContinuity {
         }
         guard let previous else { return true }
         guard previous.kind == incoming.kind else { return false }
+        if let owner = previous.accountOwnerID, incoming.accountOwnerID != owner { return false }
+        if incoming.state == .preparing && previous.state != .preparing { return false }
         // Once Watch has proven its universal ID for this HealthKit
         // recording, late WatchConnectivity packets may not erase or
         // replace that identity, even for non-strength sports.

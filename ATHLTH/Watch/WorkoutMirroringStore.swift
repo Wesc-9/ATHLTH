@@ -80,6 +80,7 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
     }
 
     private let healthStore = HKHealthStore()
+    private var waitingForFirstSample = false
     private var mirroredSession: HKWorkoutSession?
     private let iPhoneAudioCoach =
         MirroredWorkoutAudioCoach()
@@ -730,19 +731,21 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
         ATHLTHWatchWorkoutRuntime.isMirroredWorkoutActive = true
         ATHLTHWatchWorkoutRuntime.lastMirrorDetectedAt = Date()
 
-        let initialSnapshot = WatchWorkoutLiveSnapshot(
-            kind: incomingKind,
-            state: ATHLTHWorkoutMirrorStatePolicy.state(for: session.state),
-            startedAt: session.startDate,
-            capturedAt: Date(),
-            elapsedTime: elapsedTime(for: session),
-            heartRate: previous?.heartRate ?? 0,
-            activeCalories: previous?.activeCalories ?? 0,
-            distanceMeters: previous?.distanceMeters ?? 0,
-            averageHeartRate: previous?.averageHeartRate,
-            maxHeartRate: previous?.maxHeartRate,
-            routePointCount: previous?.routePointCount ?? 0
-        )
+        let attachedState = ATHLTHWorkoutMirrorStatePolicy.state(for: session.state)
+        let initialSnapshot: WatchWorkoutLiveSnapshot
+        if let previous {
+            // Keep the exact recording ID, interval, owner and measurement timestamp.
+            initialSnapshot = ATHLTHWorkoutMirrorContinuity.applyingState(
+                attachedState, startedAt: session.startDate, to: previous
+            ) ?? previous
+        } else {
+            waitingForFirstSample = true
+            initialSnapshot = WatchWorkoutLiveSnapshot(
+                kind: incomingKind, state: attachedState, startedAt: session.startDate,
+                capturedAt: Date(), elapsedTime: 0, heartRate: 0, activeCalories: 0,
+                distanceMeters: 0, averageHeartRate: nil, maxHeartRate: nil, routePointCount: 0
+            )
+        }
 
         if mayAttachPreparedCoach {
             iPhoneAudioCoachAttached = true
@@ -773,7 +776,7 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
     }
 
     private func handle(_ incoming: [Data]) {
-        var latestSnapshot: WatchWorkoutLiveSnapshot?
+        var snapshots: [WatchWorkoutLiveSnapshot] = []
         var invitations: [ATHLTHAudioCoachMirrorInvitation] = []
         var strengthCues: [ATHLTHStrengthMirroredCoachCue] = []
         var receipts: [ATHLTHCoachDeliveryReceipt] = []
@@ -827,27 +830,17 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
                 WatchWorkoutLiveSnapshot.self,
                 from: data
             ) {
-                if let previous = latestSnapshot {
-                    if ATHLTHWorkoutMirrorContinuity.acceptsLiveSnapshot(
-                        previous: previous, incoming: decoded
-                    ) {
-                        latestSnapshot = decoded
-                    }
-                } else {
-                    latestSnapshot = decoded
-                }
+                snapshots.append(decoded)
             }
         }
 
-        // Reject stale and wrong-session batches before their speech
-        // receipts, lease acknowledgements or UI updates can act on them.
-        // Keep the previous live mirror and voice owner unchanged.
-        if let latestSnapshot,
-           !ATHLTHWorkoutMirrorContinuity.acceptsLiveSnapshot(
-               previous: snapshot, incoming: latestSnapshot
-           ) {
-            return
-        }
+        let latestSnapshot = ATHLTHWorkoutMirrorContinuity.latestSnapshot(
+            in: snapshots, current: snapshot, waitingForFirstSample: waitingForFirstSample
+        )
+        if latestSnapshot != nil { waitingForFirstSample = false }
+        // Receipts may arrive independently. Reject batches containing only
+        // stale/foreign snapshots before they affect voice ownership.
+        guard snapshots.isEmpty || latestSnapshot != nil else { return }
 
         let currentStart = latestSnapshot?.startedAt ?? snapshot?.startedAt
         if let issued = lastSentSharedClockNotice, let current = latestSnapshot ?? snapshot,
@@ -1130,12 +1123,6 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
             .lastMirrorDetectedAt = Date()
     }
 
-    private func elapsedTime(for session: HKWorkoutSession) -> TimeInterval {
-        guard let startDate = session.startDate else { return 0 }
-        let endDate = session.endDate ?? Date()
-        return max(0, endDate.timeIntervalSince(startDate))
-    }
-
     private func workoutKind(
         for activityType: HKWorkoutActivityType
     ) -> WatchWorkoutKind {
@@ -1178,7 +1165,6 @@ extension WorkoutMirroringStore: HKWorkoutSessionDelegate {
     ) {
         let rawState = toState.rawValue
         let startedAt = workoutSession.startDate
-        let endedAt = workoutSession.endDate
         let sessionID = ObjectIdentifier(workoutSession)
 
         Task { @MainActor [weak self] in
@@ -1194,17 +1180,11 @@ extension WorkoutMirroringStore: HKWorkoutSessionDelegate {
 
             let newState = ATHLTHWorkoutMirrorStatePolicy.state(for: sessionState)
 
-            guard var snapshot = self.snapshot else { return }
-            snapshot.state = newState
-            snapshot.startedAt = startedAt ?? snapshot.startedAt
-
-            if let start = startedAt {
-                let end = endedAt ?? Date()
-                snapshot.elapsedTime = max(
-                    0,
-                    end.timeIntervalSince(start)
-                )
-            }
+            guard self.mirroredSession?.state == sessionState,
+                  let current = self.snapshot,
+                  let snapshot = ATHLTHWorkoutMirrorContinuity.applyingState(
+                    newState, startedAt: startedAt, to: current
+                  ) else { return }
 
             self.snapshot = snapshot
             if newState == .ending ||

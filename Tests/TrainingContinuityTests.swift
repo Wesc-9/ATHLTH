@@ -478,3 +478,28 @@ final class TrainingContinuityTests: XCTestCase {
         }
     }
 }
+
+extension TrainingContinuityTests {
+    @MainActor func testInterruptedTreadmillIsDurablyPausedAcrossRepeatedRecovery() throws {
+        let owner = UUID()
+        defer { clear(owner) }
+        let start = Date().addingTimeInterval(-900)
+        let checkpoint = start.addingTimeInterval(60)
+        var workout = PhoneWorkout(walking: false, start: start, resumedAt: start,
+                                   lastCheckpoint: checkpoint, pauses: [])
+        workout.runEnvironment = .treadmill
+        workout.setTreadmillSpeed(9, at: start)
+        AccountLocalStorage.write(workout, name: "phoneActive", userID: owner)
+        let store = IPhoneWorkoutStore()
+        for _ in 0..<2 {
+            store.switchAccount(owner)
+            let saved = try XCTUnwrap(AccountLocalStorage.read(PhoneWorkout.self, name: "phoneActive", userID: owner))
+            XCTAssertNil(saved.resumedAt)
+            XCTAssertEqual(saved.accumulatedSeconds, 60, accuracy: 0.01)
+            XCTAssertEqual(saved.distanceMeters, 150, accuracy: 0.01)
+            XCTAssertEqual(saved.pauses?.count, 1)
+            XCTAssertEqual(saved.lastCheckpoint, saved.pauses?.last?.startedAt)
+            store.switchAccount(nil)
+        }
+    }
+}
