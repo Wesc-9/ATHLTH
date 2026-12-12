@@ -300,6 +300,40 @@ extension MuscleRecoveryMinuteWeightingTests {
         XCTAssertEqual(measured.strengthMinutes, 25, accuracy: 0.001)
     }
 
+    func testSecondaryMusclesReceiveWeightedMinutesWithoutAdditionalSets() throws {
+        let end = Date().addingTimeInterval(-60)
+        var log = completedLog(end: end)
+        log.exercises[0].exercise.primaryMuscles = ["pectoralis_major"]
+        log.exercises[0].exercise.secondaryMuscles = ["triceps_brachii", "biceps_brachii", "pectoralis_major"]
+        let statuses = MuscleRecoveryEngine.statuses(history: [log], sorenessRatings: [:])
+        let chest = try XCTUnwrap(statuses.first { $0.muscleGroup == "Chest" })
+        let arms = try XCTUnwrap(statuses.first { $0.muscleGroup == "Arms" })
+        XCTAssertEqual(chest.completedSets, 1)
+        XCTAssertEqual(arms.completedSets, 0)
+        XCTAssertEqual(chest.strengthMinutes, 40, accuracy: 0.001)
+        XCTAssertEqual(arms.strengthMinutes, 20, accuracy: 0.001)
+    }
+
+    func testUnmappedExerciseDoesNotTransferItsMinutesToKnownMuscles() throws {
+        let end = Date().addingTimeInterval(-60)
+        var log = completedLog(end: end)
+        var unknown = completedLog(end: end).exercises[0]
+        unknown.exercise.name = "Unmapped test movement"
+        unknown.exercise.primaryMuscles = []
+        unknown.exercise.secondaryMuscles = []
+        log.exercises.append(unknown)
+        let statuses = MuscleRecoveryEngine.statuses(history: [log], sorenessRatings: [:])
+        let arms = try XCTUnwrap(statuses.first { $0.muscleGroup == "Arms" })
+        XCTAssertEqual(arms.strengthMinutes, 30, accuracy: 0.001)
+        XCTAssertEqual(arms.completedSets, 1)
+        XCTAssertTrue(MuscleRecoveryEngine.unmappedExerciseNames(history: [log]).contains("Unmapped test movement"))
+    }
+
+    func testNoSorenessAloneDoesNotInventMuscleReadiness() {
+        XCTAssertTrue(MuscleRecoveryEngine.statuses(history: [],
+            sorenessRatings: ["Quads": .none]).isEmpty)
+    }
+
     func testRecentStrengthRejectsEmptyInvalidAndRepeatedWatchLogs() {
         let now = Date()
         var empty = completedLog(end: now)

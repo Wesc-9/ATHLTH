@@ -47,18 +47,12 @@ enum RecoveryDerivedSnapshotBuilder {
                     -Double(MuscleRecoveryEngine.baselineDays) * 86_400
                 )
 
-            // StrengthWorkoutStore keeps history newest-first.
-            // Stop as soon as we reach data older than the recovery
-            // baseline instead of walking the user's full workout archive.
-            let recentHistory =
-                Array(
-                    payload.history
-                        .prefix {
-                            $0.startedAt >=
-                                baselineStart
-                        }
-                )
-                .filter(\.isFinished)
+            // Use completed-session chronology, not array order or start
+            // date: a delayed Watch import can be out of order and a
+            // session can finish within the baseline after starting earlier.
+            let recentHistory = payload.history.filter {
+                $0.isFinished && ($0.endedAt ?? $0.startedAt) >= baselineStart
+            }
 
             guard !Task.isCancelled else { return RecoveryDerivedSnapshot.empty }
             return RecoveryDerivedSnapshot(

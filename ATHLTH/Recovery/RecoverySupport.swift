@@ -822,7 +822,8 @@ enum MuscleRecoveryEngine {
                 workout.exercises.compactMap {
                     exercise
                     -> (
-                        groups: [String],
+                        primary: [String],
+                        secondary: [String],
                         sets: Int
                     )? in
                     let completedSets =
@@ -838,14 +839,14 @@ enum MuscleRecoveryEngine {
                     let groups =
                         resolvedMuscleGroups(for: exercise)
 
-                    guard !groups.isEmpty else {
-                        return nil
-                    }
+                    // Do not guess missing primary anatomy from secondary
+                    // labels. Unmapped work still participates in the time
+                    // denominator, so it cannot inflate other muscle groups.
+                    let secondary = groups.isEmpty ? [] : Array(Set(
+                        exercise.exercise.secondaryMuscles.compactMap(normalizedMuscleGroup)
+                    ).subtracting(groups)).sorted()
 
-                    return (
-                        groups,
-                        completedSets
-                    )
+                    return (groups, secondary, completedSets)
                 }
 
             let totalSets =
@@ -857,7 +858,8 @@ enum MuscleRecoveryEngine {
                 return []
             }
 
-            let workoutMinutes = workout.recordedSessionDuration / 60
+            let recordedSeconds = workout.recordedSessionDuration
+            let workoutMinutes = recordedSeconds.isFinite ? max(recordedSeconds, 0) / 60 : 0
 
             var result:
                 [StrengthContribution] = []
@@ -867,20 +869,20 @@ enum MuscleRecoveryEngine {
                     workoutMinutes *
                     Double(load.sets) /
                     Double(totalSets)
-                let minutesPerGroup =
-                    exerciseMinutes /
-                    Double(load.groups.count)
-
-                for group in load.groups {
-                    result.append(
-                        StrengthContribution(
-                            group: group,
-                            completedSets:
-                                load.sets,
-                            minutes:
-                                minutesPerGroup
-                        )
-                    )
+                guard !load.primary.isEmpty else { continue }
+                // Conservative allocation heuristic, not measured activation:
+                // secondary groups get half the time weight of a primary
+                // group. The allocated minutes never exceed exerciseMinutes.
+                // Secondary work never becomes additional completed sets.
+                let totalWeight = Double(load.primary.count) + 0.5 * Double(load.secondary.count)
+                let minutesPerPrimary = exerciseMinutes / totalWeight
+                for group in load.primary {
+                    result.append(StrengthContribution(
+                        group: group, completedSets: load.sets, minutes: minutesPerPrimary))
+                }
+                for group in load.secondary {
+                    result.append(StrengthContribution(
+                        group: group, completedSets: 0, minutes: minutesPerPrimary * 0.5))
                 }
             }
 
@@ -1046,7 +1048,7 @@ enum MuscleRecoveryEngine {
         let allGroups =
             Set(values.keys)
                 .union(
-                    sorenessRatings.keys
+                    sorenessRatings.filter { $0.value != .none }.keys
                 )
 
         return allGroups
