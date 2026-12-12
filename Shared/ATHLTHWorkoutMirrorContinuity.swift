@@ -324,6 +324,17 @@ enum ATHLTHWatchPreparedLaunchReservationPolicy {
  
 /// Single transient Watch preflight admission shared by all HK start paths.
 enum ATHLTHWatchStartPreflightAdmissionPolicy {
+    /// Account setup is a durable prerequisite, not a reachability check.
+    /// A previously linked Watch may record while its iPhone is unavailable.
+    /// This applies only to new workouts, never to recovery or completion.
+    static func hasLinkedAccount(_ owner: UUID?) -> Bool {
+        owner != nil
+    }
+
+    static func sameLinkedAccount(_ expected: UUID?, current: UUID?) -> Bool {
+        hasLinkedAccount(expected) && expected == current
+    }
+
     static func prioritizesRecovery(idle: Bool, hasCheckpoint: Bool,
                                     recovering: Bool, canPrepare: Bool) -> Bool {
         idle && hasCheckpoint && (recovering || canPrepare)

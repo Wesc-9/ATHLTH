@@ -563,6 +563,16 @@ final class ATHLTHWorkoutMirrorContinuityTests: XCTestCase {
         }
     }
 
+    func testNewWatchWorkoutRequiresPriorAccountSetupNotLiveReachability() {
+        let owner = UUID()
+        XCTAssertFalse(ATHLTHWatchStartPreflightAdmissionPolicy.hasLinkedAccount(nil))
+        XCTAssertTrue(ATHLTHWatchStartPreflightAdmissionPolicy.hasLinkedAccount(owner))
+        XCTAssertTrue(ATHLTHWatchStartPreflightAdmissionPolicy.sameLinkedAccount(owner, current: owner))
+        XCTAssertFalse(ATHLTHWatchStartPreflightAdmissionPolicy.sameLinkedAccount(owner, current: nil))
+        XCTAssertFalse(ATHLTHWatchStartPreflightAdmissionPolicy.sameLinkedAccount(owner, current: UUID()))
+        XCTAssertFalse(ATHLTHWatchStartPreflightAdmissionPolicy.sameLinkedAccount(nil, current: nil))
+    }
+
     func testEveryWatchHealthKitStartPathSharesTransientPreflightAdmission() {
         XCTAssertTrue(ATHLTHWatchStartPreflightAdmissionPolicy.canReserve(
             pendingID: nil

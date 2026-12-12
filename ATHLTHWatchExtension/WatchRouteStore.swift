@@ -1160,8 +1160,11 @@ final class WatchRouteStore: NSObject, ObservableObject {
             companionLinked = false
             // WCSession reachability is false when the companion iPhone
             // app sleeps. That does not make Watch workouts unavailable.
-            connectionText =
-                "Watch ready · iPhone in background"
+            connectionText = companionAccountID != nil
+                ? ATHLTHLocalization.choose(english: "Watch ready · iPhone unavailable",
+                                             norwegian: "Klokken er klar · iPhone utilgjengelig")
+                : ATHLTHLocalization.choose(english: "Connect ATHLTH on iPhone first",
+                                             norwegian: "Koble til ATHLTH på iPhone først")
             spotifyPlaybackState =
                 .unavailable
         }

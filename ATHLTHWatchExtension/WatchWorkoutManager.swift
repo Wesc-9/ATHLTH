@@ -4027,6 +4027,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
     private func localWorkoutStartAllowed()
         async -> Bool {
+        let owner = WatchRouteStore.shared.companionAccountID
+        guard ATHLTHWatchStartPreflightAdmissionPolicy.hasLinkedAccount(owner) else {
+            errorMessage = WatchWorkoutError.accountSetupRequired.localizedDescription
+            return false
+        }
         if companionWorkoutActivity?
             .isActive == true {
             errorMessage =
@@ -4085,6 +4090,14 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             }
         }
 
+        // Do not start under a different account if setup changed during
+        // the asynchronous guard. Reachability itself is not required.
+        guard ATHLTHWatchStartPreflightAdmissionPolicy.sameLinkedAccount(
+            owner, current: WatchRouteStore.shared.companionAccountID
+        ) else {
+            errorMessage = WatchWorkoutError.accountSetupRequired.localizedDescription
+            return false
+        }
         // Also check after the wait, as an iPhone session could have
         // become active while the connectivity request was pending.
         guard allowed != false,
@@ -5162,6 +5175,12 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             hasExistingSession: workoutSession != nil
         ) else { return nil }
 
+        // All new starts, including remote HealthKit launches, require
+        // initial ATHLTH account pairing. No live phone connection required.
+        guard let linkedOwner = WatchRouteStore.shared.companionAccountID else {
+            errorMessage = WatchWorkoutError.accountSetupRequired.localizedDescription
+            return nil
+        }
         if workoutInitiatedLocallyOnWatch {
             activeRelayRequestID = nil
         } else if let staged = pendingRemoteLaunchIdentity(),
@@ -5171,7 +5190,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             activeRelayRequestID = nil
         }
 
-        workoutOwnerID = WatchRouteStore.shared.companionAccountID
+        workoutOwnerID = linkedOwner
         // Locally started Watch runs can invite a phone to own only the
         // voice output; the Watch retains the sole HealthKit recording.
         if workoutInitiatedLocallyOnWatch,
@@ -5297,6 +5316,9 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             guard pendingWorkoutStartAdmissionID == admittedStartID,
                   state == .preparing, workoutSession == nil,
                   !recoveryInProgress, !finishing else { return nil }
+            guard ATHLTHWatchStartPreflightAdmissionPolicy.sameLinkedAccount(
+                linkedOwner, current: WatchRouteStore.shared.companionAccountID
+            ) else { throw WatchWorkoutError.accountSetupRequired }
 
             let session = try HKWorkoutSession(
                 healthStore: healthStore,
@@ -5316,6 +5338,9 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             guard pendingWorkoutStartAdmissionID == admittedStartID,
                   state == .preparing, workoutSession == nil,
                   !recoveryInProgress, !finishing else { return nil }
+            guard ATHLTHWatchStartPreflightAdmissionPolicy.sameLinkedAccount(
+                linkedOwner, current: WatchRouteStore.shared.companionAccountID
+            ) else { throw WatchWorkoutError.accountSetupRequired }
 
             // Collect only measured walking/running distance for open sports, without adding a second recorder.
             // Request the actual Watch heart-rate stream for every sport,
@@ -11813,6 +11838,7 @@ private extension WatchWorkoutManager {
 }
 
 enum WatchWorkoutError: LocalizedError {
+    case accountSetupRequired
     case healthDataUnavailable
     case workoutAuthorizationDenied
     case collectionCouldNotStart
@@ -11821,6 +11847,10 @@ enum WatchWorkoutError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
+        case .accountSetupRequired:
+            return ATHLTHLocalization.choose(
+                english: "Open ATHLTH on your paired iPhone to finish account setup. Then you can train without your iPhone nearby.",
+                norwegian: "Åpne ATHLTH på den sammenkoblede iPhonen for å fullføre kontooppsettet. Deretter kan du trene uten iPhone i nærheten.")
         case .healthDataUnavailable:
             return "HealthKit isn't available on this Apple Watch."
         case .workoutAuthorizationDenied:
