@@ -2120,6 +2120,10 @@ enum ATHLTHHybridWatchIntervalPolicy {
 /// workout. Adding work after the last set must reopen the Watch session;
 /// delayed stale snapshots must not return it to an older queue.
 enum ATHLTHStrengthWatchSnapshotAcceptance {
+    static func matchesActiveWorkout(incomingID: UUID, activeWorkoutID: UUID?) -> Bool {
+        activeWorkoutID == nil || activeWorkoutID == incomingID
+    }
+
     static func shouldApply(
         incoming: WatchStrengthSessionSnapshot,
         after previous: WatchStrengthSessionSnapshot?
@@ -2195,6 +2199,15 @@ struct WatchStrengthCommand: Codable, Hashable {
     /// Optional for older queued WatchConnectivity payloads; missing does
     /// not grant authority to bootstrap a workout under another account.
     var accountOwnerID: UUID? = nil
+}
+
+/// Recorder-owned event history survives until the full workout result is
+/// saved. Never evict performed sets just because many draft edits were sent.
+enum ATHLTHWatchStrengthCommandJournal {
+    static func append(_ command: WatchStrengthCommand, to journal: inout [WatchStrengthCommand]) {
+        guard !journal.contains(where: { $0.id == command.id }) else { return }
+        journal.append(command)
+    }
 }
 
 /// Recorded, not prescribed, performance for a complete structured run.

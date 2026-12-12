@@ -1658,6 +1658,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         _ snapshot: WatchStrengthSessionSnapshot
     ) {
         let previous = strengthSession
+        let activeID = kind == .strength && (isActive || state == .ending)
+            ? (universalWorkoutID ?? previous?.workoutID) : nil
+        guard ATHLTHStrengthWatchSnapshotAcceptance.matchesActiveWorkout(
+            incomingID: snapshot.workoutID, activeWorkoutID: activeID
+        ) else { return }
 
         guard ATHLTHStrengthWatchSnapshotAcceptance.shouldApply(
             incoming: snapshot, after: previous
@@ -3563,29 +3568,14 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 strengthSession
         }
 
-        if !strengthCommandJournal
-            .contains(where: {
-                $0.id == command.id
-            }) {
-            strengthCommandJournal.append(
-                command
-            )
-            if strengthCommandJournal.count >
-                512 {
-                strengthCommandJournal =
-                    Array(
-                        strengthCommandJournal
-                            .suffix(384)
-                    )
-            }
-        }
-
         guard let data =
                 try? JSONEncoder()
                     .encode(command)
         else {
             return false
         }
+
+        ATHLTHWatchStrengthCommandJournal.append(command, to: &strengthCommandJournal)
 
         let payload: [String: Any] = [
             WatchTransferMetadataKey.kind:

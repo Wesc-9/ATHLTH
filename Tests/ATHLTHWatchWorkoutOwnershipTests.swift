@@ -67,6 +67,41 @@ final class ATHLTHWatchWorkoutOwnershipTests: XCTestCase {
             original.id, in: pending).isEmpty)
     }
 
+    func testLongWatchStrengthJournalRetainsFirstCompletedSetAndDeduplicates() throws {
+        let workout = UUID()
+        let owner = UUID()
+        var journal: [WatchStrengthCommand] = []
+        let first = WatchStrengthCommand(
+            id: UUID(), workoutID: workout, kind: .completeSet,
+            reps: 8, weightKilograms: 60, restSeconds: 60,
+            addRestSeconds: nil, sentAt: Date(), exerciseIndex: 0,
+            setIndex: 0, accountOwnerID: owner)
+        ATHLTHWatchStrengthCommandJournal.append(first, to: &journal)
+        for index in 1...600 {
+            var draft = first
+            draft.id = UUID()
+            draft.kind = .updateDraft
+            draft.sentAt = first.sentAt.addingTimeInterval(Double(index))
+            ATHLTHWatchStrengthCommandJournal.append(draft, to: &journal)
+        }
+        ATHLTHWatchStrengthCommandJournal.append(first, to: &journal)
+        let recovered = try JSONDecoder().decode(
+            [WatchStrengthCommand].self, from: JSONEncoder().encode(journal))
+        XCTAssertEqual(recovered.count, 601)
+        XCTAssertEqual(recovered.first, first)
+        XCTAssertEqual(recovered.first?.weightKilograms, 60)
+    }
+
+    func testDelayedStrengthSnapshotMustMatchActiveOriginal() {
+        let original = UUID()
+        XCTAssertTrue(ATHLTHStrengthWatchSnapshotAcceptance.matchesActiveWorkout(
+            incomingID: original, activeWorkoutID: original))
+        XCTAssertFalse(ATHLTHStrengthWatchSnapshotAcceptance.matchesActiveWorkout(
+            incomingID: UUID(), activeWorkoutID: original))
+        XCTAssertTrue(ATHLTHStrengthWatchSnapshotAcceptance.matchesActiveWorkout(
+            incomingID: UUID(), activeWorkoutID: nil))
+    }
+
     func testMatchingSignedInOwnerAcceptsDelayedWatchResult() {
         let owner = UUID()
         XCTAssertTrue(ATHLTHWatchWorkoutOwnershipPolicy.canApply(
