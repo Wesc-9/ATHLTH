@@ -402,6 +402,11 @@ extension ATHLTHStudioRecordedWorkoutsTests {
     func testStrengthSummaryExcludesRecoveryButPreservesFinalRecorderDuration() {
         var log = strength(duration: 1800)
         log.excludedRecoverySeconds = 300
+        // The helper supplies a final recorder duration by default. Verify
+        // its priority, then explicitly remove it to exercise the fallback.
+        XCTAssertEqual(WorkoutSummary(localStrengthWorkout: log).duration, 1800)
+        XCTAssertEqual(SocialPublishableWorkout(strengthWorkout: log).duration, 1800)
+        log.healthMetrics.duration = nil
         log.healthMetrics.averageHeartRate = .nan
         log.healthMetrics.maxHeartRate = -1
         log.healthMetrics.activeCalories = .infinity
@@ -411,6 +416,11 @@ extension ATHLTHStudioRecordedWorkoutsTests {
         XCTAssertNil(local.averageHeartRate)
         XCTAssertNil(local.maximumHeartRate)
         XCTAssertNil(local.activeEnergyKilocalories)
+        for invalidDuration in [0.0, -1.0, Double.nan, Double.infinity] {
+            log.healthMetrics.duration = invalidDuration
+            XCTAssertEqual(WorkoutSummary(localStrengthWorkout: log).duration, 1500)
+            XCTAssertEqual(SocialPublishableWorkout(strengthWorkout: log).duration, 1500)
+        }
         log.healthMetrics.duration = 1400
         XCTAssertEqual(WorkoutSummary(localStrengthWorkout: log).duration, 1400)
         XCTAssertEqual(SocialPublishableWorkout(strengthWorkout: log).duration, 1400)

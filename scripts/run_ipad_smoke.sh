@@ -9,7 +9,7 @@ simctl_bounded() {
   local step="$1" seconds="$2"
   shift 2
   python3 - "$step" "$seconds" "$@" <<'PY'
-import subprocess, sys
+import os, subprocess, sys
 step = sys.argv[1]
 timeout = int(sys.argv[2])
 command = ["xcrun", "simctl", *sys.argv[3:]]
@@ -19,7 +19,8 @@ try:
         command, capture_output=True, text=True, timeout=timeout, check=False
     )
 except subprocess.TimeoutExpired:
-    print(f"::error::iPad simulator timed out at: {step} after {timeout}s", file=sys.stderr, flush=True)
+    level = "warning" if os.environ.get("ATHLTH_RETRY_LOG_TIMEOUT") == "1" else "error"
+    print(f"::{level}::iPad simulator timed out at: {step} after {timeout}s", file=sys.stderr, flush=True)
     raise SystemExit(124)
 if result.stdout:
     print(result.stdout, end="", flush=True)
@@ -29,6 +30,23 @@ if result.returncode:
     print(f"::error::iPad simulator: {step} failed ({result.returncode})", file=sys.stderr, flush=True)
 raise SystemExit(result.returncode)
 PY
+}
+
+# Unified log reads occasionally stall on hosted simulators even after
+# the app has rendered. Retry ONLY a command timeout, against the same
+# device and PID predicate. Never retry or waive a missing appearance marker.
+simctl_verify_log() {
+  local step="$1" seconds="$2" result
+  shift 2
+  if ATHLTH_RETRY_LOG_TIMEOUT=1 simctl_bounded "$step (attempt 1)" "$seconds" "$@"; then
+    return 0
+  else
+    result=$?
+  fi
+  if [ "$result" -ne 124 ]; then return "$result"; fi
+  echo "::warning::Retrying timed-out iPad log query: $step" >&2
+  sleep 2
+  simctl_bounded "$step (attempt 2)" "$((seconds + 25))" "$@"
 }
 
 # Use an existing available iPad before creating another CoreSimulator.
@@ -319,7 +337,7 @@ if ! kill -0 "$LAUNCH_PID" 2>/dev/null; then
   echo "::error::ATHLTH iPad onboarding exited after rendering."
   exit 1
 fi
-simctl_bounded "verify signed-out first screen" 65 spawn "$UDID" log show --last 15m --style compact \
+simctl_verify_log "verify signed-out first screen" 65 spawn "$UDID" log show --last 15m --style compact \
   --predicate "processIdentifier == $LAUNCH_PID AND subsystem == \"com.wesc9.athlth\" AND category == \"Startup\"" > "$RUNNER_TEMP/athlth-ipad-onboarding.log"
 grep -Fq "ATHLTH signed-out onboarding appeared" "$RUNNER_TEMP/athlth-ipad-onboarding.log" || { echo "::error::Missing onboarding appearance for PID $LAUNCH_PID"; cat "$RUNNER_TEMP/athlth-ipad-onboarding.log"; exit 1; }
 simctl_bounded "terminate iPad onboarding" 35 terminate "$UDID" com.wesc9.athlth || true
@@ -350,7 +368,7 @@ for ATTEMPT in 1 2 3; do
   PRODUCTION_LOG="$RUNNER_TEMP/athlth-ipad-production-root-$ATTEMPT.log"
   # Screenshot transport retries can take more than three minutes.
   # Keep PID-specific evidence from the same live process in the window.
-  simctl_bounded "verify production Studio appearance" 65 spawn "$UDID" log show --last 15m --style compact \
+  simctl_verify_log "verify production Studio appearance" 65 spawn "$UDID" log show --last 15m --style compact \
     --predicate "processIdentifier == $PRODUCTION_PID AND subsystem == \"com.wesc9.athlth\" AND (category == \"iPadSmoke\" OR category == \"StudioSmoke\")" > "$PRODUCTION_LOG" 2>&1
   cat "$PRODUCTION_LOG"
   grep -Fq "ATHLTH production iPad Studio root appeared" "$PRODUCTION_LOG" || { echo "::error::Missing production Studio root appearance on attempt $ATTEMPT (PID $PRODUCTION_PID)."; exit 1; }
@@ -388,7 +406,7 @@ test -n "$RECOVERY_PID" && kill -0 "$RECOVERY_PID"
 RECOVERY_VISUAL_STATUS=0
 validate_screen "safe-startup" || RECOVERY_VISUAL_STATUS=$?
 RECOVERY_LOG_STATUS=0
-simctl_bounded "verify recovery appearance" 65 spawn "$UDID" log show --last 15m --style compact \
+simctl_verify_log "verify recovery appearance" 65 spawn "$UDID" log show --last 15m --style compact \
   --predicate "processIdentifier == $RECOVERY_PID AND subsystem == \"com.wesc9.athlth\" AND category == \"Startup\"" > "$RUNNER_TEMP/athlth-ipad-recovery.log" 2>&1 || RECOVERY_LOG_STATUS=$?
 cat "$RUNNER_TEMP/athlth-ipad-recovery.log"
 kill -0 "$RECOVERY_PID"
@@ -412,8 +430,9 @@ for FLOW in workout plan; do
     test -n "$COACH_PID" && kill -0 "$COACH_PID"
     validate_screen "coach-$FLOW-$STAGE"
     kill -0 "$COACH_PID"
-    simctl_bounded "verify Coach $FLOW $STAGE appearance" 65 spawn "$UDID" log show --last 15m --style compact --predicate "processIdentifier == $COACH_PID AND subsystem == \"com.wesc9.athlth\" AND category == \"CoachSmoke\"" > "$RUNNER_TEMP/athlth-coach-$FLOW-$STAGE.log"
+    simctl_verify_log "verify Coach $FLOW $STAGE appearance" 65 spawn "$UDID" log show --last 15m --style compact --predicate "processIdentifier == $COACH_PID AND subsystem == \"com.wesc9.athlth\" AND category == \"CoachSmoke\"" > "$RUNNER_TEMP/athlth-coach-$FLOW-$STAGE.log"
     grep -Fq "Coach stage appeared: $STAGE" "$RUNNER_TEMP/athlth-coach-$FLOW-$STAGE.log" || { echo "::error::Missing Coach $FLOW $STAGE appearance for PID $COACH_PID"; cat "$RUNNER_TEMP/athlth-coach-$FLOW-$STAGE.log"; exit 1; }
+    kill -0 "$COACH_PID"
     simctl_bounded "terminate iPad Coach" 35 terminate "$UDID" com.wesc9.athlth || true
   done
 done
@@ -429,9 +448,10 @@ for DESTINATION in overview train planner insights history explore community coa
   test -n "$DEST_PID" && kill -0 "$DEST_PID"
   validate_screen "studio-$DESTINATION"
   kill -0 "$DEST_PID"
-  simctl_bounded "verify Studio $DESTINATION" 65 spawn "$UDID" log show --last 15m --style compact \
+  simctl_verify_log "verify Studio $DESTINATION" 65 spawn "$UDID" log show --last 15m --style compact \
     --predicate "processIdentifier == $DEST_PID AND subsystem == \"com.wesc9.athlth\" AND category == \"StudioSmoke\"" > "$RUNNER_TEMP/athlth-ipad-studio-$DESTINATION.log"
   grep -Fq "Studio destination appeared: $DESTINATION" "$RUNNER_TEMP/athlth-ipad-studio-$DESTINATION.log" || { echo "::error::Missing Studio $DESTINATION appearance for PID $DEST_PID"; cat "$RUNNER_TEMP/athlth-ipad-studio-$DESTINATION.log"; exit 1; }
+  kill -0 "$DEST_PID"
   simctl_bounded "terminate Studio $DESTINATION" 35 terminate "$UDID" com.wesc9.athlth || true
 done
 
