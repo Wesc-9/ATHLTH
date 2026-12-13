@@ -123,6 +123,7 @@ struct ProductRootTabView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var selectedTab: Int
+    @State private var appearanceTiming = ATHLTHTabAppearanceTiming()
     @SceneStorage("athlth.root.openTab") private var persistedSelectedTab = 0
     @SceneStorage("athlth.root.openTabAccount") private var persistedTabAccount = ""
     @State private var hasRestoredSelectedTab = false
@@ -315,7 +316,8 @@ struct ProductRootTabView: View {
     }
 
     private var rootTabs: some View {
-        TabView(selection: $selectedTab) {
+        let renderStart = appearanceTiming.begin(selectedTab)
+        return TabView(selection: $selectedTab) {
             ATHLTHHomeView(
                 onSelectTab: { tab in
                     selectedTab = tab
@@ -336,6 +338,11 @@ struct ProductRootTabView: View {
                     }
                 }
                 .tabItem { Label("Home", systemImage: "house.fill") }
+                .onAppear {
+                    if let start = appearanceTiming.finish(0, since: renderStart) {
+                        ATHLTHRuntimeDiagnostics.record(.home, since: start)
+                    }
+                }
                 .tag(0)
 
             // Keep the Train NavigationStack mounted across tab changes so
@@ -347,6 +354,11 @@ struct ProductRootTabView: View {
                 deferInitialDashboard: true
             )
                 .tabItem { Label("Train", systemImage: "dumbbell.fill") }
+                .onAppear {
+                    if let start = appearanceTiming.finish(1, since: renderStart) {
+                        ATHLTHRuntimeDiagnostics.record(.train, since: start)
+                    }
+                }
                 .tag(1)
 
             // Insights must use the reference-designed four-section screen.
@@ -362,14 +374,29 @@ struct ProductRootTabView: View {
                         systemImage: "sparkles"
                     )
                 }
+                .onAppear {
+                    if let start = appearanceTiming.finish(2, since: renderStart) {
+                        ATHLTHRuntimeDiagnostics.record(.insights, since: start)
+                    }
+                }
                 .tag(2)
 
             ATHLTHExploreView(isActive: selectedTab == 3)
                 .tabItem { Label("Explore", systemImage: "map.fill") }
+                .onAppear {
+                    if let start = appearanceTiming.finish(3, since: renderStart) {
+                        ATHLTHRuntimeDiagnostics.record(.explore, since: start)
+                    }
+                }
                 .tag(3)
 
             ATHLTHCommunityV5View(isActive: selectedTab == 4)
                 .tabItem { Label("Community", systemImage: "person.3.fill") }
+                .onAppear {
+                    if let start = appearanceTiming.finish(4, since: renderStart) {
+                        ATHLTHRuntimeDiagnostics.record(.community, since: start)
+                    }
+                }
                 .tag(4)
         }
         .tint(ATHLTHTheme.accentDeep)

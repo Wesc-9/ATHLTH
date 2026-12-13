@@ -2850,7 +2850,7 @@ private struct WatchInstallHelpView: View {
         HStack(alignment: .top, spacing: 12) {
             Text(number)
                 .font(.caption.weight(.bold))
-                .foregroundStyle(.black)
+                .foregroundStyle(ATHLTHTheme.onPremiumAccent)
                 .frame(width: 28, height: 28)
                 .background(OnboardingTheme.accent, in: Circle())
 

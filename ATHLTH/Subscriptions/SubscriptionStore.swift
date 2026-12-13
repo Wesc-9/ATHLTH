@@ -40,6 +40,8 @@ final class SubscriptionStore: ObservableObject {
 
     private var updatesTask: Task<Void, Never>?
     private var started = false
+    private var productRequestID = UUID()
+    var transactionInProgress: Bool { purchaseInProgress || restoreInProgress }
     private var entitlementRefreshID = UUID()
 
     var hasActiveSubscription: Bool {
@@ -58,12 +60,15 @@ final class SubscriptionStore: ObservableObject {
     }
 
     func loadProducts() async {
+        let request = UUID()
+        productRequestID = request
         isLoading = true
         errorMessage = nil
-        defer { isLoading = false }
+        defer { if productRequestID == request { isLoading = false } }
 
         do {
             let loaded = try await Product.products(for: Array(Self.productIDs))
+            guard productRequestID == request else { return }
             products = loaded
                 .filter { Self.productIDs.contains($0.id) }
                 .sorted { lhs, rhs in
@@ -74,8 +79,8 @@ final class SubscriptionStore: ObservableObject {
             )
             if products.isEmpty {
                 errorMessage = ATHLTHLocalization.choose(
-                    english: "The App Store returned no ATHLTH+ plans. Retry, or check the subscription products in App Store Connect.",
-                    norwegian: "App Store returnerte ingen ATHLTH+-abonnementer. Prøv på nytt, eller kontroller produktene i App Store Connect."
+                    english: "ATHLTH+ plans are unavailable right now. Please try again later.",
+                    norwegian: "ATHLTH+-abonnementene er utilgjengelige akkurat nå. Prøv igjen senere."
                 )
             } else if !missingProductIDs.isEmpty {
                 errorMessage = ATHLTHLocalization.choose(
@@ -84,6 +89,7 @@ final class SubscriptionStore: ObservableObject {
                 )
             }
         } catch {
+            guard productRequestID == request else { return }
             products = []
             missingProductIDs = Self.productIDs
             errorMessage = ATHLTHLocalization.choose(
@@ -97,6 +103,7 @@ final class SubscriptionStore: ObservableObject {
         _ product: Product,
         appAccountToken: UUID
     ) async -> Bool {
+        guard !transactionInProgress, Self.productIDs.contains(product.id) else { return false }
         purchaseInProgress = true
         errorMessage = nil
         defer { purchaseInProgress = false }
@@ -123,7 +130,7 @@ final class SubscriptionStore: ObservableObject {
                 return activeEntitlement != nil
 
             case .pending:
-                errorMessage = "Your purchase is pending approval."
+                errorMessage = ATHLTHLocalization.choose(english: "Your purchase is pending approval.", norwegian: "Kjøpet venter på godkjenning.")
                 return false
 
             case .userCancelled:
@@ -139,6 +146,7 @@ final class SubscriptionStore: ObservableObject {
     }
 
     func restorePurchases() async -> Bool {
+        guard !transactionInProgress else { return false }
         restoreInProgress = true
         errorMessage = nil
         defer { restoreInProgress = false }
@@ -146,6 +154,10 @@ final class SubscriptionStore: ObservableObject {
         do {
             try await AppStore.sync()
             await refreshEntitlements()
+            if activeEntitlement == nil && !isRefreshingEntitlements {
+                errorMessage = ATHLTHLocalization.choose(english: "No active ATHLTH+ subscription was found.",
+                                                         norwegian: "Fant ingen aktive ATHLTH+-abonnementer.")
+            }
             return activeEntitlement != nil
         } catch {
             errorMessage = error.localizedDescription

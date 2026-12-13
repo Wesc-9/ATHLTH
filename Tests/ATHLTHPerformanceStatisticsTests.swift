@@ -2,6 +2,36 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHPerformanceStatisticsTests: XCTestCase {
+    func testRuntimeDiagnosticsUseBoundedSamplesAndCountFailures() {
+        var snapshot = ATHLTHRuntimeDiagnostics.Snapshot()
+        for index in 0..<100 { snapshot.record(.history, milliseconds: Double(index)) }
+        snapshot.record(.history, milliseconds: 100, failed: true)
+        snapshot.record(.home, milliseconds: 300)
+        snapshot.record(.history, milliseconds: .nan)
+        XCTAssertEqual(snapshot.samples[.history]?.count, 32)
+        XCTAssertEqual(snapshot.samples[.history]?.first, 69)
+        XCTAssertEqual(snapshot.slowTransactions, 1)
+        XCTAssertEqual(snapshot.failedTransactions, 1)
+        XCTAssertEqual(snapshot.summary(.community), "—")
+    }
+
+    @MainActor
+    func testOneAppearancePerSelectionAndNoDelayedCallbacks() {
+        let timing = ATHLTHTabAppearanceTiming()
+        let home = timing.begin(0)
+        XCTAssertEqual(timing.begin(0), home)
+        let train = timing.begin(1)
+        XCTAssertNil(timing.finish(0, since: home))
+        XCTAssertNotNil(timing.finish(1, since: train))
+        XCTAssertNil(timing.finish(1, since: train))
+        XCTAssertNil(timing.begin(1))
+    }
+
+    func testAdminSearchOnlyExposesDiagnosticsWithPermission() {
+        XCTAssertTrue(ATHLTHSettingsShortcut.matches("diagnostikk").isEmpty)
+        XCTAssertEqual(ATHLTHSettingsShortcut.matches("rapport", admin: true), [.diagnostics])
+    }
+
     func testMedianAveragesMiddleValuesForEvenCount() throws {
         let stats = try XCTUnwrap(ATHLTHPerformance.statistics([40, 10, 30, 20]))
         XCTAssertEqual(stats.median, 25)

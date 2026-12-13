@@ -382,7 +382,7 @@ struct SubscriptionOfferView: View {
         .buttonStyle(OnboardingPrimaryButtonStyle())
         .disabled(
             selectedProductID == nil ||
-            subscriptionStore.purchaseInProgress
+            subscriptionStore.transactionInProgress
         )
     }
 
@@ -436,7 +436,7 @@ struct SubscriptionOfferView: View {
         }
         .font(.subheadline.weight(.semibold))
         .foregroundStyle(OnboardingTheme.mutedText)
-        .disabled(subscriptionStore.restoreInProgress)
+        .disabled(subscriptionStore.transactionInProgress)
     }
 
     private var legalLinks: some View {
@@ -564,7 +564,7 @@ struct SubscriptionOfferView: View {
                             ))
                                 .font(.system(size: 9, weight: .bold))
                                 .tracking(0.8)
-                                .foregroundStyle(.black)
+                                .foregroundStyle(ATHLTHTheme.onPremiumAccent)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
                                 .background(OnboardingTheme.accent, in: Capsule())

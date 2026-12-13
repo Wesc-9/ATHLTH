@@ -38,6 +38,9 @@ enum WorkoutHistoryDatabase {
     }
 
     private static func transaction<Value>(_ owner: UUID, _ action: (OpaquePointer) throws -> Value) throws -> Value {
+        let start = ProcessInfo.processInfo.systemUptime
+        var committed = false
+        defer { ATHLTHRuntimeDiagnostics.record(.history, since: start, failed: !committed) }
         lock.lock()
         defer { lock.unlock() }
         guard !UserDefaults.standard.bool(forKey: AccountLocalStorage.key("deleted", userID: owner)) else {
@@ -57,6 +60,7 @@ enum WorkoutHistoryDatabase {
         do {
             let result = try action(db)
             try execute(db, "COMMIT")
+            committed = true
             return result
         } catch {
             try? execute(db, "ROLLBACK")
@@ -151,13 +155,44 @@ enum WorkoutHistoryDatabase {
     }
 
     static func restore(_ records: [String: Data], owner: UUID) throws {
-        let phone = try JSONDecoder().decode([PhoneWorkout].self, from: records["phoneHistory"] ?? Data("[]".utf8))
-        let strength = try JSONDecoder().decode([StrengthWorkoutLog].self, from: records["strengthHistory"] ?? Data("[]".utf8))
+        // Missing history in a partial backup is not a request to erase a table.
+        let phone = try records["phoneHistory"].map { try JSONDecoder().decode([PhoneWorkout].self, from: $0) }
+        let strength = try records["strengthHistory"].map { try JSONDecoder().decode([StrengthWorkoutLog].self, from: $0) }
+        guard phone != nil || strength != nil else { return }
         try transaction(owner) { db in
-            try replace(phone, db, "phoneHistory")
-            try replace(strength, db, "strengthHistory")
+            if var phone {
+                try prepare(PhoneWorkout.self, db, "phoneHistory", owner)
+                let local = try readRows(PhoneWorkout.self, db, "phoneHistory")
+                let byID = Dictionary(uniqueKeysWithValues: local.map { ($0.id, $0) })
+                for index in phone.indices {
+                    guard let saved = byID[phone[index].id], saved.start == phone[index].start else { continue }
+                    // Cloud snapshots deliberately omit device-only recording evidence.
+                    phone[index].points = saved.points
+                    phone[index].plannedRouteCoordinates = saved.plannedRouteCoordinates
+                    phone[index].measuredActiveCalories = saved.measuredActiveCalories
+                    phone[index].measuredAverageHeartRate = saved.measuredAverageHeartRate
+                    phone[index].measuredMaximumHeartRate = saved.measuredMaximumHeartRate
+                    if let minutes = saved.recordedRunningMinutes { phone[index].recordedRunningMinutes = minutes }
+                    phone[index].healthID = saved.healthID ?? phone[index].healthID
+                    phone[index].healthRoutePending = saved.healthRoutePending
+                    phone[index].healthExportPending = saved.healthExportPending
+                }
+                try replace(phone, db, "phoneHistory")
+            }
+            if var strength {
+                try prepare(StrengthWorkoutLog.self, db, "strengthHistory", owner)
+                let local = try readRows(StrengthWorkoutLog.self, db, "strengthHistory")
+                let byID = Dictionary(uniqueKeysWithValues: local.map { ($0.id, $0) })
+                for index in strength.indices {
+                    guard let saved = byID[strength[index].id], saved.startedAt == strength[index].startedAt,
+                          saved.healthMetrics.healthKitWorkoutUUID == strength[index].healthMetrics.healthKitWorkoutUUID
+                    else { continue }
+                    strength[index].healthMetrics = saved.healthMetrics
+                }
+                try replace(strength, db, "strengthHistory")
+            }
         }
-        PhoneWorkoutCompletionJournal.remove(userID: owner)
-        StrengthWorkoutCompletionJournal.remove(userID: owner)
+        if phone != nil { PhoneWorkoutCompletionJournal.remove(userID: owner) }
+        if strength != nil { StrengthWorkoutCompletionJournal.remove(userID: owner) }
     }
 }

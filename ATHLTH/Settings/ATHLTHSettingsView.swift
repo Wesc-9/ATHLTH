@@ -66,10 +66,11 @@ private enum ATHLTHSettingsCategory: String, CaseIterable, Identifiable {
 }
 
 enum ATHLTHSettingsShortcut: CaseIterable, Hashable {
-    case audio, navigation, ghost, notifications, health, watch, airPods, spotify
+    case audio, navigation, ghost, notifications, health, watch, airPods, spotify, diagnostics
 
     private var terms: String {
         switch self {
+        case .diagnostics: return "systemdiagnostikk system diagnostics ytelse performance minne memory rapport report"
         case .audio: return "audio coach audiocoach lydcoach stemme voice motivasjon motivation triggere triggers"
         case .navigation: return "navigation navigasjon svinger turns ruteavvik route alerts"
         case .ghost: return "ghost race ghostrace sammenligning pacing"
@@ -81,11 +82,11 @@ enum ATHLTHSettingsShortcut: CaseIterable, Hashable {
         }
     }
 
-    static func matches(_ query: String) -> [Self] {
+    static func matches(_ query: String, admin: Bool = false) -> [Self] {
         let words = query.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         guard !words.isEmpty else { return [] }
         return allCases.filter { item in
-            words.allSatisfy { item.terms.localizedStandardContains($0) }
+            (item != .diagnostics || admin) && words.allSatisfy { item.terms.localizedStandardContains($0) }
         }
     }
 }
@@ -145,7 +146,8 @@ struct ATHLTHSettingsView: View {
 
                     settingsSearchField
 
-                    let shortcuts = ATHLTHSettingsShortcut.matches(settingsSearchText)
+                    let shortcuts = ATHLTHSettingsShortcut.matches(settingsSearchText,
+                        admin: session.signedIn && session.currentRole.canAccessControlCenter)
                     if settingsSearchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         quickAccessSection
                         if session.signedIn && session.currentRole.canAccessControlCenter {
@@ -365,6 +367,11 @@ struct ATHLTHSettingsView: View {
     @ViewBuilder
     private func shortcutRow(_ shortcut: ATHLTHSettingsShortcut) -> some View {
         switch shortcut {
+        case .diagnostics:
+            NavigationLink { ATHLTHSystemDiagnosticsView() } label: {
+                trainingPreferenceRow("stethoscope", "System Diagnostics", "Systemdiagnostikk",
+                                      "Performance, storage, Health and Watch", "Ytelse, lagring, Apple Helse og Watch")
+            }.buttonStyle(.plain)
         case .health: connectionRow(.health)
         case .watch: connectionRow(.watch)
         case .airPods: connectionRow(.airPods)
@@ -1781,8 +1788,8 @@ if session.currentRole.canAccessControlCenter {
                                 } label: {
                                     PremiumSettingsRow(
                                         icon: "stethoscope",
-                                        title: "System Diagnostics",
-                                        subtitle: "Health, Watch, push, account and build status"
+                                        title: ATHLTHLocalization.choose(english: "System Diagnostics", norwegian: "Systemdiagnostikk"),
+                                        subtitle: ATHLTHLocalization.choose(english: "Performance, storage, Health and Watch", norwegian: "Ytelse, lagring, Apple Helse og Watch")
                                     ) {
                                         Image(systemName: "chevron.right")
                                             .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))

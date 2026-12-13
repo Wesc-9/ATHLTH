@@ -80,12 +80,15 @@ final class TrainingBackupRestoreJournalTests: XCTestCase {
         XCTAssertEqual(defaults.data(forKey: key), original)
     }
 
-    func testRestoreRemovesAbsentAccountKeysAfterJournalCommit() throws {
+    func testPartialRestoreRetainsMissingHistoryButClearsOrdinaryAbsentKeys() throws {
         let (owner, other, defaults, folder) = try isolatedStorage()
         defer { try? FileManager.default.removeItem(at: folder) }
         let ownerHistory = AccountLocalStorage.key("phoneHistory", userID: owner)
         let otherHistory = AccountLocalStorage.key("phoneHistory", userID: other)
-        defaults.set(Data("[]".utf8), forKey: ownerHistory)
+        let oldHistory = Data("[]".utf8)
+        let oldCoach = AccountLocalStorage.key("coach", userID: owner)
+        defaults.set(Data("{}".utf8), forKey: oldCoach)
+        defaults.set(oldHistory, forKey: ownerHistory)
         defaults.set(Data("[]".utf8), forKey: otherHistory)
 
         try TrainingBackupRestoreJournal.stage(
@@ -97,7 +100,8 @@ final class TrainingBackupRestoreJournalTests: XCTestCase {
         XCTAssertTrue(try TrainingBackupRestoreJournal.finishPending(
             defaults: defaults, directory: folder
         ))
-        XCTAssertNil(defaults.data(forKey: ownerHistory))
+        XCTAssertEqual(defaults.data(forKey: ownerHistory), oldHistory)
+        XCTAssertNil(defaults.data(forKey: oldCoach))
         XCTAssertNotNil(defaults.data(forKey: otherHistory))
     }
     func testBackupRestoreIsBlockedDuringAnyLiveWorkoutIncludingWatch() {

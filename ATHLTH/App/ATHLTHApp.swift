@@ -379,6 +379,7 @@ private struct ATHLTHSceneRootView: View {
             if applyResourcePolicyIfNeeded() { scheduleAutomaticOfflinePreparation() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification).receive(on: RunLoop.main)) { _ in
+            ATHLTHRuntimeDiagnostics.memoryWarning()
             releaseTransientCaches()
         }
         .onChange(of: scenePhase) { _, newPhase in

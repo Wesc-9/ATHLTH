@@ -844,10 +844,7 @@ final class IPhoneWorkoutStore:
         guard accountID != userID || historyReadFailed else { return }
         pause()
         stopNativeCapture()
-        treadmillTickTask?.cancel()
-        treadmillTickTask = nil
-        structuredTickTask?.cancel()
-        structuredTickTask = nil
+        stopWorkoutTicks()
         manager.stopUpdatingLocation()
         resetIndoorProbe()
         accountID = userID
@@ -1392,10 +1389,7 @@ final class IPhoneWorkoutStore:
         manager.stopUpdatingLocation()
         manager.allowsBackgroundLocationUpdates = false
         manager.distanceFilter = 5
-        treadmillTickTask?.cancel()
-        treadmillTickTask = nil
-        structuredTickTask?.cancel()
-        structuredTickTask = nil
+        stopWorkoutTicks()
         active = nil
         recoveredWorkoutLastCheckpoint = nil
         showingWorkout = false
@@ -1876,6 +1870,7 @@ final class IPhoneWorkoutStore:
         workout.accumulatedSeconds =
             workout.elapsed(at: now)
         workout.resumedAt = nil
+        stopWorkoutTicks()
         workout.lastCheckpoint = now
 
         if var pauses = workout.pauses,
@@ -2273,10 +2268,7 @@ final class IPhoneWorkoutStore:
         }
 
         syncLiveActivity(workout: workout, state: .completed)
-        treadmillTickTask?.cancel()
-        treadmillTickTask = nil
-        structuredTickTask?.cancel()
-        structuredTickTask = nil
+        stopWorkoutTicks()
         if #available(iOS 26.0, *), let capture = nativeCapture, capture.workoutID == workout.id {
             capture.requestStop(at: workout.end ?? finishDate)
         }
@@ -2318,8 +2310,17 @@ final class IPhoneWorkoutStore:
         lastCompletedWorkout = finalWorkout
     }
 
+    func pendingHealthExports(owner: UUID) -> Int? {
+        guard accountID == owner, !historyReadFailed else { return nil }
+        return history.reduce(into: 0) { count, workout in
+            if workout.healthExportPending == true || workout.healthRoutePending == true { count += 1 }
+        }
+    }
+
     func retryPendingExports(owner: UUID) async {
-        guard accountID == owner, active == nil, !saving else { return }
+        guard accountID == owner, !historyReadFailed, active == nil, !saving,
+              HKHealthStore.isHealthDataAvailable(),
+              healthStore.authorizationStatus(for: .workoutType()) == .sharingAuthorized else { return }
         let pending = history.filter { $0.healthExportPending == true || $0.healthRoutePending == true }
             .sorted { $0.start < $1.start }
         for workout in pending {
@@ -2985,7 +2986,15 @@ final class IPhoneWorkoutStore:
         checkpoint()
     }
 
+    private func stopWorkoutTicks() {
+        treadmillTickTask?.cancel()
+        treadmillTickTask = nil
+        structuredTickTask?.cancel()
+        structuredTickTask = nil
+    }
+
     private func startStructuredTicksIfNeeded() {
+        guard active?.resumedAt != nil else { return }
         guard active?.structuredRunningWorkout?.steps.isEmpty == false,
               structuredTickTask == nil else { return }
         structuredTickTask = Task { @MainActor [weak self] in
@@ -3039,7 +3048,7 @@ final class IPhoneWorkoutStore:
     }
 
     private func startTreadmillTicksIfNeeded() {
-        guard active?.runEnvironment == .treadmill, treadmillTickTask == nil else { return }
+        guard active?.resumedAt != nil, active?.runEnvironment == .treadmill, treadmillTickTask == nil else { return }
         treadmillTickTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
@@ -7090,6 +7099,7 @@ final class IPhoneWorkoutStore:
         resetRouteRuntime()
         resetGhostRuntime(configuration: nil)
         startTreadmillTicksIfNeeded()
+        startStructuredTicksIfNeeded()
         persistActiveCheckpoint(force: true)
         syncLiveActivity()
         message = ATHLTHLocalization.choose(
@@ -7275,6 +7285,11 @@ final class IPhoneWorkoutStore:
         }
 
         active = workout
+        // Keep GPS for motion detection, but suspend interval polling while paused.
+        if stateChanged {
+            if workout.resumedAt == nil { stopWorkoutTicks() }
+            else { startStructuredTicksIfNeeded() }
+        }
         persistActiveCheckpoint(
             force: stateChanged
         )

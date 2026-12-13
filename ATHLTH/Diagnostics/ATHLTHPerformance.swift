@@ -378,3 +378,72 @@ enum ATHLTHOptionalScrollWork {
         return !Task.isCancelled && !isScrolling
     }
 }
+
+// Process-local aggregate only. Never persist account IDs, SQL, error strings or GPS.
+enum ATHLTHRuntimeDiagnostics {
+    enum Metric: String, CaseIterable, Sendable {
+        case home, train, insights, explore, community, history
+    }
+
+    struct Snapshot: Sendable {
+        var memoryWarnings = 0
+        var slowTransactions = 0
+        var failedTransactions = 0
+        var samples: [Metric: [Double]] = [:]
+
+        mutating func record(_ metric: Metric, milliseconds: Double, failed: Bool = false) {
+            guard milliseconds.isFinite, milliseconds >= 0 else { return }
+            if metric == .history {
+                if milliseconds >= 100 { slowTransactions += 1 }
+                if failed { failedTransactions += 1 }
+            }
+            samples[metric, default: []].append(milliseconds)
+            if samples[metric, default: []].count > 32 {
+                samples[metric]?.removeFirst()
+            }
+        }
+
+        func summary(_ metric: Metric) -> String {
+            guard let values = samples[metric], let stats = ATHLTHPerformance.statistics(values) else { return "—" }
+            return String(format: "%.1f / %.1f ms (n=%d)", stats.median, stats.p95, values.count)
+        }
+
+        var report: [String] {
+            ["Process memory warnings: \(memoryWarnings)",
+             "History transactions >=100 ms: \(slowTransactions)",
+             "History transaction errors: \(failedTransactions)",
+             "Tab construction to appearance and history transactions (median / p95):"] +
+                Metric.allCases.map { "\($0.rawValue): \(summary($0))" }
+        }
+    }
+
+    private static let state = OSAllocatedUnfairLock(initialState: Snapshot())
+    static var snapshot: Snapshot { state.withLock { $0 } }
+    static func memoryWarning() { state.withLock { $0.memoryWarnings += 1 } }
+    static func record(_ metric: Metric, since start: TimeInterval, failed: Bool = false) {
+        let ms = (ProcessInfo.processInfo.systemUptime - start) * 1000
+        state.withLock { $0.record(metric, milliseconds: ms, failed: failed) }
+    }
+}
+
+// One sample per selection in each window. Rebuilding a view or dismissing
+// a sheet must not restart the timer or record a second, stale appearance.
+@MainActor
+final class ATHLTHTabAppearanceTiming {
+    private var selection: Int?
+    private var start: TimeInterval?
+
+    func begin(_ tab: Int) -> TimeInterval? {
+        if selection != tab {
+            selection = tab
+            start = ProcessInfo.processInfo.systemUptime
+        }
+        return start
+    }
+
+    func finish(_ tab: Int, since token: TimeInterval?) -> TimeInterval? {
+        guard selection == tab, let token, start == token else { return nil }
+        start = nil
+        return token
+    }
+}

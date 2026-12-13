@@ -15,11 +15,20 @@ struct ATHLTHSystemDiagnosticsView: View {
     @State private var testArea: ATHLTHPerformanceArea = .library
     @State private var requestHighCadence = true
     @State private var currentMemory: Double?
+    @State private var runtime = ATHLTHRuntimeDiagnostics.snapshot
     @State private var didCopyReport = false
 
     @ObservedObject private var push = APNsPushManager.shared
 
     var body: some View {
+        if session.signedIn && session.currentRole.canAccessControlCenter {
+            diagnostics
+        } else {
+            ContentUnavailableView(ATHLTHLocalization.choose(english: "Access restricted", norwegian: "Begrenset tilgang"), systemImage: "lock")
+        }
+    }
+
+    private var diagnostics: some View {
         List {
             Section(ATHLTHLocalization.choose(english: "Build", norwegian: "Versjon")) {
                 diagnosticRow(
@@ -35,6 +44,8 @@ struct ATHLTHSystemDiagnosticsView: View {
                     icon: "iphone"
                 )
             }
+
+            runtimeSection
 
             Section(ATHLTHLocalization.choose(english: "Performance", norwegian: "Ytelse")) {
                 diagnosticRow(ATHLTHLocalization.choose(english: "Lifecycle startup work (median / p95)", norwegian: "Oppstartsarbeid (median / p95)"), value: ATHLTHPerformance.timingSummary("LifecycleStartup"), icon: "timer")
@@ -273,6 +284,7 @@ struct ATHLTHSystemDiagnosticsView: View {
                     Label(ATHLTHLocalization.choose(english: "Copy technical report", norwegian: "Kopier teknisk rapport"), systemImage: "doc.on.doc")
                 }
                 Button {
+                    runtime = ATHLTHRuntimeDiagnostics.snapshot
                     currentMemory = ATHLTHScrollProbe.memoryMiB()
                     watchConnection.refreshStatus()
                     Task {
@@ -310,9 +322,35 @@ struct ATHLTHSystemDiagnosticsView: View {
             if !running { currentMemory = ATHLTHScrollProbe.memoryMiB() }
         }
         .task {
+            runtime = ATHLTHRuntimeDiagnostics.snapshot
             currentMemory = ATHLTHScrollProbe.memoryMiB()
             watchConnection.refreshStatus()
             await notifications.refreshAuthorizationStatus()
+        }
+    }
+
+    private var runtimeSection: some View {
+        Section {
+            diagnosticRow(ATHLTHLocalization.choose(english: "Memory warnings", norwegian: "Minnevarsler"),
+                          value: String(runtime.memoryWarnings), icon: "memorychip")
+            diagnosticRow(ATHLTHLocalization.choose(english: "History storage", norwegian: "Lagring og lesing av historikk"),
+                          value: runtime.summary(.history), icon: "internaldrive")
+            diagnosticRow(ATHLTHLocalization.choose(english: "Transactions ≥ 100 ms", norwegian: "Transaksjoner ≥ 100 ms"),
+                          value: String(runtime.slowTransactions), icon: "hourglass")
+            diagnosticRow(ATHLTHLocalization.choose(english: "Storage errors", norwegian: "Lagringsfeil"),
+                          value: String(runtime.failedTransactions), icon: "exclamationmark.triangle")
+            ATHLTHPendingPhoneExportsRow(owner: session.profile.userID).id(session.profile.userID)
+            diagnosticRow(ATHLTHLocalization.choose(english: "Home", norwegian: "Hjem"), value: runtime.summary(.home), icon: "house")
+            diagnosticRow(ATHLTHLocalization.choose(english: "Train", norwegian: "Trening"), value: runtime.summary(.train), icon: "dumbbell")
+            diagnosticRow(ATHLTHLocalization.choose(english: "Insights", norwegian: "Innsikt"), value: runtime.summary(.insights), icon: "sparkles")
+            diagnosticRow(ATHLTHLocalization.choose(english: "Explore", norwegian: "Utforsk"), value: runtime.summary(.explore), icon: "map")
+            diagnosticRow(ATHLTHLocalization.choose(english: "Community", norwegian: "Fellesskap"), value: runtime.summary(.community), icon: "person.3")
+        } header: {
+            Text(ATHLTHLocalization.choose(english: "Since launch", norwegian: "Siden oppstart"))
+        } footer: {
+            Text(ATHLTHLocalization.choose(
+                english: "Median / p95 for the last 32 samples. Tab timing ends at appearance, before all data has necessarily loaded. A dash means no sample.",
+                norwegian: "Median / p95 for de siste 32 målingene. Fanetiden måles frem til visning. Innhold kan fortsatt lastes inn. En strek betyr at måling mangler."))
         }
     }
 
@@ -322,7 +360,7 @@ struct ATHLTHSystemDiagnosticsView: View {
         let memory = ATHLTHScrollProbe.memoryMiB().map { String(format: "%.1f MiB", $0) } ?? "not measured"
         let screen = ATHLTHScrollProbe.screenMaximum.map { "\($0) Hz" } ?? "unknown"
         var lines = [
-            "ATHLTH technical report (schema 1)",
+            "ATHLTH technical report (schema 2)",
             "App: \(appVersion) (\(buildNumber))",
             "OS: \(CapabilityProbe.osDescription)",
             "Simulator: \(CapabilityProbe.runningOnSimulator)",
@@ -333,6 +371,15 @@ struct ATHLTHSystemDiagnosticsView: View {
             "Local build-scoped timings (median / p95):"
         ]
         lines += ATHLTHPerformance.diagnosticTimingReport()
+        lines += ATHLTHRuntimeDiagnostics.snapshot.report
+        lines += [
+            "Watch paired: \(watchConnection.paired), reachable: \(watchConnection.reachable)",
+            "Watch connection error: \(watchConnection.connectivityError?.isEmpty == false)",
+            "Watch launch error: \(watchConnection.workoutLaunchError?.isEmpty == false)",
+            "Health authorization error: \(health.authorizationError?.isEmpty == false)",
+            "Health sync error: \(health.backgroundSyncError?.isEmpty == false)",
+            "Push registration error: \(push.lastRegistrationError?.isEmpty == false)"
+        ]
         if ATHLTHMetricDeliveryObserver.lastDiagnosticDate != nil {
             lines += [
                 "",
@@ -781,5 +828,21 @@ enum ATHLTHRefreshCadenceStatistics {
         let valid = intervals.filter { $0.isFinite && $0 > 0 }
         guard !valid.isEmpty else { return nil }
         return Double(valid.filter { (0.0075...0.0095).contains($0) }.count) * 100 / Double(valid.count)
+    }
+}
+
+// Keep live workout publishing isolated from the large diagnostics list.
+private struct ATHLTHPendingPhoneExportsRow: View {
+    let owner: UUID
+    @EnvironmentObject private var phone: IPhoneWorkoutStore
+    @State private var count: Int?
+
+    var body: some View {
+        LabeledContent(ATHLTHLocalization.choose(english: "Phone workouts awaiting Apple Health",
+                                                norwegian: "Telefonøkter som venter på Apple Helse"),
+                       value: count.map { String($0) } ?? "—")
+            .task(id: phone.historyRevision) {
+                count = phone.pendingHealthExports(owner: owner)
+            }
     }
 }

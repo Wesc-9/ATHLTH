@@ -155,6 +155,11 @@ struct WatchHomeView: View {
             get: { launchError != nil },
             set: { if !$0 { launchError = nil } }
         )) { Button("OK", role: .cancel) {} } message: { Text(launchError ?? "") }
+        .onChange(of: routeStore.companionAccountID) { _, _ in
+            selectedSharedLobby = nil
+            shortcutPath.removeAll()
+            launchError = nil
+        }
         .sheet(item: $selectedSharedLobby) { reference in
             WatchMinimalSharedLobby(reference: reference)
                 .environmentObject(routeStore)
@@ -799,6 +804,7 @@ private struct ATHLTHWatchNavigationHandler: ViewModifier {
 
 /// Only Ready/Start are actionable. All invitation edits remain on iPhone/iPad.
 private struct WatchMinimalSharedLobby: View {
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var routeStore: WatchRouteStore
     let reference: WatchSharedLobbyReference
     @State private var response: WatchSharedLobbyReply?
@@ -829,6 +835,7 @@ private struct WatchMinimalSharedLobby: View {
                 }
                 if disconnected {
                     Text(tr("Connect to your iPhone to check the lobby.", "Koble til iPhone for å sjekke lobbyen.")).font(.caption)
+                    Button(tr("Retry", "Prøv igjen")) { Task { await load(.status) } }.disabled(busy)
                 } else if let response {
                     switch response.phase {
                     case .ready:
@@ -863,13 +870,17 @@ private struct WatchMinimalSharedLobby: View {
                 } else { ProgressView() }
             }.padding(8)
         }
-        .task {
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            var missedReplies = 0
             while !Task.isCancelled {
                 await load(.status)
+                guard !Task.isCancelled else { return }
+                missedReplies = disconnected ? min(3, missedReplies + 1) : 0
                 if response?.phase == .failed || response?.phase == .ended { break }
                 // Poll only while the lobby is visible. Close to the actual
                 // start time, use a shorter cadence to reduce relay latency.
-                let delay = response?.phase == .countdown ? 1 : 3
+                let delay = response?.phase == .countdown ? 1 : 3 * max(1, missedReplies)
                 do { try await Task.sleep(for: .seconds(delay)) } catch { break }
             }
         }

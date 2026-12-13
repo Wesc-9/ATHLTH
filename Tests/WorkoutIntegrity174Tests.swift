@@ -1,4 +1,5 @@
 import XCTest
+import CoreLocation
 @testable import ATHLTH
 
 final class WorkoutIntegrity174Tests: XCTestCase {
@@ -7,6 +8,51 @@ final class WorkoutIntegrity174Tests: XCTestCase {
     private func treadmill() -> PhoneWorkout {
         PhoneWorkout(walking: false, start: start, resumedAt: start,
                      lastCheckpoint: start, runEnvironment: .treadmill)
+    }
+
+    func testPartialRestoreDoesNotClearMissingPhoneHistory() throws {
+        let owner = UUID()
+        defer { try? WorkoutHistoryDatabase.remove(owner) }
+        let workout = treadmill()
+        try WorkoutHistoryDatabase.save([workout], "phoneHistory", owner)
+        try WorkoutHistoryDatabase.restore(["strengthHistory": Data("[]".utf8)], owner: owner)
+        let rows = try WorkoutHistoryDatabase.load(PhoneWorkout.self, "phoneHistory", owner)
+        XCTAssertEqual(rows.map(\.id), [workout.id])
+    }
+
+    func testDuplicateIDsRejectedBeforeStagingRestore() throws {
+        let owner = UUID(), workout = treadmill()
+        let data = try JSONEncoder().encode([workout, workout])
+        let payload = TrainingBackupPayload(version: 1, ownerID: owner, records: ["phoneHistory": data])
+        XCTAssertThrowsError(try payload.validate(for: owner))
+    }
+
+    func testBackupOmitsPrivateMeasurementsButLocalRestoreKeepsThem() throws {
+        let owner = UUID()
+        defer { try? WorkoutHistoryDatabase.remove(owner) }
+        var workout = treadmill()
+        workout.points = [PhoneRoutePoint(CLLocation(latitude: 61, longitude: 10))]
+        workout.plannedRouteCoordinates = [RouteCoordinate(latitude: 61, longitude: 10, altitude: nil, sequence: 0)]
+        workout.measuredAverageHeartRate = 132
+        workout.measuredMaximumHeartRate = 176
+        workout.measuredActiveCalories = 350
+        workout.healthExportPending = true
+        try WorkoutHistoryDatabase.save([workout], "phoneHistory", owner)
+        let payload = try TrainingBackupPayload.capture(userID: owner)
+        let data = try XCTUnwrap(payload.records["phoneHistory"])
+        let exported = try XCTUnwrap(JSONDecoder().decode([PhoneWorkout].self, from: data).first)
+        XCTAssertTrue(exported.points.isEmpty)
+        XCTAssertNil(exported.plannedRouteCoordinates)
+        XCTAssertNil(exported.measuredAverageHeartRate)
+        XCTAssertNil(exported.measuredMaximumHeartRate)
+        XCTAssertNil(exported.measuredActiveCalories)
+        XCTAssertNil(exported.healthExportPending)
+        for _ in 0..<2 { try WorkoutHistoryDatabase.restore(payload.records, owner: owner) }
+        let restored = try XCTUnwrap(WorkoutHistoryDatabase.load(PhoneWorkout.self, "phoneHistory", owner).first)
+        XCTAssertEqual(restored.points, workout.points)
+        XCTAssertEqual(restored.measuredAverageHeartRate, 132)
+        XCTAssertEqual(restored.plannedRouteCoordinates, workout.plannedRouteCoordinates)
+        XCTAssertEqual(restored.healthExportPending, true)
     }
 
     func testMigratingHistoryAndRetryKeepOriginalIDs() throws {

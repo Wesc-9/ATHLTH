@@ -12,7 +12,7 @@ enum OnboardingTheme {
     static var canvasBottom: Color { ATHLTHPlanDesign.canvas }
     static var primaryText: Color { ATHLTHPlanDesign.ink }
     static var mutedText: Color { ATHLTHPlanDesign.secondaryInk }
-    static let faintText = Color.black.opacity(0.40)
+    static var faintText: Color { ATHLTHTheme.mutedText }
 
     static var card: Color { ATHLTHPlanDesign.surface }
     static let cardStrong = Color.white

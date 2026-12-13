@@ -51,6 +51,14 @@ struct TrainingBackupPayload: Codable, Equatable {
                 var logs = try WorkoutHistoryDatabase.load(PhoneWorkout.self, name, userID)
                 for index in logs.indices {
                     logs[index].points = []
+                    logs[index].plannedRouteCoordinates = nil
+                    logs[index].measuredActiveCalories = nil
+                    logs[index].measuredAverageHeartRate = nil
+                    logs[index].measuredMaximumHeartRate = nil
+                    if var minutes = logs[index].recordedRunningMinutes {
+                        for i in minutes.indices { minutes[i].watchHeartRateBPM = nil }
+                        logs[index].recordedRunningMinutes = minutes
+                    }
                     logs[index].healthRoutePending = nil
                     logs[index].healthExportPending = nil
                 }
@@ -75,21 +83,30 @@ struct TrainingBackupPayload: Codable, Equatable {
         for data in records.values { _ = try JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed) }
         // Decode each public model before replacing anything on this device.
         let decoder = JSONDecoder()
-        if let data = records["phoneHistory"] { _ = try decoder.decode([PhoneWorkout].self, from: data) }
+        if let data = records["phoneHistory"] {
+            let rows = try decoder.decode([PhoneWorkout].self, from: data)
+            guard Set(rows.map(\.id)).count == rows.count else { throw BackupError.invalidBackup }
+        }
         if let data = records["training"] {
             _ = try decoder.decode(AccountTrainingContent.self, from: data)
         }
         if let data = records["goals"] { _ = try decoder.decode([ATHLTHGoal].self, from: data) }
-        if let data = records["strengthHistory"] { _ = try decoder.decode([StrengthWorkoutLog].self, from: data) }
+        if let data = records["strengthHistory"] {
+            let rows = try decoder.decode([StrengthWorkoutLog].self, from: data)
+            guard Set(rows.map(\.id)).count == rows.count else { throw BackupError.invalidBackup }
+        }
         if let data = records["runningLibrary"] { _ = try decoder.decode([RunningWorkoutTemplate].self, from: data) }
         if let data = records["exerciseLibrary"] { _ = try decoder.decode([Exercise].self, from: data) }
     }
 }
 
 enum BackupError: LocalizedError {
-    case invalidBackup, tooLarge, accountChanged, consentRequired, activeWorkout
+    case changedDuringRestore, invalidBackup, tooLarge, accountChanged, consentRequired, activeWorkout
     var errorDescription: String? {
         switch self {
+        case .changedDuringRestore: return ATHLTHLocalization.choose(
+            english: "Local data changed. Check your latest workouts and try restoring again.",
+            norwegian: "Lokale data ble endret. Sjekk de siste øktene og prøv å gjenopprette på nytt.")
         case .invalidBackup: return "This backup is incompatible or belongs to another account. Nothing was restored."
         case .tooLarge: return "This backup is too large. Your local data is safe; contact support."
         case .accountChanged: return "Your account changed. Please try again."
@@ -371,8 +388,13 @@ final class TrainingBackupStore: ObservableObject {
             rememberConsent(false, userID: payload.ownerID)
             throw BackupError.consentRequired
         }
-        try payload.validate(for: payload.ownerID)
-        guard try JSONEncoder().encode(payload).count <= 20_000_000 else { throw BackupError.tooLarge }
+        try await Task.detached(priority: .utility) {
+            try payload.validate(for: payload.ownerID)
+            guard try JSONEncoder().encode(payload).count <= 20_000_000 else { throw BackupError.tooLarge }
+        }.value
+        try Task.checkCancellation()
+        try checkAccount(payload.ownerID)
+        guard enabled else { throw BackupError.consentRequired }
         let row = TrainingBackupRow(user_id: payload.ownerID, device_id: deviceID, payload: payload, updated_at: Date())
         try await client.from("account_training_backups").upsert(row, onConflict: "user_id,device_id").execute()
     }
@@ -401,10 +423,21 @@ final class TrainingBackupStore: ObservableObject {
         do {
             try checkAccount(userID)
             guard row.user_id == userID else { throw BackupError.invalidBackup }
-            try row.payload.validate(for: userID)
-            // A separate recovery slot keeps the pre-restore state available.
-            try await upload(.capture(userID: userID), deviceID: UUID())
+            let revision = changes.revision
+            let incoming = row.payload
+            let recovery = try await Task.detached(priority: .utility) {
+                try incoming.validate(for: userID)
+                return try TrainingBackupPayload.capture(userID: userID)
+            }.value
+            try Task.checkCancellation()
             try checkAccount(userID)
+            guard changes.revision == revision else { throw BackupError.changedDuringRestore }
+            guard canApply() else { throw BackupError.activeWorkout }
+            try await upload(recovery, deviceID: UUID())
+            try Task.checkCancellation()
+            try checkAccount(userID)
+            guard enabled else { throw BackupError.consentRequired }
+            guard changes.revision == revision else { throw BackupError.changedDuringRestore }
             // The workout may have started while the recovery snapshot was
             // uploading. Never overwrite its live persistence journal.
             guard canApply() else { throw BackupError.activeWorkout }
