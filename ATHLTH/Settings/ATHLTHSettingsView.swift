@@ -150,9 +150,6 @@ struct ATHLTHSettingsView: View {
                         admin: session.signedIn && session.currentRole.canAccessControlCenter)
                     if settingsSearchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         quickAccessSection
-                        if session.signedIn && session.currentRole.canAccessControlCenter {
-                            appearanceThemeCard
-                        }
                     } else if !shortcuts.isEmpty {
                         shortcutSection(shortcuts)
                     }
@@ -440,7 +437,13 @@ struct ATHLTHSettingsView: View {
                 || category.title.localizedStandardContains(query)
                 || category.detail.localizedStandardContains(query)
                 || category.terms.localizedStandardContains(query)
+                || (category == .developer && canManageAppearance &&
+                    "utseende tema testtema appearance theme champagne midnight navy original".localizedStandardContains(query))
         }
+    }
+
+    private var canManageAppearance: Bool {
+        session.signedIn && session.currentRole.canAccessControlCenter
     }
 
     private var canShowDeveloperSettings: Bool {
@@ -1758,6 +1761,11 @@ settingsSection("Account") {
 
     @ViewBuilder
     private var developerSettingsSections: some View {
+        // Experimental appearance is an admin tool, not a general setting.
+        if canManageAppearance {
+            appearanceThemeCard
+                .accessibilityIdentifier("athlth-developer-appearance")
+        }
         if session.signedIn && session.currentRole == .owner {
             settingsSection("Developer Tools") {
                 PremiumSettingsCard {
