@@ -183,7 +183,7 @@ enum RecoveryCoachMuscleRanking {
             }
         return ranked.prefix(3).map {
             RecoveryAIMuscleInput(name: $0.muscleGroup,
-                recoveryPercent: Int(($0.progress * 100).rounded()),
+                recoveryPercent: ATHLTHMuscleRecoveryPresentation.percent($0),
                 status: $0.statusTitle, completedSets: $0.completedSets)
         }
     }
@@ -1753,9 +1753,9 @@ struct RecoveryCoachView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             } else {
-                let ready = coachVisibleMuscles.filter { $0.recoveryPercent >= 90 }
+                let ready = coachVisibleMuscles.filter { $0.recoveryPercent >= MuscleRecoveryStatus.readyPercent }
                     .sorted { $0.recoveryPercent > $1.recoveryPercent }
-                let rest = coachVisibleMuscles.filter { $0.recoveryPercent < 90 }
+                let rest = coachVisibleMuscles.filter { $0.recoveryPercent < MuscleRecoveryStatus.readyPercent }
                     .sorted { $0.recoveryPercent < $1.recoveryPercent }
                 coachRecoveryRows(recoveryAIText("READY TO TRAIN", "KLAR FOR TRENING"), muscles: Array(ready.prefix(2)))
                 coachRecoveryRows(recoveryAIText("NEEDS RECOVERY", "TRENGER RESTITUSJON"), muscles: Array(rest.prefix(2)))
@@ -2689,7 +2689,8 @@ struct RecoveryCoachView: View {
         let drafts = ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: exerciseLibrary.selectableExercises,
             history: historyAllowed ? strengthWorkout.workoutHistory : [], aerobicEvidence: evidence,
             favoriteExerciseIDs: coachFavorites.coachExerciseIDs(for: session.profile.userID),
-            excludedExerciseIDs: ATHLTHCoachPreferences.excludedIDs(for: session.profile.userID))
+            excludedExerciseIDs: ATHLTHCoachPreferences.excludedIDs(for: session.profile.userID),
+            recoveryMuscles: historyAllowed ? context.muscles : [])
         guard drafts.count == intake.alternatives else {
             errorMessage = recoveryAIText("Not enough distinct suitable library workouts. Change the choices and try again.",
                 "Fant ikke nok forskjellige økter med passende bibliotekøvelser. Juster valgene og prøv igjen.")
@@ -2707,8 +2708,12 @@ struct RecoveryCoachView: View {
             profile.save(userID: session.profile.userID)
         }
         messages.append(RecoveryCoachMessage(role: .assistant,
-            text: recoveryAIText("Open a workout to review it and choose when to add it.",
-                "Åpne en økt for å se detaljene og velge når du vil legge den til."),
+            text: historyAllowed && intake.forTogether != true &&
+                context.muscles.contains(where: { $0.recoveryPercent < MuscleRecoveryStatus.readyPercent })
+                ? recoveryAIText("Open a workout to review it. Recent muscle load is considered when ranking strength exercises, without changing your chosen focus.",
+                    "Åpne en økt for å se detaljene. Nyere muskelbelastning tas med i rangeringen av styrkeøvelser, uten å endre valgt fokus.")
+                : recoveryAIText("Open a workout to review it and choose when to add it.",
+                    "Åpne en økt for å se detaljene og velge når du vil legge den til."),
             workoutDrafts: drafts))
         errorMessage = nil
         persistConversation()

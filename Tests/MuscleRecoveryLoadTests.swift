@@ -261,6 +261,44 @@ final class MuscleRecoveryMinuteWeightingTests: XCTestCase {
         XCTAssertTrue(ATHLTHMuscleRecoveryPresentation.isReady(status))
     }
 
+    func testEffortAndInclineUseOnlyValidReportedValues() {
+        XCTAssertEqual(MuscleRecoveryEngine.effortMultiplier(rpe: nil, rir: nil), 1)
+        XCTAssertGreaterThan(MuscleRecoveryEngine.effortMultiplier(rpe: 10, rir: nil), 1)
+        XCTAssertLessThan(MuscleRecoveryEngine.effortMultiplier(rpe: nil, rir: 5), 1)
+        XCTAssertEqual(MuscleRecoveryEngine.effortMultiplier(rpe: .nan, rir: nil), 1)
+        XCTAssertEqual(MuscleRecoveryEngine.inclineMultiplier(percent: nil), 1)
+        XCTAssertGreaterThan(MuscleRecoveryEngine.inclineMultiplier(percent: 10), 1)
+        XCTAssertEqual(MuscleRecoveryEngine.inclineMultiplier(percent: 100), 1)
+    }
+
+    func testRecoveryETAUsesDoseDecayAndRespectsSoreness() throws {
+        let now = Date()
+        let doses = [MuscleRecoveryDose(endedAt: now, load: 0.5, recoveryHours: 10)]
+        let status = MuscleRecoveryStatus(muscleGroup: "Chest", lastTrainedAt: now,
+            completedSets: 8, estimatedRecoveryHours: 10, soreness: .none, recoveryDoses: doses)
+        let ready = try XCTUnwrap(status.estimatedTimeToRecovery(percent: 80, now: now))
+        XCTAssertEqual(ready / 3600, 6, accuracy: 0.03)
+        let full = try XCTUnwrap(status.estimatedTimeToRecovery(percent: 100, now: now))
+        XCTAssertEqual(full / 3600, 10, accuracy: 0.03)
+        let sore = MuscleRecoveryStatus(muscleGroup: "Chest", lastTrainedAt: now,
+            completedSets: 8, estimatedRecoveryHours: 10, soreness: .moderate, recoveryDoses: doses)
+        XCTAssertNil(sore.estimatedTimeToRecovery(percent: 80, now: now))
+        XCTAssertNil(sore.estimatedTimeToRecovery(percent: 100, now: now))
+    }
+
+    @MainActor
+    func testCoachRecoveryPenaltyIsSoftAndMissingGroupsAreNeutral() {
+        let chest = RecoveryAIMuscleInput(name: "Chest", recoveryPercent: 30, status: "High load", completedSets: 8)
+        let ready = RecoveryAIMuscleInput(name: "Arms", recoveryPercent: 100, status: "Ready", completedSets: 0)
+        let data = [chest, ready]
+        let primary = ATHLTHCoachChatWorkoutFactory.recoveryPenalty(primary: ["pectoralis_major"], secondary: [], muscles: data)
+        let secondary = ATHLTHCoachChatWorkoutFactory.recoveryPenalty(primary: ["biceps"], secondary: ["pectoralis_major"], muscles: data)
+        XCTAssertGreaterThan(primary, 0)
+        XCTAssertEqual(secondary, primary / 2, accuracy: 0.001)
+        XCTAssertEqual(ATHLTHCoachChatWorkoutFactory.recoveryPenalty(primary: ["quadriceps"], secondary: [], muscles: data), 0)
+        XCTAssertEqual(ATHLTHCoachChatWorkoutFactory.recoveryPenalty(primary: ["biceps"], secondary: [], muscles: data), 0)
+    }
+
     func testNoTrainingOrSorenessDoesNotInventReadiness() {
         XCTAssertTrue(MuscleRecoveryEngine.statuses(history: [], sorenessRatings: [:]).isEmpty)
     }

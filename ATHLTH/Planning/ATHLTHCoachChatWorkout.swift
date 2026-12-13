@@ -187,10 +187,23 @@ enum ATHLTHCoachChatWorkoutFactory {
         return entry.sourceIdentifier.map(identifiers.contains) ?? false
     }
 
+    /// Only recorded load is eligible. Missing groups and ready groups are neutral.
+    /// A soft penalty preserves the requested focus, equipment and movement quality.
+    static func recoveryPenalty(primary: [String], secondary: [String], muscles: [RecoveryAIMuscleInput]) -> Double {
+        let primaryGroups = Set(primary.compactMap(MuscleRecoveryEngine.normalizedMuscleGroup))
+        let secondaryGroups = Set(secondary.compactMap(MuscleRecoveryEngine.normalizedMuscleGroup)).subtracting(primaryGroups)
+        return muscles.reduce(0.0) { worst, item in
+            guard (0..<MuscleRecoveryStatus.readyPercent).contains(item.recoveryPercent) else { return worst }
+            let weight = primaryGroups.contains(item.name) ? 1.0 : secondaryGroups.contains(item.name) ? 0.5 : 0
+            return max(worst, Double(MuscleRecoveryStatus.readyPercent - item.recoveryPercent) * 0.15 * weight)
+        }
+    }
+
     static func makeDrafts(_ intake: ATHLTHCoachChatWorkoutIntake, library: [ExerciseLibraryEntry], history: [StrengthWorkoutLog] = [],
                            aerobicEvidence: [ATHLTHCoachMode: ATHLTHUniversalCoachPolicy.AerobicEvidence] = [:],
                            favoriteExerciseIDs: Set<UUID> = [],
-                           excludedExerciseIDs: Set<UUID> = []) -> [ATHLTHCoachChatWorkoutDraft] {
+                           excludedExerciseIDs: Set<UUID> = [],
+                           recoveryMuscles: [RecoveryAIMuscleInput] = []) -> [ATHLTHCoachChatWorkoutDraft] {
         guard (1...3).contains(intake.alternatives),
               (intake.focus == .recovery ? 5...60 : 15...60).contains(intake.minutes),
               intake.date >= Calendar.current.startOfDay(for: Date()) else { return [] }
@@ -274,11 +287,15 @@ enum ATHLTHCoachChatWorkoutFactory {
                 }
                 return true
             })
+        let recovery = shared ? [] : recoveryMuscles
         let ranked = eligible.enumerated().map { offset, entry in
-            (offset: offset, entry: entry, score: ATHLTHUniversalCoachPolicy.exerciseSuitability(entry, intent: intent) +
+            (offset: offset, entry: entry, score: Double(ATHLTHUniversalCoachPolicy.exerciseSuitability(entry, intent: intent) +
                 ATHLTHUniversalCoachPolicy.favoriteBonus(
                     id: ATHLTHCoachPreferences.canonicalExerciseID(entry.id),
-                    favorites: favoriteExerciseIDs))
+                    favorites: favoriteExerciseIDs)) - recoveryPenalty(
+                        primary: entry.exercise.snapshot.primaryMuscles,
+                        secondary: entry.exercise.snapshot.secondaryMuscles ?? [],
+                        muscles: recovery))
         }
         let candidates = ranked.sorted {
             $0.score == $1.score ? $0.offset < $1.offset : $0.score > $1.score

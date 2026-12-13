@@ -362,7 +362,14 @@ enum ATHLTHMuscleRecoveryPresentation {
 
 struct ATHLTHInsightsMuscleCard: View {
     let statuses: [MuscleRecoveryStatus]
+    var sorenessRatings: [String: RecoverySorenessLevel] = [:]
+    var onSoreness: ((String, RecoverySorenessLevel) -> Void)? = nil
     @State private var showAllMuscles = false
+    @State private var selectedMuscle: MuscleSelection?
+
+    private struct MuscleSelection: Identifiable {
+        let id: String
+    }
 
     var body: some View {
         let rows = ATHLTHMuscleRecoveryPresentation.rows(statuses)
@@ -431,12 +438,32 @@ struct ATHLTHInsightsMuscleCard: View {
         }
         .padding(17)
         .athlthInsightsSurface()
+        .sheet(item: $selectedMuscle) { selection in
+            muscleDetail(selection.id)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
+    }
+
+    private func muscleDetail(_ group: String) -> some View {
+        let status = statuses.first { $0.muscleGroup == group }
+        return ATHLTHMuscleRecoveryDetail(
+            group: group, status: status, initialSoreness: sorenessRatings[group],
+            onSoreness: onSoreness.map { update in
+                { level in update(group, level) }
+            })
     }
 
     private func muscleMap(_ profile: StrengthMuscleProfile, tints: [StrengthMuscleRegion: Color]) -> some View {
         StrengthMuscleMapView(profile: profile, compact: true, style: .activation,
                               presentation: .insight, activationTint: ATHLTHInsightsStyle.accent,
-                              regionTints: tints)
+                              regionTints: tints, onRegionTap: { region in
+                if let group = ATHLTHMuscleRecoveryPresentation.groups.first(where: {
+                    ATHLTHMuscleRecoveryPresentation.regions($0).contains(region)
+                }) {
+                    selectedMuscle = MuscleSelection(id: group)
+                }
+            })
             .frame(height: 190)
             .accessibilityLabel(ATHLTHLocalization.choose(english: "Estimated recovery by muscle group", norwegian: "Estimert restitusjon per muskelgruppe"))
     }
@@ -478,6 +505,15 @@ struct ATHLTHInsightsMuscleCard: View {
     }
 
     private func muscleRow(_ row: ATHLTHMuscleRecoveryPresentation.Row) -> some View {
+        Button {
+            selectedMuscle = MuscleSelection(id: row.muscleGroup)
+        } label: {
+            muscleRowContent(row)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func muscleRowContent(_ row: ATHLTHMuscleRecoveryPresentation.Row) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(recoveryCoachMuscleName(row.muscleGroup)).font(.caption.weight(.semibold))
@@ -496,9 +532,144 @@ struct ATHLTHInsightsMuscleCard: View {
             }.frame(height: 5)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityHint(row.hasEvidence ? "" : ATHLTHLocalization.choose(
-            english: "Starting value, no recorded muscle-specific data",
-            norwegian: "Startverdi, ingen registrerte muskelspesifikke data"))
+        .contentShape(Rectangle())
+        .accessibilityHint(row.hasEvidence ? ATHLTHLocalization.choose(
+            english: "Opens recovery details", norwegian: "Åpner restitusjonsdetaljer") : ATHLTHLocalization.choose(
+            english: "Starting value, no recorded muscle-specific data. Opens details.",
+            norwegian: "Startverdi, ingen registrerte muskelspesifikke data. Åpner detaljer."))
+    }
+}
+
+private struct ATHLTHMuscleRecoveryDetail: View {
+    @Environment(\.dismiss) private var dismiss
+    let group: String
+    let status: MuscleRecoveryStatus?
+    let onSoreness: ((RecoverySorenessLevel) -> Void)?
+    @State private var selectedSoreness: RecoverySorenessLevel?
+
+    init(group: String, status: MuscleRecoveryStatus?, initialSoreness: RecoverySorenessLevel?,
+         onSoreness: ((RecoverySorenessLevel) -> Void)?) {
+        self.group = group
+        self.status = status
+        self.onSoreness = onSoreness
+        _selectedSoreness = State(initialValue: initialSoreness)
+    }
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    summary
+                    if let status {
+                        recordedDetails(status)
+                    } else {
+                        Text(tr("No muscle-specific training load recorded in the last 14 days. 100% is the model's starting value.",
+                                "Ingen muskelspesifikk treningsbelastning registrert de siste 14 dagene. 100 % er modellens startverdi."))
+                            .font(.subheadline)
+                            .foregroundStyle(ATHLTHInsightsStyle.muted)
+                    }
+                    if let onSoreness {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(tr("Muscle soreness today", "Muskelømhet i dag")).font(.headline)
+                            ForEach(RecoverySorenessLevel.allCases) { level in
+                                Button {
+                                    selectedSoreness = level
+                                    onSoreness(level)
+                                } label: {
+                                    HStack {
+                                        Text(level.title)
+                                        Spacer()
+                                        if selectedSoreness == level { Image(systemName: "checkmark.circle.fill") }
+                                    }
+                                    .padding(11)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(ATHLTHInsightsStyle.canvas, in: RoundedRectangle(cornerRadius: 10))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(selectedSoreness == level ? .isSelected : [])
+                            }
+                        }
+                    }
+                    Text(tr("This is an estimate, not a measurement of physiological recovery. Soreness can change the estimate; a new check-in may be needed.",
+                            "Dette er et estimat, ikke en måling av fysiologisk restitusjon. Muskelømhet kan endre estimatet, og en ny innsjekk kan være nødvendig."))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHInsightsStyle.muted)
+                }
+                .padding(20)
+            }
+            .foregroundStyle(ATHLTHInsightsStyle.ink)
+            .navigationTitle(recoveryCoachMuscleName(group))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr("Close", "Lukk")) { dismiss() }
+                }
+            }
+        }
+    }
+
+    private var summary: some View {
+        let percent = status.map(ATHLTHMuscleRecoveryPresentation.percent) ?? 100
+        let tint = ATHLTHMuscleRecoveryPresentation.tint(percent)
+        return HStack(spacing: 16) {
+            ZStack {
+                Circle().stroke(ATHLTHInsightsStyle.track, lineWidth: 7)
+                Circle().trim(from: 0, to: CGFloat(percent) / 100)
+                    .stroke(tint, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Text("\(percent)%").font(.title3.weight(.semibold)).monospacedDigit()
+            }
+            .frame(width: 84, height: 84)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(tr("Estimated recovery", "Estimert restitusjon")).font(.headline)
+                Text(status?.statusTitle ?? tr("Starting value", "Startverdi"))
+                    .font(.subheadline).foregroundStyle(ATHLTHInsightsStyle.muted)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func recordedDetails(_ status: MuscleRecoveryStatus) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let date = status.lastTrainedAt {
+                detailRow(tr("Last loaded", "Sist belastet"), date.formatted(date: .abbreviated, time: .shortened))
+            }
+            if !status.primaryExerciseNames.isEmpty {
+                detailRow(tr("Primary exercises", "Primære øvelser"), status.primaryExerciseNames.joined(separator: ", "))
+            }
+            if !status.secondaryExerciseNames.isEmpty {
+                detailRow(tr("Secondary exercises", "Sekundære øvelser"), status.secondaryExerciseNames.joined(separator: ", "))
+            }
+            if status.completedSets > 0 {
+                detailRow(tr("Recorded sets", "Registrerte sett"), String(status.completedSets))
+            }
+            if status.trainingMinutes > 0 {
+                detailRow(tr("Recorded load", "Registrert belastning"), status.sourceSummary)
+            }
+            detailRow(tr("Estimated time to 80%", "Estimert tid til 80 %"), timeLabel(status.estimatedTimeToRecovery(percent: 80)))
+            detailRow(tr("Estimated time to 100%", "Estimert tid til 100 %"), timeLabel(status.estimatedTimeToRecovery(percent: 100)))
+        }
+    }
+
+    private func detailRow(_ title: String, _ value: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(title).foregroundStyle(ATHLTHInsightsStyle.muted)
+            Spacer(minLength: 4)
+            Text(value).fontWeight(.medium).multilineTextAlignment(.trailing)
+        }
+        .font(.subheadline)
+    }
+
+    private func timeLabel(_ seconds: TimeInterval?) -> String {
+        guard let seconds else { return tr("Depends on new check-in", "Avhenger av ny innsjekk") }
+        if seconds <= 0 { return tr("Reached", "Oppnådd") }
+        let minutes = max(1, Int(ceil(seconds / 60)))
+        if minutes < 60 { return "\(minutes) min" }
+        return "\(minutes / 60) t \(minutes % 60) min"
     }
 }
 

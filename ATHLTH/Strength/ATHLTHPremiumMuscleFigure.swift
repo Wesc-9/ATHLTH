@@ -15,6 +15,7 @@ struct ATHLTHPremiumMuscleFigure: View {
     /// A subtle warm ivory finish for the Home recent-activity card only.
     /// The vector paths and workout-backed muscle colors do not change.
     var warmIvoryBase = false
+    var onRegionTap: ((StrengthMuscleRegion) -> Void)? = nil
 
     var body: some View {
         Canvas(opaque: false, rendersAsynchronously: false) { context, size in
@@ -29,6 +30,19 @@ struct ATHLTHPremiumMuscleFigure: View {
             )
         }
         .aspectRatio(0.57, contentMode: .fit)
+        .overlay {
+            if let onRegionTap {
+                GeometryReader { proxy in
+                    Color.clear.contentShape(Rectangle())
+                        .gesture(SpatialTapGesture().onEnded { value in
+                            if let region = ATHLTHPremiumMuscleAtlas.region(at: value.location,
+                                size: proxy.size, isFront: isFront) {
+                                onRegionTap(region)
+                            }
+                        })
+                }
+            }
+        }
         .accessibilityHidden(true)
     }
 }
@@ -49,6 +63,16 @@ enum ATHLTHPremiumMuscleAtlas {
     /// Kept internal for the lightweight map-coverage regression test.
     static func coveredRegions(isFront: Bool) -> Set<StrengthMuscleRegion> {
         Set((isFront ? frontPanels : backPanels).map(\.region))
+    }
+
+    /// Hit-test the exact same paths and transform as the drawing.
+    static func region(at point: CGPoint, size: CGSize, isFront: Bool) -> StrengthMuscleRegion? {
+        guard size.width > 0, size.height > 0 else { return nil }
+        let scale = min(size.width / baseWidth, size.height / baseHeight)
+        let source = CGPoint(x: (point.x - (size.width - baseWidth * scale) / 2) / scale,
+                             y: (point.y - (size.height - baseHeight * scale) / 2) / scale)
+        return (isFront ? frontPanels : backPanels).reversed()
+            .first { $0.outline.contains(source) }?.region
     }
 
     static func draw(

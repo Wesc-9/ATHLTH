@@ -28,6 +28,7 @@ struct ATHLTHInsightsView: View {
     @ObservedObject private var garminStore = GarminPersonalLocalStore.shared
     @Environment(\.scenePhase) private var garminScenePhase
     #endif
+    @Environment(\.scenePhase) private var recoveryScenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var selectedSection: ATHLTHInsightsSection = .overview
@@ -43,6 +44,7 @@ struct ATHLTHInsightsView: View {
     @State private var muscleRecoveryStatuses: [MuscleRecoveryStatus] = []
     @State private var muscleRecoveryRequest = UUID()
     @State private var muscleRecoveryTask: Task<Void, Never>?
+    @State private var recoverySignalsTask: Task<Void, Never>?
     @State private var pendingMuscleRecoveryInput: MuscleRecoveryInput?
 
     private struct MuscleRecoveryInput: Equatable {
@@ -160,6 +162,7 @@ struct ATHLTHInsightsView: View {
             .onReceive(health.$workouts.removeDuplicates()) { workouts in
                 guard isActive else { return }
                 updateWorkoutProjection(workouts)
+                scheduleRecoverySignalsRefresh()
             }
             .onReceive(strength.$workoutHistory.removeDuplicates()) { history in
                 guard isActive else { return }
@@ -173,6 +176,8 @@ struct ATHLTHInsightsView: View {
                 trainingDays = []
                 muscleSummary = .empty
                 muscleRecoveryStatuses = []
+                recoverySignalsTask?.cancel()
+                recoverySignalsTask = nil
                 cancelMuscleRecovery()
                 recoveryHistory = .init()
                 recoveryHistoryRevision = nil
@@ -188,9 +193,28 @@ struct ATHLTHInsightsView: View {
                 lastInsightsRefreshAt = nil
             }
             .onChange(of: isActive) { _, active in
-                if !active { cancelMuscleRecovery() }
+                if !active {
+                    cancelMuscleRecovery()
+                    recoverySignalsTask?.cancel()
+                    recoverySignalsTask = nil
+                }
             }
-            .onDisappear { cancelMuscleRecovery() }
+            .onChange(of: recoveryScenePhase) { _, phase in
+                if phase == .active && isActive {
+                    checkInStore.reloadFromStorage()
+                    refreshMuscleRecovery(strength.workoutHistory)
+                    scheduleRecoverySignalsRefresh()
+                } else if phase == .background {
+                    recoverySignalsTask?.cancel()
+                    recoverySignalsTask = nil
+                    cancelMuscleRecovery()
+                }
+            }
+            .onDisappear {
+                cancelMuscleRecovery()
+                recoverySignalsTask?.cancel()
+                recoverySignalsTask = nil
+            }
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
                 guard isActive else { return }
                 checkInStore.reloadFromStorage()
@@ -210,6 +234,8 @@ struct ATHLTHInsightsView: View {
             .onReceive(NotificationCenter.default.publisher(for: .athlthTrainingDataDidChange)) { notification in
                 guard isActive, notification.object as? UUID == session.profile.userID else { return }
                 refreshRecoveryHistory()
+                refreshMuscleRecovery(strength.workoutHistory)
+                scheduleRecoverySignalsRefresh()
             }
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("athlth.workoutFeedbackDidUpdate"))) { _ in
                 if isActive { refreshWorkoutFeedback() }
@@ -280,7 +306,7 @@ struct ATHLTHInsightsView: View {
                     if selectedSection == .overview && wide {
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], alignment: .leading, spacing: 16) {
                             readinessOverviewCard
-                            ATHLTHInsightsMuscleCard(statuses: muscleRecoveryStatuses)
+                            muscleRecoveryCard
                             ATHLTHInsightsDailyRhythmCard()
                             ATHLTHInsightsSleepStagesCard()
                             personalInsightsHighlights
@@ -336,6 +362,33 @@ struct ATHLTHInsightsView: View {
         muscleSummary = ATHLTHInsightsMuscleSummary.make(from: history, at: now)
     }
 
+    private var muscleRecoveryCard: some View {
+        let owner = session.profile.userID
+        return ATHLTHInsightsMuscleCard(statuses: muscleRecoveryStatuses,
+            sorenessRatings: checkInStore.todayRatings,
+            onSoreness: { group, level in
+                guard session.signedIn, session.profile.userID == owner else { return }
+                let scoped = RecoverySorenessStore(accountID: owner)
+                scoped.set(level, for: group)
+                checkInStore.reloadFromStorage()
+                refreshMuscleRecovery(strength.workoutHistory)
+            })
+            .id(owner)
+    }
+
+    private func scheduleRecoverySignalsRefresh() {
+        guard isActive, recoveryScenePhase == .active else { return }
+        recoverySignalsTask?.cancel()
+        let owner = session.profile.userID
+        recoverySignalsTask = Task { @MainActor in
+            // Imports can publish several changes at once; query HealthKit once.
+            do { try await Task.sleep(nanoseconds: 500_000_000) }
+            catch { return }
+            guard !Task.isCancelled, isActive, session.profile.userID == owner else { return }
+            await loadRecoverySignals()
+        }
+    }
+
     private func refreshMuscleRecovery(_ history: [StrengthWorkoutLog]) {
         guard isActive else { return }
         let input = MuscleRecoveryInput(owner: session.profile.userID,
@@ -385,7 +438,7 @@ struct ATHLTHInsightsView: View {
         Group {
             readinessOverviewCard
             ATHLTHInsightsDailyRhythmCard()
-            ATHLTHInsightsMuscleCard(statuses: muscleRecoveryStatuses)
+            muscleRecoveryCard
             ATHLTHInsightsSleepStagesCard()
             personalInsightsHighlights
             ATHLTHInsightsHealthLibraryEntry()

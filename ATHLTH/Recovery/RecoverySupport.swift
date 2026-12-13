@@ -460,6 +460,8 @@ struct MuscleRecoveryDose: Equatable {
 struct MuscleRecoveryStatus: Identifiable, Equatable {
     static let readyPercent = 80
     let recoveryDoses: [MuscleRecoveryDose]?
+    let primaryExerciseNames: [String]
+    let secondaryExerciseNames: [String]
     var id: String { muscleGroup }
 
     let muscleGroup: String
@@ -488,7 +490,9 @@ struct MuscleRecoveryStatus: Identifiable, Equatable {
         baselineWeeklyStrengthMinutes: Double? = nil,
         chronicWeeklyTrainingMinutes: Double? = nil,
         acuteToChronicRatio: Double? = nil,
-        recoveryDoses: [MuscleRecoveryDose]? = nil
+        recoveryDoses: [MuscleRecoveryDose]? = nil,
+        primaryExerciseNames: [String] = [],
+        secondaryExerciseNames: [String] = []
     ) {
         self.muscleGroup = muscleGroup
         self.lastTrainedAt = lastTrainedAt
@@ -503,6 +507,8 @@ struct MuscleRecoveryStatus: Identifiable, Equatable {
         self.chronicWeeklyTrainingMinutes = chronicWeeklyTrainingMinutes
         self.acuteToChronicRatio = acuteToChronicRatio
         self.recoveryDoses = recoveryDoses
+        self.primaryExerciseNames = primaryExerciseNames
+        self.secondaryExerciseNames = secondaryExerciseNames
     }
 
     var progress: Double {
@@ -665,11 +671,31 @@ struct MuscleRecoveryStatus: Identifiable, Equatable {
         )
     }
 
-    var readinessScore: Double {
-        min(
-            max(1 - currentLoadScore, 0),
-            1
-        )
+    var readinessScore: Double { readinessScore(at: Date()) }
+
+    func readinessScore(at now: Date) -> Double {
+        min(max(1 - currentLoadScore(at: now), 0), 1)
+    }
+
+    /// Earliest time the existing dose model crosses a threshold.
+    /// Nil means the current evidence (including soreness) prevents an estimate.
+    func estimatedTimeToRecovery(percent: Int, now: Date = Date()) -> TimeInterval? {
+        guard (0...100).contains(percent) else { return nil }
+        let target = Double(percent) / 100
+        if readinessScore(at: now) >= target { return 0 }
+        let end = recoveryDoses?.map {
+            $0.endedAt.addingTimeInterval(max($0.recoveryHours, 1) * 3600)
+        }.max() ?? lastTrainedAt?.addingTimeInterval(max(estimatedRecoveryHours, 1) * 3600) ?? now
+        var high = max(end.timeIntervalSince(now), 0)
+        guard high.isFinite, high > 0,
+              readinessScore(at: now.addingTimeInterval(high)) >= target else { return nil }
+        var low = 0.0
+        while high - low > 60 {
+            let mid = (low + high) / 2
+            if readinessScore(at: now.addingTimeInterval(mid)) >= target { high = mid }
+            else { low = mid }
+        }
+        return high
     }
 
     var loadTitle: String {
@@ -770,6 +796,22 @@ enum MuscleRecoveryEngine {
     static let historyDays = 14
     static let baselineDays = 42
 
+    /// Bounded heuristic from actual reported effort, not planned effort.
+    /// Missing and invalid values are neutral.
+    static func effortMultiplier(rpe: Double?, rir: Double?) -> Double {
+        let effort: Double
+        if let rpe, rpe.isFinite, (1...10).contains(rpe) { effort = rpe }
+        else if let rir, rir.isFinite, (0...10).contains(rir) { effort = max(1, 10 - rir) }
+        else { return 1 }
+        return min(max(1 + (effort - 7) * 0.06, 0.75), 1.18)
+    }
+
+    /// Use only explicitly recorded treadmill grade; no guessed incline.
+    static func inclineMultiplier(percent: Double?) -> Double {
+        guard let percent, percent.isFinite, (0...30).contains(percent) else { return 1 }
+        return 1 + min(percent, 15) * 0.015
+    }
+
     /// Match explicit recording identities only. Two separate workouts can
     /// start within minutes of each other. Empty, future or interrupted logs
     /// must not consume an identity or inflate recent training frequency.
@@ -813,6 +855,8 @@ enum MuscleRecoveryEngine {
             let group: String
             let completedSets: Int
             let minutes: Double
+            let exerciseName: String
+            let effort: Double
         }
 
         func contributions(
@@ -824,14 +868,12 @@ enum MuscleRecoveryEngine {
                     -> (
                         primary: [String],
                         secondary: [String],
-                        sets: Int
+                        sets: Int,
+                        name: String,
+                        effort: Double
                     )? in
-                    let completedSets =
-                        exercise.sets
-                            .filter(
-                                \.countsTowardTrainingLoad
-                            )
-                            .count
+                    let recordedSets = exercise.sets.filter(\.countsTowardTrainingLoad)
+                    let completedSets = recordedSets.count
                     guard completedSets > 0 else {
                         return nil
                     }
@@ -846,7 +888,11 @@ enum MuscleRecoveryEngine {
                         (exercise.exercise.secondaryMuscles ?? []).compactMap(normalizedMuscleGroup)
                     ).subtracting(groups)).sorted()
 
-                    return (groups, secondary, completedSets)
+                    let effort = recordedSets.reduce(0.0) { total, set in
+                        total + effortMultiplier(rpe: set.rpe, rir: set.rir) *
+                            inclineMultiplier(percent: set.completedTreadmillInclinePercent)
+                    } / Double(completedSets)
+                    return (groups, secondary, completedSets, exercise.exercise.name, min(effort, 1.35))
                 }
 
             let totalSets =
@@ -878,11 +924,13 @@ enum MuscleRecoveryEngine {
                 let minutesPerPrimary = exerciseMinutes / totalWeight
                 for group in load.primary {
                     result.append(StrengthContribution(
-                        group: group, completedSets: load.sets, minutes: minutesPerPrimary))
+                        group: group, completedSets: load.sets, minutes: minutesPerPrimary,
+                        exerciseName: load.name, effort: load.effort))
                 }
                 for group in load.secondary {
                     result.append(StrengthContribution(
-                        group: group, completedSets: 0, minutes: minutesPerPrimary * 0.5))
+                        group: group, completedSets: 0, minutes: minutesPerPrimary * 0.5,
+                        exerciseName: load.name, effort: load.effort))
                 }
             }
 
@@ -927,10 +975,13 @@ enum MuscleRecoveryEngine {
             var runningMinutes: Double = 0
             var walkingMinutes: Double = 0
             var doses: [MuscleRecoveryDose] = []
+            var primaryExercises: Set<String> = []
+            var secondaryExercises: Set<String> = []
         }
 
         func dose(group: String, date: Date, sets: Int = 0,
-                  strength: Double = 0, run: Double = 0, walk: Double = 0) -> MuscleRecoveryDose {
+                  strength: Double = 0, run: Double = 0, walk: Double = 0,
+                  effort: Double = 1) -> MuscleRecoveryDose {
             let strengthHours: Double
             switch max(strength, Double(sets) * 3.5) {
             case 0: strengthHours = 0
@@ -949,7 +1000,7 @@ enum MuscleRecoveryEngine {
             case ..<140: movementHours = 40
             default: movementHours = 52
             }
-            let hours = max(max(strengthHours, movementHours), 1)
+            let hours = max(max(strengthHours, movementHours) * effort, 1)
             let estimate = MuscleRecoveryStatus(
                 muscleGroup: group, lastTrainedAt: date, completedSets: sets,
                 strengthMinutes: strength, runningMinutes: run, walkingMinutes: walk * 0.5,
@@ -959,7 +1010,7 @@ enum MuscleRecoveryEngine {
                 chronicWeeklyTrainingMinutes: activityLoad.chronicWeeklyAverageMinutes,
                 acuteToChronicRatio: activityLoad.ratio
             )
-            return MuscleRecoveryDose(endedAt: date, load: estimate.loadScore, recoveryHours: hours)
+            return MuscleRecoveryDose(endedAt: date, load: min(estimate.loadScore * effort, 1), recoveryHours: hours)
         }
 
         var values: [String: Accumulator] = [:]
@@ -976,7 +1027,15 @@ enum MuscleRecoveryEngine {
                 var item = values[group] ?? Accumulator()
                 item.completedSets += sets
                 item.strengthMinutes += minutes
-                item.doses.append(dose(group: group, date: workoutDate, sets: sets, strength: minutes))
+                let effort = minutes > 0
+                    ? contributions.reduce(0.0) { $0 + $1.minutes * $1.effort } / minutes
+                    : contributions.reduce(0.0) { $0 + $1.effort } / Double(contributions.count)
+                item.doses.append(dose(group: group, date: workoutDate, sets: sets,
+                                       strength: minutes, effort: effort))
+                for contribution in contributions {
+                    if contribution.completedSets > 0 { item.primaryExercises.insert(contribution.exerciseName) }
+                    else { item.secondaryExercises.insert(contribution.exerciseName) }
+                }
                 if item.lastTrainedAt.map({ workoutDate > $0 }) ?? true {
                     item.lastTrainedAt = workoutDate
                 }
@@ -1107,7 +1166,9 @@ enum MuscleRecoveryEngine {
                             .chronicWeeklyAverageMinutes,
                     acuteToChronicRatio:
                         activityLoad.ratio,
-                    recoveryDoses: item.doses
+                    recoveryDoses: item.doses,
+                    primaryExerciseNames: item.primaryExercises.sorted(),
+                    secondaryExerciseNames: item.secondaryExercises.sorted()
                 )
             }
             .sorted { lhs, rhs in

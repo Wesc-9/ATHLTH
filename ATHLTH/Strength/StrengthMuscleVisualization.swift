@@ -1306,6 +1306,7 @@ struct StrengthMuscleMapView: View {
     var regionTints: [StrengthMuscleRegion: Color] = [:]
     /// Only used by the Home recent-activity strength card.
     var warmIvoryBase = false
+    var onRegionTap: ((StrengthMuscleRegion) -> Void)? = nil
 
     var body: some View {
         HStack(spacing: compact ? 5 : 12) {
@@ -1348,7 +1349,8 @@ struct StrengthMuscleMapView: View {
                         isFront: side == .front,
                         activationTint: activationTint,
                         regionTints: regionTints,
-                        warmIvoryBase: warmIvoryBase
+                        warmIvoryBase: warmIvoryBase,
+                        onRegionTap: onRegionTap
                     )
                 } else {
                     StrengthBodyFigureCanvas(
