@@ -4099,8 +4099,58 @@ final class StrengthWorkoutStore: ObservableObject {
     }
 
     func appendWorkoutDuringSession(_ session: PlannedSession) -> Bool {
-        guard !isManuallyPaused, var workout = activeWorkout else { return false }
+        guard !isManuallyPaused, var workout = activeWorkout,
+              ATHLTHWorkoutCaptureAdmission.hasCompleteExecutionRecipe(session) else { return false }
 
+        // Build the entire queue before mutating the active recording. Mixed
+        // recipes follow the same ordered parts as a planned hybrid launch.
+        // If any part is unsupported, nothing is appended or finalized.
+        let parts: [PlannedSession]
+        if ATHLTHHybridWorkoutLaunchPlan.isCandidate(session) {
+            guard let validated = ATHLTHHybridWorkoutLaunchPlan.parts(
+                for: session,
+                allowOutdoorGPS: workout.captureDevice == .appleWatch && workout.isOutdoorHybrid == true
+            ) else { return false }
+            parts = validated
+        } else {
+            parts = [session]
+        }
+
+        var additions: [StrengthExerciseLog] = []
+        for part in parts {
+            guard let prepared = preparedAppendLogs(for: part, in: workout), !prepared.isEmpty else { return false }
+            additions.append(contentsOf: prepared)
+        }
+
+        guard !additions.isEmpty else { return false }
+        applyBarDefaults(&additions)
+        finalizeActualRestIfNeeded()
+        // Finalizing rest updates the live journal; do not overwrite it with
+        // the copy captured before preparing the new exercise.
+        guard let refreshed = activeWorkout, refreshed.id == workout.id else { return false }
+        workout = refreshed
+        let shouldFocus = workout.exercises.isEmpty ||
+            workout.exercises.allSatisfy(\.isCompleted)
+        let firstNew = workout.exercises.count
+        workout.exercises.append(contentsOf: additions)
+        if shouldFocus { Self.beginStrengthGroup(&workout, selected: firstNew) }
+        activeWorkout = workout
+        isFreeTrainingBetweenExercises = false
+        if shouldFocus {
+            currentExerciseIndex = firstNew
+            currentSetIndex = 0
+            restStartedAt = nil
+            restEndsAt = nil
+            reloadDraftFromCurrentSet()
+        }
+        persistCheckpointNow()
+        return true
+    }
+
+    /// Prepare log entries without changing the active session or its clock.
+    private func preparedAppendLogs(
+        for session: PlannedSession, in workout: StrengthWorkoutLog
+    ) -> [StrengthExerciseLog]? {
         var additions = Self.strengthExerciseLogs(from: session)
 
         // Modern advanced workout builders can store only ordered blocks,
@@ -4199,21 +4249,12 @@ final class StrengthWorkoutStore: ObservableObject {
                   runBlocks.filter({ $0.kind == .run }).allSatisfy({
                       $0.isIndoor != false || outdoorGPS
                   })
-            else { return false }
+            else { return nil }
 
-            // Outdoor distance targets use Watch GPS distance and a
-            // count-up effort clock, never a guessed time or belt speed.
-            guard runBlocks.allSatisfy({ block in
-                (block.distanceMeters == nil &&
-                 block.durationSeconds.map {
-                     $0.isFinite && (15...7_200).contains($0)
-                 } == true) ||
-                (outdoorGPS && block.kind == .run &&
-                 block.durationSeconds == nil &&
-                 block.distanceMeters.map {
-                     $0.isFinite && (100...50_000).contains($0)
-                 } == true)
-            }) else { return false }
+            guard workout.isOutdoorHybrid != true || outdoorGPS,
+                  let runSteps = ATHLTHHybridWorkoutLaunchPlan.validatedCardioSteps(
+                    runBlocks, outdoorGPS: outdoorGPS
+                  ) else { return nil }
 
             let snapshots = ExerciseSnapshot(
                 name: outdoorGPS ? "Outdoor Running" : "Treadmill Running",
@@ -4222,7 +4263,7 @@ final class StrengthWorkoutStore: ObservableObject {
                 equipment: outdoorGPS ? [] : ["Treadmill"],
                 imageURL: nil
             )
-            let sets: [StrengthSetLog] = runBlocks.enumerated().map { i, block in
+            let sets: [StrengthSetLog] = runSteps.enumerated().map { i, block in
                 StrengthSetLog(
                     id: UUID(),
                     setNumber: i + 1,
@@ -4261,29 +4302,7 @@ final class StrengthWorkoutStore: ObservableObject {
             ))
         }
 
-        guard !additions.isEmpty else { return false }
-        applyBarDefaults(&additions)
-        finalizeActualRestIfNeeded()
-        // Finalizing rest updates the live journal; do not overwrite it with
-        // the copy captured before preparing the new exercise.
-        guard let refreshed = activeWorkout, refreshed.id == workout.id else { return false }
-        workout = refreshed
-        let shouldFocus = workout.exercises.isEmpty ||
-            workout.exercises.allSatisfy(\.isCompleted)
-        let firstNew = workout.exercises.count
-        workout.exercises.append(contentsOf: additions)
-        if shouldFocus { Self.beginStrengthGroup(&workout, selected: firstNew) }
-        activeWorkout = workout
-        isFreeTrainingBetweenExercises = false
-        if shouldFocus {
-            currentExerciseIndex = firstNew
-            currentSetIndex = 0
-            restStartedAt = nil
-            restEndsAt = nil
-            reloadDraftFromCurrentSet()
-        }
-        persistCheckpointNow()
-        return true
+        return additions
     }
 
     /// Atomically append a full planned workout and optionally switch focus
@@ -4306,11 +4325,9 @@ final class StrengthWorkoutStore: ObservableObject {
         let added = activeWorkout?.exercises.filter {
             !before.contains($0.id)
         } ?? []
-        let first = session.kind == .running
-            ? added.first(where: { $0.isEmbeddedRunningInterval == true })
-                ?? added.first
-            : added.first
-        guard let selected = first else { return true }
+        // The appended queue is already in chronological order. A mixed
+        // workout declared as running may still start with strength warm-up.
+        guard let selected = added.first else { return true }
         if currentExercise?.id != selected.id,
            currentTimedSetCountdown?.isRunning == true {
             // Explicitly choosing "Start now" closes the previous partial

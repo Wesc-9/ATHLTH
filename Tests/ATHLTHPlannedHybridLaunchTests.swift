@@ -513,6 +513,102 @@ final class ATHLTHPlannedHybridLaunchTests: XCTestCase {
     }
 
     @MainActor
+    func testCompactIndoorIntervalPreservesEveryEffortAndActivePause() throws {
+        var plan = try outdoorTimedHybrid()
+        plan.workoutCategory = "hybrid"
+        let original = plan.resolvedWorkoutBlocks
+        let group = UUID()
+        var effort = original[0]
+        effort.isIndoor = true
+        effort.durationSeconds = 60
+        effort.groupID = group
+        effort.groupKind = .intervals
+        effort.groupRounds = 4
+        var recovery = ATHLTHActiveRecovery.convert(effort, active: true)
+        recovery.editorDragID = UUID()
+        recovery.sequence = 2
+        recovery.phase = .recovery
+        recovery.durationSeconds = 30
+        var strength = original[1]
+        strength.sequence = 3
+        plan.workoutBlocks = [effort, recovery, strength]
+        let parts = try XCTUnwrap(ATHLTHHybridWorkoutLaunchPlan.parts(for: plan))
+        let store = StrengthWorkoutStore()
+        defer { store.discardActiveWorkout() }
+        XCTAssertTrue(store.startPlannedHybrid(
+            session: plan, validatedParts: parts,
+            watchSessionID: UUID(), trackingMode: .advanced,
+            captureDevice: .appleWatch
+        ))
+        let run = try XCTUnwrap(store.activeWorkout?.exercises.first)
+        XCTAssertEqual(run.isEmbeddedRunningInterval, true)
+        XCTAssertEqual(run.sets.compactMap(\.plannedDurationSeconds), [60, 30, 60, 30, 60, 30, 60])
+        XCTAssertEqual(store.activeWorkout?.exercises.count, 2)
+        XCTAssertEqual(store.watchSnapshot?.exerciseQueue?
+            .first(where: { $0.isEmbeddedRunningInterval == true })?.setPlans?.count, 7)
+    }
+
+    @MainActor
+    func testBlockRouteCannotSilentlyDisappearDuringHybridPreflight() throws {
+        var plan = try outdoorTimedHybrid()
+        plan.workoutBlocks?[0].routeID = UUID()
+        XCTAssertNil(ATHLTHHybridWorkoutLaunchPlan.parts(for: plan, allowOutdoorGPS: true))
+        XCTAssertEqual(ATHLTHPlannedWorkoutCaptureRoute.resolve(plan, device: .appleWatch), .unavailable)
+    }
+
+    @MainActor
+    func testLegacyRecoveryStrengthPhaseRemainsInHybrid() throws {
+        var plan = try plannedHybrid()
+        plan.exercises.append(strengthExercise("Recovery mobility", phase: .recovery))
+        let parts = try XCTUnwrap(ATHLTHHybridWorkoutLaunchPlan.parts(for: plan))
+        XCTAssertEqual(parts.flatMap(\.exercises).map { $0.embeddedExercise.name },
+                       ["Mobilisering", "Knebøy", "Recovery mobility", "Uttøying"])
+    }
+
+    @MainActor
+    func testLiveAppendKeepsMixedRecipeOrderAndRejectsWholeInvalidRecipe() throws {
+        var plan = try outdoorTimedHybrid()
+        plan.workoutCategory = "hybrid"
+        let original = plan.resolvedWorkoutBlocks
+        var warmup = original[1]
+        warmup.sequence = 1
+        warmup.title = "Warmup strength"
+        warmup.phase = .warmup
+        var firstRun = original[0]
+        firstRun.sequence = 2
+        firstRun.isIndoor = true
+        var main = original[1]
+        main.sequence = 3
+        main.title = "Main strength"
+        main.editorDragID = UUID()
+        var secondRun = firstRun
+        secondRun.sequence = 4
+        secondRun.editorDragID = UUID()
+        plan.workoutBlocks = [warmup, firstRun, main, secondRun]
+        let root = PlannedSession(
+            id: UUID(), title: "Strength", kind: .strength,
+            scheduledStart: nil, durationMinutes: nil,
+            targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
+            routeID: nil, exercises: [], notes: nil
+        )
+        let store = StrengthWorkoutStore()
+        defer { store.discardActiveWorkout() }
+        store.start(session: root, watchSessionID: nil,
+                    trackingMode: .advanced, captureDevice: .iPhone)
+        let parentID = try XCTUnwrap(store.activeWorkout?.id)
+        var invalid = plan
+        invalid.workoutBlocks?[3].routeID = UUID()
+        XCTAssertFalse(store.appendWorkoutDuringSession(invalid))
+        XCTAssertTrue(store.activeWorkout?.exercises.isEmpty == true)
+        XCTAssertTrue(store.appendWorkoutDuringSession(plan, startNow: true))
+        let workout = try XCTUnwrap(store.activeWorkout)
+        XCTAssertEqual(workout.id, parentID)
+        XCTAssertEqual(workout.exercises.map { $0.isEmbeddedRunningInterval == true },
+                       [false, true, false, true])
+        XCTAssertEqual(store.currentExercise?.id, workout.exercises.first?.id)
+    }
+
+    @MainActor
     func testRelayedHybridPreservesBothMotorsAndRemoteRequestIdentity()
         throws {
         let plan = try plannedHybrid()

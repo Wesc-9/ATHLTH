@@ -45,7 +45,9 @@ enum ATHLTHHybridWorkoutLaunchPlan {
     ) -> [PlannedSession]? {
         guard isCandidate(workout),
               workout.routeID == nil,
-              workout.resolvedRunningWorkouts.allSatisfy({ $0.routeID == nil })
+              workout.resolvedRunningWorkouts.allSatisfy({ $0.routeID == nil }),
+              !workout.resolvedWorkoutBlocks.exceedsExecutionLimit,
+              workout.resolvedWorkoutBlocks.allSatisfy({ $0.routeID == nil })
         else { return nil }
 
         // No silent outdoor->treadmill conversion: a clear treadmill marker
@@ -83,6 +85,14 @@ enum ATHLTHHybridWorkoutLaunchPlan {
             guard groups.allSatisfy({
                 $0.contains(where: { $0.kind == .run || $0.kind == .exercise })
             }) else { return nil }
+            // A format cannot straddle two different recorders. Otherwise
+            // both components could expand the same group independently.
+            var seenGroups = Set<UUID>()
+            for group in groups {
+                let ids = Set(group.compactMap(\.groupID))
+                guard seenGroups.isDisjoint(with: ids) else { return nil }
+                seenGroups.formUnion(ids)
+            }
             result = groups.map { group in
                 var part = stripped(workout)
                 part.workoutBlocks = group
@@ -103,18 +113,15 @@ enum ATHLTHHybridWorkoutLaunchPlan {
             runningOnly.exercises = []
             let projected = ATHLTHUnifiedWorkout.editorBlocks(from: runningOnly)
             var parts: [PlannedSession] = []
-            for phase: WorkoutPhaseKind in [.warmup, .main, .cooldown] {
+            let runSections = ATHLTHWorkoutTimelinePresentation.sections(for: projected)
+            for phase: WorkoutPhaseKind in [.warmup, .main, .recovery, .cooldown] {
                 let phaseExercises = workout.exercises.filter { exercise in
                     (exercise.workoutPhase ??
                         (exercise.isWarmUpExercise ? .warmup : .main)) == phase
                 }
-                let runBlocks = projected.filter { block in
-                    (block.kind == .run || block.kind == .rest) &&
-                    (phase == .main
-                        ? block.resolvedPhase == .main ||
-                            block.resolvedPhase == .recovery
-                        : block.resolvedPhase == phase)
-                }
+                let runBlocks = runSections.filter { $0.phase == phase }
+                    .flatMap(\.blocks)
+                    .filter { $0.kind == .run || $0.kind == .rest }
 
                 // Warm-up strength before run warm-up; main/cooldown run
                 // before supplementary strength in the same phase.
@@ -139,31 +146,44 @@ enum ATHLTHHybridWorkoutLaunchPlan {
               result.contains(where: { $0.kind == .strength })
         else { return nil }
 
-        // Validate ALL parts before starting HealthKit, not after opening
-        // a Watch session. The embedded running motor only supports timed
-        // treadmill steps; no GPS or estimated distance substitution.
+        // Validate the same expanded steps that will be added to the live
+        // recording, before any recording owner is allocated.
         for part in result where part.kind == .running {
             guard let blocks = part.workoutBlocks,
-                  !blocks.isEmpty,
-                  blocks.contains(where: { $0.kind == .run }),
-                  blocks.allSatisfy({
-                      ($0.kind == .run || $0.kind == .rest) &&
-                      ($0.kind != .run || (outdoorGPS
-                          ? $0.isIndoor == false : $0.isIndoor != false)) &&
-                      (
-                          ($0.distanceMeters == nil &&
-                           $0.durationSeconds.map {
-                               $0.isFinite && (15...7_200).contains($0)
-                           } == true) ||
-                          (outdoorGPS && $0.kind == .run &&
-                           $0.durationSeconds == nil &&
-                           $0.distanceMeters.map {
-                               $0.isFinite && (100...50_000).contains($0)
-                           } == true)
-                      )
-                  }) else { return nil }
+                  validatedCardioSteps(blocks, outdoorGPS: outdoorGPS) != nil
+            else { return nil }
         }
         return result
+    }
+
+    /// One preflight for planned hybrids and live appends. Compact interval
+    /// rounds must be materialized exactly once, including between-round
+    /// recoveries; never count an indoor distance goal as timed treadmill work.
+    static func validatedCardioSteps(
+        _ source: [WorkoutTemplateBlock], outdoorGPS: Bool
+    ) -> [WorkoutTemplateBlock]? {
+        guard !source.isEmpty, !source.exceedsExecutionLimit,
+              source.allSatisfy({ ($0.kind == .run || $0.kind == .rest) && $0.routeID == nil })
+        else { return nil }
+        let steps = source.expandedForExecution()
+        guard steps.contains(where: { $0.kind == .run }),
+              steps.allSatisfy({ block in
+                  (block.kind != .run || (outdoorGPS
+                      ? block.isIndoor == false : block.isIndoor != false)) &&
+                  (
+                      (block.distanceMeters == nil &&
+                       block.durationSeconds.map {
+                           $0.isFinite && (15...7_200).contains($0)
+                       } == true) ||
+                      (outdoorGPS && block.kind == .run &&
+                       block.durationSeconds == nil &&
+                       block.distanceMeters.map {
+                           $0.isFinite && (100...50_000).contains($0)
+                       } == true)
+                  )
+              })
+        else { return nil }
+        return steps
     }
 
     private static func stripped(_ workout: PlannedSession) -> PlannedSession {
