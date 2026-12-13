@@ -1917,6 +1917,7 @@ struct PersonalHealthProfileView: View {
 
     @State private var editingField: HealthProfileField?
     @State private var refreshingAppleHealth = false
+    @State private var showingHealthProfileSaveError = false
 
     var body: some View {
         ScrollView {
@@ -1952,8 +1953,24 @@ struct PersonalHealthProfileView: View {
             healthAuthorizationRequested = health.hasRequestedAuthorization
             loadFromSession()
         }
-        .sheet(item: $editingField) { field in
+        .onChange(of: session.onboardingProfile) { _, _ in
+            // The overview follows the saved profile, but an open editor
+            // must not lose unsaved user input to an asynchronous update.
+            if editingField == nil { loadFromSession() }
+        }
+        .onChange(of: session.profile.userID) { _, _ in
+            editingField = nil
+            loadFromSession()
+        }
+        .sheet(item: $editingField, onDismiss: { loadFromSession() }) { field in
             healthEditor(for: field)
+                .alert(ATHLTHLocalization.choose(english: "Could not save", norwegian: "Kunne ikke lagre"),
+                    isPresented: $showingHealthProfileSaveError) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text(session.trainingStorageError ?? ATHLTHLocalization.choose(
+                        english: "Please try again.", norwegian: "Prøv igjen."))
+                }
         }
     }
 
@@ -2083,20 +2100,8 @@ struct PersonalHealthProfileView: View {
 
                 healthDetailRow(
                     .maximumHeartRate,
-                    value:
-                        includeMaximumHeartRate
-                            ? "\(maximumHeartRateBPM) bpm" +
-                              (maximumHeartRateUsesWorkoutPeak
-                                  ? ATHLTHLocalization.choose(
-                                      english: " · Workout", norwegian: " · Økt"
-                                    )
-                                  : maximumHeartRateIsEstimated
-                                    ? ATHLTHLocalization.choose(
-                                        english: " · Est.", norwegian: " · Est."
-                                      )
-                                    : "")
-                            : ATHLTHLocalization.choose(english: "Add", norwegian: "Legg til"),
-                    isSet: includeMaximumHeartRate
+                    value: savedMaximumHeartRateDisplay,
+                    isSet: session.onboardingProfile?.maximumHeartRateBPM != nil
                 )
             }
 
@@ -2160,12 +2165,25 @@ struct PersonalHealthProfileView: View {
             .padding(.leading, 16)
     }
 
+    private var savedMaximumHeartRateDisplay: String {
+        guard let profile = session.onboardingProfile,
+              let bpm = profile.maximumHeartRateBPM else {
+            return ATHLTHLocalization.choose(english: "Add", norwegian: "Legg til")
+        }
+        let suffix = profile.maximumHeartRateUsesWorkoutPeak == true
+            ? ATHLTHLocalization.choose(english: " · Workout", norwegian: " · Økt")
+            : profile.maximumHeartRateIsEstimated == true
+                ? ATHLTHLocalization.choose(english: " · Est.", norwegian: " · Est.") : ""
+        return "\(bpm) bpm" + suffix
+    }
+
     private func healthDetailRow(
         _ field: HealthProfileField,
         value: String,
         isSet: Bool
     ) -> some View {
         Button {
+            loadFromSession()
             editingField = field
         } label: {
             HStack(spacing: 12) {
@@ -2386,8 +2404,7 @@ struct PersonalHealthProfileView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(ATHLTHLocalization.choose(english: "Save", norwegian: "Lagre")) {
                         setFieldIncluded(field)
-                        persistManualDetails()
-                        editingField = nil
+                        if persistManualDetails(field) { editingField = nil }
                     }
                     .fontWeight(.semibold)
                 }
@@ -2810,45 +2827,35 @@ struct PersonalHealthProfileView: View {
                 )
             }
 
-            loadFromSession()
+            if editingField == nil { loadFromSession() }
         }
     }
 
-    private func persistManualDetails() {
-        // If the user chose a population estimate, refresh it when their
-        // birth date or health-sex preference changes. Never change manual HRmax.
-        if includeMaximumHeartRate,
-           maximumHeartRateIsEstimated,
-           let estimate = maximumHeartRateEstimate {
-            maximumHeartRateBPM = estimate.beatsPerMinute
+    @discardableResult
+    private func persistManualDetails(_ field: HealthProfileField) -> Bool {
+        // Apply only the field the user edited, using the latest saved
+        // profile. An older editor must never clear an unrelated HRmax.
+        var manualDetails = session.onboardingProfile?.healthBasics ?? .empty
+        switch field {
+        case .dateOfBirth: manualDetails.dateOfBirth = includeDateOfBirth ? dateOfBirth : nil
+        case .healthSex: manualDetails.healthSex = includeSex ? healthSex : nil
+        case .weight: manualDetails.weightKilograms = includeWeight ? weightKilograms : nil
+        case .height: manualDetails.heightCentimeters = includeHeight ? heightCentimeters : nil
+        case .maximumHeartRate:
+            manualDetails.maximumHeartRateBPM = includeMaximumHeartRate ? maximumHeartRateBPM : nil
+            manualDetails.maximumHeartRateIsEstimated = includeMaximumHeartRate ? maximumHeartRateIsEstimated : nil
+            manualDetails.maximumHeartRateUsesWorkoutPeak = includeMaximumHeartRate ? maximumHeartRateUsesWorkoutPeak : nil
+            manualDetails.maximumHeartRateWorkoutID = includeMaximumHeartRate && maximumHeartRateUsesWorkoutPeak ? maximumHeartRateWorkoutID : nil
+            manualDetails.maximumHeartRateWorkoutDate = includeMaximumHeartRate && maximumHeartRateUsesWorkoutPeak ? maximumHeartRateWorkoutDate : nil
         }
-
-        let manualDetails = HealthProfileBasics(
-            dateOfBirth: includeDateOfBirth ? dateOfBirth : nil,
-            healthSex: includeSex ? healthSex : nil,
-            weightKilograms: includeWeight ? weightKilograms : nil,
-            heightCentimeters: includeHeight ? heightCentimeters : nil,
-            maximumHeartRateBPM:
-                includeMaximumHeartRate
-                    ? maximumHeartRateBPM
-                    : nil,
-            maximumHeartRateIsEstimated:
-                includeMaximumHeartRate
-                    ? maximumHeartRateIsEstimated
-                    : nil,
-            maximumHeartRateUsesWorkoutPeak:
-                includeMaximumHeartRate
-                    ? maximumHeartRateUsesWorkoutPeak
-                    : nil,
-            maximumHeartRateWorkoutID:
-                includeMaximumHeartRate && maximumHeartRateUsesWorkoutPeak
-                    ? maximumHeartRateWorkoutID
-                    : nil,
-            maximumHeartRateWorkoutDate:
-                includeMaximumHeartRate && maximumHeartRateUsesWorkoutPeak
-                    ? maximumHeartRateWorkoutDate
-                    : nil
-        )
+        // Recompute only an explicitly chosen age estimate, never manual HRmax.
+        if manualDetails.maximumHeartRateBPM != nil,
+           manualDetails.maximumHeartRateIsEstimated == true,
+           let birthDate = manualDetails.dateOfBirth,
+           let estimate = ATHLTHMaximumHeartRateEstimator.estimate(
+                dateOfBirth: birthDate, healthSex: manualDetails.healthSex) {
+            manualDetails.maximumHeartRateBPM = estimate.beatsPerMinute
+        }
 
         let existingSource =
             session.onboardingProfile?.personalDetailsSource ?? .none
@@ -2860,6 +2867,13 @@ struct PersonalHealthProfileView: View {
             manualDetails,
             source: keepsAppleHealthLinked ? .mixed : .manual
         )
+        // An explicit Save is a durability checkpoint, not a debounced write.
+        guard session.checkpointTrainingContent() else {
+            showingHealthProfileSaveError = true
+            return false
+        }
+        loadFromSession()
+        return true
     }
 
     private func isFieldSet(_ field: HealthProfileField) -> Bool {
@@ -2906,12 +2920,11 @@ struct PersonalHealthProfileView: View {
             maximumHeartRateWorkoutDate = nil
         }
 
-        persistManualDetails()
-        editingField = nil
+        if persistManualDetails(field) { editingField = nil }
     }
 
     private func loadFromSession() {
-        guard let profile = session.onboardingProfile else { return }
+        let profile = session.onboardingProfile?.healthBasics ?? .empty
 
         if let value = profile.dateOfBirth {
             includeDateOfBirth = true
@@ -2952,6 +2965,7 @@ struct PersonalHealthProfileView: View {
             maximumHeartRateWorkoutDate = profile.maximumHeartRateWorkoutDate
         } else {
             includeMaximumHeartRate = false
+            maximumHeartRateBPM = 190
             maximumHeartRateIsEstimated = false
             maximumHeartRateUsesWorkoutPeak = false
             maximumHeartRateWorkoutID = nil
