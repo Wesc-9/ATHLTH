@@ -341,6 +341,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         _ = actions.perform(.edit(id))
     }
     var inlineSelectedID: UUID? = nil
+    var onReorderActivityChanged: ((Bool) -> Void)? = nil
     private func onMove(_ id: UUID, _ phase: WorkoutPhaseKind, _ targetID: UUID?) {
         _ = actions.perform(.move(id, phase, targetID))
     }
@@ -1110,6 +1111,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             guard outerCardDrag.begin(at: start, rows: rows,
                 blocks: blocks, phases: visiblePhases, gripWidth: 28, gripHeight: 58) else { return }
             originalSelectedPhase = selectedPhase
+            onReorderActivityChanged?(true)
         }
         guard let id = outerCardDrag.activeID else { return }
         let direction = outerCardDrag.track(point)
@@ -1137,6 +1139,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             outerCardDrag.reset()
             originalSelectedPhase = nil
         }
+        onReorderActivityChanged?(false)
     }
 
     private func cancelOuterCardReorder() {
@@ -1150,6 +1153,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
             if let originalSelectedPhase { selectedPhase = originalSelectedPhase }
             originalSelectedPhase = nil
         }
+        onReorderActivityChanged?(false)
     }
 
     /// Same grip and neutral surface as ordinary exercise rows.

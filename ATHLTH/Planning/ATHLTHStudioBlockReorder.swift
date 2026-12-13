@@ -221,7 +221,8 @@ enum ATHLTHStudioDragPayload: Equatable {
     func track(_ point: CGPoint) -> CGFloat {
         let direction = point.y - lastFinger.y
         lastFinger = point
-        center = CGPoint(x: point.x - grabOffset.x, y: point.y - grabOffset.y)
+        let nextCenter = CGPoint(x: point.x - grabOffset.x, y: point.y - grabOffset.y)
+        if center != nextCenter { center = nextCenter }
         return direction
     }
 
@@ -318,7 +319,7 @@ struct ATHLTHGripReorderRecognizer: UIViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+    @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var configuration: ATHLTHGripReorderRecognizer
         weak var marker: Marker?
         weak var attachedView: UIView?

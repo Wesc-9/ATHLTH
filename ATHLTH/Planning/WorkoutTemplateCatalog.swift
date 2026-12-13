@@ -5113,6 +5113,7 @@ struct WorkoutTemplateBuilderView: View {
     @State private var selectedPhase: WorkoutPhaseKind = .main
     @State private var expandedBlockIndex: Int?
     @State private var overviewLiveDrag = ATHLTHLiveCardDrag()
+    @State private var reorderInProgress = false
     @State private var draggingSectionID: UUID?
     @State private var hoveredSectionID: UUID?
     @State private var draggingGroupMemberID: UUID?
@@ -5803,6 +5804,7 @@ struct WorkoutTemplateBuilderView: View {
     /// I/O do not compete with scrolling and exercise card updates.
     /// The scene-background, close and explicit-save paths still flush instantly.
     private func scheduleWorkoutDraftCheckpoint() {
+        guard !reorderInProgress else { return }
         guard draftActive, !draftFinished else { return }
         pendingDraftCheckpoint?.cancel()
         pendingDraftCheckpoint = Task { @MainActor in
@@ -6607,6 +6609,9 @@ struct WorkoutTemplateBuilderView: View {
                 }
             }
             .onChange(of: blocks) { oldBlocks, newBlocks in
+                // During a reorder only positions/phases change. Recompute
+                // derived state once at release, not at every crossed row.
+                guard !reorderInProgress else { return }
                 // Deleting the last builder step must not silently recreate Free Run.
                 if studioAdvanced, initialActivity == .running,
                    !oldBlocks.isEmpty, newBlocks.isEmpty,
@@ -6635,7 +6640,7 @@ struct WorkoutTemplateBuilderView: View {
                 scheduleWorkoutDraftCheckpoint()
             }
             .onChange(of: workbenchRecipe) { _, _ in
-                guard draftActive, !draftFinished else { return }
+                guard draftActive, !draftFinished, !reorderInProgress else { return }
                 workbenchHistory.record(workbenchRecipe)
             }
             .onChange(of: session.profile.userID) { _, _ in
@@ -7092,6 +7097,24 @@ struct WorkoutTemplateBuilderView: View {
               runMode: studioBasicRunMode)
     }
 
+    private func setReorderActivity(_ active: Bool) {
+        guard active != reorderInProgress else { return }
+        if active {
+            workbenchHistory.record(workbenchRecipe)
+            pendingDraftCheckpoint?.cancel()
+            pendingDraftCheckpoint = nil
+            reorderInProgress = true
+        } else {
+            reorderInProgress = false
+            workbenchHistory.record(workbenchRecipe)
+            savedToMyWorkouts = false
+            if manualDurationMinutes == nil {
+                durationInputText = knownDurationMinutes.map(String.init) ?? ""
+            }
+            scheduleWorkoutDraftCheckpoint()
+        }
+    }
+
     private var workbenchHistoryBar: some View {
         HStack(spacing: 5) {
             Button {
@@ -7104,7 +7127,7 @@ struct WorkoutTemplateBuilderView: View {
                     .labelStyle(.iconOnly)
                     .font(.subheadline.weight(.semibold)).frame(width: 44, height: 44)
             }
-            .disabled(!workbenchHistory.canUndo)
+            .disabled(reorderInProgress || !workbenchHistory.canUndo)
             .accessibilityIdentifier("athlth-ipad-workbench-undo")
             Button {
                 workbenchHistory.record(workbenchRecipe)
@@ -7114,7 +7137,7 @@ struct WorkoutTemplateBuilderView: View {
                     .labelStyle(.iconOnly)
                     .font(.subheadline.weight(.semibold)).frame(width: 44, height: 44)
             }
-            .disabled(!workbenchHistory.canRedo)
+            .disabled(reorderInProgress || !workbenchHistory.canRedo)
             .accessibilityIdentifier("athlth-ipad-workbench-redo")
         }
         .buttonStyle(.borderless)
@@ -7446,7 +7469,7 @@ struct WorkoutTemplateBuilderView: View {
                     openWorkbenchCoach()
                 }
                 .accessibilityIdentifier("athlth-studio-universal-coach")
-                if collaborationWorkoutID == nil {
+                if collaborationWorkoutID == nil || usesDirectTrainTogetherSetup {
                     coachActionTile(tr("Improve with Coach", "Forbedre med Coach"), symbol: "checkmark.seal") {
                         showingWorkoutReviewCoach = true
                     }
@@ -7683,8 +7706,10 @@ struct WorkoutTemplateBuilderView: View {
     private var editorWithPresentation: AnyView {
         AnyView(editorScrollContent
             .sheet(isPresented: $showingWorkoutReviewCoach) {
-                ATHLTHStudioWorkoutReviewCoach(source: blocks, kind: resolvedWorkoutKind, plannedDay: plannedDate, alternatives: compatibleAlternatives, replacement: compatibleReplacement) { original, revised in
-                    guard blocks == original, blocks.map(\.editorDragID) == original.map(\.editorDragID), session.signedIn, collaborationWorkoutID == nil else { return false }
+                ATHLTHStudioWorkoutReviewCoach(source: blocks, kind: resolvedWorkoutKind, plannedDay: plannedDate,
+                    usesPersonalEvidence: collaborationWorkoutID == nil && !usesDirectTrainTogetherSetup,
+                    alternatives: compatibleAlternatives, replacement: compatibleReplacement) { original, revised in
+                    guard blocks == original, blocks.map(\.editorDragID) == original.map(\.editorDragID), session.signedIn, collaborationWorkoutID == nil || usesDirectTrainTogetherSetup else { return false }
                     let previous = blocks
                     blocks = revised
                     if let issue = onValidateSave?(workoutSnapshot()) {
@@ -8833,10 +8858,8 @@ struct WorkoutTemplateBuilderView: View {
             // buried beneath the activity and library add actions.
             if !blocks.isEmpty {
                 basicWorkoutContents
-                if collaborationWorkoutID == nil && !usesDirectTrainTogetherSetup &&
-                    onSaveSharedRevision == nil && onFinalizeSharedWorkout == nil {
-                    ATHLTHWorkoutPersonalReferenceCard(blocks: blocks)
-                }
+                // Read-only local estimates never enter the shared recipe.
+                ATHLTHWorkoutPersonalReferenceCard(blocks: blocks)
             }
 
             Text(tr("Make it yours", "Gjør økten til din"))
@@ -9876,6 +9899,7 @@ struct WorkoutTemplateBuilderView: View {
         if overviewLiveDrag.activeID == nil {
             guard overviewLiveDrag.begin(at: start, rows: rows,
                 blocks: blocks, phases: studioVisiblePhases, gripWidth: 64) else { return }
+            setReorderActivity(true)
         }
         guard let id = overviewLiveDrag.activeID else { return }
         let direction = overviewLiveDrag.track(point)
@@ -9902,6 +9926,7 @@ struct WorkoutTemplateBuilderView: View {
         withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.9)) {
             overviewLiveDrag.reset()
         }
+        setReorderActivity(false)
         persistWorkoutDraft()
     }
 
@@ -9914,6 +9939,7 @@ struct WorkoutTemplateBuilderView: View {
             blocks = original
             studioVisiblePhases = phases
         }
+        setReorderActivity(false)
         persistWorkoutDraft()
     }
 
@@ -10269,7 +10295,8 @@ struct WorkoutTemplateBuilderView: View {
             actions: actions,
             allowsStrengthForms: mayInsertStrengthModes,
             showsEmbeddedDragLibrary: studioPanelCount != 3,
-            inlineSelectedID: inlineStudioIntervalID ?? inlineStudioStepID
+            inlineSelectedID: inlineStudioIntervalID ?? inlineStudioStepID,
+            onReorderActivityChanged: setReorderActivity
         ))
     }
 
@@ -13866,6 +13893,7 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
     let source: [WorkoutTemplateBlock]
     let kind: WorkoutKind
     let plannedDay: Date?
+    let usesPersonalEvidence: Bool
     let alternatives: (WorkoutTemplateBlock) -> [ExerciseLibraryEntry]
     let replacement: (WorkoutTemplateBlock, ExerciseLibraryEntry) -> WorkoutTemplateBlock
     let onApply: ([WorkoutTemplateBlock], [WorkoutTemplateBlock]) -> Bool
@@ -13885,7 +13913,7 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
         let revised: [WorkoutTemplateBlock]?
     }
     private var freshReadiness: RecoveryReadinessSummary? {
-        guard plannedDay.map({ Calendar.current.isDateInToday($0) }) ?? true else { return nil }
+        guard usesPersonalEvidence, plannedDay.map({ Calendar.current.isDateInToday($0) }) ?? true else { return nil }
         return ATHLTHTrainRecoveryAdvisor.freshReadiness(health.recovery, sleepEnd: health.sleep.sleepEnd,
             hrvDate: health.heart.hrvDate, restingDate: health.heart.restingHeartRateDate)
     }
@@ -13906,7 +13934,7 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
         guard let token = request, session.signedIn else { return }
         let owner = session.profile.userID
         var muscleRecovery: [RecoveryAIMuscleInput] = []
-        if (plannedDay.map { Calendar.current.isDateInToday($0) } ?? true),
+        if usesPersonalEvidence, (plannedDay.map { Calendar.current.isDateInToday($0) } ?? true),
            CoachHistoryPermission.isEnabled(userID: owner) {
             muscleRecovery = await ATHLTHCoachMuscleRecoveryContext.snapshot(
                 userID: owner, history: strengthHistory.workoutHistory, workouts: health.workouts)
@@ -13949,12 +13977,12 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
                 }
             }
             result.append(Proposal(title: "Tilpass til dagsformen", reason: lighter == source ? "Ferske målinger tilsier en roligere økt. Vurder å redusere intensiteten manuelt; ingen trygg automatisk justering av disse deløktene." : "Færre arbeidssett eller lavere eksplisitt innsatsmål. Ingen økning i belastning.", revised: lighter == source ? nil : lighter))
-        } else {
+        } else if usesPersonalEvidence {
             result.append(Proposal(title: "Dagsform", reason: freshReadiness == nil ? "Ingen fersk, relevant dagsform tilgjengelig. Coach gjetter ikke." : "Ingen automatisk økning i belastning basert på dagsformen.", revised: nil))
         }
         // Descriptive local estimates only, after the user requests analysis.
         // Never write a historical speed or load into the workout recipe.
-        if CoachHistoryPermission.isEnabled(userID: owner) {
+        if usesPersonalEvidence, CoachHistoryPermission.isEnabled(userID: owner) {
             let references = ATHLTHWorkoutPersonalReferences.make(
                 blocks: source, workouts: health.workouts,
                 strengthHistory: strengthHistory.workoutHistory, entries: exerciseLibrary.selectableExercises)
@@ -14052,6 +14080,10 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
         NavigationStack {
             List {
                 Section {
+                    if !usesPersonalEvidence {
+                        Label("Fellesøkt – forslag basert på økten, ikke personlig helsehistorikk.", systemImage: "person.2")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     TextField("Jeg har 35 minutter. Behold alle dragene.", text: $goal, axis: .vertical)
                     LabeledContent("Nåværende varighet", value: duration(source))
                     Stepper("Tidsgrense \(timeLimit) min", value: $timeLimit, in: 5...180)

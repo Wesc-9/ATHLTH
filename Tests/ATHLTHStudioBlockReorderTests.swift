@@ -347,4 +347,18 @@ final class ATHLTHStudioBlockReorderTests: XCTestCase {
             frames: frames, centerY: 250, direction: -1))
     }
 
+
+    func testOnlyActualMountedGripCanBeginHostDrag() {
+        let drag = ATHLTHLiveCardDrag()
+        let id = UUID()
+        drag.frames[id] = CGRect(x: 10, y: 20, width: 300, height: 100)
+        drag.gripFrames[id] = CGRect(x: 22, y: 65, width: 28, height: 28)
+        XCTAssertTrue(drag.containsGrip(at: CGPoint(x: 36, y: 78)))
+        XCTAssertFalse(drag.containsGrip(at: CGPoint(x: 36, y: 40))) // environment icon
+        XCTAssertFalse(drag.containsGrip(at: CGPoint(x: 120, y: 78))) // artwork/title
+        XCTAssertFalse(drag.containsGrip(at: CGPoint(x: 285, y: 78))) // menu
+        drag.frames.removeValue(forKey: id)
+        XCTAssertFalse(drag.containsGrip(at: CGPoint(x: 36, y: 78))) // unmounted row
+    }
+
 }

@@ -38,8 +38,6 @@ struct ATHLTHPlannedWorkoutStepRow: View {
     var onHostGripFrame: ((CGRect) -> Void)? = nil
     @GestureState private var reorderGestureActive = false
 
-    @State private var horizontalDrag: CGFloat = 0
-    @State private var measuredRowWidth: CGFloat = 320
 
     /// Require a deliberate leftward gesture across most of the row,
     /// rather than exposing a red destructive button on a small swipe.
@@ -197,38 +195,6 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                     onReorderEnd()
                 } else {
                     onReorderCancel?()
-                }
-            }
-    }
-
-    // Subtle movement confirms the gesture without exposing a red tray.
-    private var swipeOffset: CGFloat {
-        max(-55, min(0, horizontalDrag * 0.30))
-    }
-
-    private var swipeGesture: some Gesture {
-        DragGesture(minimumDistance: 18)
-            .onChanged { value in
-                guard abs(value.translation.width) >
-                      abs(value.translation.height) * 1.35 else { return }
-                let offset = min(0, value.translation.width)
-                if abs(offset - horizontalDrag) >= 1 {
-                    horizontalDrag = offset
-                }
-            }
-            .onEnded { value in
-                let delete = Self.shouldDeleteSwipe(
-                    horizontal: value.translation.width,
-                    vertical: value.translation.height,
-                    rowWidth: measuredRowWidth
-                )
-                if horizontalDrag != 0 {
-                    withAnimation(.easeOut(duration: 0.16)) {
-                        horizontalDrag = 0
-                    }
-                }
-                if delete {
-                    onDelete()
                 }
             }
     }
@@ -529,20 +495,11 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                         : (advancedColors ? ATHLTHAdvancedWorkoutPalette.canvas : ATHLTHPlanDesign.canvas),
                     in: RoundedRectangle(cornerRadius: isPause ? 11 : 15)
                 )
-                .offset(x: swipeOffset)
                 .contentShape(Rectangle())
                 // Deletion remains in the options menu; vertical scrolling
                 // must not compete with a row-wide pan recognizer.
             }
             .frame(maxWidth: .infinity, minHeight: rowHeight)
             .clipped()
-            .onGeometryChange(for: CGFloat.self) { geometry in
-                geometry.size.width
-            } action: { _, width in
-                // Ignore subpixel geometry noise during interactive scroll.
-                if width > 0 && abs(width - measuredRowWidth) > 1 {
-                    measuredRowWidth = width
-                }
-            }
         }
     }
