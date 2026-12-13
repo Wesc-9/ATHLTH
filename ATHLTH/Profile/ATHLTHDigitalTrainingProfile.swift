@@ -204,7 +204,7 @@ struct ATHLTHDigitalTrainingProfileCard: View {
                     Image(systemName: "chevron.right").font(.caption2).foregroundStyle(gold)
                 }.frame(minHeight: 31)
                 ATHLTHTrainingRadar(metrics: snapshot.metrics, compact: true)
-                    .frame(height: 122)
+                    .frame(height: 132)
                 Text(snapshot.availableCount == 0 ? tr("Building your profile", "Bygger treningsprofilen") :
                     tr("\(snapshot.availableCount) of 6 dimensions", "\(snapshot.availableCount) av 6 dimensjoner"))
                     .font(.caption2).foregroundStyle(dim).lineLimit(1).minimumScaleFactor(0.7)
@@ -229,7 +229,7 @@ struct ATHLTHDigitalTrainingProfileCard: View {
                 }
                 Text(tr("Last 28 days · Personal indices", "Siste 28 dager · Personlige indekser"))
                     .font(.headline).foregroundStyle(ink)
-                Text(tr("For endurance, speed and strength, 50 means the same level as the previous 28 days. Other axes use their own explained scale. Missing evidence is left blank.", "For utholdenhet, hurtighet og styrke betyr 50 samme nivå som foregående 28 dager. De andre aksene har egne forklarte skalaer. Manglende data vises ikke som null."))
+                Text(tr("For endurance, speed and strength, 50 means the same level as the previous 28 days. Other axes use their own explained scale. Missing evidence leaves a gap in the chart, not a zero score.", "For utholdenhet, hurtighet og styrke betyr 50 samme nivå som foregående 28 dager. De andre aksene har egne forklarte skalaer. Manglende data gir et åpent parti i diagrammet, ikke en nullverdi."))
                     .font(.subheadline).foregroundStyle(dim)
                 ForEach(snapshot.metrics) { metric in
                     ATHLTHUnifiedCard(compact: true) {
@@ -258,8 +258,8 @@ private struct ATHLTHTrainingRadar: View {
     var body: some View {
         Canvas { context, size in
             let center = CGPoint(x: size.width / 2, y: size.height / 2)
-            let radius = max(1, min(size.width * (compact ? 0.29 : 0.31), size.height * 0.34))
-            let gold = ATHLTHPlanDesign.accentInk
+            let radius = max(1, min(size.width * (compact ? 0.29 : 0.31), size.height * (compact ? 0.35 : 0.34)))
+            let accent = ATHLTHPlanDesign.accentInk
             let dim = ATHLTHPlanDesign.secondaryInk
             func point(_ index: Int, _ scale: CGFloat) -> CGPoint {
                 let angle = Double(index) * .pi / 3 - .pi / 2
@@ -283,25 +283,40 @@ private struct ATHLTHTrainingRadar: View {
             let values = ATHLTHDigitalTrainingProfile.Axis.allCases.map { axis in
                 metrics.first(where: { $0.axis == axis })?.score
             }
-            if values.allSatisfy({ $0 != nil }) {
+            let points = values.enumerated().map { index, value in
+                value.map { point(index, CGFloat(min(100, max(0, $0))) / 100) }
+            }
+            let outline = StrokeStyle(lineWidth: compact ? 2.0 : 2.6, lineCap: .round, lineJoin: .round)
+            let measured = points.compactMap { $0 }
+            if measured.count == points.count, let first = measured.first {
                 var polygon = Path()
-                for index in 0..<6 {
-                    let p = point(index, CGFloat(values[index] ?? 0) / 100)
-                    if index == 0 { polygon.move(to: p) } else { polygon.addLine(to: p) }
-                }
+                polygon.move(to: first)
+                for p in measured.dropFirst() { polygon.addLine(to: p) }
                 polygon.closeSubpath()
-                context.fill(polygon, with: .color(gold.opacity(0.18)))
-                context.stroke(polygon, with: .color(gold), lineWidth: 1.4)
+                context.fill(polygon, with: .linearGradient(
+                    Gradient(colors: [accent.opacity(0.23), accent.opacity(0.07)]),
+                    startPoint: point(0, 1), endPoint: point(3, 1)))
+                context.stroke(polygon, with: .color(accent), style: outline)
+            } else {
+                // Connect only neighbouring measured axes, including the wraparound.
+                // Leave missing axes open; closing or filling would imply an unknown score.
+                var segments = Path()
+                for index in points.indices {
+                    let next = (index + 1) % points.count
+                    guard let start = points[index], let end = points[next] else { continue }
+                    segments.move(to: start)
+                    segments.addLine(to: end)
+                }
+                context.stroke(segments, with: .color(accent), style: outline)
             }
             for (index, axis) in ATHLTHDigitalTrainingProfile.Axis.allCases.enumerated() {
-                if let value = values[index] {
-                    let p = point(index, CGFloat(value) / 100)
-                    let dot: CGFloat = compact ? 4 : 6
-                    context.fill(Path(ellipseIn: CGRect(x: p.x-dot/2, y: p.y-dot/2, width: dot, height: dot)), with: .color(gold))
+                if let p = points[index] {
+                    let dot: CGFloat = compact ? 4.5 : 6.5
+                    context.fill(Path(ellipseIn: CGRect(x: p.x-dot/2, y: p.y-dot/2, width: dot, height: dot)), with: .color(accent))
                 }
-                let labelPoint = point(index, 1.37)
+                let labelPoint = point(index, compact ? 1.30 : 1.37)
                 let label = compact ? axis.compactTitle : axis.title
-                let font: Font = .system(size: compact ? 8 : 11, weight: .medium)
+                let font: Font = .system(size: compact ? 9 : 11, weight: .medium)
                 context.draw(Text(label).font(font).foregroundColor(values[index] == nil ? dim.opacity(0.6) : dim),
                              at: labelPoint, anchor: .center)
             }
