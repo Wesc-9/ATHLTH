@@ -265,6 +265,43 @@ final class MuscleRecoveryMinuteWeightingTests: XCTestCase {
         XCTAssertTrue(MuscleRecoveryEngine.statuses(history: [], sorenessRatings: [:]).isEmpty)
     }
 
+    func testInsightsStartsEveryMuscleAtOneHundredWithoutData() {
+        let statuses = MuscleRecoveryEngine.statuses(history: [], sorenessRatings: [:])
+        let rows = ATHLTHMuscleRecoveryPresentation.rows(statuses)
+        XCTAssertEqual(rows.map(\.muscleGroup), ATHLTHMuscleRecoveryPresentation.groups)
+        XCTAssertEqual(rows.count, 13)
+        XCTAssertTrue(rows.allSatisfy { $0.percent == 100 && !$0.hasEvidence && $0.isReady })
+        XCTAssertTrue(statuses.isEmpty) // Coach still has no recorded muscle evidence.
+    }
+
+    func testInsightsKeepsActualMuscleLoadAndSorenessWhileFillingMissingGroups() throws {
+        let now = Date()
+        let loaded = MuscleRecoveryStatus(muscleGroup: "Core", lastTrainedAt: now,
+            completedSets: 10, estimatedRecoveryHours: 24, soreness: .none,
+            recoveryDoses: [MuscleRecoveryDose(endedAt: now, load: 0.5, recoveryHours: 24)])
+        let soreness = MuscleRecoveryEngine.statuses(history: [], sorenessRatings: ["Chest": .moderate])
+        let rows = ATHLTHMuscleRecoveryPresentation.rows([loaded] + soreness)
+        let core = try XCTUnwrap(rows.first { $0.muscleGroup == "Core" })
+        let chest = try XCTUnwrap(rows.first { $0.muscleGroup == "Chest" })
+        let calves = try XCTUnwrap(rows.first { $0.muscleGroup == "Calves" })
+        XCTAssertLessThan(core.percent, 80)
+        XCTAssertLessThan(chest.percent, 80)
+        XCTAssertTrue(core.hasEvidence && chest.hasEvidence)
+        XCTAssertEqual(calves.percent, 100)
+        XCTAssertFalse(calves.hasEvidence)
+    }
+
+    func testInsightsPrefersRecordedRecoveredMusclesWhenRankingTies() throws {
+        let recovered = MuscleRecoveryStatus(muscleGroup: "Quads",
+            lastTrainedAt: Date().addingTimeInterval(-96 * 3600),
+            completedSets: 10, estimatedRecoveryHours: 24, soreness: .none)
+        let ranked = ATHLTHMuscleRecoveryPresentation.rankedRows([recovered])
+        let first = try XCTUnwrap(ranked.first)
+        XCTAssertEqual(first.muscleGroup, "Quads")
+        XCTAssertEqual(first.percent, 100)
+        XCTAssertTrue(first.hasEvidence)
+    }
+
 }
 
 extension MuscleRecoveryMinuteWeightingTests {

@@ -283,14 +283,45 @@ enum ATHLTHInsightsMuscleRanking {
     }
 }
 
-/// One presentation scale for the shared recovery engine. Unknown groups
-/// remain neutral; the colors indicate an estimate, not a diagnosis.
+/// One presentation scale for the shared recovery engine. Missing muscle
+/// evidence starts at 100% in this display only; it is not measured recovery.
 enum ATHLTHMuscleRecoveryPresentation {
     static let groups = ["Chest", "Back", "Lower Back", "Shoulders", "Arms",
                          "Core", "Glutes", "Adductors", "Hip Flexors",
                          "Quads", "Hamstrings", "Calves", "Shins"]
 
     static let readyPercent = MuscleRecoveryStatus.readyPercent
+
+    struct Row: Identifiable, Equatable {
+        let muscleGroup: String
+        let percent: Int
+        let hasEvidence: Bool
+        var id: String { muscleGroup }
+        var isReady: Bool { percent >= ATHLTHMuscleRecoveryPresentation.readyPercent }
+    }
+
+    /// Complete the display without inventing underlying workout or Coach evidence.
+    static func rows(_ statuses: [MuscleRecoveryStatus]) -> [Row] {
+        let byGroup = Dictionary(statuses.map { ($0.muscleGroup, $0) },
+                                 uniquingKeysWith: { first, _ in first })
+        return groups.map { group in
+            let status = byGroup[group]
+            return Row(muscleGroup: group, percent: status.map(percent) ?? 100,
+                       hasEvidence: status != nil)
+        }
+    }
+
+    static func rankedRows(_ statuses: [MuscleRecoveryStatus]) -> [Row] {
+        // Preserve previously supported recorded groups outside the fixed overview.
+        let extra = statuses.filter { !groups.contains($0.muscleGroup) }.map {
+            Row(muscleGroup: $0.muscleGroup, percent: percent($0), hasEvidence: true)
+        }
+        return (rows(statuses) + extra).sorted {
+            if $0.percent != $1.percent { return $0.percent > $1.percent }
+            if $0.hasEvidence != $1.hasEvidence { return $0.hasEvidence }
+            return $0.muscleGroup < $1.muscleGroup
+        }
+    }
 
     static func isReady(_ status: MuscleRecoveryStatus) -> Bool {
         percent(status) >= readyPercent
@@ -334,18 +365,14 @@ struct ATHLTHInsightsMuscleCard: View {
     @State private var showAllMuscles = false
 
     var body: some View {
-        let ranked = statuses.sorted {
-            let lhs = ATHLTHMuscleRecoveryPresentation.percent($0)
-            let rhs = ATHLTHMuscleRecoveryPresentation.percent($1)
-            return lhs == rhs ? $0.muscleGroup < $1.muscleGroup : lhs > rhs
-        }
-        let ready = Array(ranked.filter { ATHLTHMuscleRecoveryPresentation.isReady($0) }.prefix(2))
-        let rest = Array(ranked.reversed().filter { !ATHLTHMuscleRecoveryPresentation.isReady($0) }.prefix(2))
-        let byGroup = Dictionary(statuses.map { ($0.muscleGroup, $0) }, uniquingKeysWith: { first, _ in first })
+        let rows = ATHLTHMuscleRecoveryPresentation.rows(statuses)
+        let ranked = ATHLTHMuscleRecoveryPresentation.rankedRows(statuses)
+        let ready = Array(ranked.filter(\.isReady).prefix(2))
+        let rest = Array(ranked.reversed().filter { !$0.isReady }.prefix(2))
         var tints: [StrengthMuscleRegion: Color] = [:]
-        for status in ranked {
-            for region in ATHLTHMuscleRecoveryPresentation.regions(status.muscleGroup) {
-                tints[region] = ATHLTHMuscleRecoveryPresentation.tint(ATHLTHMuscleRecoveryPresentation.percent(status))
+        for row in ranked {
+            for region in ATHLTHMuscleRecoveryPresentation.regions(row.muscleGroup) {
+                tints[region] = ATHLTHMuscleRecoveryPresentation.tint(row.percent)
             }
         }
         let profile = StrengthMuscleProfile(activations: tints.keys.map {
@@ -382,8 +409,8 @@ struct ATHLTHInsightsMuscleCard: View {
 
             DisclosureGroup(isExpanded: $showAllMuscles) {
                 VStack(spacing: 12) {
-                    ForEach(ATHLTHMuscleRecoveryPresentation.groups, id: \.self) { group in
-                        muscleRow(group, percent: byGroup[group].map(ATHLTHMuscleRecoveryPresentation.percent))
+                    ForEach(rows) { row in
+                        muscleRow(row)
                     }
                 }.padding(.top, 12)
             } label: {
@@ -396,8 +423,8 @@ struct ATHLTHInsightsMuscleCard: View {
             .background(ATHLTHInsightsStyle.canvas, in: RoundedRectangle(cornerRadius: 15))
 
             Text(ATHLTHLocalization.choose(
-                english: "Estimated recovery from the last 14 days of recorded training and check-ins. 100% means no remaining estimated load, not a guarantee that training is safe. A dash means missing muscle-specific evidence, not zero recovery.",
-                norwegian: "Estimert restitusjon fra de siste 14 dagenes registrerte trening og innsjekk. 100 % betyr ingen gjenværende estimert belastning, ikke en garanti for at trening er trygg. En strek betyr manglende muskelspesifikke data, ikke null restitusjon."
+                english: "Estimated recovery from the last 14 days of recorded training and check-ins. Without muscle-specific data, 100% is the starting value. It is not a measurement or a guarantee that training is safe.",
+                norwegian: "Estimert restitusjon fra de siste 14 dagenes registrerte trening og innsjekk. Uten muskelspesifikke data er 100 % startverdien. Det er ikke en måling eller en garanti for at trening er trygg."
             ))
             .font(.caption2).foregroundStyle(ATHLTHInsightsStyle.muted)
             .fixedSize(horizontal: false, vertical: true)
@@ -414,25 +441,23 @@ struct ATHLTHInsightsMuscleCard: View {
             .accessibilityLabel(ATHLTHLocalization.choose(english: "Estimated recovery by muscle group", norwegian: "Estimert restitusjon per muskelgruppe"))
     }
 
-    private func ranking(ready: [MuscleRecoveryStatus], rest: [MuscleRecoveryStatus]) -> some View {
+    private func ranking(ready: [ATHLTHMuscleRecoveryPresentation.Row], rest: [ATHLTHMuscleRecoveryPresentation.Row]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             rankingSection(ATHLTHLocalization.choose(english: "READY TO TRAIN", norwegian: "KLAR FOR TRENING"), rows: ready)
             rankingSection(ATHLTHLocalization.choose(english: "NEEDS RECOVERY", norwegian: "TRENGER RESTITUSJON"), rows: rest)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func rankingSection(_ title: String, rows: [MuscleRecoveryStatus]) -> some View {
+    private func rankingSection(_ title: String, rows: [ATHLTHMuscleRecoveryPresentation.Row]) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(title).font(.caption2.weight(.bold)).tracking(0.5)
                 .foregroundStyle(ATHLTHInsightsStyle.muted)
             if rows.isEmpty {
-                Text(statuses.isEmpty
-                     ? ATHLTHLocalization.choose(english: "Not enough data", norwegian: "For lite data")
-                     : ATHLTHLocalization.choose(english: "None in this category", norwegian: "Ingen i denne kategorien"))
+                Text(ATHLTHLocalization.choose(english: "None in this category", norwegian: "Ingen i denne kategorien"))
                     .font(.caption).foregroundStyle(ATHLTHInsightsStyle.muted)
             } else {
-                ForEach(rows) { status in
-                    muscleRow(status.muscleGroup, percent: ATHLTHMuscleRecoveryPresentation.percent(status))
+                ForEach(rows) { row in
+                    muscleRow(row)
                 }
             }
         }
@@ -452,27 +477,28 @@ struct ATHLTHInsightsMuscleCard: View {
         }
     }
 
-    private func muscleRow(_ group: String, percent: Int?) -> some View {
+    private func muscleRow(_ row: ATHLTHMuscleRecoveryPresentation.Row) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(recoveryCoachMuscleName(group)).font(.caption.weight(.semibold))
+                Text(recoveryCoachMuscleName(row.muscleGroup)).font(.caption.weight(.semibold))
                     .foregroundStyle(ATHLTHInsightsStyle.ink)
                 Spacer(minLength: 0)
-                Text(percent.map { "\($0)%" } ?? "–")
+                Text("\(row.percent)%")
                     .font(.subheadline.weight(.semibold)).monospacedDigit()
-                    .foregroundStyle(percent.map(ATHLTHMuscleRecoveryPresentation.tint) ?? ATHLTHInsightsStyle.muted)
+                    .foregroundStyle(ATHLTHMuscleRecoveryPresentation.tint(row.percent))
             }
             GeometryReader { geometry in
                 Capsule().fill(ATHLTHInsightsStyle.track)
                     .overlay(alignment: .leading) {
-                        if let percent {
-                            Capsule().fill(ATHLTHMuscleRecoveryPresentation.tint(percent))
-                                .frame(width: geometry.size.width * CGFloat(percent) / 100)
-                        }
+                        Capsule().fill(ATHLTHMuscleRecoveryPresentation.tint(row.percent))
+                            .frame(width: geometry.size.width * CGFloat(row.percent) / 100)
                     }
             }.frame(height: 5)
         }
         .accessibilityElement(children: .combine)
+        .accessibilityHint(row.hasEvidence ? "" : ATHLTHLocalization.choose(
+            english: "Starting value, no recorded muscle-specific data",
+            norwegian: "Startverdi, ingen registrerte muskelspesifikke data"))
     }
 }
 
