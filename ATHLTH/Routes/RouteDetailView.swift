@@ -92,6 +92,7 @@ struct RouteDetailView: View {
 
     let route: TrainingRoute
     var ghostCompetitionSetup = false
+    var onSelect: ((TrainingRoute) -> Void)? = nil
 
     @State private var coverSelection: PhotosPickerItem?
     @State private var coverError: String?
@@ -416,10 +417,10 @@ struct RouteDetailView: View {
             // Keep lazy mounting, card order and visibility conditions intact.
             LazyVStack(spacing: 16) {
                 AnyView(overviewCard)
-                if isOwner && !isPublicTrail && currentRoute.sharedSourceRouteID == nil {
+                if onSelect == nil && isOwner && !isPublicTrail && currentRoute.sharedSourceRouteID == nil {
                     AnyView(routeCoverEditor)
                 }
-                if ghostCompetitionSetup {
+                if ghostCompetitionSetup && onSelect == nil {
                     AnyView(ghostOpponentCard)
                 }
                 AnyView(mapCard)
@@ -431,15 +432,15 @@ struct RouteDetailView: View {
                     AnyView(trailIntelligenceCard)
                 }
 
-                if isOwner {
+                if onSelect == nil && isOwner {
                     AnyView(privacyCard)
                 }
 
                 AnyView(attemptDirectionCard)
-                AnyView(performanceCard)
+                if onSelect == nil { AnyView(performanceCard) }
                 AnyView(leaderboardCard)
                 AnyView(attemptsCard)
-                AnyView(actionsCard)
+                if onSelect == nil { AnyView(actionsCard) }
             }
             .padding()
             .padding(.bottom, 80)
@@ -511,7 +512,7 @@ struct RouteDetailView: View {
                     }
                 }
             }
-            if isOwner {
+            if onSelect == nil && isOwner {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button {
@@ -1592,13 +1593,17 @@ struct RouteDetailView: View {
                 }
 
                 Button {
-                    routeToStart = directedRoute
+                    if let onSelect {
+                        onSelect(currentRoute)
+                    } else {
+                        routeToStart = directedRoute
+                    }
                 } label: {
                     HStack(spacing: 9) {
-                        Image(systemName: "play.fill")
-                        Text(ATHLTHLocalization.choose(
-                            english: "Start workout", norwegian: "Start økt"
-                        ))
+                        Image(systemName: onSelect == nil ? "play.fill" : "plus")
+                        Text(onSelect == nil
+                             ? ATHLTHLocalization.choose(english: "Start workout", norwegian: "Start økt")
+                             : ATHLTHLocalization.choose(english: "Add to workout", norwegian: "Legg til i økten"))
                         Spacer(minLength: 0)
                         Image(systemName: "arrow.right")
                     }
@@ -1612,12 +1617,18 @@ struct RouteDetailView: View {
                     )
                 }
                 .buttonStyle(.plain)
-                .disabled(phoneWorkout.active != nil)
-                .opacity(phoneWorkout.active != nil ? 0.5 : 1)
-                .accessibilityHint(ATHLTHLocalization.choose(
-                    english: "Opens Basic Quick Train with this route selected.",
-                    norwegian: "Åpner enkel Quick Train med denne ruten valgt."
-                ))
+                .disabled(onSelect == nil && phoneWorkout.active != nil)
+                .opacity(onSelect == nil && phoneWorkout.active != nil ? 0.5 : 1)
+                .accessibilityIdentifier(onSelect == nil ? "route-start-workout" : "route-add-to-workout")
+                .accessibilityHint(onSelect == nil
+                    ? ATHLTHLocalization.choose(
+                        english: "Opens Basic Quick Train with this route selected.",
+                        norwegian: "Åpner enkel Quick Train med denne ruten valgt."
+                    )
+                    : ATHLTHLocalization.choose(
+                        english: "Adds this route to the workout you are editing.",
+                        norwegian: "Legger denne ruten til i økten du redigerer."
+                    ))
 
                 Text(ATHLTHLocalization.choose(
                     english: "Walking and running times are estimates based on distance.",

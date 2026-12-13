@@ -900,20 +900,12 @@ struct RouteLibraryListView: View {
         }
     }
 
-    private func publicSelectionButton(_ entry: RouteLibraryEntry) -> some View {
-        Button {
-            guard let route = hydratedRoutes[entry.id] else { return }
+    private func detailSelection(for entry: RouteLibraryEntry) -> ((TrainingRoute) -> Void)? {
+        guard onSelect != nil else { return nil }
+        return { route in
             markRecent(entry)
             selectPublicRoute(route)
-        } label: {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(ATHLTHTheme.accentDeep)
-                .frame(width: 38, height: 42)
         }
-        .buttonStyle(.plain)
-        .disabled(hydratedRoutes[entry.id] == nil)
-        .accessibilityLabel(tr("Use route", "Bruk rute"))
     }
 
     private func databaseCompactTile(_ entry: RouteLibraryEntry) -> some View {
@@ -922,7 +914,8 @@ struct RouteLibraryListView: View {
                 RouteLibraryDetailLoader(
                     routeID: entry.id,
                     sourceType: entry.sourceType ?? "community",
-                    ghostCompetitionSetup: ghostCompetitionSetup
+                    ghostCompetitionSetup: ghostCompetitionSetup,
+                     onSelect: detailSelection(for: entry)
                 )
             } label: {
                 VStack(alignment: .leading, spacing: 7) {
@@ -954,14 +947,15 @@ struct RouteLibraryListView: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                if onSelect != nil { publicSelectionButton(entry) }
-                LibraryFavoriteButton(
-                    kind: .route,
-                    itemID: entry.id.uuidString,
-                    title: entry.title,
-                    subtitle: String(format: "%.1f km", entry.distanceKilometers),
-                    icon: "map.fill"
-                )
+                if onSelect == nil {
+                    LibraryFavoriteButton(
+                        kind: .route,
+                        itemID: entry.id.uuidString,
+                        title: entry.title,
+                        subtitle: String(format: "%.1f km", entry.distanceKilometers),
+                        icon: "map.fill"
+                    )
+                }
             }
         }
         .padding(10)
@@ -1024,7 +1018,8 @@ struct RouteLibraryListView: View {
                     RouteLibraryDetailLoader(
                         routeID: entry.id,
                         sourceType: entry.sourceType ?? "community",
-                        ghostCompetitionSetup: ghostCompetitionSetup
+                        ghostCompetitionSetup: ghostCompetitionSetup,
+                     onSelect: detailSelection(for: entry)
                     )
                 } label: {
                     VStack(alignment: .leading, spacing: 5) {
@@ -1046,28 +1041,30 @@ struct RouteLibraryListView: View {
                 }
                 .buttonStyle(.plain)
 
-                LibraryFavoriteButton(
-                    kind: .route,
-                    itemID: entry.id.uuidString,
-                    title: entry.title,
-                    subtitle: String(format: "%.1f km", entry.distanceKilometers),
-                    icon: "map.fill"
-                )
-                Menu {
-                    if hydratedRoutes[entry.id] != nil {
-                        NavigationLink {
-                            ChallengeCreationView(preselectedRouteID: entry.id)
-                        } label: {
-                            Label(tr("Create challenge", "Opprett utfordring"),
-                                  systemImage: "trophy.fill")
+                if onSelect == nil {
+                    LibraryFavoriteButton(
+                        kind: .route,
+                        itemID: entry.id.uuidString,
+                        title: entry.title,
+                        subtitle: String(format: "%.1f km", entry.distanceKilometers),
+                        icon: "map.fill"
+                    )
+                    Menu {
+                        if hydratedRoutes[entry.id] != nil {
+                            NavigationLink {
+                                ChallengeCreationView(preselectedRouteID: entry.id)
+                            } label: {
+                                Label(tr("Create challenge", "Opprett utfordring"),
+                                      systemImage: "trophy.fill")
+                            }
                         }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.headline)
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                            .frame(width: 36, height: 36)
+                            .background(ATHLTHPlanDesign.warmSurface, in: Circle())
                     }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.headline)
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                        .frame(width: 36, height: 36)
-                        .background(ATHLTHPlanDesign.warmSurface, in: Circle())
                 }
             }
 
@@ -1107,7 +1104,8 @@ struct RouteLibraryListView: View {
                     RouteLibraryDetailLoader(
                         routeID: entry.id,
                         sourceType: entry.sourceType ?? "community",
-                        ghostCompetitionSetup: ghostCompetitionSetup
+                        ghostCompetitionSetup: ghostCompetitionSetup,
+                     onSelect: detailSelection(for: entry)
                     )
                 } label: {
                     Label(tr("Details", "Detaljer"), systemImage: "arrow.up.right")
@@ -1118,23 +1116,23 @@ struct RouteLibraryListView: View {
                 .simultaneousGesture(TapGesture().onEnded {
                     markRecent(entry)
                 })
-                Button {
-                    guard let route = hydratedRoutes[entry.id] else { return }
-                    markRecent(entry)
-                    if onSelect != nil { selectPublicRoute(route) }
-                    else { routeToQuickTrain = route }
-                } label: {
-                    Label(onSelect != nil ? tr("Use route", "Bruk rute") : tr("Start workout", "Start økt"),
-                          systemImage: onSelect != nil ? "checkmark.circle" : "figure.run")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 46)
-                        .background(ATHLTHPlanDesign.ink,
-                                    in: RoundedRectangle(cornerRadius: 13))
+                if onSelect == nil {
+                    Button {
+                        guard let route = hydratedRoutes[entry.id] else { return }
+                        markRecent(entry)
+                        routeToQuickTrain = route
+                    } label: {
+                        Label(tr("Start workout", "Start økt"), systemImage: "figure.run")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                            .background(ATHLTHPlanDesign.ink,
+                                        in: RoundedRectangle(cornerRadius: 13))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(hydratedRoutes[entry.id] == nil)
+                    .opacity(hydratedRoutes[entry.id] == nil ? 0.45 : 1)
                 }
-                .buttonStyle(.plain)
-                .disabled(hydratedRoutes[entry.id] == nil)
-                .opacity(hydratedRoutes[entry.id] == nil ? 0.45 : 1)
             }
         }
         .padding(12)
@@ -1151,7 +1149,8 @@ struct RouteLibraryListView: View {
                 RouteLibraryDetailLoader(
                     routeID: entry.id,
                     sourceType: entry.sourceType ?? "community",
-                    ghostCompetitionSetup: ghostCompetitionSetup
+                    ghostCompetitionSetup: ghostCompetitionSetup,
+                     onSelect: detailSelection(for: entry)
                 )
             } label: {
                 HStack(spacing: 10) {
@@ -1183,13 +1182,14 @@ struct RouteLibraryListView: View {
                 }
             }
             .buttonStyle(.plain)
-            if onSelect != nil { publicSelectionButton(entry) }
-            LibraryFavoriteButton(
-                kind: .route, itemID: entry.id.uuidString,
-                title: entry.title,
-                subtitle: String(format: "%.1f km", entry.distanceKilometers),
-                icon: "map.fill"
-            )
+            if onSelect == nil {
+                LibraryFavoriteButton(
+                    kind: .route, itemID: entry.id.uuidString,
+                    title: entry.title,
+                    subtitle: String(format: "%.1f km", entry.distanceKilometers),
+                    icon: "map.fill"
+                )
+            }
         }
         .padding(11)
         .athlthPlanCard()
@@ -1434,13 +1434,14 @@ struct RouteLibraryDetailLoader: View {
     let routeID: UUID
     var sourceType: String = "community"
     var ghostCompetitionSetup = false
+    var onSelect: ((TrainingRoute) -> Void)? = nil
     @State private var route: TrainingRoute?
     @State private var errorMessage: String?
 
     var body: some View {
         Group {
             if let route {
-                RouteDetailView(route: route, ghostCompetitionSetup: ghostCompetitionSetup)
+                RouteDetailView(route: route, ghostCompetitionSetup: ghostCompetitionSetup, onSelect: onSelect)
             } else if let errorMessage {
                 ContentUnavailableView {
                     Label("Route unavailable", systemImage: "map")

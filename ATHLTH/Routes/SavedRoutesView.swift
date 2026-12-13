@@ -364,6 +364,14 @@ struct SavedRoutesView: View {
         }
     }
 
+    private var detailSelection: ((TrainingRoute) -> Void)? {
+        guard let onSelect else { return nil }
+        return { route in
+            markRecent(route)
+            selectRoute(route, action: onSelect)
+        }
+    }
+
     private var visibleRoutes: [PositionedSavedRoute] {
         let needle = search.trimmingCharacters(in: .whitespacesAndNewlines)
         let candidates = sourceRoutes.filter { route in
@@ -830,7 +838,7 @@ struct SavedRoutesView: View {
         let route = entry.route
         return HStack(spacing: 12) {
             ATHLTHStudioLibraryDetailLink(id: route.id.uuidString) {
-                RouteDetailView(route: route)
+                RouteDetailView(route: route, onSelect: detailSelection)
             } label: {
                 HStack(spacing: 12) {
                     RouteMapSnapshotThumbnail(route: route, height: 82)
@@ -864,19 +872,7 @@ struct SavedRoutesView: View {
                 markRecent(route)
             })
 
-            if let onSelect {
-                Button {
-                    markRecent(route)
-                    selectRoute(route, action: onSelect)
-                } label: {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(ATHLTHTheme.accentDeep)
-                        .frame(width: 38, height: 42)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(tr("Use route", "Bruk rute"))
-            } else {
+            if onSelect == nil {
                 Button {
                     markRecent(route)
                     routeToQuickTrain = route
@@ -888,13 +884,13 @@ struct SavedRoutesView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(tr("Start workout", "Start økt"))
+                LibraryFavoriteButton(
+                    kind: .route, itemID: favoriteItemID(route),
+                    title: route.title,
+                    subtitle: String(format: "%.1f km", route.distanceKilometers),
+                    icon: "map.fill"
+                )
             }
-            LibraryFavoriteButton(
-                kind: .route, itemID: favoriteItemID(route),
-                title: route.title,
-                subtitle: String(format: "%.1f km", route.distanceKilometers),
-                icon: "map.fill"
-            )
         }
         .padding(11)
         .athlthPlanCard()
@@ -975,7 +971,7 @@ struct SavedRoutesView: View {
         let route = entry.route
         return VStack(alignment: .leading, spacing: 7) {
             ATHLTHStudioLibraryDetailLink(id: route.id.uuidString) {
-                RouteDetailView(route: route)
+                RouteDetailView(route: route, onSelect: detailSelection)
             } label: {
                 VStack(alignment: .leading, spacing: 7) {
                     RouteMapSnapshotThumbnail(
@@ -999,18 +995,7 @@ struct SavedRoutesView: View {
             .simultaneousGesture(TapGesture().onEnded { markRecent(route) })
 
             HStack {
-                if let onSelect {
-                    Button {
-                        markRecent(route)
-                        selectRoute(route, action: onSelect)
-                    } label: {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(ATHLTHTheme.accentDeep)
-                            .frame(width: 38, height: 35)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(tr("Use route", "Bruk rute"))
-                } else {
+                if onSelect == nil {
                     LibraryFavoriteButton(
                         kind: .route, itemID: favoriteItemID(route),
                         title: route.title,
@@ -1076,24 +1061,26 @@ struct SavedRoutesView: View {
                     }
                 }
                 Spacer(minLength: 4)
-                LibraryFavoriteButton(
-                    kind: .route, itemID: favoriteItemID(route),
-                    title: route.title,
-                    subtitle: String(format: "%.1f km", route.distanceKilometers),
-                    icon: "map.fill"
-                )
-                Menu {
-                    NavigationLink {
-                        ChallengeCreationView(preselectedRouteID: route.id)
+                if onSelect == nil {
+                    LibraryFavoriteButton(
+                        kind: .route, itemID: favoriteItemID(route),
+                        title: route.title,
+                        subtitle: String(format: "%.1f km", route.distanceKilometers),
+                        icon: "map.fill"
+                    )
+                    Menu {
+                        NavigationLink {
+                            ChallengeCreationView(preselectedRouteID: route.id)
+                        } label: {
+                            Label(tr("Create challenge", "Opprett utfordring"), systemImage: "trophy.fill")
+                        }
                     } label: {
-                        Label(tr("Create challenge", "Opprett utfordring"), systemImage: "trophy.fill")
+                        Image(systemName: "ellipsis")
+                            .font(.headline)
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                            .frame(width: 36, height: 36)
+                            .background(ATHLTHPlanDesign.warmSurface, in: Circle())
                     }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.headline)
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                        .frame(width: 36, height: 36)
-                        .background(ATHLTHPlanDesign.warmSurface, in: Circle())
                 }
             }
 
@@ -1126,7 +1113,7 @@ struct SavedRoutesView: View {
 
             HStack(spacing: 12) {
                 ATHLTHStudioLibraryDetailLink(id: route.id.uuidString) {
-                    RouteDetailView(route: route)
+                    RouteDetailView(route: route, onSelect: detailSelection)
                 } label: {
                     Label(tr("Details", "Detaljer"), systemImage: "arrow.up.right")
                         .font(.subheadline.weight(.semibold))
@@ -1137,19 +1124,7 @@ struct SavedRoutesView: View {
                     markRecent(route)
                 })
 
-                if let onSelect {
-                    Button {
-                        markRecent(route)
-                        selectRoute(route, action: onSelect)
-                    } label: {
-                        Label(tr("Use route", "Bruk rute"), systemImage: "checkmark.circle.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity, minHeight: 46)
-                            .background(ATHLTHTheme.accentDeep, in: RoundedRectangle(cornerRadius: 13))
-                    }
-                    .buttonStyle(.plain)
-                } else {
+                if onSelect == nil {
                     Button {
                         markRecent(route)
                         routeToQuickTrain = route
