@@ -5939,7 +5939,7 @@ struct WorkoutTemplateBuilderView: View {
 
     private var hasOutdoorCardio: Bool {
         blocks.contains {
-            $0.kind == .run && !$0.isActiveRecovery && $0.isIndoor != !ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0)
+            $0.kind == .run && !$0.isActiveRecovery && $0.isIndoor != true && !ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0)
         }
     }
 
@@ -6950,7 +6950,7 @@ struct WorkoutTemplateBuilderView: View {
     private var editorScrollContent: AnyView {
         // Keep geometry and inspector observers confined to the iPad layout.
         // Recipe history belongs to the shared editor lifecycle.
-        guard ATHLTHDeviceRole.isIPad, true else { return singleColumnEditorContent }
+        guard ATHLTHDeviceRole.isIPad else { return singleColumnEditorContent }
         return AnyView(
             Group {
                 if studioPanelCount > 1 {
@@ -10043,7 +10043,7 @@ struct WorkoutTemplateBuilderView: View {
            ATHLTHBasicWorkoutRoutePolicy.shouldClearSelectedRoute(
                routeID: routeID, before: previousBlocks, after: blocks
            ) {
-            selectedRouteID = blocks.first(where: { $0.kind == .run && $0.isIndoor != $0.routeID != nil })?.routeID
+            selectedRouteID = blocks.first(where: { $0.kind == .run && $0.isIndoor != true && $0.routeID != nil })?.routeID
         }
         if blocks.isEmpty {
             basicContentsExpanded = true
@@ -10154,8 +10154,7 @@ struct WorkoutTemplateBuilderView: View {
                 LinearGradient(
                     colors: [
                         .white,
-                        true ? ATHLTHTheme.cardWarm.opacity(0.45)
-                            : Color(red: 0.965, green: 0.952, blue: 0.932)
+                        ATHLTHTheme.cardWarm.opacity(0.45)
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
@@ -10182,7 +10181,7 @@ struct WorkoutTemplateBuilderView: View {
                         text: $title
                     )
                     .font(.system(size: 27, weight: .semibold,
-                                  design: true ? .serif : .rounded))
+                                  design: .serif))
                     .foregroundStyle(studioInk)
                     .tint(studioAccent)
                     .lineLimit(1)
@@ -10221,8 +10220,7 @@ struct WorkoutTemplateBuilderView: View {
         .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 23, style: .continuous)
-                .strokeBorder(true ? ATHLTHPlanDesign.outline
-                                : Color.white.opacity(0.92), lineWidth: 1)
+                .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 1)
         }
         .shadow(color: studioInk.opacity(0.07), radius: 16, y: 8)
     }
@@ -10234,11 +10232,9 @@ struct WorkoutTemplateBuilderView: View {
             .lineLimit(1)
             .padding(.horizontal, 9)
             .frame(height: 28)
-            .background(true ? ATHLTHPlanDesign.selectedSurface
-                         : Color.white.opacity(0.79), in: Capsule())
+            .background(ATHLTHPlanDesign.selectedSurface, in: Capsule())
             .overlay {
-                Capsule().strokeBorder(true ? ATHLTHPlanDesign.outline
-                                       : Color.clear, lineWidth: 0.7)
+                Capsule().strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.7)
             }
     }
 
@@ -10755,7 +10751,7 @@ struct WorkoutTemplateBuilderView: View {
         )
         blocks.remove(at: index)
         selectedRouteID = previousSelection ?? blocks.first(where: {
-            $0.kind == .run && $0.isIndoor != $0.routeID != nil
+            $0.kind == .run && $0.isIndoor != true && $0.routeID != nil
         })?.routeID
         if let groupID,
            blocks.filter({ $0.groupID == groupID }).count < 2 {
@@ -11428,13 +11424,11 @@ struct WorkoutTemplateBuilderView: View {
                         .foregroundStyle(studioAccent)
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: ATHLTHPlanDesign.minTapHeight)
-                        .background(true ? ATHLTHPlanDesign.selectedSurface
-                                     : studioAccent.opacity(0.065),
+                        .background(ATHLTHPlanDesign.selectedSurface,
                                     in: RoundedRectangle(cornerRadius: 11))
                         .overlay {
                             RoundedRectangle(cornerRadius: 11)
-                                .strokeBorder(true ? ATHLTHPlanDesign.outline
-                                              : Color.clear, lineWidth: 0.8)
+                                .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8)
                         }
                 }
             }
@@ -11507,12 +11501,11 @@ struct WorkoutTemplateBuilderView: View {
                 }
                 .padding(11)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(true ? ATHLTHPlanDesign.selectedSurface : studioBackground,
+                .background(ATHLTHPlanDesign.selectedSurface,
                             in: RoundedRectangle(cornerRadius: 13))
                 .overlay {
                     RoundedRectangle(cornerRadius: 13)
-                        .strokeBorder(true ? ATHLTHPlanDesign.outline
-                                      : Color.clear, lineWidth: 0.8)
+                        .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8)
                 }
             }
         }
@@ -11683,8 +11676,7 @@ struct WorkoutTemplateBuilderView: View {
                     .fill(LinearGradient(
                         colors: [
                             ATHLTHPlanDesign.surface,
-                            true ? ATHLTHTheme.cardWarm.opacity(0.38)
-                                : ATHLTHPlanDesign.surface
+                            ATHLTHTheme.cardWarm.opacity(0.38)
                         ],
                         startPoint: .topLeading, endPoint: .bottomTrailing
                     ))
@@ -11693,8 +11685,7 @@ struct WorkoutTemplateBuilderView: View {
         .overlay {
             if !nested {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(true ? ATHLTHPlanDesign.outline
-                                  : studioInk.opacity(0.04), lineWidth: 0.8)
+                    .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8)
             }
         }
         .shadow(color: ATHLTHTheme.accentDeep.opacity(nested ? 0 : 0.05),
@@ -11747,7 +11738,7 @@ struct WorkoutTemplateBuilderView: View {
                 .font(.system(size: 21, weight: .medium))
                 .foregroundStyle(studioInk.opacity(0.82))
                 .frame(width: size, height: size)
-                .background(true ? ATHLTHPlanDesign.selectedSurface : studioBackground,
+                .background(ATHLTHPlanDesign.selectedSurface,
                             in: RoundedRectangle(cornerRadius: 11))
         }
     }
@@ -11827,9 +11818,6 @@ struct WorkoutTemplateBuilderView: View {
                         else if cardio.allSatisfy({ $0.isIndoor != true }) { studioBasicRunEnvironment = .outdoor }
                     }
                 )
-                if false && blocks[index].isIndoor != true {
-                    routeSection
-                }
             case .exercise:
                 Toggle(
                     tr("Timed exercise", "Tidsstyrt øvelse"),
@@ -12631,7 +12619,7 @@ struct WorkoutTemplateBuilderView: View {
         // every effort and its recovery as one atomic sequence in the
         // selected section, irrespective of each block's source phase.
         let inserted = selected.map { preparedEnvironmentBlock($0) }
-        if usesDirectTrainTogetherSetup && !blocks.contains(where: { $0.kind == .run }) && inserted.contains(where: { $0.kind == .run && $0.isIndoor == $0.treadmillInclinePercent != nil }) {
+        if usesDirectTrainTogetherSetup && !blocks.contains(where: { $0.kind == .run }) && inserted.contains(where: { $0.kind == .run && $0.isIndoor == true && $0.treadmillInclinePercent != nil }) {
             studioBasicRunEnvironment = .indoor
         }
         blocks = ATHLTHWorkoutPhasePlacement.insertingRecipe(
@@ -12927,8 +12915,7 @@ struct WorkoutTemplateBuilderView: View {
         ATHLTHPlannedWorkoutMetrics.editorEnvironmentBlock(
             block, environment: studioBasicRunEnvironment,
             shared: usesDirectTrainTogetherSetup,
-            inheritsCardioDefault: true &&
-                (initialActivity == .running || initialActivity == .walking)
+            inheritsCardioDefault: initialActivity == .running || initialActivity == .walking
         )
     }
 
