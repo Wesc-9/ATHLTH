@@ -165,6 +165,9 @@ struct ATHLTHTournamentLobbyView: View {
             }
         }
         .task(id: tab) {
+            if tab == .chat, hasLoaded,
+               let updated = try? await cloud.messages(tournamentID: tournament.id),
+               !Task.isCancelled { messages = updated }
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(15)) } catch { break }
                 guard scenePhase == .active, !busy else { continue }
@@ -175,11 +178,11 @@ struct ATHLTHTournamentLobbyView: View {
                         if !Task.isCancelled { messages = updated }
                     }
                 } else {
-                    // Ready state and automatic ballot completion may change
-                    // on another device; refresh the official participant and
-                    // tournament records without requiring a manual reload.
+                    // Chat has its own refresh; avoid loading it on every
+                    // participant, exercise or rule status poll.
                     await onChange()
-                    await reload()
+                    guard !Task.isCancelled else { return }
+                    await reload(includeMessages: false)
                 }
             }
         }
@@ -256,8 +259,8 @@ struct ATHLTHTournamentLobbyView: View {
                             if goingReady {
                                 let gate = try await ATHLTHCompetitionPaceGate.load(tournament.id)
                                 guard gate.permitsOwnReady else {
-                                    errorMessage = gate.detail
-                                    return
+                                    throw NSError(domain: "ATHLTH.CompetitionReady", code: 409,
+                                        userInfo: [NSLocalizedDescriptionKey: gate.detail])
                                 }
                             }
                             try await cloud.ready(
@@ -300,11 +303,20 @@ struct ATHLTHTournamentLobbyView: View {
                      ? entries : Array(entries.prefix(12))).enumerated()),
                     id: \.element.userID) { index, person in
                     HStack(spacing: 11) {
-                        Text(String(name(person.userID).prefix(1)).uppercased())
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(ATHLTHArenaV3Style.gold)
-                            .frame(width: 36,height: 36)
-                            .background(ATHLTHArenaV3Style.cream,in: Circle())
+                        if person.userID == userID {
+                            let own = session.profile
+                            SocialAvatar(profile: SocialProfileCard(userID: own.userID, username: own.username,
+                                displayName: own.displayName, bio: own.bio, avatarURL: own.avatarURL?.absoluteString,
+                                profileVisibility: nil, createdAt: nil, updatedAt: nil), size: 36)
+                        } else if let profile = social.profile(for: person.userID) {
+                            SocialAvatar(profile: profile, size: 36)
+                        } else {
+                            Text(String(name(person.userID).prefix(1)).uppercased())
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(ATHLTHArenaV3Style.gold)
+                                .frame(width: 36,height: 36)
+                                .background(ATHLTHArenaV3Style.cream,in: Circle())
+                        }
                         VStack(alignment: .leading,spacing: 3) {
                             HStack(spacing: 6) {
                                 Text(name(person.userID))
@@ -367,8 +379,8 @@ struct ATHLTHTournamentLobbyView: View {
             .background(ATHLTHArenaV3Style.panel())
 
             if tournament.status == "inviting" {
-                Text(neededReady == 0
-                     ? "Alle godtatte deltakere har trykket klar."
+                Text(accepted.isEmpty ? "Venter på at deltakerne godtar invitasjonen." :
+                     neededReady == 0 ? "Alle godtatte deltakere har trykket klar."
                      : "\(neededReady) deltakere mangler å trykke klar.")
                     .font(.caption)
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
@@ -949,7 +961,7 @@ struct ATHLTHTournamentLobbyView: View {
     }
 
     @MainActor
-    private func reload() async {
+    private func reload(includeMessages: Bool = true) async {
         guard !reloading else { return }
         reloading = true
         loading = !hasLoaded
@@ -957,7 +969,10 @@ struct ATHLTHTournamentLobbyView: View {
         do {
             async let allCandidates = cloud.candidates(tournamentID: tournament.id)
             async let allVotes = cloud.exerciseVotes(tournamentID: tournament.id)
-            async let allMessages = cloud.messages(tournamentID: tournament.id)
+            let fetchMessages = includeMessages || !hasLoaded
+            let previousMessages = messages
+            async let allMessages: [ATHLTHTournamentLobbyMessageRemote] = fetchMessages
+                ? cloud.messages(tournamentID: tournament.id) : previousMessages
             async let allChanges = cloud.playerChanges(tournamentID: tournament.id)
             async let allInvites = cloud.inviteRequests(tournamentID: tournament.id)
             let candidateRows = try await allCandidates
@@ -972,10 +987,11 @@ struct ATHLTHTournamentLobbyView: View {
             let resolvedNames = try await names
             let resolvedApprovals = try await approvals
             try Task.checkCancellation()
+            guard session.signedIn, session.profile.userID == userID else { return }
             inviteRequests = extraInvites
             candidates = candidateRows
             votes = voteRows
-            messages = messageRows
+            if fetchMessages { messages = messageRows }
             replacements = changes
             exerciseNames = resolvedNames
             replacementVotes = resolvedApprovals
