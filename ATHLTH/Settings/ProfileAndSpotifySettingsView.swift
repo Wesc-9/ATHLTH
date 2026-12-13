@@ -1888,6 +1888,9 @@ private enum HealthProfileField: String, Identifiable {
 }
 
 struct PersonalHealthProfileView: View {
+    let opensMaximumHeartRate: Bool
+    init(opensMaximumHeartRate: Bool = false) { self.opensMaximumHeartRate = opensMaximumHeartRate }
+    @State private var didOpenInitialField = false
     @ObservedObject private var profileSync = ATHLTHHealthProfileSyncStore.shared
     @State private var showingProfileSyncConsent = false
     @State private var showingProfileSyncRevoke = false
@@ -1960,6 +1963,10 @@ struct PersonalHealthProfileView: View {
             healthAuthorizationRequested = health.hasRequestedAuthorization
             loadFromSession()
             profileSync.schedule(session: session)
+            if opensMaximumHeartRate && !didOpenInitialField {
+                didOpenInitialField = true
+                editingField = .maximumHeartRate
+            }
         }
         .onChange(of: session.onboardingProfile) { _, _ in
             // The overview follows the saved profile, but an open editor
