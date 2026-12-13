@@ -2,6 +2,7 @@ import Foundation
 import Supabase
 
 extension SupabaseSocialService {
+    @MainActor
     func createPlannedGroupLobby(workout: PlannedSession, friends: [SocialProfileCard],
                                  creatorName: String, creatorUsername: String?, route: TrainingRoute?) async throws -> UUID {
         let snapshot = TrainTogetherLiveDraftStore.invitationSnapshot(workout)
