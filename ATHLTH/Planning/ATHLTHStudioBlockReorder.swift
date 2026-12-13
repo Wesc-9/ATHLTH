@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import Observation
+import UIKit
 
 /// Reorder one workout step or its entire interval/superset group.
 /// The stored timeline, not just its visual position, is updated.
@@ -180,6 +181,14 @@ enum ATHLTHStudioDragPayload: Equatable {
     private(set) var center: CGPoint = .zero
     private(set) var activeFrame: CGRect = .zero
     @ObservationIgnored var frames: [UUID: CGRect] = [:]
+    @ObservationIgnored var gripFrames: [UUID: CGRect] = [:]
+
+    func containsGrip(at point: CGPoint) -> Bool {
+        gripFrames.contains { entry in
+            guard let row = frames[entry.key] else { return false }
+            return row.contains(point) && entry.value.contains(point)
+        }
+    }
     @ObservationIgnored var phaseFrames: [WorkoutPhaseKind: CGRect] = [:]
     @ObservationIgnored var originalBlocks: [WorkoutTemplateBlock] = []
     @ObservationIgnored var originalPhases: Set<WorkoutPhaseKind> = []
@@ -277,8 +286,135 @@ struct ATHLTHLiveCardDragModifier: ViewModifier {
             drag.record(id, frame: frame)
         }
         .onDisappear {
-            if drag.activeID != id { drag.frames.removeValue(forKey: id) }
+            if drag.activeID != id {
+                drag.frames.removeValue(forKey: id)
+                drag.gripFrames.removeValue(forKey: id)
+            }
         }
         .zIndex(active ? 100 : 0)
+    }
+}
+
+
+/// The enclosing scroll view owns a stable recognizer, but only touches
+/// beginning inside a real grip enter recognition. All other touches
+/// go directly to native scrolling or the corresponding control.
+struct ATHLTHGripReorderRecognizer: UIViewRepresentable {
+    let enabled: Bool
+    let canBegin: (CGPoint) -> Bool
+    let onMove: (CGPoint, CGPoint) -> Void
+    let onFinish: () -> Void
+    let onCancel: () -> Void
+
+    final class Marker: UIView {
+        var attachmentChanged: (() -> Void)?
+        override func didMoveToSuperview() {
+            super.didMoveToSuperview()
+            attachmentChanged?()
+        }
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            attachmentChanged?()
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var configuration: ATHLTHGripReorderRecognizer
+        weak var marker: Marker?
+        weak var attachedView: UIView?
+        private var start: CGPoint = .zero
+        private var began = false
+        private lazy var recognizer: UILongPressGestureRecognizer = {
+            let gesture = UILongPressGestureRecognizer(target: self, action: #selector(handle(_:)))
+            gesture.minimumPressDuration = 0.22
+            gesture.allowableMovement = 10
+            gesture.delegate = self
+            gesture.cancelsTouchesInView = true
+            return gesture
+        }()
+
+        init(_ configuration: ATHLTHGripReorderRecognizer) {
+            self.configuration = configuration
+        }
+
+        func attach() {
+            guard let marker, marker.window != nil else { detach(); return }
+            var ancestor = marker.superview
+            while let view = ancestor, !(view is UIScrollView) {
+                ancestor = view.superview
+            }
+            guard let host = ancestor ?? marker.superview else { return }
+            if attachedView !== host {
+                detach()
+                host.addGestureRecognizer(recognizer)
+                attachedView = host
+            }
+            if recognizer.isEnabled != configuration.enabled {
+                recognizer.isEnabled = configuration.enabled
+            }
+        }
+
+        func detach() {
+            if began {
+                began = false
+                configuration.onCancel()
+            }
+            attachedView?.removeGestureRecognizer(recognizer)
+            attachedView = nil
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldReceive touch: UITouch) -> Bool {
+            guard configuration.enabled, let marker else { return false }
+            let point = touch.location(in: marker)
+            guard configuration.canBegin(point) else { return false }
+            start = point
+            return true
+        }
+
+        @objc private func handle(_ gesture: UILongPressGestureRecognizer) {
+            guard let marker else { return }
+            switch gesture.state {
+            case .began:
+                began = true
+                configuration.onMove(start, gesture.location(in: marker))
+            case .changed:
+                if began { configuration.onMove(start, gesture.location(in: marker)) }
+            case .ended:
+                if began {
+                    began = false
+                    configuration.onFinish()
+                }
+            case .cancelled, .failed:
+                if began {
+                    began = false
+                    configuration.onCancel()
+                }
+            default: break
+            }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> Marker {
+        let marker = Marker()
+        marker.isUserInteractionEnabled = false
+        marker.backgroundColor = .clear
+        context.coordinator.marker = marker
+        marker.attachmentChanged = { [weak coordinator = context.coordinator] in
+            coordinator?.attach()
+        }
+        return marker
+    }
+
+    func updateUIView(_ uiView: Marker, context: Context) {
+        context.coordinator.configuration = self
+        context.coordinator.attach()
+    }
+
+    static func dismantleUIView(_ uiView: Marker, coordinator: Coordinator) {
+        uiView.attachmentChanged = nil
+        coordinator.detach()
     }
 }

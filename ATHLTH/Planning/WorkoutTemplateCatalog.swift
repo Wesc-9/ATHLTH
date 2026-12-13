@@ -5113,7 +5113,6 @@ struct WorkoutTemplateBuilderView: View {
     @State private var selectedPhase: WorkoutPhaseKind = .main
     @State private var expandedBlockIndex: Int?
     @State private var overviewLiveDrag = ATHLTHLiveCardDrag()
-    @GestureState private var overviewDragGestureActive = false
     @State private var draggingSectionID: UUID?
     @State private var hoveredSectionID: UUID?
     @State private var draggingGroupMemberID: UUID?
@@ -5711,7 +5710,7 @@ struct WorkoutTemplateBuilderView: View {
             pendingIntervalFormat = interval
             resumeAuxiliarySheetAfterWake = ATHLTHPendingIntervalFormatDraft.presentationKey
         }
-        collapsedGroupIDs = Set(blocks.compactMap(\.groupID))
+        collapsedGroupIDs = []
         draftRestored = true
         draftNotice = true
     }
@@ -6521,7 +6520,7 @@ struct WorkoutTemplateBuilderView: View {
                     ATHLTHCardioRecipePolicy.normalized(blocks),
                     entries: exerciseLibrary.selectableExercises, includeOrdinaryRuns: true)
                 if !draftRestored {
-                    collapsedGroupIDs = Set(blocks.compactMap(\.groupID))
+                    collapsedGroupIDs = []
                 }
                 if let focused = initialFocusedBlockIndex,
                    blocks.indices.contains(focused) {
@@ -6890,6 +6889,7 @@ struct WorkoutTemplateBuilderView: View {
     private func openWorkoutBuilder() {
         guard isPlannedWorkout, !quickStartBusy, !collaborationInviteSending else { return }
         studioAdvanced = true
+        collapsedGroupIDs.removeAll()
         persistWorkoutDraft()
     }
 
@@ -7021,7 +7021,7 @@ struct WorkoutTemplateBuilderView: View {
                             plannedStudio
                         } else {
                             simplePlannedWorkoutComposer
-                            if !usesDirectTrainTogetherSetup && quickStartFooter == nil && !compactPlanWorkoutSettings {
+                            if quickStartFooter == nil && !compactPlanWorkoutSettings {
                                 workoutExtrasMenu
                             }
                             overviewCoachActions
@@ -7093,7 +7093,7 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private var workbenchHistoryBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 5) {
             Button {
                 // Flush the latest edit even if SwiftUI has not yet delivered
                 // the onChange callback (e.g. a fast tap after editing).
@@ -7101,7 +7101,8 @@ struct WorkoutTemplateBuilderView: View {
                 if let recipe = workbenchHistory.undo() { restoreWorkbenchRecipe(recipe) }
             } label: {
                 Label(tr("Undo", "Angre"), systemImage: "arrow.uturn.backward")
-                    .font(.caption.weight(.semibold)).frame(minHeight: 44)
+                    .labelStyle(.iconOnly)
+                    .font(.subheadline.weight(.semibold)).frame(width: 44, height: 44)
             }
             .disabled(!workbenchHistory.canUndo)
             .accessibilityIdentifier("athlth-ipad-workbench-undo")
@@ -7110,11 +7111,11 @@ struct WorkoutTemplateBuilderView: View {
                 if let recipe = workbenchHistory.redo() { restoreWorkbenchRecipe(recipe) }
             } label: {
                 Label(tr("Redo", "Gjør om"), systemImage: "arrow.uturn.forward")
-                    .font(.caption.weight(.semibold)).frame(minHeight: 44)
+                    .labelStyle(.iconOnly)
+                    .font(.subheadline.weight(.semibold)).frame(width: 44, height: 44)
             }
             .disabled(!workbenchHistory.canRedo)
             .accessibilityIdentifier("athlth-ipad-workbench-redo")
-            Spacer(minLength: 0)
         }
         .buttonStyle(.borderless)
         .tint(studioAccent)
@@ -7438,8 +7439,8 @@ struct WorkoutTemplateBuilderView: View {
 
     @ViewBuilder
     private var overviewCoachActions: some View {
-        if !usesDirectTrainTogetherSetup && onSaveSharedRevision == nil &&
-            onFinalizeSharedWorkout == nil && session.signedIn {
+        if onSaveSharedRevision == nil && session.signedIn &&
+            (onFinalizeSharedWorkout == nil || collaborationWorkoutID != nil) {
             HStack(spacing: 9) {
                 coachActionTile(tr("Build with Coach", "Bygg med Coach"), symbol: "sparkles") {
                     openWorkbenchCoach()
@@ -7639,7 +7640,7 @@ struct WorkoutTemplateBuilderView: View {
                         timeline
                         inlineFriendPlanSection
                     }
-                    if !compactPlanWorkoutSettings && !usesDirectTrainTogetherSetup && quickStartFooter == nil {
+                    if !compactPlanWorkoutSettings && quickStartFooter == nil {
                         if isPlannedWorkout && !studioAdvanced {
                             AnyView(workoutExtrasMenu)
                                 .accessibilityIdentifier("athlth-workout-extra-settings")
@@ -7731,7 +7732,7 @@ struct WorkoutTemplateBuilderView: View {
                         if !studioAdvanced && compactPlanWorkoutSettings {
                             AnyView(compactLibrarySaveButton)
                         }
-                        if !studioAdvanced && !usesDirectTrainTogetherSetup {
+                        if !studioAdvanced {
                             AnyView(workoutExtrasMenu(compact: true))
                                 .accessibilityIdentifier("athlth-ipad-plan-workout-settings")
                         }
@@ -8129,7 +8130,7 @@ struct WorkoutTemplateBuilderView: View {
                 if isPlannedWorkout && !studioFullscreenEditing {
                     ToolbarItem(placement: .confirmationAction) {
                         HStack(spacing: 2) {
-                            if !studioAdvanced && !usesDirectTrainTogetherSetup {
+                            if !studioAdvanced {
                                 AnyView(workoutExtrasMenu(compact: true))
                                     .accessibilityIdentifier("athlth-workout-extra-settings")
                             }
@@ -8826,7 +8827,7 @@ struct WorkoutTemplateBuilderView: View {
     private var simplePlannedWorkoutComposer: some View {
         VStack(alignment: .leading, spacing: 13) {
             if studioPanelCount == 1 { studioPlanHeader }
-            workbenchHistoryBar
+            if blocks.isEmpty { workbenchHistoryBar }
 
             // The selected exercise is the primary content, not an option
             // buried beneath the activity and library add actions.
@@ -9070,7 +9071,7 @@ struct WorkoutTemplateBuilderView: View {
 
     private var basicHasStandaloneGear: Bool {
         basicShowsGearInsteadOfRoute ||
-            (!compactPlanWorkoutSettings && !usesDirectTrainTogetherSetup && quickStartFooter == nil)
+            (!compactPlanWorkoutSettings && quickStartFooter == nil)
     }
 
     private var basicRouteEligible: Bool {
@@ -9179,6 +9180,8 @@ struct WorkoutTemplateBuilderView: View {
                     .font(.headline)
                     .foregroundStyle(ATHLTHPlanDesign.ink)
                 Spacer(minLength: 4)
+                workbenchHistoryBar
+                    .fixedSize(horizontal: true, vertical: false)
                 Text("\(items.count)")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
@@ -9369,11 +9372,12 @@ struct WorkoutTemplateBuilderView: View {
         .padding(14)
         .athlthPlanCard(radius: 20)
         .coordinateSpace(name: "athlthOverviewCardDrag")
-        .simultaneousGesture(overviewLiveReorderGesture)
-        .onChange(of: overviewDragGestureActive) { wasActive, isActive in
-            if wasActive && !isActive && overviewLiveDrag.activeID != nil {
-                cancelOverviewLiveReorder()
-            }
+        .background {
+            ATHLTHGripReorderRecognizer(enabled: true,
+                canBegin: { overviewLiveDrag.containsGrip(at: $0) },
+                onMove: { start, point in updateOverviewLiveReorder(start: start, point: point) },
+                onFinish: finishOverviewLiveReorder,
+                onCancel: cancelOverviewLiveReorder)
         }
         .onDisappear { cancelOverviewLiveReorder() }
         .accessibilityIdentifier("athlth-basic-workout-contents")
@@ -9809,7 +9813,13 @@ struct WorkoutTemplateBuilderView: View {
         Image(systemName: "line.3.horizontal")
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(.secondary)
-            .frame(width: 24, height: 22)
+            .frame(width: 28, height: 28)
+            .contentShape(Rectangle())
+            .onGeometryChange(for: CGRect.self) { proxy in
+                proxy.frame(in: .named("athlthOverviewCardDrag"))
+            } action: { _, frame in
+                overviewLiveDrag.gripFrames[id] = frame
+            }
             .accessibilityHidden(true)
     }
 
@@ -9861,36 +9871,16 @@ struct WorkoutTemplateBuilderView: View {
         }
     }
 
-    // The gesture belongs to the stable timeline, not a cell that may move
-    // across a section. There is no native drag session or second card.
-    private var overviewLiveReorderGesture: some Gesture {
-        LongPressGesture(minimumDuration: 0.22, maximumDistance: 10)
-            .sequenced(before: DragGesture(minimumDistance: 0,
-                                          coordinateSpace: .named("athlthOverviewCardDrag")))
-            .updating($overviewDragGestureActive) { value, active, _ in
-                if case .second(true, _) = value { active = true }
-            }
-            .onChanged { value in
-                if case .second(true, let movement?) = value {
-                    updateOverviewLiveReorder(movement)
-                }
-            }
-            .onEnded { value in
-                if case .second(true, _) = value { finishOverviewLiveReorder() }
-                else { cancelOverviewLiveReorder() }
-            }
-    }
-
-    private func updateOverviewLiveReorder(_ movement: DragGesture.Value) {
+    private func updateOverviewLiveReorder(start: CGPoint, point: CGPoint) {
         let rows = overviewReorderRows
         if overviewLiveDrag.activeID == nil {
-            guard overviewLiveDrag.begin(at: movement.startLocation, rows: rows,
+            guard overviewLiveDrag.begin(at: start, rows: rows,
                 blocks: blocks, phases: studioVisiblePhases, gripWidth: 64) else { return }
         }
         guard let id = overviewLiveDrag.activeID else { return }
-        let direction = overviewLiveDrag.track(movement.location)
+        let direction = overviewLiveDrag.track(point)
         guard let destination = overviewLiveDrag.destination(rows: rows, direction: direction,
-            point: movement.location) else { return }
+            point: point) else { return }
         let phase: WorkoutPhaseKind
         let target: UUID?
         switch destination {

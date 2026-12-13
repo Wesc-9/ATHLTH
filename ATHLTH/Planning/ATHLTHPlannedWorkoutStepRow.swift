@@ -35,6 +35,7 @@ struct ATHLTHPlannedWorkoutStepRow: View {
     // Visual only: position is still used for ordering by the host.
     var showsPosition = true
     var usesHostReorderGesture = false
+    var onHostGripFrame: ((CGRect) -> Void)? = nil
     @GestureState private var reorderGestureActive = false
 
     @State private var horizontalDrag: CGFloat = 0
@@ -274,6 +275,11 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                 .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink).opacity(0.31))
                 .frame(width: 21, height: rowHeight)
                 .contentShape(Rectangle())
+                .onGeometryChange(for: CGRect.self) { proxy in
+                    proxy.frame(in: .named("athlthWorkoutStudio"))
+                } action: { _, frame in
+                    onHostGripFrame?(frame)
+                }
                 .gesture(reorderGesture, including: usesHostReorderGesture ? .none : .all)
                 .onChange(of: reorderGestureActive) { wasActive, isActive in
                     // GestureState resets even when SwiftUI cancels the drag
@@ -436,8 +442,8 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier(stepAccessibilityID ?? "athlth-workout-step-\(block.editorDragID.uuidString)")
                     .accessibilityHint(ATHLTHLocalization.choose(
-                        english: allowsStructuralEditing ? "Edit step details. Swipe fully left to delete, or use options." : "Edit step details.",
-                        norwegian: allowsStructuralEditing ? "Rediger deløkten. Sveip helt til venstre for å slette, eller bruk menyen." : "Rediger deløkten."
+                        english: allowsStructuralEditing ? "Edit step details or use options to delete." : "Edit step details.",
+                        norwegian: allowsStructuralEditing ? "Rediger deløkten, eller bruk menyen for å slette." : "Rediger deløkten."
                     ))
 
                     }
@@ -525,7 +531,8 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                 )
                 .offset(x: swipeOffset)
                 .contentShape(Rectangle())
-                .simultaneousGesture(swipeGesture, including: allowsStructuralEditing ? .all : .none)
+                // Deletion remains in the options menu; vertical scrolling
+                // must not compete with a row-wide pan recognizer.
             }
             .frame(maxWidth: .infinity, minHeight: rowHeight)
             .clipped()

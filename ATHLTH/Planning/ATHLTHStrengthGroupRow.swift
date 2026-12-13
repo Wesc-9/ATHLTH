@@ -18,6 +18,7 @@ struct ATHLTHStrengthGroupRow: View {
     var alwaysShowsSets = false
     var showsPosition = true
     var usesHostReorderGesture = false
+    var onHostGripFrame: ((CGRect) -> Void)? = nil
 
     @State private var expanded = false
     @State private var editingSet: SetSelection?
@@ -171,7 +172,8 @@ struct ATHLTHStrengthGroupRow: View {
                 },
                 onReorderCancel: onReorderCancel,
                 showsPosition: showsPosition,
-                usesHostReorderGesture: usesHostReorderGesture
+                usesHostReorderGesture: usesHostReorderGesture,
+                onHostGripFrame: onHostGripFrame
             )
 
             if alwaysShowsSets || expanded {
