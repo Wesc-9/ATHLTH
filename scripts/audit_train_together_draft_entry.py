@@ -17,7 +17,7 @@ assert "TrainTogetherPostCreateView(" not in builder, "Do not navigate to Train 
 assert "inlineFriendPlanSection" in builder and "WorkoutFriendPicker(" in builder
 assert "WorkoutSocialModePicker(mode:" in builder
 assert "ATHLTHCompetitionMeetingPointPicker(" in builder
-assert "libraryBoundSnapshot(id: invitation?.id)" in builder
+assert "libraryBoundSnapshot(id: requiredInitialFriendID != nil ? collaborationWorkoutID : invitation?.id)" in builder
 assert "await invite(workout, invitation)" in builder
 assert "inlineFriendPlan: onInvitePlannedFriend != nil" in builder
 # Basic can legitimately create an open Free Run block when the visible
@@ -25,7 +25,7 @@ assert "inlineFriendPlan: onInvitePlannedFriend != nil" in builder
 # and must not mutate the original timeline just for the invitation.
 assert re.search(
     r"(?:let|var)\s+snapshotBlocks\s*:\s*\[WorkoutTemplateBlock\]"
-    r"\s*=\s*isPlannedWorkout[\s\S]*?blocks\.isEmpty"
+    r"\s*=\s*!studioAdvanced[\s\S]*?blocks\.isEmpty"
     r"[\s\S]*?ATHLTHBasicFreeRunPolicy\.makeOpenRunningBlock\(\)"
     r"[\s\S]*?:\s*blocks",
     builder,
@@ -86,7 +86,9 @@ print("PASS: Direct Train Together logistics, recipient, pace and deferred prepa
 # Inline standalone invitations reuse the existing publishing and room handoff.
 assert "await finalizeSharedWorkoutAndQueueLobby(workout, inlinePlan: plan)" in direct_editor
 assert "invitePartnerToBuild(workout, inlinePlan: inlinePlan)" in direct_editor
-assert "let inviteCollaborative = inlinePlan == nil && allowInviteeExercises" in direct_editor
+assert "let inviteCollaborative = (inlinePlan == nil || directPartnerID != nil) && allowInviteeExercises" in direct_editor
+assert "return await publishPlannedGroupWorkout(workout, plan: inlinePlan)" in direct_editor
+assert "workout.allowInviteeExercises = directPartnerID == nil || allowInviteeExercises" in direct_editor
 assert "workout.meetingPoint = invitePhysical ?" in direct_editor
 assert "queuedSharedLobbyWorkout = saved" in direct_editor
 picker = Path("ATHLTH/Social/SocialWorkoutViews.swift").read_text()

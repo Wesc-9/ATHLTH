@@ -312,6 +312,13 @@ extension SupabaseSocialService {
         sessionID: UUID,
         invitePayload: SocialWorkoutInvitePayload
     ) async throws {
+        if invitePayload.workout.plannedGroupLobbyID == sessionID {
+            let updated: Bool = try await client.rpc("enable_planned_group_independent_start",
+                params: GroupIndependentStart(p_session: sessionID,
+                    p_revision: invitePayload.resolvedGroupRecipeRevision)).execute().value
+            guard updated else { throw SocialWorkoutServiceError.workoutSessionUnavailable }
+            return
+        }
         try await client
             .from("social_workout_sessions")
             .update(WorkoutSessionInvitePayloadWrite(invitePayload: invitePayload))
@@ -855,4 +862,9 @@ private struct GroupRecipeReady: Encodable {
     let p_session: UUID
     let p_revision: Int
     let p_device: String
+}
+
+private struct GroupIndependentStart: Encodable {
+    let p_session: UUID
+    let p_revision: Int
 }

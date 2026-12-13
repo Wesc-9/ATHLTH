@@ -50,6 +50,29 @@ final class WorkoutPlanningUnifiedTests: XCTestCase {
         XCTAssertEqual(restored.id, plan.id)
     }
 
+    func testGroupRecipeRevisionPreservesPersonalCalendarFields() throws {
+        var local = makeWorkout()
+        local.gearIDs = [UUID()]
+        local.targetPaceSecondsPerKilometer = 345
+        var shared = local
+        shared.title = "Group revision"
+        shared.durationMinutes = 45
+        shared.gearIDs = []
+        shared.targetPaceSecondsPerKilometer = nil
+        shared.allowInviteeExercises = true
+        let payload = SocialWorkoutInvitePayload(workout: shared, groupRecipeRevision: 2)
+        let decoded = try JSONDecoder().decode(SocialWorkoutInvitePayload.self, from: JSONEncoder().encode(payload))
+        let merged = decoded.mergingGroupRecipe(into: local)
+        XCTAssertEqual(decoded.resolvedGroupRecipeRevision, 2)
+        XCTAssertEqual(SocialWorkoutInvitePayload(workout: shared).resolvedGroupRecipeRevision, 0)
+        XCTAssertEqual(merged.id, local.id)
+        XCTAssertEqual(merged.title, shared.title)
+        XCTAssertEqual(merged.durationMinutes, 45)
+        XCTAssertEqual(merged.gearIDs, local.gearIDs)
+        XCTAssertEqual(merged.targetPaceSecondsPerKilometer, local.targetPaceSecondsPerKilometer)
+        XCTAssertEqual(merged.scheduledStart, local.scheduledStart)
+    }
+
     func testManualStandaloneAlwaysOffersSourceSelectionWithAndWithoutDraft() {
         for hasDraft in [false, true] {
             XCTAssertTrue(SessionEditorEntryRouting.requiresSourceChoice(
