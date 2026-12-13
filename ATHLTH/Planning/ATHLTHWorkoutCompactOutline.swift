@@ -202,6 +202,15 @@ enum ATHLTHBasicFormatProjection {
                                    detail: summary.detail, symbol: kind.symbol,
                                    stableID: block.editorDragID, previewLines: summary.lines))
                 index += count
+            } else if block.kind == .exercise, block.setCount != nil {
+                // A native parent already owns its sets and between-set rest.
+                // Keep external recovery as a separate row; never prefix the
+                // exercise name with a repetition multiplier.
+                result.append(Item(id: index, representedSteps: 1,
+                    title: ATHLTHWorkoutNameSuggestion.displayStepTitle(block),
+                    detail: block.targetText ?? "",
+                    symbol: block.kind.systemImage, stableID: block.editorDragID, previewLines: []))
+                index += 1
             } else {
                 let available = blocks.dropFirst(index).prefix { $0.groupID == nil }.count
                 let count = max(1, min(original?.representedSteps ?? 1, available))
@@ -352,6 +361,35 @@ struct ATHLTHBasicFormatNames: View {
     }
 }
 
+/// Read-only association of explicit preparation blocks with the first
+/// unambiguous conventional main movement. Never changes execution order.
+enum ATHLTHCoachPreparationProjection {
+    static func byMainIndex(_ blocks: [WorkoutTemplateBlock]) -> [Int: [Int]] {
+        var result: [Int: [Int]] = [:]
+        let work = Dictionary(grouping: blocks.indices.filter {
+            let b = blocks[$0]
+            return b.kind == .exercise && b.resolvedPhase == .main && b.groupID == nil && b.exerciseID != nil
+        }, by: { blocks[$0].exerciseID })
+        for index in blocks.indices {
+            let b = blocks[index]
+            guard b.kind == .exercise, b.resolvedPhase == .warmup, b.groupID == nil,
+                  b.durationSeconds == nil, (b.repetitions ?? 0) > 0,
+                  let id = b.exerciseID, let candidates = work[id],
+                  candidates.count == 1, let main = candidates.first, index < main else { continue }
+            result[main, default: []].append(index)
+        }
+        return result
+    }
+
+    /// Only a contiguous preparation immediately before its work can be
+    /// folded into that card without misrepresenting the execution order.
+    static func inlineIndices(_ associations: [Int: [Int]]) -> Set<Int> {
+        Set(associations.flatMap { main, indices in
+            indices == Array((main - indices.count)..<main) ? indices : []
+        })
+    }
+}
+
 /// Shared read-only workout overview. The stored exercise names and targets
 /// are visible in Simple form; a tap opens the executable details.
 struct ATHLTHWorkoutCompactOutlineView: View {
@@ -361,6 +399,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
     var opensLibraryExerciseDetails = false
     var previewRoutes: [TrainingRoute] = []
     var showsPhaseLabels = false
+    var showsCoachWeightSuggestions = false
 
     private struct ExerciseSelection: Identifiable {
         let id = UUID()
@@ -386,6 +425,13 @@ struct ATHLTHWorkoutCompactOutlineView: View {
         let items = outlineMemo.value(for: key) {
             ATHLTHBasicFormatProjection.items(for: key.blocks)
         }
+        let preparations = showsCoachWeightSuggestions ? ATHLTHCoachPreparationProjection.byMainIndex(blocks) : [:]
+        let inlineIndices = ATHLTHCoachPreparationProjection.inlineIndices(preparations)
+        let visibleItems = items.filter { !inlineIndices.contains($0.id) }
+        let phaseStarts = Dictionary(uniqueKeysWithValues: ATHLTHWorkoutPhaseOutline.sections(for: blocks).compactMap { section -> (Int, WorkoutPhaseKind)? in
+            guard let first = section.indices.first(where: { !inlineIndices.contains($0) }) else { return nil }
+            return (first, section.phase)
+        })
         VStack(alignment: .leading, spacing: 12) {
             Text(tr("WORKOUT OVERVIEW", "ØKTOVERSIKT"))
                 .font(.caption2.weight(.semibold))
@@ -399,25 +445,15 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                     .foregroundStyle(muted)
             } else {
                 LazyVStack(alignment: .leading, spacing: 10) {
-                    if showsPhaseLabels {
-                        ForEach(ATHLTHWorkoutPhaseOutline.sections(for: blocks)) { section in
-                            let sectionItems = items.filter { section.indices.contains($0.id) }
-                            if !sectionItems.isEmpty {
-                                Text(section.phase == .cooldown
-                                     ? tr("Cool-down", "Avslutning") : section.phase.title)
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(muted)
-                                    .padding(.leading, 4)
-                                    .padding(.top, 3)
-                                ForEach(sectionItems, id: \.stableID) { item in
-                                    compactItem(item)
-                                }
-                            }
+                    ForEach(visibleItems, id: \.stableID) { item in
+                        if showsPhaseLabels, let phase = phaseStarts[item.id] {
+                            Text(phase.title)
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(muted)
+                                .accessibilityAddTraits(.isHeader)
                         }
-                    } else {
-                        ForEach(items, id: \.stableID) { item in
-                            compactItem(item)
-                        }
+                        compactItem(item, preparation: (preparations[item.id] ?? []).map { blocks[$0] },
+                            inlinePreparation: (preparations[item.id] ?? []).allSatisfy { inlineIndices.contains($0) })
                     }
                 }
             }
@@ -435,7 +471,9 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                 let members = portion(item)
                 if opensLibraryExerciseDetails, let first = members.first,
                    first.kind == .exercise, first.groupKind?.isStrengthGroup != true {
-                    ATHLTHLinkedExerciseDetailView(block: first)
+                    ATHLTHLinkedExerciseDetailView(block: first,
+                        coachWeightSuggestion: showsCoachWeightSuggestions,
+                        preparationBlocks: (preparations[item.id] ?? []).map { blocks[$0] })
                 } else {
                     detailSheet(item)
                 }
@@ -451,7 +489,8 @@ struct ATHLTHWorkoutCompactOutlineView: View {
 
     /// The same source-range projection used in the Simple recipe preview.
     /// Expand only the selected item after an explicit tap.
-    private func compactItem(_ item: ATHLTHBasicFormatProjection.Item) -> some View {
+    private func compactItem(_ item: ATHLTHBasicFormatProjection.Item,
+                             preparation: [WorkoutTemplateBlock], inlinePreparation: Bool) -> some View {
         let members = portion(item)
         let strengthFormat = members.first?.groupKind?.isStrengthGroup == true
         let group = members.first?.groupID
@@ -484,8 +523,16 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(ink)
                             .fixedSize(horizontal: false, vertical: true)
+                        if !preparation.isEmpty {
+                            let count = preparation.reduce(0) { $0 + max(1, $1.setCount ?? 1) }
+                            Text(inlinePreparation
+                                ? tr("\(count) warm-up sets before work", "\(count) oppvarmingssett før arbeidssett")
+                                : tr("\(count) sets in warm-up above", "\(count) sett i oppvarmingen over"))
+                                .font(.caption)
+                                .foregroundStyle(muted)
+                        }
                         if !item.detail.isEmpty {
-                            Text(item.detail)
+                            Text(coachDetail(item.detail, first: members.first))
                                 .font(.caption)
                                 .foregroundStyle(muted)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -534,6 +581,14 @@ struct ATHLTHWorkoutCompactOutlineView: View {
             ? tr("Show exercise details", "Vis øvelsesdetaljer")
             : tr("Show detailed workout timeline", "Vis detaljert tidslinje"))
         .accessibilityIdentifier("athlth-workout-outline-item-\(item.id)")
+    }
+
+    private func coachDetail(_ detail: String, first: WorkoutTemplateBlock?) -> String {
+        guard showsCoachWeightSuggestions, let first,
+              first.kind == .exercise, first.groupID == nil,
+              let weight = first.targetWeightKilograms, weight > 0 else { return detail }
+        let amount = String(format: "%.1f kg", weight)
+        return detail.replacingOccurrences(of: amount, with: tr("Suggested: ", "Vektforslag: ") + amount)
     }
 
     private func detailSheet(_ item: ATHLTHBasicFormatProjection.Item) -> some View {

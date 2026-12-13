@@ -456,6 +456,127 @@ enum ATHLTHUniversalCoachPolicy {
         return result.enumerated().map { ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1) }
     }
 
+    /// Newly composed conventional exercises have a uniform prescription.
+    /// Keep their working sets on one parent block, not a series of separate
+    /// exercise cards. Existing individually authored targets use the normal bridge.
+    static func uniformStrengthBlocks(_ exercises: [PlannedExercise]) -> [WorkoutTemplateBlock] {
+        var blocks: [WorkoutTemplateBlock] = []
+        for (index, exercise) in exercises.enumerated() {
+            var block = WorkoutTemplateBlock(sequence: blocks.count + 1, kind: .exercise,
+                title: exercise.embeddedExercise.name, exerciseSlug: nil,
+                distanceMeters: nil, repetitions: exercise.reps, durationSeconds: nil,
+                targetWeightKilograms: exercise.targetWeightKilograms, loadNote: nil,
+                notes: exercise.notes, phase: .main)
+            block.exerciseID = exercise.exerciseID
+            block.exerciseSnapshot = exercise.embeddedExercise
+            block.setCount = exercise.sets
+            block.restBetweenSetsSeconds = exercise.sets > 1 ? Double(exercise.restSeconds ?? 60) : nil
+            block.targetEffortRPE = exercise.targetRPE.flatMap {
+                $0.isFinite && (1...10).contains($0) ? Int($0.rounded()) : nil
+            }
+            blocks.append(block)
+            // Recovery between movements is an explicit step. Reuse the
+            // exercise's recovery target; never add a final trailing pause.
+            if index < exercises.count - 1, let rest = exercise.restSeconds, rest > 0 {
+                blocks.append(WorkoutTemplateBlock(sequence: blocks.count + 1, kind: .rest,
+                    title: ATHLTHLocalization.choose(english: "Rest", norwegian: "Pause"),
+                    exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+                    durationSeconds: Double(rest), targetWeightKilograms: nil, loadNote: nil,
+                    notes: nil, phase: .recovery))
+            }
+        }
+        return blocks
+    }
+
+    /// Remove a whole optional phase, including its associated recoveries,
+    /// but never split a format spanning phases or strip main-set rest.
+    static func removingOptionalPhase(_ phase: WorkoutPhaseKind, from blocks: [WorkoutTemplateBlock]) -> [WorkoutTemplateBlock] {
+        let sections = ATHLTHWorkoutPhaseOutline.sections(for: blocks)
+        let removedIndices = Set(sections.filter { $0.phase == phase }.flatMap(\.indices))
+        let preservedGroups = Set(blocks.enumerated().compactMap { index, block in
+            removedIndices.contains(index) ? nil : block.groupID
+        })
+        return blocks.enumerated().filter { index, block in
+            !removedIndices.contains(index) || block.groupID.map { preservedGroups.contains($0) } == true
+        }.enumerated().map {
+            ATHLTHWorkoutPhasePlacement.renumbered($0.element.element, sequence: $0.offset + 1)
+        }
+    }
+
+    /// Single-session choice is enforced on the executable timeline before ranking.
+    /// For strength, replace generic warm-up notes with an actual practice set
+    /// of a library movement already selected for the main session.
+    static func singleWorkoutPreparation(_ blocks: [WorkoutTemplateBlock], kind: WorkoutKind,
+                                         include: Bool, skip: Bool,
+                                         maximumMinutes: Int?) -> [WorkoutTemplateBlock]? {
+        guard !blocks.isEmpty else { return nil }
+        if skip {
+            let remaining = removingOptionalPhase(.warmup, from: blocks)
+            guard !remaining.contains(where: { $0.resolvedPhase == .warmup }),
+                  remaining.contains(where: { $0.resolvedPhase == .main && ($0.kind == .exercise || $0.kind == .run) }) else { return nil }
+            return remaining.enumerated().map {
+                ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1)
+            }
+        }
+        guard kind == .strength else {
+            return include ? explicitSingleWorkoutWarmup(blocks, kind: kind, maximumMinutes: maximumMinutes) : blocks
+        }
+        let generic = blocks.contains { $0.resolvedPhase == .warmup && $0.kind == .note }
+        var result = blocks.filter { !($0.resolvedPhase == .warmup && $0.kind == .note) }
+        let hasPreparation = result.contains { $0.resolvedPhase == .warmup && ($0.kind == .exercise || $0.kind == .run) }
+        if !hasPreparation && (include || generic) {
+            var seen = Set<UUID>()
+            let sources = result.filter { block in
+                guard block.resolvedPhase == .main, block.kind == .exercise,
+                      let id = block.exerciseID, block.exerciseSnapshot != nil,
+                      (block.repetitions ?? 0) > 0 else { return false }
+                return seen.insert(id).inserted
+            }
+            guard let first = sources.first else { return nil }
+            func practice(_ source: WorkoutTemplateBlock, sets: Int) -> WorkoutTemplateBlock {
+                var block = WorkoutTemplateBlock(sequence: 1, kind: .exercise,
+                    title: source.title, exerciseSlug: source.exerciseSlug,
+                    distanceMeters: nil, repetitions: 8, durationSeconds: nil,
+                    targetWeightKilograms: nil, loadNote: nil,
+                    notes: ATHLTHLocalization.choose(english: "Use a light, comfortable load.", norwegian: "Velg en lett, komfortabel belastning."),
+                    phase: .warmup)
+                block.exerciseID = source.exerciseID
+                block.exerciseSnapshot = source.exerciseSnapshot
+                block.targetEffortRPE = 3
+                block.setCount = sets
+                block.restBetweenSetsSeconds = sets > 1 ? 45 : nil
+                return block
+            }
+            func fits(_ preparation: [WorkoutTemplateBlock]) -> Bool {
+                guard let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: preparation + result) else { return false }
+                return maximumMinutes.map { seconds <= Double($0 * 60) } ?? true
+            }
+            var preparation = [practice(first, sets: 1)]
+            // A longer strength session can benefit from preparation for
+            // two different movements. Rehearse only verified selected
+            // exercises and never displace working sets or their recovery.
+            let mainSeconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: result) ?? 0
+            if mainSeconds >= 15 * 60 || (maximumMinutes ?? 0) >= 20 {
+                if let second = sources.dropFirst().first,
+                   fits(preparation + [practice(second, sets: 1)]) {
+                    preparation.append(practice(second, sets: 1))
+                }
+                if (first.targetEffortRPE ?? 0) >= 8 {
+                    var extended = preparation
+                    extended[0] = practice(first, sets: 2)
+                    if fits(extended) { preparation = extended }
+                }
+            }
+            guard fits(preparation) else { return nil }
+            result.insert(contentsOf: preparation, at: 0)
+        }
+        guard let duration = ATHLTHWorkoutDurationEstimator.previewSeconds(for: result),
+              maximumMinutes.map({ duration <= Double($0 * 60) }) ?? true else { return nil }
+        return result.enumerated().map {
+            ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1)
+        }
+    }
+
     /// Prefer coverage of distinct known patterns without inventing exercises.
     /// Keep the original ranking within each pattern, and fill from the same
     /// eligible catalog when fewer patterns are available.
@@ -2228,6 +2349,10 @@ final class AIProgramService {
         bikeEquipmentConfirmed: Bool = false,
         singleWorkoutTraditionalOnly: Bool = false,
         singleWorkoutWarmup: Bool = false,
+        singleWorkoutSkipWarmup: Bool = false,
+        singleWorkoutSuggestWeights: Bool = true,
+        singleWorkoutSkipCooldown: Bool = false,
+        singleWorkoutPreviousTitle: String? = nil,
         singleWorkoutIntensity: ATHLTHUniversalCoachPolicy.SessionIntensity = .automatic,
         singleWorkoutExercisePreference: ATHLTHUniversalCoachPolicy.ExercisePreference = .balanced,
         singleWorkoutVariation: ATHLTHUniversalCoachPolicy.SessionVariation = .automatic,
@@ -2462,15 +2587,24 @@ final class AIProgramService {
                 workout.workoutBlocks = blocks
             }
             if singleWorkoutTraditionalOnly && blocks.contains(where: { $0.groupKind?.isStrengthGroup == true }) { return }
-            if singleWorkoutWarmup {
-                guard let prepared = ATHLTHUniversalCoachPolicy.explicitSingleWorkoutWarmup(blocks, kind: workout.kind,
+            if composeSingleWorkout || singleWorkoutWarmup || singleWorkoutSkipWarmup {
+                guard let prepared = ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
+                    blocks, kind: workout.kind, include: singleWorkoutWarmup, skip: singleWorkoutSkipWarmup,
                     maximumMinutes: request.aiChoosesDuration ? nil : minuteCeiling) else { return }
                 blocks = prepared
-                let duration = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks).map { Int(ceil($0 / 60)) }
+                let duration = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks,
+                    defaultActivity: workout.kind == .walking ? .walking : .running).map { Int(ceil($0 / 60)) }
                 ATHLTHUnifiedWorkout.apply(blocks: blocks, title: workout.title, routeID: workout.routeID,
                     estimatedMinutes: duration, to: &workout)
+                guard ATHLTHWorkoutExerciseBinding.bind(&workout, library: library).isReady else { return }
+                blocks = workout.resolvedWorkoutBlocks
             }
-            if singleWorkoutCooldownJog || singleWorkoutStretching {
+            if singleWorkoutSkipCooldown {
+                blocks = ATHLTHUniversalCoachPolicy.removingOptionalPhase(.cooldown, from: blocks)
+                guard !blocks.contains(where: { $0.resolvedPhase == .cooldown }), let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) else { return }
+                ATHLTHUnifiedWorkout.apply(blocks: blocks, title: workout.title, routeID: workout.routeID,
+                    estimatedMinutes: Int(ceil(seconds / 60)), to: &workout)
+            } else if singleWorkoutCooldownJog || singleWorkoutStretching {
                 // Respect explicit exclusions and the existing duration gate.
                 // Preserve the original recipe, including any safe cooldown.
                 if singleWorkoutCooldownJog && workout.kind == .running &&
@@ -2519,10 +2653,19 @@ final class AIProgramService {
                 ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title, routeID: route,
                     estimatedMinutes: duration, to: &workout)
             }
-            if composeSingleWorkout, workout.kind == .strength, let effortCeiling {
+            if composeSingleWorkout, workout.kind == .strength, effortCeiling != nil || !singleWorkoutSuggestWeights {
+                // No load inference when the athlete requests no suggestions
+                // or the current session requires a conservative effort cap.
+                if blocks.contains(where: { $0.groupKind == .dropSet }) { return }
                 for i in blocks.indices where blocks[i].kind == .exercise {
-                    blocks[i].targetEffortRPE = min(blocks[i].targetEffortRPE ?? effortCeiling, effortCeiling)
+                    if let effortCeiling {
+                        blocks[i].targetEffortRPE = min(blocks[i].targetEffortRPE ?? effortCeiling, effortCeiling)
+                    }
                     blocks[i].targetWeightKilograms = nil
+                    if var targets = blocks[i].individualSetTargets {
+                        for j in targets.indices { targets[j].weightKilograms = nil }
+                        blocks[i].individualSetTargets = targets
+                    }
                 }
                 ATHLTHUnifiedWorkout.apply(blocks: blocks, title: workout.title, routeID: workout.routeID,
                     estimatedMinutes: ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks).map { Int(ceil($0 / 60)) }, to: &workout)
@@ -2627,8 +2770,11 @@ final class AIProgramService {
             let intent = strengthIntent
             let basePrescription = ATHLTHUniversalCoachPolicy.strengthPrescription(
                 intent: intent, hasRecordedExperience: provenExperience, compound: true, minutes: minutes)
-            let budget = max(0, minutes * 60 - 240)
-            let maximumExercises = min(6, max(distributed[.circuit] != nil && minutes >= 15 ? 3 : 1, budget / basePrescription.estimatedSeconds))
+            let reserve = composeSingleWorkout && singleWorkoutSkipWarmup ? 0 : 240
+            let budget = max(0, minutes * 60 - reserve)
+            let perExercise = basePrescription.estimatedSeconds +
+                (composeSingleWorkout ? max(0, basePrescription.restSeconds - 60) : 0)
+            let maximumExercises = min(6, max(distributed[.circuit] != nil && minutes >= 15 ? 3 : 1, budget / perExercise))
             let requestedMuscles = selectedMuscleGroups.subtracting(["Full body"])
             let explicitMuscles = composeSingleWorkout && !selectedMuscleGroups.contains("Full body") && !requestedMuscles.isEmpty
             let profiles: [ATHLTHCoachSessionFocus] = explicitMuscles ? [.strength] :
@@ -2793,7 +2939,7 @@ final class AIProgramService {
                             intent: intent, hasRecordedExperience: provenExperience,
                             compound: ATHLTHUniversalCoachPolicy.compoundStrengthMovement(entry), minutes: minutes)
                         let snapshot = entry.exercise.snapshot
-                        let progression = composeSingleWorkout && !request.extraRecovery && !request.initialRecovery && singleWorkoutIntensity != .easy && singleWorkoutVariation != .varied
+                        let progression = composeSingleWorkout && singleWorkoutSuggestWeights && !request.extraRecovery && !request.initialRecovery && singleWorkoutIntensity != .easy && singleWorkoutVariation != .varied
                             ? ATHLTHCoachStrengthComparableHistory.nextRepetitionTarget(for: snapshot,
                                 history: strengthHistory, sets: prescription.sets, reps: prescription.reps,
                                 allowAdditionalRep: intent != .maximalStrength) : nil
@@ -2802,7 +2948,9 @@ final class AIProgramService {
                             targetWeightKilograms: progression?.weightKg, targetRPE: request.extraRecovery ? min(6, prescription.rpe) : prescription.rpe, restSeconds: prescription.restSeconds,
                             notes: progression?.addedRep == true
                                 ? ATHLTHLocalization.choose(english: "Review one more repetition at the same recorded load; both comparable sessions already met this target.", norwegian: "Vurder én ekstra repetisjon med samme registrerte belastning; begge sammenlignbare økter oppfylte allerede dette målet.")
-                                : ATHLTHLocalization.choose(english: "Choose a controlled load. Increase only after comparable completed targets and good technique.", norwegian: "Velg kontrollert belastning. Øk først etter sammenlignbare, gjennomførte mål og god teknikk."))
+                                : (progression != nil
+                                    ? ATHLTHLocalization.choose(english: "Suggested load from comparable completed sessions. Adjust for today's form.", norwegian: "Vektforslag fra sammenlignbare gjennomførte økter. Tilpass etter dagsform.")
+                                    : ATHLTHLocalization.choose(english: "Choose a controlled load. Increase only after comparable completed targets and good technique.", norwegian: "Velg kontrollert belastning. Øk først etter sammenlignbare, gjennomførte mål og god teknikk.")))
                     }
                     let title: String
                     if explicitMuscles {
@@ -2820,8 +2968,11 @@ final class AIProgramService {
                         targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
                         routeID: nil, exercises: exercises,
                         notes: ATHLTHLocalization.choose(english: "Coach-built from the exercise library. Increase only when targets and technique are met.", norwegian: "Satt sammen av Coach fra øvelsesbiblioteket. Øk først når mål og teknikk er oppfylt."))
+                    let conventional = composeSingleWorkout
+                        ? ATHLTHUniversalCoachPolicy.uniformStrengthBlocks(exercises)
+                        : ATHLTHUnifiedWorkout.editorBlocks(from: workout)
                     let prepared = ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation(
-                        ATHLTHUnifiedWorkout.editorBlocks(from: workout), minutes: minutes)
+                        conventional, minutes: minutes)
                     let estimated = ATHLTHWorkoutDurationEstimator.previewSeconds(for: prepared).map { Int(ceil($0 / 60)) } ?? minutes
                     ATHLTHUnifiedWorkout.apply(blocks: prepared,
                         title: workout.title, routeID: nil, estimatedMinutes: estimated, to: &workout)
@@ -3236,7 +3387,10 @@ final class AIProgramService {
                     let datePosition = position(week * 7 + weekday)
                     let wanted = ATHLTHCoachModeAllocation.next(targets: quotas,
                         counts: generatedCounts, previous: previousKind)
-                    let eligibleIndices = selected.indices.filter { wanted == nil || candidateModes[$0] == wanted }
+                    let matchingIndices = selected.indices.filter { wanted == nil || candidateModes[$0] == wanted }
+                    let alternatives = matchingIndices.filter { selected[$0].title != singleWorkoutPreviousTitle }
+                    let eligibleIndices = composeSingleWorkout && singleWorkoutPreviousTitle != nil && !alternatives.isEmpty
+                        ? alternatives : matchingIndices
                     let adjacentDemand = demandHistory.contains(datePosition - 1) ||
                         demandHistory.contains(datePosition + 1)
                     let preferLighter = !composeSingleWorkout && (adjacentDemand || recoveryStart)
