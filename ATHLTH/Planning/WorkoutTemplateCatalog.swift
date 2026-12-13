@@ -917,8 +917,14 @@ struct WorkoutTemplateCatalogEntry: Identifiable, Codable, Hashable {
     let tags: [String]
     let sourceLabel: String?
     let sourceURL: String?
-    let blocks: [WorkoutTemplateBlock]
+    private(set) var blocks: [WorkoutTemplateBlock]
     let sortOrder: Int
+
+    func withCardioReferences() -> Self {
+        var copy = self
+        copy.blocks = ATHLTHCardioRecipePolicy.normalized(blocks)
+        return copy
+    }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -1004,11 +1010,11 @@ struct WorkoutTemplateCatalogEntry: Identifiable, Codable, Hashable {
 extension WorkoutTemplateCatalogEntry {
     /// A single offline baseline used everywhere, even without connectivity.
     static let bundledCatalog: [WorkoutTemplateCatalogEntry] =
-        fallbackCatalog + ATHLTHCuratedStrengthWorkouts.entries +
+        (fallbackCatalog + ATHLTHCuratedStrengthWorkouts.entries +
         ATHLTHPremiumStrengthSessions.entries +
         ATHLTHZonedPlanLibrary.workoutCatalogEntries +
         ATHLTHGymCoachStrengthLibrary.workoutCatalogEntries +
-        ATHLTHRecoveryRecipe.catalogEntries
+        ATHLTHRecoveryRecipe.catalogEntries).map { $0.withCardioReferences() }
 }
 
 @MainActor
@@ -1106,7 +1112,7 @@ final class WorkoutTemplateCatalogStore: ObservableObject {
                 .filter { !publishedSlugs.contains($0.slug) }
             searchIndex.removeAll(keepingCapacity: true)
             contentRevision &+= 1
-            entries = (remote + localOnly).sorted {
+            entries = (remote.map { $0.withCardioReferences() } + localOnly).sorted {
                 $0.sortOrder == $1.sortOrder
                     ? $0.title < $1.title : $0.sortOrder < $1.sortOrder
             }
@@ -5094,7 +5100,8 @@ struct WorkoutTemplateBuilderView: View {
     @State private var selectedExerciseReplacement: WorkoutTemplateBlock?
     @State private var selectedPhase: WorkoutPhaseKind = .main
     @State private var expandedBlockIndex: Int?
-    @State private var overviewDragEditorID = UUID()
+    @State private var overviewLiveDrag = ATHLTHLiveCardDrag()
+    @GestureState private var overviewDragGestureActive = false
     @State private var draggingSectionID: UUID?
     @State private var hoveredSectionID: UUID?
     @State private var draggingGroupMemberID: UUID?
@@ -6495,7 +6502,8 @@ struct WorkoutTemplateBuilderView: View {
                 guard !draftActive else { return }
                 restoreWorkoutDraft()
                 blocks = ATHLTHIntervalCardioExercise.bindingMissingReferences(
-                    blocks, entries: exerciseLibrary.selectableExercises)
+                    ATHLTHCardioRecipePolicy.normalized(blocks),
+                    entries: exerciseLibrary.selectableExercises, includeOrdinaryRuns: true)
                 if !draftRestored {
                     collapsedGroupIDs = Set(blocks.compactMap(\.groupID))
                 }
@@ -6963,7 +6971,6 @@ struct WorkoutTemplateBuilderView: View {
                     workbenchPanel {
                         if !studioAdvanced {
                             studioPlanHeader
-                            overviewCoachActions
                         }
                         if studioAdvanced {
                             workbenchPhaseOverview
@@ -7001,6 +7008,7 @@ struct WorkoutTemplateBuilderView: View {
                             if !usesDirectTrainTogetherSetup && quickStartFooter == nil && !compactPlanWorkoutSettings {
                                 workoutExtrasMenu
                             }
+                            overviewCoachActions
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -7414,17 +7422,49 @@ struct WorkoutTemplateBuilderView: View {
     private var overviewCoachActions: some View {
         if !usesDirectTrainTogetherSetup && onSaveSharedRevision == nil &&
             onFinalizeSharedWorkout == nil && session.signedIn {
-            workbenchAction(tr("Build with ATHLTH Coach", "Bygg med ATHLTH Coach"), symbol: "sparkles") {
-                openWorkbenchCoach()
-            }
-            .accessibilityIdentifier("athlth-studio-universal-coach")
-            if !blocks.isEmpty && collaborationWorkoutID == nil {
-                workbenchAction(tr("Review workout with Coach", "Forbedre med ATHLTH Coach"), symbol: "checkmark.seal") {
-                    showingWorkoutReviewCoach = true
+            HStack(spacing: 9) {
+                coachActionTile(tr("Build with Coach", "Bygg med Coach"), symbol: "sparkles") {
+                    openWorkbenchCoach()
                 }
-                .accessibilityIdentifier("athlth-studio-review-coach")
+                .accessibilityIdentifier("athlth-studio-universal-coach")
+                if collaborationWorkoutID == nil {
+                    coachActionTile(tr("Improve with Coach", "Forbedre med Coach"), symbol: "checkmark.seal") {
+                        showingWorkoutReviewCoach = true
+                    }
+                    .disabled(blocks.isEmpty)
+                    .opacity(blocks.isEmpty ? 0.45 : 1)
+                    .accessibilityIdentifier("athlth-studio-review-coach")
+                }
             }
         }
+    }
+
+    private func coachActionTile(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                Image(systemName: symbol)
+                    .font(.system(size: 16, weight: .medium))
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+            .padding(.horizontal, 11)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
     }
 
     private func workbenchAction(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
@@ -7575,9 +7615,6 @@ struct WorkoutTemplateBuilderView: View {
                         timeline
                         inlineFriendPlanSection
                     }
-                    if !isPlannedWorkout || !studioAdvanced {
-                        overviewCoachActions
-                    }
                     if !compactPlanWorkoutSettings && !usesDirectTrainTogetherSetup && quickStartFooter == nil {
                         if isPlannedWorkout && !studioAdvanced {
                             AnyView(workoutExtrasMenu)
@@ -7585,6 +7622,9 @@ struct WorkoutTemplateBuilderView: View {
                         } else if !isPlannedWorkout {
                             AnyView(workoutSettingsSection)
                         }
+                    }
+                    if !isPlannedWorkout || !studioAdvanced {
+                        overviewCoachActions
                     }
                     if draftNotice {
                         Label(tr("Recovered saved draft", "Gjenopprettet lagret utkast"),
@@ -7738,18 +7778,24 @@ struct WorkoutTemplateBuilderView: View {
                 isPresented: $confirmingBasicLibraryReplacement,
                 titleVisibility: .visible
             ) {
-                Button(tr("Replace the current workout", "Erstatt dagens økt")) {
+                Button(tr("Replace the current workout", "Erstatt eksisterende økt"), role: .destructive) {
                     if let workout = pendingBasicLibraryWorkout {
                         applyBasicLibraryWorkout(workout)
                     }
                     pendingBasicLibraryWorkout = nil
                 }
-                Button(tr("Keep current workout", "Behold dagens økt"), role: .cancel) {
+                Button(tr("Add to existing workout", "Legg til i eksisterende økt")) {
+                    if let workout = pendingBasicLibraryWorkout {
+                        appendSavedWorkout(workout)
+                    }
+                    pendingBasicLibraryWorkout = nil
+                }
+                Button(tr("Cancel", "Avbryt"), role: .cancel) {
                     pendingBasicLibraryWorkout = nil
                 }
             } message: {
-                Text(tr("A complete library workout replaces your current quick activity.",
-                        "En ferdig treningsøkt erstatter den raske aktiviteten du har valgt."))
+                Text(tr("Replace all existing content or add each part of the selected workout to its matching section.",
+                        "Erstatt alt eksisterende innhold, eller legg oppvarming, hoveddel og avslutning til i sine respektive kategorier."))
             }
             .confirmationDialog(
                 tr("Replace workout content?", "Erstatte øktinnholdet?"),
@@ -7827,6 +7873,9 @@ struct WorkoutTemplateBuilderView: View {
                     resumeAuxiliarySheetAfterWake = nil
                 }
                 persistWorkoutDraft()
+                if pendingBasicLibraryWorkout != nil {
+                    confirmingBasicLibraryReplacement = true
+                }
             }) {
                 Group {
                     if isPlannedWorkout {
@@ -7838,18 +7887,7 @@ struct WorkoutTemplateBuilderView: View {
                                         actionNotice = tr("Choose a workout matching this activity.", "Velg en økt som passer treningsformen.")
                                         return
                                     }
-                                    if !studioAdvanced && initialActivity != nil {
-                                        if !blocks.isEmpty {
-                                            pendingBasicLibraryWorkout = workout
-                                            confirmingBasicLibraryReplacement = true
-                                        } else {
-                                            applyBasicLibraryWorkout(workout)
-                                        }
-                                    } else {
-                                        let wasBlank = blocks.isEmpty
-                                        appendSavedWorkout(workout)
-                                        if wasBlank && !blocks.isEmpty { title = workout.title }
-                                    }
+                                    selectSavedWorkout(workout)
                                 },
                                 initialCategory: studioAdvanced ? nil : (savedWorkoutActivityScope.initialCategory ??
                                     (savedWorkoutActivityScope == .all ? initialActivity : nil)),
@@ -8228,18 +8266,35 @@ struct WorkoutTemplateBuilderView: View {
                 }
                 persistWorkoutDraft()
             }) {
-                NavigationStack {
+                if combinedCardioPicker || cardioPickerWalking != nil {
+                    let height: CGFloat = combinedCardioPicker ? 420 : 250
                     ATHLTHRunningExercisePickerView(
                         userID: session.profile.userID,
-                        phase: selectedPhase, walkingOnly: cardioPickerWalking ?? (initialActivity == .walking),
-                        compact: cardioPickerWalking != nil,
+                        phase: selectedPhase,
+                        walkingOnly: cardioPickerWalking ?? (initialActivity == .walking),
+                        compact: true,
                         combinedCardio: combinedCardioPicker
                     ) { selected in
                         appendRunningExerciseBlocks(selected)
                         showingRunningExercisePicker = false
                     }
-                    .toolbar {
-                        if cardioPickerWalking == nil && !combinedCardioPicker {
+                    .frame(idealWidth: 440, idealHeight: height)
+                    .presentationSizing(.fitted)
+                    .presentationDetents(studioDynamicType.isAccessibilitySize
+                        ? [.large] : [.height(height), .large])
+                    .presentationDragIndicator(.visible)
+                    .presentationCornerRadius(24)
+                } else {
+                    NavigationStack {
+                        ATHLTHRunningExercisePickerView(
+                            userID: session.profile.userID,
+                            phase: selectedPhase,
+                            walkingOnly: initialActivity == .walking
+                        ) { selected in
+                            appendRunningExerciseBlocks(selected)
+                            showingRunningExercisePicker = false
+                        }
+                        .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
                                 Button(tr("Close", "Lukk")) {
                                     showingRunningExercisePicker = false
@@ -8247,11 +8302,11 @@ struct WorkoutTemplateBuilderView: View {
                             }
                         }
                     }
+                    .presentationSizing(wideLibraryPickerSizing)
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+                    .presentationCornerRadius(24)
                 }
-                .presentationSizing(wideLibraryPickerSizing)
-                .presentationDetents(combinedCardioPicker ? [.large] : (cardioPickerWalking != nil ? [.medium, .large] : [.large]))
-                .presentationDragIndicator(.visible)
-                .presentationCornerRadius(24)
             })
     }
 
@@ -9085,8 +9140,8 @@ struct WorkoutTemplateBuilderView: View {
             return ATHLTHBasicFormatProjection.items(for: key.blocks)
         }
         let visibleCount = basicContentsExpanded ? items.count : min(6, items.count)
-        let hasOtherPhase = blocks.contains { $0.resolvedPhase != .main }
-        let occupiedPhases = Set(blocks.map(\.resolvedPhase))
+        let hasOtherPhase = blocks.contains { $0.resolvedPhase != .main } ||
+            studioVisiblePhases.contains(where: { $0 != .main })
         return LazyVStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(tr("Workout", "Treningsøkt"))
@@ -9101,9 +9156,12 @@ struct WorkoutTemplateBuilderView: View {
             ForEach(Array(items.prefix(visibleCount).enumerated()), id: \.element.stableID) { offset, item in
                 // A single adjacent comparison replaces a scan of all rows.
                 if let phase = blocks.indices.contains(item.id) ? blocks[item.id].resolvedPhase : nil,
-                   (phase != .main || hasOtherPhase),
                    offset == 0 || blocks[items[offset - 1].id].resolvedPhase != phase {
-                    overviewPhaseDropHeading(phase)
+                    let previous = offset > 0 ? blocks[items[offset - 1].id].resolvedPhase : nil
+                    ForEach(overviewEmptyPhases(between: previous, and: phase)) { emptyPhase in
+                        overviewPhaseDropHeading(emptyPhase)
+                    }
+                    if phase != .main || hasOtherPhase { overviewPhaseDropHeading(phase) }
                 }
                 if blocks.indices.contains(item.id),
                    let group = blocks[item.id].groupID,
@@ -9255,10 +9313,13 @@ struct WorkoutTemplateBuilderView: View {
                 }
                 }
             }
-            // An explicitly added but empty phase is still a valid destination.
-            ForEach(WorkoutPhaseKind.allCases.filter { phase in
-                studioVisiblePhases.contains(phase) && !occupiedPhases.contains(phase)
-            }) { phase in
+            // Keep empty categories in their canonical position, not all
+            // at the end of the timeline. They remain valid drop destinations.
+            ForEach(overviewEmptyPhases(
+                between: items.prefix(visibleCount).last.flatMap { item in
+                    blocks.indices.contains(item.id) ? blocks[item.id].resolvedPhase : nil
+                }, and: nil
+            )) { phase in
                 overviewPhaseDropHeading(phase)
             }
             if items.count > 6 {
@@ -9276,6 +9337,14 @@ struct WorkoutTemplateBuilderView: View {
         }
         .padding(14)
         .athlthPlanCard(radius: 20)
+        .coordinateSpace(name: "athlthOverviewCardDrag")
+        .simultaneousGesture(overviewLiveReorderGesture)
+        .onChange(of: overviewDragGestureActive) { wasActive, isActive in
+            if wasActive && !isActive && overviewLiveDrag.activeID != nil {
+                cancelOverviewLiveReorder()
+            }
+        }
+        .onDisappear { cancelOverviewLiveReorder() }
         .accessibilityIdentifier("athlth-basic-workout-contents")
     }
 
@@ -9473,18 +9542,25 @@ struct WorkoutTemplateBuilderView: View {
                 }
             } label: {
                 HStack(spacing: 10) {
-                    if member.isRestOrActiveRecovery {
-                        Image(systemName: member.isActiveRecovery ? "figure.walk" : "pause.circle")
+                    if member.kind == .rest {
+                        Image(systemName: "pause.circle")
                             .foregroundStyle(ATHLTHTrainDesign.bronze)
                             .frame(width: 40)
                     } else {
                         blockArtwork(member, size: 40).accessibilityHidden(true)
                     }
-                    Text(roundPause ? tr("Rest between rounds", "Pause mellom rundene") :
-                        localizedBlockTitle(member))
-                        .font(.subheadline)
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(roundPause ? tr("Rest between rounds", "Pause mellom rundene") :
+                            localizedBlockTitle(member))
+                            .font(.subheadline)
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if member.isActiveRecovery {
+                            Text(ATHLTHIntervalCardioExercise(block: member).title)
+                                .font(.caption2)
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
+                    }
                     Spacer(minLength: 4)
                     Text(member.durationSeconds.map { ATHLTHWorkoutDurationEstimator.conciseDuration($0) } ??
                          member.repetitions.map { "\($0) reps" } ?? member.targetText ?? "")
@@ -9662,6 +9738,18 @@ struct WorkoutTemplateBuilderView: View {
             .accessibilityHidden(true)
     }
 
+    private func overviewEmptyPhases(between previous: WorkoutPhaseKind?, and next: WorkoutPhaseKind?) -> [WorkoutPhaseKind] {
+        let ordered = WorkoutPhaseKind.allCases
+        let occupied = Set(blocks.map(\.resolvedPhase))
+        let lower = previous.flatMap { ordered.firstIndex(of: $0) } ?? -1
+        let upper = next.flatMap { ordered.firstIndex(of: $0) } ?? ordered.count
+        return ordered.enumerated().compactMap { index, phase in
+            guard index > lower, index < upper,
+                  studioVisiblePhases.contains(phase), !occupied.contains(phase) else { return nil }
+            return phase
+        }
+    }
+
     private func overviewPhaseDropHeading(_ phase: WorkoutPhaseKind) -> some View {
         Text(phase.title)
             .font(.caption2)
@@ -9669,9 +9757,12 @@ struct WorkoutTemplateBuilderView: View {
             .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
             .padding(.leading, 5)
             .contentShape(Rectangle())
-            .dropDestination(for: String.self) { values, _ in
-                receiveOverviewDrop(values, phase: phase, target: nil)
+            .onGeometryChange(for: CGRect.self) { proxy in
+                proxy.frame(in: .named("athlthOverviewCardDrag"))
+            } action: { _, frame in
+                overviewLiveDrag.phaseFrames[phase] = frame
             }
+            .onDisappear { overviewLiveDrag.phaseFrames.removeValue(forKey: phase) }
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("athlth-overview-drop-phase-" + phase.rawValue)
     }
@@ -9679,29 +9770,86 @@ struct WorkoutTemplateBuilderView: View {
     @ViewBuilder private func overviewDraggable<Content: View>(_ id: UUID?, @ViewBuilder content: () -> Content) -> some View {
         if let id {
             content()
-                .contentShape(.dragPreview, RoundedRectangle(cornerRadius: 17))
-                .draggable(ATHLTHStudioDragPayload.block(editor: overviewDragEditorID, id: id).encoded)
-                .dropDestination(for: String.self) { values, _ in
-                    guard let target = blocks.first(where: { ($0.groupID ?? $0.editorDragID) == id }) else { return false }
-                    return receiveOverviewDrop(values, phase: target.resolvedPhase, target: id)
-                }
-                .accessibilityHint(tr("Hold and drag the card to reorder or move to another section", "Hold inne og dra kortet for å flytte til en annen øktdel"))
+                .modifier(ATHLTHLiveCardDragModifier(drag: overviewLiveDrag, id: id,
+                    coordinateSpace: "athlthOverviewCardDrag"))
+                .accessibilityHint(tr("Hold the handle to move the whole card", "Hold i håndtaket for å flytte hele kortet"))
         } else { content() }
     }
 
-    private func receiveOverviewDrop(_ values: [String], phase: WorkoutPhaseKind, target: UUID?) -> Bool {
-        guard let payload = ATHLTHStudioDragPayload.decode(values),
-              let id = payload.localBlockID(in: overviewDragEditorID) else { return false }
-        let moved = ATHLTHStudioBlockReorder.movingOverviewSection(
-            id, to: phase, over: target, in: blocks)
-        guard moved != blocks else { return false }
-        withAnimation(.easeInOut(duration: 0.18)) {
-            blocks = moved
+    private var overviewReorderRows: [ATHLTHLiveCardDrag.Row] {
+        var seen = Set<UUID>()
+        return blocks.compactMap { block in
+            let id = block.groupID ?? block.editorDragID
+            guard (block.groupID != nil || canReorderOverviewStep(block)),
+                  seen.insert(id).inserted, overviewLiveDrag.frames[id] != nil else { return nil }
+            return .init(id: id, phase: block.resolvedPhase)
+        }
+    }
+
+    // The gesture belongs to the stable timeline, not a cell that may move
+    // across a section. There is no native drag session or second card.
+    private var overviewLiveReorderGesture: some Gesture {
+        LongPressGesture(minimumDuration: 0.22, maximumDistance: 10)
+            .sequenced(before: DragGesture(minimumDistance: 0,
+                                          coordinateSpace: .named("athlthOverviewCardDrag")))
+            .updating($overviewDragGestureActive) { value, active, _ in
+                if case .second(true, _) = value { active = true }
+            }
+            .onChanged { value in
+                if case .second(true, let movement?) = value {
+                    updateOverviewLiveReorder(movement)
+                }
+            }
+            .onEnded { value in
+                if case .second(true, _) = value { finishOverviewLiveReorder() }
+                else { cancelOverviewLiveReorder() }
+            }
+    }
+
+    private func updateOverviewLiveReorder(_ movement: DragGesture.Value) {
+        let rows = overviewReorderRows
+        if overviewLiveDrag.activeID == nil {
+            guard overviewLiveDrag.begin(at: movement.startLocation, rows: rows,
+                blocks: blocks, phases: studioVisiblePhases, gripWidth: 64) else { return }
+        }
+        guard let id = overviewLiveDrag.activeID else { return }
+        let direction = overviewLiveDrag.track(movement.location)
+        guard let destination = overviewLiveDrag.destination(rows: rows, direction: direction,
+            point: movement.location) else { return }
+        let phase: WorkoutPhaseKind
+        let target: UUID?
+        switch destination {
+        case .row(let row): phase = row.phase; target = row.id
+        case .phase(let value): phase = value; target = nil
+        }
+        let moved = ATHLTHStudioBlockReorder.movingOverviewSection(id, to: phase, over: target, in: blocks)
+        guard moved != blocks else { return }
+        withAnimation(.interactiveSpring(response: 0.25, dampingFraction: 0.88)) {
+            if let source = rows.first(where: { $0.id == id }) { studioVisiblePhases.insert(source.phase) }
             studioVisiblePhases.insert(phase)
+            blocks = moved
             expandedBlockIndex = nil
         }
+    }
+
+    private func finishOverviewLiveReorder() {
+        guard overviewLiveDrag.activeID != nil else { return }
+        withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.9)) {
+            overviewLiveDrag.reset()
+        }
         persistWorkoutDraft()
-        return true
+    }
+
+    private func cancelOverviewLiveReorder() {
+        guard overviewLiveDrag.activeID != nil else { return }
+        let original = overviewLiveDrag.originalBlocks
+        let phases = overviewLiveDrag.originalPhases
+        withAnimation(.easeOut(duration: 0.16)) {
+            overviewLiveDrag.reset()
+            blocks = original
+            studioVisiblePhases = phases
+        }
+        persistWorkoutDraft()
     }
 
     @ViewBuilder private func overviewEnvironmentIcon(_ block: WorkoutTemplateBlock) -> some View {
@@ -9840,29 +9988,41 @@ struct WorkoutTemplateBuilderView: View {
         persistWorkoutDraft()
     }
 
-    /// A complete saved workout is one selection in Basic. It must never
-    /// append a second hidden recipe to the quick activity behind the card.
+    /// Both the overview and builder use the same import decision.
+    /// Present confirmation after the library sheet has fully dismissed.
+    private func selectSavedWorkout(_ workout: PlannedSession) {
+        if blocks.isEmpty {
+            applyBasicLibraryWorkout(workout)
+        } else {
+            pendingBasicLibraryWorkout = workout
+        }
+    }
+
+    private func libraryImportRecipe(_ workout: PlannedSession) -> [WorkoutTemplateBlock] {
+        ATHLTHIntervalCardioExercise.bindingMissingReferences(
+            ATHLTHUnifiedWorkout.editorBlocks(from: workout),
+            entries: exerciseLibrary.selectableExercises, includeOrdinaryRuns: true
+        )
+    }
+
     private func applyBasicLibraryWorkout(_ workout: PlannedSession) {
-        let recipe = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
+        let recipe = libraryImportRecipe(workout)
         guard !recipe.isEmpty,
               (allowsMixedRunningContent || ATHLTHStrengthModeAvailability.canImport(
                   recipe, initialActivity: initialActivity,
                   containsStrength: hasStrength
               )),
-              ATHLTHBasicWorkoutImportPolicy.accepts(
-                  blocks: recipe, initialActivity: initialActivity
-              ) else {
+              (studioAdvanced || !isPlannedWorkout || initialActivity == nil ||
+                  ATHLTHBasicWorkoutImportPolicy.accepts(
+                      blocks: recipe, initialActivity: initialActivity
+                  )) else {
             actionNotice = tr(
                 "This workout is not compatible with the selected activity.",
                 "Denne økten passer ikke med den valgte treningsformen."
             )
             return
         }
-        blocks = recipe.map { source in
-            var copy = source
-            copy.editorDragID = UUID()
-            return copy
-        }
+        blocks = ATHLTHWorkoutPhasePlacement.importingWorkout(recipe, into: [])
         studioBasicOwnedBlockIDs.removeAll()
         studioVisiblePhases = Set(blocks.map(\.resolvedPhase))
         selectedPhase = blocks.first?.resolvedPhase ?? .main
@@ -9874,6 +10034,7 @@ struct WorkoutTemplateBuilderView: View {
             blocks: blocks, routeID: selectedRouteID
         )
         studioBasicWorkoutTitle = workout.title
+        savedToMyWorkouts = false
         resequence()
         persistWorkoutDraft()
     }
@@ -11475,6 +11636,13 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private func localizedBlockTitle(_ block: WorkoutTemplateBlock) -> String {
+        if block.kind == .run && !block.isActiveRecovery &&
+            (block.groupKind == .intervals ||
+             (block.resolvedPhase == .warmup || block.resolvedPhase == .cooldown) &&
+                ATHLTHWorkoutNameSuggestion.cardioPhaseTitle(block) != nil),
+           let match = exerciseLibrary.entryForWorkoutArtwork(block) {
+            return exerciseLibrary.libraryRowName(match)
+        }
         guard block.kind == .exercise else {
             let normalized = ATHLTHZonedLocalization.normalizeLegacyAllOutStep(block)
             return ATHLTHWorkoutNameSuggestion.cardioPhaseTitle(normalized) ?? normalized.title
@@ -11934,7 +12102,7 @@ struct WorkoutTemplateBuilderView: View {
                         ))
                 }) { workout in
                     Button {
-                        appendSavedWorkout(workout)
+                        selectSavedWorkout(workout)
                         showingSavedWorkoutPicker = false
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
@@ -12113,7 +12281,7 @@ struct WorkoutTemplateBuilderView: View {
     private func appendSavedWorkout(_ workout: PlannedSession) {
         // Read either current workoutBlocks or the legacy running/strength
         // recipe; an older library workout must never insert zero exercises.
-        let source = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
+        let source = libraryImportRecipe(workout)
         guard !source.isEmpty,
               allowsMixedRunningContent || ATHLTHStrengthModeAvailability.canImport(
                   source, initialActivity: initialActivity,
