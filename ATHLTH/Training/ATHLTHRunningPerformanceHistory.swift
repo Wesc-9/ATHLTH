@@ -258,14 +258,20 @@ enum ATHLTHRunningPerformanceHistory {
             if next.healthWorkoutUUID != nil && previous.healthWorkoutUUID == nil { return next }
             return previous.completedAt >= next.completedAt ? previous : next
         })
+        var owners: [UUID: Set<UUID>] = [:]
+        for item in byID.values {
+            if let healthID = item.healthWorkoutUUID { owners[healthID, default: []].insert(item.id) }
+        }
         var changed = false
         for workout in completed {
-            guard let proposed = ATHLTHCompletedRunningPerformance(phone: workout),
-                  let record = reconciledRecord(
-                      proposed, with: Array(byID.values)
-                  )
-            else { continue }
-            if byID[record.id] != record {
+            guard let proposed = ATHLTHCompletedRunningPerformance(phone: workout) else { continue }
+            let prior = byID[proposed.id]
+            guard let record = reconciledRecord(proposed, with: prior.map { [$0] } ?? []) else { continue }
+            if let healthID = record.healthWorkoutUUID {
+                if let linked = owners[healthID], linked.contains(where: { $0 != record.id }) { continue }
+                owners[healthID, default: []].insert(record.id)
+            }
+            if prior != record {
                 byID[record.id] = record
                 changed = true
             }

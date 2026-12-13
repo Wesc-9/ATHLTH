@@ -423,6 +423,7 @@ private final class ATHLTHExercisePickerResultsCache {
 }
 
 struct ExerciseLibraryView: View {
+    @State private var historyRefreshTask: Task<Void, Never>?
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var library: ExerciseLibraryStore
     @EnvironmentObject private var session: AppSessionStore
@@ -509,12 +510,18 @@ struct ExerciseLibraryView: View {
 
     private func refreshExerciseHistory() {
         guard displayMode == .list, selectedSection != .marketplace else { return }
-        let history = AccountLocalStorage.read(
-            [StrengthWorkoutLog].self, name: "strengthHistory",
-            userID: session.profile.userID
-        ) ?? []
-        let index = ATHLTHLibraryWorkoutHistory.strengthExerciseIndex(workouts: history)
-        if strengthHistoryIndex != index { strengthHistoryIndex = index }
+        let owner = session.profile.userID
+        historyRefreshTask?.cancel()
+        historyRefreshTask = Task { @MainActor in
+            let index = await Task.detached(priority: .utility) {
+                let history = AccountLocalStorage.read(
+                    [StrengthWorkoutLog].self, name: "strengthHistory", userID: owner
+                ) ?? []
+                return ATHLTHLibraryWorkoutHistory.strengthExerciseIndex(workouts: history)
+            }.value
+            guard !Task.isCancelled, session.profile.userID == owner else { return }
+            if strengthHistoryIndex != index { strengthHistoryIndex = index }
+        }
     }
 
     init(
@@ -1543,6 +1550,7 @@ struct ExerciseLibraryView: View {
             visibleStartIndex = 0
             visibleLimit = ATHLTHLibraryPagination.pageSize
             cancelProjectionRefresh()
+            historyRefreshTask?.cancel()
             compoundRecords = []
             refreshCompoundRecords()
             strengthHistoryIndex = .empty
@@ -2582,10 +2590,8 @@ struct ExerciseDetailView: View {
     @State private var marketplaceFeedback: String?
 
     private func refreshExerciseHistory() {
-        exerciseHistory = AccountLocalStorage.read(
-            [StrengthWorkoutLog].self, name: "strengthHistory",
-            userID: session.profile.userID
-        ) ?? []
+        exerciseHistory = strengthWorkout.isLoaded(for: session.profile.userID)
+            ? strengthWorkout.workoutHistory : []
     }
     @State private var shareError: String?
 

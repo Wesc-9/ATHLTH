@@ -2207,13 +2207,13 @@ struct AppRootView: View {
             await runLifecycleStartupTask()
             restorePendingWorkoutReviewIfNeeded()
         }
-        .onChange(of: health.workouts.map(\.id)) { _, _ in
+        .onChange(of: health.workoutListRevision) { _, _ in
             restorePendingWorkoutReviewIfNeeded()
         }
-        .onChange(of: phoneWorkout.history.map(\.id)) { _, _ in
+        .onChange(of: phoneWorkout.historyRevision) { _, _ in
             restorePendingWorkoutReviewIfNeeded()
         }
-        .onChange(of: strengthWorkout.workoutHistory.map(\.id)) { _, _ in
+        .onChange(of: strengthWorkout.workoutHistoryRevision) { _, _ in
             restorePendingWorkoutReviewIfNeeded()
         }
         .overlay {
@@ -2434,6 +2434,13 @@ struct AppRootView: View {
                     )
                 }
             }
+        }
+        .task(id: "\(signedInUserID?.uuidString ?? "none")-\(scenePhase == .active)") {
+            guard scenePhase == .active, let owner = signedInUserID else { return }
+            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+            guard signedInUserID == owner, !workoutMirroring.hasActiveMirroredWorkout,
+                  strengthWorkout.activeWorkout == nil else { return }
+            await phoneWorkout.retryPendingExports(owner: owner)
         }
         // While the app is running, deadlines are checked across every tab,
         // not only while Home's weekly card is visible. A foreground refresh
@@ -3099,6 +3106,16 @@ struct AppRootView: View {
                   appSession.signedIn,
                   let result = nextOwnedWatchResult else { return }
             handleWatchWorkoutCompletion(result)
+            // Retry only unacknowledged strength receipts. Generic results
+            // already have their own asynchronous publication pipeline.
+            if result.kind == .strength, result.strengthSnapshot != nil {
+                for delay in [5, 20, 60] {
+                    do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                    guard !Task.isCancelled, nextOwnedWatchResult?.id == result.id,
+                          scenePhase == .active else { return }
+                    handleWatchWorkoutCompletion(result)
+                }
+            }
         }
         // Record starts launched anywhere in ATHLTH (Train, Plan Studio,
         // Home or Quick Train), not only the Home calendar shortcut.

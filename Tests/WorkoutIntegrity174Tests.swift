@@ -9,6 +9,65 @@ final class WorkoutIntegrity174Tests: XCTestCase {
                      lastCheckpoint: start, runEnvironment: .treadmill)
     }
 
+    func testMigratingHistoryAndRetryKeepOriginalIDs() throws {
+        let owner = UUID()
+        let other = UUID()
+        let key = AccountLocalStorage.key("phoneHistory", userID: owner)
+        defer {
+            UserDefaults.standard.removeObject(forKey: key)
+            try? WorkoutHistoryDatabase.remove(owner)
+            try? WorkoutHistoryDatabase.remove(other)
+        }
+        var recorded = treadmill()
+        recorded.end = start.addingTimeInterval(600)
+        recorded.healthRoutePending = true
+        let otherWorkout = treadmill()
+        UserDefaults.standard.set(try JSONEncoder().encode([recorded, otherWorkout]), forKey: key)
+        let migrated = try WorkoutHistoryDatabase.load(PhoneWorkout.self, "phoneHistory", owner)
+        XCTAssertEqual(Set(migrated.map(\.id)), Set([recorded.id, otherWorkout.id]))
+        XCTAssertNil(UserDefaults.standard.object(forKey: key))
+        XCTAssertTrue(try WorkoutHistoryDatabase.load(PhoneWorkout.self, "phoneHistory", other).isEmpty)
+        recorded.healthID = UUID()
+        recorded.healthRoutePending = false
+        for _ in 0..<2 {
+            try WorkoutHistoryDatabase.save([recorded, otherWorkout], "phoneHistory", owner, changed: recorded)
+        }
+        var invalid = recorded
+        invalid.distanceMeters = .nan
+        XCTAssertThrowsError(try WorkoutHistoryDatabase.save([invalid], "phoneHistory", owner))
+        let restored = try WorkoutHistoryDatabase.load(PhoneWorkout.self, "phoneHistory", owner)
+        XCTAssertEqual(restored.count, 2)
+        let linked = try XCTUnwrap(restored.first { $0.id == recorded.id })
+        XCTAssertEqual(linked.healthID, recorded.healthID)
+        XCTAssertEqual(linked.healthRoutePending, false)
+    }
+
+    func testUnreadableLegacyHistoryIsNeverReplacedByEmptyHistory() throws {
+        let owner = UUID()
+        let key = AccountLocalStorage.key("phoneHistory", userID: owner)
+        defer {
+            UserDefaults.standard.removeObject(forKey: key)
+            try? WorkoutHistoryDatabase.remove(owner)
+        }
+        let damaged = Data("[{".utf8)
+        UserDefaults.standard.set(damaged, forKey: key)
+        XCTAssertThrowsError(try WorkoutHistoryDatabase.load(PhoneWorkout.self, "phoneHistory", owner))
+        XCTAssertThrowsError(try WorkoutHistoryDatabase.save([PhoneWorkout](), "phoneHistory", owner))
+        XCTAssertEqual(UserDefaults.standard.data(forKey: key), damaged)
+    }
+
+    func testLargeHistoryUpdatingOneRowPreservesOtherRecords() throws {
+        let owner = UUID()
+        defer { try? WorkoutHistoryDatabase.remove(owner) }
+        var rows = (0..<3000).map { _ in treadmill() }
+        try WorkoutHistoryDatabase.save(rows, "phoneHistory", owner)
+        rows[123].distanceMeters = 1234
+        try WorkoutHistoryDatabase.save(rows, "phoneHistory", owner, changed: rows[123])
+        let saved = try WorkoutHistoryDatabase.load(PhoneWorkout.self, "phoneHistory", owner)
+        XCTAssertEqual(Set(saved.map(\.id)), Set(rows.map(\.id)))
+        XCTAssertEqual(saved.first(where: { $0.id == rows[123].id })?.distanceMeters, 1234)
+    }
+
     func testTreadmillIntegratesSpeedChangesAndExcludesPause() {
         var workout = treadmill()
         workout.setTreadmillSpeed(10, at: start)

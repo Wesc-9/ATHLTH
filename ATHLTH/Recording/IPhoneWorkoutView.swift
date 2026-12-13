@@ -2079,9 +2079,9 @@ struct IPhoneWorkoutView: View {
                                     }
                                 }
 
-                                if workout.healthID == nil {
+                                if workout.healthID == nil || workout.healthRoutePending == true {
                                     Button(
-                                        "Copy to Apple Health"
+                                        workout.healthID == nil ? "Kopier til Apple Helse" : "Prøv GPS-overføring på nytt"
                                     ) {
                                         Task {
                                             await health

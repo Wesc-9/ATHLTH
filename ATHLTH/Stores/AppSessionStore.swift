@@ -794,6 +794,7 @@ final class AppSessionStore: ObservableObject {
         if let deletedID { defaults.set(true, forKey: AccountLocalStorage.key("deleted", userID: deletedID)) }
         clearAfterSignOut()
         if let deletedID {
+            try? WorkoutHistoryDatabase.remove(deletedID)
             GoalStore.removeAccountImagesAfterDeletion(deletedID)
             defaults.removeObject(forKey: AccountLocalStorage.key("training", userID: deletedID))
             defaults.removeObject(forKey: AccountLocalStorage.key("coach", userID: deletedID))

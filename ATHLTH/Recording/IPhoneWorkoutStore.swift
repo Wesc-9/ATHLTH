@@ -181,6 +181,12 @@ struct PhoneWorkout: Codable, Identifiable {
     /// separate GPS or HealthKit recording. Nil for older workouts.
     var competitionCapture: ATHLTHCompetitionCaptureContext? = nil
     var healthID: UUID?
+    // Nil means an older record, or no export requested.
+    var healthExportPending: Bool? = nil
+    var healthRoutePending: Bool? = nil
+    var canCheckLegacyRoute: Bool {
+        healthID != nil && !points.isEmpty && healthRoutePending == nil
+    }
     // Private measured workout totals, nil for unavailable or legacy data.
     var measuredActiveCalories: Double? = nil
     var measuredAverageHeartRate: Double? = nil
@@ -694,6 +700,7 @@ final class IPhoneWorkoutStore:
         recoveredWorkoutLastCheckpoint
     }
     private var accountID: UUID?
+    private var historyReadFailed = false
     private var pendingWalking: Bool?
     private var pendingSimplePresentation: Bool?
     /// Not persisted: exact token admitted before possible GPS prompt.
@@ -830,7 +837,7 @@ final class IPhoneWorkoutStore:
     }
 
     func switchAccount(_ userID: UUID?) {
-        guard accountID != userID else { return }
+        guard accountID != userID || historyReadFailed else { return }
         pause()
         stopNativeCapture()
         treadmillTickTask?.cancel()
@@ -883,8 +890,14 @@ final class IPhoneWorkoutStore:
 
             active = workout
         }
-        history = userID.flatMap { AccountLocalStorage.read([PhoneWorkout].self, name: "phoneHistory", userID: $0) } ?? []
-        if let userID,
+        historyReadFailed = false
+        do {
+            history = try userID.map { try WorkoutHistoryDatabase.load(PhoneWorkout.self, "phoneHistory", $0) } ?? []
+        } catch {
+            history = []
+            historyReadFailed = true
+        }
+        if let userID, !historyReadFailed,
            !UserDefaults.standard.bool(forKey: AccountLocalStorage.key("deleted", userID: userID)),
            let completed = PhoneWorkoutCompletionJournal.read(userID: userID),
            !history.contains(where: { $0.id == completed.id }) {
@@ -1009,6 +1022,7 @@ final class IPhoneWorkoutStore:
         } else {
             message = nil
         }
+        if historyReadFailed { message = "Kunne ikke lese treningshistorikken. Originaldataene er bevart." }
         lastActiveCheckpointWriteAt = nil
     }
 
@@ -2077,6 +2091,15 @@ final class IPhoneWorkoutStore:
     }
 
     func finish() async {
+        if historyReadFailed, let accountID {
+            do {
+                history = try WorkoutHistoryDatabase.load(PhoneWorkout.self, "phoneHistory", accountID)
+                historyReadFailed = false
+            } catch {
+                message = "Kunne ikke lese historikken. Økten er fortsatt åpen."
+                return
+            }
+        }
         let finishTime = ProcessInfo.processInfo.systemUptime
         guard !saving, let current = active,
               let state = activeSessionState,
@@ -2166,12 +2189,19 @@ final class IPhoneWorkoutStore:
         }
 
         guard !UserDefaults.standard.bool(forKey: AccountLocalStorage.key("deleted", userID: userID)) else { return }
+        if HKHealthStore.isHealthDataAvailable(),
+           healthStore.authorizationStatus(for: .workoutType()) == .sharingAuthorized {
+            workout.healthExportPending = true
+            if !workout.points.isEmpty && healthStore.authorizationStatus(for: HKSeriesType.workoutRoute()) == .sharingAuthorized {
+                workout.healthRoutePending = true
+            }
+        }
         var completedHistory = history.filter { $0.id != workout.id }
         completedHistory.insert(workout, at: 0)
         do {
             // Durable completion first; retain active state on any encoding/write failure.
             try PhoneWorkoutCompletionJournal.save(workout, userID: userID)
-            try AccountLocalStorage.writeChecked(completedHistory, name: "phoneHistory", userID: userID)
+            try WorkoutHistoryDatabase.save(completedHistory, "phoneHistory", userID, changed: workout)
         } catch {
             message = ATHLTHLocalization.choose(
                 english: "Could not save the workout on this device. It remains paused; try finishing again.",
@@ -2284,6 +2314,28 @@ final class IPhoneWorkoutStore:
         lastCompletedWorkout = finalWorkout
     }
 
+    func retryPendingExports(owner: UUID) async {
+        guard accountID == owner, active == nil, !saving else { return }
+        let pending = history.filter { $0.healthExportPending == true || $0.healthRoutePending == true }
+            .sorted { $0.start < $1.start }
+        for workout in pending {
+            guard !Task.isCancelled, accountID == owner, !saving, active == nil else { return }
+            await retryHealthSave(workout)
+        }
+    }
+
+    private func routeExists(for workout: HKWorkout) async throws -> Bool {
+        try await withCheckedThrowingContinuation { continuation in
+            let query = HKSampleQuery(sampleType: HKSeriesType.workoutRoute(),
+                predicate: HKQuery.predicateForObjects(from: workout), limit: 1, sortDescriptors: nil) {
+                _, samples, error in
+                if let error { continuation.resume(throwing: error) }
+                else { continuation.resume(returning: samples?.isEmpty == false) }
+            }
+            healthStore.execute(query)
+        }
+    }
+
     func retryHealthSave(_ workout: PhoneWorkout) async {
         guard let accountID, !saving,
               !UserDefaults.standard.bool(
@@ -2297,7 +2349,9 @@ final class IPhoneWorkoutStore:
                   accountDeleted: false, history: history
               )
         else { return }
-        await saveToHealth(saved, userID: accountID)
+        var request = saved
+        if request.canCheckLegacyRoute { request.healthRoutePending = true }
+        await saveToHealth(request, userID: accountID)
     }
 
     private func saveToHealth(_ workout: PhoneWorkout, userID: UUID) async {
@@ -2331,10 +2385,15 @@ final class IPhoneWorkoutStore:
             // Idempotent retry: a successful Health save may precede an
             // interrupted local update. Reuse the already-created workout
             // instead of creating a duplicate.
-            let predicate = HKQuery.predicateForObjects(
-                withMetadataKey: HKMetadataKeyExternalUUID,
-                allowedValues: [workout.id.uuidString]
-            )
+            let predicate: NSPredicate
+            if let linked = workout.healthID {
+                predicate = HKQuery.predicateForObject(with: linked)
+            } else {
+                predicate = HKQuery.predicateForObjects(
+                    withMetadataKey: HKMetadataKeyExternalUUID,
+                    allowedValues: [workout.id.uuidString]
+                )
+            }
             let existing: HKWorkout? = try await withCheckedThrowingContinuation {
                 continuation in
                 healthStore.execute(
@@ -2388,28 +2447,30 @@ final class IPhoneWorkoutStore:
                 saved = result.workout
                 distanceWritten = result.distanceWritten
 
-                // Route failure must not create a duplicate workout on retry.
-                if !workout.points.isEmpty,
-                   healthStore.authorizationStatus(
-                        for: HKSeriesType.workoutRoute()
-                   ) == .sharingAuthorized {
-                    let route = HKWorkoutRouteBuilder(
-                        healthStore: healthStore,
-                        device: .local()
-                    )
+            }
 
-                    do {
-                        try await route.insertRouteData(
-                            workout.points.map(\.location)
-                        )
-                        _ = try await route.finishRoute(
-                            with: saved,
-                            metadata: nil
-                        )
-                    } catch {
-                        routeCopyFailed = true
+            // A retry can find a completed workout even if the previous route
+            // write was interrupted. Check for an existing route before writing.
+            let wantsRoute = !workout.points.isEmpty &&
+                (workout.healthRoutePending == true || workout.healthID == nil)
+            if wantsRoute && healthStore.authorizationStatus(for: HKSeriesType.workoutRoute()) == .sharingAuthorized {
+                do {
+                    var alreadyCopied = false
+                    if existing != nil { alreadyCopied = try await routeExists(for: saved) }
+                    if !alreadyCopied {
+                        guard accountID == userID, history.contains(where: { $0.id == workout.id }),
+                              !Task.isCancelled else { return }
+                        let route = HKWorkoutRouteBuilder(healthStore: healthStore, device: .local())
+                        try await route.insertRouteData(workout.points.map(\.location))
+                        guard accountID == userID, history.contains(where: { $0.id == workout.id }),
+                              !Task.isCancelled else { return }
+                        _ = try await route.finishRoute(with: saved, metadata: nil)
                     }
+                } catch {
+                    routeCopyFailed = true
                 }
+            } else if wantsRoute && workout.healthRoutePending == true {
+                routeCopyFailed = true
             }
 
             guard ATHLTHPhoneHealthExportPolicy.canExport(
@@ -2431,8 +2492,12 @@ final class IPhoneWorkoutStore:
             guard let index = history.firstIndex(where: { $0.id == workout.id }) else { return }
             var linkedHistory = history
             linkedHistory[index].healthID = saved.uuid
+            linkedHistory[index].healthExportPending = false
+            if wantsRoute && (routeCopyFailed || healthStore.authorizationStatus(for: HKSeriesType.workoutRoute()) == .sharingAuthorized) {
+                linkedHistory[index].healthRoutePending = routeCopyFailed
+            }
             do {
-                try AccountLocalStorage.writeChecked(linkedHistory, name: "phoneHistory", userID: userID)
+                try WorkoutHistoryDatabase.save(linkedHistory, "phoneHistory", userID, changed: linkedHistory[index])
                 history = linkedHistory
                 ATHLTHTrainingDataChangeSignal.post(userID: userID)
                 if PhoneWorkoutCompletionJournal.read(userID: userID)?.id == workout.id {
@@ -2453,11 +2518,11 @@ final class IPhoneWorkoutStore:
                 reviewReadyWorkout = linked
             }
 
-            await syncRouteAttemptIfNeeded(
-                workout: workout,
-                healthWorkoutID: saved.uuid,
-                userID: userID
-            )
+            if workout.healthID == nil {
+                await syncRouteAttemptIfNeeded(
+                    workout: workout, healthWorkoutID: saved.uuid, userID: userID
+                )
+            }
 
             guard accountID == userID else { return }
             if routeCopyFailed {
@@ -2476,7 +2541,7 @@ final class IPhoneWorkoutStore:
                 }
             }
 
-            await HealthKitManager.shared.refreshAll()
+            if workout.healthID == nil { await HealthKitManager.shared.refreshAll() }
         } catch {
             if accountID == userID {
                 message =
@@ -6884,7 +6949,7 @@ final class IPhoneWorkoutStore:
     }
 
     private func persistHistory() {
-        guard let accountID,
+        guard !historyReadFailed, let accountID,
               !UserDefaults.standard.bool(
                 forKey: AccountLocalStorage.key(
                     "deleted",
@@ -6895,11 +6960,12 @@ final class IPhoneWorkoutStore:
             return
         }
 
-        AccountLocalStorage.write(
-            history,
-            name: "phoneHistory",
-            userID: accountID
-        )
+        do {
+            try WorkoutHistoryDatabase.save(history, "phoneHistory", accountID)
+        } catch {
+            message = "Kunne ikke lagre endringene i treningshistorikken."
+            return
+        }
         ATHLTHTrainingDataChangeSignal.post(userID: accountID)
     }
 

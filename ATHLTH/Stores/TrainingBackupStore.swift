@@ -41,19 +41,22 @@ struct TrainingBackupPayload: Codable, Equatable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         for name in names {
-            if let data = UserDefaults.standard.data(forKey: AccountLocalStorage.key(name, userID: userID)) {
-                // Keep imported health readings and recorded GPS traces out of cloud backup.
-                if name == "strengthHistory" {
-                    var logs = try JSONDecoder().decode([StrengthWorkoutLog].self, from: data)
-                    for index in logs.indices {
-                        logs[index].healthMetrics = LinkedHealthWorkoutMetrics(healthKitWorkoutUUID: logs[index].healthMetrics.healthKitWorkoutUUID, duration: nil, activeCalories: nil, averageHeartRate: nil, maxHeartRate: nil)
-                    }
-                    records[name] = try encoder.encode(logs)
-                } else if name == "phoneHistory" {
-                    var logs = try JSONDecoder().decode([PhoneWorkout].self, from: data)
-                    for index in logs.indices { logs[index].points = [] }
-                    records[name] = try encoder.encode(logs)
-                } else if name == "training" {
+            if name == "strengthHistory" {
+                var logs = try WorkoutHistoryDatabase.load(StrengthWorkoutLog.self, name, userID)
+                for index in logs.indices {
+                    logs[index].healthMetrics = LinkedHealthWorkoutMetrics(healthKitWorkoutUUID: logs[index].healthMetrics.healthKitWorkoutUUID, duration: nil, activeCalories: nil, averageHeartRate: nil, maxHeartRate: nil)
+                }
+                records[name] = try encoder.encode(logs)
+            } else if name == "phoneHistory" {
+                var logs = try WorkoutHistoryDatabase.load(PhoneWorkout.self, name, userID)
+                for index in logs.indices {
+                    logs[index].points = []
+                    logs[index].healthRoutePending = nil
+                    logs[index].healthExportPending = nil
+                }
+                records[name] = try encoder.encode(logs)
+            } else if let data = UserDefaults.standard.data(forKey: AccountLocalStorage.key(name, userID: userID)) {
+                if name == "training" {
                     _ = try JSONDecoder().decode(AccountTrainingContent.self, from: data)
                     guard var object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw BackupError.invalidBackup }
                     object.removeValue(forKey: "onboardingProfile")
@@ -318,14 +321,17 @@ final class TrainingBackupStore: ObservableObject {
         do {
             try checkAccount(userID)
             let capturedRevision = changes.revision
-            let payload = try TrainingBackupPayload.capture(
-                userID: userID
-            )
+            let payload = try await Task.detached(priority: .utility) {
+                try TrainingBackupPayload.capture(userID: userID)
+            }.value
+            try Task.checkCancellation()
+            try checkAccount(userID)
+            guard enabled else { throw BackupError.consentRequired }
 
             if !force,
                let lastPayload,
                payload == lastPayload {
-                isDirty = false
+                changes.didUpload(revision: capturedRevision)
                 return
             }
 

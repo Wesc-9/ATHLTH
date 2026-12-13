@@ -66,9 +66,14 @@ enum TrainingBackupRestoreJournal {
             version: 1, ownerID: pending.userID, records: pending.records
         ).validate(for: pending.userID)
 
+        if defaults === UserDefaults.standard {
+            try WorkoutHistoryDatabase.restore(pending.records, owner: pending.userID)
+        }
         for name in TrainingBackupPayload.names {
             let key = AccountLocalStorage.key(name, userID: pending.userID)
-            if let restored = pending.records[name] {
+            if defaults === UserDefaults.standard && WorkoutHistoryDatabase.handles(name) {
+                defaults.removeObject(forKey: key)
+            } else if let restored = pending.records[name] {
                 defaults.set(restored, forKey: key)
             } else {
                 defaults.removeObject(forKey: key)

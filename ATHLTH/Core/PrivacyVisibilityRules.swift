@@ -15,6 +15,14 @@ enum AccountLocalStorage {
     }
 
     static func read<T: Decodable>(_ type: T.Type, name: String, userID: UUID, defaults: UserDefaults = .standard) -> T? {
+        if defaults === UserDefaults.standard {
+            if name == "phoneHistory" {
+                return (try? WorkoutHistoryDatabase.load(PhoneWorkout.self, name, userID)) as? T
+            }
+            if name == "strengthHistory" {
+                return (try? WorkoutHistoryDatabase.load(StrengthWorkoutLog.self, name, userID)) as? T
+            }
+        }
         guard let data = defaults.data(forKey: key(name, userID: userID)) else { return nil }
         return try? JSONDecoder().decode(type, from: data)
     }
@@ -36,6 +44,14 @@ enum AccountLocalStorage {
         _ value: T, name: String, userID: UUID,
         defaults: UserDefaults = .standard
     ) throws {
+        if defaults === UserDefaults.standard {
+            if name == "phoneHistory", let rows = value as? [PhoneWorkout] {
+                return try WorkoutHistoryDatabase.save(rows, name, userID)
+            }
+            if name == "strengthHistory", let rows = value as? [StrengthWorkoutLog] {
+                return try WorkoutHistoryDatabase.save(rows, name, userID)
+            }
+        }
         let data = try JSONEncoder().encode(value)
         let storageKey = key(name, userID: userID)
         defaults.set(data, forKey: storageKey)

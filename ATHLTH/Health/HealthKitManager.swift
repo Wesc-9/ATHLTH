@@ -204,7 +204,10 @@ enum ATHLTHBackgroundDeliveryStatus: Equatable {
 final class HealthKitManager: ObservableObject {
     static let shared = HealthKitManager()
 
-    @Published private(set) var workouts: [WorkoutSummary] = []
+    private(set) var workoutListRevision: UInt64 = 0
+    @Published private(set) var workouts: [WorkoutSummary] = [] {
+        didSet { workoutListRevision &+= 1 }
+    }
     @Published private(set) var pendingWorkoutImports: [PendingWorkoutImport] = []
     @Published private(set) var sleep: SleepSummary = .empty
     @Published private(set) var heart: HeartSummary = .empty

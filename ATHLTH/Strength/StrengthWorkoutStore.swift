@@ -390,6 +390,7 @@ final class StrengthWorkoutStore: ObservableObject {
     }
 
     private var accountID: UUID?
+    private var historyReadFailed = false
     var recordingAccountID: UUID? { accountID }
     // Only ATHLTH workout IDs, never HealthKit UUIDs. Persist separately
     // before deleting history so a crash cannot resurrect a removed record.
@@ -435,7 +436,7 @@ final class StrengthWorkoutStore: ObservableObject {
     /// account-owned set data before the authoritative store has actually
     /// switched its checkpoint and history to the signed-in athlete.
     func isLoaded(for userID: UUID) -> Bool {
-        !loadingAccount && accountID == userID
+        !loadingAccount && !historyReadFailed && accountID == userID
     }
     private var checkpointSaveTask: Task<Void, Never>?
     private var cardioWatchCaptures: [UUID: StrengthWatchCardioCapture] = [:]
@@ -495,24 +496,19 @@ final class StrengthWorkoutStore: ObservableObject {
         watchCaptureNeedsBaseline = []
         completedWorkout = nil
         completionSaveError = nil
-        workoutHistory =
-            (
-                userID.flatMap {
-                    AccountLocalStorage.read(
-                        [StrengthWorkoutLog].self,
-                        name: "strengthHistory",
-                        userID: $0
-                    )
-                } ?? []
-            )
-            .sorted {
-                $0.startedAt > $1.startedAt
-            }
+        historyReadFailed = false
+        do {
+            workoutHistory = try userID.map { try WorkoutHistoryDatabase.load(StrengthWorkoutLog.self, "strengthHistory", $0) } ?? []
+        } catch {
+            workoutHistory = []
+            historyReadFailed = true
+            completionSaveError = "Kunne ikke lese styrkehistorikken. Originaldataene er bevart."
+        }
         let deletedHistoryIDs = userID.map { Self.deletedHistoryIDs(for: $0) } ?? []
         workoutHistory.removeAll { deletedHistoryIDs.contains($0.id) }
         // A durable finish receipt survives a crash between committing the
         // completed history and clearing the active workout checkpoint.
-        if let userID,
+        if let userID, !historyReadFailed,
            !UserDefaults.standard.bool(forKey: AccountLocalStorage.key("deleted", userID: userID)),
            let completed = StrengthWorkoutCompletionJournal.read(userID: userID),
            !deletedHistoryIDs.contains(completed.id),
@@ -633,7 +629,7 @@ final class StrengthWorkoutStore: ObservableObject {
         _ incoming: [StrengthWorkoutLog],
         for owner: UUID
     ) throws -> Int {
-        guard accountID == owner,
+        guard accountID == owner, !historyReadFailed,
               !loadingAccount else {
             throw AccountSyncMergeError.accountChanged
         }
@@ -6496,14 +6492,23 @@ final class StrengthWorkoutStore: ObservableObject {
             return false
         }
 
+        if historyReadFailed {
+            do {
+                let deleted = Self.deletedHistoryIDs(for: accountID)
+                workoutHistory = try WorkoutHistoryDatabase.load(StrengthWorkoutLog.self, "strengthHistory", accountID)
+                    .filter { !deleted.contains($0.id) }
+                historyReadFailed = false
+            } catch {
+                completionSaveError = "Kunne ikke lese styrkehistorikken. Økten er fortsatt åpen."
+                return false
+            }
+        }
         var updatedHistory = workoutHistory.filter { $0.id != workout.id }
         updatedHistory.append(workout)
         updatedHistory.sort { $0.startedAt > $1.startedAt }
         do {
             try StrengthWorkoutCompletionJournal.save(workout, userID: accountID)
-            try AccountLocalStorage.writeChecked(
-                updatedHistory, name: "strengthHistory", userID: accountID
-            )
+            try WorkoutHistoryDatabase.save(updatedHistory, "strengthHistory", accountID, changed: workout)
         } catch {
             // Never discard the in-progress sets until durable storage succeeds.
             completionSaveError = ATHLTHLocalization.choose(
@@ -6681,9 +6686,7 @@ final class StrengthWorkoutStore: ObservableObject {
         saved.healthMetrics.healthKitWorkoutUUID = uuid
         updated[index] = saved
         do {
-            try AccountLocalStorage.writeChecked(
-                updated, name: "strengthHistory", userID: ownerID
-            )
+            try WorkoutHistoryDatabase.save(updated, "strengthHistory", ownerID, changed: saved)
         } catch {
             // Keep the original saved state so a retry can safely reattach.
             return false
@@ -6735,9 +6738,7 @@ final class StrengthWorkoutStore: ObservableObject {
         finished.healthMetrics = metrics.fillingMissingValues(from: finished.healthMetrics)
         updated[index] = finished
         do {
-            try AccountLocalStorage.writeChecked(
-                updated, name: "strengthHistory", userID: ownerID
-            )
+            try WorkoutHistoryDatabase.save(updated, "strengthHistory", ownerID, changed: finished)
         } catch {
             return false
         }
@@ -6856,8 +6857,13 @@ final class StrengthWorkoutStore: ObservableObject {
     }
 
     private func persistWorkoutHistory() {
-        guard let accountID else { return }
-        AccountLocalStorage.write(workoutHistory, name: "strengthHistory", userID: accountID)
+        guard !historyReadFailed, let accountID else { return }
+        do {
+            try WorkoutHistoryDatabase.save(workoutHistory, "strengthHistory", accountID)
+        } catch {
+            completionSaveError = "Kunne ikke lagre endringene i styrkehistorikken."
+            return
+        }
         ATHLTHTrainingDataChangeSignal.post(userID: accountID)
     }
 

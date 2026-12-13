@@ -18,6 +18,7 @@ struct HomeActivityRunDetailView: View {
     @State private var routeAnalysis: HomeActivityRunRouteAnalysis
     @State private var measuredPulse: [ATHLTHRunningHeartRatePoint] = []
     @State private var watchDistanceSplits: [ATHLTHRunningResultInsights.KilometerSplit] = []
+    @State private var phoneIntervals: [ATHLTHCompletedRunningPerformance] = []
     @State private var completedIntervalHistory: [ATHLTHCompletedRunningPerformance] = []
     @State private var aiInsight: WorkoutAIInsight?
     @State private var isLoadingDetail = false
@@ -60,14 +61,11 @@ struct HomeActivityRunDetailView: View {
 
     // Indoor running has no outdoor GPS track; preserve route features for outdoor workouts.
     private var structuredIntervalResult: ATHLTHCompletedRunningPerformance? {
-        let phone = phoneWorkout.history.compactMap {
-            ATHLTHCompletedRunningPerformance(phone: $0)
-        }
         let stored = ATHLTHRunningPerformanceHistory.match(
             workoutID: workout.id,
             endDate: workout.endDate,
             duration: workout.duration,
-            candidates: phone + completedIntervalHistory
+            candidates: phoneIntervals + completedIntervalHistory
         )
         if let stored { return stored }
         // A freshly finished Watch result may not yet have been persisted.
@@ -272,6 +270,7 @@ struct HomeActivityRunDetailView: View {
         ScrollView {
             LazyVStack(spacing: 16) {
                 summaryCard
+                RecordingSyncStatus(workoutID: workout.id)
 
                 // Route is the first detail after the workout overview.
                 if !isIndoorActivity {
@@ -294,10 +293,7 @@ struct HomeActivityRunDetailView: View {
                         measuredHeartRate: measuredPulse,
                         workoutStartDate: workout.startDate,
                         workoutEndDate: workout.endDate,
-                        previousPerformances: completedIntervalHistory +
-                            phoneWorkout.history.compactMap {
-                                ATHLTHCompletedRunningPerformance(phone: $0)
-                            }
+                        previousPerformances: completedIntervalHistory + phoneIntervals
                     )
                 }
 
@@ -363,6 +359,10 @@ struct HomeActivityRunDetailView: View {
                     "Åpner deling, rute og valg for økten"
                 ))
             }
+        }
+        .task(id: phoneWorkout.historyRevision) {
+            guard phoneWorkout.recordingAccountID == session.profile.userID else { phoneIntervals = []; return }
+            phoneIntervals = phoneWorkout.history.compactMap { ATHLTHCompletedRunningPerformance(phone: $0) }
         }
         .task(id: workout.id) {
             completedIntervalHistory = ATHLTHRunningPerformanceHistory.load(
@@ -2429,5 +2429,50 @@ private enum HomeActivityPaceScale {
                 ) *
                 mix
         )
+    }
+}
+
+private struct RecordingSyncStatus: View {
+    @EnvironmentObject private var phone: IPhoneWorkoutStore
+    @EnvironmentObject private var watch: AppleWatchConnectionStore
+    @EnvironmentObject private var session: AppSessionStore
+    let workoutID: UUID
+
+    var body: some View {
+        if phone.recordingAccountID == session.profile.userID,
+           let entry = phone.history.first(where: { $0.id == workoutID || $0.healthID == workoutID }) {
+            GroupBox("Synkronisering") {
+                VStack(alignment: .leading, spacing: 7) {
+                    Label("Lagret i ATHLTH", systemImage: "checkmark.circle")
+                    if entry.healthID != nil {
+                        Label("Lagret i Apple Helse", systemImage: "checkmark.circle")
+                    } else {
+                        Label("Mangler i Apple Helse", systemImage: "clock")
+                    }
+                    if entry.healthRoutePending == true {
+                        Label("GPS-ruten venter på overføring", systemImage: "clock")
+                    } else if entry.healthRoutePending == false && !entry.points.isEmpty {
+                        Label("GPS-rute overført", systemImage: "checkmark.circle")
+                    }
+                    if let planID = entry.plannedSessionID {
+                        let done = session.recordedTimes(for: planID)?.endedAt != nil
+                        Label(done ? "Økttid registrert i planen" : "Mangler sluttid i planen",
+                              systemImage: done ? "checkmark.circle" : "clock")
+                    }
+                    if entry.healthID == nil || entry.healthRoutePending == true || entry.canCheckLegacyRoute {
+                        Button(entry.canCheckLegacyRoute ? "Kontroller og synkroniser GPS-rute" : "Prøv synkronisering på nytt") {
+                            Task { await phone.retryHealthSave(entry) }
+                        }.disabled(phone.saving)
+                        if let message = phone.message, !phone.saving { Text(message).font(.caption) }
+                    }
+                }
+                .font(.subheadline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else if watch.pendingWorkoutResults.contains(where: {
+            $0.accountOwnerID == session.profile.userID && ($0.id == workoutID || $0.healthKitWorkoutUUID == workoutID)
+        }) {
+            Label("Apple Watch · venter på import", systemImage: "clock")
+        }
     }
 }
