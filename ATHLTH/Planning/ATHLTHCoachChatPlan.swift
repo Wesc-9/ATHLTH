@@ -2,6 +2,51 @@ import Foundation
 
 /// Private chat intake. The fields are explicit athlete choices and never
 /// uploaded to a language-model service by this flow.
+struct ATHLTHCoachPlanIntentPatch: Equatable {
+    var goal: String? = nil
+    var muscleFocus: [String]? = nil
+    var place: String? = nil
+    var experience: String? = nil
+    var weeks: Int? = nil
+    var sessionsPerWeek: Int? = nil
+    var unsupportedConstraint = false
+
+    func resolve(baseline: ATHLTHCoachChatPlanIntake) -> (intake: ATHLTHCoachChatPlanIntake, needsReview: Bool) {
+        var intake = baseline
+        var review = unsupportedConstraint
+        if let goal {
+            if let value = ATHLTHCoachChatPlanIntake.Goal(rawValue: goal) { intake.goal = value }
+            else { review = true }
+        }
+        if let muscleFocus {
+            let parsed = muscleFocus.compactMap(ATHLTHCoachChatPlanIntake.MuscleFocus.init(rawValue:))
+            if parsed.count == muscleFocus.count {
+                intake.muscleFocus = parsed.isEmpty ? nil : Set(parsed)
+            } else { review = true }
+        }
+        if !intake.supportsMuscleFocus { intake.muscleFocus = nil }
+        if let place {
+            if let value = ATHLTHCoachChatPlanIntake.Place(rawValue: place) { intake.place = value }
+            else { review = true }
+        }
+        if let experience {
+            if let value = ATHLTHCoachChatPlanIntake.Experience(rawValue: experience) { intake.experience = value }
+            else { review = true }
+        }
+        if let weeks {
+            if (2...12).contains(weeks) { intake.weeks = weeks }
+            else { review = true }
+        }
+        if let sessionsPerWeek {
+            if (2...4).contains(sessionsPerWeek) { intake.sessionsPerWeek = sessionsPerWeek }
+            else { review = true }
+        }
+        intake.submitted = false
+        intake.rememberPreferences = nil
+        return (intake, review)
+    }
+}
+
 struct ATHLTHCoachChatPlanIntake: Codable, Hashable {
     enum Goal: String, CaseIterable, Codable {
         case strength, legs, running, walking, hybrid

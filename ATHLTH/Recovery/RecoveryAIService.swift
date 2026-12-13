@@ -925,9 +925,16 @@ final class RecoveryAIService {
               !shareHealthData || consent.healthSharingAllowed else {
             throw RecoveryInsightAIConsentError.notAuthorized
         }
+        // Only user-authored questions, never previous assistant replies
+        // (which may contain scoped health data), are eligible for context.
+        // Scoped reviews pass an empty history at the call site.
+        let recentQuestions = shareHealthData ? [] : history.suffix(8)
+            .filter { $0.role == .user && $0.text.count <= 1000 }
+            .suffix(3).map { String($0.text.prefix(350)) }
         let reply = try await ATHLTHPrivateHealthInsights.coach(
             question: question, context: shareHealthData ? context : nil,
-            norwegian: ATHLTHCoachMessageLanguage.responseCode(for: question) != "en")
+            norwegian: ATHLTHCoachMessageLanguage.responseCode(for: question) != "en",
+            recentQuestions: recentQuestions)
         guard client.auth.currentUser?.id == owner,
               let current = RecoveryCoachConsentPreferences.load(userID: owner),
               !shareHealthData || current.healthSharingAllowed else {

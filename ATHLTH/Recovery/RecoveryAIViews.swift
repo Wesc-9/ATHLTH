@@ -2520,14 +2520,23 @@ struct RecoveryCoachView: View {
                 priorHistory.last?.planIntake == nil && priorHistory.last?.chatPlanDraft == nil &&
                 priorPlanQuestion.map(ATHLTHCoachChatPlanIntake.isCreationRequest) == true
             if ATHLTHCoachChatPlanIntake.isCreationRequest(clean) || continuingPlanQuestion {
-                let intake = ATHLTHCoachChatPlanIntake.prefilled(from:
-                    continuingPlanQuestion ? (priorPlanQuestion ?? "") + "\n" + clean : clean,
+                let request = continuingPlanQuestion ? (priorPlanQuestion ?? "") + "\n" + clean : clean
+                let baseline = ATHLTHCoachChatPlanIntake.prefilled(from: request,
                     preferences: ATHLTHTrainingProfile.load(userID: requestOwnerID).coachPreferences)
-                messages.append(RecoveryCoachMessage(role: .assistant,
-                    text: recoveryAIText(
-                        "I'll prepare a real plan for you. Confirm or adjust these details first.",
-                        "Jeg lager et konkret planutkast til deg. Bekreft eller juster opplysningene først."),
-                    planIntake: intake))
+                let patch = selectedScope == nil ? try await ATHLTHIntelligenceEngine.localPlanIntent(request) : nil
+                guard !Task.isCancelled, session.signedIn, session.profile.userID == requestOwnerID,
+                      conversationOwnerID == requestOwnerID, aiConsentApproved,
+                      RecoveryCoachConsentPreferences.load(userID: requestOwnerID) != nil else { return }
+                let resolution = patch?.resolve(baseline: baseline)
+                var reply = recoveryAIText(
+                    "I'll prepare a real plan for you. Confirm or adjust these details first.",
+                    "Jeg lager et konkret planutkast til deg. Bekreft eller juster opplysningene først.")
+                if resolution?.needsReview == true {
+                    reply += "\n\n" + recoveryAIText("Some requirements need manual adjustment in the plan editor. Review before using the plan.",
+                        "Noen krav må tilpasses manuelt i planbyggeren. Se gjennom planen før du tar den i bruk.")
+                }
+                messages.append(RecoveryCoachMessage(role: .assistant, text: reply,
+                    planIntake: resolution?.intake ?? baseline))
                 persistConversation()
                 return
             }

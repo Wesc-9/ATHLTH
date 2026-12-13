@@ -75,7 +75,8 @@ enum ATHLTHPrivateHealthInsights {
         return try JSONDecoder().decode(WorkoutAIInsight.self, from: JSONSerialization.data(withJSONObject: payload))
     }
 
-    static func coach(question: String, context: RecoveryAIContext?, norwegian: Bool) async throws -> RecoveryCoachReply {
+    static func coach(question: String, context: RecoveryAIContext?, norwegian: Bool,
+                      recentQuestions: [String] = []) async throws -> RecoveryCoachReply {
         let general = tr(norwegian,
             "For training decisions, use your existing plan, recent workload and how you feel. I cannot verify a medical condition or prescribe a new plan in this private mode.",
             "Bruk treningsplanen, nylig belastning og hvordan du føler deg når du tar treningsvalg. Jeg kan ikke vurdere en medisinsk tilstand eller lage en ny plan i denne private modusen.")
@@ -83,7 +84,7 @@ enum ATHLTHPrivateHealthInsights {
             "For questions about symptoms, pain or illness, seek qualified healthcare advice. For exercise planning, use ATHLTH's plan tools and adjust intensity to how you feel.",
             "Ved spørsmål om symptomer, smerter eller sykdom, søk råd fra kvalifisert helsepersonell. Bruk planverktøyene i ATHLTH til treningsplanlegging og tilpass intensiteten etter dagsformen.")
         if context == nil, let answer = try await ATHLTHIntelligenceEngine.localGeneralCoachAnswer(
-            question: question, norwegian: norwegian) {
+            question: question, norwegian: norwegian, recentQuestions: recentQuestions) {
             return RecoveryCoachReply(answer: answer, quickQuestions: [], proposal: nil)
         }
         var answer = try await ATHLTHIntelligenceEngine.privateWording(feature: .coachQuestion,
