@@ -3,6 +3,18 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHCompetitionRaceRulesTests: XCTestCase {
+    func testOnlyPublishedRankedTotalsCanBeCompared() {
+        let me = UUID(), rival = UUID()
+        let mine = ATHLTHTournamentSingleEventResult(userID: me, progress: "finished", score: 0, rank: 2)
+        var other = ATHLTHTournamentSingleEventResult(userID: rival, progress: "finished", score: nil, rank: 1)
+        XCTAssertNil(ATHLTHSharedScoreComparison.gap([mine, other], userID: me))
+        other = .init(userID: rival, progress: "finished", score: 5, rank: nil)
+        XCTAssertNil(ATHLTHSharedScoreComparison.gap([mine, other], userID: me))
+        other = .init(userID: rival, progress: "finished", score: 5, rank: 1)
+        XCTAssertEqual(ATHLTHSharedScoreComparison.gap([mine, other], userID: me), 5)
+        XCTAssertNil(ATHLTHSharedScoreComparison.gap([mine, other], userID: UUID()))
+    }
+
     func testSharedWeightDraftRoundTripsAndRejectsOtherWeights() throws {
         let id = UUID()
         var draft = ATHLTHCompetitionMeasureDraft(activity: .strength, measure: .mostReps,

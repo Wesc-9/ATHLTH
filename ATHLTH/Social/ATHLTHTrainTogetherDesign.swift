@@ -357,6 +357,32 @@ struct ATHLTHLobbyTrackMarker: Identifiable {
     var metric: String? = nil
     var status: String? = nil
 
+    var approvedForStart: Bool? = nil
+    var readyForStart: Bool? = nil
+    var measuredAt: Date? = nil
+    var liveMeters: Double? = nil
+
+    func waiting(for phase: ATHLTHLobbyPhase) -> Bool {
+        switch phase {
+        case .waitingAcceptance: return !accepted
+        case .waitingApproval: return accepted && approvedForStart == false
+        case .waitingReady: return accepted && readyForStart == false
+        default: return false
+        }
+    }
+
+    static func distanceGap(_ pair: [Self], now: Date) -> Double? {
+        guard pair.count == 2, pair[0].id != pair[1].id,
+              pair.allSatisfy({ $0.accepted }),
+              let a = pair[0].measuredAt, let b = pair[1].measuredAt,
+              (0...20).contains(now.timeIntervalSince(a)),
+              (0...20).contains(now.timeIntervalSince(b)),
+              abs(a.timeIntervalSince(b)) <= 5,
+              let x = pair[0].liveMeters, let y = pair[1].liveMeters,
+              x.isFinite, y.isFinite, x >= 0, y >= 0 else { return nil }
+        return abs(x - y)
+    }
+
     // First quarter is the invitation stage. Remaining track is measured training.
     var position: Double? {
         guard accepted else { return 0 }
@@ -367,6 +393,11 @@ struct ATHLTHLobbyTrackMarker: Identifiable {
     static func workout(person: SocialWorkoutParticipantRecord, profile: SocialProfileCard?,
                         state: SocialWorkoutLiveStateRecord?, targetKilometers: Double?) -> Self {
         let accepted = person.state == .creator || person.state == .accepted
+        let state = state.flatMap { sample -> SocialWorkoutLiveStateRecord? in
+            guard accepted, sample.sessionID == person.sessionID, sample.userID == person.userID,
+                  let started = person.workoutStartedAt, sample.updatedAt >= started else { return nil }
+            return sample
+        }
         var fraction: Double? = person.workoutStartedAt == nil ? 0 : nil
         var metric: String?
         if let targetKilometers, targetKilometers.isFinite, targetKilometers > 0,
@@ -378,7 +409,9 @@ struct ATHLTHLobbyTrackMarker: Identifiable {
                   progress.total > 0 {
             fraction = progress.fraction
             metric = "\(progress.completed)/\(progress.total)"
-        } else if let seconds = state?.payload.elapsedSeconds, seconds.isFinite, seconds >= 0 {
+        } else if let meters = state?.payload.distanceMeters, meters.isFinite, meters > 0 {
+            metric = (meters / 1000).formatted(.number.precision(.fractionLength(2))) + " km"
+        } else if let seconds = state?.payload.elapsedSeconds, seconds.isFinite, (0...864000).contains(seconds) {
             metric = "\(Int(seconds / 60)) min"
         }
         if person.workoutFinishedAt != nil {
@@ -388,9 +421,15 @@ struct ATHLTHLobbyTrackMarker: Identifiable {
         if let state, Date().timeIntervalSince(state.updatedAt) > 20, person.isTraining {
             metric = (metric ?? "") + " · " + ATHLTHLocalization.choose(english: "Last known", norwegian: "Sist kjent")
         }
-        return Self(id: person.userID, name: person.displayNameSnapshot, profile: profile,
+        var marker = Self(id: person.userID, name: person.displayNameSnapshot, profile: profile,
                     accepted: accepted, fraction: fraction, metric: metric,
                     status: person.workoutFinishedAt != nil ? ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført") : person.isTraining ? ATHLTHLocalization.choose(english: "Training", norwegian: "Trener") : person.isReady ? ATHLTHLocalization.choose(english: "Ready", norwegian: "Klar") : accepted ? ATHLTHLocalization.choose(english: "Not ready", norwegian: "Ikke klar") : ATHLTHLocalization.choose(english: "Invited", norwegian: "Invitert"))
+        marker.readyForStart = person.isReady
+        if person.isTraining && person.workoutFinishedAt == nil {
+            marker.measuredAt = state?.updatedAt
+            marker.liveMeters = state?.payload.distanceMeters
+        }
+        return marker
     }
 }
 
@@ -417,7 +456,9 @@ struct ATHLTHLobbyStatusCard: View {
                 Image(systemName: phase.symbol).font(.title2)
                     .foregroundStyle(phase == .cancelled ? Color.red : ATHLTHTrainTogetherDesign.accent)
             }
-            if phase != .cancelled {
+            if phase == .training && markers.count == 2 && markers.allSatisfy(\.accepted) {
+                pairProgress
+            } else if phase != .cancelled {
                 let visible = Array(markers.prefix(8))
                 let positioned = visible.filter { $0.position != nil }
                 let unknown = visible.filter { $0.position == nil }
@@ -496,12 +537,48 @@ struct ATHLTHLobbyStatusCard: View {
                 Text("\(min(max(0, count.0), total))/\(total) " + count.1)
                     .font(.caption).foregroundStyle(.secondary)
             }
+            let waiting = markers.filter { $0.waiting(for: phase) }
+            if !waiting.isEmpty {
+                let names = waiting.prefix(3).map(\.name).joined(separator: ", ")
+                let extra = waiting.count > 3 ? " +\(waiting.count - 3)" : ""
+                Label(tr("Waiting for ", "Venter på ") + names + extra, systemImage: "hourglass")
+                    .font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+            }
             if let detail, !detail.isEmpty {
                 Text(detail).font(.caption).foregroundStyle(.secondary)
             }
         }
         .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
         .accessibilityIdentifier("athlth-universal-lobby-status")
+    }
+
+    private var pairProgress: some View {
+        TimelineView(.periodic(from: .now, by: 5)) { clock in
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(markers) { marker in
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            avatar(marker).accessibilityHidden(true)
+                            Text(marker.name).font(.subheadline.weight(.semibold))
+                            Spacer(minLength: 6)
+                            if let time = marker.measuredAt, clock.date.timeIntervalSince(time) > 20 {
+                                Text(tr("Last known", "Sist kjent")).font(.caption)
+                            } else {
+                                Text(marker.metric ?? marker.status ?? "—").font(.caption.monospacedDigit())
+                            }
+                        }
+                        if let value = marker.fraction, value.isFinite {
+                            ProgressView(value: min(1, max(0, value))).tint(ATHLTHTrainTogetherDesign.accent)
+                        }
+                    }.accessibilityElement(children: .combine)
+                }
+                if let gap = ATHLTHLobbyTrackMarker.distanceGap(markers, now: clock.date) {
+                    Label(tr("Distance difference ", "Distanseforskjell ") +
+                          gap.formatted(.number.precision(.fractionLength(0))) + " m", systemImage: "arrow.left.and.right")
+                        .font(.caption.weight(.medium))
+                }
+            }
+        }
     }
 
     private func avatar(_ marker: ATHLTHLobbyTrackMarker) -> some View {

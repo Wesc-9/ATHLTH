@@ -303,7 +303,7 @@ struct ATHLTHTournamentSingleEventView: View {
             let updated = try await cloud.statuses(tournamentID: tournament.id)
             guard !Task.isCancelled, session.signedIn, session.profile.userID == userID else { return }
             entries = updated
-            if let started = tournament.raceSignalAt {
+            if tournament.status == "active", let started = tournament.raceSignalAt {
                 do {
                     let records = try await cloud.eligibleWorkouts(userID: userID, after: started)
                     guard !Task.isCancelled, session.signedIn, session.profile.userID == userID else { return }
@@ -350,6 +350,18 @@ struct ATHLTHTournamentSingleEventView: View {
             await refresh()
             await onChanged()
         } catch { errorMessage = error.localizedDescription }
+    }
+}
+
+enum ATHLTHSharedScoreComparison {
+    // Use only published, ranked totals. An absent score is never a zero.
+    static func gap(_ rows: [ATHLTHTournamentSingleEventResult], userID: UUID) -> Double? {
+        guard rows.count == 2, let mine = rows.first(where: { $0.userID == userID }),
+              let other = rows.first(where: { $0.userID != userID }),
+              let a = mine.score, let b = other.score, a.isFinite, b.isFinite,
+              let myRank = mine.rank, let otherRank = other.rank,
+              myRank > 0, otherRank > 0, (a - b).isFinite else { return nil }
+        return abs(a - b)
     }
 }
 
@@ -412,10 +424,11 @@ private struct ATHLTHSharedEventProgressView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
+            if tournament.status == "completed" { finalScoreboard }
             VStack(alignment: .leading, spacing: 9) {
                 Text("Fremdrift").font(ATHLTHTrainDesign.sectionHeading)
-                Text("\(decided) av \(ownExercises.count) øvelser avgjort").font(.caption.weight(.medium))
                 if !ownExercises.isEmpty {
+                    Text("\(decided) av \(ownExercises.count) øvelser avgjort").font(.caption.weight(.medium))
                     ProgressView(value: Double(decided), total: Double(ownExercises.count))
                         .tint(ATHLTHTrainDesign.gold)
                 }
@@ -438,11 +451,12 @@ private struct ATHLTHSharedEventProgressView: View {
                     Label("Slutt: " + end.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar.badge.clock")
                         .font(.caption)
                 }
-                Text(tournament.raceRules.scoringSummary + ". Uteblitt øvelse gir 0 poeng. Sammenlagtresultatet vises når alle øvelser er avgjort.")
+                Text(tournament.raceRules.scoringSummary + ". Uteblitt øvelse gir 0 poeng." +
+                     (tournament.status == "completed" ? "" : " Sammenlagtresultatet vises når alle øvelser er avgjort."))
                     .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
             }.padding(15).athlthTrainEditorialCard()
 
-            if ATHLTHCompetitionAutoReporting.supports(tournament) {
+            if tournament.status != "completed", tournament.status != "cancelled", ATHLTHCompetitionAutoReporting.supports(tournament) {
                 VStack(alignment: .leading, spacing: 6) {
                     Toggle("Send resultater automatisk", isOn: Binding(
                         get: { autoReporting },
@@ -461,19 +475,6 @@ private struct ATHLTHSharedEventProgressView: View {
             }
             if tournament.status == "inviting" || tournament.status == "active" || tournament.status == "completed" {
                 ForEach(ownExercises) { exercise in exerciseCard(exercise) }
-                if tournament.status == "completed" {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Sammenlagt").font(ATHLTHTrainDesign.sectionHeading)
-                        ForEach(standings) { result in
-                            HStack {
-                                Text(result.rank.map { "\($0)." } ?? "–").monospacedDigit()
-                                Text(names[result.userID] ?? "Utøver")
-                                Spacer()
-                                Text((result.score ?? 0).formatted() + " p").monospacedDigit()
-                            }.font(.subheadline.weight(.medium))
-                        }
-                    }.padding(15).athlthTrainEditorialCard()
-                }
             }
             if let errorMessage {
                 Label(errorMessage, systemImage: "exclamationmark.triangle")
@@ -485,10 +486,10 @@ private struct ATHLTHSharedEventProgressView: View {
                 }.disabled(busy)
             }
         }
-        .task(id: tournament.id) {
+        .task(id: "\(tournament.id)-\(tournament.status)") {
             autoReporting = ATHLTHCompetitionAutoReporting.enabled(tournamentID: tournament.id, userID: userID)
             await reload()
-            while !Task.isCancelled {
+            while !Task.isCancelled && (tournament.status == "inviting" || tournament.status == "active") {
                 try? await Task.sleep(for: .seconds(15))
                 if Task.isCancelled { break }
                 guard scenePhase == .active else { continue }
@@ -526,6 +527,37 @@ private struct ATHLTHSharedEventProgressView: View {
                 }
         }
     }
+    private var finalScoreboard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Sluttresultat", systemImage: "flag.checkered").font(ATHLTHTrainDesign.sectionHeading)
+            if standings.isEmpty {
+                Text(busy ? "Henter sluttresultatet …" : "Resultatlisten er ikke tilgjengelig ennå.")
+                    .font(.subheadline)
+            }
+            ForEach(standings.sorted { ($0.rank ?? Int.max) < ($1.rank ?? Int.max) }) { row in
+                HStack(spacing: 10) {
+                    Text(row.rank.map { "\($0)." } ?? "—").monospacedDigit()
+                    Text(row.userID == userID ? "Du" : names[row.userID] ?? "Utøver")
+                    Spacer(minLength: 4)
+                    if let score = row.score, score.isFinite {
+                        Text(score.formatted() + " p").monospacedDigit()
+                    } else {
+                        Text("Ikke tilgjengelig").font(.caption)
+                    }
+                }
+                .font(.subheadline.weight(row.userID == userID ? .bold : .regular))
+                .accessibilityElement(children: .combine)
+            }
+            if let gap = ATHLTHSharedScoreComparison.gap(standings, userID: userID) {
+                Text(gap == 0 ? "Lik poengsum" : "Poengforskjell: " + gap.formatted())
+                    .font(.caption.weight(.medium)).foregroundStyle(ATHLTHTrainDesign.secondary)
+            }
+            if standings.isEmpty || standings.contains(where: { $0.score == nil }) {
+                Button("Oppdater resultat") { Task { await reload() } }.disabled(busy)
+            }
+        }.padding(15).athlthTrainEditorialCard()
+    }
+
     private var participantProgress: some View {
         VStack(alignment: .leading, spacing: 8) {
             Divider()
@@ -589,7 +621,7 @@ private struct ATHLTHSharedEventProgressView: View {
                     if result.progress == "auto_approved" {
                         Text("Godkjent automatisk etter svarfrist").font(.caption2).foregroundStyle(ATHLTHTrainDesign.secondary)
                     }
-                    if let note = result.evidenceNote {
+                    if result.userID == userID || result.score != nil, let note = result.evidenceNote {
                         Text(note).font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
                     }
                     if mayReview(result, own: exercise) {
@@ -703,7 +735,7 @@ private struct ATHLTHSharedEventProgressView: View {
         do {
             let refreshedRows = try await cloud.sharedState(tournamentID: tournament.id)
             let refreshedStandings = try await cloud.statuses(tournamentID: tournament.id)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, session.signedIn, session.profile.userID == userID else { return }
             rows = refreshedRows
             standings = refreshedStandings
             if !reportedCompletion && tournament.status == "active" &&

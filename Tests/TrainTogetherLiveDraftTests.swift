@@ -17,6 +17,34 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
     }
 
 
+    func testLobbyWaitingNamesDependOnStage() {
+        var marker = ATHLTHLobbyTrackMarker(id: UUID(), name: "Guest", profile: nil, accepted: true)
+        XCTAssertFalse(marker.waiting(for: .waitingAcceptance))
+        XCTAssertFalse(marker.waiting(for: .waitingApproval))
+        marker.approvedForStart = false
+        marker.readyForStart = false
+        XCTAssertTrue(marker.waiting(for: .waitingApproval))
+        XCTAssertTrue(marker.waiting(for: .waitingReady))
+        XCTAssertFalse(marker.waiting(for: .completed))
+        XCTAssertFalse(marker.waiting(for: .cancelled))
+    }
+
+    func testDistanceGapRequiresTwoRecentComparableMeasurements() {
+        let now = Date()
+        let a = ATHLTHLobbyTrackMarker(id: UUID(), name: "A", profile: nil, accepted: true,
+                                       measuredAt: now, liveMeters: 1010)
+        var b = ATHLTHLobbyTrackMarker(id: UUID(), name: "B", profile: nil, accepted: true,
+                                       measuredAt: now.addingTimeInterval(-4), liveMeters: 950)
+        XCTAssertEqual(ATHLTHLobbyTrackMarker.distanceGap([a,b], now: now), 60)
+        XCTAssertNil(ATHLTHLobbyTrackMarker.distanceGap([a,a], now: now))
+        XCTAssertNil(ATHLTHLobbyTrackMarker.distanceGap([a,b], now: now.addingTimeInterval(21)))
+        b.measuredAt = now.addingTimeInterval(-6)
+        XCTAssertNil(ATHLTHLobbyTrackMarker.distanceGap([a,b], now: now))
+        b.measuredAt = now
+        b.liveMeters = .nan
+        XCTAssertNil(ATHLTHLobbyTrackMarker.distanceGap([a,b], now: now))
+    }
+
     func testClosedLobbyCannotReopenWithStalePhaseOrCountdown() {
         let now = Date()
         var room = SocialWorkoutSessionRecord(id: UUID(), creatorID: UUID(), title: "Shared",

@@ -717,13 +717,13 @@ struct ATHLTHTournamentLiveDetailView: View {
         let phase = ATHLTHLobbyPhase.resolve(
             total: total, accepted: accepted.count, approved: effectiveApproved, ready: ready,
             started: current.status == "active",
-            training: current.status == "active" && athleteProgress.contains { $0.phase == "training" },
+            training: current.status == "active" && (athleteProgress.contains { $0.phase == "training" } || !lobbyExerciseProgress.isEmpty),
             completed: current.status == "completed", cancelled: current.status == "cancelled"
         )
         let markers = relevant.map { entry -> ATHLTHLobbyTrackMarker in
             let activity = athleteProgress.first { $0.userID == entry.userID }
             let rows = lobbyExerciseProgress.filter { $0.userID == entry.userID }
-            let done = Set(rows.filter { ["submitted", "approved", "auto_approved"].contains($0.progress) }.map(\.candidateID)).count
+            let done = Set(rows.filter { ["missed", "approved", "auto_approved"].contains($0.progress) }.map(\.candidateID)).count
             let exerciseTotal = Set(rows.map(\.candidateID)).count
             let fraction: Double? = exerciseTotal > 0 ? Double(done) / Double(exerciseTotal)
                 : activity?.phase == "finished" ? 1
@@ -731,7 +731,10 @@ struct ATHLTHTournamentLiveDetailView: View {
                 : current.status == "active" && activity == nil ? nil : 0
             return .init(id: entry.userID, name: name(entry.userID), profile: social.profile(for: entry.userID),
                          accepted: entry.response == "accepted", fraction: fraction,
-                         metric: exerciseTotal > 0 ? "\(done)/\(exerciseTotal)" : activity?.label)
+                         metric: exerciseTotal > 0 ? "\(done)/\(exerciseTotal) avgjort" : activity?.label,
+                         approvedForStart: current.rulesConfirmedAt != nil && current.exerciseSelectionFinalizedAt != nil
+                            ? entry.agreedRuleVersion == current.ruleVersion : nil,
+                         readyForStart: entry.isReady)
         }
         return ATHLTHLobbyStatusCard(phase: phase, total: total, accepted: accepted.count, approved: effectiveApproved, ready: ready,
                                      detail: current.status == "inviting" && myEntry?.response == "accepted" ? paceGate.detail : nil,
