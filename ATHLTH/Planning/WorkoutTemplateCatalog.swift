@@ -5816,7 +5816,7 @@ struct WorkoutTemplateBuilderView: View {
                ) {
                 // A legacy unscoped exercise checkpoint must not edit an
                 // arbitrary first block after restoration.
-                if extra != .basicExercise && (extra != .friendMeetingPoint || inlineFriendPlan.physicalMeetup && inlineFriendPlan.hasFriends && onInvitePlannedFriend != nil) { selectedWorkoutExtra = extra }
+                if extra != .basicExercise && (extra != .friendMeetingPoint || inlineFriendPlan.physicalMeetup && inlineFriendPlan.hasFriends && showsInlineFriendPlanning) { selectedWorkoutExtra = extra }
             } else if key.hasPrefix("step:"),
                       let index = Int(key.dropFirst("step:".count)),
                       blocks.indices.contains(index) {
@@ -6274,6 +6274,13 @@ struct WorkoutTemplateBuilderView: View {
         selectedWorkoutExtra = .audioCoach
     }
 
+    // Train Together has already collected friends, meetup mode and place
+    // before entering the shared workout editor. Keep those values for the
+    // invite payload, but do not present a second configuration surface.
+    private var showsInlineFriendPlanning: Bool {
+        onInvitePlannedFriend != nil && !usesDirectTrainTogetherSetup && requiredInitialFriendID == nil
+    }
+
     private var workoutExtrasMenu: some View { workoutExtrasMenu(compact: false) }
 
     private func workoutExtrasMenu(compact: Bool) -> some View {
@@ -6299,7 +6306,7 @@ struct WorkoutTemplateBuilderView: View {
             showsGear: studioAdvanced || !basicHasStandaloneGear,
             showsExpandedLabel: !compact && !compactPlanWorkoutSettings &&
                 !studioAdvanced,
-            showsPlanWithFriend: onInvitePlannedFriend != nil,
+            showsPlanWithFriend: showsInlineFriendPlanning,
             showsGhostRace: !editorDestination.isShared &&
                 (studioAdvanced || initialActivity == .running || hasActualRunning),
             watchStartingScreen: draftContext.hasPrefix("quick-run-")
@@ -6344,7 +6351,7 @@ struct WorkoutTemplateBuilderView: View {
                     detail: tr("Shoes and devices", "Sko og enheter")
                 ) { selectedWorkoutExtra = .gear }
 
-                if onInvitePlannedFriend != nil {
+                if showsInlineFriendPlanning {
                     workoutSettingButton(
                         tr("Plan with a friend", "Planlegg med en venn"),
                         icon: "person.2",
@@ -9022,14 +9029,14 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private func openInlineFriendPlan() {
-        guard onInvitePlannedFriend != nil, session.signedIn else { return }
+        guard showsInlineFriendPlanning, session.signedIn else { return }
         inlineFriendPlan.isVisible = true
         persistWorkoutDraft()
     }
 
     @ViewBuilder
     private var inlineFriendPlanSection: some View {
-        if inlineFriendPlan.isVisible, onInvitePlannedFriend != nil, session.signedIn {
+        if inlineFriendPlan.isVisible, showsInlineFriendPlanning, session.signedIn {
             ATHLTHPlanSurface {
                 VStack(alignment: .leading, spacing: 12) {
                     WorkoutFriendPicker(
