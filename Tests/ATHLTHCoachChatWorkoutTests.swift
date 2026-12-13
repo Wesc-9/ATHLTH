@@ -2,6 +2,37 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHCoachChatWorkoutTests: XCTestCase {
+    func testLocalIntentPatchPreservesPreviousChoicesAndLiteralTime() throws {
+        var previous = ATHLTHCoachChatWorkoutIntake()
+        previous.focus = .chest
+        previous.place = .home
+        previous.strengthGoal = "hypertrophy"
+        previous.minutes = 30
+        previous.submitted = true
+        let patch = ATHLTHCoachWorkoutIntentPatch(action: "revise", minutes: 45)
+        let result = try XCTUnwrap(patch.resolve(source: "Gjør den til 60 min", baseline: .init(), previous: previous))
+        XCTAssertEqual(result.intake.minutes, 60)
+        XCTAssertEqual(result.intake.focus, .chest)
+        XCTAssertEqual(result.intake.place, .home)
+        XCTAssertEqual(result.intake.strengthGoal, "hypertrophy")
+        XCTAssertFalse(result.intake.submitted)
+        XCTAssertFalse(result.needsReview)
+    }
+
+    func testLocalIntentRejectsUnknownValuesAndUnsupportedConstraints() throws {
+        let patch = ATHLTHCoachWorkoutIntentPatch(action: "create", focus: "invented", minutes: 999,
+            method: "unknown", unsupportedConstraint: true)
+        let result = try XCTUnwrap(patch.resolve(source: "Lag en økt", baseline: .init(), previous: nil))
+        XCTAssertEqual(result.intake.focus, .fullBody)
+        XCTAssertEqual(result.intake.minutes, 30)
+        XCTAssertTrue(result.needsReview)
+        XCTAssertNil(ATHLTHCoachWorkoutIntentPatch(action: "revise").resolve(source: "Endre den", baseline: .init(), previous: nil))
+        XCTAssertNil(ATHLTHCoachWorkoutIntentPatch(action: "none").resolve(source: "Hvorfor trener vi?", baseline: .init(), previous: nil))
+        XCTAssertNil(ATHLTHCoachWorkoutIntentPatch.validatedChoice(0, count: 3))
+        XCTAssertNil(ATHLTHCoachWorkoutIntentPatch.validatedChoice(4, count: 3))
+        XCTAssertEqual(ATHLTHCoachWorkoutIntentPatch.validatedChoice(2, count: 3), 1)
+    }
+
     func testRequestAndPrefill() {
         let request = "Gi meg tre alternative økter for å trene rygg om en uke"
         XCTAssertTrue(ATHLTHCoachChatWorkoutIntake.isRequest(request))

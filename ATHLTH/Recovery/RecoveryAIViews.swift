@@ -2215,8 +2215,9 @@ struct RecoveryCoachView: View {
                         messages[index].workoutIntake = updated
                         persistConversation()
                     }, onGenerate: { confirmed in
-                        generateChatWorkout(confirmed, messageID: message.id)
+                        Task { await generateChatWorkout(confirmed, messageID: message.id) }
                     })
+                    .disabled(isAsking || intake.submitted)
                 }
                 if let drafts = message.workoutDrafts, message.role == .assistant {
                     ForEach(drafts) { draft in
@@ -2530,22 +2531,43 @@ struct RecoveryCoachView: View {
                 persistConversation()
                 return
             }
-            if let previous = priorHistory.reversed().compactMap(\.workoutIntake).first,
-               let revised = ATHLTHCoachChatWorkoutIntake.durationFollowUp(clean, previous: previous),
-               priorHistory.suffix(4).contains(where: { $0.workoutIntake != nil || $0.workoutDrafts != nil }) {
-                messages.append(RecoveryCoachMessage(role: .assistant,
-                    text: recoveryAIText("I'll adjust the duration and keep your other workout choices.",
-                        "Jeg tilpasser varigheten og beholder de andre øktvalgene dine."),
-                    workoutIntake: revised))
-                persistConversation()
-                return
-            }
-            if ATHLTHCoachChatWorkoutIntake.isRequest(clean) {
+            let recentWorkout = priorHistory.suffix(4).reversed().compactMap(\.workoutIntake).first
+            let explicitWorkout = ATHLTHCoachChatWorkoutIntake.isRequest(clean)
+            let planAdjustment = ATHLTHCoachPlanChatIntent.isAdjustmentRequest(clean, hasActivePlan: session.activePlan != nil)
+            // Explicit plan actions and scoped health queries stay on their
+            // dedicated routes; AI only proposes an editable workout intake.
+            if selectedScope == nil && !planAdjustment {
+                let baseline = ATHLTHCoachChatWorkoutIntake.prefilled(from: clean,
+                    preferences: ATHLTHTrainingProfile.load(userID: requestOwnerID).coachPreferences)
+                let patch = try await ATHLTHIntelligenceEngine.localWorkoutIntent(clean, previous: recentWorkout)
+                guard !Task.isCancelled, session.signedIn, session.profile.userID == requestOwnerID,
+                      conversationOwnerID == requestOwnerID, aiConsentApproved,
+                      RecoveryCoachConsentPreferences.load(userID: requestOwnerID) != nil else { return }
+                let resolved = patch?.resolve(source: clean, baseline: baseline, previous: recentWorkout)
+                let fallback = recentWorkout.flatMap { ATHLTHCoachChatWorkoutIntake.durationFollowUp(clean, previous: $0) }
+                if let intake = resolved?.intake ?? fallback ?? (explicitWorkout ? baseline : nil) {
+                    var reply = intake.forTogether == true
+                        ? recoveryAIText("Confirm a shared workout that suits everyone. Choose participants in the workout editor.",
+                            "Bekreft en fellesøkt som passer alle. Velg deltakere i øktbyggeren.")
+                        : recoveryAIText("Review the interpreted workout details. I'll build a real workout using the available library.",
+                            "Se gjennom øktønsket jeg har tolket. Jeg bygger en konkret økt med tilgjengelige bibliotekøvelser.")
+                    if patch?.action == "revise" || fallback != nil {
+                        reply = recoveryAIText("I've updated the workout choices. Review them before generating a new proposal.",
+                            "Jeg har oppdatert øktvalgene. Se over dem før jeg lager et nytt forslag.")
+                    }
+                    if resolved?.needsReview == true {
+                        reply += "\n\n" + recoveryAIText("Some requested details cannot be represented automatically. Check the choices and add any missing constraints in the workout editor before training.",
+                            "Noen av ønskene kan ikke legges inn automatisk. Kontroller valgene og legg inn eventuelle manglende krav i øktbyggeren før du trener.")
+                    }
+                    messages.append(RecoveryCoachMessage(role: .assistant, text: reply, workoutIntake: intake))
+                    persistConversation()
+                    return
+                }
+            } else if explicitWorkout && !planAdjustment {
                 let intake = ATHLTHCoachChatWorkoutIntake.prefilled(from: clean,
                     preferences: ATHLTHTrainingProfile.load(userID: requestOwnerID).coachPreferences)
                 messages.append(RecoveryCoachMessage(role: .assistant,
-                    text: intake.forTogether == true ? recoveryAIText("Confirm a shared workout that suits both of you. Choose your partner and invitation settings in the workout editor.", "Bekreft en fellesøkt som passer begge. Velg treningspartner og invitasjonsinnstillinger i øktbyggeren.") : recoveryAIText("Confirm the workout details. I'll use your available library exercises.",
-                                         "Bekreft øktdetaljene. Jeg bruker øvelsene som finnes i biblioteket ditt."),
+                    text: recoveryAIText("Review the workout choices before generating.", "Se gjennom øktvalgene før jeg lager et forslag."),
                     workoutIntake: intake))
                 persistConversation()
                 return
@@ -2693,17 +2715,52 @@ struct RecoveryCoachView: View {
     }
 
     @MainActor
-    private func generateChatWorkout(_ intake: ATHLTHCoachChatWorkoutIntake, messageID: UUID) {
-        guard session.signedIn, conversationOwnerID == session.profile.userID, aiConsentApproved,
-              let index = messages.firstIndex(where: { $0.id == messageID }),
-              messages[index].workoutIntake?.submitted == false else { return }
-        let historyAllowed = CoachHistoryPermission.isEnabled(userID: session.profile.userID)
+    private func generateChatWorkout(_ intake: ATHLTHCoachChatWorkoutIntake, messageID: UUID) async {
+        let owner = session.profile.userID
+        guard !isAsking, session.signedIn, conversationOwnerID == owner, aiConsentApproved,
+              messages.first(where: { $0.id == messageID })?.workoutIntake == intake, !intake.submitted else { return }
+        isAsking = true
+        defer { isAsking = false }
+        let historyAllowed = intake.forTogether != true && CoachHistoryPermission.isEnabled(userID: owner)
         let evidence = historyAllowed ? ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: health.workouts) : [:]
-        let drafts = ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: exerciseLibrary.selectableExercises,
-            history: historyAllowed ? strengthWorkout.workoutHistory : [], aerobicEvidence: evidence,
-            favoriteExerciseIDs: coachFavorites.coachExerciseIDs(for: session.profile.userID),
-            excludedExerciseIDs: ATHLTHCoachPreferences.excludedIDs(for: session.profile.userID),
-            recoveryMuscles: historyAllowed ? context.muscles : [])
+        let library = exerciseLibrary.selectableExercises
+        let favorites = coachFavorites.coachExerciseIDs(for: owner)
+        let exclusions = ATHLTHCoachPreferences.excludedIDs(for: owner)
+        let history = historyAllowed ? strengthWorkout.workoutHistory : []
+        let recovery = historyAllowed ? context.muscles : []
+        func build(_ options: ATHLTHCoachChatWorkoutIntake) -> [ATHLTHCoachChatWorkoutDraft] {
+            ATHLTHCoachChatWorkoutFactory.makeDrafts(options, library: library, history: history,
+                aerobicEvidence: evidence, favoriteExerciseIDs: favorites, excludedExerciseIDs: exclusions,
+                recoveryMuscles: recovery)
+        }
+        var drafts = build(intake)
+        var selectedLocally = false
+        // Compare only valid complete recipes. The original deterministic
+        // result remains the fallback if model availability or generation fails.
+        if drafts.count == 1, intake.alternatives == 1, intake.forTogether != true,
+           intake.focus != .recovery, intake.focus != .running, intake.focus != .walking,
+           ATHLTHIntelligenceEngine.isLocalAvailable {
+            var exploration = intake
+            exploration.alternatives = 3
+            let extra = build(exploration)
+            var pool = drafts
+            var signatures = Set(pool.map { Set($0.workout.resolvedWorkoutBlocks.compactMap(\.exerciseID)) })
+            for option in extra where pool.count < 3 {
+                if signatures.insert(Set(option.workout.resolvedWorkoutBlocks.compactMap(\.exerciseID))).inserted { pool.append(option) }
+            }
+            if let choice = try? await ATHLTHIntelligenceEngine.localWorkoutRecipeChoice(
+                pool.map(ATHLTHCoachWorkoutIntentPatch.recipeSummary), intent: intake),
+               pool.indices.contains(choice) {
+                drafts = [pool[choice]]
+                selectedLocally = true
+            }
+        }
+        guard !Task.isCancelled, session.signedIn, session.profile.userID == owner,
+              conversationOwnerID == owner, aiConsentApproved,
+              RecoveryCoachConsentPreferences.load(userID: owner) != nil,
+              !historyAllowed || CoachHistoryPermission.isEnabled(userID: owner),
+              let index = messages.firstIndex(where: { $0.id == messageID }),
+              messages[index].workoutIntake == intake else { return }
         guard drafts.count == intake.alternatives else {
             errorMessage = recoveryAIText("Not enough distinct suitable library workouts. Change the choices and try again.",
                 "Fant ikke nok forskjellige økter med passende bibliotekøvelser. Juster valgene og prøv igjen.")
@@ -2743,6 +2800,10 @@ struct RecoveryCoachView: View {
         if historyAllowed && intake.forTogether != true && intake.focus != .running && intake.focus != .walking && intake.focus != .recovery &&
             context.muscles.contains(where: { $0.recoveryPercent < MuscleRecoveryStatus.readyPercent }) {
             reply += "\n\n" + recoveryAIText("Recent muscle load was considered in exercise ranking.", "Nyere muskelbelastning er tatt med i rangeringen av øvelser.")
+        }
+        if selectedLocally {
+            reply += "\n\n" + recoveryAIText("Apple Intelligence compared quality-checked exercise options on this device. ATHLTH determined the training prescription.",
+                "Apple Intelligence sammenlignet kvalitetssikrede øktalternativer på enheten. ATHLTH beregnet treningsinnholdet.")
         }
         reply += "\n\n" + recoveryAIText("Open the workout to review or customize the actual recipe.", "Åpne økten for å se eller tilpasse det faktiske innholdet.")
         messages.append(RecoveryCoachMessage(role: .assistant, text: reply, workoutDrafts: drafts))

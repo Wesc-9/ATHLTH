@@ -1,5 +1,110 @@
 import Foundation
 
+/// Untrusted local language-model output. Only allowlisted fields become
+/// editable intake choices. This never saves a workout or changes a plan.
+struct ATHLTHCoachWorkoutIntentPatch: Equatable {
+    var action: String
+    var focus: String? = nil
+    var place: String? = nil
+    var experience: String? = nil
+    var minutes: Int? = nil
+    var alternatives: Int? = nil
+    var method: String? = nil
+    var strengthGoal: String? = nil
+    var enduranceGoal: String? = nil
+    var recoveryGoal: String? = nil
+    var forTogether: Bool? = nil
+    var ownOnly: Bool? = nil
+    var unsupportedConstraint = false
+
+    struct Resolution: Equatable {
+        var intake: ATHLTHCoachChatWorkoutIntake
+        var needsReview: Bool
+    }
+
+    func resolve(source: String, baseline: ATHLTHCoachChatWorkoutIntake,
+                 previous: ATHLTHCoachChatWorkoutIntake?) -> Resolution? {
+        guard action == "create" || (action == "revise" && previous != nil) else { return nil }
+        var result = action == "revise" ? (previous ?? baseline) : baseline
+        var review = unsupportedConstraint
+        if let focus {
+            if let value = ATHLTHCoachChatWorkoutIntake.Focus(rawValue: focus) { result.focus = value }
+            else { review = true }
+        }
+        if let place {
+            if let value = ATHLTHCoachChatPlanIntake.Place(rawValue: place), value != .seasonal { result.place = value }
+            else { review = true }
+        }
+        if let experience {
+            if let value = ATHLTHCoachChatPlanIntake.Experience(rawValue: experience) { result.experience = value }
+            else { review = true }
+        }
+        // Literal duration wins over model output, including unsupported values.
+        if let requested = ATHLTHCoachChatWorkoutIntake.requestedMinutes(in: source) ?? minutes {
+            if (result.focus == .recovery ? 5...60 : 15...60).contains(requested) { result.minutes = requested }
+            else { review = true }
+        }
+        if let alternatives {
+            if (1...3).contains(alternatives) { result.alternatives = alternatives }
+            else { review = true }
+        }
+        if let method {
+            if let value = ATHLTHCoachChatWorkoutIntake.Method(rawValue: method), result.focus == .fullBody || value == .traditional {
+                result.method = value
+            } else { review = true }
+        }
+        if result.focus != .fullBody { result.method = nil }
+        if let strengthGoal {
+            if ["general", "hypertrophy", "maximal strength"].contains(strengthGoal) {
+                result.strengthGoal = strengthGoal == "general" ? nil : strengthGoal
+            } else { review = true }
+        }
+        if let enduranceGoal {
+            if ["automatic", "easy", "steady", "longEasy", "intervals", "threshold", "hills"].contains(enduranceGoal),
+               (result.focus == .running || result.focus == .walking),
+               (result.focus == .running || !["threshold", "hills"].contains(enduranceGoal)),
+               (enduranceGoal != "hills" || result.place == .outdoors) {
+                result.enduranceGoal = enduranceGoal == "automatic" ? nil : enduranceGoal
+            } else { review = true }
+        }
+        if let recoveryGoal {
+            if ["automatic", "calm", "mobility", "post-run", "post-legs", "upper", "massage"].contains(recoveryGoal), result.focus == .recovery {
+                result.recoveryGoal = recoveryGoal
+            } else { review = true }
+        }
+        if let forTogether { result.forTogether = forTogether }
+        if let ownOnly { result.ownOnly = ownOnly }
+        if result.forTogether == true || result.focus == .recovery { result.ownOnly = false }
+        if result.focus == .running || result.focus == .walking || result.focus == .recovery {
+            if result.alternatives != 1 { review = true; result.alternatives = 1 }
+        }
+        if !(result.focus == .recovery ? 5...60 : 15...60).contains(result.minutes) {
+            review = true
+            result.minutes = min(60, max(result.focus == .recovery ? 5 : 15, result.minutes))
+        }
+        // Date parsing remains deterministic and never changes an old draft's
+        // date merely because the user edits another field.
+        let lower = source.lowercased()
+        if action == "revise", ["i dag", "today", "i morgen", "tomorrow", "neste uke", "next week", "om en uke", "om én uke", "om 1 uke"].contains(where: { lower.contains($0) }) {
+            result.date = baseline.date
+        }
+        result.submitted = false
+        result.rememberPreferences = nil
+        return Resolution(intake: result, needsReview: review)
+    }
+
+    static func validatedChoice(_ option: Int, count: Int) -> Int? {
+        guard (2...3).contains(count), (1...count).contains(option) else { return nil }
+        return option - 1
+    }
+
+    /// A compact summary without weights, health history or account data.
+    static func recipeSummary(_ draft: ATHLTHCoachChatWorkoutDraft) -> String {
+        let titles = draft.workout.resolvedWorkoutBlocks.filter { $0.kind == .exercise }.map(\.title)
+        return "\(draft.workout.durationMinutes ?? 0) min; " + Array(titles.prefix(12)).joined(separator: ", ")
+    }
+}
+
 struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
     enum Focus: String, CaseIterable, Codable {
         case fullBody, back, legs, chest, shoulders, arms, core, running, walking, recovery
