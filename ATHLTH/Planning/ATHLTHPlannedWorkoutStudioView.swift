@@ -367,6 +367,9 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     }
 
     @State private var phasePendingDeletion: WorkoutPhaseKind?
+    @State private var phaseIndexMemo = ATHLTHProjectionMemo<
+        ATHLTHStudioPhaseRenderRows.PhaseIndexKey, ATHLTHStudioPhaseRenderRows.PhaseIndex
+    >()
     @State private var phaseProjectionMemo = ATHLTHBoundedProjectionMemo<
         ATHLTHStudioPhaseRenderRows.ProjectionKey, ATHLTHStudioPhaseRenderRows.Projection
     >(capacity: 4)
@@ -440,23 +443,18 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     private var groupGoldSurface: Color { ATHLTHAdvancedWorkoutPalette.groupSurface }
     private var groupGoldIcon: Color { ATHLTHTheme.planPaleGold }
 
-    private var phases: [WorkoutPhaseKind] {
-        ATHLTHWorkoutPhaseDeletionPolicy.orderedVisiblePhases(
-            for: blocks, visiblePhases: visiblePhases
-        )
+    private var phaseIndex: ATHLTHStudioPhaseRenderRows.PhaseIndex {
+        let key = ATHLTHStudioPhaseRenderRows.PhaseIndexKey(blocks: blocks, visiblePhases: visiblePhases)
+        return phaseIndexMemo.value(for: key) {
+            ATHLTHStudioPhaseRenderRows.PhaseIndex(key: key)
+        }
     }
 
+    private var phases: [WorkoutPhaseKind] { phaseIndex.phases }
+
     private func presentationPhase(for block: WorkoutTemplateBlock) -> WorkoutPhaseKind {
-        guard let index = blocks.firstIndex(where: {
-            $0.editorDragID == block.editorDragID
-        }) else {
-            return ATHLTHWorkoutPhaseDeletionPolicy.presentedPhase(
-                for: block, visiblePhases: visiblePhases
-            )
-        }
-        return ATHLTHWorkoutPhaseDeletionPolicy.presentedPhase(
-            at: index, in: blocks, visiblePhases: visiblePhases
-        )
+        phaseIndex.phaseByID[block.editorDragID] ??
+            ATHLTHWorkoutPhaseDeletionPolicy.presentedPhase(for: block, visiblePhases: visiblePhases)
     }
 
     private var routeAsWholeWorkout: WorkoutTemplateBlock? {
@@ -467,13 +465,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     }
 
     private func entries(in phase: WorkoutPhaseKind) -> [WorkoutTemplateBlock] {
-        // Reuse source indices; filtering preserves effort/recovery chronology.
-        let classified = ATHLTHWorkoutPhaseDeletionPolicy.presentedPhases(
-            for: blocks, visiblePhases: visiblePhases
-        )
-        return zip(blocks, classified).compactMap { pair in
-            pair.1 == phase ? pair.0 : nil
-        }
+        phaseIndex.rows[phase] ?? []
     }
 
     var body: some View {
@@ -1218,7 +1210,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         let projection = phaseProjectionMemo.value(for: key) {
             let signpost = ATHLTHPerformance.begin("WorkoutStudioPhaseProjection")
             defer { ATHLTHPerformance.end("WorkoutStudioPhaseProjection", id: signpost) }
-            return ATHLTHStudioPhaseRenderRows.projection(for: key)
+            return ATHLTHStudioPhaseRenderRows.projection(for: key, phaseIndex: phaseIndex)
         }
         let rows = projection.rows
         let durationSeconds = projection.durationSeconds
@@ -1752,16 +1744,13 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         }
     }
 
-    /// Only two summary rows on the workout canvas; the complete ordered
-    /// recipe remains editable in its own detail sheet.
+    /// The advanced canvas shows each actual effort and recovery in order.
     private func intervalGroupCard(
         _ id: UUID, rows: [WorkoutTemplateBlock], phase: WorkoutPhaseKind,
         groups: ATHLTHStudioPhaseRenderRows.GroupIndex
     ) -> some View {
         let members = groups.members[id] ?? []
         let summary = groups.intervalSummary(id)
-        let compact = groups.compactInterval(id)
-
         return VStack(alignment: .leading, spacing: 3) {
             formatHeader(first: members.first?.element, phase: phase) {
                 Button {
@@ -1870,43 +1859,26 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 .accessibilityIdentifier("athlth-interval-options")
             }
 
-            if advanced {
-                // Keep group-level dragging separate from individual step editing.
-                LazyVStack(alignment: .leading, spacing: 5) {
-                    ForEach(Array(members.enumerated()), id: \.element.element.editorDragID) { offset, entry in
-                        let member = entry.element
-                        ATHLTHPlannedWorkoutStepRow(
-                            block: member,
-                            position: offset + 1,
-                            canMoveUp: false,
-                            canMoveDown: false,
-                            onEdit: { onEdit(member.editorDragID) },
-                            onDelete: {},
-                            onMoveBy: { _ in },
-                            onMoveToPhase: { _ in },
-                            onReorderMove: { _ in },
-                            onReorderEnd: {},
-                            allowsStructuralEditing: false,
-                            stepAccessibilityID: "athlth-interval-inline-step-\(offset + 1)",
-                            showsPosition: false
-                        )
-                    }
+            // Keep group-level dragging separate from individual step editing.
+            LazyVStack(alignment: .leading, spacing: 5) {
+                ForEach(Array(members.enumerated()), id: \.element.element.editorDragID) { offset, entry in
+                    let member = entry.element
+                    ATHLTHPlannedWorkoutStepRow(
+                        block: member,
+                        position: offset + 1,
+                        canMoveUp: false,
+                        canMoveDown: false,
+                        onEdit: { onEdit(member.editorDragID) },
+                        onDelete: {},
+                        onMoveBy: { _ in },
+                        onMoveToPhase: { _ in },
+                        onReorderMove: { _ in },
+                        onReorderEnd: {},
+                        allowsStructuralEditing: false,
+                        stepAccessibilityID: "athlth-interval-inline-step-\(offset + 1)",
+                        showsPosition: false
+                    )
                 }
-            } else if let compact {
-                ATHLTHCompactIntervalRows(
-                    compact: compact,
-                    onEffort: {
-                        intervalToAdjust = IntervalSelection(id: id, scopedRecovery: false)
-                    },
-                    onRecovery: {
-                        intervalToAdjust = IntervalSelection(id: id, showRecovery: true, scopedRecovery: true)
-                    },
-                    flowAnnotation: summary.flatMap {
-                        ATHLTHStudioPhaseRenderRows.FlowAnnotation.interval(efforts: $0.rounds)
-                    },
-                    showsPosition: false,
-                    showsLibraryExercises: true
-                )
             }
             if let summary {
                 groupExplanationLine(

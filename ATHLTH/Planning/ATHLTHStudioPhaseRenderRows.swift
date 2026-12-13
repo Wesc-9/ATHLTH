@@ -47,6 +47,43 @@ enum ATHLTHStudioPhaseRenderRows {
         }
     }
 
+    /// Classify the recipe once per edit, not once per row or phase. Identity
+    /// is part of the key even when two restored blocks compare equal.
+    struct PhaseIndexKey: Equatable {
+        let blocks: [WorkoutTemplateBlock]
+        let dragIDs: [UUID]
+        let visiblePhases: Set<WorkoutPhaseKind>
+
+        init(blocks: [WorkoutTemplateBlock], visiblePhases: Set<WorkoutPhaseKind>) {
+            self.blocks = blocks
+            self.dragIDs = blocks.map(\.editorDragID)
+            self.visiblePhases = visiblePhases
+        }
+    }
+
+    struct PhaseIndex {
+        let phases: [WorkoutPhaseKind]
+        let rows: [WorkoutPhaseKind: [WorkoutTemplateBlock]]
+        let phaseByID: [UUID: WorkoutPhaseKind]
+
+        init(key: PhaseIndexKey) {
+            let classified = ATHLTHWorkoutPhaseDeletionPolicy.presentedPhases(
+                for: key.blocks, visiblePhases: key.visiblePhases)
+            phases = ATHLTHWorkoutPhaseDeletionPolicy.orderedVisiblePhases(
+                for: key.blocks, visiblePhases: key.visiblePhases, classified: classified)
+            var grouped: [WorkoutPhaseKind: [WorkoutTemplateBlock]] = [:]
+            var identities: [UUID: WorkoutPhaseKind] = [:]
+            for (block, phase) in zip(key.blocks, classified) {
+                grouped[phase, default: []].append(block)
+                if identities[block.editorDragID] == nil {
+                    identities[block.editorDragID] = phase
+                }
+            }
+            rows = grouped
+            phaseByID = identities
+        }
+    }
+
     /// One source-order index per rendered phase, shared by group headers,
     /// interval validity checks and member rows. Positions are phase-local.
     struct GroupIndex {
@@ -60,7 +97,7 @@ enum ATHLTHStudioPhaseRenderRows {
         private let compactIntervals: [UUID: CompactInterval]
         private let strengthExplanations: [UUID: String]
 
-        init(_ blocks: [WorkoutTemplateBlock]) {
+        init(_ blocks: [WorkoutTemplateBlock], includesCompactIntervals: Bool = true) {
             var groups: [UUID: [Member]] = [:]
             for (offset, block) in blocks.enumerated() {
                 if let id = block.groupID {
@@ -83,7 +120,9 @@ enum ATHLTHStudioPhaseRenderRows {
                 guard let summary = ATHLTHIntervalRecipeEditing.summary(for: id, in: recipe)
                 else { continue }
                 summaries[id] = summary
-                compact[id] = CompactInterval(summary: summary, members: recipe)
+                if includesCompactIntervals {
+                    compact[id] = CompactInterval(summary: summary, members: recipe)
+                }
             }
             intervalSummaries = summaries
             compactIntervals = compact
@@ -409,13 +448,15 @@ enum ATHLTHStudioPhaseRenderRows {
     }
 
     static func projection(for key: ProjectionKey) -> Projection {
-        let classified = ATHLTHWorkoutPhaseDeletionPolicy.presentedPhases(
-            for: key.blocks, visiblePhases: key.visiblePhases
-        )
-        let rows = zip(key.blocks, classified).compactMap { pair in
-            pair.1 == key.phase ? pair.0 : nil
-        }
-        let groups = GroupIndex(key.expanded ? rows : [])
+        let index = PhaseIndex(key: PhaseIndexKey(blocks: key.blocks, visiblePhases: key.visiblePhases))
+        return projection(for: key, phaseIndex: index)
+    }
+
+    static func projection(for key: ProjectionKey, phaseIndex: PhaseIndex) -> Projection {
+        let rows = phaseIndex.rows[key.phase] ?? []
+        // The detailed builder uses individual rows, not compact interval
+        // artwork and aggregate target labels.
+        let groups = GroupIndex(key.expanded ? rows : [], includesCompactIntervals: false)
         return Projection(
             rows: rows,
             durationSeconds: ATHLTHWorkoutDurationEstimator.previewSeconds(

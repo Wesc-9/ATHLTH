@@ -307,11 +307,22 @@ enum ATHLTHWorkoutPhaseDeletionPolicy {
         for blocks: [WorkoutTemplateBlock],
         visiblePhases: Set<WorkoutPhaseKind>
     ) -> [WorkoutPhaseKind] {
-        let classified = presentedPhases(for: blocks, visiblePhases: visiblePhases)
+        orderedVisiblePhases(for: blocks, visiblePhases: visiblePhases,
+                             classified: presentedPhases(for: blocks, visiblePhases: visiblePhases))
+    }
+
+    /// Reuse the already classified recipe when the editor needs both the
+    /// phase headings and the source-ordered rows for each heading.
+    static func orderedVisiblePhases(
+        for blocks: [WorkoutTemplateBlock],
+        visiblePhases: Set<WorkoutPhaseKind>,
+        classified: [WorkoutPhaseKind]
+    ) -> [WorkoutPhaseKind] {
+        let populated = Set(classified)
+        let hasRecovery = blocks.contains(where: { $0.isRestOrActiveRecovery })
         var phases = WorkoutPhaseKind.allCases.filter { phase in
-            if classified.contains(phase) { return true }
-            if phase == .recovery &&
-               blocks.contains(where: { $0.isRestOrActiveRecovery }) {
+            if populated.contains(phase) { return true }
+            if phase == .recovery && hasRecovery {
                 return false
             }
             return visiblePhases.contains(phase)

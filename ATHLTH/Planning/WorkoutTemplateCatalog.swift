@@ -677,7 +677,11 @@ extension Array where Element == WorkoutTemplateBlock {
         )
     }
 
-    var exceedsExecutionLimit: Bool {
+    var exceedsExecutionLimit: Bool { executionStepCount > 1_000 }
+
+    /// The UI needs only a count, not a second copy of all expanded blocks.
+    /// Return 1,001 for overflow, matching the admission ceiling.
+    var executionStepCount: Int {
         // Count the canonical execution sequence without allocating or copying
         // exercise snapshots on every editor redraw. Match expandedSteps.
         var cursor = 0
@@ -697,9 +701,9 @@ extension Array where Element == WorkoutTemplateBlock {
                 let sets = current.kind == .exercise ? Swift.min(Swift.max(current.setCount ?? 1, 1), 20) : 1
                 total += sets + ((current.restBetweenSetsSeconds ?? 0) > 0 ? sets - 1 : 0)
             }
-            if total > 1_000 { return true }
+            if total > 1_000 { return 1_001 }
         }
-        return false
+        return total
     }
 
     func expandedForExecution() -> [WorkoutTemplateBlock] {
@@ -5129,6 +5133,9 @@ struct WorkoutTemplateBuilderView: View {
     @State private var durationMemo = ATHLTHProjectionMemo<DurationProjectionKey, Int?>()
     @State private var overviewMemo = ATHLTHProjectionMemo<ATHLTHBasicFormatProjection.CacheKey, [ATHLTHBasicFormatProjection.Item]>()
     @State private var overviewRowMemo = ATHLTHBoundedProjectionMemo<OverviewRowKey, OverviewRowMetrics>(capacity: 64)
+    @State private var overviewIntervalMemo = ATHLTHBoundedProjectionMemo<
+        ATHLTHStudioPhaseRenderRows.ProjectionKey, ATHLTHStudioPhaseRenderRows.GroupIndex
+    >(capacity: 16)
 
     private struct OverviewRowKey: Equatable {
         let blocks: [WorkoutTemplateBlock]
@@ -9487,10 +9494,21 @@ struct WorkoutTemplateBuilderView: View {
         .accessibilityIdentifier("athlth-basic-format-options-" + kind.rawValue)
     }
 
+    private func overviewIntervalIndex(_ members: [WorkoutTemplateBlock]) -> ATHLTHStudioPhaseRenderRows.GroupIndex {
+        let key = ATHLTHStudioPhaseRenderRows.ProjectionKey(
+            blocks: members, visiblePhases: [], phase: .main,
+            expanded: true, walking: initialActivity == .walking
+        )
+        return overviewIntervalMemo.value(for: key) {
+            ATHLTHStudioPhaseRenderRows.GroupIndex(members)
+        }
+    }
+
     @ViewBuilder
     private func basicExpandedFormatContent(_ group: UUID, kind: WorkoutBlockGroupKind, members: [WorkoutTemplateBlock]) -> some View {
-        if kind == .intervals,
-           let compact = ATHLTHStudioPhaseRenderRows.GroupIndex(members).compactInterval(group) {
+        if kind == .intervals {
+            let index = overviewIntervalIndex(members)
+            if let compact = index.compactInterval(group) {
             Divider()
             ATHLTHCompactIntervalRows(
                 compact: compact,
@@ -9500,12 +9518,15 @@ struct WorkoutTemplateBuilderView: View {
                 onRecovery: {
                     basicFormatSelection = BasicFormatSelection(id: group, scopedRecovery: true)
                 },
-                flowAnnotation: ATHLTHIntervalRecipeEditing.summary(for: group, in: members).flatMap {
+                flowAnnotation: index.intervalSummary(group).flatMap {
                     ATHLTHStudioPhaseRenderRows.FlowAnnotation.interval(efforts: $0.rounds)
                 },
                 showsPosition: false,
                 showsLibraryExercises: true
             )
+            } else {
+                basicDetailedFormatContent(group, kind: kind, members: members)
+            }
         } else {
             basicDetailedFormatContent(group, kind: kind, members: members)
         }
@@ -10170,7 +10191,7 @@ struct WorkoutTemplateBuilderView: View {
 
                     HStack(spacing: 6) {
                         metricPill(
-                            "\(blocks.expandedForExecution().count) " + tr("steps", "steg"),
+                            "\(min(blocks.executionStepCount, 1_000)) " + tr("steps", "steg"),
                             icon: "square.stack.3d.up"
                         )
                         if let resolvedDurationMinutes {
@@ -11017,7 +11038,7 @@ struct WorkoutTemplateBuilderView: View {
         VStack(alignment: .leading, spacing: 13) {
             HStack(alignment: .center, spacing: 8) {
                 Text(tr("WORKOUT", "TRENINGSØKT").uppercased() +
-                     " (\(blocks.expandedForExecution().count) " +
+                     " (\(min(blocks.executionStepCount, 1_000)) " +
                      tr("STEPS", "STEG") + ")")
                     .font(.system(size: 11, weight: .bold))
                     .tracking(1.25)

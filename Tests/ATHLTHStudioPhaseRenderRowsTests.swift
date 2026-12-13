@@ -129,6 +129,58 @@ final class ATHLTHStudioPhaseRenderRowsTests: XCTestCase {
         }
     }
 
+    func testSharedPhaseIndexPreservesRowsOrderAndIdentity() {
+        let group = UUID()
+        var warmup = block("Warmup", kind: .run)
+        warmup.phase = .warmup
+        let effort = block("Effort", kind: .run, group: group, groupKind: .intervals)
+        var rest = block("Rest", kind: .rest, group: group, groupKind: .intervals)
+        rest = ATHLTHActiveRecovery.convert(rest, active: true)
+        var next = effort
+        next.editorDragID = UUID()
+        let source = [warmup, effort, rest, next]
+        let visible: Set<WorkoutPhaseKind> = [.warmup, .main, .cooldown]
+        let key = ATHLTHStudioPhaseRenderRows.PhaseIndexKey(blocks: source, visiblePhases: visible)
+        let index = ATHLTHStudioPhaseRenderRows.PhaseIndex(key: key)
+        XCTAssertEqual(index.phases, [.warmup, .main, .cooldown])
+        XCTAssertEqual(index.rows[.main]?.map(\.editorDragID), [effort, rest, next].map(\.editorDragID))
+        XCTAssertEqual(index.phaseByID[rest.editorDragID], .main)
+        let projectionKey = ATHLTHStudioPhaseRenderRows.ProjectionKey(
+            blocks: source, visiblePhases: visible, phase: .main, expanded: true, walking: false)
+        let projection = ATHLTHStudioPhaseRenderRows.projection(for: projectionKey, phaseIndex: index)
+        XCTAssertEqual(projection.displayRows.count, 1)
+        XCTAssertEqual(projection.groups.intervalSummary(group)?.rounds, 2)
+        XCTAssertNil(projection.groups.compactInterval(group))
+        var replacement = source
+        replacement[1].editorDragID = UUID()
+        XCTAssertNotEqual(key, ATHLTHStudioPhaseRenderRows.PhaseIndexKey(blocks: replacement, visiblePhases: visible))
+        XCTAssertNotEqual(key, ATHLTHStudioPhaseRenderRows.PhaseIndexKey(blocks: source, visiblePhases: [.main]))
+    }
+
+    func testExecutionStepCountMatchesMaterializedSteps() {
+        let group = UUID()
+        var effort = block("Effort", kind: .run, group: group, groupKind: .intervals)
+        effort.groupRounds = 60
+        var pause = block("Rest", kind: .rest, group: group, groupKind: .intervals)
+        pause.groupRounds = 60
+        var strength = block("Squat")
+        strength.setCount = 3
+        strength.restBetweenSetsSeconds = 60
+        let recipe = [effort, pause, strength]
+        XCTAssertEqual(recipe.executionStepCount, 124)
+        XCTAssertEqual(recipe.executionStepCount, recipe.expandedForExecution().count)
+        XCTAssertFalse(recipe.exceedsExecutionLimit)
+        let oversized = (0..<9).flatMap { _ -> [WorkoutTemplateBlock] in
+            var a = effort
+            var b = pause
+            a.groupID = UUID()
+            b.groupID = a.groupID
+            return [a, b]
+        }
+        XCTAssertEqual(oversized.executionStepCount, 1_001)
+        XCTAssertTrue(oversized.exceedsExecutionLimit)
+    }
+
     func testThirtyFiveStepWorkoutRendersInSourceOrder() {
         let original = (0..<35).map { index in
             block("Exercise \(index)", kind: index.isMultiple(of: 3) ? .rest : .exercise)
