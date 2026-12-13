@@ -13830,6 +13830,53 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
         } else {
             result.append(Proposal(title: "Dagsform", reason: freshReadiness == nil ? "Ingen fersk, relevant dagsform tilgjengelig. Coach gjetter ikke." : "Ingen automatisk økning i belastning basert på dagsformen.", revised: nil))
         }
+        // Descriptive local estimates only, after the user requests analysis.
+        // Never write a historical speed or load into the workout recipe.
+        if CoachHistoryPermission.isEnabled(userID: owner) {
+            let runs = health.workouts.filter { $0.activity == .running }
+                .map { ATHLTHCoachRunningIntelligence.Exposure($0) }
+            let walks = health.workouts.filter { $0.activity == .walking }
+                .map { ATHLTHCoachRunningIntelligence.Exposure($0) }
+            var cardioLines: [String] = []
+            var strengthLines: [String] = []
+            for block in source where block.resolvedPhase == .main {
+                if cardioLines.count < 4,
+                   let estimate = ATHLTHCoachRunningIntelligence.steadyPreview(
+                    for: block, history: block.cardioActivity == .walking ? walks : runs
+                   ) {
+                    let pace = Int(estimate.paceSecondsPerKilometer.rounded())
+                    let paceText = String(format: "%d:%02d", pace / 60, pace % 60)
+                    let km = String(format: "%.2f", estimate.distanceMeters / 1_000)
+                    cardioLines.append(block.title + ": " + paceText + " min/km · " +
+                        ATHLTHWorkoutDurationEstimator.conciseDuration(estimate.durationSeconds) +
+                        " · " + km + " km (" + String(estimate.comparableSessions) + " økter)")
+                }
+                if strengthLines.count < 4, StudioTimeBudget.ordinaryStrength(block),
+                   block.targetWeightKilograms == nil, block.individualSetTargets?.isEmpty != false,
+                   let reps = block.repetitions,
+                   let snapshot = block.exerciseSnapshot ??
+                    ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises)?.exercise.snapshot,
+                   let evidence = ATHLTHCoachStrengthComparableHistory.nextRepetitionTarget(
+                    for: snapshot, history: strengthHistory.workoutHistory,
+                    sets: block.setCount ?? 1, reps: reps, allowAdditionalRep: false
+                   ) {
+                    strengthLines.append(block.title + ": " +
+                        String(format: "%g", evidence.weightKg) + " kg ved " + String(reps) + " reps")
+                }
+            }
+            if !cardioLines.isEmpty {
+                result.append(Proposal(title: "Personlig tempoestimat",
+                    reason: cardioLines.joined(separator: "\n") +
+                    "\nBasert på medianen av nyere økter i samme miljø og aktivitet. Ikke et tempomål; terreng og intensitet kan avvike.",
+                    revised: nil))
+            }
+            if !strengthLines.isEmpty {
+                result.append(Proposal(title: "Historisk styrkebelastning",
+                    reason: strengthLines.joined(separator: "\n") +
+                    "\nTo sammenlignbare gjennomførte økter. Referanse, ikke et krav eller automatisk vektøkning.",
+                    revised: nil))
+            }
+        }
         if !source.contains(where: { $0.resolvedPhase == .warmup }) {
             let warmed = ATHLTHUniversalCoachPolicy.explicitSingleWorkoutWarmup(source, kind: kind, maximumMinutes: timeLimit)
             result.append(Proposal(title: "Oppvarming", reason: warmed == nil ? "Vurder oppvarming. Kan ikke legge den til innen valgt tid uten å endre andre mål." : "Legger til rolig forberedelse i eksisterende treningsmotor innen tidsrammen.", revised: warmed == source ? nil : warmed))
@@ -13891,6 +13938,11 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
         }
         guard !Task.isCancelled, request == token, session.signedIn,
               session.profile.userID == owner else { return }
+        // Permission may have been revoked while local Coach ordered the
+        // proposals. Do not display newly computed personal references then.
+        if !CoachHistoryPermission.isEnabled(userID: owner) {
+            result.removeAll { ["Personlig tempoestimat", "Historisk styrkebelastning", "Muskelrestitusjon"].contains($0.title) }
+        }
         proposals = result
         analyzed = true
         request = nil

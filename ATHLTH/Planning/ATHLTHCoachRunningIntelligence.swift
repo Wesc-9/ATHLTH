@@ -120,6 +120,62 @@ enum ATHLTHCoachRunningIntelligence {
             medianObservedPace: median(paces), latestRun: latest.end)
     }
 
+    /// A descriptive estimate for one ordinary steady cardio step. Do not
+    /// project a whole-workout average onto interval efforts, recoveries,
+    /// routes, hills or explicit intensity prescriptions.
+    struct SteadyPreview: Equatable {
+        let paceSecondsPerKilometer: Double
+        let durationSeconds: Double
+        let distanceMeters: Double
+        let comparableSessions: Int
+    }
+
+    static func steadyPreview(
+        for block: WorkoutTemplateBlock, history: [Exposure],
+        now: Date = Date()
+    ) -> SteadyPreview? {
+        guard block.kind == .run, !block.isRestOrActiveRecovery,
+              block.resolvedPhase == .main, block.groupID == nil,
+              block.executionGroupID == nil, block.routeID == nil,
+              block.targetPaceSecondsPerKilometer == nil,
+              block.targetPaceMaxSecondsPerKilometer == nil,
+              block.targetHeartRateZone == nil, block.sourceIntensityZoneLabel == nil,
+              block.targetHeartRatePercentMin == nil, block.targetHeartRatePercentMax == nil,
+              block.targetVMAPercent == nil, block.targetEffortRPE == nil,
+              (block.treadmillInclinePercent ?? 0) == 0,
+              block.targetGradientPercent == nil, block.targetElevationGainMeters == nil,
+              block.targetTerrainType == nil,
+              let indoor = block.isIndoor,
+              (block.durationSeconds == nil) != (block.distanceMeters == nil)
+        else { return nil }
+
+        // History is prefiltered by the caller to the same gait; require
+        // three independent, recent sessions with usable distance and pace.
+        let cutoff = now.addingTimeInterval(-28 * 86_400)
+        var seen = Set<UUID>()
+        let walking = block.cardioActivity == .walking
+        let paceBounds: ClosedRange<Double> = walking ? 360...1_800 : 120...1_200
+        let recent = history.filter { run in
+            guard run.valid, run.start >= cutoff, run.end <= now,
+                  run.indoor == indoor, run.duration >= 600,
+                  let meters = run.validDistance, meters >= 500,
+                  paceBounds.contains(run.duration * 1_000 / meters)
+            else { return false }
+            return seen.insert(run.id).inserted
+        }.sorted { $0.end > $1.end }
+        let sample = Array(recent.prefix(8))
+        guard sample.count >= 3,
+              let baseline = environmentBaseline(history: sample, indoor: indoor, now: now),
+              let pace = baseline.medianObservedPace, paceBounds.contains(pace)
+        else { return nil }
+        let seconds = block.durationSeconds ?? ((block.distanceMeters ?? 0) / 1_000 * pace)
+        let meters = block.distanceMeters ?? (seconds / pace * 1_000)
+        guard seconds.isFinite, (1...14_400).contains(seconds),
+              meters.isFinite, meters > 0 else { return nil }
+        return SteadyPreview(paceSecondsPerKilometer: pace, durationSeconds: seconds,
+                             distanceMeters: meters, comparableSessions: sample.count)
+    }
+
     struct ProgressionEvidence {
         let prescribed: PlannedSession
         let recorded: Exposure

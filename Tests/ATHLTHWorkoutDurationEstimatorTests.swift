@@ -2,6 +2,41 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHWorkoutDurationEstimatorTests: XCTestCase {
+    func testPersonalSteadyPreviewUsesMedianWithoutChangingTargets() throws {
+        let now = Date(timeIntervalSince1970: 2_050_000_000)
+        var run = block(.run, "Steady run")
+        run.phase = .main
+        run.isIndoor = false
+        run.cardioActivity = .running
+        run.distanceMeters = 5_000
+        let original = run
+        func exposure(_ pace: Double, daysAgo: Double = 1, indoor: Bool = false) -> ATHLTHCoachRunningIntelligence.Exposure {
+            let end = now.addingTimeInterval(-daysAgo * 86_400)
+            return .init(id: UUID(), start: end.addingTimeInterval(-pace * 5),
+                         end: end, duration: pace * 5, distanceMeters: 5_000, indoor: indoor)
+        }
+        let history = [exposure(300), exposure(360), exposure(420),
+                       exposure(200, indoor: true), exposure(200, daysAgo: 40)]
+        let preview = try XCTUnwrap(ATHLTHCoachRunningIntelligence.steadyPreview(
+            for: run, history: history, now: now))
+        XCTAssertEqual(preview.paceSecondsPerKilometer, 360)
+        XCTAssertEqual(preview.durationSeconds, 1_800)
+        XCTAssertEqual(preview.distanceMeters, 5_000)
+        XCTAssertEqual(preview.comparableSessions, 3)
+        XCTAssertEqual(run, original)
+        XCTAssertNil(run.targetPaceSecondsPerKilometer)
+        XCTAssertNil(ATHLTHCoachRunningIntelligence.steadyPreview(
+            for: run, history: [history[0], history[0], history[1]], now: now))
+        run.targetPaceSecondsPerKilometer = 300
+        XCTAssertNil(ATHLTHCoachRunningIntelligence.steadyPreview(for: run, history: history, now: now))
+        run = original
+        run.groupID = UUID()
+        XCTAssertNil(ATHLTHCoachRunningIntelligence.steadyPreview(for: run, history: history, now: now))
+        run = original
+        run.isIndoor = nil
+        XCTAssertNil(ATHLTHCoachRunningIntelligence.steadyPreview(for: run, history: history, now: now))
+    }
+
     func testDurationRejectsTruncatedExecutionButAcceptsExactLimit() {
         let step = block(.run, "Short effort", seconds: 1)
         let exact = Array(repeating: step, count: 1_000)
