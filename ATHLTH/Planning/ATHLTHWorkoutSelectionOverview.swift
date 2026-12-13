@@ -102,7 +102,7 @@ enum ATHLTHWorkoutSelectionOverview {
             // entire clock beside every station would inflate row estimates.
             if first.executionGroupKind?.usesGroupClock == true { return nil }
             return ATHLTHWorkoutDurationEstimator.previewSeconds(
-                for: steps,
+                forExpandedSteps: steps,
                 defaultActivity: first.cardioActivity == .walking
                     ? .walking : .running
             )
@@ -151,14 +151,15 @@ enum ATHLTHWorkoutSelectionOverview {
         // Active recovery is a counted pause/segment but remains physical
         // exercise; only passive rest is subtracted from active minutes.
         let passiveRest = rests.filter { $0.kind == .rest }
-        let knownRest = passiveRest.allSatisfy {
+        let hasTimedGroup = executed.contains { $0.executionGroupKind?.usesGroupClock == true }
+        let knownRest = !hasTimedGroup && passiveRest.allSatisfy {
             guard let time = $0.durationSeconds else { return false }
             return time.isFinite && time >= 0
         }
         let restSeconds: TimeInterval? = knownRest
             ? passiveRest.reduce(0) { $0 + ($1.durationSeconds ?? 0) } : nil
         let totalSeconds = ATHLTHWorkoutDurationEstimator.previewSeconds(
-            for: blocks, defaultActivity: defaultActivity
+            forExpandedSteps: executed, defaultActivity: defaultActivity
         )
         let activeSeconds: TimeInterval?
         if let totalSeconds, let restSeconds {

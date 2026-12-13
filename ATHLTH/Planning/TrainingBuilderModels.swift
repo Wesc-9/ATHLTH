@@ -387,6 +387,21 @@ struct RunningWorkoutTemplate: Identifiable, Codable, Hashable {
         case intervalCoachCueEverySeconds, intervalCoachCountdownSeconds
     }
 
+    /// One recovery policy for legacy planning and the canonical editor.
+    /// A distance goal necessarily entails movement. A legacy, paced pause
+    /// also represents movement unless explicitly authored as passive.
+    func recoveryActivity(for target: RunningStepTarget, in block: RunningWorkoutBlock) -> WorkoutCardioActivity? {
+        if (target.distanceMeters ?? 0) > 0 { return .running }
+        if block.recoveryStyle == .passive { return nil }
+        let paced = target.intensity.paceMinSecondsPerKilometer.map { $0.isFinite && $0 > 0 } ?? false
+        let defaultsToActive = isBuiltIn && block.kind == .work && block.recoveryStyle == nil
+        guard block.recoveryStyle == .activeJog || defaultsToActive || paced else { return nil }
+        let explicitJog = isBuiltIn &&
+            ["rolig jogg", "jogging recovery", "easy running between", "relaxed running"]
+                .contains { summary.lowercased().contains($0) }
+        return explicitJog ? .running : .walking
+    }
+
     /// Recalculates from every resolved drag and pause, including overrides.
     private var estimateSteps: [RunningStepTarget] {
         blocks.flatMap { block in
@@ -425,9 +440,13 @@ struct RunningWorkoutTemplate: Identifiable, Codable, Hashable {
 
 /// Planning-only duration and distance estimates from the same resolved interval
 /// repetitions that the workout/Watch engine uses. No planned value is a
-/// measured distance. Unpaced recoveries are stationary unless explicitly
-/// given a recovery pace; open-ended blocks keep totals unknown.
+/// measured distance. Active recoveries use the same movement classification
+/// as the canonical editor; open-ended blocks keep totals unknown.
 enum ATHLTHRunningPlanningEstimate {
+    static func assumedRecoveryPace(for activity: WorkoutCardioActivity) -> Double {
+        activity == .walking ? 720 : 540
+    }
+
     static func totals(
         for workouts: [RunningWorkoutTemplate],
         defaultPaceSecondsPerKilometer: Double = 360
@@ -456,8 +475,12 @@ enum ATHLTHRunningPlanningEstimate {
                     for step in steps {
                         count += 1
                         guard count <= 1_000 else { return (nil, nil) }
-                        let explicitPace = step.target.intensity.paceMinSecondsPerKilometer
-                        let pace = explicitPace ?? defaultPaceSecondsPerKilometer
+                        let recoveryActivity = step.isRecovery
+                            ? workout.recoveryActivity(for: step.target, in: block) : nil
+                        let moves = !step.isRecovery || recoveryActivity != nil
+                        let explicitPace = moves ? step.target.intensity.paceMinSecondsPerKilometer : nil
+                        let pace = explicitPace ?? recoveryActivity.map { assumedRecoveryPace(for: $0) }
+                            ?? defaultPaceSecondsPerKilometer
                         guard pace.isFinite, pace > 0 else { return (nil, nil) }
 
                         switch step.target.measure {
@@ -469,7 +492,7 @@ enum ATHLTHRunningPlanningEstimate {
                                 continue
                             }
                             seconds += duration
-                            if !step.isRecovery || explicitPace != nil {
+                            if moves {
                                 meters += duration / pace * 1_000
                             }
                         case .distance:

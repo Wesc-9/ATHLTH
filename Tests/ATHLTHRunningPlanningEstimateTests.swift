@@ -79,6 +79,46 @@ final class ATHLTHRunningPlanningEstimateTests: XCTestCase {
         XCTAssertEqual(estimate.distanceMeters ?? 0, 3_800, accuracy: 0.01)
     }
 
+    func testActiveRecoveryDistanceMatchesCanonicalEditor() throws {
+        var workout = makeWorkout(blocks: [
+            RunningWorkoutBlock(
+                kind: .work, title: "Drag", repetitions: 12,
+                work: .time(60, intensity: intensity(secondsPerKm: 300)),
+                recovery: .time(60), recoveryStyle: .activeJog
+            )
+        ])
+        let estimate = ATHLTHRunningPlanningEstimate.totals(for: [workout])
+        let blocks = ATHLTHUnifiedWorkout.editorBlocks(fromRunningTemplate: workout)
+        let preview = try XCTUnwrap(ATHLTHPlannedWorkoutMetrics.previewDistance(for: blocks))
+        XCTAssertEqual(estimate.durationSeconds, 23 * 60)
+        XCTAssertEqual(estimate.distanceMeters ?? 0, 2_400 + 660 / 720.0 * 1_000, accuracy: 0.01)
+        XCTAssertEqual(preview.kilometers * 1_000, estimate.distanceMeters ?? 0, accuracy: 0.01)
+        XCTAssertEqual(blocks.filter(\.isActiveRecovery).count, 11)
+        XCTAssertTrue(preview.usesAssumedPace)
+
+        workout.blocks[0].recoveryStyle = .passive
+        workout.blocks[0].recovery = .time(60, intensity: intensity(secondsPerKm: 600))
+        let passive = ATHLTHRunningPlanningEstimate.totals(for: [workout])
+        let passiveBlocks = ATHLTHUnifiedWorkout.editorBlocks(fromRunningTemplate: workout)
+        XCTAssertEqual(passive.durationSeconds, estimate.durationSeconds)
+        XCTAssertEqual(passive.distanceMeters ?? 0, 2_400, accuracy: 0.01)
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.previewDistance(for: passiveBlocks)?.kilometers ?? 0, 2.4, accuracy: 0.001)
+        XCTAssertEqual(passiveBlocks.filter { $0.kind == .rest }.count, 11)
+    }
+
+    func testLegacyPacedRecoveryIsMovementInBothRepresentations() throws {
+        let workout = makeWorkout(blocks: [
+            RunningWorkoutBlock(kind: .work, title: "Drag", repetitions: 2,
+                work: .time(120, intensity: intensity(secondsPerKm: 300)),
+                recovery: .time(60, intensity: intensity(secondsPerKm: 600)))
+        ])
+        let blocks = ATHLTHUnifiedWorkout.editorBlocks(fromRunningTemplate: workout)
+        XCTAssertEqual(blocks.filter(\.isActiveRecovery).count, 1)
+        let preview = try XCTUnwrap(ATHLTHPlannedWorkoutMetrics.previewDistance(for: blocks))
+        XCTAssertEqual(preview.kilometers, 0.9, accuracy: 0.001)
+        XCTAssertEqual(ATHLTHRunningPlanningEstimate.totals(for: [workout]).distanceMeters ?? 0, 900, accuracy: 0.01)
+    }
+
     func testOpenEndedStepsCannotInventTargetDistanceOrTime() {
         let workout = makeWorkout(blocks: [
             RunningWorkoutBlock(kind: .steady, title: "Fri løping",

@@ -184,10 +184,12 @@ enum ATHLTHPlannedWorkoutMetrics {
         for step: WorkoutTemplateBlock,
         defaultActivity: WorkoutCardioActivity = .running
     ) -> Double {
+        if step.isActiveRecovery {
+            return ATHLTHRunningPlanningEstimate.assumedRecoveryPace(for: step.cardioActivity ?? .walking)
+        }
         if (step.cardioActivity ?? defaultActivity) == .walking {
             return 720
         }
-        if step.isActiveRecovery { return 540 }
         let title = step.title.lowercased()
         if title.contains("gå, deretter") || title.contains("walking then") ||
             title.contains("walk then") || title.contains("walk 3min") {

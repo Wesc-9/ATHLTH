@@ -54,10 +54,12 @@ enum ATHLTHWorkoutDurationEstimator {
         for blocks: [WorkoutTemplateBlock],
         defaultActivity: WorkoutCardioActivity = .running
     ) -> OverviewDuration? {
-        if let total = previewSeconds(for: blocks, defaultActivity: defaultActivity) {
+        guard !blocks.isEmpty, !blocks.exceedsExecutionLimit else { return nil }
+        let steps = blocks.expandedForExecution()
+        if let total = previewSeconds(forExpandedSteps: steps, defaultActivity: defaultActivity) {
             return OverviewDuration(seconds: total, isPartial: false)
         }
-        guard let subtotal = calculateSeconds(for: blocks, fallbackPace: true,
+        guard let subtotal = calculateExpandedSeconds(for: steps, fallbackPace: true,
                                                defaultActivity: defaultActivity, allowPartial: true) else { return nil }
         return OverviewDuration(seconds: subtotal, isPartial: true)
     }
@@ -70,11 +72,11 @@ enum ATHLTHWorkoutDurationEstimator {
         for blocks: [WorkoutTemplateBlock],
         defaultActivity: WorkoutCardioActivity = .running
     ) -> ClosedRange<TimeInterval>? {
-        guard let expected = previewSeconds(
-            for: blocks, defaultActivity: defaultActivity
-        ) else { return nil }
+        guard !blocks.isEmpty, !blocks.exceedsExecutionLimit else { return nil }
         let steps = blocks.expandedForExecution()
-        guard !steps.isEmpty, steps.count <= 1_000 else { return nil }
+        guard let expected = previewSeconds(
+            forExpandedSteps: steps, defaultActivity: defaultActivity
+        ) else { return nil }
         var variation = 0.0
         for step in steps where step.kind == .run && step.durationSeconds == nil {
             guard let meters = step.distanceMeters,
@@ -127,9 +129,28 @@ enum ATHLTHWorkoutDurationEstimator {
         allowPartial: Bool = false
     ) -> TimeInterval? {
         guard !blocks.isEmpty, !blocks.exceedsExecutionLimit else { return nil }
-        let steps = blocks.expandedForExecution()
-        guard !steps.isEmpty else { return nil }
+        return calculateExpandedSeconds(
+            for: blocks.expandedForExecution(), fallbackPace: fallbackPace,
+            defaultActivity: defaultActivity, allowPartial: allowPartial
+        )
+    }
 
+    /// For callers that already validated and expanded the canonical recipe.
+    /// Avoid allocating the same sets, intervals and snapshots a second time.
+    static func previewSeconds(
+        forExpandedSteps steps: [WorkoutTemplateBlock],
+        defaultActivity: WorkoutCardioActivity = .running
+    ) -> TimeInterval? {
+        calculateExpandedSeconds(for: steps, fallbackPace: true, defaultActivity: defaultActivity)
+    }
+
+    private static func calculateExpandedSeconds(
+        for steps: [WorkoutTemplateBlock],
+        fallbackPace: Bool,
+        defaultActivity: WorkoutCardioActivity,
+        allowPartial: Bool = false
+    ) -> TimeInterval? {
+        guard !steps.isEmpty, steps.count <= 1_000 else { return nil }
         var seconds = 0.0
         var hasActivity = false
         var countedTimedGroups = Set<UUID>()

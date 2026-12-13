@@ -224,6 +224,19 @@ final class ATHLTHWorkoutSelectionOverviewTests: XCTestCase {
         XCTAssertEqual(metrics.totalSeconds, 60)
     }
 
+    func testTimedGroupDoesNotInventActiveRestBreakdown() {
+        let id = UUID()
+        var station = strength(sets: 1, rest: nil)
+        station.groupID = id
+        station.groupKind = .emom
+        station.groupRounds = 3
+        station.groupClockSeconds = 60
+        let metrics = ATHLTHWorkoutSelectionOverview.metrics(for: [station])
+        XCTAssertEqual(metrics.totalSeconds, 180)
+        XCTAssertNil(metrics.activeSeconds)
+        XCTAssertNil(metrics.restSeconds)
+    }
+
     func testMusclesAndEquipmentComeFromRealEmbeddedExerciseMetadata() {
         var item = strength(sets: 2)
         item.exerciseSnapshot = ExerciseSnapshot(

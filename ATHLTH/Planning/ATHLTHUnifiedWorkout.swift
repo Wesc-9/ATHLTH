@@ -271,6 +271,9 @@ enum ATHLTHUnifiedWorkout {
                         phase: stepPhase, sequence: blocks.count + 1,
                         notes: interval.notes
                     )
+                    if interval.kind == .recovery {
+                        applyRecoveryActivity(template.recoveryActivity(for: target, in: interval), to: &effort)
+                    }
                     if let groupID {
                         effort.groupID = groupID
                         effort.groupKind = .intervals
@@ -285,22 +288,7 @@ enum ATHLTHUnifiedWorkout {
                             ),
                             phase: .recovery, sequence: blocks.count + 1
                         )
-                        // Built-in endurance templates historically defaulted to
-                        // moving recovery. A missing legacy style must not turn
-                        // them stationary; an explicitly passive style remains.
-                        let defaultsToActive = template.isBuiltIn && interval.kind == .work &&
-                            interval.recoveryStyle == nil
-                        if interval.recoveryStyle == .activeJog || defaultsToActive || (rest.distanceMeters ?? 0) > 0 {
-                            recovery.kind = .run
-                            recovery.activityTag = "active_recovery"
-                            let description = template.summary.lowercased()
-                            let explicitJog = template.isBuiltIn &&
-                                ["rolig jogg", "jogging recovery", "easy running between", "relaxed running"]
-                                    .contains { description.contains($0) }
-                            recovery.cardioActivity = ((rest.distanceMeters ?? 0) > 0 || explicitJog) ? .running : .walking
-                            recovery.title = ATHLTHLocalization.choose(english: "Active recovery", norwegian: "Aktiv pause")
-                            recovery.exerciseSlug = ATHLTHIntervalCardioExercise(block: recovery).slug
-                        }
+                        applyRecoveryActivity(template.recoveryActivity(for: rest, in: interval), to: &recovery)
                         if let groupID {
                             recovery.groupID = groupID
                             recovery.groupKind = .intervals
@@ -311,6 +299,21 @@ enum ATHLTHUnifiedWorkout {
                 }
             }
         }
+    }
+
+    private static func applyRecoveryActivity(_ activity: WorkoutCardioActivity?, to block: inout WorkoutTemplateBlock) {
+        guard let activity else {
+            block.kind = .rest
+            block.cardioActivity = nil
+            block.targetPaceSecondsPerKilometer = nil
+            block.targetPaceMaxSecondsPerKilometer = nil
+            return
+        }
+        block.kind = .run
+        block.activityTag = "active_recovery"
+        block.cardioActivity = activity
+        block.title = ATHLTHLocalization.choose(english: "Active recovery", norwegian: "Aktiv pause")
+        block.exerciseSlug = ATHLTHIntervalCardioExercise(block: block).slug
     }
 
     /// Strip parallel exercise and running representations when accepting a
