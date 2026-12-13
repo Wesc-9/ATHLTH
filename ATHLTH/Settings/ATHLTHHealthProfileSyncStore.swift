@@ -138,6 +138,7 @@ final class ATHLTHHealthProfileSyncStore: ObservableObject {
             }
 
             let local = session.onboardingProfile?.healthBasics ?? .empty
+            guard Self.valid(local) else { throw SyncError.invalid }
             let localData = try data(local)
             let localHash = fingerprint(localData)
             if case .enable = request {
@@ -145,6 +146,7 @@ final class ATHLTHHealthProfileSyncStore: ObservableObject {
                     saved = Consent(id: token, acknowledged: nil)
                     setConsent(saved, userID: id)
                 } else {
+                    guard session.checkpointTrainingContent(), owns() else { throw SyncError.invalid }
                     let token = UUID()
                     let revision = try await change(.init(p_action: "enable", p_expected_revision: row?.revision ?? 0,
                         p_consent_id: token, p_body_base64: localData.base64EncodedString()))
@@ -166,6 +168,7 @@ final class ATHLTHHealthProfileSyncStore: ObservableObject {
                 throw SyncError.invalid
             }
             let remote = try JSONDecoder().decode(HealthProfileBasics.self, from: bytes)
+            guard Self.valid(remote) else { throw SyncError.invalid }
             let remoteHash = fingerprint(try data(remote))
             let action: ATHLTHHealthProfileSyncDecision.Action
             switch request {
@@ -202,6 +205,13 @@ final class ATHLTHHealthProfileSyncStore: ObservableObject {
         }
     }
 
+    private static func valid(_ basics: HealthProfileBasics) -> Bool {
+        if let bpm = basics.maximumHeartRateBPM, !(100...240).contains(bpm) { return false }
+        if let weight = basics.weightKilograms, !weight.isFinite || weight <= 0 { return false }
+        if let height = basics.heightCentimeters, !height.isFinite || height <= 0 { return false }
+        if let birth = basics.dateOfBirth, birth > Date() { return false }
+        return true
+    }
     private enum SyncError: Error { case invalid }
     private func change(_ args: Change) async throws -> Int64 {
         try await client.rpc("change_health_profile_state", params: args).execute().value
