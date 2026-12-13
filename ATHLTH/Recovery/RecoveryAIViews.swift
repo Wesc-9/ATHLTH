@@ -2841,6 +2841,35 @@ struct RecoveryCoachView: View {
             context.muscles.contains(where: { $0.recoveryPercent < MuscleRecoveryStatus.readyPercent }) {
             reply += "\n\n" + recoveryAIText("Recent muscle load was considered in exercise ranking.", "Nyere muskelbelastning er tatt med i rangeringen av øvelser.")
         }
+        if historyAllowed && intake.isStrengthFocus,
+           let review = ATHLTHCoachStrengthComparableHistory.latestReview(history: history) {
+            reply += "\n\n" + recoveryAIText(
+                "Latest comparable strength session: \(review.metTargets) of \(review.comparedExercises) exercises met the recorded rep/load targets and review criteria.",
+                "Siste sammenlignbare styrkeøkt: \(review.metTargets) av \(review.comparedExercises) øvelser oppfylte registrerte repetisjons- og belastningsmål samt vurderingskriteriene.")
+            if review.needsReview > 0 {
+                reply += " " + recoveryAIText("Review load and recovery before increasing difficulty; no automatic increase.",
+                    "Vurder belastning og restitusjon før du øker vanskelighetsgraden; ingen automatisk vektøkning.")
+            }
+        }
+        if historyAllowed {
+            let calendar = Calendar.current
+            let nearby = session.standalonePlannedSessions.filter { workout in
+                guard let date = workout.scheduledStart else { return false }
+                return abs(calendar.dateComponents([.day], from: calendar.startOfDay(for: intake.date),
+                    to: calendar.startOfDay(for: date)).day ?? 99) <= 1
+            }
+            let plan = ATHLTHCoachTrainingContext.snapshot(activePlan: session.activePlan, goals: [])
+            let iso = ISO8601DateFormatter()
+            let plannedNearby = plan.upcoming.filter { item in
+                guard let date = iso.date(from: item.date) else { return false }
+                return abs(calendar.dateComponents([.day], from: calendar.startOfDay(for: intake.date),
+                    to: calendar.startOfDay(for: date)).day ?? 99) <= 1
+            }
+            if !nearby.isEmpty || !plannedNearby.isEmpty {
+                reply += "\n\n" + recoveryAIText("You have other planned training around this date. Review the combined workload before adding this proposal. Existing sessions are unchanged.",
+                    "Du har annen planlagt trening rundt denne datoen. Vurder samlet belastning før du legger til økten. Eksisterende økter er ikke endret.")
+            }
+        }
         if !intake.activeMuscleGroups.isEmpty {
             reply += "\n\n" + recoveryAIText("Primary muscle focus: ", "Primært muskelfokus: ") + intake.workoutFocusTitle + "."
         }

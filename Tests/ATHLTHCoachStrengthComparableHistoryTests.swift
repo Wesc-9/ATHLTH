@@ -66,6 +66,18 @@ final class ATHLTHCoachStrengthComparableHistoryTests: XCTestCase {
         )
     }
 
+    func testRecentExposureCountsOnlyCompletedMatchingSessionsInLastWeek() {
+        let target = exercise()
+        let history = [
+            workout(daysAgo: 1, exercises: [exercise()]),
+            workout(daysAgo: 2, exercises: [exercise(equipment: ["dumbbell"])]),
+            workout(daysAgo: 3, exercises: [exercise()], completed: false),
+            workout(daysAgo: 9, exercises: [exercise()])
+        ]
+        XCTAssertEqual(ATHLTHCoachStrengthComparableHistory.recentExposureCount(for: target.exercise, history: history, now: now), 1)
+        XCTAssertNil(ATHLTHCoachStrengthComparableHistory.latestReview(history: [], now: now))
+    }
+
     func testSameNameDifferentEquipmentCannotBecomeProgressionEvidence() {
         let target = exercise()
         let history = [

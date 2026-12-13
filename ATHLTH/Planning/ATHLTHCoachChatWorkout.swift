@@ -746,6 +746,14 @@ enum ATHLTHCoachChatWorkoutFactory {
               groups.allSatisfy({ group in eligible.contains(where: { group.matches($0) }) }),
               regions.allSatisfy({ region in eligible.contains(where: { region.matches($0) }) }) else { return [] }
         let recovery = shared ? [] : recoveryMuscles
+        // A modest variety penalty only after repeated recorded exposure.
+        // Never override explicit muscle/region coverage, required exercises
+        // or the comparable-history progression checks.
+        let recentExercisePenalty: [UUID: Double] = history.isEmpty ? [:] :
+            Dictionary(uniqueKeysWithValues: eligible.map { entry in
+                let count = ATHLTHCoachStrengthComparableHistory.recentExposureCount(for: entry.exercise.snapshot, history: history)
+                return (entry.id, Double(min(2, max(0, count - 1))) * 3)
+            })
         let ranked = eligible.enumerated().map { offset, entry in
             (offset: offset, entry: entry, score: Double(ATHLTHUniversalCoachPolicy.exerciseSuitability(entry, intent: intent) +
                 (regions.contains(where: { $0.matches(entry) }) ? 20 : 0) +
@@ -754,7 +762,7 @@ enum ATHLTHCoachChatWorkoutFactory {
                     favorites: favoriteExerciseIDs)) - recoveryPenalty(
                         primary: entry.exercise.snapshot.primaryMuscles,
                         secondary: entry.exercise.snapshot.secondaryMuscles ?? [],
-                        muscles: recovery))
+                        muscles: recovery) - (recentExercisePenalty[entry.id] ?? 0))
         }
         let candidates = ranked.sorted {
             $0.score == $1.score ? $0.offset < $1.offset : $0.score > $1.score

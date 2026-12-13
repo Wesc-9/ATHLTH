@@ -203,6 +203,37 @@ enum ATHLTHCoachStrengthComparableHistory {
         }
     }
 
+    /// Actual recent exposures, not planned work. Unknown identities do
+    /// not get merged; skipped and warm-up sets do not count as exposure.
+    static func recentExposureCount(for snapshot: ExerciseSnapshot, history: [StrengthWorkoutLog],
+                                    now: Date = Date()) -> Int {
+        independentCompletedWorkouts(history, now: now, earliest: now.addingTimeInterval(-7 * 86_400))
+            .filter { workout in
+                workout.exercises.contains { exercise in
+                    isSameExercise(snapshot, exercise.exercise) && !exercise.isWarmUpExercise &&
+                    exercise.isEmbeddedRunningInterval != true &&
+                    exercise.sets.contains { $0.countsTowardTrainingLoad && $0.isWarmUp != true && $0.plannedSetType != .warmUp }
+                }
+            }.count
+    }
+
+    struct RecentReview: Equatable {
+        let comparedExercises: Int
+        let metTargets: Int
+        let needsReview: Int
+    }
+
+    /// Evaluate only the latest independent session. Missing comparable
+    /// set targets are not interpreted as failure, progress or readiness.
+    static func latestReview(history: [StrengthWorkoutLog], now: Date = Date()) -> RecentReview? {
+        guard let latest = independentCompletedWorkouts(history, now: now,
+            earliest: now.addingTimeInterval(-14 * 86_400)).first else { return nil }
+        let evidence = latest.exercises.filter { !$0.isWarmUpExercise }.compactMap { targetEvidence(for: $0) }
+        guard !evidence.isEmpty else { return nil }
+        let met = evidence.filter(\.metAllTargets).count
+        return RecentReview(comparedExercises: evidence.count, metTargets: met, needsReview: evidence.count - met)
+    }
+
     struct RepetitionTarget: Equatable {
         let weightKg: Double
         let reps: Int
