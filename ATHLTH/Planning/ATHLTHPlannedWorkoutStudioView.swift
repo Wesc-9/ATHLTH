@@ -1040,14 +1040,19 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     }
 
     private var addSectionMenu: some View {
-        Menu {
+        let existingPhases = Set(phases)
+        return Menu {
             ForEach(WorkoutPhaseKind.allCases.filter { $0 != .recovery }) { phase in
                 Button {
+                    // Existing sections include both explicitly added empty
+                    // sections and sections inferred from the workout contents.
+                    guard !phases.contains(phase) else { return }
                     visiblePhases.insert(phase)
                     selectedPhase = phase
                 } label: {
                     Label(phase.title, systemImage: phase.symbol)
                 }
+                .disabled(existingPhases.contains(phase))
             }
             // Routes belong in the contents menu of each category, not
             // alongside categories in the outer Add category menu.
