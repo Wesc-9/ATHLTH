@@ -533,7 +533,6 @@ struct ATHLTHSettingsView: View {
         .padding(.bottom, 9)
     }
 
-    @ViewBuilder
     private var appVersion: String {
         let version = Bundle.main.object(
             forInfoDictionaryKey: "CFBundleShortVersionString"
@@ -712,64 +711,66 @@ private struct ATHLTHSettingsShortcutGroup: View {
         }
     }
 
-    private func localizedSettingsSectionTitle(
-        _ title: String
-    ) -> String {
-        guard ATHLTHLocalization.isNorwegian else {
-            return title
-        }
-
-        switch title {
-        case "App":
-            return "App"
-        case "Profile":
-            return "Profil"
-        case "Personal":
-            return "Personlig"
-        case "Guidance":
-            return "Veiledning"
-        case "Notifications":
-            return "Varsler"
-        case "iOS Permissions":
-            return "iOS-tillatelser"
-        case "Privacy & Data":
-            return "Personvern og data"
-        case "Health & Sync":
-            return "Helse og synkronisering"
-        case "Connections":
-            return "Tilkoblinger"
-        case "Active connections":
-            return "Aktive tilkoblinger"
-        case "Available connections":
-            return "Kan tilkobles"
-        case "Managed by iPhone":
-            return "Administreres fra iPhone"
-        case "Preferences":
-            return "Preferanser"
-        case "Membership":
-            return "Medlemskap"
-        case "Account":
-            return "Konto"
-        case "About":
-            return "Om ATHLTH"
-        case "Privacy":
-            return "Personvern"
-        case "Support":
-            return "Brukerstøtte"
-        case "Developer":
-            return "Utvikler"
-        case "Admin":
-            return "Admin"
-        case "Developer Tools":
-            return "Utviklerverktøy"
-        case "Tools":
-            return "Verktøy"
-        default:
-            return title
-        }
-    }
 
 }
+
+private func localizedSettingsSectionTitle(
+    _ title: String
+) -> String {
+    guard ATHLTHLocalization.isNorwegian else {
+        return title
+    }
+
+    switch title {
+    case "App":
+        return "App"
+    case "Profile":
+        return "Profil"
+    case "Personal":
+        return "Personlig"
+    case "Guidance":
+        return "Veiledning"
+    case "Notifications":
+        return "Varsler"
+    case "iOS Permissions":
+        return "iOS-tillatelser"
+    case "Privacy & Data":
+        return "Personvern og data"
+    case "Health & Sync":
+        return "Helse og synkronisering"
+    case "Connections":
+        return "Tilkoblinger"
+    case "Active connections":
+        return "Aktive tilkoblinger"
+    case "Available connections":
+        return "Kan tilkobles"
+    case "Managed by iPhone":
+        return "Administreres fra iPhone"
+    case "Preferences":
+        return "Preferanser"
+    case "Membership":
+        return "Medlemskap"
+    case "Account":
+        return "Konto"
+    case "About":
+        return "Om ATHLTH"
+    case "Privacy":
+        return "Personvern"
+    case "Support":
+        return "Brukerstøtte"
+    case "Developer":
+        return "Utvikler"
+    case "Admin":
+        return "Admin"
+    case "Developer Tools":
+        return "Utviklerverktøy"
+    case "Tools":
+        return "Verktøy"
+    default:
+        return title
+    }
+}
+
 
 private struct ATHLTHSettingsDestinationHost: View {
     enum Destination {
@@ -784,8 +785,6 @@ private struct ATHLTHSettingsDestinationHost: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
     @EnvironmentObject private var subscriptionStore: SubscriptionStore
-    @EnvironmentObject private var social: SocialStore
-    @EnvironmentObject private var notifications: ATHLTHNotificationStore
     @EnvironmentObject private var calendarSync: AppleCalendarSyncStore
     @EnvironmentObject private var spotify: SpotifyPlaybackStore
     @EnvironmentObject private var homeAssistant: HomeAssistantConnectionStore
@@ -1906,76 +1905,6 @@ if session.currentRole.canAccessControlCenter {
         .padding(.bottom, 24)
     }
 
-    private func localizedSettingsSectionTitle(
-        _ title: String
-    ) -> String {
-        guard ATHLTHLocalization.isNorwegian else {
-            return title
-        }
-
-        switch title {
-        case "App":
-            return "App"
-        case "Profile":
-            return "Profil"
-        case "Personal":
-            return "Personlig"
-        case "Guidance":
-            return "Veiledning"
-        case "Notifications":
-            return "Varsler"
-        case "iOS Permissions":
-            return "iOS-tillatelser"
-        case "Privacy & Data":
-            return "Personvern og data"
-        case "Health & Sync":
-            return "Helse og synkronisering"
-        case "Connections":
-            return "Tilkoblinger"
-        case "Active connections":
-            return "Aktive tilkoblinger"
-        case "Available connections":
-            return "Kan tilkobles"
-        case "Managed by iPhone":
-            return "Administreres fra iPhone"
-        case "Preferences":
-            return "Preferanser"
-        case "Membership":
-            return "Medlemskap"
-        case "Account":
-            return "Konto"
-        case "About":
-            return "Om ATHLTH"
-        case "Privacy":
-            return "Personvern"
-        case "Support":
-            return "Brukerstøtte"
-        case "Developer":
-            return "Utvikler"
-        case "Admin":
-            return "Admin"
-        case "Developer Tools":
-            return "Utviklerverktøy"
-        case "Tools":
-            return "Verktøy"
-        default:
-            return title
-        }
-    }
-
-    private var privacySummary: String {
-        let profileTitle: String
-        if let raw = social.privacy?.profileVisibility,
-           let visibility = ProfileVisibility(rawValue: raw) {
-            profileTitle = visibility.title
-        } else {
-            profileTitle = settings.profileVisibility.title
-        }
-
-        // Route-end hiding is configured for each shared route,
-        // never as an account-wide privacy switch.
-        return "\(profileTitle) profile"
-    }
 
     private var trainingDeviceSubtitle: String {
         switch watchConnection.state {
@@ -2067,13 +1996,6 @@ if session.currentRole.canAccessControlCenter {
                 norwegian: "Spotify tilkoblet"
             )
         }
-    }
-
-    private var notificationSummary: String {
-        ATHLTHLocalization.choose(
-            english: "Reminders, workouts and community",
-            norwegian: "Påminnelser, trening og fellesskap"
-        )
     }
 
     private var healthSyncHasIssue: Bool {
