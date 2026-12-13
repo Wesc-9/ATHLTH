@@ -23,6 +23,7 @@ on:
       - UITests/**
       - Tests/**
       - ATHLTH/Studio/**
+      - ATHLTH/Settings/**
       - ATHLTH/Planning/**
       - ATHLTH/App/ATHLTHApp.swift
       - ATHLTH/Recording/**

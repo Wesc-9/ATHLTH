@@ -107,7 +107,7 @@ struct ATHLTHSettingsView: View {
 
     var body: some View {
         ZStack {
-            settingsBackground
+            ATHLTHSettingsCanvas()
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
@@ -451,31 +451,6 @@ struct ATHLTHSettingsView: View {
         .contentShape(Rectangle())
     }
 
-    private var settingsBackground: some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    ATHLTHTheme.canvasTop,
-                    Color.white,
-                    ATHLTHTheme.canvasBottom
-                ],
-                startPoint: .top,
-                endPoint: .bottomTrailing
-            )
-
-            RadialGradient(
-                colors: [
-                    ATHLTHTheme.premiumGold.opacity(0.055),
-                    Color.clear
-                ],
-                center: .topTrailing,
-                startRadius: 20,
-                endRadius: 420
-            )
-        }
-        .ignoresSafeArea()
-    }
-
     private var header: some View {
         HStack(alignment: .center, spacing: 13) {
             Button {
@@ -553,15 +528,19 @@ private struct ATHLTHSettingsCategoryDestination: View {
     let category: ATHLTHSettingsCategory
 
     var body: some View {
-        if category == .training {
-            ATHLTHSettingsScreen(title: category.title, subtitle: category.detail) {
+        switch category {
+        case .training:
+            ATHLTHSettingsCategoryPage(category: .training) {
                 ATHLTHSettingsShortcutGroup(title: "Guidance", shortcuts: [.audio, .navigation, .ghost, .guidancePriority])
                 ATHLTHSettingsShortcutGroup(title: "Notifications", shortcuts: [.notifications, .achievements])
                 ATHLTHTrainingSettingsView(embedded: true)
             }
-            .toolbar(.visible, for: .navigationBar)
-        } else {
-            ATHLTHSettingsDestinationHost(destination: .category(category))
+        case .health:
+            ATHLTHSettingsDestinationHost(destination: .overview)
+        case .membership:
+            ATHLTHSettingsMembershipPage()
+        case .developer:
+            ATHLTHSettingsDeveloperPage()
         }
     }
 }
@@ -772,33 +751,248 @@ private func localizedSettingsSectionTitle(
 }
 
 
-private struct ATHLTHSettingsDestinationHost: View {
-    enum Destination {
-        case category(ATHLTHSettingsCategory)
-        case connection(ATHLTHSettingsShortcut)
+private struct ATHLTHSettingsCategoryPage<Content: View>: View {
+    let category: ATHLTHSettingsCategory
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(category.title)
+                        .font(.system(size: 29, weight: .regular, design: .serif))
+                        .foregroundStyle(ATHLTHTheme.primaryText)
+                    Text(category.detail)
+                        .font(.subheadline)
+                        .foregroundStyle(ATHLTHTheme.mutedText)
+                }
+                .padding(.horizontal, 3)
+                .padding(.bottom, 18)
+                content
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 22)
+            .padding(.bottom, 32)
+            .frame(maxWidth: .infinity)
+        }
+        .background(ATHLTHSettingsCanvas())
+        .navigationTitle(category.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
     }
-    let destination: Destination
-    @Environment(\.openURL) private var openURL
+}
 
-    @EnvironmentObject private var settings: AppSettingsStore
-    @EnvironmentObject private var health: HealthKitManager
+private struct ATHLTHSettingsCanvas: View {
+    var body: some View {
+        LinearGradient(colors: [ATHLTHTheme.canvasTop, .white, ATHLTHTheme.canvasBottom],
+                       startPoint: .top, endPoint: .bottomTrailing)
+            .ignoresSafeArea()
+    }
+}
+
+private struct ATHLTHSettingsMembershipPage: View {
     @EnvironmentObject private var session: AppSessionStore
-    @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
     @EnvironmentObject private var subscriptionStore: SubscriptionStore
-    @EnvironmentObject private var calendarSync: AppleCalendarSyncStore
-    @EnvironmentObject private var spotify: SpotifyPlaybackStore
-    @EnvironmentObject private var homeAssistant: HomeAssistantConnectionStore
-    #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)
-    @ObservedObject private var garminConnectionStore = GarminPersonalLocalStore.shared
-    #endif
-
-    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
     @State private var showingMembership = false
     @State private var membershipRestoreMessage: String?
-    @State private var healthRequestInProgress = false
-    @State private var showingAppleHealthPauseConfirmation = false
-    @State private var airPodsRoute = ATHLTHAirPodsRoute.current()
-    @AppStorage("athlth.airpods.recognizedAudioRoute") private var recognizedAirPodsRoute = ""
+
+    var body: some View {
+        ATHLTHSettingsCategoryPage(category: .membership) { membershipSettingsSection }
+            .sheet(isPresented: $showingMembership) {
+                SubscriptionOfferView { showingMembership = false }
+            }
+    }
+
+    private var membershipSettingsSection: some View {
+settingsSection("Membership") {
+                        PremiumSettingsCard {
+                            Button {
+                                showingMembership = true
+                            } label: {
+                                PremiumSettingsRow(
+                                    icon: "crown.fill",
+                                    iconTint: ATHLTHTheme.premiumGold,
+                                    iconBackground: ATHLTHTheme.premiumGoldSoft,
+                                    title: ATHLTHLocalization.choose(
+                                        english: "Plan", norwegian: "Abonnement"
+                                    ),
+                                    subtitle: session.subscriptionAccess.source == .ownerOverride
+                                        ? ATHLTHLocalization.choose(
+                                            english: "Permanent owner access",
+                                            norwegian: "Permanent eiertilgang"
+                                        )
+                                        : ATHLTHLocalization.choose(
+                                            english: "Your current access",
+                                            norwegian: "Din nåværende tilgang"
+                                        )
+                                ) {
+                                    HStack(spacing: 8) {
+                                        Text(session.subscriptionAccess.displayTitle)
+                                            .foregroundStyle(ATHLTHTheme.mutedText)
+                                            .lineLimit(1)
+                                        Image(systemName: "chevron.right")
+                                            .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+
+                            if let billingPeriod = session.subscriptionAccess.billingPeriodTitle {
+                                SettingsDivider()
+                                PremiumSettingsRow(
+                                    icon: "creditcard",
+                                    title: ATHLTHLocalization.choose(english: "Billing", norwegian: "Betaling"),
+                                    subtitle: ATHLTHLocalization.choose(english: "Your billing cycle", norwegian: "Din betalingsperiode")
+                                ) {
+                                    Text(billingPeriod)
+                                        .foregroundStyle(ATHLTHTheme.mutedText)
+                                }
+                            }
+
+                            if session.subscriptionAccess.trialIsActive,
+                               let trialEndsAt = session.subscriptionAccess.trialEndsAt {
+                                SettingsDivider()
+                                PremiumSettingsRow(
+                                    icon: "calendar",
+                                    title: ATHLTHLocalization.choose(english: "Trial ends", norwegian: "Prøveperioden slutter"),
+                                    subtitle: ATHLTHLocalization.choose(english: "Your current trial access", norwegian: "Din nåværende prøvetilgang")
+                                ) {
+                                    Text(trialEndsAt.formatted(date: .abbreviated, time: .omitted))
+                                        .foregroundStyle(ATHLTHTheme.mutedText)
+                                        .multilineTextAlignment(.trailing)
+                                }
+                            }
+
+                            if let periodEndsAt = session.subscriptionAccess.currentPeriodEndsAt {
+                                switch session.subscriptionAccess.lifecycleState {
+                                case .active:
+                                    SettingsDivider()
+                                    PremiumSettingsRow(
+                                        icon: "calendar.badge.clock",
+                                        title: ATHLTHLocalization.choose(english: "Current period", norwegian: "Gjeldende periode"),
+                                        subtitle: ATHLTHLocalization.choose(english: "Your current ATHLTH+ access", norwegian: "Din nåværende ATHLTH+-tilgang")
+                                    ) {
+                                        Text(periodEndsAt.formatted(date: .abbreviated, time: .omitted))
+                                            .foregroundStyle(ATHLTHTheme.mutedText)
+                                    }
+                                case .expired:
+                                    SettingsDivider()
+                                    PremiumSettingsRow(
+                                        icon: "calendar.badge.exclamationmark",
+                                        title: ATHLTHLocalization.choose(english: "Access ended", norwegian: "Tilgang avsluttet"),
+                                        subtitle: ATHLTHLocalization.choose(english: "Your ATHLTH+ access has ended", norwegian: "Din ATHLTH+-tilgang er avsluttet")
+                                    ) {
+                                        Text(periodEndsAt.formatted(date: .abbreviated, time: .omitted))
+                                            .foregroundStyle(ATHLTHTheme.mutedText)
+                                    }
+                                default:
+                                    EmptyView()
+                                }
+                            }
+
+                            SettingsDivider()
+
+                            Button {
+                                membershipRestoreMessage = nil
+                                Task {
+                                    let restored = await subscriptionStore.restorePurchases()
+                                    if restored {
+                                        session.applyStoreKitEntitlement(
+                                            subscriptionStore.activeEntitlement
+                                        )
+                                        membershipRestoreMessage = ATHLTHLocalization.choose(
+                                            english: "App Store purchase restored.",
+                                            norwegian: "App Store-kjøpet er gjenopprettet."
+                                        )
+                                    } else if subscriptionStore.errorMessage == nil {
+                                        membershipRestoreMessage = ATHLTHLocalization.choose(
+                                            english: "No active App Store purchase was found for this Apple Account.",
+                                            norwegian: "Fant ingen aktive App Store-kjøp for denne Apple-kontoen."
+                                        )
+                                    }
+                                }
+                            } label: {
+                                PremiumSettingsRow(
+                                    icon: "arrow.counterclockwise",
+                                    title: ATHLTHLocalization.choose(
+                                        english: "Restore purchases",
+                                        norwegian: "Gjenopprett kjøp"
+                                    ),
+                                    subtitle: ATHLTHLocalization.choose(
+                                        english: "Restore ATHLTH+ purchases made through Apple",
+                                        norwegian: "Gjenopprett ATHLTH+-kjøp fra Apple"
+                                    )
+                                ) {
+                                    if subscriptionStore.restoreInProgress {
+                                        ProgressView()
+                                            .tint(ATHLTHTheme.accent)
+                                    } else {
+                                        Image(systemName: "chevron.right")
+                                            .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(subscriptionStore.restoreInProgress)
+
+                            if session.subscriptionAccess.hasPaidAccess &&
+                               session.subscriptionAccess.billingPeriodTitle != nil {
+                                SettingsDivider()
+
+                                Link(destination: URL(string: "https://apps.apple.com/account/subscriptions")!) {
+                                    PremiumSettingsRow(
+                                        icon: "creditcard",
+                                        title: ATHLTHLocalization.choose(
+                                            english: "Manage subscription",
+                                            norwegian: "Administrer abonnement"
+                                        ),
+                                        subtitle: ATHLTHLocalization.choose(
+                                            english: "Open Apple subscription settings",
+                                            norwegian: "Åpne abonnementer hos Apple"
+                                        )
+                                    ) {
+                                        Image(systemName: "arrow.up.right")
+                                            .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+
+                            if let membershipRestoreMessage {
+                                SettingsDivider()
+                                Text(membershipRestoreMessage)
+                                    .font(.caption)
+                                    .foregroundStyle(ATHLTHTheme.mutedText)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 10)
+                            }
+
+                            if let errorMessage = subscriptionStore.errorMessage {
+                                SettingsDivider()
+                                Text(errorMessage)
+                                    .font(.caption)
+                                    .foregroundStyle(.red)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 12)
+                            }
+                        }
+                    }
+    }
+
+}
+
+private struct ATHLTHSettingsDeveloperPage: View {
+    @EnvironmentObject private var session: AppSessionStore
+    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
+
+    var body: some View {
+        ATHLTHSettingsCategoryPage(category: .developer) { developerSettingsSections }
+    }
+
+    private var canManageAppearance: Bool {
+        !session.previewModeEnabled &&
+            ATHLTHAppearance.canSelectTheme(signedIn: session.signedIn, role: session.currentRole)
+    }
 
     private var appearanceThemeCard: some View {
         ATHLTHCard {
@@ -825,11 +1019,196 @@ private struct ATHLTHSettingsDestinationHost: View {
         }
     }
 
+    @ViewBuilder
+    private var developerSettingsSections: some View {
+        // Experimental appearance is an admin tool, not a general setting.
+        if canManageAppearance {
+            appearanceThemeCard
+                .accessibilityIdentifier("athlth-developer-appearance")
+        }
+        if session.signedIn && session.currentRole == .owner {
+            settingsSection("Developer Tools") {
+                PremiumSettingsCard {
+                    NavigationLink {
+                        ATHLTHDesignLabView()
+                    } label: {
+                        PremiumSettingsRow(
+                            icon: "square.stack.3d.up",
+                            title: "ATHLTH Design Lab",
+                            subtitle: ATHLTHLocalization.choose(
+                                english: "21 interactive design examples · owner only",
+                                norwegian: "21 interaktive designeksempler · kun eier"
+                            )
+                        ) {
+                            Image(systemName: "chevron.right")
+                                .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+if session.currentRole.canAccessControlCenter {
+                        settingsSection("Support") {
+                            PremiumSettingsCard {
+                                NavigationLink {
+                                    ATHLTHSystemDiagnosticsView()
+                                } label: {
+                                    PremiumSettingsRow(
+                                        icon: "stethoscope",
+                                        title: ATHLTHLocalization.choose(english: "System Diagnostics", norwegian: "Systemdiagnostikk"),
+                                        subtitle: ATHLTHLocalization.choose(english: "Performance, storage, Health and Watch", norwegian: "Ytelse, lagring, Apple Helse og Watch")
+                                    ) {
+                                        Image(systemName: "chevron.right")
+                                            .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    if session.currentRole.canAccessControlCenter {
+                        settingsSection("Developer") {
+                            PremiumSettingsCard {
+                                NavigationLink {
+                                    AdminAIUsageView()
+                                } label: {
+                                    PremiumSettingsRow(
+                                        icon: "sparkles.rectangle.stack",
+                                        title: "AI Usage",
+                                        subtitle: "Live Groq quota and prompt-saving status"
+                                    ) {
+                                        Image(systemName: "chevron.right")
+                                            .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                SettingsDivider()
+                                NavigationLink {
+                                    ATHLTHAdminUserDirectoryView()
+                                } label: {
+                                    PremiumSettingsRow(
+                                        icon: "person.3.sequence.fill",
+                                        title: ATHLTHLocalization.choose(
+                                            english: "User database",
+                                            norwegian: "Brukerdatabase"
+                                        ),
+                                        subtitle: ATHLTHLocalization.choose(
+                                            english: "All accounts, roles and plans · read-only",
+                                            norwegian: "Alle kontoer, roller og abonnement · kun lesing"
+                                        )
+                                    ) {
+                                        Image(systemName: "chevron.right")
+                                            .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    #if DEBUG
+                    if session.currentRole.canAccessControlCenter {
+                        settingsSection("Admin") {
+                            PremiumSettingsCard {
+                                NavigationLink {
+                                    AdminCenterView()
+                                } label: {
+                                    PremiumSettingsRow(
+                                        icon: "lock.rectangle.stack",
+                                        title: "Control Center",
+                                        subtitle: "Development preview · not production data"
+                                    ) {
+                                        HStack(spacing: 8) {
+                                            Text(session.currentRole.title)
+                                                .font(.subheadline)
+                                                .foregroundStyle(ATHLTHTheme.mutedText)
+                                            Image(systemName: "chevron.right")
+                                                .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
+                                        }
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    if session.previewModeEnabled || session.currentRole.canAccessControlCenter {
+                        settingsSection("Developer Tools") {
+                            PremiumSettingsCard {
+                                NavigationLink {
+                                    CapabilityLabView()
+                                } label: {
+                                    PremiumSettingsRow(
+                                        icon: "testtube.2",
+                                        title: "Capability Lab",
+                                        subtitle: "Run low-level Health and capability tests"
+                                    ) {
+                                        Image(systemName: "chevron.right")
+                                            .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    #endif
+    }
+
+}
+
+private func settingsSection<Content: View>(
+    _ title: String,
+    @ViewBuilder content: () -> Content
+) -> some View {
+    VStack(alignment: .leading, spacing: 10) {
+        Text(localizedSettingsSectionTitle(title).uppercased())
+            .font(.caption.weight(.semibold))
+            .tracking(2.8)
+            .foregroundStyle(ATHLTHTheme.accentDeep.opacity(0.82))
+            .padding(.leading, 16)
+
+        content()
+    }
+    .padding(.bottom, 24)
+}
+
+
+
+private struct ATHLTHSettingsDestinationHost: View {
+    enum Destination {
+        case overview
+        case connection(ATHLTHSettingsShortcut)
+    }
+    let destination: Destination
+    @Environment(\.openURL) private var openURL
+
+    @EnvironmentObject private var settings: AppSettingsStore
+    @EnvironmentObject private var health: HealthKitManager
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
+    @EnvironmentObject private var calendarSync: AppleCalendarSyncStore
+    @EnvironmentObject private var spotify: SpotifyPlaybackStore
+    @EnvironmentObject private var homeAssistant: HomeAssistantConnectionStore
+    #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)
+    @ObservedObject private var garminConnectionStore = GarminPersonalLocalStore.shared
+    #endif
+
+    @State private var showingMembership = false
+    @State private var healthRequestInProgress = false
+    @State private var showingAppleHealthPauseConfirmation = false
+    @State private var airPodsRoute = ATHLTHAirPodsRoute.current()
+    @AppStorage("athlth.airpods.recognizedAudioRoute") private var recognizedAirPodsRoute = ""
+
     var body: some View {
         Group {
             switch destination {
-            case .category(let category):
-                settingsDetailPage(for: category)
+            case .overview:
+                ATHLTHSettingsCategoryPage(category: .health) {
+                    connectionsSettingsSection
+                }
+                .task { _ = await health.restoreAuthorizationStateFromSystem() }
             case .connection(let shortcut):
                 connectionShortcut(shortcut)
             }
@@ -868,57 +1247,6 @@ private struct ATHLTHSettingsDestinationHost: View {
            !health.shouldDeferAutomaticHealthWork,
            !health.isRefreshing {
             await health.refreshIfStale(maxAge: 90)
-        }
-    }
-
-    private var canManageAppearance: Bool {
-        !session.previewModeEnabled &&
-            ATHLTHAppearance.canSelectTheme(signedIn: session.signedIn, role: session.currentRole)
-    }
-
-    private func settingsDetailPage(
-        for category: ATHLTHSettingsCategory
-    ) -> some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 6) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(category.title)
-                        .font(.system(size: 29, weight: .regular, design: .serif))
-                        .foregroundStyle(ATHLTHTheme.primaryText)
-                    Text(category.detail)
-                        .font(.subheadline)
-                        .foregroundStyle(ATHLTHTheme.mutedText)
-                }
-                .padding(.horizontal, 3)
-                .padding(.bottom, 18)
-
-                settingsContents(for: category)
-            }
-            .padding(.horizontal, 18)
-            .padding(.top, 22)
-            .padding(.bottom, 32)
-            .frame(maxWidth: .infinity)
-        }
-        .task(id: category) {
-            if category == .health { _ = await health.restoreAuthorizationStateFromSystem() }
-        }
-        .background(settingsBackground)
-        .navigationTitle(category.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
-    }
-
-    @ViewBuilder
-    private func settingsContents(for category: ATHLTHSettingsCategory) -> some View {
-        switch category {
-        case .health:
-            connectionsSettingsSection
-        case .training:
-            trainingSettingsSection
-        case .membership:
-            membershipSettingsSection
-        case .developer:
-            developerSettingsSections
         }
     }
 
@@ -1195,7 +1523,7 @@ settingsSection(ATHLTHLocalization.choose(
             .frame(maxWidth: .infinity)
         }
         .task { await refreshConnectionStatus() }
-        .background(settingsBackground)
+        .background(ATHLTHSettingsCanvas())
         .navigationTitle("Apple Health")
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog(
@@ -1542,369 +1870,6 @@ settingsSection(ATHLTHLocalization.choose(
 
         }
     }
-
-    private var trainingSettingsSection: some View {
-        Group {
-            ATHLTHSettingsShortcutGroup(title: "Guidance", shortcuts: [.audio, .navigation, .ghost, .guidancePriority])
-            ATHLTHSettingsShortcutGroup(title: "Notifications", shortcuts: [.notifications, .achievements])
-            ATHLTHTrainingSettingsView(embedded: true)
-        }
-    }
-
-    private var membershipSettingsSection: some View {
-settingsSection("Membership") {
-                        PremiumSettingsCard {
-                            Button {
-                                showingMembership = true
-                            } label: {
-                                PremiumSettingsRow(
-                                    icon: "crown.fill",
-                                    iconTint: ATHLTHTheme.premiumGold,
-                                    iconBackground: ATHLTHTheme.premiumGoldSoft,
-                                    title: ATHLTHLocalization.choose(
-                                        english: "Plan", norwegian: "Abonnement"
-                                    ),
-                                    subtitle: session.subscriptionAccess.source == .ownerOverride
-                                        ? ATHLTHLocalization.choose(
-                                            english: "Permanent owner access",
-                                            norwegian: "Permanent eiertilgang"
-                                        )
-                                        : ATHLTHLocalization.choose(
-                                            english: "Your current access",
-                                            norwegian: "Din nåværende tilgang"
-                                        )
-                                ) {
-                                    HStack(spacing: 8) {
-                                        Text(session.subscriptionAccess.displayTitle)
-                                            .foregroundStyle(ATHLTHTheme.mutedText)
-                                            .lineLimit(1)
-                                        Image(systemName: "chevron.right")
-                                            .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
-                                    }
-                                }
-                            }
-                            .buttonStyle(.plain)
-
-                            if let billingPeriod = session.subscriptionAccess.billingPeriodTitle {
-                                SettingsDivider()
-                                PremiumSettingsRow(
-                                    icon: "creditcard",
-                                    title: ATHLTHLocalization.choose(english: "Billing", norwegian: "Betaling"),
-                                    subtitle: ATHLTHLocalization.choose(english: "Your billing cycle", norwegian: "Din betalingsperiode")
-                                ) {
-                                    Text(billingPeriod)
-                                        .foregroundStyle(ATHLTHTheme.mutedText)
-                                }
-                            }
-
-                            if session.subscriptionAccess.trialIsActive,
-                               let trialEndsAt = session.subscriptionAccess.trialEndsAt {
-                                SettingsDivider()
-                                PremiumSettingsRow(
-                                    icon: "calendar",
-                                    title: ATHLTHLocalization.choose(english: "Trial ends", norwegian: "Prøveperioden slutter"),
-                                    subtitle: ATHLTHLocalization.choose(english: "Your current trial access", norwegian: "Din nåværende prøvetilgang")
-                                ) {
-                                    Text(trialEndsAt.formatted(date: .abbreviated, time: .omitted))
-                                        .foregroundStyle(ATHLTHTheme.mutedText)
-                                        .multilineTextAlignment(.trailing)
-                                }
-                            }
-
-                            if let periodEndsAt = session.subscriptionAccess.currentPeriodEndsAt {
-                                switch session.subscriptionAccess.lifecycleState {
-                                case .active:
-                                    SettingsDivider()
-                                    PremiumSettingsRow(
-                                        icon: "calendar.badge.clock",
-                                        title: ATHLTHLocalization.choose(english: "Current period", norwegian: "Gjeldende periode"),
-                                        subtitle: ATHLTHLocalization.choose(english: "Your current ATHLTH+ access", norwegian: "Din nåværende ATHLTH+-tilgang")
-                                    ) {
-                                        Text(periodEndsAt.formatted(date: .abbreviated, time: .omitted))
-                                            .foregroundStyle(ATHLTHTheme.mutedText)
-                                    }
-                                case .expired:
-                                    SettingsDivider()
-                                    PremiumSettingsRow(
-                                        icon: "calendar.badge.exclamationmark",
-                                        title: ATHLTHLocalization.choose(english: "Access ended", norwegian: "Tilgang avsluttet"),
-                                        subtitle: ATHLTHLocalization.choose(english: "Your ATHLTH+ access has ended", norwegian: "Din ATHLTH+-tilgang er avsluttet")
-                                    ) {
-                                        Text(periodEndsAt.formatted(date: .abbreviated, time: .omitted))
-                                            .foregroundStyle(ATHLTHTheme.mutedText)
-                                    }
-                                default:
-                                    EmptyView()
-                                }
-                            }
-
-                            SettingsDivider()
-
-                            Button {
-                                membershipRestoreMessage = nil
-                                Task {
-                                    let restored = await subscriptionStore.restorePurchases()
-                                    if restored {
-                                        session.applyStoreKitEntitlement(
-                                            subscriptionStore.activeEntitlement
-                                        )
-                                        membershipRestoreMessage = ATHLTHLocalization.choose(
-                                            english: "App Store purchase restored.",
-                                            norwegian: "App Store-kjøpet er gjenopprettet."
-                                        )
-                                    } else if subscriptionStore.errorMessage == nil {
-                                        membershipRestoreMessage = ATHLTHLocalization.choose(
-                                            english: "No active App Store purchase was found for this Apple Account.",
-                                            norwegian: "Fant ingen aktive App Store-kjøp for denne Apple-kontoen."
-                                        )
-                                    }
-                                }
-                            } label: {
-                                PremiumSettingsRow(
-                                    icon: "arrow.counterclockwise",
-                                    title: ATHLTHLocalization.choose(
-                                        english: "Restore purchases",
-                                        norwegian: "Gjenopprett kjøp"
-                                    ),
-                                    subtitle: ATHLTHLocalization.choose(
-                                        english: "Restore ATHLTH+ purchases made through Apple",
-                                        norwegian: "Gjenopprett ATHLTH+-kjøp fra Apple"
-                                    )
-                                ) {
-                                    if subscriptionStore.restoreInProgress {
-                                        ProgressView()
-                                            .tint(ATHLTHTheme.accent)
-                                    } else {
-                                        Image(systemName: "chevron.right")
-                                            .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
-                                    }
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(subscriptionStore.restoreInProgress)
-
-                            if session.subscriptionAccess.hasPaidAccess &&
-                               session.subscriptionAccess.billingPeriodTitle != nil {
-                                SettingsDivider()
-
-                                Link(destination: URL(string: "https://apps.apple.com/account/subscriptions")!) {
-                                    PremiumSettingsRow(
-                                        icon: "creditcard",
-                                        title: ATHLTHLocalization.choose(
-                                            english: "Manage subscription",
-                                            norwegian: "Administrer abonnement"
-                                        ),
-                                        subtitle: ATHLTHLocalization.choose(
-                                            english: "Open Apple subscription settings",
-                                            norwegian: "Åpne abonnementer hos Apple"
-                                        )
-                                    ) {
-                                        Image(systemName: "arrow.up.right")
-                                            .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                            }
-
-                            if let membershipRestoreMessage {
-                                SettingsDivider()
-                                Text(membershipRestoreMessage)
-                                    .font(.caption)
-                                    .foregroundStyle(ATHLTHTheme.mutedText)
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 10)
-                            }
-
-                            if let errorMessage = subscriptionStore.errorMessage {
-                                SettingsDivider()
-                                Text(errorMessage)
-                                    .font(.caption)
-                                    .foregroundStyle(.red)
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 12)
-                            }
-                        }
-                    }
-    }
-
-    @ViewBuilder
-    private var developerSettingsSections: some View {
-        // Experimental appearance is an admin tool, not a general setting.
-        if canManageAppearance {
-            appearanceThemeCard
-                .accessibilityIdentifier("athlth-developer-appearance")
-        }
-        if session.signedIn && session.currentRole == .owner {
-            settingsSection("Developer Tools") {
-                PremiumSettingsCard {
-                    NavigationLink {
-                        ATHLTHDesignLabView()
-                    } label: {
-                        PremiumSettingsRow(
-                            icon: "square.stack.3d.up",
-                            title: "ATHLTH Design Lab",
-                            subtitle: ATHLTHLocalization.choose(
-                                english: "21 interactive design examples · owner only",
-                                norwegian: "21 interaktive designeksempler · kun eier"
-                            )
-                        ) {
-                            Image(systemName: "chevron.right")
-                                .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
-if session.currentRole.canAccessControlCenter {
-                        settingsSection("Support") {
-                            PremiumSettingsCard {
-                                NavigationLink {
-                                    ATHLTHSystemDiagnosticsView()
-                                } label: {
-                                    PremiumSettingsRow(
-                                        icon: "stethoscope",
-                                        title: ATHLTHLocalization.choose(english: "System Diagnostics", norwegian: "Systemdiagnostikk"),
-                                        subtitle: ATHLTHLocalization.choose(english: "Performance, storage, Health and Watch", norwegian: "Ytelse, lagring, Apple Helse og Watch")
-                                    ) {
-                                        Image(systemName: "chevron.right")
-                                            .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-
-                    if session.currentRole.canAccessControlCenter {
-                        settingsSection("Developer") {
-                            PremiumSettingsCard {
-                                NavigationLink {
-                                    AdminAIUsageView()
-                                } label: {
-                                    PremiumSettingsRow(
-                                        icon: "sparkles.rectangle.stack",
-                                        title: "AI Usage",
-                                        subtitle: "Live Groq quota and prompt-saving status"
-                                    ) {
-                                        Image(systemName: "chevron.right")
-                                            .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                                SettingsDivider()
-                                NavigationLink {
-                                    ATHLTHAdminUserDirectoryView()
-                                } label: {
-                                    PremiumSettingsRow(
-                                        icon: "person.3.sequence.fill",
-                                        title: ATHLTHLocalization.choose(
-                                            english: "User database",
-                                            norwegian: "Brukerdatabase"
-                                        ),
-                                        subtitle: ATHLTHLocalization.choose(
-                                            english: "All accounts, roles and plans · read-only",
-                                            norwegian: "Alle kontoer, roller og abonnement · kun lesing"
-                                        )
-                                    ) {
-                                        Image(systemName: "chevron.right")
-                                            .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-
-                    #if DEBUG
-                    if session.currentRole.canAccessControlCenter {
-                        settingsSection("Admin") {
-                            PremiumSettingsCard {
-                                NavigationLink {
-                                    AdminCenterView()
-                                } label: {
-                                    PremiumSettingsRow(
-                                        icon: "lock.rectangle.stack",
-                                        title: "Control Center",
-                                        subtitle: "Development preview · not production data"
-                                    ) {
-                                        HStack(spacing: 8) {
-                                            Text(session.currentRole.title)
-                                                .font(.subheadline)
-                                                .foregroundStyle(ATHLTHTheme.mutedText)
-                                            Image(systemName: "chevron.right")
-                                                .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
-                                        }
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-
-                    if session.previewModeEnabled || session.currentRole.canAccessControlCenter {
-                        settingsSection("Developer Tools") {
-                            PremiumSettingsCard {
-                                NavigationLink {
-                                    CapabilityLabView()
-                                } label: {
-                                    PremiumSettingsRow(
-                                        icon: "testtube.2",
-                                        title: "Capability Lab",
-                                        subtitle: "Run low-level Health and capability tests"
-                                    ) {
-                                        Image(systemName: "chevron.right")
-                                            .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    #endif
-    }
-
-    private var settingsBackground: some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    ATHLTHTheme.canvasTop,
-                    Color.white,
-                    ATHLTHTheme.canvasBottom
-                ],
-                startPoint: .top,
-                endPoint: .bottomTrailing
-            )
-
-            RadialGradient(
-                colors: [
-                    ATHLTHTheme.premiumGold.opacity(0.055),
-                    Color.clear
-                ],
-                center: .topTrailing,
-                startRadius: 20,
-                endRadius: 420
-            )
-        }
-        .ignoresSafeArea()
-    }
-
-    private func settingsSection<Content: View>(
-        _ title: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(localizedSettingsSectionTitle(title).uppercased())
-                .font(.caption.weight(.semibold))
-                .tracking(2.8)
-                .foregroundStyle(ATHLTHTheme.accentDeep.opacity(0.82))
-                .padding(.leading, 16)
-
-            content()
-        }
-        .padding(.bottom, 24)
-    }
-
 
     private var trainingDeviceSubtitle: String {
         switch watchConnection.state {
