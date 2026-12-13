@@ -215,8 +215,15 @@ struct ATHLTHSettingsView: View {
 
     private func refreshConnectionStatus() async {
         _ = await health.restoreAuthorizationStateFromSystem()
-        // Connection screens inspect status; full Health refresh belongs to
-        // the existing foreground synchronization lifecycle, not Settings.
+        // Only connection destinations request a stale-data refresh.
+        // Opening the main list must not trigger HealthKit scans.
+        if settings.appleHealthIntegrationEnabled,
+           health.hasRequestedAuthorization,
+           !health.hasCompletedHealthReadThisLaunch,
+           !health.shouldDeferAutomaticHealthWork,
+           !health.isRefreshing {
+            await health.refreshIfStale(maxAge: 90)
+        }
     }
 
     private var matchesContactSearch: Bool {
@@ -3178,14 +3185,10 @@ private struct ATHLTHTrainingSettingsView: View {
     private var trainingDefaults: some View {
             ATHLTHSettingsGroup(title: tr("Workout setup", "Øktoppsett")) {
                 PremiumSettingsCard {
-                    NavigationLink {
-                        ATHLTHPremiumSettingsChoices(title: tr("Recording device", "Opptaksenhet"),
-                            subtitle: tr("Preferred device when available.", "Foretrukket enhet når den er tilgjengelig."),
-                            options: WorkoutCapturePreference.allCases, selection: $settings.preferredWorkoutCapture,
-                            optionTitle: { $0.title }, optionDetail: { _ in "" })
-                    } label: {
-                        row("applewatch", tr("Recording device", "Opptaksenhet"), settings.preferredWorkoutCapture.title)
-                    }.buttonStyle(.plain)
+                    choice("applewatch", tr("Recording device", "Opptaksenhet"),
+                        tr("Preferred device when available", "Foretrukket enhet når tilgjengelig"),
+                        options: WorkoutCapturePreference.allCases, selection: $settings.preferredWorkoutCapture,
+                        title: { $0.title })
                     SettingsDivider()
                     VStack(alignment: .leading, spacing: 8) {
                         ATHLTHPreferredWatchPicker(selection: watchSelection)
@@ -3207,23 +3210,15 @@ private struct ATHLTHTrainingSettingsView: View {
             }
             ATHLTHSettingsGroup(title: tr("Running & walking", "Løping og gåing")) {
                 PremiumSettingsCard {
-                    NavigationLink {
-                        ATHLTHPremiumSettingsChoices(title: tr("Default running environment", "Standard løpemiljø"),
-                            subtitle: tr("Applies only to new free runs; planned workouts and routes keep their own setup.", "Gjelder bare nye friløp. Planlagte økter og ruter beholder eget oppsett."),
-                            options: RunEnvironment.allCases, selection: $settings.defaultFreeRunEnvironment,
-                            optionTitle: { $0.title }, optionDetail: { $0.subtitle })
-                    } label: {
-                        row("figure.run", tr("Default running environment", "Standard løpemiljø"), settings.defaultFreeRunEnvironment.title)
-                    }.buttonStyle(.plain)
+                    choice("figure.run", tr("Default running environment", "Standard løpemiljø"),
+                        tr("New free runs only", "Kun nye friløp"),
+                        options: RunEnvironment.allCases, selection: $settings.defaultFreeRunEnvironment,
+                        title: { $0.title })
                     SettingsDivider()
-                    NavigationLink {
-                        ATHLTHPremiumSettingsChoices(title: tr("Quick Run countdown", "Nedtelling ved hurtigløp"),
-                            subtitle: tr("The 30-second Watch countdown runs on the watch. Other countdowns require the phone app to remain active.", "30 sekunders Watch-nedtelling kjører på klokken. Andre nedtellinger krever at telefonappen er aktiv."),
-                            options: ATHLTHQuickRunCountdownPreference.allCases, selection: $settings.quickRunStartCountdown,
-                            optionTitle: { $0.title }, optionDetail: { _ in "" })
-                    } label: {
-                        row("timer", tr("Quick Run countdown", "Nedtelling ved hurtigløp"), settings.quickRunStartCountdown.title)
-                    }.buttonStyle(.plain)
+                    choice("timer", tr("Quick Run countdown", "Nedtelling ved hurtigløp"),
+                        tr("30 s on Watch; other countdowns need the active phone app", "30 s på klokken; andre nedtellinger krever aktiv telefonapp"),
+                        options: ATHLTHQuickRunCountdownPreference.allCases, selection: $settings.quickRunStartCountdown,
+                        title: { $0.title })
                     SettingsDivider()
                     toggle("pause.circle", tr("Auto-pause outdoors", "Automatisk pause ute"),
                            tr("Default for outdoor running and walking", "Standard for løping og gåing utendørs"),
@@ -3289,6 +3284,18 @@ private struct ATHLTHTrainingSettingsView: View {
                 }
             }
             // One primary sharing destination lives on the main Settings page.
+    }
+    private func choice<Option: Identifiable & Hashable>(_ icon: String, _ title: String, _ subtitle: String,
+        options: [Option], selection: Binding<Option>, title optionTitle: @escaping (Option) -> String) -> some View {
+        PremiumSettingsRow(icon: icon, iconTint: ATHLTHTheme.accentDeep,
+                           iconBackground: ATHLTHTheme.premiumGoldSoft, title: title, subtitle: subtitle) {
+            Picker(title, selection: selection) {
+                ForEach(options) { option in Text(optionTitle(option)).tag(option) }
+            }
+            .labelsHidden().pickerStyle(.menu)
+            .tint(ATHLTHTheme.accentDeep)
+            .accessibilityLabel(title)
+        }
     }
     private func row(_ icon: String, _ title: String, _ subtitle: String) -> some View {
         PremiumSettingsRow(icon: icon, iconTint: ATHLTHTheme.accentDeep,
