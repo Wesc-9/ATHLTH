@@ -130,6 +130,36 @@ struct ATHLTHCoachWorkoutIntentPatch: Equatable {
         return Resolution(intake: result, needsReview: review)
     }
 
+    /// Offline fallback for a deliberately narrow command directed at an
+    /// unsaved workout proposal, not an existing calendar workout.
+    static func explicitExerciseRevision(_ source: String) -> Self? {
+        let text = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pattern = #"^(?:bytt(?: ut)?|erstatt|replace)\s+(.+?)\s+(?:med|with)\s+(.+?)[.!]?$"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let oldRange = Range(match.range(at: 1), in: text),
+              let newRange = Range(match.range(at: 2), in: text) else { return nil }
+        let old = String(text[oldRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+        let new = String(text[newRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (3...100).contains(old.count), (3...100).contains(new.count) else { return nil }
+        return Self(action: "revise", includeExercises: [new], excludeExercises: [old])
+    }
+
+    /// For a one-for-one exercise revision retain all other main exercise
+    /// identities from the proposal. A new executable recipe is generated,
+    /// and must still pass duration, eligibility and quality checks.
+    static func retainingOtherExercises(_ intake: ATHLTHCoachChatWorkoutIntake,
+                                        from workout: PlannedSession,
+                                        replacing name: String) -> ATHLTHCoachChatWorkoutIntake? {
+        let exerciseBlocks = workout.resolvedWorkoutBlocks.filter { $0.kind == .exercise }
+        let key = ATHLTHExerciseReferenceResolver.key(name)
+        let matching = Set(exerciseBlocks.filter { ATHLTHExerciseReferenceResolver.key($0.title) == key }.compactMap(\.exerciseID))
+        guard matching.count == 1, let replaced = matching.first else { return nil }
+        var result = intake
+        result.retainedExerciseIDs = Set(exerciseBlocks.compactMap(\.exerciseID)).subtracting([replaced])
+        return result
+    }
+
     static func validatedChoice(_ option: Int, count: Int) -> Int? {
         guard (2...3).contains(count), (1...count).contains(option) else { return nil }
         return option - 1
@@ -226,6 +256,7 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
     var muscleGroups: Set<MuscleGroup>? = nil
     var requiredExerciseNames: [String]? = nil
     var excludedExerciseNames: [String]? = nil
+    var retainedExerciseIDs: Set<UUID>? = nil
     var activeMuscleGroups: [MuscleGroup] {
         guard focus == .fullBody else { return [] }
         return MuscleGroup.allCases.filter { muscleGroups?.contains($0) == true }
@@ -234,7 +265,7 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
         activeMuscleGroups.isEmpty ? focus.title : activeMuscleGroups.map(\.title).joined(separator: " + ")
     }
     var hasExerciseConstraints: Bool {
-        !(requiredExerciseNames ?? []).isEmpty || !(excludedExerciseNames ?? []).isEmpty
+        !(requiredExerciseNames ?? []).isEmpty || !(excludedExerciseNames ?? []).isEmpty || !(retainedExerciseIDs ?? []).isEmpty
     }
     var place: ATHLTHCoachChatPlanIntake.Place = .gym
     var experience: ATHLTHCoachChatPlanIntake.Experience = .beginner
@@ -393,6 +424,27 @@ struct ATHLTHCoachChatWorkoutDraft: Codable, Hashable, Identifiable {
     var used = false
     var forTogether: Bool? = nil
     var requestedMinutes: Int? = nil
+
+    /// Ground the explanation in the executable recipe, never a generated
+    /// health claim or an assumed personal training load.
+    var recipeReason: String {
+        let blocks = workout.resolvedWorkoutBlocks
+        let movements = Set(blocks.filter { $0.resolvedPhase == .main && $0.kind == .exercise }.compactMap(\.exerciseID)).count
+        var reasons: [String] = []
+        if movements > 0 {
+            reasons.append(ATHLTHLocalization.choose(english: "\(movements) distinct main exercises.", norwegian: "\(movements) ulike øvelser i hoveddelen."))
+        }
+        if blocks.contains(where: { $0.resolvedPhase == .warmup }) {
+            reasons.append(ATHLTHLocalization.choose(english: "Includes preparation before the main work.", norwegian: "Inneholder oppvarming før hoveddelen."))
+        }
+        if blocks.contains(where: { $0.resolvedPhase == .cooldown }) {
+            reasons.append(ATHLTHLocalization.choose(english: "Includes a cooldown.", norwegian: "Inneholder avslutning."))
+        }
+        if workout.kind == .strength, blocks.contains(where: { $0.targetWeightKilograms != nil }) {
+            reasons.append(ATHLTHLocalization.choose(english: "Any suggested weights should be reviewed before training.", norwegian: "Eventuelle vektforslag bør vurderes før trening."))
+        }
+        return reasons.joined(separator: " ")
+    }
 
     var durationDescription: String? {
         guard let requestedMinutes, let actual = workout.durationMinutes,
@@ -553,7 +605,9 @@ enum ATHLTHCoachChatWorkoutFactory {
                 }
                 return true
             })
-        guard let required = resolveExerciseNames(intake.requiredExerciseNames ?? [], in: eligible),
+        guard let namedRequired = resolveExerciseNames(intake.requiredExerciseNames ?? [], in: eligible) else { return [] }
+        let required = namedRequired.union((intake.retainedExerciseIDs ?? []).subtracting(excludedByName))
+        guard required.count <= 12, required.isSubset(of: Set(eligible.map(\.id))),
               required.isDisjoint(with: excludedByName),
               groups.allSatisfy({ group in eligible.contains(where: { group.matches($0) }) }) else { return [] }
         let recovery = shared ? [] : recoveryMuscles

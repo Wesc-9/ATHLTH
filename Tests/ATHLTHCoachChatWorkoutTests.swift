@@ -19,6 +19,40 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertFalse(result.needsReview)
     }
 
+    func testOfflineExerciseRevisionRequiresAnExplicitReplacement() {
+        let patch = ATHLTHCoachWorkoutIntentPatch.explicitExerciseRevision("Bytt ut Armheving med Benkpress")
+        XCTAssertEqual(patch?.action, "revise")
+        XCTAssertEqual(patch?.excludeExercises, ["Armheving"])
+        XCTAssertEqual(patch?.includeExercises, ["Benkpress"])
+        XCTAssertNil(ATHLTHCoachWorkoutIntentPatch.explicitExerciseRevision("Hva er forskjellen på armheving og benkpress?"))
+    }
+
+    @MainActor func testCombinedWorkoutRequiresCoverageAndExactLibraryNames() throws {
+        let entries = (1...8).map { number -> ExerciseLibraryEntry in
+            let muscle = number <= 4 ? "Chest" : "Triceps"
+            let exercise = Exercise(id: UUID(), origin: .publicCatalog, ownerID: nil,
+                name: "Movement \(number)", instructions: [], primaryMuscles: [muscle],
+                secondaryMuscles: [], equipment: ["Dumbbell"], imageURL: nil,
+                isVisibleOutsideOwnerLibrary: true)
+            return ExerciseLibraryEntry(id: exercise.id, exercise: exercise,
+                source: .athlthCatalog, sourceIdentifier: nil, summary: nil, tips: [],
+                category: "Strength", difficulty: nil, bodyPart: muscle, imageStartURL: nil, imagePeakURL: nil)
+        }
+        var intake = ATHLTHCoachChatWorkoutIntake()
+        intake.muscleGroups = [.chest, .triceps]
+        intake.minutes = 60
+        intake.requiredExerciseNames = ["Movement 1"]
+        intake.excludedExerciseNames = ["Movement 2"]
+        let draft = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries).first)
+        let ids = Set(draft.workout.resolvedWorkoutBlocks.compactMap(\.exerciseID))
+        XCTAssertTrue(ids.contains(entries[0].id))
+        XCTAssertFalse(ids.contains(entries[1].id))
+        XCTAssertTrue(entries.suffix(4).contains { ids.contains($0.id) })
+        XCTAssertTrue(ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(draft.workout, library: entries))
+        intake.requiredExerciseNames = ["Not in library"]
+        XCTAssertTrue(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries).isEmpty)
+    }
+
     func testCombinedMuscleIntentAndExerciseRevision() throws {
         let baseline = ATHLTHCoachChatWorkoutIntake.prefilled(from: "Lag en økt for bryst og triceps på 60 min")
         XCTAssertEqual(baseline.activeMuscleGroups, [.chest, .triceps])

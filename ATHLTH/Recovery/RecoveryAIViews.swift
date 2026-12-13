@@ -2541,6 +2541,8 @@ struct RecoveryCoachView: View {
                 return
             }
             let recentWorkout = priorHistory.suffix(4).reversed().compactMap(\.workoutIntake).first
+            let latestDrafts = priorHistory.last?.workoutDrafts
+            let singleRecentDraft = latestDrafts?.count == 1 && latestDrafts?.first?.used == false ? latestDrafts?.first : nil
             let explicitWorkout = ATHLTHCoachChatWorkoutIntake.isRequest(clean)
             let planAdjustment = ATHLTHCoachPlanChatIntent.isAdjustmentRequest(clean, hasActivePlan: session.activePlan != nil)
             // Explicit plan actions and scoped health queries stay on their
@@ -2548,13 +2550,24 @@ struct RecoveryCoachView: View {
             if selectedScope == nil && !planAdjustment {
                 let baseline = ATHLTHCoachChatWorkoutIntake.prefilled(from: clean,
                     preferences: ATHLTHTrainingProfile.load(userID: requestOwnerID).coachPreferences)
-                let patch = try await ATHLTHIntelligenceEngine.localWorkoutIntent(clean, previous: recentWorkout)
+                let offlineRevision = singleRecentDraft != nil && recentWorkout != nil
+                    ? ATHLTHCoachWorkoutIntentPatch.explicitExerciseRevision(clean) : nil
+                let patch: ATHLTHCoachWorkoutIntentPatch?
+                if let offlineRevision { patch = offlineRevision }
+                else { patch = try await ATHLTHIntelligenceEngine.localWorkoutIntent(clean, previous: recentWorkout) }
                 guard !Task.isCancelled, session.signedIn, session.profile.userID == requestOwnerID,
                       conversationOwnerID == requestOwnerID, aiConsentApproved,
                       RecoveryCoachConsentPreferences.load(userID: requestOwnerID) != nil else { return }
                 let resolved = patch?.resolve(source: clean, baseline: baseline, previous: recentWorkout)
                 let fallback = recentWorkout.flatMap { ATHLTHCoachChatWorkoutIntake.durationFollowUp(clean, previous: $0) }
-                if let intake = resolved?.intake ?? fallback ?? (explicitWorkout ? baseline : nil) {
+                if var intake = resolved?.intake ?? fallback ?? (explicitWorkout ? baseline : nil) {
+                    var keptOthers = false
+                    if patch?.action == "revise", let old = patch?.excludeExercises, old.count == 1,
+                       patch?.includeExercises?.count == 1, let singleRecentDraft,
+                       let revised = ATHLTHCoachWorkoutIntentPatch.retainingOtherExercises(intake, from: singleRecentDraft.workout, replacing: old[0]) {
+                        intake = revised
+                        keptOthers = true
+                    }
                     var reply = intake.forTogether == true
                         ? recoveryAIText("Confirm a shared workout that suits everyone. Choose participants in the workout editor.",
                             "Bekreft en fellesøkt som passer alle. Velg deltakere i øktbyggeren.")
@@ -2563,6 +2576,10 @@ struct RecoveryCoachView: View {
                     if patch?.action == "revise" || fallback != nil {
                         reply = recoveryAIText("I've updated the workout choices. Review them before generating a new proposal.",
                             "Jeg har oppdatert øktvalgene. Se over dem før jeg lager et nytt forslag.")
+                    }
+                    if keptOthers {
+                        reply += "\n\n" + recoveryAIText("I'll keep the other exercises and recalculate the training prescription. Review the new proposal before use.",
+                            "Jeg beholder de øvrige øvelsene og beregner treningsinnholdet på nytt. Se gjennom det nye forslaget før bruk.")
                     }
                     if resolved?.needsReview == true {
                         reply += "\n\n" + recoveryAIText("Some requested details cannot be represented automatically. Check the choices and add any missing constraints in the workout editor before training.",

@@ -137,6 +137,17 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
                             }.buttonStyle(.plain)
                         }
                     }
+                    if let retained = intake.retainedExerciseIDs, !retained.isEmpty {
+                        HStack {
+                            Text(workoutText("Keep the other exercises", "Behold øvrige øvelser") + " (\(retained.count))")
+                            Spacer()
+                            Button(workoutText("Clear", "Frigjør")) {
+                                var updated = intake
+                                updated.retainedExerciseIDs = nil
+                                onChange(updated)
+                            }.buttonStyle(.plain).foregroundStyle(ATHLTHTrainDesign.bronze)
+                        }
+                    }
                     Text(workoutText("Names must match a unique available library exercise.", "Navn må samsvare med én tilgjengelig bibliotekøvelse."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -226,7 +237,7 @@ struct ATHLTHCoachChatWorkoutPreview: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(draft.workout.title).font(.system(.largeTitle, design: .serif))
                     Text("\(draft.workout.durationMinutes ?? 0) min").foregroundStyle(.secondary)
-                    ATHLTHCoachWorkoutRationale(blocks: draft.workout.resolvedWorkoutBlocks, kind: draft.workout.kind)
+                    ATHLTHCoachWorkoutRationale(blocks: draft.workout.resolvedWorkoutBlocks, kind: draft.workout.kind, reason: draft.recipeReason)
                     if let durationDescription = draft.durationDescription {
                         Text(durationDescription).font(.subheadline.weight(.medium))
                             .foregroundStyle(ATHLTHTrainDesign.bronze)
