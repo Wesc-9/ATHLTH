@@ -88,6 +88,7 @@ on:
       - release/v3.1.9
       - release/v3.2.0
       - release/v3.2.1
+      - release/v3.2.2
     paths:
       - .github/testflight-trigger
 
@@ -103,13 +104,13 @@ permissions:
 
 jobs:
   release-checks:
-    if: ${{ !((github.ref == 'refs/heads/release/v3.1.6' || github.ref == 'refs/heads/release/v3.1.8' || github.ref == 'refs/heads/release/v3.1.9' || github.ref == 'refs/heads/release/v3.2.0' || github.ref == 'refs/heads/release/v3.2.1') && github.event_name == 'push' && github.event.created) && !contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4"]'), github.ref) }}
+    if: ${{ !((github.ref == 'refs/heads/release/v3.1.6' || github.ref == 'refs/heads/release/v3.1.8' || github.ref == 'refs/heads/release/v3.1.9' || github.ref == 'refs/heads/release/v3.2.0' || github.ref == 'refs/heads/release/v3.2.1' || github.ref == 'refs/heads/release/v3.2.2') && github.event_name == 'push' && github.event.created) && !contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4"]'), github.ref) }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
       - name: Verify full release gate before legacy signing and archive
-        if: ${{ !(github.ref == 'refs/heads/release/v3.2.1' && github.event_name == 'push' && github.event.before == '98ec674aaa92674ddf5e0cbcd37bdc06b1387167' && github.event.head_commit.message == 'Authorize corrected build 161 one-time internal TestFlight retry without acceptance tests' && github.run_attempt == '1') && contains(fromJSON('["refs/heads/release/v2.2.5","refs/heads/release/v2.2.6","refs/heads/release/v2.2.7","refs/heads/release/v2.2.8","refs/heads/release/v2.2.9","refs/heads/release/v2.3.0","refs/heads/release/v3.0.0","refs/heads/release/v3.0.1","refs/heads/release/v3.0.2","refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1"]'), github.ref) && !contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4"]'), github.ref) }}
+        if: contains(fromJSON('["refs/heads/release/v2.2.5","refs/heads/release/v2.2.6","refs/heads/release/v2.2.7","refs/heads/release/v2.2.8","refs/heads/release/v2.2.9","refs/heads/release/v2.3.0","refs/heads/release/v3.0.0","refs/heads/release/v3.0.1","refs/heads/release/v3.0.2","refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1","refs/heads/release/v3.2.2"]'), github.ref) && !contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4"]'), github.ref)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -117,7 +118,7 @@ jobs:
 
   testflight:
     needs: release-checks
-    if: ${{ !cancelled() && !((github.ref == 'refs/heads/release/v3.1.6' || github.ref == 'refs/heads/release/v3.1.8' || github.ref == 'refs/heads/release/v3.1.9' || github.ref == 'refs/heads/release/v3.2.0' || github.ref == 'refs/heads/release/v3.2.1') && github.event_name == 'push' && github.event.created) && (needs.release-checks.result == 'success' || (contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4"]'), github.ref) && needs.release-checks.result == 'skipped')) }}
+    if: ${{ !cancelled() && !((github.ref == 'refs/heads/release/v3.1.6' || github.ref == 'refs/heads/release/v3.1.8' || github.ref == 'refs/heads/release/v3.1.9' || github.ref == 'refs/heads/release/v3.2.0' || github.ref == 'refs/heads/release/v3.2.1' || github.ref == 'refs/heads/release/v3.2.2') && github.event_name == 'push' && github.event.created) && (needs.release-checks.result == 'success' || (contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4"]'), github.ref) && needs.release-checks.result == 'skipped')) }}
     runs-on: xcode-27
     timeout-minutes: 240
     env:
@@ -126,8 +127,6 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
       ATHLTH_INTERNAL_ONCE_152: '0'
-      # One explicitly authorized push only; later commits and retries retain all gates.
-      ATHLTH_INTERNAL_ONCE_321: ${{ (github.ref == 'refs/heads/release/v3.2.1' && github.event_name == 'push' && github.event.before == '98ec674aaa92674ddf5e0cbcd37bdc06b1387167' && github.event.head_commit.message == 'Authorize corrected build 161 one-time internal TestFlight retry without acceptance tests' && github.run_attempt == '1') && '1' || '0' }}
       # Internal-only export, with the normal full release gate intact.
       ATHLTH_INTERNAL_314: ${{ github.ref == 'refs/heads/release/v3.1.4' && '1' || '0' }}
       ATHLTH_GARMIN_INTERNAL_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.garmin_internal_test && github.ref == 'refs/heads/release/v3.0.3' && '1' || '0' }}
@@ -138,7 +137,7 @@ jobs:
       # Refuse an obsolete checkout before doing any release work. The full
       # exact-commit gate is checked again before signing and upload.
       - name: Recheck release branch before signing
-        if: contains(fromJSON('["refs/heads/release/v2.2.5","refs/heads/release/v2.2.6","refs/heads/release/v2.2.7","refs/heads/release/v2.2.8","refs/heads/release/v2.2.9","refs/heads/release/v2.3.0","refs/heads/release/v3.0.0","refs/heads/release/v3.0.1","refs/heads/release/v3.0.2","refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1"]'), github.ref)
+        if: contains(fromJSON('["refs/heads/release/v2.2.5","refs/heads/release/v2.2.6","refs/heads/release/v2.2.7","refs/heads/release/v2.2.8","refs/heads/release/v2.2.9","refs/heads/release/v2.3.0","refs/heads/release/v3.0.0","refs/heads/release/v3.0.1","refs/heads/release/v3.0.2","refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1","refs/heads/release/v3.2.2"]'), github.ref)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -280,20 +279,20 @@ jobs:
         run: xcodegen generate
 
       - name: Verify internal-only TestFlight export option exists
-        if: env.ATHLTH_GARMIN_INTERNAL_TEST == '1' || env.ATHLTH_INTERNAL_ONCE_152 == '1' || env.ATHLTH_INTERNAL_314 == '1' || env.ATHLTH_INTERNAL_ONCE_321 == '1'
+        if: env.ATHLTH_GARMIN_INTERNAL_TEST == '1' || env.ATHLTH_INTERNAL_ONCE_152 == '1' || env.ATHLTH_INTERNAL_314 == '1'
         shell: bash
         run: |
           xcodebuild -help > "$RUNNER_TEMP/xcodebuild-help.txt" 2>&1 || true
           grep -q 'testFlightInternalTestingOnly' "$RUNNER_TEMP/xcodebuild-help.txt"
 
       - name: Archive unsigned release in parallel with acceptance tests
-        if: contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1"]'), github.ref)
+        if: contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1","refs/heads/release/v3.2.2"]'), github.ref)
         shell: bash
         timeout-minutes: 120
         run: bash scripts/archive_testflight_release.sh
 
       - name: Verify full exact-commit release gate before signing
-        if: env.ATHLTH_INTERNAL_ONCE_152 != '1' && env.ATHLTH_INTERNAL_ONCE_321 != '1' && contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1"]'), github.ref)
+        if: env.ATHLTH_INTERNAL_ONCE_152 != '1' && contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1","refs/heads/release/v3.2.2"]'), github.ref)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -363,7 +362,7 @@ jobs:
           retention-days: 90
 
       - name: Archive without creating development certificates
-        if: ${{ !contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1"]'), github.ref) }}
+        if: ${{ !contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1","refs/heads/release/v3.2.2"]'), github.ref) }}
         shell: bash
         run: |
           set -euo pipefail
@@ -382,9 +381,7 @@ jobs:
       - name: Verify RepDB offline library in archived iOS app
         run: |
           set -euo pipefail
-          if [ "$ATHLTH_INTERNAL_ONCE_321" != '1' ]; then
-            python3 -m unittest discover -s scripts -p 'test_verify_repdb_offline_archive.py' -v
-          fi
+          python3 -m unittest discover -s scripts -p 'test_verify_repdb_offline_archive.py' -v
           python3 scripts/verify_repdb_offline_archive.py "$RUNNER_TEMP/ATHLTH.xcarchive/Products/Applications/ATHLTH.app"
 
       - name: Measure optimized release archive
@@ -573,7 +570,7 @@ jobs:
           </dict>
           </plist>
           EOF
-          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_152" = "1" ] || [ "$ATHLTH_INTERNAL_314" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_321" = "1" ]; then
+          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_152" = "1" ] || [ "$ATHLTH_INTERNAL_314" = "1" ]; then
             /usr/libexec/PlistBuddy -c 'Add :testFlightInternalTestingOnly bool true' "$RUNNER_TEMP/ValidationExportOptions.plist"
             test "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$RUNNER_TEMP/ValidationExportOptions.plist")" = true
           fi
@@ -720,13 +717,13 @@ jobs:
           </dict>
           </plist>
           EOF
-          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_152" = "1" ] || [ "$ATHLTH_INTERNAL_314" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_321" = "1" ]; then
+          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_152" = "1" ] || [ "$ATHLTH_INTERNAL_314" = "1" ]; then
             /usr/libexec/PlistBuddy -c 'Add :testFlightInternalTestingOnly bool true' "$RUNNER_TEMP/ExportOptions.plist"
             test "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$RUNNER_TEMP/ExportOptions.plist")" = true
           fi
 
       - name: Recheck legacy same-commit release status before upload
-        if: ${{ !contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1"]'), github.ref) }}
+        if: ${{ !contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1","refs/heads/release/v3.2.2"]'), github.ref) }}
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -774,7 +771,7 @@ jobs:
           done
 
       - name: Recheck full exact-commit release gate before upload
-        if: env.ATHLTH_INTERNAL_ONCE_152 != '1' && env.ATHLTH_INTERNAL_ONCE_321 != '1' && contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1"]'), github.ref)
+        if: env.ATHLTH_INTERNAL_ONCE_152 != '1' && contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1","refs/heads/release/v3.2.2"]'), github.ref)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -799,31 +796,6 @@ jobs:
           prior=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/47091391535/jobs?per_page=100" --jq '[.jobs[].steps[]? | select(.name == "Upload to App Store Connect / TestFlight") | .conclusion]')
           test "$prior" = '["skipped"]'
           echo 'One-time, internal-only build 152; superseded run did not upload.'
-
-      - name: Verify one-time build 161 scope, current source and internal-only export
-        if: env.ATHLTH_INTERNAL_ONCE_321 == '1'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$GITHUB_REPOSITORY" = 'Wesc-9/ATHLTH'
-          test "$GITHUB_REF_NAME" = 'release/v3.2.1'
-          test "$GITHUB_RUN_ATTEMPT" = '1'
-          test "$(jq -r '.before' "$GITHUB_EVENT_PATH")" = '98ec674aaa92674ddf5e0cbcd37bdc06b1387167'
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq '.object.sha')
-          test "$current" = "$GITHUB_SHA"
-          plist="$RUNNER_TEMP/ATHLTH.xcarchive/Products/Applications/ATHLTH.app/Info.plist"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = 'com.wesc9.athlth'
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = '3.2.1'
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")" = '161'
-          for options in ValidationExportOptions.plist ExportOptions.plist; do
-            test "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$RUNNER_TEMP/$options")" = true
-          done
-          prior=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/49043498402/jobs?per_page=100" --jq '[.jobs[].steps[]? | select(.name == "Upload to App Store Connect / TestFlight") | .conclusion]')
-          test "$prior" = '["skipped"]'
-          echo 'User-authorized one-time internal-only upload; acceptance tests not required and not asserted passed.'
 
       - name: Upload to App Store Connect / TestFlight
         shell: bash
@@ -876,7 +848,7 @@ jobs:
       # Create a GitHub release only when the version is explicitly locked.
 
       - name: Preserve unsigned Release compiler timing log
-        if: always() && contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1"]'), github.ref)
+        if: always() && contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1","refs/heads/release/v3.2.2"]'), github.ref)
         uses: actions/upload-artifact@v4
         with:
           name: athlth-release-archive-timing

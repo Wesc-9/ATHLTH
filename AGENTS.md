@@ -1,3 +1,12 @@
+# ACTIVE ATHLTH DEVELOPMENT (2026-12-13 — 3.2.2)
+
+- Current active development: `release/v3.2.2` (build 162). All new source, fixes, tests and workflow changes belong exclusively to this branch. This section supersedes historical active-version instructions below.
+- Freeze 3.2.1 build 161 at `4c590ef15661d1e0938b2595f818593ea0087139`, the exact user-approved source uploaded by successful TestFlight run 49091300405. Preserve `release/v3.2.1`, `locked/v3.2.1`, and `backup/v3.2.1-locked-before-v3.2.2` unchanged. Freeze is by repository policy and independent Git refs, not administrator-enforced branch protection.
+- 3.2.1 was an explicitly authorized one-time internal-only upload without the six acceptance gates. Archive, signing, internal-only validation and upload succeeded; do not claim that all acceptance tests passed. The exception does not carry over to 3.2.2. All six exact-commit CI gates, optimized iPad and iPhone checks, signed archive validation and fresh explicit authorization are required for any 3.2.2 TestFlight upload. Creating the branch must not initiate an upload.
+- Preserve approved 3.2.1 behavior, shared workout engine, single recording ownership, account-scoped data and privacy. Routine CI may run. No merge from divergent main or older releases.
+
+---
+
 # ACTIVE ATHLTH DEVELOPMENT (2026-12-07 — 3.1.8)
 
 - Current active development: `release/v3.1.8` (build 158). User explicitly rejected 3.1.7 and requested a clean restart from 3.1.6. The sole source parent is `2577b37bd7b7e7b0c9cd2fb8f5b0d13e2401c106`, the exact 3.1.6 application snapshot. Do not merge, cherry-pick, or automatically reapply 3.1.7 changes.
