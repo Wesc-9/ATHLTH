@@ -377,5 +377,23 @@ final class ATHLTHWorkoutDurationEstimatorTests: XCTestCase {
         )
     }
 
-
+    func testStudioBudgetKeepsFourEffortsAndPauses() throws {
+        var warmup = block(.run, "Warm-up", seconds: 600)
+        warmup.phase = .warmup
+        var cooldown = block(.run, "Cooldown", seconds: 300)
+        cooldown.phase = .cooldown
+        var source = [warmup]
+        for effort in 1...4 {
+            source.append(block(.run, "Effort", seconds: 240))
+            if effort < 4 { source.append(block(.rest, "Pause", seconds: 180)) }
+        }
+        source.append(cooldown)
+        let elapsed = try XCTUnwrap(ATHLTHWorkoutDurationEstimator.previewSeconds(for: source))
+        let budget = StudioTimeBudget(source: source, timeLimit: 35, keepWarmup: false, keepCooldown: false, keepSets: true)
+        let revised = try XCTUnwrap(budget.fitTime(elapsed).revised)
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: revised), 2100)
+        XCTAssertEqual(revised.dropFirst().dropLast(), source.dropFirst().dropLast())
+        let locked = StudioTimeBudget(source: source, timeLimit: 35, keepWarmup: true, keepCooldown: false, keepSets: true)
+        XCTAssertNil(locked.fitTime(elapsed).revised)
+    }
 }

@@ -7646,6 +7646,7 @@ struct WorkoutTemplateBuilderView: View {
             .onChange(of: session.profile.userID) { _, _ in
                 inlineFriendPlan = .init()
                 showingWorkoutReviewCoach = false
+                selectedExerciseReplacement = nil
                 showingWorkbenchCoach = false
                 workbenchCoachOwner = nil
                 workbenchCoachDrafts = []
@@ -8163,7 +8164,11 @@ struct WorkoutTemplateBuilderView: View {
                 if closed { overviewExerciseTargetIDs = []; persistWorkoutDraft() }
             }
             .sheet(item: $selectedExerciseReplacement) { block in
-                StrengthAIExerciseReplacementPicker(choices: compatibleAlternatives(for: block)) { entry in
+                StudioAlternativePicker(
+                    original: block.title,
+                    choices: replacementOptions(for: block, sameEquipment: false),
+                    reference: ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises)
+                ) { entry in
                     replaceCompatibleExercise(block, with: entry)
                 }
             }
@@ -9778,10 +9783,11 @@ struct WorkoutTemplateBuilderView: View {
         (block.groupKind == nil || block.groupKind == .circuit || block.groupKind == .superset)
     }
 
-    /// Conservative library suggestions, not medical or biomechanical
-    /// equivalence. Same equipment, movement category and primary muscle
-    /// overlap; never automatically transfer the previous exercise's weight.
     private func compatibleAlternatives(for block: WorkoutTemplateBlock) -> [ExerciseLibraryEntry] {
+        replacementOptions(for: block, sameEquipment: true)
+    }
+
+    private func replacementOptions(for block: WorkoutTemplateBlock, sameEquipment: Bool) -> [ExerciseLibraryEntry] {
         guard supportsCompatibleReplacement(block),
               let source = ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises)
         else { return [] }
@@ -9792,17 +9798,26 @@ struct WorkoutTemplateBuilderView: View {
         return exerciseLibrary.selectableExercises.filter { entry in
             entry.id != source.id && entry.source == .athlthCatalog &&
             entry.exercise.snapshot.defaultStrengthTargetKind == .reps &&
-            Set(entry.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key)) == gear &&
+            !entry.exercise.equipment.isEmpty &&
+            (!sameEquipment || Set(entry.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key)) == gear) &&
             !muscles.isDisjoint(with: Set(entry.exercise.primaryMuscles.map(ATHLTHExerciseReferenceResolver.key))) &&
             ATHLTHUniversalCoachPolicy.movementPattern(entry) == movement
         }.sorted { $0.canonicalName < $1.canonicalName }
     }
 
-    private func replaceCompatibleExercise(_ original: WorkoutTemplateBlock, with entry: ExerciseLibraryEntry) {
+    private func replaceCompatibleExercise(_ original: WorkoutTemplateBlock, with entry: ExerciseLibraryEntry) -> Bool {
         guard let index = blocks.firstIndex(where: { $0.editorDragID == original.editorDragID }),
-              compatibleAlternatives(for: blocks[index]).contains(where: { $0.id == entry.id }) else { return }
-        blocks[index] = compatibleReplacement(blocks[index], entry)
+              blocks[index] == original,
+              let current = replacementOptions(for: original, sameEquipment: false).first(where: { $0.id == entry.id }),
+              current == entry else { return false }
+        blocks[index] = compatibleReplacement(original, current)
+        if let issue = onValidateSave?(workoutSnapshot()) {
+            blocks[index] = original
+            actionNotice = issue
+            return false
+        }
         persistWorkoutDraft()
+        return true
     }
 
     private func compatibleReplacement(_ block: WorkoutTemplateBlock, _ entry: ExerciseLibraryEntry) -> WorkoutTemplateBlock {
@@ -13496,6 +13511,78 @@ private struct ATHLTHStudioQuickStepSheet: View {
 
 /// Review existing recipes locally. Never replace grouped intervals, tests,
 /// route distance, individualized sets or user-authored load ranges implicitly.
+struct StudioTimeBudget {
+    let source: [WorkoutTemplateBlock]
+    let timeLimit: Int
+    let keepWarmup: Bool
+    let keepCooldown: Bool
+    let keepSets: Bool
+
+    static func ordinaryStrength(_ step: WorkoutTemplateBlock) -> Bool {
+        step.kind == .exercise && step.groupID == nil && step.groupKind == nil &&
+        step.executionGroupID == nil && step.executionRound == nil && step.assessmentMethod == nil &&
+        step.compoundExerciseID == nil && step.individualSetTargets?.isEmpty != false &&
+        step.sourceLoadAlternativesKilograms?.isEmpty != false &&
+        (step.repetitions ?? 0) > 0 && step.durationSeconds == nil
+    }
+
+    func fitTime(_ elapsed: TimeInterval) -> (title: String, reason: String, revised: [WorkoutTemplateBlock]?) {
+        let limit = Double(timeLimit * 60)
+        var revised = source
+        var estimate = elapsed
+        var changes: [String] = []
+        // Only trim standalone timed blocks. Preserve the entire interval recipe.
+        for phase in [WorkoutPhaseKind.cooldown, .warmup] {
+            if (phase == .warmup && keepWarmup) || (phase == .cooldown && keepCooldown) { continue }
+            let floorSeconds: Double = phase == .warmup ? 300 : 120
+            for i in revised.indices.reversed() where estimate > limit {
+                let step = revised[i]
+                guard step.resolvedPhase == phase, step.kind == .run,
+                      step.groupID == nil, step.groupKind == nil, step.executionGroupID == nil, step.executionRound == nil,
+                      step.distanceMeters == nil, step.routeID == nil, step.assessmentMethod == nil,
+                      step.compoundExerciseID == nil, step.manuallyAdvance != true,
+                      let seconds = step.durationSeconds, seconds > floorSeconds else { continue }
+                let adjusted = max(floorSeconds, seconds - ceil(estimate - limit))
+                revised[i].durationSeconds = adjusted
+                guard let next = ATHLTHWorkoutDurationEstimator.previewSeconds(for: revised), next < estimate else {
+                    revised[i] = step
+                    continue
+                }
+                estimate = next
+                changes.append(phase.title + " " + ATHLTHWorkoutDurationEstimator.conciseDuration(seconds)
+                    + " → " + ATHLTHWorkoutDurationEstimator.conciseDuration(adjusted))
+            }
+        }
+        if !keepSets {
+            for i in revised.indices.reversed() where estimate > limit {
+                let step = revised[i]
+                guard Self.ordinaryStrength(step), step.resolvedPhase == .main,
+                      let sets = step.setCount, (3...20).contains(sets) else { continue }
+                var count = sets
+                while count > 2 && estimate > limit {
+                    revised[i].setCount = count - 1
+                    guard let next = ATHLTHWorkoutDurationEstimator.previewSeconds(for: revised), next < estimate else {
+                        revised[i].setCount = count
+                        break
+                    }
+                    count -= 1
+                    estimate = next
+                }
+                if count < sets { changes.append("\(step.title) fra \(sets) til \(count) sett") }
+            }
+        }
+        let summary = changes.joined(separator: " · ")
+        if estimate > limit {
+            let gap = ATHLTHWorkoutDurationEstimator.conciseDuration(ceil(estimate - limit))
+            let minimum = ATHLTHWorkoutDurationEstimator.conciseDuration(estimate)
+            return (title: "Mangler \(gap)", reason: [summary, "Med disse valgene blir estimatet \(minimum). Øk tiden eller juster økten manuelt."].filter { !$0.isEmpty }.joined(separator: ". "), revised: nil)
+        }
+        return (title: "Tilpass til \(timeLimit) min",
+                        reason: changes.isEmpty ? "Økten er allerede innenfor tidsgrensen." : summary,
+                        revised: changes.isEmpty ? nil : revised)
+    }
+}
+
 private struct ATHLTHStudioWorkoutReviewCoach: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var health: HealthKitManager
@@ -13506,6 +13593,11 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
     let replacement: (WorkoutTemplateBlock, ExerciseLibraryEntry) -> WorkoutTemplateBlock
     let onApply: ([WorkoutTemplateBlock], [WorkoutTemplateBlock]) -> Bool
     @State private var timeLimit = 45
+    @State private var goal = ""
+    @State private var request: UUID?
+    @State private var keepWarmup = false
+    @State private var keepCooldown = false
+    @State private var keepSets = false
     @State private var analyzed = false
     @State private var proposals: [Proposal] = []
     @State private var notice: String?
@@ -13523,17 +13615,22 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
     private func duration(_ recipe: [WorkoutTemplateBlock]) -> String {
         ATHLTHWorkoutDurationEstimator.previewSeconds(for: recipe).map { ATHLTHWorkoutDurationEstimator.conciseDuration($0) } ?? "Ukjent varighet"
     }
-    private func ordinaryStrength(_ step: WorkoutTemplateBlock) -> Bool {
-        step.kind == .exercise && step.groupID == nil && step.assessmentMethod == nil && step.compoundExerciseID == nil && step.individualSetTargets?.isEmpty != false && step.sourceLoadAlternativesKilograms?.isEmpty != false && (step.repetitions ?? 0) > 0 && step.durationSeconds == nil
-    }
     private func renumber(_ recipe: [WorkoutTemplateBlock]) -> [WorkoutTemplateBlock] {
         recipe.enumerated().map { ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1) }
     }
-    private func analyze() {
+    private func invalidate() {
+        request = nil
+        analyzed = false
+        proposals = []
+        notice = nil
+    }
+
+    private func analyze() async {
+        guard let token = request else { return }
         var result: [Proposal] = []
         if let readiness = freshReadiness, readiness.state == .recover || readiness.state == .takeItEasy {
             var lighter = source
-            for i in lighter.indices where ordinaryStrength(lighter[i]) && lighter[i].resolvedPhase == .main {
+            for i in lighter.indices where StudioTimeBudget.ordinaryStrength(lighter[i]) && lighter[i].resolvedPhase == .main {
                 if (lighter[i].setCount ?? 1) >= 3 { lighter[i].setCount = (lighter[i].setCount ?? 1) - 1 }
                 if let effort = lighter[i].targetEffortRPE, effort > 6 {
                     lighter[i].targetEffortRPE = 6; lighter[i].targetWeightKilograms = nil
@@ -13548,7 +13645,7 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
             result.append(Proposal(title: "Oppvarming", reason: warmed == nil ? "Vurder oppvarming. Kan ikke legge den til innen valgt tid uten å endre andre mål." : "Legger til rolig forberedelse i eksisterende treningsmotor innen tidsrammen.", revised: warmed == source ? nil : warmed))
         }
         let main = source.indices.filter { source[$0].resolvedPhase == .main }
-        if main.count > 1, main.allSatisfy({ ordinaryStrength(source[$0]) }), main.last.map({ $0 - main[0] + 1 == main.count }) == true {
+        if main.count > 1, main.allSatisfy({ StudioTimeBudget.ordinaryStrength(source[$0]) }), main.last.map({ $0 - main[0] + 1 == main.count }) == true {
             let ordered = main.map { source[$0] }.enumerated().sorted { lhs, rhs in
                 func rank(_ step: WorkoutTemplateBlock) -> Int {
                     let pattern = ATHLTHUniversalCoachPolicy.movementPattern(name: step.title, primaryMuscles: "")
@@ -13563,39 +13660,57 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
                 result.append(Proposal(title: "Øvelsesrekkefølge", reason: "Foreslår kjente hovedbevegelser før støtteøvelser. Behold opprinnelig rekkefølge hvis den er viktig for målet.", revised: renumber(revised)))
             }
         }
-        if let elapsed = ATHLTHWorkoutDurationEstimator.previewSeconds(for: source), elapsed > Double(timeLimit * 60) {
-            var shorter = source
-            var estimate = elapsed
-            for i in shorter.indices.reversed() where estimate > Double(timeLimit * 60) && ordinaryStrength(shorter[i]) && shorter[i].resolvedPhase == .main && (shorter[i].setCount ?? 1) > 2 {
-                shorter[i].setCount = (shorter[i].setCount ?? 1) - 1
-                estimate = ATHLTHWorkoutDurationEstimator.previewSeconds(for: shorter) ?? elapsed
-            }
-            result.append(Proposal(title: "Tilpass til \(timeLimit) min", reason: estimate <= Double(timeLimit * 60) ? "Fjerner enkelte arbeidssett. Oppvarming, pauser og intervaller beholdes." : "Økten kan ikke trygt tilpasses denne grensen automatisk. Velg hva du ønsker å ta bort.", revised: estimate <= Double(timeLimit * 60) && shorter != source ? shorter : nil))
-        } else if ATHLTHWorkoutDurationEstimator.previewSeconds(for: source) == nil {
-            result.append(Proposal(title: "Varighet", reason: "Åpne delmål gjør total varighet ukjent. Sett et tidsmål før Coach kan kontrollere tidsrammen.", revised: nil))
+        if let elapsed = ATHLTHWorkoutDurationEstimator.previewSeconds(for: source) {
+            let budget = StudioTimeBudget(source: source, timeLimit: timeLimit, keepWarmup: keepWarmup,
+                                          keepCooldown: keepCooldown, keepSets: keepSets)
+            let fit = budget.fitTime(elapsed)
+            result.insert(Proposal(title: fit.title, reason: fit.reason, revised: fit.revised), at: 0)
+        } else {
+            result.insert(Proposal(title: "Varighet", reason: "Sett et tidsmål for åpne deløkter for å beregne total tid.", revised: nil), at: 0)
         }
-        let shortRests = source.filter { ordinaryStrength($0) && ($0.setCount ?? 1) > 1 && ($0.restBetweenSetsSeconds ?? 90) < 60 }
+        let shortRests = source.filter { StudioTimeBudget.ordinaryStrength($0) && ($0.setCount ?? 1) > 1 && ($0.restBetweenSetsSeconds ?? 90) < 60 }
         if !shortRests.isEmpty {
             result.append(Proposal(title: "Pauser mellom sett", reason: "\(shortRests.count) øvelse(r) har under ett minutts pause. Vurder lengre pauser ved krevende arbeidssett; sirkeltrening og intervaller beholdes.", revised: nil))
         }
         // Evaluate alternatives only during the requested analysis, never while scrolling.
-        for index in source.indices where ordinaryStrength(source[index]) && source[index].resolvedPhase == .main {
+        for index in source.indices where StudioTimeBudget.ordinaryStrength(source[index]) && source[index].resolvedPhase == .main {
             guard let entry = alternatives(source[index]).first else { continue }
             var revised = source
             revised[index] = replacement(source[index], entry)
             result.append(Proposal(title: "Alternativ: " + source[index].title, reason: "Forslag: " + entry.canonicalName + ". Samme utstyr, bevegelsesmønster og overlappende primærmuskler. Sett og repetisjoner beholdes; vekt må velges på nytt.", revised: revised))
             break
         }
-        proposals = result; analyzed = true
+        if !goal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let options = result.map { $0.title + " " + $0.reason }
+            let order = try? await ATHLTHIntelligenceEngine.localPlanningOrder(
+                options: options, context: "Prioritize relevant workout changes. " + String(goal.prefix(400))
+            )
+            if let order {
+                let indices = order + result.indices.filter { !order.contains($0) }
+                result = indices.map { result[$0] }
+            }
+        }
+        guard !Task.isCancelled, request == token else { return }
+        proposals = result
+        analyzed = true
+        request = nil
     }
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    Text("Gjennomgå økten uten å endre den automatisk. Forslagene bygger på eksisterende mål og lokal treningsmotor.")
+                    TextField("Jeg har 35 minutter. Behold alle dragene.", text: $goal, axis: .vertical)
                     LabeledContent("Nåværende varighet", value: duration(source))
-                    Stepper("Ønsket tidsgrense: \(timeLimit) min", value: $timeLimit, in: 5...180, step: 5)
-                    Button("Analyser økten", action: analyze).tint(ATHLTHTrainDesign.bronze)
+                    Stepper("Tidsgrense \(timeLimit) min", value: $timeLimit, in: 5...180)
+                    DisclosureGroup("Hva skal beholdes ved forkorting?") {
+                        Text("Intervaller og pauser beholdes alltid.").font(.footnote)
+                        Toggle("Hele oppvarmingen", isOn: $keepWarmup)
+                        Toggle("Hele nedtrappingen", isOn: $keepCooldown)
+                        Toggle("Alle styrkesett", isOn: $keepSets)
+                    }
+                    Button("Analyser økten") { request = UUID() }
+                        .disabled(request != nil).tint(ATHLTHTrainDesign.bronze)
+                    if request != nil { ProgressView() }
                 }
                 if analyzed {
                     ForEach(proposals) { proposal in
@@ -13627,7 +13742,24 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
                         timeLimit = min(180, max(5, Int(ceil(seconds / 300)) * 5))
                     }
                 }
-                .onChange(of: timeLimit) { _, _ in analyzed = false; proposals = [] }
+                .onChange(of: goal) { _, text in
+                    invalidate()
+                    let lower = text.lowercased()
+                    if let match = lower.firstMatch(of: #/\b([0-9]{1,3})\s*(?:minutter|minutt|minutes|mins|min)\b/#),
+                       let minutes = Int(match.1), (5...180).contains(minutes) {
+                        timeLimit = minutes
+                    }
+                    if lower.contains("behold") || lower.contains("keep") {
+                        if lower.contains("oppvarm") || lower.contains("warm") { keepWarmup = true }
+                        if lower.contains("nedtrapp") || lower.contains("avslut") || lower.contains("cool") { keepCooldown = true }
+                        if lower.contains("sett") || lower.contains("sets") { keepSets = true }
+                    }
+                }
+                .onChange(of: timeLimit) { _, _ in invalidate() }
+                .onChange(of: keepWarmup) { _, _ in invalidate() }
+                .onChange(of: keepCooldown) { _, _ in invalidate() }
+                .onChange(of: keepSets) { _, _ in invalidate() }
+                .task(id: request) { await analyze() }
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } } }
         }
     }

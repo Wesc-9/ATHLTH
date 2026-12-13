@@ -92,3 +92,131 @@ struct StrengthAIExerciseReplacementPicker: View {
         .presentationDetents([.medium, .large])
     }
 }
+
+struct StudioAlternativePicker: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var library: ExerciseLibraryStore
+    let original: String
+    let choices: [ExerciseLibraryEntry]
+    let reference: ExerciseLibraryEntry?
+    private var originalGear: [String] { reference?.exercise.equipment ?? [] }
+
+    private func sharedMuscles(_ entry: ExerciseLibraryEntry) -> [String] {
+        let keys = Set((reference?.exercise.primaryMuscles ?? []).map(ATHLTHExerciseReferenceResolver.key))
+        return entry.exercise.primaryMuscles.filter { keys.contains(ATHLTHExerciseReferenceResolver.key($0)) }
+    }
+    let onPick: (ExerciseLibraryEntry) -> Bool
+
+    @State private var reason = ""
+    @State private var gear = ""
+    @State private var search = ""
+    @State private var suggestions: [ExerciseLibraryEntry] = []
+    @State private var request: UUID?
+    @State private var stale = false
+
+    private func equipment(_ items: [String]) -> String {
+        items.map { item in
+            switch item.lowercased() {
+            case "dumbbell", "dumbbells", "dumbbell pair": return library.localizedEquipmentTitle("Dumbbells")
+            default: return library.localizedEquipmentTitle(item)
+            }
+        }.sorted().joined(separator: " + ")
+    }
+
+    private var selectedGear: String {
+        gear.isEmpty ? equipment(originalGear) : gear
+    }
+
+    private var candidates: [ExerciseLibraryEntry] {
+        choices.filter {
+            equipment($0.exercise.equipment) == selectedGear &&
+            (search.isEmpty || library.localizedExerciseName($0).localizedCaseInsensitiveContains(search)
+                || $0.canonicalName.localizedCaseInsensitiveContains(search))
+        }
+    }
+
+    private func invalidate() {
+        request = nil
+        suggestions = []
+    }
+
+    private func rank() async {
+        guard let token = request else { return }
+        let matches = candidates.map { (entry: $0, overlap: sharedMuscles($0).count) }
+        let pool = matches.sorted { $0.overlap > $1.overlap }.prefix(24).map({ $0.entry })
+        let labels = pool.map { $0.canonicalName + " / " + $0.exercise.primaryMuscles.joined(separator: ", ") }
+        let context = "Replace \(original) using \(selectedGear). Preference: \(reason.prefix(400))"
+        let indices = try? await ATHLTHIntelligenceEngine.localPlanningOrder(options: labels, context: context)
+        guard !Task.isCancelled, request == token else { return }
+        let order = indices ?? []
+        suggestions = (order + pool.indices.filter { !order.contains($0) }).prefix(3).map { pool[$0] }
+        request = nil
+    }
+
+    private func row(_ entry: ExerciseLibraryEntry) -> some View {
+        Button {
+            if onPick(entry) { dismiss() } else { stale = true }
+        } label: {
+            HStack {
+                ExerciseArtwork(entry: entry, size: 48).equatable()
+                VStack(alignment: .leading) {
+                    Text(library.localizedExerciseName(entry)).foregroundStyle(.primary)
+                    Text(equipment(entry.exercise.equipment)).font(.caption).foregroundStyle(.secondary)
+                    if let muscle = sharedMuscles(entry).first {
+                        Text("Felles hovedmuskel · " + library.localizedBodyPartTitle(muscle))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    var body: some View {
+        let results = candidates
+        let options = Set(choices.map { equipment($0.exercise.equipment) } + [equipment(originalGear)])
+        NavigationStack {
+            List {
+                Section(original) {
+                    Picker("Tilgjengelig utstyr", selection: Binding(get: { selectedGear }, set: { gear = $0 })) {
+                        ForEach(options.sorted(), id: \.self) { Text($0).tag($0) }
+                    }
+                    TextField("Hvorfor vil du bytte?", text: $reason, axis: .vertical)
+                    Button("Foreslå alternativer") { request = UUID() }
+                        .disabled(results.isEmpty || request != nil)
+                    if request != nil { ProgressView() }
+                    Text("Samme bevegelsesmønster og minst én felles hovedmuskel. Sett og repetisjoner beholdes. Velg vekt på nytt.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if stale { Text("Økten eller utvalget har endret seg. Åpne øvelsen på nytt.") }
+                if !suggestions.isEmpty {
+                    Section("Coach foreslår") { ForEach(suggestions) { row($0) } }
+                }
+                Section("Tilgjengelige øvelser") {
+                    if results.isEmpty { Text("Ingen treff. Prøv et annet utstyr eller søk.") }
+                    ForEach(results.filter { !suggestions.contains($0) }) { row($0) }
+                }
+            }
+            .navigationTitle("Finn alternativ")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $search, prompt: "Søk etter øvelse")
+            .onChange(of: gear) { _, _ in invalidate() }
+            .onChange(of: reason) { _, text in
+                invalidate()
+                let lower = text.lowercased()
+                for marker in ["jeg har ", "har kun ", "har bare ", "bruk ", "i have ", "use "] {
+                    guard let range = lower.range(of: marker) else { continue }
+                    let available = lower[range.upperBound...]
+                    if let match = options.sorted(by: { $0.count > $1.count }).first(where: {
+                        !$0.isEmpty && available.hasPrefix($0.lowercased())
+                    }) {
+                        gear = match
+                        break
+                    }
+                }
+            }
+            .onChange(of: search) { _, _ in invalidate() }
+            .task(id: request) { await rank() }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } } }
+        }
+    }
+}
