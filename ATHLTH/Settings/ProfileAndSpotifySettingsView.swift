@@ -3779,7 +3779,6 @@ struct ATHLTHAccountSecurityView: View {
     @EnvironmentObject private var messaging: MessagingStore
 
     @State private var showingSignOutConfirmation = false
-    @State private var showingGlobalSignOutConfirmation = false
     @State private var signOutInProgress = false
     @State private var sendingReset = false
     @State private var showingEmailChange = false
@@ -3926,13 +3925,6 @@ struct ATHLTHAccountSecurityView: View {
                                            subtitle: tr("Manage access and login history", "Administrer tilgang og innloggingshistorikk"))
                         }
                         .buttonStyle(.plain)
-                        SettingsDivider()
-                        Button { showingGlobalSignOutConfirmation = true } label: {
-                            accountLinkRow(icon: "rectangle.portrait.and.arrow.right",
-                                           title: tr("Sign out on all devices", "Logg ut av alle enheter"),
-                                           subtitle: tr("End all account sessions, including this device", "Avslutt alle innlogginger, også på denne enheten"))
-                        }
-                        .buttonStyle(.plain)
                         .disabled(signOutInProgress || sendingReset)
                     }
                 }
@@ -4013,18 +4005,6 @@ struct ATHLTHAccountSecurityView: View {
                 Task { await signOut() }
             }
             Button(tr("Cancel", "Avbryt"), role: .cancel) {}
-        }
-        .confirmationDialog(
-            tr("Sign out on all devices?", "Logge ut av alle enheter?"),
-            isPresented: $showingGlobalSignOutConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button(tr("Sign out everywhere", "Logg ut overalt"), role: .destructive) {
-                Task { await signOut(allDevices: true) }
-            }
-            Button(tr("Cancel", "Avbryt"), role: .cancel) {}
-        } message: {
-            Text(tr("All sessions will be revoked. Other devices may retain access until their current token expires.", "Alle innlogginger tilbakekalles. Andre enheter kan ha tilgang frem til gjeldende token utløper."))
         }
         .alert(
             statusIsError ? "ATHLTH" : tr("Check Your Email", "Sjekk e-posten din"),
@@ -4174,14 +4154,14 @@ struct ATHLTHAccountSecurityView: View {
         }
     }
 
-    private func signOut(allDevices: Bool = false) async {
+    private func signOut() async {
         guard !signOutInProgress, !sendingReset else { return }
         signOutInProgress = true
         statusMessage = nil
         defer { signOutInProgress = false }
 
         do {
-            try await accountService.signOut(allDevices: allDevices)
+            try await accountService.signOut()
             messaging.reset()
             session.clearAfterSignOut()
         } catch {

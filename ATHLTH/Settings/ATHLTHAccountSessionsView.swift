@@ -27,11 +27,15 @@ struct ATHLTHAccountSession: Decodable, Identifiable {
 struct ATHLTHAccountSessionsView: View {
     @EnvironmentObject private var accountService: SupabaseAccountService
     @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var messaging: MessagingStore
     @State private var entries: [ATHLTHAccountSession] = []
     @State private var loading = false
     @State private var errorText: String?
     @State private var selected: ATHLTHAccountSession?
     @State private var revoking = false
+    @State private var showingGlobalSignOutConfirmation = false
+    @State private var signingOut = false
+    @State private var signOutError: String?
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -54,6 +58,25 @@ struct ATHLTHAccountSessionsView: View {
                     .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
                 Text(tr("Revoked sessions may retain access until their current access token expires.", "Tilbakekalte innlogginger kan ha tilgang frem til gjeldende tilgangstoken utløper."))
                     .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+                PremiumSettingsCard {
+                    Button {
+                        showingGlobalSignOutConfirmation = true
+                    } label: {
+                        PremiumSettingsRow(
+                            icon: "rectangle.portrait.and.arrow.right",
+                            iconTint: .red,
+                            iconBackground: Color.red.opacity(0.07),
+                            title: tr("Sign out on all devices", "Logg ut av alle enheter"),
+                            subtitle: tr("End all account sessions, including this device", "Avslutt alle innlogginger, også på denne enheten"),
+                            titleColor: .red
+                        ) {
+                            if signingOut { ProgressView() }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(loading || revoking || signingOut || !session.signedIn)
+                    .accessibilityIdentifier("athlth-account-sign-out-all-devices")
+                }
             }
             .padding(18).frame(maxWidth: 720).frame(maxWidth: .infinity)
         }
@@ -63,7 +86,7 @@ struct ATHLTHAccountSessionsView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
-                    .disabled(loading || revoking)
+                    .disabled(loading || revoking || signingOut)
             }
         }
         .task(id: session.profile.userID) { entries = []; await load() }
@@ -76,6 +99,25 @@ struct ATHLTHAccountSessionsView: View {
                 Task { await revoke(item) }
             }
             Button(tr("Cancel", "Avbryt"), role: .cancel) { selected = nil }
+        }
+        .confirmationDialog(
+            tr("Sign out on all devices?", "Logge ut av alle enheter?"),
+            isPresented: $showingGlobalSignOutConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button(tr("Sign out everywhere", "Logg ut overalt"), role: .destructive) {
+                Task { await signOutEverywhere() }
+            }
+            Button(tr("Cancel", "Avbryt"), role: .cancel) {}
+        } message: {
+            Text(tr("All sessions will be revoked. Other devices may retain access until their current token expires.", "Alle innlogginger tilbakekalles. Andre enheter kan ha tilgang frem til gjeldende token utløper."))
+        }
+        .alert("ATHLTH", isPresented: Binding(
+            get: { signOutError != nil }, set: { if !$0 { signOutError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(signOutError ?? "")
         }
     }
 
@@ -103,7 +145,7 @@ struct ATHLTHAccountSessionsView: View {
                                 Button(role: .destructive) { selected = item } label: {
                                     Image(systemName: "rectangle.portrait.and.arrow.right")
                                 }
-                                .buttonStyle(.plain).foregroundStyle(.red).disabled(revoking)
+                                .buttonStyle(.plain).foregroundStyle(.red).disabled(revoking || signingOut)
                                 .accessibilityLabel(tr("Revoke access", "Trekk tilbake tilgang"))
                             }
                         }
@@ -120,7 +162,7 @@ struct ATHLTHAccountSessionsView: View {
     }
 
     @MainActor private func load() async {
-        guard !loading else { return }
+        guard !loading, !signingOut else { return }
         loading = true; errorText = nil
         let owner = session.profile.userID
         defer { loading = false }
@@ -133,8 +175,22 @@ struct ATHLTHAccountSessionsView: View {
         }
     }
 
+    @MainActor private func signOutEverywhere() async {
+        guard !loading, !revoking, !signingOut, session.signedIn else { return }
+        signingOut = true
+        signOutError = nil
+        defer { signingOut = false }
+        do {
+            try await accountService.signOut(allDevices: true)
+            messaging.reset()
+            session.clearAfterSignOut()
+        } catch {
+            signOutError = error.localizedDescription
+        }
+    }
+
     @MainActor private func revoke(_ item: ATHLTHAccountSession) async {
-        guard !revoking, !item.isCurrent, item.isActive else { return }
+        guard !revoking, !signingOut, !item.isCurrent, item.isActive else { return }
         revoking = true
         defer { revoking = false }
         do {
