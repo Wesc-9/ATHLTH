@@ -843,7 +843,7 @@ enum MuscleRecoveryEngine {
                     // labels. Unmapped work still participates in the time
                     // denominator, so it cannot inflate other muscle groups.
                     let secondary = groups.isEmpty ? [] : Array(Set(
-                        exercise.exercise.secondaryMuscles.compactMap(normalizedMuscleGroup)
+                        (exercise.exercise.secondaryMuscles ?? []).compactMap(normalizedMuscleGroup)
                     ).subtracting(groups)).sorted()
 
                     return (groups, secondary, completedSets)
