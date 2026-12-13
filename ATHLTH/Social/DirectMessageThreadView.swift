@@ -3999,6 +3999,7 @@ private struct MessageBubble: View {
                         lifecycleUpdate: lifecycleUpdate,
                         isMine: isMine,
                         isResponding: respondingToInvite,
+                        friend: friend,
                         organizerName: isMine
                             ? currentUserProfile.resolvedName : friend.resolvedName,
                         inviteeName: isMine

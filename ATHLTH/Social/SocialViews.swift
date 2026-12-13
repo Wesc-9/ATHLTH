@@ -54,14 +54,7 @@ struct ATHLTHWorkoutInvitationSection: View {
         }
     }
 
-    private var pendingInvites: [SocialWorkoutInviteDisplay] {
-        matchingInvites.filter { $0.participant.state == .invited }
-    }
-
-    private var acceptedInvites: [SocialWorkoutInviteDisplay] {
-        guard showsAccepted else { return [] }
-        return matchingInvites.filter { $0.participant.state == .accepted }
-    }
+    @State private var previewID: UUID?
 
     var body: some View {
         let matches = matchingInvites
@@ -132,12 +125,12 @@ struct ATHLTHWorkoutInvitationSection: View {
         return VStack(alignment: .leading, spacing: 13) {
             HStack(alignment: .center, spacing: 12) {
                 if let creator = invite.creator {
-                    SocialAvatar(profile: creator, size: 44)
+                    SocialAvatar(profile: creator, size: 52)
                 } else {
                     Image(systemName: "person.crop.circle.fill")
                         .font(.title2)
                         .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-                        .frame(width: 44, height: 44)
+                        .frame(width: 52, height: 52)
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
@@ -151,7 +144,7 @@ struct ATHLTHWorkoutInvitationSection: View {
                         .font(.subheadline)
                         .foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
                         .lineLimit(2)
-                    Text(invite.session.startedAt.formatted(
+                    Text((invite.session.invitePayload?.workout.scheduledStart ?? invite.session.startedAt).formatted(
                         date: .abbreviated, time: .shortened
                     ))
                     .font(.caption)
@@ -169,59 +162,73 @@ struct ATHLTHWorkoutInvitationSection: View {
                 }
             }
 
-            HStack(spacing: 10) {
-                Button {
-                    respond(to: invite, accept: false)
-                } label: {
-                    Text(accepted
-                         ? ATHLTHLocalization.choose(
-                             english: "Leave", norwegian: "Forlat"
-                         )
-                         : ATHLTHLocalization.choose(
-                             english: "Decline", norwegian: "Avslå"
-                         ))
-                        .frame(maxWidth: .infinity)
+            if let payload = invite.session.invitePayload {
+                if payload.resolvedParticipationMode != .remote, let place = payload.workout.meetingPoint {
+                    Label(place.name, systemImage: "mappin").font(.caption)
                 }
-                .buttonStyle(.bordered)
-                .disabled(respondingToID != nil)
-
-                Button {
-                    if accepted {
-                        openedInvite = invite
-                    } else {
-                        respond(to: invite, accept: true)
-                    }
-                } label: {
-                    HStack {
-                        if respondingToID == invite.participant.id {
-                            ProgressView().tint(.white).controlSize(.small)
-                        }
-                        Text(accepted
-                             ? ATHLTHLocalization.choose(
-                                 english: "Open workout", norwegian: "Åpne økt"
-                             )
-                             : ATHLTHLocalization.choose(
-                                 english: "Accept", norwegian: "Godta"
-                             ))
-                    }
-                    .frame(maxWidth: .infinity)
+                ATHLTHInvitePreviewLine(workout: payload.workout)
+                if previewID == invite.id {
+                    ATHLTHWorkoutCompactOutlineView(
+                        blocks: ATHLTHUnifiedWorkout.editorBlocks(from: payload.workout),
+                        isRunning: payload.workout.kind == .running || payload.workout.kind == .walking,
+                        showsExerciseArtwork: true, previewRoutes: payload.route.map { [$0] } ?? []
+                    )
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(ATHLTHTrainTogetherDesign.accent)
-                .disabled(respondingToID != nil)
             }
-            .controlSize(.regular)
+            invitationActions(invite, accepted: accepted)
         }
-        .padding(15)
-        .athlthTrainTogetherCard(radius: 19, subtle: true)
+        .padding(18)
+        .athlthTrainTogetherCard(radius: 24, subtle: true)
         .overlay {
             if invite.session.id == highlightedSessionID {
-                RoundedRectangle(cornerRadius: 19, style: .continuous)
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .strokeBorder(ATHLTHTrainTogetherDesign.accent, lineWidth: 2)
                     .allowsHitTesting(false)
             }
         }
         .accessibilityIdentifier("athlth-workout-invite-\(invite.participant.id)")
+    }
+
+    private func invitationActions(_ invite: SocialWorkoutInviteDisplay, accepted: Bool) -> some View {
+        HStack(spacing: 12) {
+            if accepted {
+                Button(ATHLTHLocalization.choose(english: "Leave", norwegian: "Forlat"), role: .destructive) {
+                    respond(to: invite, accept: false)
+                }.buttonStyle(.bordered)
+                Button {
+                    openedInvite = invite
+                } label: {
+                    Text(ATHLTHLocalization.choose(english: "Open workout", norwegian: "Åpne økt"))
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                }.buttonStyle(.borderedProminent)
+            } else {
+                if invite.session.invitePayload != nil {
+                    Button {
+                        previewID = previewID == invite.id ? nil : invite.id
+                    } label: {
+                        Text(previewID == invite.id
+                             ? ATHLTHLocalization.choose(english: "Hide", norwegian: "Skjul")
+                             : ATHLTHLocalization.choose(english: "View workout", norwegian: "Se økt"))
+                            .frame(maxWidth: .infinity, minHeight: 32)
+                    }.buttonStyle(.bordered)
+                }
+                Menu {
+                    Button(ATHLTHLocalization.choose(english: "Accept", norwegian: "Godta")) {
+                        respond(to: invite, accept: true)
+                    }
+                    Button(ATHLTHLocalization.choose(english: "Decline", norwegian: "Avslå"), role: .destructive) {
+                        respond(to: invite, accept: false)
+                    }
+                } label: {
+                    Label(ATHLTHLocalization.choose(english: "Reply", norwegian: "Svar"), systemImage: "chevron.down")
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                }.buttonStyle(.borderedProminent)
+            }
+            if respondingToID == invite.id { ProgressView().controlSize(.small) }
+        }
+        .controlSize(.large)
+        .tint(ATHLTHTrainTogetherDesign.accent)
+        .disabled(respondingToID != nil)
     }
 
     private func respond(to invite: SocialWorkoutInviteDisplay, accept: Bool) {

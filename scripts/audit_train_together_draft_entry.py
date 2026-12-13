@@ -100,7 +100,9 @@ quick = Path("ATHLTH/Planning/QuickStartFlowViews.swift").read_text()
 revision = Path("ATHLTH/Social/TrainTogetherLiveDraftRoomView.swift").read_text()
 ipad_entry = Path("ATHLTH/Studio/ATHLTHStudioWorkoutEntryView.swift").read_text()
 settings_view = Path("ATHLTH/Settings/ATHLTHSettingsView.swift").read_text()
-assert "private var studioPlanWorkspace: AnyView {\n        plannedStudio" in builder
+workspace = builder.split("private var studioPlanWorkspace: AnyView {", 1)[1].split("\n    }", 1)[0]
+assert workspace.index("workbenchHistoryBar") < workspace.index("plannedStudio")
+assert "if " not in workspace and "switch " not in workspace
 assert "workoutBuilderToolbarButton" in builder
 assert "onSwitchToBasic(snapshot)" not in builder
 assert "quickStartFooter(canSave, requiresDetailedExecution" in builder

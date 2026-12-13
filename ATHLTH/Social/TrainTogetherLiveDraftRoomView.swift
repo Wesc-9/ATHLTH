@@ -806,7 +806,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                             ATHLTHTrainTogetherSurface(spacing: 8) {
                                 Button(action: invitationResponse) {
                                     Label(tr("Accept invitation", "Godta invitasjon"), systemImage: "checkmark.circle")
-                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                        .frame(maxWidth: .infinity, minHeight: 52)
                                 }.buttonStyle(.borderedProminent).tint(accent)
                                 if let invitationDecline {
                                     Button(tr("Decline", "Avslå"), role: .destructive, action: invitationDecline)
@@ -817,10 +817,10 @@ struct TrainTogetherLiveDraftRoomView: View {
                         if let onResumeWorkout {
                             Button(action: onResumeWorkout) {
                                 Label(tr("Resume workout", "Fortsett økt"), systemImage: "play.fill")
-                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .frame(maxWidth: .infinity, minHeight: 52)
                             }.buttonStyle(.borderedProminent).tint(accent)
                         } else if canTrainSolo { soloAction }
-                        if canJoinStartedWorkout {
+                        if onResumeWorkout == nil && canJoinStartedWorkout {
                             ATHLTHTrainTogetherSurface {
                                 Label(tr("Your partner has started", "Treningspartneren har startet"), systemImage: "person.2.fill")
                                     .font(.headline)
@@ -830,7 +830,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                                 if draft.partnerApproved {
                                     Button { Task { await openGuestLobby() } } label: {
                                         Label(tr("Join ongoing workout", "Bli med på pågående økt"), systemImage: "play.circle.fill")
-                                            .frame(maxWidth: .infinity, minHeight: 44)
+                                            .frame(maxWidth: .infinity, minHeight: 52)
                                     }.buttonStyle(.borderedProminent).tint(accent).disabled(joiningGuestLobby)
                                 } else {
                                     Button {
@@ -838,12 +838,12 @@ struct TrainTogetherLiveDraftRoomView: View {
                                         proxy.scrollTo("shared-lobby-navigation", anchor: .top)
                                     } label: {
                                         Label(tr("Review workout", "Godkjenn økten først"), systemImage: "checkmark.seal")
-                                            .frame(maxWidth: .infinity, minHeight: 44)
+                                            .frame(maxWidth: .infinity, minHeight: 52)
                                     }.buttonStyle(.borderedProminent).tint(accent)
                                 }
                             }
                         }
-                        if !openedFromReady && !canJoinStartedWorkout && !hasEnteredWorkoutExecution {
+                        if onResumeWorkout == nil && !openedFromReady && !canJoinStartedWorkout && !hasEnteredWorkoutExecution {
                         ATHLTHTrainTogetherSurface {
                             HStack {
                                 Text(tr("Overview", "Oversikt")).font(.headline)
@@ -865,13 +865,13 @@ struct TrainTogetherLiveDraftRoomView: View {
                                         else { Task { await openOwnerReady() } }
                                     } label: {
                                         Label(tr("Start workout", "Start økt"), systemImage: "play.circle.fill")
-                                            .frame(maxWidth: .infinity, minHeight: 44)
+                                            .frame(maxWidth: .infinity, minHeight: 52)
                                     }.buttonStyle(.borderedProminent).tint(accent)
                                     .disabled(openingReady || convertingToSolo || cancellingLobby)
                                 } else if matchingInvite != nil {
                                     Button { Task { await openGuestLobby() } } label: {
                                         Label(tr("Join workout", "Bli med på økten"), systemImage: "person.2.fill")
-                                            .frame(maxWidth: .infinity, minHeight: 44)
+                                            .frame(maxWidth: .infinity, minHeight: 52)
                                     }.buttonStyle(.borderedProminent).tint(accent)
                                 }
                             } else if needsApprovalAction {
@@ -906,7 +906,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                                 } label: {
                                     Label(tr("Accept all displayed proposals", "Godta alle viste forslag"),
                                           systemImage: "checkmark.circle.fill")
-                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                        .frame(maxWidth: .infinity, minHeight: 52)
                                 }
                                 .buttonStyle(.borderedProminent).tint(accent)
                                 .disabled(acceptingAll || live.isWorking || paceSaving)
@@ -1238,7 +1238,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                 } label: {
                     Label(tr("Start now · keep invitation", "Start nå · behold invitasjon"), systemImage: "person.2.fill")
                         .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(maxWidth: .infinity, minHeight: 52)
                 }
                 .buttonStyle(.borderedProminent).tint(accent)
                 .disabled(openingReady || convertingToSolo || cancellingLobby || live.isWorking)
@@ -1250,7 +1250,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             } label: {
                 Label(tr("Convert to solo workout", "Gjør om til aleneøkt"), systemImage: "play.fill")
                     .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .frame(maxWidth: .infinity, minHeight: 52)
             }
             .buttonStyle(.borderedProminent).tint(accent)
             .disabled(convertingToSolo || cancellingLobby || openingReady)
@@ -1729,28 +1729,38 @@ struct TrainTogetherLiveDraftRoomView: View {
                     Circle().fill(accent).frame(width: 7, height: 7)
                 }
             }
-            ForEach([draft.ownerID, draft.partnerID], id: \.self) { id in
-                let person = people.first { $0.sessionID == active.id && $0.userID == id }
-                let state = lobbyCompanion.liveStates.first { $0.sessionID == active.id && $0.userID == id }
-                let validSample = lobbyCompanion.errorMessage == nil && state.map { sample in
-                    person?.workoutStartedAt.map { sample.updatedAt >= $0 } ?? false
-                } == true ? state : nil
-                ATHLTHLobbyLiveAthleteRow(name: name(id), participant: person, sample: validSample)
+            if let workout = live.workout, workout.trainTogetherIndoor != true,
+               let routeID = workout.routeID, let route = lobbyRoute(routeID) {
+                DisclosureGroup(tr("Route map", "Rutekart")) {
+                    RouteMapSnapshotThumbnail(route: route, height: 160)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                }.tint(accent)
             }
+            DisclosureGroup(tr("Participant details", "Deltakerdetaljer")) {
+                ForEach([draft.ownerID, draft.partnerID], id: \.self) { id in
+                    let person = people.first { $0.sessionID == active.id && $0.userID == id }
+                    let state = lobbyCompanion.liveStates.first { $0.sessionID == active.id && $0.userID == id }
+                    let validSample = lobbyCompanion.errorMessage == nil && state.map { sample in
+                        person?.workoutStartedAt.map { sample.updatedAt >= $0 } ?? false
+                    } == true ? state : nil
+                    ATHLTHLobbyLiveAthleteRow(name: name(id), participant: person, sample: validSample)
+                }
+            }.tint(accent)
             if completed {
                 Button { selectedTab = .recap } label: {
                     Label(tr("View recap", "Se treningssammendrag"), systemImage: "chart.bar")
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(maxWidth: .infinity, minHeight: 52)
                 }.buttonStyle(.borderedProminent).tint(accent)
-            } else if !isOwner, let invite = matchingInvite,
-                      !people.contains(where: { $0.sessionID == active.id && $0.userID == session.profile.userID && ($0.workoutStartedAt != nil || $0.workoutFinishedAt != nil) }) {
-                Button { Task { await openGuestLobby() } } label: {
-                    Label(draft.partnerApproved
-                          ? tr("Join workout", "Bli med på økten")
-                          : tr("Review workout before joining", "Godkjenn økten før du blir med"), systemImage: "person.2.fill")
+            } else if selectedTab == .participants && canJoinStartedWorkout {
+                Button { selectedTab = .overview } label: {
+                    Label(tr("View start options", "Se startvalg"), systemImage: "person.2.fill")
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                }.buttonStyle(.bordered).tint(accent)
+            } else if partnerAccepted(draft), draft.cancelledAt == nil, !live.isWithdrawn(sourceWorkoutID) {
+                Button { selectedTab = .workout } label: {
+                    Label(tr("Exercises and reactions", "Øvelser og reaksjoner"), systemImage: "hand.thumbsup")
                         .frame(maxWidth: .infinity, minHeight: 44)
-                }.buttonStyle(.borderedProminent).tint(accent)
-                .disabled(joiningGuestLobby || invite.participant.state == .declined || !partnerAccepted(draft))
+                }.buttonStyle(.bordered).tint(accent)
             }
         }
     }
@@ -1768,6 +1778,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                finalResultsSessionID == active.id, finalResults.count == 2,
                let mine = finalResults.first(where: { $0.userID == session.profile.userID }),
                let other = finalResults.first(where: { $0.userID != session.profile.userID }),
+               (0...864000).contains(mine.durationSeconds), (0...864000).contains(other.durationSeconds),
                Set(finalResults.map(\.userID)) == Set([draft.ownerID, draft.partnerID]),
                people.contains(where: { $0.sessionID == active.id && $0.userID == mine.userID && $0.workoutFinishedAt != nil }),
                people.contains(where: { $0.sessionID == active.id && $0.userID == other.userID && $0.workoutFinishedAt != nil }) {
@@ -1863,7 +1874,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                 } label: {
                     Label(tr("Train together again", "Tren sammen igjen"), systemImage: "repeat")
                         .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(maxWidth: .infinity, minHeight: 52)
                 }
                 .buttonStyle(.borderedProminent).tint(accent)
             }
@@ -1871,20 +1882,53 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     private func finalComparison(_ mine: RoomFinalResult, _ other: RoomFinalResult) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(tr("Differences", "Forskjeller")).font(.subheadline.bold())
-            if let a = mine.distanceMeters, let b = other.distanceMeters,
-               a.isFinite, b.isFinite, a >= 0, b >= 0 {
-                Label(abs(a - b).formatted(.number.precision(.fractionLength(0))) + " m", systemImage: "arrow.left.and.right")
-            }
-            if (0...864000).contains(mine.durationSeconds), (0...864000).contains(other.durationSeconds) {
-                Label(Duration.seconds(abs(mine.durationSeconds - other.durationSeconds)).formatted(.time(pattern: .hourMinuteSecond)),
-                      systemImage: "clock")
-            }
-            if let a = mine.exerciseCount, let b = other.exerciseCount, a >= 0, b >= 0 {
-                Label(String(abs(a - b)) + tr(" exercises", " øvelser"), systemImage: "dumbbell")
-            }
-        }.font(.subheadline.monospacedDigit()).foregroundStyle(accent)
+        let ownTime = Duration.seconds(mine.durationSeconds).formatted(.time(pattern: .hourMinuteSecond))
+        let partnerTime = Duration.seconds(other.durationSeconds).formatted(.time(pattern: .hourMinuteSecond))
+        return VStack(alignment: .leading, spacing: 12) {
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+                GridRow {
+                    Text(tr("Results", "Resultat"))
+                    Text(tr("You", "Du"))
+                    Text(name(other.userID))
+                }.font(.subheadline.bold())
+                GridRow {
+                    Text(tr("Time", "Tid"))
+                    Text(ownTime)
+                    Text(partnerTime)
+                }.accessibilityElement(children: .combine)
+                if let a = mine.distanceMeters, let b = other.distanceMeters, a.isFinite, b.isFinite, a >= 0, b >= 0 {
+                    GridRow {
+                        Text(tr("Distance", "Distanse"))
+                        Text((a / 1000).formatted(.number.precision(.fractionLength(2))) + " km")
+                        Text((b / 1000).formatted(.number.precision(.fractionLength(2))) + " km")
+                    }.accessibilityElement(children: .combine)
+                }
+                if let a = mine.exerciseCount, let b = other.exerciseCount, a >= 0, b >= 0 {
+                    GridRow {
+                        Text(tr("Exercises", "Øvelser"))
+                        Text(String(a))
+                        Text(String(b))
+                    }.accessibilityElement(children: .combine)
+                }
+            }.font(.caption.monospacedDigit())
+            DisclosureGroup(tr("Differences", "Forskjeller")) {
+                    if let a = mine.distanceMeters, let b = other.distanceMeters,
+                       a.isFinite, b.isFinite, a >= 0, b >= 0 {
+                        Label(abs(a - b).formatted(.number.precision(.fractionLength(0))) + " m", systemImage: "arrow.left.and.right")
+                    }
+                    if (0...864000).contains(mine.durationSeconds), (0...864000).contains(other.durationSeconds) {
+                        Label(Duration.seconds(abs(mine.durationSeconds - other.durationSeconds)).formatted(.time(pattern: .hourMinuteSecond)),
+                              systemImage: "clock")
+                    }
+                    if let a = mine.exerciseCount, let b = other.exerciseCount, a >= 0, b >= 0 {
+                        Label(String(abs(a - b)) + tr(" exercises", " øvelser"), systemImage: "dumbbell")
+                    }
+            }.font(.subheadline.monospacedDigit()).tint(accent)
+            ShareLink(item: tr("My workout time", "Min treningstid") + " · " + ownTime + " · ATHLTH") {
+                Label(tr("Share my time", "Del min tid"), systemImage: "square.and.arrow.up")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }.buttonStyle(.bordered)
+        }
     }
 
     private func repeatWorkoutSheet(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
@@ -1928,7 +1972,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                             if repeatSending { ProgressView().tint(.white) }
                             Text(repeatDrafts.isEmpty ? tr("Create and send invitations", "Opprett og send invitasjoner")
                                  : tr("Continue sending", "Fortsett å sende"))
-                        }.frame(maxWidth: .infinity, minHeight: 44)
+                        }.frame(maxWidth: .infinity, minHeight: 52)
                     }
                     .buttonStyle(.borderedProminent).tint(accent)
                     .disabled(repeatSending || (repeatDrafts.isEmpty && repeatStart <= Date()))
@@ -2093,7 +2137,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                     .eq("session_id", value: sessionID).execute().value
                 guard !Task.isCancelled, session.signedIn, session.profile.userID == owner,
                       client.auth.currentUser?.id == owner, matchingSession?.id == sessionID else { return }
-                let orderedResults = results.sorted { $0.userID.uuidString < $1.userID.uuidString }
+                let orderedResults = results.filter { (0...864000).contains($0.durationSeconds) }.sorted { $0.userID.uuidString < $1.userID.uuidString }
                 if finalResults != orderedResults { finalResults = orderedResults }
                 if finalResultsSessionID != sessionID { finalResultsSessionID = sessionID }
             }

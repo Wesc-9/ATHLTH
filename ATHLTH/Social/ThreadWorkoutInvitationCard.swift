@@ -1,5 +1,41 @@
 import SwiftUI
 
+/// Resolve only bundled artwork from the local catalog. Never load a sender-supplied URL.
+struct ATHLTHInvitePreviewLine: View {
+    let workout: PlannedSession
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let first = workout.exercises.first {
+                ATHLTHInviteThumbnail(exercise: first, symbol: workout.kind.systemImage)
+                Text(first.embeddedExercise.displayName).lineLimit(2)
+                if workout.exercises.count > 1 {
+                    Text("+\(workout.exercises.count - 1)").monospacedDigit()
+                }
+            } else {
+                Label(workout.kind.title, systemImage: workout.kind.systemImage)
+            }
+        }.font(.subheadline).accessibilityElement(children: .combine)
+    }
+}
+
+private struct ATHLTHInviteThumbnail: View {
+    @EnvironmentObject private var library: ExerciseLibraryStore
+    let exercise: PlannedExercise
+    let symbol: String
+
+    var body: some View {
+        if let id = exercise.exerciseID ?? exercise.embeddedExercise.libraryExerciseID,
+           let entry = library.cachedInvitationArtwork(for: id), entry.imageStartURL?.isFileURL == true,
+           entry.imageStartURL?.path.hasPrefix(Bundle.main.bundleURL.path + "/") == true {
+            ExerciseArtwork(entry: entry, size: 48).equatable()
+        } else {
+            Image(systemName: symbol).frame(width: 48, height: 48)
+                .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 12))
+        }
+    }
+}
+
 /// A small, inexpensive timeline preview. Workout details are only built when
 /// the user opens the sheet; no maps, workout blocks or exercise rows in chat.
 struct ThreadWorkoutInvitationCard: View {
@@ -8,6 +44,7 @@ struct ThreadWorkoutInvitationCard: View {
     let lifecycleUpdate: WorkoutInviteLifecycleUpdate?
     let isMine: Bool
     let isResponding: Bool
+    let friend: SocialProfileCard
     let organizerName: String
     let inviteeName: String
     let onAccept: () -> Void
@@ -62,32 +99,14 @@ struct ThreadWorkoutInvitationCard: View {
         }
     }
 
-    private var subtitle: String {
-        if workout.allowInviteeExercises == true {
-            return workout.kind.title + " · " +
-                ATHLTHLocalization.choose(
-                    english: "Shared workout draft",
-                    norwegian: "Bygg og gjennomfør økten sammen")
-        }
-        return workout.kind.title + " · " + (
-            workout.trainTogetherMode == .sameWorkout
-            ? ATHLTHLocalization.choose(english: "Same time, different locations", norwegian: "Samme tid, hvert vårt sted")
-            : ATHLTHLocalization.choose(english: "Train in person", norwegian: "Trene fysisk sammen")
-        )
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button {
                 showingDetails = true
             } label: {
                 HStack(alignment: .center, spacing: 11) {
-                    Image(systemName: workout.kind.systemImage)
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(ATHLTHTheme.accentDeep)
-                        .frame(width: 43, height: 43)
-                        .background(ATHLTHTheme.accentSoft.opacity(0.55),
-                                    in: RoundedRectangle(cornerRadius: 14))
+                    SocialAvatar(profile: friend, size: 52)
+                        .accessibilityLabel(friend.resolvedName)
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(workout.title)
@@ -116,10 +135,7 @@ struct ThreadWorkoutInvitationCard: View {
                         .foregroundStyle(ATHLTHTheme.mutedText)
                 }
             } else {
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHTheme.mutedText)
-                    .fixedSize(horizontal: false, vertical: true)
+                ATHLTHInvitePreviewLine(workout: workout)
 
                 VStack(alignment: .leading, spacing: 6) {
                     Label(workout.trainTogetherMode == .sameWorkout
@@ -159,45 +175,29 @@ struct ThreadWorkoutInvitationCard: View {
                 }
 
                 if state.canRespond && !isMine {
-                    HStack(spacing: 8) {
-                        Button(
-                            ATHLTHLocalization.choose(english: "Decline", norwegian: "Avslå"),
-                            action: onDecline
-                        )
-                        .buttonStyle(.bordered)
-                        .frame(maxWidth: .infinity)
-
-                        Button(
-                            workout.allowInviteeExercises == true
-                                ? ATHLTHLocalization.choose(
-                                    english: "Join planning", norwegian: "Bli med og planlegg")
-                                : ATHLTHLocalization.choose(
-                                    english: "Accept", norwegian: "Godta"),
-                            action: onAccept
-                        )
-                        .buttonStyle(.borderedProminent)
-                        .tint(ATHLTHTheme.accentDeep)
-                        .frame(maxWidth: .infinity)
+                    HStack {
+                        Button(ATHLTHLocalization.choose(english: "View workout", norwegian: "Se økt")) {
+                            showingDetails = true
+                        }.buttonStyle(.bordered)
+                        Menu {
+                            Button(workout.allowInviteeExercises == true
+                                   ? ATHLTHLocalization.choose(english: "Join planning", norwegian: "Bli med og planlegg")
+                                   : ATHLTHLocalization.choose(english: "Accept", norwegian: "Godta"), action: onAccept)
+                            Button(ATHLTHLocalization.choose(english: "Decline", norwegian: "Avslå"),
+                                   role: .destructive, action: onDecline)
+                        } label: {
+                            Text(ATHLTHLocalization.choose(english: "Reply", norwegian: "Svar"))
+                        }.buttonStyle(.borderedProminent)
                     }
-                    .controlSize(.small)
+                    .controlSize(.large)
+                    .tint(ATHLTHTheme.accentDeep)
                     .disabled(isResponding)
                 }
             }
         }
-        .padding(14)
+        .padding(18)
         .frame(maxWidth: 310, alignment: .leading)
-        .background(
-            LinearGradient(
-                colors: [Color.white, ATHLTHTheme.cardWarm.opacity(0.78)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 20, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(ATHLTHTheme.accentDeep.opacity(0.10), lineWidth: 0.8)
-        }
+        .athlthTrainTogetherCard(radius: 24)
         .confirmationDialog(
             ATHLTHLocalization.choose(english: "Withdraw invitation?", norwegian: "Trekke tilbake invitasjonen?"),
             isPresented: $confirmingWithdrawal, titleVisibility: .visible
@@ -900,7 +900,7 @@ struct PlannedWorkoutLobbyView: View {
                 }
             } else {
             if sharedDraft.draft != nil { sharedPlanningCard }
-            ATHLTHLobbyExerciseCard(workout: displayedWorkout, routes: lobbyRoutes) {
+            ATHLTHLobbyExerciseCard(workout: displayedWorkout, routes: lobbyRoutes, collapsible: true) {
                 if let minutes = displayedWorkout.durationMinutes {
                     Label("\(minutes) min", systemImage: "clock").font(.caption).foregroundStyle(.secondary)
                 }

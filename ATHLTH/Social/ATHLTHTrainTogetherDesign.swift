@@ -555,6 +555,28 @@ struct ATHLTHLobbyStatusCard: View {
     private var pairProgress: some View {
         TimelineView(.periodic(from: .now, by: 5)) { clock in
             VStack(alignment: .leading, spacing: 10) {
+                let measured = markers.filter { $0.fraction?.isFinite == true }
+                if measured.count == 2 {
+                    GeometryReader { geometry in
+                        let span = max(0, geometry.size.width - 32)
+                        ZStack(alignment: .topLeading) {
+                            Capsule().fill(Color.secondary.opacity(0.22))
+                                .frame(width: span, height: 4).offset(x: 16, y: 34)
+                            ForEach(Array(measured.enumerated()), id: \.element.id) { index, marker in
+                                let x = span * CGFloat(min(1, max(0, marker.fraction ?? 0)))
+                                Rectangle().fill(ATHLTHTrainTogetherDesign.accent)
+                                    .frame(width: 2, height: 8).offset(x: x + 15, y: index == 0 ? 28 : 36)
+                                avatar(marker).offset(x: x + 1, y: index == 0 ? 0 : 42)
+                                    .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: x)
+                            }
+                        }
+                    }.frame(height: 72).accessibilityHidden(true)
+                    HStack {
+                        Text(tr("Start", "Start"))
+                        Spacer()
+                        Text(finishLabel ?? tr("Finish", "Mål"))
+                    }.font(.caption).foregroundStyle(.secondary)
+                }
                 ForEach(markers) { marker in
                     VStack(alignment: .leading, spacing: 5) {
                         HStack {
@@ -567,7 +589,7 @@ struct ATHLTHLobbyStatusCard: View {
                                 Text(marker.metric ?? marker.status ?? "—").font(.caption.monospacedDigit())
                             }
                         }
-                        if let value = marker.fraction, value.isFinite {
+                        if measured.count < 2, let value = marker.fraction, value.isFinite {
                             ProgressView(value: min(1, max(0, value))).tint(ATHLTHTrainTogetherDesign.accent)
                         }
                     }.accessibilityElement(children: .combine)
@@ -611,20 +633,40 @@ struct ATHLTHLobbyGoalLine: Identifiable {
 
 struct ATHLTHLobbyPeopleCard: View {
     let markers: [ATHLTHLobbyTrackMarker]
+    var duel = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        ATHLTHTrainTogetherSurface(spacing: 12) {
-            HStack {
-                Text(ATHLTHLocalization.choose(english: "Participants", norwegian: "Deltakere")).font(.headline)
-                Spacer()
-                Text("\(markers.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        if duel && markers.count == 2 {
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+            layout {
+                tile(markers[0], size: 64)
+                Text("VS").font(.headline.bold()).italic()
+                    .foregroundStyle(Color(red: 0.95, green: 0.81, blue: 0.53))
+                    .frame(minHeight: typeSize.isAccessibilitySize ? 24 : 70)
+                tile(markers[1], size: 64)
             }
+            .padding(20)
+            .foregroundStyle(.white)
+            .background(LinearGradient(colors: [Color(red: 0.14, green: 0.23, blue: 0.33),
+                                               Color(red: 0.045, green: 0.09, blue: 0.16)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        in: RoundedRectangle(cornerRadius: 24))
+        } else {
+            roster
+        }
+    }
+
+    private var roster: some View {
+        ATHLTHTrainTogetherSurface(spacing: 16) {
             if markers.count <= 2 {
-                HStack(spacing: 18) {
-                    ForEach(markers) { person in tile(person, size: 58) }
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(alignment: .top, spacing: 18))
+                layout {
+                    ForEach(markers) { person in tile(person, size: 60) }
                 }
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 78), spacing: 8)], spacing: 14) {
-                    ForEach(Array(markers.prefix(8))) { person in tile(person, size: 44) }
+                    ForEach(Array(markers.prefix(8))) { person in tile(person, size: 48) }
                 }
                 if markers.count > 8 {
                     Text("+\(markers.count - 8) " + ATHLTHLocalization.choose(english: "more participants", norwegian: "flere deltakere"))
@@ -647,9 +689,15 @@ struct ATHLTHLobbyPeopleCard: View {
                         .background(ATHLTHTrainTogetherDesign.accentSoft, in: Circle())
                 }
             }
-            Text(person.name).font(.caption.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
+            .padding(3)
+            .overlay {
+                Circle().strokeBorder(person.accepted && person.readyForStart == true ? Color.green : Color.secondary.opacity(0.25), lineWidth: 2)
+            }
+            .accessibilityHidden(true)
+            Text(person.name).font(.subheadline.weight(.semibold)).lineLimit(typeSize.isAccessibilitySize ? nil : 2).multilineTextAlignment(.center)
             Text(person.status ?? (person.accepted ? ATHLTHLocalization.choose(english: "Accepted", norwegian: "Godtatt") : ATHLTHLocalization.choose(english: "Invited", norwegian: "Invitert")))
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(.caption).multilineTextAlignment(.center)
+                .foregroundStyle(duel && markers.count == 2 ? Color.white.opacity(0.85) : ATHLTHTrainTogetherDesign.secondary)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
@@ -907,6 +955,21 @@ struct ATHLTHLobbyLiveAthleteRow: View {
             if let title = sample?.payload.currentTitle, participant?.workoutFinishedAt == nil {
                 Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
+            if let sample, participant?.isTraining == true, participant?.workoutFinishedAt == nil {
+                TimelineView(.periodic(from: .now, by: 5)) { clock in
+                    if (0...20).contains(clock.date.timeIntervalSince(sample.updatedAt)) {
+                        HStack {
+                            if let number = sample.payload.currentSetNumber, let count = sample.payload.currentSetCount,
+                               number > 0, number <= count {
+                                Label(ATHLTHLocalization.choose(english: "Set", norwegian: "Sett") + " \(number)/\(count)", systemImage: "dumbbell")
+                            }
+                            if sample.payload.isResting == true {
+                                Label(ATHLTHLocalization.choose(english: "Rest", norwegian: "Pause"), systemImage: "pause.circle")
+                            }
+                        }.font(.caption.monospacedDigit())
+                    }
+                }
+            }
             if let progress, progress.total > 0 {
                 ProgressView(value: progress.fraction)
                     .tint(ATHLTHTrainTogetherDesign.accent)
@@ -944,34 +1007,52 @@ struct ATHLTHLobbyExerciseCard<Actions: View>: View {
     let workout: PlannedSession
     let routes: [TrainingRoute]
     var revision: Int? = nil
+    var collapsible = false
     @ViewBuilder let actions: Actions
+    @State private var expanded = false
 
     var body: some View {
         ATHLTHTrainTogetherSurface(spacing: 10) {
-            HStack {
-                Text(ATHLTHLocalization.choose(english: "Exercises", norwegian: "Øvelser"))
-                    .font(.headline)
-                Spacer()
-                if let revision {
-                    Text(ATHLTHLocalization.choose(english: "Version", norwegian: "Versjon") + " \(revision)")
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
+            if collapsible {
+                DisclosureGroup(isExpanded: $expanded) {
+                    if expanded { outline }
+                } label: {
+                    heading.frame(minHeight: 44)
+                }.tint(ATHLTHTrainTogetherDesign.accent)
+            } else {
+                heading
+                outline
             }
-            if let routeID = workout.routeID,
-               let route = routes.first(where: { $0.id == routeID || $0.sharedSourceRouteID == routeID }) {
-                RouteMapSnapshotThumbnail(route: route, height: 150)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Route preview", norwegian: "Rutebilde"))
-            }
-            ATHLTHWorkoutCompactOutlineView(
-                blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout),
-                isRunning: workout.kind == .running || workout.kind == .walking,
-                showsExerciseArtwork: true,
-                previewRoutes: routes
-            )
             actions
         }
         .accessibilityIdentifier("athlth-lobby-exercises")
+    }
+
+    private var heading: some View {
+        HStack {
+            Text(ATHLTHLocalization.choose(english: "Exercises", norwegian: "Øvelser"))
+                .font(.headline)
+            Spacer()
+            if let revision {
+                Text(ATHLTHLocalization.choose(english: "Version", norwegian: "Versjon") + " \(revision)")
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder private var outline: some View {
+        if let routeID = workout.routeID,
+           let route = routes.first(where: { $0.id == routeID || $0.sharedSourceRouteID == routeID }) {
+            RouteMapSnapshotThumbnail(route: route, height: 150)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Route preview", norwegian: "Rutebilde"))
+        }
+        ATHLTHWorkoutCompactOutlineView(
+            blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout),
+            isRunning: workout.kind == .running || workout.kind == .walking,
+            showsExerciseArtwork: true,
+            previewRoutes: routes
+        )
     }
 }
 

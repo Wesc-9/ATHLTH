@@ -3,6 +3,23 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHCompetitionRaceRulesTests: XCTestCase {
+    func testWinnerRequiresCompletePublishedUntiedStandings() {
+        let a = UUID(), b = UUID()
+        let first = ATHLTHTournamentSingleEventResult(userID: a, progress: "finished", score: 8, rank: 1)
+        func winner(_ score: Double?, rank: Int?) -> UUID? {
+            let other = ATHLTHTournamentSingleEventResult(userID: b, progress: "finished", score: score, rank: rank)
+            return ATHLTHSharedScoreComparison.winner([other, first], expected: [a, b])
+        }
+        XCTAssertEqual(winner(0, rank: 2), a)
+        XCTAssertNil(winner(8, rank: 2))
+        XCTAssertNil(winner(5, rank: 1))
+        XCTAssertNil(winner(nil, rank: 2))
+        XCTAssertNil(winner(.nan, rank: 2))
+        XCTAssertNil(winner(4, rank: nil))
+        XCTAssertNil(ATHLTHSharedScoreComparison.winner([first], expected: [a, b]))
+        XCTAssertNil(ATHLTHSharedScoreComparison.winner([first, first], expected: [a, b]))
+    }
+
     func testOnlyPublishedRankedTotalsCanBeCompared() {
         let me = UUID(), rival = UUID()
         let mine = ATHLTHTournamentSingleEventResult(userID: me, progress: "finished", score: 0, rank: 2)

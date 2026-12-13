@@ -551,8 +551,8 @@ struct ATHLTHTournamentLiveDetailView: View {
             if hasLoaded {
                 ATHLTHLobbyPeopleCard(markers: entries.filter { $0.removedAt == nil && ($0.response == "accepted" || $0.response == "invited") }.map { entry in
                     .init(id: entry.userID, name: name(entry.userID), profile: social.profile(for: entry.userID), accepted: entry.response == "accepted",
-                          status: entry.response == "invited" ? "Invitert" : entry.isReady ? "Klar" : "Ikke klar")
-                })
+                          status: entry.response == "invited" ? "Invitert" : entry.isReady ? "Klar" : "Ikke klar", readyForStart: entry.isReady)
+                }, duel: current.isDuel)
             }
             if !current.isDuel { competitionSummary }
             HStack(spacing: 13) {
@@ -666,17 +666,7 @@ struct ATHLTHTournamentLiveDetailView: View {
                 }
             }
             if current.status == "completed", let winner = champion {
-                HStack(spacing: 9) {
-                    Image(systemName: "trophy.fill")
-                        .foregroundStyle(ATHLTHArenaV3Style.gold)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Turneringsvinner").font(.caption)
-                        Text(name(winner)).font(.headline)
-                    }
-                    Spacer()
-                }
-                .padding(15)
-                .background(ATHLTHArenaV3Style.panel())
+                ATHLTHWinnerBadge(name: name(winner))
             }
         }
     }
@@ -763,7 +753,8 @@ struct ATHLTHTournamentLiveDetailView: View {
         let rounds = matches.filter { $0.phase == phase }
         guard let last = rounds.map(\.roundNumber).max() else { return nil }
         let finals = rounds.filter { $0.roundNumber == last && !$0.isBye }
-        return finals.count == 1 ? finals.first?.winnerID : nil
+        guard finals.count == 1, let final = finals.first, final.isVerified else { return nil }
+        return final.winnerID
     }
 
     private var invitationSection: some View {
@@ -910,8 +901,12 @@ struct ATHLTHTournamentLiveDetailView: View {
     private var overview: some View {
         VStack(alignment: .leading, spacing: 17) {
             competitionExercises
-            eventInformation
-            if !current.singleEventMode && !current.isDuel { seasonHistorySection }
+            DisclosureGroup("Konkurranseregler") { eventInformation }
+                .tint(ATHLTHArenaV3Style.gold)
+            if !current.singleEventMode && !current.isDuel {
+                DisclosureGroup("Sesonghistorikk") { seasonHistorySection }
+                    .tint(ATHLTHArenaV3Style.gold)
+            }
             athleteProgressSection
             ATHLTHCompetitionLiveMapView(
                 tournament: current,
@@ -939,10 +934,21 @@ struct ATHLTHTournamentLiveDetailView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(ATHLTHArenaV3Style.gold)
             }
-            let upcoming = matches.filter {
-                !$0.isWarmup && $0.status != "confirmed"
-            }.prefix(4)
-            if upcoming.isEmpty {
+            let unresolved = matches.filter { !$0.isWarmup && $0.status != "confirmed" }
+            let next = unresolved.filter {
+                !$0.isBye && $0.status == "scheduled" && ($0.homeID == userID || $0.awayID == userID)
+            }.sorted { ($0.scheduledAt ?? .distantFuture) < ($1.scheduledAt ?? .distantFuture) }.first
+            if let next {
+                VStack(alignment: .leading, spacing: 10) {
+                    Label("Ditt neste oppgjør", systemImage: "flag.checkered").font(.headline)
+                    if let date = next.scheduledAt {
+                        Text(date.formatted(date: .abbreviated, time: .shortened)).font(.subheadline)
+                    }
+                    matchRow(next)
+                }.padding(18).background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 24))
+            }
+            let upcoming = unresolved.filter { $0.id != next?.id }.prefix(next == nil ? 4 : 3)
+            if unresolved.isEmpty {
                 Text(current.status == "inviting"
                      ? "Oppsettet vises når alle har godtatt invitasjonen."
                      : "Ingen uavklarte oppgjør.")
@@ -971,7 +977,7 @@ struct ATHLTHTournamentLiveDetailView: View {
     private var seasonHistorySection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                sectionTitle("Sesonghistorikk")
+                Text("Sesonger").font(.subheadline.bold())
                 Spacer()
                 if seasonHistory.count > 5 {
                     Button(showAllSeasons ? "Vis færre" : "Se alle") {
@@ -1042,6 +1048,7 @@ struct ATHLTHTournamentLiveDetailView: View {
         ATHLTHTournamentSingleEventView(
             tournament: current,
             userID: userID,
+            expectedAthletes: Set(confirmedEntries.map(\.userID)),
             names: names
         ) {
             await reload()
@@ -1341,6 +1348,14 @@ struct ATHLTHTournamentLiveDetailView: View {
         }
     }
 
+    private func medalColor(_ rank: Int) -> Color {
+        switch rank {
+        case 1: return ATHLTHArenaV3Style.gold
+        case 2: return Color.gray
+        default: return Color(red: 0.72, green: 0.46, blue: 0.27)
+        }
+    }
+
     private func rankingTable(
         for athletes: [ATHLTHTournamentRemoteEntry], groupIndex: Int?
     ) -> some View {
@@ -1373,10 +1388,20 @@ struct ATHLTHTournamentLiveDetailView: View {
             ForEach(rank) { item in
                 HStack(spacing: 7) {
                     Text("\(item.rank)")
-                        .frame(width: 22, alignment: .leading)
+                        .frame(width: 22, alignment: .center)
                         .foregroundStyle(ATHLTHArenaV3Style.gold)
-                    Text(item.username)
-                        .lineLimit(1)
+                        .background {
+                            if (1...3).contains(item.rank) {
+                                Circle().fill(medalColor(item.rank).opacity(0.22)).frame(width: 26, height: 26)
+                                    .overlay { Circle().strokeBorder(medalColor(item.rank), lineWidth: 1) }
+                            }
+                        }
+                    if let profile = social.profile(for: item.userID) {
+                        SocialAvatar(profile: profile, size: 30).accessibilityHidden(true)
+                    }
+                    Text(item.userID == userID ? "Du" : item.username)
+                        .fontWeight(item.userID == userID ? .bold : .regular)
+                        .lineLimit(2)
                     Spacer(minLength: 4)
                     Text("\(item.played)").frame(width: 20)
                     Text(String(format: "%+.1f", item.difference))
@@ -1388,6 +1413,10 @@ struct ATHLTHTournamentLiveDetailView: View {
                 }
                 .font(.subheadline)
                 .foregroundStyle(ATHLTHArenaV3Style.ink)
+                .padding(.vertical, 5)
+                .background(item.userID == userID ? ATHLTHTrainTogetherDesign.accentSoft : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 12))
+                .accessibilityElement(children: .combine)
                 if item.id != rank.last?.id {
                     Divider().opacity(0.5)
                 }
@@ -1425,7 +1454,7 @@ struct ATHLTHTournamentLiveDetailView: View {
                                         Text(name(game.homeID))
                                         Divider().opacity(0.6)
                                         Text(game.awayID.map(name) ?? "Frirunde")
-                                        if let winner = game.winnerID {
+                                        if game.isVerified, game.homeScore != nil, game.awayScore != nil, let winner = game.winnerID {
                                             Label(name(winner), systemImage: "checkmark")
                                                 .font(.caption2)
                                                 .foregroundStyle(ATHLTHArenaV3Style.gold)
@@ -1434,8 +1463,20 @@ struct ATHLTHTournamentLiveDetailView: View {
                                     .font(.caption.weight(.medium))
                                     .foregroundStyle(ATHLTHArenaV3Style.ink)
                                     .frame(width: 154, alignment: .leading)
-                                    .padding(11)
+                                    .padding(14)
                                     .background(ATHLTHArenaV3Style.panel())
+                                    .overlay {
+                                        if game.homeID == userID || game.awayID == userID {
+                                            RoundedRectangle(cornerRadius: 18).strokeBorder(ATHLTHArenaV3Style.gold, lineWidth: 1.5)
+                                        }
+                                    }
+                                    .overlay(alignment: .trailing) {
+                                        if round != rounds.last {
+                                            Image(systemName: "chevron.right").font(.caption.bold())
+                                                .foregroundStyle(ATHLTHArenaV3Style.gold).padding(.trailing, 6)
+                                                .accessibilityHidden(true)
+                                        }
+                                    }
                                 }
                             }
                         }

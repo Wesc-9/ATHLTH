@@ -10,6 +10,7 @@ struct ATHLTHTournamentSingleEventView: View {
     @Environment(\.scenePhase) private var scenePhase
     let tournament: ATHLTHTournamentRemote
     let userID: UUID
+    let expectedAthletes: Set<UUID>
     let names: [UUID: String]
     let onChanged: () async -> Void
 
@@ -51,7 +52,7 @@ struct ATHLTHTournamentSingleEventView: View {
     var body: some View {
         if tournament.raceRules.exerciseScoringVersion == 2 {
             ATHLTHSharedEventProgressView(tournament: tournament, userID: userID,
-                names: names, onChanged: onChanged)
+                expectedAthletes: expectedAthletes, names: names, onChanged: onChanged)
         } else {
             legacyBody
         }
@@ -354,6 +355,15 @@ struct ATHLTHTournamentSingleEventView: View {
 }
 
 enum ATHLTHSharedScoreComparison {
+    static func winner(_ rows: [ATHLTHTournamentSingleEventResult], expected: Set<UUID>) -> UUID? {
+        guard expected.count >= 2, rows.count == expected.count, Set(rows.map(\.userID)) == expected,
+              rows.allSatisfy({ $0.score?.isFinite == true && ($0.rank ?? 0) > 0 }),
+              let first = rows.first(where: { $0.rank == 1 }),
+              !rows.contains(where: { $0.userID != first.userID && ($0.rank == 1 || $0.score == first.score) })
+        else { return nil }
+        return first.userID
+    }
+
     // Use only published, ranked totals. An absent score is never a zero.
     static func gap(_ rows: [ATHLTHTournamentSingleEventResult], userID: UUID) -> Double? {
         guard rows.count == 2, let mine = rows.first(where: { $0.userID == userID }),
@@ -362,6 +372,36 @@ enum ATHLTHSharedScoreComparison {
               let myRank = mine.rank, let otherRank = other.rank,
               myRank > 0, otherRank > 0, (a - b).isFinite else { return nil }
         return abs(a - b)
+    }
+}
+
+struct ATHLTHWinnerBadge: View {
+    let name: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 0) {
+                Image(systemName: "laurel.leading")
+                Image(systemName: "trophy.fill")
+                Image(systemName: "laurel.trailing")
+            }
+            .font(.title2)
+            .foregroundStyle(ATHLTHTrainDesign.bronze)
+            .scaleEffect(appeared || reduceMotion ? 1 : 0.85)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: appeared)
+            .onAppear { appeared = true }
+            .accessibilityHidden(true)
+            VStack(alignment: .leading) {
+                Text("Vinner").font(.caption.weight(.medium))
+                Text(name).font(.headline)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .background(ATHLTHTrainDesign.paleGold, in: RoundedRectangle(cornerRadius: 22))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -375,6 +415,7 @@ private struct ATHLTHSharedEventProgressView: View {
     @EnvironmentObject private var realtime: ATHLTHRealtimeSocialStore
     let tournament: ATHLTHTournamentRemote
     let userID: UUID
+    let expectedAthletes: Set<UUID>
     let names: [UUID: String]
     let onChanged: () async -> Void
     @State private var rows: [ATHLTHSharedEventExerciseRow] = []
@@ -530,6 +571,9 @@ private struct ATHLTHSharedEventProgressView: View {
     private var finalScoreboard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Sluttresultat", systemImage: "flag.checkered").font(ATHLTHTrainDesign.sectionHeading)
+            if let winner = ATHLTHSharedScoreComparison.winner(standings, expected: expectedAthletes) {
+                ATHLTHWinnerBadge(name: winner == userID ? "Du" : names[winner] ?? "Utøver")
+            }
             if standings.isEmpty {
                 Text(busy ? "Henter sluttresultatet …" : "Resultatlisten er ikke tilgjengelig ennå.")
                     .font(.subheadline)

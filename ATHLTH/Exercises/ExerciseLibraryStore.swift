@@ -789,6 +789,13 @@ final class ExerciseLibraryStore: ObservableObject {
         return resolved
     }
 
+    // Inbox rows must never build the full exercise index on first display.
+    func cachedInvitationArtwork(for id: UUID) -> ExerciseLibraryEntry? {
+        guard let index = cachedEntriesByID else { return nil }
+        let canonical = ATHLTHExerciseReferenceResolver.canonicalReviewedID(id)
+        return index[canonical] ?? index[id]
+    }
+
     // Build the identity index once per catalog revision, not per live tick.
     func entry(withID id: UUID) -> ExerciseLibraryEntry? {
         if cachedEntriesByID == nil {
