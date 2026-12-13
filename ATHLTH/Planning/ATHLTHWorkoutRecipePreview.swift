@@ -26,13 +26,14 @@ enum ATHLTHWorkoutStepCopy {
                 }
             }
         }
-        if block.resolvedPhase == .recovery && (block.isActiveRecovery || isFourByFour(workoutTitle)) {
-            if compact {
-                return ATHLTHLocalization.choose(
-                    english: "Active recovery · easy jog", norwegian: "Aktiv pause · rolig jogg"
-                )
-            }
-            return ATHLTHLocalization.choose(english: "Easy jog", norwegian: "Rolig jogg")
+        if block.isActiveRecovery {
+            let movement = ATHLTHIntervalCardioExercise(block: block).title
+            return compact
+                ? ATHLTHLocalization.choose(english: "Active recovery", norwegian: "Aktiv pause") + " · " + movement
+                : movement
+        }
+        if block.kind == .rest {
+            return ATHLTHLocalization.choose(english: "Rest", norwegian: "Pause")
         }
         return block.title
     }

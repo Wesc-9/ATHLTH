@@ -2489,6 +2489,7 @@ struct ExerciseDetailView: View {
     var onDeleted: (() -> Void)? = nil
     var selectionDisabled = false
     var workoutEditor: AnyView? = nil
+    var onClose: (() -> Void)? = nil
 
     @State private var showingDelete = false
     @State private var showingEdit = false
@@ -3046,6 +3047,14 @@ struct ExerciseDetailView: View {
                     ].compactMap { $0 }.joined(separator: " · "),
                     icon: "dumbbell.fill"
                 )
+            }
+            if let onClose {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(ATHLTHLocalization.choose(
+                        english: "Close", norwegian: "Lukk"
+                    ), action: onClose)
+                    .accessibilityIdentifier("athlth-exercise-detail-close")
+                }
             }
         }
         .onAppear { refreshExerciseHistory() }

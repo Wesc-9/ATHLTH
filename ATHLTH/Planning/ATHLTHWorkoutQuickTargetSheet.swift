@@ -24,7 +24,7 @@ enum ATHLTHWorkoutQuickGoalApplier {
     ) -> [WorkoutTemplateBlock] {
         blocks.enumerated().map { index, source in
             var block = source
-            guard block.kind == .run else { return block }
+            guard ATHLTHWorkoutPacePlan.isEligible(block) else { return block }
             switch goal {
             case .none:
                 break
@@ -33,18 +33,27 @@ enum ATHLTHWorkoutQuickGoalApplier {
                       !block.isActiveRecovery,
                       (120...959).contains(seconds) else { return block }
                 block.targetPaceSecondsPerKilometer = Double(seconds)
+                block.targetPaceMaxSecondsPerKilometer = nil
                 // Source training-zone guidance stays visible alongside pace.
             case .pacePlan(let plan):
-                guard let seconds = plan.pace(for: block, at: index) else {
-                    return block
+                if let zone = plan.zone(for: block, at: index) {
+                    block.targetHeartRateZone = zone
+                    block.targetPaceSecondsPerKilometer = nil
+                    block.targetPaceMaxSecondsPerKilometer = nil
+                    block.sourceIntensityZoneLabel = nil
+                    block.targetHeartRatePercentMin = nil
+                    block.targetHeartRatePercentMax = nil
+                } else if let seconds = plan.pace(for: block, at: index) {
+                    block.targetPaceSecondsPerKilometer = Double(seconds)
+                    block.targetPaceMaxSecondsPerKilometer = nil
+                    // Personal pace keeps the source HR prescription.
                 }
-                block.targetPaceSecondsPerKilometer = Double(seconds)
-                // Personal pace must not erase the source's HR prescription.
             case .heartRateZone(let zone):
                 guard block.resolvedPhase == .main else { return block }
                 guard (1...5).contains(zone) else { return block }
                 block.targetHeartRateZone = zone
                 block.targetPaceSecondsPerKilometer = nil
+                block.targetPaceMaxSecondsPerKilometer = nil
                 block.sourceIntensityZoneLabel = nil
                 block.targetHeartRatePercentMin = nil
                 block.targetHeartRatePercentMax = nil
@@ -157,7 +166,14 @@ struct ATHLTHWorkoutQuickTargetSheet: View {
                 selectedIndices: Array(selectedPaceIndices).sorted(),
                 individualPaces: individualPaces
             ))
-        case .heartRateZone: return .heartRateZone(heartRateZone)
+        case .heartRateZone:
+            guard !workoutSteps.isEmpty else { return .heartRateZone(heartRateZone) }
+            return .pacePlan(ATHLTHWorkoutPacePlan(
+                scope: paceScope == .individual ? .selectedSteps : paceScope,
+                sharedPaceSecondsPerKilometer: 0,
+                selectedIndices: Array(selectedPaceIndices).sorted(),
+                sharedHeartRateZone: heartRateZone
+            ))
         }
     }
 
@@ -172,9 +188,10 @@ struct ATHLTHWorkoutQuickTargetSheet: View {
                 VStack(alignment: .leading, spacing: 15) {
                     identity
 
-                    // In the initial state, read the actual prescription
-                    // first. When a goal is selected, move its controls
-                    // directly below the identity so they are easy to edit.
+                    // Keep the workout overview above personal targets,
+                    // regardless of which goal is selected.
+                    workoutInformation
+
                     if isRunning && selectedKind != .none {
                         VStack(alignment: .leading, spacing: 11) {
                             Text(tr("PERSONAL TARGET", "PERSONLIG MÅL"))
@@ -183,18 +200,19 @@ struct ATHLTHWorkoutQuickTargetSheet: View {
                                 .foregroundStyle(tint)
                             if selectedKind == .pace {
                                 paceControls
-                                if !workoutSteps.isEmpty {
-                                    ATHLTHWorkoutPaceTargetPicker(
-                                        steps: workoutSteps,
-                                        commonSeconds: paceMinutes * 60 + paceSeconds,
-                                        maximumBPM: maximumHeartRateBPM,
-                                        scope: $paceScope,
-                                        selectedIndices: $selectedPaceIndices,
-                                        individualPaces: $individualPaces
-                                    )
-                                }
                             } else if selectedKind == .heartRateZone {
                                 zoneControls
+                            }
+                            if !workoutSteps.isEmpty {
+                                ATHLTHWorkoutPaceTargetPicker(
+                                    steps: workoutSteps,
+                                    commonSeconds: paceMinutes * 60 + paceSeconds,
+                                    maximumBPM: maximumHeartRateBPM,
+                                    scope: $paceScope,
+                                    selectedIndices: $selectedPaceIndices,
+                                    individualPaces: $individualPaces,
+                                    isHeartRate: selectedKind == .heartRateZone
+                                )
                             }
                         }
                         .padding(16)
@@ -203,8 +221,6 @@ struct ATHLTHWorkoutQuickTargetSheet: View {
                                     in: RoundedRectangle(cornerRadius: 21))
                         .id("personal-target-controls")
                     }
-
-                    workoutInformation
 
                     Label(
                         tr(
@@ -225,7 +241,7 @@ struct ATHLTHWorkoutQuickTargetSheet: View {
             .onChange(of: selectedKind) { _, kind in
                 if kind != .none {
                     withAnimation(.easeInOut(duration: 0.2)) {
-                        scrollProxy.scrollTo("personal-target-controls", anchor: .top)
+                        scrollProxy.scrollTo("personal-target-controls", anchor: .bottom)
                     }
                 }
             }
@@ -294,29 +310,12 @@ struct ATHLTHWorkoutQuickTargetSheet: View {
                 .buttonStyle(.borderedProminent)
                 .tint(tint)
                 .disabled(
-                    selectedKind == .pace &&
-                    paceScope != .allWork &&
-                    !workoutSteps.isEmpty &&
-                    selectedPaceIndices.intersection(
-                        Set(ATHLTHWorkoutPacePlan.eligibleIndices(in: workoutSteps))
-                    ).isEmpty
+                    !workoutSteps.isEmpty && !hasEligibleTarget
                 )
                 .accessibilityIdentifier("athlth-quick-goal-continue")
             }
 
-            Button {
-                onDecision(.advanced)
-            } label: {
-                Label(
-                    tr("Customize in Advanced", "Tilpass i Avansert"),
-                    systemImage: "slider.horizontal.3"
-                )
-                .font(.subheadline.weight(.semibold))
-                .frame(maxWidth: .infinity, minHeight: 43)
-            }
-            .buttonStyle(.bordered)
-            .tint(tint)
-            .accessibilityIdentifier("athlth-quick-goal-advanced")
+
         }
         .padding(.horizontal, 19)
         .padding(.vertical, 10)
@@ -327,9 +326,19 @@ struct ATHLTHWorkoutQuickTargetSheet: View {
 
     // Show actual exercises and prescriptions before choosing a target.
     // The shared overview keeps every section open by default.
+    private var hasEligibleTarget: Bool {
+        let eligible = Set(ATHLTHWorkoutPacePlan.eligibleIndices(in: workoutSteps))
+        switch paceScope {
+        case .allWorkout: return !eligible.isEmpty
+        case .allWork: return !ATHLTHWorkoutPacePlan.suggestedWorkIndices(in: workoutSteps).isEmpty
+        case .selectedSteps, .individual: return !selectedPaceIndices.intersection(eligible).isEmpty
+        }
+    }
+
     private var workoutInformation: some View {
         ATHLTHWorkoutCompactOutlineView(
-            blocks: workoutSteps, isRunning: isRunning
+            blocks: workoutSteps, isRunning: isRunning,
+            showsExerciseArtwork: true, showsPhaseLabels: true
         )
         .accessibilityIdentifier("athlth-quick-goal-workout-information")
     }
@@ -360,7 +369,7 @@ struct ATHLTHWorkoutQuickTargetSheet: View {
                         }
                         if selectedKind == .heartRateZone {
                             Label(
-                                tr("My target Z\(heartRateZone)", "Mitt mål Z\(heartRateZone)"),
+                                tr("My target Z\(heartRateZone)", "Mitt mål S\(heartRateZone)"),
                                 systemImage: "heart.fill"
                             )
                         } else if let zone = ATHLTHWorkoutCompactOutline.headlineZone(
@@ -407,6 +416,9 @@ struct ATHLTHWorkoutQuickTargetSheet: View {
                 onDecision(.continueWith(.none))
             } else {
                 withAnimation(.easeInOut(duration: 0.15)) {
+                    if kind == .heartRateZone && paceScope == .individual {
+                        paceScope = .selectedSteps
+                    }
                     selectedKind = kind
                 }
             }

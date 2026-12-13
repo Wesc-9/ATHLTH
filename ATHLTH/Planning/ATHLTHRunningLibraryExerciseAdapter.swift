@@ -160,15 +160,28 @@ enum ATHLTHIntervalCardioExercise: String, CaseIterable, Hashable {
 
     /// Preserve explicit custom/route references. Legacy unbound interval
     /// cardio gets a portable library slug even while the catalog is loading.
+    private static func eligible(_ block: WorkoutTemplateBlock, includeOrdinaryRuns: Bool) -> Bool {
+        guard block.kind == .run, block.routeID == nil else { return false }
+        if block.groupKind == .intervals || block.isActiveRecovery { return true }
+        // Imported ordinary cardio steps also need a real library movement.
+        // Do not reinterpret a timed instruction or a different sport.
+        return includeOrdinaryRuns && block.activityTag == nil && block.wellnessKind == nil &&
+            (block.cardioActivity == nil || block.cardioActivity == .running || block.cardioActivity == .walking)
+    }
+
     static func addingMissingReference(_ block: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
-        guard (block.groupKind == .intervals || block.isActiveRecovery), block.kind == .run,
+        addingMissingReference(block, includeOrdinaryRuns: false)
+    }
+
+    static func addingMissingReference(_ block: WorkoutTemplateBlock, includeOrdinaryRuns: Bool) -> WorkoutTemplateBlock {
+        guard eligible(block, includeOrdinaryRuns: includeOrdinaryRuns),
               block.exerciseID == nil, block.exerciseSnapshot == nil,
               block.routeID == nil, block.exerciseSlug == nil || block.exerciseSlug == ""
         else { return block }
         var result = block
         let choice = Self(block: block)
         result.exerciseSlug = choice.slug
-        if result.cardioActivity == nil, result.isActiveRecovery {
+        if result.cardioActivity == nil {
             result.cardioActivity = choice.walking ? .walking : .running
         }
         return result
@@ -195,13 +208,14 @@ enum ATHLTHIntervalCardioExercise: String, CaseIterable, Hashable {
 
     @MainActor
     static func bindingMissingReferences(_ blocks: [WorkoutTemplateBlock],
-                                         entries: [ExerciseLibraryEntry]) -> [WorkoutTemplateBlock] {
+                                         entries: [ExerciseLibraryEntry],
+                                         includeOrdinaryRuns: Bool = false) -> [WorkoutTemplateBlock] {
         // Four library lookups at most per edit transaction, never per frame.
         var references: [Self: ExerciseLibraryEntry] = [:]
         var attempted = Set<Self>()
         return blocks.map { original in
-            var block = addingMissingReference(original)
-            guard (block.groupKind == .intervals || block.isActiveRecovery), block.kind == .run,
+            var block = addingMissingReference(original, includeOrdinaryRuns: includeOrdinaryRuns)
+            guard eligible(block, includeOrdinaryRuns: includeOrdinaryRuns),
                   block.exerciseID == nil, block.exerciseSnapshot == nil, block.routeID == nil else { return block }
             let choice = Self(block: block)
             guard block.exerciseSlug == choice.slug else { return block }
@@ -211,8 +225,118 @@ enum ATHLTHIntervalCardioExercise: String, CaseIterable, Hashable {
             if let entry = references[choice] {
                 block.exerciseID = entry.id
                 block.exerciseSlug = entry.sourceIdentifier ?? choice.slug
+                if block.cardioActivity == nil {
+                    block.cardioActivity = choice.walking ? .walking : .running
+                }
             }
             return block
         }
+    }
+}
+
+
+/// One lossless migration for published, personal, coach and legacy recipes.
+/// Only actual cardio and explicitly moving recoveries become exercises.
+/// Generic timed rests remain passive; routes and custom identities survive.
+enum ATHLTHCardioRecipePolicy {
+    private static func words(_ title: String) -> Set<String> {
+        Set(title.lowercased().components(separatedBy: CharacterSet.letters.inverted).filter { !$0.isEmpty })
+    }
+
+    static func walkingMentioned(_ title: String) -> Bool {
+        !words(title).isDisjoint(with: ["walk", "walking", "walked", "gå", "gåing", "gange", "gang", "gåtur", "gåpause", "gangoppvarming"])
+    }
+
+    static func runningMentioned(_ title: String) -> Bool {
+        !words(title).isDisjoint(with: ["jog", "jogging", "jogged", "run", "running", "jogg", "løp", "løping", "nedjogg", "nedjogging"])
+    }
+
+    static func isExplicitActiveRecovery(_ title: String) -> Bool {
+        let lower = title.lowercased()
+        return walkingMentioned(title) || runningMentioned(title) ||
+            lower.contains("active recovery") || lower.contains("aktiv pause") ||
+            lower.contains("active rest") || lower.contains("aktiv restitusjon")
+    }
+
+    /// Only a plainly named single cardio movement can upgrade a legacy
+    /// timed warm-up/cool-down note. Never reinterpret mobility, drills,
+    /// light lifting sets or compound coaching instructions as running.
+    static func namedPhaseMovement(_ title: String) -> ATHLTHIntervalCardioExercise? {
+        let tokens = words(title)
+        let walking = walkingMentioned(title)
+        let running = runningMentioned(title)
+        guard walking != running else { return nil }
+        let treadmill = !tokens.isDisjoint(with: ["treadmill", "tredemølle", "mølle"])
+        let allowed: Set<String> = [
+            "walk", "walking", "walked", "gå", "gåing", "gange", "gang", "gåtur",
+            "gangoppvarming", "jog", "jogging", "jogged", "run", "running", "jogg",
+            "løp", "løping", "nedjogg", "nedjogging", "treadmill", "tredemølle", "mølle",
+            "easy", "light", "gentle", "slow", "relaxed", "rolig", "lett", "sakte",
+            "warm", "up", "warmup", "cool", "down", "cooldown", "oppvarming", "avslutning",
+            "nedtrapping", "on", "the", "på", "med", "with", "brisk", "rask", "progressive",
+            "progressiv", "incline", "stigning", "minutes", "minute", "min", "minutter",
+            "sec", "sek", "seconds", "sekunder", "z", "s"
+        ]
+        guard tokens.isSubset(of: allowed) else { return nil }
+        return .init(walking: walking, treadmill: treadmill)
+    }
+
+    static func normalize(_ source: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
+        var source = source
+        if source.kind == .note,
+           source.resolvedPhase == .warmup || source.resolvedPhase == .cooldown,
+           source.activityTag == nil, source.wellnessKind == nil,
+           source.exerciseID == nil, source.exerciseSnapshot == nil, source.exerciseSlug == nil,
+           source.routeID == nil,
+           let movement = namedPhaseMovement(source.title) {
+            source.kind = .run
+            source.cardioActivity = movement.walking ? .walking : .running
+            source.exerciseSlug = movement.slug
+            if movement.treadmill {
+                source.isIndoor = true
+                source.treadmillInclinePercent = source.treadmillInclinePercent ?? 0
+            }
+        }
+        guard source.kind == .run || source.kind == .rest,
+              source.activityTag == nil || source.activityTag == "active_recovery",
+              source.wellnessKind == nil else { return source }
+        var block = source
+        let explicitIdentity = block.exerciseID != nil || block.exerciseSnapshot != nil ||
+            (block.exerciseSlug?.isEmpty == false)
+        let movingRecovery = block.kind == .rest && block.resolvedPhase == .recovery &&
+            (isExplicitActiveRecovery(block.title) || (block.distanceMeters ?? 0) > 0)
+        if movingRecovery {
+            block.kind = .run
+            block.activityTag = "active_recovery"
+        }
+        if block.kind == .rest {
+            // A passive pause is not an exercise. Do not retain the old
+            // source converter's spurious running activity on it.
+            if !explicitIdentity { block.cardioActivity = nil }
+            return block
+        }
+        if block.resolvedPhase == .recovery && block.groupKind?.isStrengthGroup != true {
+            block.activityTag = "active_recovery"
+        }
+        if !explicitIdentity {
+            if let movement = namedPhaseMovement(block.title), movement.treadmill {
+                block.isIndoor = true
+                block.treadmillInclinePercent = block.treadmillInclinePercent ?? 0
+            }
+            if walkingMentioned(block.title) {
+                block.cardioActivity = .walking
+            } else if movingRecovery || block.cardioActivity == nil {
+                if runningMentioned(block.title) {
+                    block.cardioActivity = .running
+                } else if block.isActiveRecovery {
+                    block.cardioActivity = .walking
+                }
+            }
+        }
+        return ATHLTHIntervalCardioExercise.addingMissingReference(block, includeOrdinaryRuns: true)
+    }
+
+    static func normalized(_ blocks: [WorkoutTemplateBlock]) -> [WorkoutTemplateBlock] {
+        blocks.map(normalize)
     }
 }

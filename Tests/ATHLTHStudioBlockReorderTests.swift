@@ -1,3 +1,4 @@
+import CoreGraphics
 import XCTest
 @testable import ATHLTH
 
@@ -327,6 +328,23 @@ final class ATHLTHStudioBlockReorderTests: XCTestCase {
             group, to: .warmup, over: UUID(), in: original), original)
         XCTAssertEqual(ATHLTHStudioBlockReorder.movingOverviewSection(
             group, to: .main, over: warm.editorDragID, in: original), original)
+    }
+
+
+    func testLiveDragCrossesNeighborMidpointAndDoesNotReverseOnSameMotion() {
+        let a = step("A"), b = step("B"), c = step("C", phase: .main)
+        let rows = [a, b, c].map { ATHLTHLiveCardDrag.Row(id: $0.editorDragID, phase: $0.resolvedPhase) }
+        let frames = Dictionary(uniqueKeysWithValues: rows.enumerated().map { index, row in
+            (row.id, CGRect(x: 0, y: CGFloat(index * 100), width: 300, height: 80))
+        })
+        XCTAssertNil(ATHLTHLiveCardDrag.crossedRow(rows: rows, source: a.editorDragID,
+            frames: frames, centerY: 130, direction: 12))
+        XCTAssertEqual(ATHLTHLiveCardDrag.crossedRow(rows: rows, source: a.editorDragID,
+            frames: frames, centerY: 145, direction: 15)?.id, b.editorDragID)
+        XCTAssertEqual(ATHLTHLiveCardDrag.crossedRow(rows: rows, source: a.editorDragID,
+            frames: frames, centerY: 250, direction: 40)?.id, c.editorDragID)
+        XCTAssertNil(ATHLTHLiveCardDrag.crossedRow(rows: rows, source: a.editorDragID,
+            frames: frames, centerY: 250, direction: -1))
     }
 
 }

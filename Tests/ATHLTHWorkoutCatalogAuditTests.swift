@@ -279,4 +279,63 @@ final class ATHLTHWorkoutCatalogAuditTests: XCTestCase {
             !$0.title.isEmpty
         })
     }
+
+    func testEveryBundledAndLegacyRunningRecipeHasExplicitCardioReferences() {
+        let catalog = WorkoutTemplateCatalogEntry.bundledCatalog
+        let legacy = RunningWorkoutLibraryStore.builtInTemplates
+        let recipes = catalog.map { ($0.slug, $0.blocks) } + legacy.map {
+            ($0.title, ATHLTHQuickRunTimelineAdapter.editorBlocks(from: $0))
+        }
+        let library = ExerciseLibraryStore().allExercises
+        for choice in ATHLTHIntervalCardioExercise.allCases {
+            var probe = WorkoutTemplateBlock(sequence: 1, kind: .run, title: choice.title,
+                exerciseSlug: choice.slug, distanceMeters: nil, repetitions: nil,
+                durationSeconds: 60, targetWeightKilograms: nil, loadNote: nil, notes: nil)
+            probe.cardioActivity = choice.walking ? .walking : .running
+            XCTAssertNotNil(ATHLTHExerciseReferenceResolver.resolve(probe, in: library),
+                "Missing actual library exercise: " + choice.slug)
+        }
+        for (name, source) in recipes {
+            let normalized = ATHLTHCardioRecipePolicy.normalized(source)
+            XCTAssertEqual(normalized.count, source.count, name)
+            XCTAssertEqual(ATHLTHCardioRecipePolicy.normalized(normalized), normalized, name)
+            for (before, after) in zip(source, normalized) {
+                XCTAssertEqual(after.durationSeconds, before.durationSeconds, name)
+                XCTAssertEqual(after.distanceMeters, before.distanceMeters, name)
+                XCTAssertEqual(after.groupID, before.groupID, name)
+                if after.kind == .run && after.routeID == nil &&
+                    (after.activityTag == nil || after.isActiveRecovery) {
+                    XCTAssertTrue(after.exerciseID != nil || after.exerciseSlug != nil ||
+                        after.exerciseSnapshot != nil, name + ": " + after.title)
+                    if after.resolvedPhase == .recovery {
+                        XCTAssertTrue(after.isActiveRecovery, name + ": " + after.title)
+                    }
+                }
+                if after.kind == .rest {
+                    XCTAssertFalse(after.isActiveRecovery, name)
+                }
+            }
+        }
+    }
+
+    func testExplicitMovingRecoveryAndPassiveRestRemainDistinct() {
+        let source = WorkoutTemplateBlock(sequence: 1, kind: .rest,
+            title: "Walk down", exerciseSlug: nil, distanceMeters: nil,
+            repetitions: nil, durationSeconds: 90, targetWeightKilograms: nil,
+            loadNote: nil, notes: nil, phase: .recovery)
+        let walking = ATHLTHCardioRecipePolicy.normalize(source)
+        XCTAssertTrue(walking.isActiveRecovery)
+        XCTAssertEqual(walking.exerciseSlug, "walking")
+        XCTAssertEqual(walking.durationSeconds, 90)
+        var jog = source
+        jog.title = "Easy jog"
+        let running = ATHLTHCardioRecipePolicy.normalize(jog)
+        XCTAssertTrue(running.isActiveRecovery)
+        XCTAssertEqual(running.exerciseSlug, "running")
+        var passive = source
+        passive.title = "Full rest (stopped)"
+        XCTAssertEqual(ATHLTHCardioRecipePolicy.normalize(passive).kind, .rest)
+        XCTAssertNil(ATHLTHCardioRecipePolicy.normalize(passive).exerciseSlug)
+    }
+
 }

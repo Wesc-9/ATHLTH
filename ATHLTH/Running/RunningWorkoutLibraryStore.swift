@@ -380,7 +380,7 @@ final class RunningWorkoutLibraryStore: ObservableObject {
             recovery: recoverySeconds.map {
                 .time($0, intensity: .easy)
             },
-            recoveryStyle: recoveryStyle
+            recoveryStyle: recoveryStyle ?? (recoverySeconds == nil ? nil : .activeJog)
         )
     }
 
@@ -407,7 +407,8 @@ final class RunningWorkoutLibraryStore: ObservableObject {
             title: title,
             repetitions: repetitions,
             work: .distance(meters, intensity: intensity),
-            recovery: recovery
+            recovery: recovery,
+            recoveryStyle: recovery == nil ? nil : .activeJog
         )
     }
 

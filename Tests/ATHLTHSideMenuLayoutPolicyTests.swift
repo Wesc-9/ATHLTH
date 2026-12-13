@@ -198,3 +198,37 @@ final class ATHLTHiPadStudioSidebarPolicyTests: XCTestCase {
         }
     }
 }
+
+
+final class ATHLTHAppearanceDefaultTests: XCTestCase {
+    func testMidnightNavyIsDefaultForAllRoles() {
+        for role in AccountRole.allCases {
+            XCTAssertEqual(ATHLTHAppearance.resolved(signedIn: true, role: role, storedTheme: nil), .midnightNavy)
+        }
+        XCTAssertEqual(ATHLTHAppearance.resolved(signedIn: false, role: .owner, storedTheme: "champagne"), .midnightNavy)
+        XCTAssertEqual(ATHLTHAppearance.resolved(signedIn: true, role: .user, storedTheme: "champagne"), .midnightNavy)
+        XCTAssertEqual(ATHLTHAppearance.resolved(signedIn: true, role: nil, storedTheme: "original"), .midnightNavy)
+    }
+
+    func testOnlyAuthenticatedAdminAndOwnerCanOverrideTheme() {
+        XCTAssertFalse(ATHLTHAppearance.canSelectTheme(signedIn: false, role: .admin))
+        XCTAssertFalse(ATHLTHAppearance.canSelectTheme(signedIn: true, role: .user))
+        for role in [AccountRole.admin, .owner] {
+            XCTAssertTrue(ATHLTHAppearance.canSelectTheme(signedIn: true, role: role))
+            XCTAssertEqual(ATHLTHAppearance.resolved(signedIn: true, role: role, storedTheme: "champagne"), .champagne)
+            XCTAssertEqual(ATHLTHAppearance.resolved(signedIn: true, role: role, storedTheme: "invalid"), .midnightNavy)
+        }
+    }
+
+    func testLegacyMigrationRunsOnlyOnce() throws {
+        let suite = "ATHLTHAppearanceTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("champagne", forKey: ATHLTHAppearance.storageKey)
+        ATHLTHAppearance.migrateDefaultIfNeeded(defaults: defaults)
+        XCTAssertNil(defaults.string(forKey: ATHLTHAppearance.storageKey))
+        defaults.set("original", forKey: ATHLTHAppearance.storageKey)
+        ATHLTHAppearance.migrateDefaultIfNeeded(defaults: defaults)
+        XCTAssertEqual(defaults.string(forKey: ATHLTHAppearance.storageKey), "original")
+    }
+}

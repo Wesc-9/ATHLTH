@@ -232,8 +232,9 @@ enum ATHLTHWorkoutExerciseBinding {
         }
 
         if var blocks = workout.workoutBlocks {
-            // Adapted running/cardio exercises retain their library ID or slug.
-            // Unreferenced timing/route/interval blocks are never guessed by name.
+            blocks = ATHLTHCardioRecipePolicy.normalized(blocks)
+            // Typed cardio has a canonical library reference; timing-only
+            // instructions, routes and foreign exercise identities are preserved.
             for i in blocks.indices where blocks[i].kind == .exercise ||
                 blocks[i].exerciseID != nil || blocks[i].exerciseSlug != nil {
                 if isLegacyTimedPhaseInstruction(blocks[i]),

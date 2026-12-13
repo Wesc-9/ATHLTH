@@ -34,6 +34,7 @@ struct ATHLTHPlannedWorkoutStepRow: View {
     var onReorderCancel: (() -> Void)? = nil
     // Visual only: position is still used for ordering by the host.
     var showsPosition = true
+    var usesHostReorderGesture = false
     @GestureState private var reorderGestureActive = false
 
     @State private var horizontalDrag: CGFloat = 0
@@ -273,7 +274,7 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                 .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink).opacity(0.31))
                 .frame(width: 21, height: rowHeight)
                 .contentShape(Rectangle())
-                .gesture(reorderGesture)
+                .gesture(reorderGesture, including: usesHostReorderGesture ? .none : .all)
                 .onChange(of: reorderGestureActive) { wasActive, isActive in
                     // GestureState resets even when SwiftUI cancels the drag
                     // without invoking onEnded (scroll, interruption, etc.).

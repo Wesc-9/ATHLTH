@@ -206,4 +206,49 @@ final class ATHLTHWorkoutQuickGoalTests: XCTestCase {
         ))
     }
 
+
+    func testLegacyMainHeartRateTargetDoesNotOverrideActiveRecoveryInMain() {
+        var active = part("Active recovery", phase: .main, order: 2)
+        active.activityTag = "active_recovery"
+        active.targetHeartRateZone = 1
+        let source = [part("Effort", phase: .main, order: 1), active]
+        let result = ATHLTHWorkoutQuickGoalApplier.apply(.heartRateZone(4), to: source)
+        XCTAssertEqual(result[0].targetHeartRateZone, 4)
+        XCTAssertEqual(result[1], active)
+    }
+
+
+    func testGoalLedImprovementKeepsPausesAndIntervalStructure() {
+        var effort = part("Effort", phase: .main, order: 1)
+        effort.groupID = UUID()
+        effort.groupKind = .intervals
+        effort.targetHeartRateZone = 4
+        var pause = part("Active recovery", phase: .recovery, order: 2)
+        pause.groupID = effort.groupID
+        pause.groupKind = .intervals
+        pause.activityTag = "active_recovery"
+        pause.targetHeartRateZone = 1
+        let source = [effort, pause]
+        XCTAssertEqual(ATHLTHWorkoutImprovementPolicy.reducedLoad(source), source)
+        XCTAssertNil(ATHLTHWorkoutImprovementPolicy.shorter(source, minutes: 1))
+    }
+
+    func testGoalLedStrengthRestAndTimeChangesAreExplicitAndNonDestructive() {
+        var exercise = part("Squat", kind: .exercise, phase: .main, order: 2)
+        exercise.durationSeconds = nil
+        exercise.repetitions = 8
+        exercise.setCount = 4
+        exercise.restBetweenSetsSeconds = 45
+        let warmup = part("Warmup", phase: .warmup, order: 1)
+        let source = [warmup, exercise]
+        let stronger = ATHLTHWorkoutImprovementPolicy.restAdjusted(source, minimum: 180)
+        XCTAssertEqual(stronger[1].restBetweenSetsSeconds, 180)
+        XCTAssertEqual(stronger[1].setCount, 4)
+        XCTAssertEqual(stronger[0], warmup)
+        XCTAssertEqual(source[1].restBetweenSetsSeconds, 45)
+        let lighter = ATHLTHWorkoutImprovementPolicy.reducedLoad(source)
+        XCTAssertEqual(lighter[1].setCount, 3)
+        XCTAssertEqual(lighter[0], warmup)
+    }
+
 }

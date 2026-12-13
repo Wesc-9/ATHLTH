@@ -360,6 +360,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
     var showsExerciseArtwork = false
     var opensLibraryExerciseDetails = false
     var previewRoutes: [TrainingRoute] = []
+    var showsPhaseLabels = false
 
     private struct ExerciseSelection: Identifiable {
         let id = UUID()
@@ -398,8 +399,25 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                     .foregroundStyle(muted)
             } else {
                 LazyVStack(alignment: .leading, spacing: 10) {
-                    ForEach(items, id: \.stableID) { item in
-                        compactItem(item)
+                    if showsPhaseLabels {
+                        ForEach(ATHLTHWorkoutPhaseOutline.sections(for: blocks)) { section in
+                            let sectionItems = items.filter { section.indices.contains($0.id) }
+                            if !sectionItems.isEmpty {
+                                Text(section.phase == .cooldown
+                                     ? tr("Cool-down", "Avslutning") : section.phase.title)
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(muted)
+                                    .padding(.leading, 4)
+                                    .padding(.top, 3)
+                                ForEach(sectionItems, id: \.stableID) { item in
+                                    compactItem(item)
+                                }
+                            }
+                        }
+                    } else {
+                        ForEach(items, id: \.stableID) { item in
+                            compactItem(item)
+                        }
                     }
                 }
             }
