@@ -915,7 +915,7 @@ struct RouteLibraryListView: View {
                     routeID: entry.id,
                     sourceType: entry.sourceType ?? "community",
                     ghostCompetitionSetup: ghostCompetitionSetup,
-                     onSelect: detailSelection(for: entry)
+                    onSelect: detailSelection(for: entry)
                 )
             } label: {
                 VStack(alignment: .leading, spacing: 7) {
@@ -1019,7 +1019,7 @@ struct RouteLibraryListView: View {
                         routeID: entry.id,
                         sourceType: entry.sourceType ?? "community",
                         ghostCompetitionSetup: ghostCompetitionSetup,
-                     onSelect: detailSelection(for: entry)
+                        onSelect: detailSelection(for: entry)
                     )
                 } label: {
                     VStack(alignment: .leading, spacing: 5) {
@@ -1105,7 +1105,7 @@ struct RouteLibraryListView: View {
                         routeID: entry.id,
                         sourceType: entry.sourceType ?? "community",
                         ghostCompetitionSetup: ghostCompetitionSetup,
-                     onSelect: detailSelection(for: entry)
+                        onSelect: detailSelection(for: entry)
                     )
                 } label: {
                     Label(tr("Details", "Detaljer"), systemImage: "arrow.up.right")
@@ -1150,7 +1150,7 @@ struct RouteLibraryListView: View {
                     routeID: entry.id,
                     sourceType: entry.sourceType ?? "community",
                     ghostCompetitionSetup: ghostCompetitionSetup,
-                     onSelect: detailSelection(for: entry)
+                    onSelect: detailSelection(for: entry)
                 )
             } label: {
                 HStack(spacing: 10) {

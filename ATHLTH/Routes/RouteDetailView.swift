@@ -437,7 +437,7 @@ struct RouteDetailView: View {
                 }
 
                 AnyView(attemptDirectionCard)
-                if onSelect == nil { AnyView(performanceCard) }
+                AnyView(performanceCard)
                 AnyView(leaderboardCard)
                 AnyView(attemptsCard)
                 if onSelect == nil { AnyView(actionsCard) }
@@ -2370,26 +2370,20 @@ struct RouteDetailView: View {
                         )
                     }
 
-                    Button {
-                    showingTargetGhost = true
-                } label: {
-                    Label(
-                        "Race Target Time",
-                        systemImage:
-                            "timer.circle.fill"
-                    )
-                    .frame(
-                        maxWidth: .infinity
-                    )
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .disabled(
-                    settings
-                        .trainingDeviceProvider !=
-                        .appleWatch ||
-                    !watchConnection.isReady
-                )
+                    if onSelect == nil {
+                        Button {
+                            showingTargetGhost = true
+                        } label: {
+                            Label("Race Target Time", systemImage: "timer.circle.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .disabled(
+                            settings.trainingDeviceProvider != .appleWatch ||
+                            !watchConnection.isReady
+                        )
+                    }
 
                 if let best = ownBest {
                         HStack {
