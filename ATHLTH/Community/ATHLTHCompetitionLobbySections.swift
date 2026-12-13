@@ -951,18 +951,19 @@ struct ATHLTHTournamentLobbyView: View {
         guard !busy else { return }
         busy = true
         defer { busy = false }
+        errorMessage = nil
         do {
             try await operation()
             await reload()
-            errorMessage = nil
         } catch {
-            errorMessage = error.localizedDescription
+            if !Task.isCancelled { errorMessage = error.localizedDescription }
         }
     }
 
     @MainActor
     private func reload(includeMessages: Bool = true) async {
         guard !reloading else { return }
+        let accountID = userID
         reloading = true
         loading = !hasLoaded
         defer { loading = false; reloading = false }
@@ -987,7 +988,7 @@ struct ATHLTHTournamentLobbyView: View {
             let resolvedNames = try await names
             let resolvedApprovals = try await approvals
             try Task.checkCancellation()
-            guard session.signedIn, session.profile.userID == userID else { return }
+            guard session.signedIn, session.profile.userID == accountID else { return }
             inviteRequests = extraInvites
             candidates = candidateRows
             votes = voteRows
