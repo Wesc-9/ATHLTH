@@ -236,6 +236,16 @@ enum ATHLTHUnifiedWorkout {
         }
     }
 
+    /// Project the authored running-library recipe directly. Avoid taking a
+    /// legacy structured snapshot as the source for a new library exercise.
+    static func editorBlocks(fromRunningTemplate template: RunningWorkoutTemplate) -> [WorkoutTemplateBlock] {
+        var blocks: [WorkoutTemplateBlock] = []
+        for phase in [WorkoutPhaseKind.warmup, .main, .cooldown] {
+            appendRunning([template], phase: phase, to: &blocks)
+        }
+        return ATHLTHCardioRecipePolicy.normalized(blocks)
+    }
+
     private static func appendRunning(
         _ templates: [RunningWorkoutTemplate],
         phase: WorkoutPhaseKind,
@@ -275,7 +285,12 @@ enum ATHLTHUnifiedWorkout {
                             ),
                             phase: .recovery, sequence: blocks.count + 1
                         )
-                        if interval.recoveryStyle == .activeJog || (rest.distanceMeters ?? 0) > 0 {
+                        // Built-in endurance templates historically defaulted to
+                        // moving recovery. A missing legacy style must not turn
+                        // them stationary; an explicitly passive style remains.
+                        let defaultsToActive = template.isBuiltIn && interval.kind == .work &&
+                            interval.recoveryStyle == nil
+                        if interval.recoveryStyle == .activeJog || defaultsToActive || (rest.distanceMeters ?? 0) > 0 {
                             recovery.kind = .run
                             recovery.activityTag = "active_recovery"
                             let description = template.summary.lowercased()

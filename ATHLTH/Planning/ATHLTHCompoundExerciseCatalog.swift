@@ -239,7 +239,7 @@ enum ATHLTHCompoundExerciseCatalog {
     ) -> [ATHLTHCompoundExercise] {
         var found: [ATHLTHCompoundExercise] = []
         for run in running where run.isBuiltIn {
-            let blocks = ATHLTHUnifiedWorkout.editorBlocks(from: run.plannedSession())
+            let blocks = ATHLTHUnifiedWorkout.editorBlocks(fromRunningTemplate: run)
             if let item = make(sourceID: run.id, title: run.title, source: blocks,
                                isPersonal: false) {
                 found.append(item)

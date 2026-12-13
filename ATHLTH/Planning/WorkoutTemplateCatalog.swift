@@ -5167,6 +5167,7 @@ struct WorkoutTemplateBuilderView: View {
     @State private var inlineStudioIntervalID: UUID?
     private struct BasicFormatSelection: Identifiable {
         let id: UUID
+        var scopedRecovery: Bool? = nil
     }
     @State private var basicFormatSelection: BasicFormatSelection?
     @State private var expandedBasicFormats: Set<UUID> = []
@@ -8175,7 +8176,7 @@ struct WorkoutTemplateBuilderView: View {
                     openStudioStepEditor(blockID: id)
                 }
             }) { selection in
-                basicFormatDetail(selection.id)
+                basicFormatDetail(selection.id, scopedRecovery: selection.scopedRecovery)
                     .presentationDetents([.large])
                     .presentationDragIndicator(.visible)
             }
@@ -9475,6 +9476,30 @@ struct WorkoutTemplateBuilderView: View {
 
     @ViewBuilder
     private func basicExpandedFormatContent(_ group: UUID, kind: WorkoutBlockGroupKind, members: [WorkoutTemplateBlock]) -> some View {
+        if kind == .intervals,
+           let compact = ATHLTHStudioPhaseRenderRows.GroupIndex(members).compactInterval(group) {
+            Divider()
+            ATHLTHCompactIntervalRows(
+                compact: compact,
+                onEffort: {
+                    basicFormatSelection = BasicFormatSelection(id: group, scopedRecovery: false)
+                },
+                onRecovery: {
+                    basicFormatSelection = BasicFormatSelection(id: group, scopedRecovery: true)
+                },
+                flowAnnotation: ATHLTHIntervalRecipeEditing.summary(for: group, in: members).flatMap {
+                    ATHLTHStudioPhaseRenderRows.FlowAnnotation.interval(efforts: $0.rounds)
+                },
+                showsPosition: false,
+                showsLibraryExercises: true
+            )
+        } else {
+            basicDetailedFormatContent(group, kind: kind, members: members)
+        }
+    }
+
+    @ViewBuilder
+    private func basicDetailedFormatContent(_ group: UUID, kind: WorkoutBlockGroupKind, members: [WorkoutTemplateBlock]) -> some View {
         Divider()
         HStack(spacing: 8) {
             if kind == .circuit || kind == .superset || kind == .emom {
@@ -9641,12 +9666,18 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     @ViewBuilder
-    private func basicFormatDetail(_ group: UUID) -> some View {
+    private func basicFormatDetail(_ group: UUID, scopedRecovery: Bool? = nil) -> some View {
         let members = blocks.filter { $0.groupID == group }
         let kind = members.first?.groupKind ?? .intervals
         let summary = ATHLTHBasicFormatProjection.Summary(kind: kind, members: members)
         if kind == .intervals, ATHLTHIntervalRecipeEditing.summary(for: group, in: blocks) != nil {
-            ATHLTHIntervalGroupAdjustmentView(groupID: group, blocks: blocks) { replacement in
+            ATHLTHIntervalGroupAdjustmentView(
+                groupID: group, blocks: blocks,
+                initiallyShowRecovery: scopedRecovery == true,
+                scopedRecovery: scopedRecovery,
+                settingsOnly: scopedRecovery == nil,
+                showsIndividualSteps: false
+            ) { replacement in
                 studioActionAdjustInterval(group, replacement)
             }
         } else {
@@ -12628,7 +12659,7 @@ struct WorkoutTemplateBuilderView: View {
 
     private func intervalSeed(in phase: WorkoutPhaseKind) -> [WorkoutTemplateBlock] {
         ATHLTHIntervalRecipeEditing.newSeed(in: phase, walking: false,
-            activeRecovery: false, entries: exerciseLibrary.selectableExercises)
+            activeRecovery: true, entries: exerciseLibrary.selectableExercises)
     }
 
     /// Moving one interval effort must bring every recovery in that group.

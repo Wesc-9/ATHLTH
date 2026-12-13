@@ -1865,7 +1865,29 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                 .accessibilityIdentifier("athlth-interval-options")
             }
 
-            if let compact {
+            if advanced {
+                // Keep group-level dragging separate from individual step editing.
+                LazyVStack(alignment: .leading, spacing: 5) {
+                    ForEach(Array(members.enumerated()), id: \.element.element.editorDragID) { offset, entry in
+                        let member = entry.element
+                        ATHLTHPlannedWorkoutStepRow(
+                            block: member,
+                            position: offset + 1,
+                            canMoveUp: false,
+                            canMoveDown: false,
+                            onEdit: { onEdit(member.editorDragID) },
+                            onDelete: {},
+                            onMoveBy: { _ in },
+                            onMoveToPhase: { _ in },
+                            onReorderMove: { _ in },
+                            onReorderEnd: {},
+                            allowsStructuralEditing: false,
+                            stepAccessibilityID: "athlth-interval-inline-step-\(offset + 1)",
+                            showsPosition: false
+                        )
+                    }
+                }
+            } else if let compact {
                 ATHLTHCompactIntervalRows(
                     compact: compact,
                     onEffort: {

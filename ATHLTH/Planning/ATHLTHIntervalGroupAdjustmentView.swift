@@ -12,6 +12,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
     private let recipe: [WorkoutTemplateBlock]
     private let scopedRecovery: Bool?
     private let settingsOnly: Bool
+    private let showsIndividualSteps: Bool
     private var visibleSteps: [WorkoutTemplateBlock] {
         guard let scopedRecovery else { return draft }
         return draft.filter { $0.isRestOrActiveRecovery == scopedRecovery }
@@ -38,6 +39,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
         initiallyShowRecovery: Bool = false,
         scopedRecovery: Bool? = nil,
         settingsOnly: Bool = false,
+        showsIndividualSteps: Bool = true,
         onDraftChange: (([WorkoutTemplateBlock]) -> Void)? = nil,
         onCancel: (() -> Void)? = nil,
         onSave: @escaping ([WorkoutTemplateBlock]) -> Void
@@ -45,6 +47,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
         self.groupID = groupID
         self.scopedRecovery = scopedRecovery
         self.settingsOnly = settingsOnly
+        self.showsIndividualSteps = showsIndividualSteps
         self.onSave = onSave
         self.onDraftChange = onDraftChange
         self.onCancel = onCancel
@@ -153,7 +156,9 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                         ) : scopedRecovery == nil ? tr(
                             "Set the number of efforts and the recovery after the final effort. Expand a section to apply new shared targets.",
                             "Velg antall drag og pause etter siste drag. Åpne en del for å endre varighet, fart og andre mål for alle drag eller pauser."
-                        ) : tr("Edit all steps of this type, or choose an individual step below.", "Rediger alle deløkter av denne typen, eller velg én enkelt nedenfor."))
+                        ) : (showsIndividualSteps
+                            ? tr("Edit all steps of this type, or choose an individual step below.", "Rediger alle deløkter av denne typen, eller velg én enkelt nedenfor.")
+                            : tr("Edit all steps of this type.", "Rediger alle deløkter av denne typen.")))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     }
@@ -305,7 +310,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                     }
 
                     }
-                    if !settingsOnly {
+                    if !settingsOnly && showsIndividualSteps {
                     card {
                         Label(scopedRecovery.map { $0 ? tr("Individual recoveries", "Pause for pause") : tr("Individual efforts", "Drag for drag") } ?? tr("Every effort and recovery", "Alle deløkter"), systemImage: "list.number")
                             .font(.headline)
@@ -368,7 +373,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                         .accessibilityLabel(tr("Number of efforts", "Antall drag"))
                     }
                     }
-                    if !settingsOnly {
+                    if !settingsOnly && showsIndividualSteps {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 7) {
                             ForEach(Array(visibleSteps.enumerated()), id: \.element.editorDragID) { index, step in

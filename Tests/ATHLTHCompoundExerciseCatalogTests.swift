@@ -109,6 +109,45 @@ final class ATHLTHCompoundExerciseCatalogTests: XCTestCase {
         XCTAssertTrue(adjusted.filter(\.isRestOrActiveRecovery).allSatisfy { $0.kind == .rest })
     }
 
+    func testTwelveOneMinuteLibraryIntervalPreservesActiveRecoveries() throws {
+        let source = try XCTUnwrap(RunningWorkoutLibraryStore.builtInTemplates.first {
+            $0.id.uuidString == "A1000000-0000-0000-0000-000000000034"
+        })
+        let catalog = ATHLTHCompoundExerciseCatalog.build(running: [source], workoutCatalog: [], saved: [])
+        let exercise = try XCTUnwrap(catalog.first { $0.sourceIDs.contains(source.id) })
+        let inserted = exercise.blocksForReuse()
+        let efforts = inserted.filter { !$0.isRestOrActiveRecovery }
+        let recoveries = inserted.filter(\.isRestOrActiveRecovery)
+        XCTAssertEqual(efforts.count, 12)
+        XCTAssertEqual(recoveries.count, 11)
+        XCTAssertTrue(recoveries.allSatisfy {
+            $0.isActiveRecovery && $0.cardioActivity == .walking && $0.durationSeconds == 60
+        })
+        XCTAssertEqual(inserted.compactMap(\.durationSeconds).reduce(0, +), 23 * 60)
+        XCTAssertFalse(inserted.last?.isRestOrActiveRecovery ?? true)
+        let group = try XCTUnwrap(inserted.first?.groupID)
+        let compact = try XCTUnwrap(ATHLTHStudioPhaseRenderRows.GroupIndex(inserted).compactInterval(group))
+        XCTAssertEqual(compact.recoveryExercise, .walk)
+        XCTAssertTrue(compact.hasRecovery)
+    }
+
+    func testLegacyBuiltInRecoveryDefaultsToActiveWithoutOverwritingExplicitRest() throws {
+        var source = try XCTUnwrap(RunningWorkoutLibraryStore.builtInTemplates.first {
+            $0.id.uuidString == "A1000000-0000-0000-0000-000000000034"
+        })
+        let index = try XCTUnwrap(source.blocks.firstIndex { $0.recovery != nil })
+        source.blocks[index].recoveryStyle = nil
+        let legacy = ATHLTHUnifiedWorkout.editorBlocks(fromRunningTemplate: source)
+            .filter(\.isRestOrActiveRecovery)
+        XCTAssertEqual(legacy.count, 11)
+        XCTAssertTrue(legacy.allSatisfy(\.isActiveRecovery))
+        source.blocks[index].recoveryStyle = .passive
+        let passive = ATHLTHUnifiedWorkout.editorBlocks(fromRunningTemplate: source)
+            .filter(\.isRestOrActiveRecovery)
+        XCTAssertEqual(passive.count, 11)
+        XCTAssertTrue(passive.allSatisfy { $0.kind == .rest })
+    }
+
     func testEveryBuiltInRunningMainIsIndexedWithoutWarmupOrCooldown() {
         let templates = RunningWorkoutLibraryStore.builtInTemplates
         let indexed = ATHLTHCompoundExerciseCatalog.build(

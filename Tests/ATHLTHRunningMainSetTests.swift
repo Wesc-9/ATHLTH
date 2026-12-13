@@ -130,19 +130,37 @@ final class ATHLTHWorkoutMainSectionTests: XCTestCase {
         let sixByFourHundred = ATHLTHRunningExercisePreset.sixByFourHundred
             .blocks(in: .main)
         XCTAssertEqual(sixByFourHundred.count, 12)
-        XCTAssertTrue(sixByFourHundred.filter { $0.kind == .run }.allSatisfy {
+        XCTAssertTrue(sixByFourHundred.filter { !$0.isRestOrActiveRecovery }.allSatisfy {
             $0.distanceMeters == 400 && $0.durationSeconds == nil
         })
-        XCTAssertTrue(sixByFourHundred.filter { $0.kind == .rest }.allSatisfy {
+        XCTAssertTrue(sixByFourHundred.filter(\.isActiveRecovery).allSatisfy {
             $0.durationSeconds == 90 && $0.distanceMeters == nil
         })
 
         let fiveByOneK = ATHLTHRunningExercisePreset.fiveByOneKilometer
             .blocks(in: .main)
         XCTAssertEqual(fiveByOneK.count, 10)
-        XCTAssertTrue(fiveByOneK.filter { $0.kind == .run }.allSatisfy {
+        XCTAssertTrue(fiveByOneK.filter { !$0.isRestOrActiveRecovery }.allSatisfy {
             $0.distanceMeters == 1_000 && $0.durationSeconds == nil
         })
+    }
+
+    @MainActor
+    func testEndurancePresetsUseMovingRecoveryButSprintKeepsRest() {
+        let endurance: [ATHLTHRunningExercisePreset] = [
+            .strides, .hills, .fourByFour, .thirtyThirty, .fortyFiveFifteen,
+            .fiveByThree, .sixByFourHundred, .fiveByOneKilometer
+        ]
+        for preset in endurance {
+            let pauses = preset.blocks(in: .main).filter(\.isRestOrActiveRecovery)
+            XCTAssertFalse(pauses.isEmpty, "\(preset)")
+            XCTAssertTrue(pauses.allSatisfy { $0.isActiveRecovery && $0.cardioActivity == .walking },
+                          "\(preset)")
+        }
+        let sprint = ATHLTHRunningExercisePreset.shortIntervals.blocks(in: .main)
+            .filter(\.isRestOrActiveRecovery)
+        XCTAssertFalse(sprint.isEmpty)
+        XCTAssertTrue(sprint.allSatisfy { $0.kind == .rest })
     }
 
     @MainActor

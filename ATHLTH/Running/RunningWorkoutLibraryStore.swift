@@ -800,10 +800,10 @@ final class RunningWorkoutLibraryStore: ObservableObject {
             34,
             title: "12 × 1 min",
             type: .intervals,
-            summary: ATHLTHLocalization.choose(english: "Twelve one-minute hard efforts with one minute easy between.", norwegian: "Tolv harde ettminuttsdrag med ett rolig minutt mellom."),
+            summary: ATHLTHLocalization.choose(english: "Twelve one-minute hard efforts with 60 seconds of active recovery between.", norwegian: "Tolv harde ettminuttsdrag med 60 sekunder aktiv pause mellom."),
             blocks: [
                 timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 12, intensity: .easy),
-                timeBlock(.work, ATHLTHLocalization.choose(english: "Fast reps", norwegian: "Raske drag"), minutes: 1, intensity: rpe(9), repetitions: 12, recoverySeconds: 60),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "Fast reps", norwegian: "Raske drag"), minutes: 1, intensity: rpe(9), repetitions: 12, recoverySeconds: 60, recoveryStyle: .activeJog),
                 timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),

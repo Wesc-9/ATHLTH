@@ -105,7 +105,8 @@ enum ATHLTHRunningExercisePreset: String, CaseIterable, Identifiable {
         case .strides:
             return Self.intervals(work: 20, recovery: 60, rounds: 6,
                                   effort: 7, phase: phase,
-                                  workName: tr("Stride", "Stigningsløp"))
+                                  workName: tr("Stride", "Stigningsløp"),
+                                  activeRecovery: true)
         case .threshold:
             var step = Self.run(title: title, seconds: 1_200, effort: 7, phase: phase)
             // Threshold varies by athlete. Provide an editable initial zone
@@ -136,17 +137,21 @@ enum ATHLTHRunningExercisePreset: String, CaseIterable, Identifiable {
                                   activeRecovery: true)
         case .fiveByThree:
             return Self.intervals(work: 180, recovery: 90,
-                                  rounds: 5, effort: 8, phase: phase)
+                                  rounds: 5, effort: 8, phase: phase,
+                                  activeRecovery: true)
         case .sixByFourHundred:
             return Self.intervals(work: nil, workDistanceMeters: 400,
-                                  recovery: 90, rounds: 6, effort: 8, phase: phase)
+                                  recovery: 90, rounds: 6, effort: 8, phase: phase,
+                                  activeRecovery: true)
         case .fiveByOneKilometer:
             return Self.intervals(work: nil, workDistanceMeters: 1_000,
-                                  recovery: 120, rounds: 5, effort: 7, phase: phase)
+                                  recovery: 120, rounds: 5, effort: 7, phase: phase,
+                                  activeRecovery: true)
         case .shortIntervals:
             return Self.intervals(work: 30, recovery: 90,
                                   rounds: 10, effort: 9, phase: phase,
-                                  workName: tr("Sprint", "Sprint"))
+                                  workName: tr("Sprint", "Sprint"),
+                                  activeRecovery: false)
         case .fartlek:
             // Pyramid rather than another static 1/1 interval preset:
             // fast 1-2-3-2-1 minutes, matched easy jogs, independently editable.
