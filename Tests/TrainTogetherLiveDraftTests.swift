@@ -17,6 +17,27 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
     }
 
 
+    func testClosedLobbyCannotReopenWithStalePhaseOrCountdown() {
+        let now = Date()
+        var room = SocialWorkoutSessionRecord(id: UUID(), creatorID: UUID(), title: "Shared",
+            workoutKind: "running", status: .active, startedAt: now, createdAt: now, workoutPhase: .planned)
+        XCTAssertTrue(room.acceptsGroupStart)
+        room.coordinatedStartAt = now
+        XCTAssertFalse(room.acceptsGroupStart)
+        room.status = .cancelled
+        XCTAssertEqual(room.resolvedWorkoutPhase, .cancelled)
+        XCTAssertTrue(room.lobbyClosed)
+        room.coordinatedStartAt = nil
+        room.status = .completed
+        XCTAssertTrue(room.lobbyClosed)
+        XCTAssertFalse(room.acceptsGroupStart)
+        room.status = .active
+        room.workoutPhase = .active
+        XCTAssertFalse(room.acceptsGroupStart)
+        room.workoutPhase = .completed
+        XCTAssertTrue(room.lobbyClosed)
+    }
+
     func testIndependentRecordingEntersExecutionWithoutCoordinatedStart() {
         let now = Date()
         var room = SocialWorkoutSessionRecord(id: UUID(), creatorID: UUID(), title: "Shared",

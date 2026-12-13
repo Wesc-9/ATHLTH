@@ -22,6 +22,8 @@ struct TrainTogetherCreatorLobbyView: View {
     @State private var roomDestination: ATHLTHReadyRoomDestination?
     @State private var readyTab: ReadyTab = .overview
     @State private var lobbyWidth: CGFloat = 0
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var lobbyOffline = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var showsLobbyRail: Bool {
@@ -38,6 +40,10 @@ struct TrainTogetherCreatorLobbyView: View {
             case .ready: "Klar"
             }
         }
+    }
+
+    private var canPrepare: Bool {
+        session?.resolvedWorkoutPhase == .planned && !hasStarted && session?.coordinatedStartAt == nil
     }
 
     private var hasStarted: Bool {
@@ -96,9 +102,11 @@ struct TrainTogetherCreatorLobbyView: View {
     }
 
     @ViewBuilder private var sharedReadinessControls: some View {
-        if let startAt = session?.coordinatedStartAt, !hasStarted {
+        if session?.lobbyClosed == true {
+            lobbyStatus
+        } else if let startAt = session?.coordinatedStartAt, !hasStarted {
             countdownCard(startAt: startAt)
-        } else if !hasStarted, session?.status == .active {
+        } else if canPrepare {
             actionCard
         } else {
             lobbyStatus
@@ -124,10 +132,10 @@ struct TrainTogetherCreatorLobbyView: View {
                     TrainTogetherLiveDraftRoomView(sourceWorkoutID: source, showsClose: true,
                         openedFromReady: true, readinessContent: AnyView(sharedReadinessControls),
                         readinessClose: { social.minimizeCoordinatedLobby() },
-                        readinessCloseDisabled: isStarting || isMarkingReady || room.coordinatedStartAt != nil,
+                        readinessCloseDisabled: isStarting || isMarkingReady || (room.coordinatedStartAt != nil && !room.lobbyClosed && !hasStarted),
                         readinessParticipantContent: AnyView(sharedParticipantControls))
                     .toolbar {
-                        if !hasStarted && room.coordinatedStartAt == nil {
+                        if canPrepare {
                             ToolbarItem(placement: .topBarTrailing) {
                                 Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avlys"), role: .destructive) {
                                     confirmingCancellation = true
@@ -185,6 +193,7 @@ struct TrainTogetherCreatorLobbyView: View {
             Button(ATHLTHLocalization.choose(
                 english: "Cancel invitation", norwegian: "Avlys invitasjonen"
             ), role: .destructive) {
+                guard canPrepare, !isStarting, !isMarkingReady else { return }
                 Task { await social.cancelActiveWorkout(sessionID: sessionID) }
             }
             Button(ATHLTHLocalization.choose(
@@ -196,7 +205,14 @@ struct TrainTogetherCreatorLobbyView: View {
                 await sharedDraft.watch(sourceID)
             }
         }
-        .task(id: sessionID) {
+        .safeAreaInset(edge: .top) {
+            if lobbyOffline {
+                Label(ATHLTHLocalization.choose(english: "Lobby update failed. Retrying…", norwegian: "Kunne ikke oppdatere lobbyen. Prøver igjen …"), systemImage: "wifi.exclamationmark")
+                    .font(.caption).padding(8).frame(maxWidth: .infinity).background(.regularMaterial)
+            }
+        }
+        .task(id: "\(sessionID)-\(scenePhase)") {
+            guard scenePhase == .active else { return }
             if !didLoadCaptureDevice {
                 selectedCaptureDevice = social.proposedCreatorCaptureDevice(
                     for: sessionID
@@ -206,9 +222,17 @@ struct TrainTogetherCreatorLobbyView: View {
             var cycle = 0
             while !Task.isCancelled,
                   social.coordinatedLobbySessionID == sessionID {
-                try? await social.refreshWorkoutLobby(
-                    sessionID: sessionID
-                )
+                do {
+                    try await social.refreshWorkoutLobby(sessionID: sessionID)
+                    try Task.checkCancellation()
+                    lobbyOffline = false
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    lobbyOffline = true
+                    do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                    continue
+                }
+                guard session?.lobbyClosed != true else { return }
                 if cycle.isMultiple(of: 5) {
                     await companion.refresh(sessionID: sessionID)
                 }
@@ -260,13 +284,11 @@ struct TrainTogetherCreatorLobbyView: View {
                         }
                     }
 
-                    if let startAt =
-                            session?
-                                .coordinatedStartAt {
+                    if session?.lobbyClosed == false, !hasStarted, let startAt = session?.coordinatedStartAt {
                         countdownCard(
                             startAt: startAt
                         )
-                    } else if readyTab == .ready {
+                    } else if readyTab == .ready && canPrepare {
                         actionCard
                     }
                     if (readyTab == .overview || readyTab == .ready), session?.invitePayload?.resolvedParticipationMode == .physical,
@@ -277,7 +299,7 @@ struct TrainTogetherCreatorLobbyView: View {
                         if let draft = sharedDraft.draft, draft.cancelledAt == nil,
                            draft.isPhysical, draft.workout?.meetingPoint == meeting,
                            let user = social.currentUserID, user == draft.ownerID,
-                           !hasStarted, ATHLTHMeetingCheckInPolicy.validPoint(meeting) {
+                           canPrepare, ATHLTHMeetingCheckInPolicy.validPoint(meeting) {
                             ATHLTHSharedWorkoutCheckInCard(sourceID: draft.sourceWorkoutID,
                                 revision: draft.meetingCheckInRevision, meeting: meeting, userID: user,
                                 participants: participants.filter { $0.state != .declined }
@@ -287,7 +309,7 @@ struct TrainTogetherCreatorLobbyView: View {
                     }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if session != nil, !hasStarted, session?.coordinatedStartAt == nil, (!creatorReady || everyoneReady) {
+                if canPrepare, (!creatorReady || everyoneReady) {
                     ATHLTHLobbyApprovalAction(
                         title: everyoneReady ? ATHLTHLocalization.choose(english: "Ready to start", norwegian: "Klar til start") :
                             ATHLTHLocalization.choose(english: "Confirm ready", norwegian: "Bekreft at du er klar"),
@@ -343,7 +365,7 @@ struct TrainTogetherCreatorLobbyView: View {
                     .accessibilityLabel(ATHLTHLocalization.choose(english: "Open shared room", norwegian: "Åpne felleslobby"))
                     .disabled(isStarting || session?.invitePayload?.workout.id == nil)
                 }
-                if !hasStarted && session?.coordinatedStartAt == nil && session?.creatorID == social.currentUserID {
+                if canPrepare && session?.creatorID == social.currentUserID {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avlys"), role: .destructive) {
                             confirmingCancellation = true
@@ -686,7 +708,7 @@ struct TrainTogetherCreatorLobbyView: View {
                 }
 
                 Button {
-                    guard !isStarting else { return }
+                    guard canPrepare, everyoneReady, !isStarting, !isMarkingReady else { return }
                     isStarting = true
                     startError = nil
                     Task {
@@ -719,7 +741,7 @@ struct TrainTogetherCreatorLobbyView: View {
                 .tint(ATHLTHTrainTogetherDesign.accent)
                 .disabled(
                     isStarting || isMarkingReady ||
-                    !everyoneReady ||
+                    !everyoneReady || session?.acceptsGroupStart != true ||
                     session?.invitePayload?.startIndependently == true
                 )
 
@@ -897,7 +919,7 @@ struct TrainTogetherCreatorLobbyView: View {
     }
 
     private func canRemind(_ person: SocialWorkoutParticipantRecord) -> Bool {
-        guard !reminderInFlight.contains(person.id),
+        guard canPrepare, person.state != .declined, !reminderInFlight.contains(person.id),
               person.userID != social.currentUserID,
               person.workoutStartedAt == nil, !person.isReady
         else { return false }
@@ -940,7 +962,7 @@ struct TrainTogetherCreatorLobbyView: View {
     }
 
     private func startAloneAfterConfirmation() {
-        guard !isStarting, session?.invitePayload != nil else { return }
+        guard canPrepare, !isMarkingReady, !isStarting, session?.invitePayload != nil else { return }
         isStarting = true
         startError = nil
         Task {

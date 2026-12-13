@@ -1887,7 +1887,7 @@ final class SocialStore: ObservableObject {
             )
             guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled),
                   let live = workoutSessions.first(where: { $0.id == sessionID }),
-                  live.status == .active,
+                  !live.lobbyClosed,
                   WatchSharedLobbyStartPolicy.permitsReady(
                     independent: live.invitePayload?.startIndependently == true,
                     scheduledAt: live.coordinatedStartAt),
@@ -2011,15 +2011,15 @@ final class SocialStore: ObservableObject {
         sessionID: UUID,
         countdownSeconds: TimeInterval = 3
     ) async -> Bool {
-        guard let ownUserID = currentUserID else { return false }
+        guard let scope = workoutLobbyRefreshScope, let ownUserID = currentUserID, countdownSeconds.isFinite else { return false }
 
         do {
             try await refreshWorkoutLobby(sessionID: sessionID)
-            guard let session = workoutSessions.first(where: { $0.id == sessionID }),
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled),
+                  let session = workoutSessions.first(where: { $0.id == sessionID }),
                   session.creatorID == ownUserID,
-                  session.status == .active,
-                  session.coordinatedStartAt == nil,
-                  session.invitePayload?.startIndependently != true,
+                  session.acceptsGroupStart,
+                  !workoutParticipants.contains(where: { $0.sessionID == sessionID && $0.workoutStartedAt != nil }),
                   let creator = workoutParticipants.first(where: {
                       $0.sessionID == sessionID && $0.userID == ownUserID
                   }),
@@ -2039,23 +2039,15 @@ final class SocialStore: ObservableObject {
 
             _ = try await service.scheduleWorkoutStart(
                 sessionID: sessionID,
-                countdownSeconds:
-                    min(
-                        max(
-                            Int(
-                                countdownSeconds
-                                    .rounded()
-                            ),
-                            1
-                        ),
-                        10
-                    )
+                countdownSeconds: Int(min(10, max(1, countdownSeconds.rounded())))
             )
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return false }
             try await refreshWorkoutLobby(
                 sessionID: sessionID
             )
             return true
         } catch {
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return false }
             errorMessage = error.localizedDescription
             return false
         }
@@ -2066,10 +2058,10 @@ final class SocialStore: ObservableObject {
     /// mode and still publish progress into the same session.
     @discardableResult
     func enableIndependentWorkoutStart(sessionID: UUID) async -> Bool {
-        guard let currentUserID,
+        guard let scope = workoutLobbyRefreshScope, let currentUserID,
               let workout = workoutSessions.first(where: { $0.id == sessionID })
                   ?? activeWorkoutSession,
-              workout.id == sessionID,
+              workout.id == sessionID, !workout.lobbyClosed, workout.coordinatedStartAt == nil,
               workout.creatorID == currentUserID,
               var payload = workout.invitePayload
         else {
@@ -2083,20 +2075,28 @@ final class SocialStore: ObservableObject {
                     sessionID: sessionID,
                     invitePayload: payload
                 )
+                guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return false }
                 try await refreshWorkoutLobby(sessionID: sessionID)
             }
 
             // The database authorizes this specific creator start.
             // Readiness alone never authorizes an exercise recording.
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled),
+                  let live = workoutSessions.first(where: { $0.id == sessionID }) ?? activeWorkoutSession,
+                  live.id == sessionID, !live.lobbyClosed, live.coordinatedStartAt == nil,
+                  live.invitePayload?.startIndependently == true else { return false }
             try await service.scheduleIndependentWorkoutStart(
                 sessionID: sessionID
             )
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return false }
             try await refreshWorkoutLobby(sessionID: sessionID)
 
             // Invited athletes still explicitly start their own recording.
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return false }
             creatorIndependentStartRequestedID = sessionID
             return true
         } catch {
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return false }
             errorMessage = error.localizedDescription
             return false
         }

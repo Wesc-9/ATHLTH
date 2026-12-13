@@ -1311,14 +1311,24 @@ struct SocialWorkoutSessionRecord: Identifiable, Codable, Hashable {
     /// A ready participant or a scheduled countdown is not a started
     /// workout. The server moves this to active when recording begins.
     var resolvedWorkoutPhase: SocialWorkoutExecutionPhase {
-        if let workoutPhase { return workoutPhase }
+        // A delayed phase update cannot reopen a closed invitation.
         switch status {
         case .completed: return .completed
         case .cancelled: return .cancelled
         case .active:
+            if let workoutPhase { return workoutPhase }
             // Fallback for servers that have not deployed the new column.
             return coordinatedStartAt == nil ? .planned : .active
         }
+    }
+
+    var lobbyClosed: Bool {
+        resolvedWorkoutPhase == .completed || resolvedWorkoutPhase == .cancelled
+    }
+
+    var acceptsGroupStart: Bool {
+        resolvedWorkoutPhase == .planned && coordinatedStartAt == nil &&
+            invitePayload?.startIndependently != true
     }
 
     /// A scheduled start or an actual independent recording freezes the

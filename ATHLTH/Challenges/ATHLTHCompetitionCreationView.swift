@@ -377,11 +377,22 @@ struct ATHLTHCompetitionCreationView: View {
         }
     }
 
+    private var unavailableIDs: Set<UUID> {
+        chosenIDs.subtracting(selectedPeople.map(\.userID))
+    }
+
+    private var setupHint: String? {
+        if !unavailableIDs.isEmpty { return "Sjekk deltakere som mangler i vennelisten." }
+        if !(3...80).contains(effectiveTitle.count) { return "Navnet må ha 3–80 tegn." }
+        let missing = ATHLTHCompetitionCreationPolicy.minOpponents(format) - chosenIDs.count
+        if missing > 0 { return missing == 1 ? "Legg til én deltaker til." : "Legg til \(missing) deltakere til." }
+        return readyForRules ? nil : "Sjekk deltakerlisten."
+    }
+
     private var readyForRules: Bool {
         ATHLTHCompetitionCreationPolicy.canContinueToRules(
             name: effectiveTitle, ownerID: session.profile.userID,
-            opponents: chosenIDs, format: format) &&
-            selectedPeople.count == chosenIDs.count
+            opponents: chosenIDs, format: format) && unavailableIDs.isEmpty
     }
 
     private var participants: [ATHLTHTournamentParticipant] {
@@ -410,20 +421,25 @@ struct ATHLTHCompetitionCreationView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                Button {
-                    liveRuleCheckpoint.reset()
-                    showingRules = true
-                    persistCheckpoint(inRules: true)
-                } label: {
-                    Label("Fortsett til regler", systemImage: "arrow.right")
-                        .font(.headline).foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                        .background(ATHLTHTrainDesign.bronze, in: RoundedRectangle(cornerRadius: 17))
+                VStack(spacing: 4) {
+                    if let setupHint {
+                        Text(setupHint).font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                    }
+                    Button {
+                        liveRuleCheckpoint.reset()
+                        showingRules = true
+                        persistCheckpoint(inRules: true)
+                    } label: {
+                        Label("Fortsett til regler", systemImage: "arrow.right")
+                            .font(.headline).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .background(ATHLTHTrainDesign.bronze, in: RoundedRectangle(cornerRadius: 17))
+                    }
+                    .disabled(!readyForRules).opacity(readyForRules ? 1 : 0.48)
+                    .padding(.horizontal, 18).padding(.vertical, 10)
+                    .background(ATHLTHTrainDesign.canvas)
+                    .accessibilityIdentifier("athlth-competition-publish")
                 }
-                .disabled(!readyForRules).opacity(readyForRules ? 1 : 0.48)
-                .padding(.horizontal, 18).padding(.vertical, 10)
-                .background(ATHLTHTrainDesign.canvas)
-                .accessibilityIdentifier("athlth-competition-publish")
             }
         }
         .fullScreenCover(isPresented: $showingRules.keepingPresentedWhenInactive(scenePhase), onDismiss: {
@@ -490,7 +506,7 @@ struct ATHLTHCompetitionCreationView: View {
                 chosenIDs = Set(saved.opponents)
                 ruleDraft = saved.rules
                 restoredRuleScrollID = saved.scrollID
-                showingRules = saved.inRules
+                showingRules = saved.inRules && readyForRules
                 return
             }
             if let friend = preselectedFriend, friend.userID != session.profile.userID {
@@ -617,7 +633,7 @@ struct ATHLTHCompetitionCreationView: View {
                     .foregroundStyle(ATHLTHTrainDesign.secondary)
             }
             Divider()
-            Label(readyForRules ? "Klar for å velge regler" : "Legg til deltakere for å fortsette",
+            Label(setupHint ?? "Klar for å velge regler",
                   systemImage: readyForRules ? "checkmark.circle" : "info.circle")
                 .font(.caption.weight(.medium))
                 .foregroundStyle(ATHLTHTrainDesign.secondary)
@@ -660,6 +676,17 @@ struct ATHLTHCompetitionCreationView: View {
             }
             Label("Du (arrangør)", systemImage: "person.crop.circle.fill")
                 .font(.subheadline)
+            if !unavailableIDs.isEmpty {
+                Text("Finner ikke \(unavailableIDs.count) av de valgte i vennelisten. Vent på oppdatering eller fjern dem fra utkastet.")
+                    .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                Button("Fjern utilgjengelige deltakere") {
+                    let missing = unavailableIDs
+                    guard !missing.isEmpty else { return }
+                    chosenIDs.subtract(missing)
+                    ruleDraft = nil
+                    liveRuleCheckpoint.reset()
+                }
+            }
             ForEach(selectedPeople, id: \.userID) { friend in
                 HStack {
                     SocialAvatar(profile: friend, size: 36)
@@ -667,6 +694,7 @@ struct ATHLTHCompetitionCreationView: View {
                     Spacer()
                     Button { chosenIDs.remove(friend.userID); ruleDraft = nil } label: {
                         Image(systemName: "xmark.circle").frame(width: 44, height: 44)
+                            .accessibilityLabel("Fjern \(friend.resolvedName)")
                     }.buttonStyle(.plain)
                 }
             }
@@ -677,11 +705,20 @@ struct ATHLTHCompetitionCreationView: View {
                     .foregroundStyle(ATHLTHTrainDesign.bronze)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }.buttonStyle(.plain)
-            if showingParticipantChoices {
-                LazyVStack(spacing: 8) {
-                ForEach(social.mutualFollows.filter {
+            .disabled(format != .duel && chosenIDs.count >= 20)
+            if format != .duel && chosenIDs.count >= 20 {
+                Text("Du har valgt maks 20 motstandere. Fjern én for å bytte.")
+                    .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            } else if showingParticipantChoices {
+                let available = social.mutualFollows.filter {
                     $0.userID != session.profile.userID && !chosenIDs.contains($0.userID)
-                }, id: \.userID) { friend in
+                }
+                if available.isEmpty {
+                    Text("Ingen flere venner å velge. Dere må følge hverandre for å konkurrere.")
+                        .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                }
+                LazyVStack(spacing: 8) {
+                ForEach(available, id: \.userID) { friend in
                     Button {
                         if format == .duel {
                             chosenIDs = [friend.userID]

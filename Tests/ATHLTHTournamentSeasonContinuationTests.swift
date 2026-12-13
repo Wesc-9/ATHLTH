@@ -5,6 +5,19 @@ final class ATHLTHTournamentSeasonContinuationTests: XCTestCase {
     private let owner = UUID()
     private let rival = UUID()
 
+    func testLeagueRequiresOneEligibleOfficialLeaderWithPlayedMatches() {
+        func row(_ user: UUID, rank: Int = 1, played: Int = 1) -> ATHLTHTournamentStandingRemote {
+            ATHLTHTournamentStandingRemote(userID: user, username: "Test", groupIndex: nil,
+                played: played, wins: 0, draws: 0, losses: 0, scored: 0, conceded: 0, points: 0, rank: rank)
+        }
+        let eligible: Set<UUID> = [owner, rival]
+        XCTAssertEqual(ATHLTHCompetitionResultPolicy.leagueWinner(
+            [row(rival, rank: 2), row(owner)], eligible: eligible), owner)
+        XCTAssertNil(ATHLTHCompetitionResultPolicy.leagueWinner([row(owner), row(rival)], eligible: eligible))
+        XCTAssertNil(ATHLTHCompetitionResultPolicy.leagueWinner([row(owner, played: 0)], eligible: eligible))
+        XCTAssertNil(ATHLTHCompetitionResultPolicy.leagueWinner([row(owner)], eligible: [rival]))
+    }
+
     func testLeagueGroupLeagueAndCupCanContinueOnlyAfterCompletion() {
         for format in ATHLTHTournamentFormat.allCases {
             XCTAssertTrue(ATHLTHTournamentSeasonContinuation.canContinue(

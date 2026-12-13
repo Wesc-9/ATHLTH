@@ -17,6 +17,15 @@ private enum ATHLTHTournamentDetailTab: String, CaseIterable, Identifiable {
 
 /// The same tournament ID opens from Arena, invitations and its club overview.
 /// Never render a provisional match report as an official winner.
+enum ATHLTHCompetitionResultPolicy {
+    static func leagueWinner(_ standings: [ATHLTHTournamentStandingRemote], eligible: Set<UUID>) -> UUID? {
+        let first = standings.filter { $0.groupIndex == nil && $0.rank == 1 }
+        guard first.count == 1, let leader = first.first, leader.played > 0,
+              eligible.contains(leader.userID) else { return nil }
+        return leader.userID
+    }
+}
+
 struct ATHLTHTournamentLiveDetailView: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var library: ExerciseLibraryStore
@@ -52,6 +61,7 @@ struct ATHLTHTournamentLiveDetailView: View {
     @State private var publishingFeed = false
     @State private var loading = true
     @State private var reloading = false
+    @State private var reloadRequested = false
     @State private var hasLoaded = false
     @State private var errorMessage: String?
     @State private var visibleMatchLimit = 80
@@ -73,10 +83,10 @@ struct ATHLTHTournamentLiveDetailView: View {
         entries.first { $0.userID == userID }
     }
     private var confirmedEntries: [ATHLTHTournamentRemoteEntry] {
-        entries.filter { $0.response == "accepted" }.sorted { $0.seed < $1.seed }
+        entries.filter { $0.response == "accepted" && $0.removedAt == nil }.sorted { $0.seed < $1.seed }
     }
     private var isOwner: Bool { current.ownerID == userID }
-    private var pendingCount: Int { entries.filter { $0.response == "invited" }.count }
+    private var pendingCount: Int { entries.filter { $0.response == "invited" && $0.removedAt == nil }.count }
     private var minimumAthletes: Int {
         current.minimumAthletes
     }
@@ -738,15 +748,19 @@ struct ATHLTHTournamentLiveDetailView: View {
     }
 
     private var champion: UUID? {
+        if current.format == .league && !current.singleEventMode && !current.isDuel {
+            return ATHLTHCompetitionResultPolicy.leagueWinner(confirmedStandings,
+                eligible: Set(confirmedEntries.map(\.userID)))
+        }
         guard current.format == .cup || current.format == .groups else {
             return nil
         }
         let phase: ATHLTHTournamentPhase =
             current.format == .cup ? .cup : .playoff
-        let final = matches.filter { $0.phase == phase }
-            .sorted { $0.roundNumber > $1.roundNumber }
-            .first
-        return final?.winnerID
+        let rounds = matches.filter { $0.phase == phase }
+        guard let last = rounds.map(\.roundNumber).max() else { return nil }
+        let finals = rounds.filter { $0.roundNumber == last && !$0.isBye }
+        return finals.count == 1 ? finals.first?.winnerID : nil
     }
 
     private var invitationSection: some View {
@@ -1347,7 +1361,8 @@ struct ATHLTHTournamentLiveDetailView: View {
             .foregroundStyle(ATHLTHArenaV3Style.secondary)
 
             if rank.isEmpty {
-                Text("Tabellen vises når deltakerne har godtatt invitasjonene.")
+                Text(current.status == "inviting" ? "Tabellen vises når deltakerne har godtatt invitasjonene." :
+                     "Ingen bekreftet tabell er tilgjengelig. Dra ned for å oppdatere.")
                     .font(.caption)
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1572,10 +1587,19 @@ struct ATHLTHTournamentLiveDetailView: View {
     }
 
     @MainActor private func reload() async {
-        guard !reloading else { return }
+        // A mutation can finish while an older poll is awaiting its response.
+        // Coalesce overlapping requests into a fresh read after that poll.
+        if reloading { reloadRequested = true; return }
         reloading = true
         loading = !hasLoaded
         defer { loading = false; reloading = false }
+        repeat {
+            reloadRequested = false
+            await reloadOnce()
+        } while reloadRequested && !Task.isCancelled
+    }
+
+    @MainActor private func reloadOnce() async {
         for attempt in 0...1 {
         do {
             async let allTournaments = cloud.visibleTournaments()
@@ -1591,6 +1615,7 @@ struct ATHLTHTournamentLiveDetailView: View {
             // presence. That must never prevent the public detail from loading.
             let statuses = (try? await progress) ?? []
             try Task.checkCancellation()
+            guard !reloadRequested else { return }
             latest = all.first { $0.id == current.id } ?? latest
             seasonHistory = ATHLTHTournamentSeasonContinuation.history(current: current, visible: all)
             continuationExists = all.contains {
@@ -1612,6 +1637,7 @@ struct ATHLTHTournamentLiveDetailView: View {
                 lobbyExerciseProgress = []
             }
             hasLoaded = true
+            guard !reloadRequested, !Task.isCancelled else { return }
             if let updatedNames = try? await cloud.athleteNames(for: Set(newEntries.map(\.userID))) {
                 names.merge(updatedNames) { _, new in new }
             }
@@ -1638,7 +1664,9 @@ struct ATHLTHTournamentLiveDetailView: View {
                 do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
                 continue
             }
-            errorMessage = "Kunne ikke hente konkurransen: " + error.localizedDescription
+            errorMessage = hasLoaded
+                ? "Kunne ikke oppdatere konkurransen. Viser sist hentede data. Dra ned for å prøve igjen."
+                : "Kunne ikke hente konkurransen. Dra ned for å prøve igjen."
         }
         }
     }
