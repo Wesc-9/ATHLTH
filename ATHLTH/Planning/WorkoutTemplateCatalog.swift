@@ -9974,6 +9974,13 @@ struct WorkoutTemplateBuilderView: View {
         guard let step = blocks.first(where: { $0.editorDragID == id }), step.groupID == nil,
               !step.isRestOrActiveRecovery, step.assessmentMethod == nil,
               step.kind == .run || step.kind == .exercise else { return }
+        // The regular step inspector already exposes these targets in the
+        // three-column iPad workbench. Never stack a duplicate quick sheet
+        // over that inspector; preserve the sheet for compact layouts.
+        if canOpenInlineStepInspector {
+            openStudioStepEditor(blockID: id)
+            return
+        }
         quickStepDraft = step
     }
 
