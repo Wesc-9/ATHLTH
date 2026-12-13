@@ -377,8 +377,14 @@ enum ATHLTHIntervalRecipeEditing {
             )
         }
         let easy = steps.first(where: \.isRestOrActiveRecovery)
-        let seconds = Int((first.durationSeconds ?? -1).rounded())
-        let recoverySeconds = Int((easy?.durationSeconds ?? -1).rounded())
+        // Naming is presentation only. Never trap on imported non-finite
+        // or unrepresentable durations, even when the summary has no total.
+        func wholeSeconds(_ value: TimeInterval?) -> Int? {
+            guard let value, value.isFinite, value >= 0 else { return nil }
+            return Int(exactly: value.rounded())
+        }
+        let seconds = wholeSeconds(first.durationSeconds)
+        let recoverySeconds = wholeSeconds(easy?.durationSeconds)
         if seconds == 30 && recoverySeconds == 30 { return "30/30" }
         if seconds == 45 && recoverySeconds == 15 { return "45/15" }
         if seconds == 240 && recoverySeconds == 180 { return "4 × 4" }

@@ -66,8 +66,10 @@ enum ATHLTHBasicRunGoalRecipe {
 
 enum ATHLTHQuickRunTimelineAdapter {
     static func completionMeasure(for block: WorkoutTemplateBlock) -> WatchRunningStepMeasure {
-        if let seconds = block.durationSeconds, seconds.isFinite, seconds > 0 { return .time }
+        // An explicit distance remains the completion target when the
+        // athlete also supplies a duration goal.
         if let meters = block.distanceMeters, meters.isFinite, meters > 0 { return .distance }
+        if let seconds = block.durationSeconds, seconds.isFinite, seconds > 0 { return .time }
         return .open
     }
 

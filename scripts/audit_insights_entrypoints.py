@@ -110,7 +110,10 @@ for token in (
     "personalInsightsLibrary",
     "ATHLTHPersonalInsightsView(",
     "ATHLTHInsightsDailyCheckInCard(",
-    "ATHLTHInsightsMuscleCard(statuses: muscleRecoveryStatuses)",
+    "private var muscleRecoveryCard: some View",
+    "ATHLTHInsightsMuscleCard(statuses: muscleRecoveryStatuses,",
+    "sorenessRatings: checkInStore.todayRatings",
+    "onSoreness:",
     "whatChangedCard",
     "whatIfCard",
     "ATHLTHInsightsWhatIfView(",
@@ -132,11 +135,11 @@ overview = between(insights,
     "private var overviewSection: some View {",
     "private var trainingSection: some View {")
 if not (
-    overview.index("ATHLTHInsightsMuscleCard(statuses: muscleRecoveryStatuses)") <
+    overview.index("muscleRecoveryCard") <
     overview.index("ATHLTHInsightsSleepStagesCard()")
 ):
     fail("Muscle recovery must appear on Overview above sleep stages")
-if "ATHLTHInsightsMuscleCard(" in training:
+if "ATHLTHInsightsMuscleCard(" in training or "muscleRecoveryCard" in training:
     fail("Muscle recovery must not be repeated on Training")
 if "trainingRhythmCard" in training or "ATHLTHInsightsReferenceDistributionCard(" in training:
     fail("The new Training layout must not show legacy duplicate cards")
