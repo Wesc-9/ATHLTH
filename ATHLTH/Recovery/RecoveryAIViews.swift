@@ -2757,10 +2757,18 @@ struct RecoveryCoachView: View {
             for option in extra where pool.count < 3 {
                 if signatures.insert(Set(option.workout.resolvedWorkoutBlocks.compactMap(\.exerciseID))).inserted { pool.append(option) }
             }
+            let comparable = ATHLTHCoachWorkoutIntentPatch.durationComparableIndices(
+                pool.map { $0.workout.durationMinutes }, requested: intake.minutes).map { pool[$0] }
+            // Prefer the closest valid duration even if the local model
+            // cannot respond. A 36-minute candidate must not beat a 58-minute
+            // candidate for a confirmed 60-minute request.
+            if let closest = comparable.max(by: { ($0.workout.durationMinutes ?? 0) < ($1.workout.durationMinutes ?? 0) }) {
+                drafts = [closest]
+            }
             if let choice = try? await ATHLTHIntelligenceEngine.localWorkoutRecipeChoice(
-                pool.map(ATHLTHCoachWorkoutIntentPatch.recipeSummary), intent: intake),
-               pool.indices.contains(choice) {
-                drafts = [pool[choice]]
+                comparable.map(ATHLTHCoachWorkoutIntentPatch.recipeSummary), intent: intake),
+               comparable.indices.contains(choice) {
+                drafts = [comparable[choice]]
                 selectedLocally = true
             }
         }

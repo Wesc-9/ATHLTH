@@ -19,6 +19,12 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertFalse(result.needsReview)
     }
 
+    func testLocalRecipeChoiceCannotDiscardRequestedDuration() {
+        XCTAssertEqual(ATHLTHCoachWorkoutIntentPatch.durationComparableIndices([36, 58, 60], requested: 60), [1, 2])
+        XCTAssertEqual(ATHLTHCoachWorkoutIntentPatch.durationComparableIndices([nil, 70, 0], requested: 60), [])
+        XCTAssertEqual(ATHLTHCoachWorkoutIntentPatch.durationComparableIndices([35, 37, 39], requested: 60), [1, 2])
+    }
+
     func testLocalIntentRejectsUnknownValuesAndUnsupportedConstraints() throws {
         let patch = ATHLTHCoachWorkoutIntentPatch(action: "create", focus: "invented", minutes: 999,
             method: "unknown", unsupportedConstraint: true)

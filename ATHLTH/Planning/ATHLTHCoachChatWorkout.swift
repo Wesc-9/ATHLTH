@@ -75,7 +75,7 @@ struct ATHLTHCoachWorkoutIntentPatch: Equatable {
         if let forTogether { result.forTogether = forTogether }
         if let ownOnly { result.ownOnly = ownOnly }
         if result.forTogether == true || result.focus == .recovery { result.ownOnly = false }
-        if result.focus == .running || result.focus == .walking || result.focus == .recovery {
+        if result.focus == .running || result.focus == .walking {
             if result.alternatives != 1 { review = true; result.alternatives = 1 }
         }
         if !(result.focus == .recovery ? 5...60 : 15...60).contains(result.minutes) {
@@ -96,6 +96,17 @@ struct ATHLTHCoachWorkoutIntentPatch: Equatable {
     static func validatedChoice(_ option: Int, count: Int) -> Int? {
         guard (2...3).contains(count), (1...count).contains(option) else { return nil }
         return option - 1
+    }
+
+    /// Duration remains an athlete constraint, not something the language
+    /// model may trade away for a more interesting exercise list.
+    static func durationComparableIndices(_ estimates: [Int?], requested: Int) -> [Int] {
+        let valid = estimates.enumerated().compactMap { index, estimate -> (Int, Int)? in
+            guard let estimate, estimate > 0, estimate <= requested else { return nil }
+            return (index, requested - estimate)
+        }
+        guard let best = valid.map({ $0.1 }).min() else { return [] }
+        return valid.filter { $0.1 <= best + 3 }.map { $0.0 }
     }
 
     /// A compact summary without weights, health history or account data.
