@@ -1,3 +1,12 @@
+# ACTIVE ATHLTH DEVELOPMENT (2026-12-13 — 3.2.4)
+
+- Current active development: `release/v3.2.4` (build 164). All new source, fixes, tests and workflow changes belong exclusively to this branch. This section supersedes historical active-version instructions below.
+- Freeze 3.2.3 build 163 at `a3f26717ae238e77f28b0ace134ba88413a8d44a`, the exact source uploaded by successful TestFlight run 49149695268. Preserve `release/v3.2.3`, `locked/v3.2.3`, and `backup/v3.2.3-locked-before-v3.2.4` unchanged. Freeze is by repository policy and independent Git refs, not administrator-enforced branch protection.
+- 3.2.3 was an explicitly authorized one-time internal-only upload without the six acceptance gates. Archive, signing, internal-only validation and upload succeeded; do not claim all acceptance tests passed. Restore all six exact-commit CI gates, optimized iPhone/iPad checks, archive verification, signing, and fresh explicit authorization for any 3.2.4 TestFlight upload. Creating the branch must not initiate an upload.
+- Preserve approved 3.2.3 app behavior and all prior locked baselines. No merge from divergent main or older releases. Routine CI may run independently.
+
+---
+
 # ACTIVE ATHLTH DEVELOPMENT (2026-12-13 — 3.2.3)
 
 - Current active development: `release/v3.2.3` (build 163). All new source, fixes, tests and workflow changes belong exclusively to this branch. This section supersedes historical active-version instructions below.
