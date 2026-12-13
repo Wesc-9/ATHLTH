@@ -141,7 +141,7 @@ struct ATHLTHCompoundExerciseLibraryView: View {
                                 )
                             } label: {
                                 HStack(spacing: 12) {
-                                    ATHLTHCompoundArtwork(blocks: item.blocks, symbol: item.category == .strength ? "dumbbell" : "figure.run", size: 40)
+                                    ATHLTHCompoundArtwork(blocks: item.blocks, symbol: item.category == .strength ? "dumbbell" : "figure.run", size: 40, singlePreview: true)
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(item.title)
                                             .font(.subheadline.weight(.semibold))
@@ -216,6 +216,17 @@ struct ATHLTHCompoundArtwork: View {
     let blocks: [WorkoutTemplateBlock]
     let symbol: String
     let size: CGFloat
+    var singlePreview = false
+
+    static func previewRoles(in blocks: [WorkoutTemplateBlock]) -> [WorkoutTemplateBlock] {
+        if let effort = blocks.first(where: { $0.kind == .run && !$0.isRestOrActiveRecovery }) {
+            return [effort]
+        }
+        if let exercise = blocks.first(where: { $0.kind == .exercise && !$0.isRestOrActiveRecovery }) {
+            return [exercise]
+        }
+        return []
+    }
 
     static func roles(in blocks: [WorkoutTemplateBlock]) -> [WorkoutTemplateBlock] {
         guard blocks.contains(where: \.isRestOrActiveRecovery),
@@ -225,7 +236,7 @@ struct ATHLTHCompoundArtwork: View {
     }
 
     var body: some View {
-        let roles = Self.roles(in: blocks)
+        let roles = singlePreview ? Self.previewRoles(in: blocks) : Self.roles(in: blocks)
         HStack(spacing: 2) {
             if roles.isEmpty {
                 Image(systemName: symbol)
@@ -247,7 +258,7 @@ struct ATHLTHCompoundArtwork: View {
                                      choice: ATHLTHIntervalCardioExercise, side: CGFloat) -> some View {
         let reference: WorkoutTemplateBlock = {
             var copy = block
-            if copy.exerciseSlug == nil && copy.exerciseID == nil && copy.exerciseSnapshot == nil {
+            if copy.kind == .run && copy.exerciseSlug == nil && copy.exerciseID == nil && copy.exerciseSnapshot == nil {
                 copy.exerciseSlug = choice.slug
             }
             return copy
@@ -255,7 +266,7 @@ struct ATHLTHCompoundArtwork: View {
         if let entry = library.entryForWorkoutArtwork(reference) {
             ExerciseArtwork(entry: entry, size: side).equatable()
         } else {
-            Image(systemName: choice.cardioChoice.symbol(walking: choice.walking))
+            Image(systemName: block.kind == .run ? choice.cardioChoice.symbol(walking: choice.walking) : symbol)
                 .frame(width: side, height: side)
         }
     }

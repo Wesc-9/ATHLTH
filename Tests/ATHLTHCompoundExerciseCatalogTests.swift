@@ -4,6 +4,16 @@ import XCTest
 
 @MainActor
 final class ATHLTHCompoundExerciseCatalogTests: XCTestCase {
+    @MainActor
+    func testLibraryPreviewOnlyUsesFirstEffort() {
+        let recipe = ATHLTHRunningExercisePreset.fourByFour.blocks(in: .main)
+        let preview = ATHLTHCompoundArtwork.previewRoles(in: recipe)
+        XCTAssertEqual(preview.count, 1)
+        XCTAssertEqual(preview.first?.kind, .run)
+        XCTAssertEqual(preview.first?.isRestOrActiveRecovery, false)
+        XCTAssertTrue(ATHLTHCompoundArtwork.previewRoles(in: []).isEmpty)
+    }
+
     func testDownhillLibraryExerciseUsesSameCompactIntervalGroupWithoutChangingTargets() throws {
         var effort = WorkoutTemplateBlock(sequence: 1, kind: .run, title: "Downhill",
             exerciseSlug: nil, distanceMeters: 250, repetitions: nil, durationSeconds: nil,

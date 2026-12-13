@@ -8222,8 +8222,8 @@ struct WorkoutTemplateBuilderView: View {
                             showingExercisePicker = false
                         },
                         selectionTitle: configuringStrengthFormat ? (pendingNewGroupKind?.title ?? tr("Add Exercise", "Legg til øvelse")) : tr("Add Exercise", "Legg til øvelse"),
-                        selectionActionTitle: tr("Add to workout", "Legg til i økten")
-                    ) { entry in
+                        selectionActionTitle: tr("Add to workout", "Legg til i økten"),
+                        onSelect: { entry in
                         // Explicitly choosing an exercise switches away from
                         // an isolated free-strength block; it never leaves a
                         // hidden 45-minute activity in the resulting recipe.
@@ -8245,7 +8245,7 @@ struct WorkoutTemplateBuilderView: View {
                         }
                         configuringStrengthFormat = false
                         showingExercisePicker = false
-                    }
+                    })
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button(tr("Close", "Lukk")) {
@@ -8323,8 +8323,8 @@ struct WorkoutTemplateBuilderView: View {
             selectionTitle: kind.title,
             selectedExerciseCounts: counts,
             selectionActionTitle: tr("Add exercise", "Legg til øvelse"),
-            selectionEnabled: kind.allowsAdditionalStations || stations.isEmpty
-        ) { entry in
+            selectionEnabled: kind.allowsAdditionalStations || stations.isEmpty,
+            onSelect: { entry in
             guard kind.allowsAdditionalStations || !blocks.contains(where: { $0.groupID == groupID }) else { return }
             pendingNewGroupKind = kind
             let transition = blocks.first(where: { $0.groupID == groupID && !$0.isRestOrActiveRecovery })?.restBetweenSetsSeconds
@@ -8343,7 +8343,7 @@ struct WorkoutTemplateBuilderView: View {
             }
             studioVisiblePhases.insert(selectedPhase)
             persistWorkoutDraft()
-        }
+        })
         .safeAreaInset(edge: .bottom, spacing: 0) {
             formatPickerFooter(groupID: groupID, kind: kind, members: members, stations: stations)
         }

@@ -444,6 +444,14 @@ struct ExerciseLibraryView: View {
     let onSelectCompound: (([WorkoutTemplateBlock]) -> Void)?
     let insertionPhase: WorkoutPhaseKind
     private var unifiedPicker: Bool { onSelectCompound != nil }
+    private var isWorkoutPicker: Bool { onSelect != nil || unifiedPicker }
+    private var singleSelection: ((ExerciseLibraryEntry) -> Void)? {
+        if let onSelect { return onSelect }
+        guard let onSelectCompound else { return nil }
+        return { entry in
+            onSelectCompound([ATHLTHRunningLibraryExerciseAdapter.block(for: entry, phase: insertionPhase)])
+        }
+    }
     let allowsEquipmentScan: Bool
     // Optional Studio presentation hook; the existing picker and phone
     // continue to use the normal detail navigation.
@@ -467,7 +475,6 @@ struct ExerciseLibraryView: View {
     @State private var compoundRecords: [ATHLTHCompoundExercise] = []
     @State private var compoundRevision = 0
     @State private var savedMainSectionIDs: Set<UUID> = []
-    @EnvironmentObject private var runningLibrary: RunningWorkoutLibraryStore
     @ObservedObject private var workoutCatalog = WorkoutTemplateCatalogStore.shared
     private var selectedEquipment: String {
         get { browseFilters.equipment }
@@ -509,7 +516,7 @@ struct ExerciseLibraryView: View {
         ATHLTHLibraryWorkoutHistory.StrengthExerciseIndex.empty
 
     private func refreshExerciseHistory() {
-        guard displayMode == .list, selectedSection != .marketplace else { return }
+        guard !isWorkoutPicker, displayMode == .list, selectedSection != .marketplace else { return }
         let owner = session.profile.userID
         historyRefreshTask?.cancel()
         historyRefreshTask = Task { @MainActor in
@@ -629,7 +636,7 @@ struct ExerciseLibraryView: View {
     }
 
     private func refreshCompoundRecords() {
-        guard onSelect == nil || unifiedPicker else { return }
+        guard onSelect == nil || unifiedPicker, browseActivity != .strength else { return }
         let saved = ATHLTHWorkoutMainSectionLibrary.explicitExercises(userID: session.profile.userID)
         let savedIDs = Set(saved.map(\.id))
         if savedMainSectionIDs != savedIDs { savedMainSectionIDs = savedIDs }
@@ -653,7 +660,7 @@ struct ExerciseLibraryView: View {
     private func browseRows() -> [ATHLTHExerciseBrowseRow] {
         let single = displayedResults.map { ATHLTHExerciseBrowseRow.single($0, library.localizedExerciseName($0)) }
         guard (onSelect == nil || unifiedPicker), !scannerResultsActive, selectedSection != .marketplace,
-              selectedBodyPart == "All", selectedEquipment == "All", browseFilters.trainingUse == nil else { return single }
+              browseActivity != .strength, selectedBodyPart == "All", selectedEquipment == "All", browseFilters.trainingUse == nil else { return single }
         let clean = ATHLTHWorkoutLibraryExerciseIndex.normalize(query)
         let compound = compoundRecords.filter { item in
             let activity = ATHLTHExerciseBrowseActivity.compound(item)
@@ -679,7 +686,7 @@ struct ExerciseLibraryView: View {
             } label: {
                 if displayMode == .grid {
                     VStack(alignment: .leading, spacing: 7) {
-                        ATHLTHCompoundArtwork(blocks: item.blocks, symbol: activity.symbol, size: 38)
+                        ATHLTHCompoundArtwork(blocks: item.blocks, symbol: activity.symbol, size: 48, singlePreview: true)
                         Text(ATHLTHLibraryName.exerciseCard(item.title, grid: true))
                             .font(.subheadline.weight(.semibold)).lineLimit(2)
                             .minimumScaleFactor(0.87)
@@ -691,7 +698,7 @@ struct ExerciseLibraryView: View {
                     .frame(maxWidth: .infinity, minHeight: 137, alignment: .topLeading)
                 } else {
                     HStack(spacing: 13) {
-                        ATHLTHCompoundArtwork(blocks: item.blocks, symbol: activity.symbol, size: 38)
+                        ATHLTHCompoundArtwork(blocks: item.blocks, symbol: activity.symbol, size: 48, singlePreview: true)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(item.title).font(.subheadline.weight(.semibold))
                             Text(activity.title + " · " + item.category.title)
@@ -958,13 +965,7 @@ struct ExerciseLibraryView: View {
             if selectedSection == .marketplace {
                 ATHLTHExerciseMarketplaceView()
             } else {
-            HStack {
-                Text(ATHLTHLocalization.choose(
-                    english: "View", norwegian: "Visning"
-                ))
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                Spacer()
+            HStack(spacing: 5) {
                 Menu {
                     Button(ATHLTHLocalization.choose(english: "All uses", norwegian: "Alle bruksområder")) {
                         browseFilters.trainingUse = nil
@@ -982,8 +983,13 @@ struct ExerciseLibraryView: View {
                     }
                 } label: {
                     filterChip(browseFilters.trainingUse.map(ExerciseLibraryStore.localizedExerciseUseCase) ?? ATHLTHLocalization.choose(english: "Goal", norwegian: "Mål"), active: browseFilters.trainingUse != nil)
+                        .lineLimit(1).minimumScaleFactor(0.78)
                 }
                 .accessibilityIdentifier("exercise-training-use-filter")
+                if browseFilters.showsEquipmentFilter(isSelectingExercise: isWorkoutPicker && !unifiedPicker) {
+                    equipmentFilterButton
+                }
+                Spacer(minLength: 0)
                 Button { searchExpanded.toggle() } label: {
                     Image(systemName: "magnifyingglass")
                         .frame(width: 44, height: 44)
@@ -1177,7 +1183,7 @@ struct ExerciseLibraryView: View {
                                     case .compound(let item):
                                         compoundCard(item)
                                     case .single(let entry, _):
-                                    if displayMode == .grid, let onSelect {
+                                    if displayMode == .grid, let onSelect = singleSelection {
                                         // A dedicated footer keeps the entire
                                         // illustration and title unobstructed
                                         // in a three-column workout picker.
@@ -1192,7 +1198,7 @@ struct ExerciseLibraryView: View {
                                         ) {
                                             exerciseBrowseLink(entry)
 
-                                            if let onSelect {
+                                            if let onSelect = singleSelection {
                                                 Button {
                                                     recordExerciseSelection(entry)
                                                     onSelect(entry)
@@ -1229,7 +1235,7 @@ struct ExerciseLibraryView: View {
                                                     )
                                                 )
                                                 .padding(8)
-                                            } else {
+                                            } else if !isWorkoutPicker {
                                                 LibraryFavoriteButton(
                                                     kind: .exercise,
                                                     itemID: entry.id.uuidString,
@@ -1257,6 +1263,7 @@ struct ExerciseLibraryView: View {
                                           entries[threshold..<end].contains(where: { $0.id == row.id })
                                     else { return }
                                     visibleLimit += ATHLTHLibraryPagination.pageSize
+                                    guard !isWorkoutPicker else { return }
                                     // Warm only a small local lookahead, never download
                                     // private or remote media speculatively.
                                     artworkPrefetch?.cancel()
@@ -1441,7 +1448,7 @@ struct ExerciseLibraryView: View {
         .navigationTitle(selectionTitle ?? ATHLTHLocalization.choose(english: "Exercises", norwegian: "Øvelser"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if onSelect == nil {
+            if !isWorkoutPicker || unifiedPicker {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showingCreateExercise = true
@@ -1528,7 +1535,7 @@ struct ExerciseLibraryView: View {
             }
         }
         .onAppear {
-            refreshCompoundRecords()
+            if compoundRecords.isEmpty { refreshCompoundRecords() }
             if let id = lastOpenedExerciseID {
                 pendingReturnExerciseID = id
                 lastOpenedExerciseID = nil
@@ -1542,7 +1549,9 @@ struct ExerciseLibraryView: View {
             libraryViewWidth = width
         }
         .onChange(of: workoutCatalog.entries) { _, _ in scheduleProjectionRefresh() }
-        .onReceive(runningLibrary.$customTemplates.dropFirst()) { _ in scheduleProjectionRefresh() }
+        .onChange(of: browseActivity) { _, activity in
+            if activity != .strength { scheduleProjectionRefresh() }
+        }
         .onChange(of: session.profile.userID) { _, userID in
             lastOpenedExerciseID = nil
             pendingReturnExerciseID = nil
@@ -1588,20 +1597,30 @@ struct ExerciseLibraryView: View {
             if query != normalized { query = normalized }
         }
         .task {
-            if onSelect == nil || unifiedPicker { await workoutCatalog.refresh() }
-            recents.refresh()
-            async let exerciseRefresh: Void = library.refresh()
-            async let favoriteRefresh: Void = favorites.refresh()
-            _ = await (exerciseRefresh, favoriteRefresh)
+            if isWorkoutPicker {
+                guard await ATHLTHOptionalScrollWork.waitForQuiet(), !Task.isCancelled else { return }
+                if library.repDBExercises.isEmpty { await library.refresh() }
+                if unifiedPicker, workoutCatalog.entries.isEmpty { await workoutCatalog.refresh() }
+            } else {
+                await workoutCatalog.refresh()
+                recents.refresh()
+                async let exerciseRefresh: Void = library.refresh()
+                async let favoriteRefresh: Void = favorites.refresh()
+                _ = await (exerciseRefresh, favoriteRefresh)
+            }
+        }
+        .task(id: standaloneFavorites) {
+            if isWorkoutPicker && standaloneFavorites { await favorites.refresh() }
         }
         .task {
-            guard ATHLTHLocalization.isNorwegian else { return }
+            guard !isWorkoutPicker, ATHLTHLocalization.isNorwegian else { return }
             languageStatus = await NorwegianExerciseAutoTranslation.availabilityStatus()
             if languageStatus == .installed {
                 nameTranslationConfig = NorwegianExerciseAutoTranslation.configuration()
             }
         }
         .translationTask(nameTranslationConfig) { session in
+            guard !isWorkoutPicker else { return }
             let pendingNames = library.selectableExercises
                 .filter { $0.source == .repDB }
                 .filter {
@@ -1843,7 +1862,7 @@ struct ExerciseLibraryView: View {
 
     @ViewBuilder
     private var translationAvailabilityBanner: some View {
-        if ATHLTHLocalization.isNorwegian &&
+        if !isWorkoutPicker && ATHLTHLocalization.isNorwegian &&
            selectedSection == .library &&
            languageStatus == .supported {
             Button {
@@ -1994,43 +2013,28 @@ struct ExerciseLibraryView: View {
                 english: "Activity and exercise filters", norwegian: "Treningsform og øvelsesfiltre"
             ))
 
-            if browseFilters.showsEquipmentFilter(isSelectingExercise: onSelect != nil && !unifiedPicker) {
-                // Running, walking and other categories need no second row.
-                // Strength can clear equipment via its existing All option;
-                // tapping the pinned parent clears all its dependent filters.
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        Button {
-                            equipmentFilterPresentation = ATHLTHEquipmentFilterPresentation(
-                                options: ATHLTHEquipmentFilterOption.make(
-                                    values: library.browseEquipmentOptions,
-                                    title: library.localizedEquipmentTitle
-                                )
-                            )
-                        } label: {
-                            filterChip(
-                                selectedEquipment == "All"
-                                    ? ATHLTHLocalization.choose(
-                                        english: "Equipment",
-                                        norwegian: "Utstyr"
-                                    )
-                                    : library.localizedEquipmentTitle(selectedEquipment),
-                                active: selectedEquipment != "All"
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("exercise-equipment-filter")
-                        .anchorPreference(key: ATHLTHEquipmentFilterAnchor.self, value: .bounds) { $0 }
-                    }
-                    .padding(.trailing, 16)
-                }
-                .frame(height: dynamicTypeSize.isAccessibilitySize ? 62 : 44)
-                .padding(.trailing, -16)
-            }
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 6)
+    }
+
+    private var equipmentFilterButton: some View {
+        Button {
+            equipmentFilterPresentation = ATHLTHEquipmentFilterPresentation(
+                options: ATHLTHEquipmentFilterOption.make(
+                    values: library.browseEquipmentOptions,
+                    title: library.localizedEquipmentTitle))
+        } label: {
+            filterChip(selectedEquipment == "All"
+                ? ATHLTHLocalization.choose(english: "Equipment", norwegian: "Utstyr")
+                : library.localizedEquipmentTitle(selectedEquipment),
+                active: selectedEquipment != "All")
+                .lineLimit(1).minimumScaleFactor(0.78)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("exercise-equipment-filter")
+        .anchorPreference(key: ATHLTHEquipmentFilterAnchor.self, value: .bounds) { $0 }
     }
 
     private func clearBrowseFilters() {
@@ -2109,7 +2113,7 @@ struct ExerciseLibraryView: View {
 
     @ViewBuilder
     private func exerciseBrowseLink(_ entry: ExerciseLibraryEntry) -> some View {
-        if ATHLTHDeviceRole.isIPad && session.signedIn && onSelect == nil {
+        if ATHLTHDeviceRole.isIPad && session.signedIn && !isWorkoutPicker {
             exerciseBrowseNavigation(entry)
                 .draggable(ATHLTHStudioDragPayload.exercise(entry.id).encoded)
                 .accessibilityHint(ATHLTHLocalization.choose(
@@ -2123,7 +2127,7 @@ struct ExerciseLibraryView: View {
 
     @ViewBuilder
     private func exerciseBrowseNavigation(_ entry: ExerciseLibraryEntry) -> some View {
-        if let onInspect, onSelect == nil {
+        if let onInspect, !isWorkoutPicker {
             Button {
                 recordExerciseSelection(entry)
                 onInspect(entry)
@@ -2131,7 +2135,7 @@ struct ExerciseLibraryView: View {
                 .buttonStyle(.plain)
         } else {
             NavigationLink {
-                ExerciseDetailView(entry: entry, selectionTitle: selectionActionTitle ?? selectionTitle, onSelect: onSelect, selectionDisabled: !selectionEnabled)
+                ExerciseDetailView(entry: entry, selectionTitle: selectionActionTitle ?? selectionTitle, onSelect: singleSelection, selectionDisabled: !selectionEnabled)
                     .onAppear { lastOpenedExerciseID = entry.id.uuidString }
             } label: { exerciseBrowseLabel(entry) }
                 .buttonStyle(.plain)
@@ -2313,7 +2317,7 @@ struct ExerciseLibraryView: View {
 
     private func exerciseRow(_ entry: ExerciseLibraryEntry) -> some View {
         HStack(spacing: 13) {
-            ExerciseArtwork(entry: entry, size: 68)
+            ExerciseArtwork(entry: entry, size: isWorkoutPicker ? 48 : 68)
                 .equatable()
 
             VStack(alignment: .leading, spacing: 4) {
@@ -2361,7 +2365,7 @@ struct ExerciseLibraryView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                if let last = strengthHistoryIndex.summary(
+                if !isWorkoutPicker, let last = strengthHistoryIndex.summary(
                     id: entry.id, canonicalName: entry.canonicalName,
                     isCustom: entry.source == .custom
                 ) {
@@ -2369,7 +2373,7 @@ struct ExerciseLibraryView: View {
                         .padding(.top, 2)
                 }
 
-                if onSelect != nil, let count = selectedExerciseCounts[entry.id], count > 0 {
+                if isWorkoutPicker, let count = selectedExerciseCounts[entry.id], count > 0 {
                     Label(
                         count == 1
                             ? ATHLTHLocalization.choose(english: "In workout", norwegian: "I økten")
@@ -2389,7 +2393,7 @@ struct ExerciseLibraryView: View {
 
             Spacer(minLength: 4)
 
-            if onSelect == nil {
+            if !isWorkoutPicker {
                 Image(systemName: "chevron.right")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
@@ -2424,7 +2428,7 @@ struct ExerciseLibraryView: View {
             )
         }
         .shadow(color: ATHLTHTheme.accentDeep.opacity(0.05),
-                radius: 4, x: 0, y: 2)
+                radius: isWorkoutPicker ? 0 : 4, x: 0, y: 2)
     }
 }
 

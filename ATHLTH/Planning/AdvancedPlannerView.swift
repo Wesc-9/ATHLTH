@@ -6635,10 +6635,11 @@ struct SessionEditorView: View {
                             selectedExerciseCounts: Dictionary(
                                 plannedExercises.compactMap(\.exerciseID).map { ($0, 1) },
                                 uniquingKeysWith: +
-                            )
-                        ) { entry in
-                            addExercise(entry.exercise)
-                        }
+                            ),
+                            onSelect: { entry in
+                                addExercise(entry.exercise)
+                            }
+                        )
                     }
                 }
             }
