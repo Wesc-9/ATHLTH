@@ -44,7 +44,11 @@ final class ATHLTHWorkoutPhaseRelocationTests: XCTestCase {
                        ["Warmup", "Effort", "Recovery", "Squat", "Cooldown"])
         XCTAssertEqual(result.map(\.sequence), [1, 2, 3, 4, 5])
         XCTAssertEqual(result[1].resolvedPhase, .warmup)
-        XCTAssertEqual(result[2].resolvedPhase, .warmup)
+        // Execution still needs a distinct recovery step; the entire
+        // interval group must nevertheless appear in the chosen section.
+        XCTAssertEqual(result[2].resolvedPhase, .recovery)
+        XCTAssertEqual(ATHLTHWorkoutPhaseDeletionPolicy.presentedPhases(
+            for: result, visiblePhases: [.warmup, .main, .recovery, .cooldown])[2], .warmup)
         XCTAssertEqual(result[1].groupID, id)
         XCTAssertEqual(result[2].groupID, id)
         let expanded = result.expandedForExecution()

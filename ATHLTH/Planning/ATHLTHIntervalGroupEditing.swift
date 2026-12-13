@@ -21,6 +21,20 @@ enum ATHLTHIntervalGroupEditing {
                 expanded[index].groupKind = .intervals
                 expanded[index].groupRounds = 1
             }
+        } else {
+            // Individual editing explicitly detaches the expanded recipe
+            // from both source grouping and live execution grouping.
+            for index in expanded.indices {
+                expanded[index].groupID = nil
+                expanded[index].groupKind = nil
+                expanded[index].groupRounds = nil
+                expanded[index].executionGroupKind = nil
+                expanded[index].executionGroupID = nil
+                expanded[index].executionRound = nil
+                expanded[index].executionTotalRounds = nil
+                expanded[index].executionGroupClockSeconds = nil
+                expanded[index].executionStationCount = nil
+            }
         }
         var result = blocks
         result.replaceSubrange(range, with: expanded)
