@@ -607,6 +607,7 @@ struct ATHLTHWorkoutRecipePreview: View {
     /// Library RunningWorkoutTemplate owns its independent interval editor.
     /// A direct tap opens that existing editor, never a second engine.
     var onEditStep: ((Int) -> Void)? = nil
+    var initiallyExpandedPhases = false
 
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @EnvironmentObject private var session: AppSessionStore
@@ -618,6 +619,7 @@ struct ATHLTHWorkoutRecipePreview: View {
     // opened independently without losing the underlying workout prescription.
     @State private var collapsedPhases: Set<WorkoutPhaseKind> = Set(WorkoutPhaseKind.allCases)
     @State private var expandedStepIndices: Set<Int> = []
+    @State private var didApplyInitialPhaseVisibility = false
 
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
@@ -688,6 +690,11 @@ struct ATHLTHWorkoutRecipePreview: View {
             } else {
                 simpleOutline
             }
+        }
+        .onAppear {
+            guard !didApplyInitialPhaseVisibility else { return }
+            didApplyInitialPhaseVisibility = true
+            if initiallyExpandedPhases { collapsedPhases.removeAll() }
         }
         .sheet(item: $editingStep) { item in
             ATHLTHWorkoutStepEditor(

@@ -167,7 +167,7 @@ struct ATHLTHCoachChatWorkoutPreview: View {
     @State private var error: String?
     @State private var saving = false
     @State private var showingTogetherEditor = false
-    @State private var advancedPreview = false
+    @State private var advancedPreview = true
 
     var body: some View {
         NavigationStack {
@@ -181,15 +181,16 @@ struct ATHLTHCoachChatWorkoutPreview: View {
                             .foregroundStyle(ATHLTHTrainDesign.bronze)
                     }
                     Picker(workoutText("View", "Visning"), selection: $advancedPreview) {
-                        Text(workoutText("Overview", "Øktoversikt")).tag(false)
-                        Text(workoutText("Details", "Detaljer")).tag(true)
+                        Text(workoutText("Compact", "Kompakt")).tag(false)
+                        Text(workoutText("Exercises", "Øvelser")).tag(true)
                     }.pickerStyle(.segmented)
                     ATHLTHWorkoutRecipePreview(title: draft.workout.title,
                         summary: "", category: draft.workout.kind.rawValue,
                         symbol: draft.workout.kind.systemImage, difficulty: nil,
                         durationMinutes: draft.workout.durationMinutes,
                         blocks: ATHLTHUnifiedWorkout.editorBlocks(from: draft.workout),
-                        embeddedInDetails: true, detailAdvancedMode: $advancedPreview)
+                        embeddedInDetails: true, detailAdvancedMode: $advancedPreview,
+                        initiallyExpandedPhases: true)
                     DatePicker(workoutText("Date and time", "Dato og klokkeslett"), selection: $date)
                     if let error { Text(error).foregroundStyle(.red).font(.caption) }
                     if !draft.used {
