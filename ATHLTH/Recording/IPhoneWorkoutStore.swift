@@ -4690,21 +4690,6 @@ final class IPhoneWorkoutStore:
         return distanceDelta > 0 ? 1 : -1
     }
 
-    private func routeDistancePhrase(
-        _ meters: Double
-    ) -> String {
-        if meters >= 1_000 {
-            return String(
-                format:
-                    "%.1f kilometers",
-                meters / 1_000
-            )
-        }
-
-        return
-            "\(Int(meters.rounded())) meters"
-    }
-
     private func evaluateUpcomingTurn(
         workout: PhoneWorkout,
         location: CLLocation,

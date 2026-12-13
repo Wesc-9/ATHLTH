@@ -3938,12 +3938,6 @@ struct ATHLTHHomeView: View {
     }
 
 
-    private func homeTodaySessions(
-        in plan: TrainingPlan
-    ) -> [PlannedSession] {
-        ATHLTHTrainingPlanSchedule.sessions(in: plan)
-    }
-
     private func homeSessionSummary(
         _ workout: PlannedSession
     ) -> String {
@@ -4739,54 +4733,6 @@ struct ATHLTHHomeView: View {
 
 
 
-}
-
-private enum HomeNextUpItem {
-    case workout(planID: UUID, workout: PlannedSession)
-    case event(CommunityEventItem)
-
-    var date: Date {
-        switch self {
-        case .workout(_, let workout):
-            return workout.scheduledStart ?? .distantFuture
-        case .event(let event):
-            return event.event.startsAt
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .workout(_, let workout):
-            return workout.title
-        case .event(let event):
-            return event.event.title
-        }
-    }
-
-    var icon: String {
-        switch self {
-        case .workout(_, let workout):
-            return workout.kind.systemImage
-        case .event(let event):
-            return event.event.activityType.systemImage
-        }
-    }
-
-    var tint: Color {
-        switch self {
-        case .workout(_, let workout):
-            switch workout.kind {
-            case .running: return .green
-            case .walking: return .blue
-            case .strength: return .purple
-            case .mobility: return .teal
-            case .recovery: return .indigo
-            case .custom: return ATHLTHTheme.accent
-            }
-        case .event:
-            return .purple
-        }
-    }
 }
 
 /// A fresh launch and an explicit draft continuation are distinct sheet

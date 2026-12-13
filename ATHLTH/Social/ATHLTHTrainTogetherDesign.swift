@@ -286,46 +286,6 @@ struct ATHLTHLobbyScheduleCard: View {
     }
 }
 
-struct ATHLTHLobbyParticipantTile: View {
-    let name: String
-    let profile: SocialProfileCard?
-    let role: String
-    let status: String
-    let confirmed: Bool
-    var presence: String? = nil
-
-    var body: some View {
-        VStack(spacing: 5) {
-            Group {
-                if let profile {
-                    SocialAvatar(profile: profile, size: 60)
-                } else {
-                    Text(String(name.prefix(2)).uppercased())
-                        .font(.title2.weight(.semibold)).foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-                        .frame(width: 60, height: 60)
-                        .background(ATHLTHTrainTogetherDesign.accentSoft, in: Circle())
-                }
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if confirmed {
-                    Image(systemName: "checkmark.circle.fill").font(.title3)
-                        .foregroundStyle(ATHLTHTrainTogetherDesign.accent).background(.white, in: Circle())
-                }
-            }
-            Text(name).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
-            Text(role).font(.caption2).foregroundStyle(.secondary)
-            Text(status).font(.caption.weight(.semibold))
-                .foregroundStyle(confirmed ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.secondary)
-                .multilineTextAlignment(.center)
-            if let presence {
-                Text(presence).font(.caption2).foregroundStyle(.secondary)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-    }
-}
-
 
 /// Invitation acceptance and approval of the current workout revision are separate.
 enum ATHLTHLobbyAcceptancePolicy {

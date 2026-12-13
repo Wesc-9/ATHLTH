@@ -4076,43 +4076,6 @@ struct GoalCreationView: View {
         }
     }
 
-    private func goalStepHeading(
-        title: String,
-        subtitle: String
-    ) -> some View {
-        VStack(
-            alignment: .leading,
-            spacing: 5
-        ) {
-            Text(title)
-                .font(
-                    .system(
-                        size: 22,
-                        weight: .bold,
-                        design: .rounded
-                    )
-                )
-                .foregroundStyle(
-                    ATHLTHTheme.primaryText
-                )
-
-            Text(subtitle)
-                .font(
-                    .system(
-                        size: 12.5
-                    )
-                )
-                .foregroundStyle(
-                    ATHLTHPlanDesign.secondaryInk
-                )
-                .fixedSize(
-                    horizontal: false,
-                    vertical: true
-                )
-        }
-        .padding(.bottom, 2)
-    }
-
     private func goalInputCard<Content: View>(
         icon: String,
         title: String,
@@ -6184,4 +6147,3 @@ private extension String {
         isEmpty ? nil : self
     }
 }
-

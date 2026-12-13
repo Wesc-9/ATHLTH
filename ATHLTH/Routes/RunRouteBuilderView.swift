@@ -1657,27 +1657,6 @@ struct RunRouteBuilderView: View {
         }
     }
 
-    private func routeDetailRow(
-        icon: String,
-        title: String,
-        value: String
-    ) -> some View {
-        HStack(spacing: 11) {
-            Image(systemName: icon)
-                .foregroundStyle(ATHLTHTheme.accent)
-                .frame(width: 28)
-
-            Text(title)
-                .foregroundStyle(.secondary)
-
-            Spacer()
-
-            Text(value)
-                .font(.subheadline.weight(.semibold))
-                .multilineTextAlignment(.trailing)
-        }
-        .font(.subheadline)
-    }
 }
 
 private struct RunRouteSearchField: View {

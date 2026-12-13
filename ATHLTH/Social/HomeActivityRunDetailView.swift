@@ -1794,17 +1794,6 @@ struct HomeActivityRunDetailView: View {
         .padding(.horizontal, 8)
     }
 
-    private var summaryDivider: some View {
-        Rectangle()
-            .fill(
-                ATHLTHTheme.divider
-            )
-            .frame(
-                width: 1,
-                height: 34
-            )
-    }
-
     private func routeFact(
         icon: String,
         label: String,

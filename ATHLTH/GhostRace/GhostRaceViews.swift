@@ -2189,21 +2189,6 @@ struct GhostRaceHubView: View {
         }
     }
 
-    private func statusChip(
-        title: String,
-        icon: String
-    ) -> some View {
-        Label(title, systemImage: icon)
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(ATHLTHTheme.primaryText)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 6)
-            .background(
-                ATHLTHTheme.surfaceSage,
-                in: Capsule()
-            )
-    }
-
     private func modeTile(
         _ mode: GhostRaceHubMode,
         selected: Bool

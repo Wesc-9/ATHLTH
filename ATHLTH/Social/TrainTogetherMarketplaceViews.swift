@@ -4220,15 +4220,6 @@ struct TrainTogetherPostCreateView:
         }
     }
 
-    private func startFromScratch() {
-        selectedSourceID = nil
-        title = ""
-        kind = .running
-        distanceText = ""
-        plannedExercises = []
-        note = ""
-    }
-
     private func apply(
         _ workout:
             PlannedSession

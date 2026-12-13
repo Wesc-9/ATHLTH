@@ -159,14 +159,6 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         return "\(rounded / 60):" + (seconds < 10 ? "0" : "") + "\(seconds)"
     }
 
-    private func treadmillSpeedText(_ commonPace: Double?) -> String? {
-        guard let commonPace else { return nil }
-        let value = 3_600 / commonPace
-        return value.formatted(
-            .number.precision(.fractionLength(1)).locale(locale)
-        ) + (ATHLTHLocalization.isNorwegian ? " km/t" : " km/h")
-    }
-
     private func runningLocationText(_ runningLocation: ATHLTHPlannedWorkoutMetrics.RunningLocation?) -> String? {
         guard let runningLocation else { return nil }
         switch runningLocation {

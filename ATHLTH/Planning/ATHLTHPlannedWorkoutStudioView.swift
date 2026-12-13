@@ -353,9 +353,6 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     private func onRemovePhase(_ phase: WorkoutPhaseKind) {
         _ = actions.perform(.removePhase(phase))
     }
-    private func onUpdateIntervalGroup(_ id: UUID, _ rounds: Int, _ finalRecovery: Bool) {
-        _ = actions.perform(.updateIntervalGroup(id, rounds, finalRecovery))
-    }
     private func onAdjustInterval(_ id: UUID, _ replacement: [WorkoutTemplateBlock]) {
         _ = actions.perform(.adjustInterval(id, replacement))
     }

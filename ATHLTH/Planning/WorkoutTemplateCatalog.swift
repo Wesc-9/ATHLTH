@@ -6229,14 +6229,6 @@ struct WorkoutTemplateBuilderView: View {
         selectedWorkoutExtra = .audioCoach
     }
 
-    private var audioCoachEntry: some View {
-        Button(action: openAudioCoach) {
-            ATHLTHAudioCoachEntryLabel(enabled: coachIsCustomized
-                                      ? audioCoachDraft.enabled : (coachStandardActivity.map { settings.activityStandard($0).enabled } ?? settings.audioCoachEnabledByDefault))
-        }
-        .buttonStyle(.plain)
-    }
-
     private var workoutExtrasMenu: some View { workoutExtrasMenu(compact: false) }
 
     private func workoutExtrasMenu(compact: Bool) -> some View {
@@ -7383,39 +7375,6 @@ struct WorkoutTemplateBuilderView: View {
             }
         }
         .accessibilityIdentifier("athlth-ipad-workbench-phase-overview")
-    }
-
-    private var workbenchExtras: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text(tr("Extras", "Ekstra"))
-                .font(.headline).foregroundStyle(studioInk)
-            audioCoachEntry
-            if !usesDirectTrainTogetherSetup {
-                workbenchAction(tr("ATHLTH Coach · build workout", "ATHLTH Coach · bygg økt"), symbol: "sparkles") {
-                    openWorkbenchCoach()
-                }
-                .accessibilityIdentifier("athlth-ipad-workbench-coach")
-                workbenchAction(tr("Gear", "Utstyr"), symbol: "shoeprints.fill") { selectedWorkoutExtra = .gear }
-                if initialActivity == .running || initialActivity == .walking || hasRunning || hasWalking {
-                    workbenchAction(activeRoute?.title ?? tr("Route", "Rute"), symbol: "map") {
-                        studioRoutePhase = selectedPhase
-                        showingStudioRoutePicker = true
-                    }
-                }
-                if initialActivity == .running {
-                    workbenchAction(tr("Ghost race", "Ghost race"), symbol: "trophy") {
-                        loadGuidanceDefaultsIfNeeded()
-                        if ghostDraft.targetTimeText.isEmpty { ghostDraft.load(route: activeRoute, settings: settings) }
-                        selectedWorkoutExtra = .ghostRace
-                    }
-                }
-                if onInvitePlannedFriend != nil {
-                    workbenchAction(tr("Plan with a friend", "Planlegg med en venn"), symbol: "person.2", action: openInlineFriendPlan)
-                    inlineFriendPlanSection
-                }
-                workoutExtrasMenu
-            }
-        }
     }
 
     @ViewBuilder
@@ -9741,32 +9700,6 @@ struct WorkoutTemplateBuilderView: View {
                     .contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel(tr("Exercise environment", "Miljø for øvelse"))
         }
-    }
-
-    private func overviewExerciseEditor(_ block: WorkoutTemplateBlock) -> AnyView? {
-        guard !studioAdvanced, let index = blocks.firstIndex(where: { $0.editorDragID == block.editorDragID }) else { return nil }
-        if block.kind == .run {
-            let ids = overviewExerciseTargetIDs.isEmpty ? Set([block.editorDragID]) : overviewExerciseTargetIDs
-            return AnyView(ATHLTHWorkoutTargetsQuickSheet(
-                blocks: $blocks, advanced: false, includedBlockIDs: ids,
-                exerciseTitle: block.title,
-                routeLockedBlockIDs: Set(blocks.indices.compactMap { i in routeForRunBlock(i) != nil ? blocks[i].editorDragID : nil }),
-                embedded: true
-            ))
-        }
-        if block.kind == .exercise && block.assessmentMethod == nil && block.individualSetTargets?.isEmpty != false && block.compoundExerciseID == nil {
-            return AnyView(ATHLTHOverviewStrengthTargets(block: $blocks[index]))
-        }
-        return AnyView(Button {
-            selectedExerciseInfo = nil
-            Task { @MainActor in
-                await Task.yield()
-                openStudioStepEditor(blockID: block.editorDragID)
-            }
-        } label: {
-            Label(tr("Edit individual targets", "Rediger individuelle mål"), systemImage: "slider.horizontal.3")
-                .font(.subheadline.weight(.semibold))
-        }.buttonStyle(.bordered))
     }
 
     private func openQuickStep(_ id: UUID) {
@@ -13357,34 +13290,6 @@ struct ATHLTHWorkoutWorkbenchHistory {
 }
 
 
-/// Layout is independent from workout state. A single pair of children is
-/// used for either layout; no speculative full editor trees are constructed.
-private struct ATHLTHPlannedStudioContentLayout: View {
-    let header: AnyView
-    let timeline: AnyView
-    let fullScreen: Bool
-    let sideBySide: Bool
-
-    var body: some View {
-        if sideBySide {
-            HStack(alignment: .top, spacing: 20) {
-                header.frame(minWidth: 330, idealWidth: 370, maxWidth: 415, alignment: .topLeading)
-                timeline.frame(minWidth: 490, maxWidth: .infinity, alignment: .topLeading)
-            }
-        } else if fullScreen {
-            VStack(alignment: .leading, spacing: 16) {
-                header
-                timeline
-            }
-        } else {
-            Group {
-                header
-                timeline
-            }
-        }
-    }
-}
-
 
 /// Lightweight library reference. Full instructions are only built when expanded.
 private struct ATHLTHStudioExerciseInfoRow: View {
@@ -13428,26 +13333,6 @@ private struct ATHLTHStudioExerciseInfoRow: View {
     }
 }
 
-
-/// A local draft: Cancel has no side effects, Save updates only the original block.
-private struct ATHLTHOverviewStrengthTargets: View {
-    @Binding var block: WorkoutTemplateBlock
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Mål i treningsøkten").font(.headline)
-            Stepper("\(block.setCount ?? 1) sett", value: Binding(get: { block.setCount ?? 1 }, set: { block.setCount = $0 }), in: 1...20)
-            if block.durationSeconds != nil {
-                ATHLTHPlannedDurationEditor(durationSeconds: $block.durationSeconds)
-            } else if block.targetRepetitionsMaximum == nil {
-                Stepper("\(block.repetitions ?? 10) reps", value: Binding(get: { block.repetitions ?? 10 }, set: { block.repetitions = $0 }), in: 1...100)
-            }
-            Toggle("Vektmål", isOn: Binding(get: { block.targetWeightKilograms != nil }, set: { block.targetWeightKilograms = $0 ? 0 : nil }))
-            if let weight = block.targetWeightKilograms {
-                Stepper(weight.formatted(.number.precision(.fractionLength(0...1))) + " kg", value: Binding(get: { block.targetWeightKilograms ?? 0 }, set: { block.targetWeightKilograms = $0 }), in: 0...500, step: 0.5)
-            }
-        }.padding(14).athlthPlanCard(radius: 17)
-    }
-}
 
 private struct ATHLTHStudioQuickStepSheet: View {
     @Environment(\.dismiss) private var dismiss

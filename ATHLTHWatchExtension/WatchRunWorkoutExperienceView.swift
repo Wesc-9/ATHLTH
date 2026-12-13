@@ -1899,68 +1899,6 @@ struct WatchRunWorkoutExperienceView: View {
 }
 
 
-private struct WatchATHLTHAlwaysOnMark:
-    Shape {
-    func path(
-        in rect: CGRect
-    ) -> Path {
-        var path = Path()
-        let midY =
-            rect.midY
-
-        path.move(
-            to: CGPoint(
-                x: rect.minX,
-                y: midY
-            )
-        )
-        path.addLine(
-            to: CGPoint(
-                x:
-                    rect.minX +
-                    rect.width * 0.24,
-                y: midY
-            )
-        )
-        path.addLine(
-            to: CGPoint(
-                x:
-                    rect.minX +
-                    rect.width * 0.42,
-                y:
-                    rect.minY +
-                    rect.height * 0.12
-            )
-        )
-        path.addLine(
-            to: CGPoint(
-                x:
-                    rect.minX +
-                    rect.width * 0.58,
-                y:
-                    rect.maxY -
-                    rect.height * 0.10
-            )
-        )
-        path.addLine(
-            to: CGPoint(
-                x:
-                    rect.minX +
-                    rect.width * 0.72,
-                y: midY
-            )
-        )
-        path.addLine(
-            to: CGPoint(
-                x: rect.maxX,
-                y: midY
-            )
-        )
-
-        return path
-    }
-}
-
 
 /// This sheet adds a running/walking part to the Watch's active recording;
 /// it never goes through the home dashboard's start-workout actions.

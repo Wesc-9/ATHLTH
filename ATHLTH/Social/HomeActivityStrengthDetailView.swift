@@ -2490,91 +2490,6 @@ struct HomeActivityStrengthDetailView: View {
         }
     }
 
-    private func muscleLoadRow(
-        _ activation:
-            StrengthMuscleActivation
-    ) -> some View {
-        let intensity =
-            muscleSummary
-                .profile
-                .intensity(
-                    for:
-                        activation.region
-                )
-
-        return VStack(
-            alignment: .leading,
-            spacing: 5
-        ) {
-            HStack {
-                Text(
-                    activation
-                        .region
-                        .title
-                )
-                .font(
-                    .caption.weight(
-                        .semibold
-                    )
-                )
-                .foregroundStyle(
-                    ATHLTHTheme.primaryText
-                )
-
-                Spacer()
-
-                Text(
-                    loadLabel(
-                        intensity
-                    )
-                )
-                .font(.caption2)
-                .foregroundStyle(
-                    ATHLTHTheme.mutedText
-                )
-            }
-
-            GeometryReader {
-                geometry in
-                ZStack(
-                    alignment: .leading
-                ) {
-                    Capsule()
-                        .fill(
-                            Color.black
-                                .opacity(
-                                    0.06
-                                )
-                        )
-
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    activationTint
-                                        .opacity(0.62),
-                                    ATHLTHTheme
-                                        .premiumGold
-                                ],
-                                startPoint:
-                                    .leading,
-                                endPoint:
-                                    .trailing
-                            )
-                        )
-                        .frame(
-                            width:
-                                geometry
-                                    .size
-                                    .width *
-                                intensity
-                        )
-                }
-            }
-            .frame(height: 6)
-        }
-    }
-
     private func muscleRoleRow(
         title: String,
         muscles: [String],
@@ -2654,51 +2569,6 @@ struct HomeActivityStrengthDetailView: View {
             ? "Recorded"
             : values.joined(
                 separator: " · "
-            )
-    }
-
-    private func overviewMetric(
-        _ label: String,
-        _ value: String
-    ) -> some View {
-        VStack(
-            alignment: .leading,
-            spacing: 3
-        ) {
-            Text(label)
-                .font(.caption2)
-                .foregroundStyle(
-                    ATHLTHTheme.mutedText
-                )
-                .lineLimit(1)
-
-            Text(value)
-                .font(
-                    .caption.weight(
-                        .bold
-                    )
-                )
-                .foregroundStyle(
-                    ATHLTHTheme.primaryText
-                )
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
-        }
-        .frame(
-            maxWidth: .infinity,
-            alignment: .leading
-        )
-        .padding(.horizontal, 8)
-    }
-
-    private var overviewDivider: some View {
-        Rectangle()
-            .fill(
-                ATHLTHTheme.divider
-            )
-            .frame(
-                width: 1,
-                height: 34
             )
     }
 
@@ -2825,21 +2695,6 @@ struct HomeActivityStrengthDetailView: View {
                 "%.0f kg",
             value
         )
-    }
-
-    private func loadLabel(
-        _ intensity: Double
-    ) -> String {
-        switch intensity {
-        case 0.78...:
-            return "Primary focus"
-        case 0.48..<0.78:
-            return "Strong"
-        case 0.25..<0.48:
-            return "Moderate"
-        default:
-            return "Supporting"
-        }
     }
 
     private func displayMuscleName(

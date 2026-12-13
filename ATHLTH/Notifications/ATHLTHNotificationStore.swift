@@ -1182,14 +1182,6 @@ final class ATHLTHNotificationStore: ObservableObject {
         return "\(minutes) min"
     }
 
-    private static func kilogramsText(_ value: Double) -> String {
-        if abs(value - value.rounded()) < 0.05 {
-            return String(Int(value.rounded()))
-        }
-
-        return String(format: "%.1f", value)
-    }
-
     private static var itemsURL: URL? {
         FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)

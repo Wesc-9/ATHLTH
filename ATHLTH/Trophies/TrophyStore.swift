@@ -1751,11 +1751,6 @@ final class TrophyStore: ObservableObject {
         return lhs.title < rhs.title
     }
 
-    private static func showcaseSort(_ lhs: TrophyProgressItem, _ rhs: TrophyProgressItem) -> Bool {
-        if lhs.displayRarity != rhs.displayRarity { return lhs.displayRarity > rhs.displayRarity }
-        return (lhs.unlockedAt ?? .distantPast) > (rhs.unlockedAt ?? .distantPast)
-    }
-
     private func persist() {
         let state = TrophyPersistedState(
             unlocks: unlocks,

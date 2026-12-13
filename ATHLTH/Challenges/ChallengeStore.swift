@@ -906,19 +906,6 @@ final class ChallengeStore: ObservableObject {
         }
     }
 
-    private func isWithinWindow(
-        _ date: Date,
-        rules: ATHLTHChallengeRules
-    ) -> Bool {
-        guard date >= rules.startsAt else { return false }
-
-        if let endsAt = rules.endsAt {
-            return date <= endsAt
-        }
-
-        return true
-    }
-
     private func manualStrengthScore(
         rules: ATHLTHChallengeRules,
         weightKilograms: Double?,

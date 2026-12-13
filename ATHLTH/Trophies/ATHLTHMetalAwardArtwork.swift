@@ -101,22 +101,6 @@ extension TrophyCategory {
     }
 }
 
-struct ATHLTHMedalHexagon: Shape {
-    func path(in rect: CGRect) -> Path {
-        let x = rect.minX, y = rect.minY
-        let w = rect.width, h = rect.height
-        var path = Path()
-        path.move(to: CGPoint(x: x + 0.50 * w, y: y))
-        path.addLine(to: CGPoint(x: x + 0.94 * w, y: y + 0.25 * h))
-        path.addLine(to: CGPoint(x: x + 0.94 * w, y: y + 0.75 * h))
-        path.addLine(to: CGPoint(x: x + 0.50 * w, y: y + h))
-        path.addLine(to: CGPoint(x: x + 0.06 * w, y: y + 0.75 * h))
-        path.addLine(to: CGPoint(x: x + 0.06 * w, y: y + 0.25 * h))
-        path.closeSubpath()
-        return path
-    }
-}
-
 /// A struck metal medallion, not a flat pictogram. The concentric edge,
 /// reeded rim, specular highlights and recessed die create physical depth.
 /// All category medals share the same mint finish; rarity changes the alloy.
@@ -591,4 +575,3 @@ struct ATHLTHGoldPrestigeCupArtwork: View {
             english: "Prestige gold trophy", norwegian: "Prestisjepokal i gull"))
     }
 }
-

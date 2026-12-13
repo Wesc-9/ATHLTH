@@ -511,69 +511,6 @@ struct LibraryHubCollectionRow: View {
     }
 }
 
-/// My Workouts unifies the two existing sources without duplicating them
-/// on the library home screen. Opening either source still uses its existing
-/// editor and launching behavior.
-struct LibrarySavedWorkoutsHubView: View {
-    @EnvironmentObject private var session: AppSessionStore
-    @EnvironmentObject private var runningLibrary: RunningWorkoutLibraryStore
-    let onStartRunning: ((RunningWorkoutTemplate) -> Void)?
-
-    private func tr(_ en: String, _ no: String) -> String {
-        ATHLTHLocalization.choose(english: en, norwegian: no)
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 15) {
-                Text(tr("All saved workouts", "Alle lagrede økter"))
-                    .font(.system(size: 28, weight: .semibold, design: .serif))
-                Text(tr(
-                    "Your strength, hybrid and running workouts in one place.",
-                    "Styrkeøkter, kombinasjonsøkter og løpeøkter samlet på ett sted."
-                ))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-
-                NavigationLink {
-                    MyWorkoutTemplatesView()
-                } label: {
-                    LibraryHubCollectionRow(
-                        title: tr("Strength and mixed workouts", "Styrke og kombinasjonsøkter"),
-                        detail: tr("Detailed sessions and templates", "Detaljerte økter og maler"),
-                        symbol: "dumbbell",
-                        tint: ATHLTHTheme.accentDeep,
-                        count: session.personalWorkoutTemplates.count
-                    )
-                }
-
-                NavigationLink {
-                    RunningWorkoutLibraryView(
-                        source: .mine,
-                        onStart: onStartRunning,
-                        showsFavoritesFilter: false
-                    )
-                } label: {
-                    LibraryHubCollectionRow(
-                        title: tr("Running workouts", "Løpeøkter"),
-                        detail: tr("Intervals, tempo and distance", "Intervaller, tempo og distanse"),
-                        symbol: "figure.run",
-                        tint: ATHLTHPlanDesign.accentInk,
-                        count: runningLibrary.customTemplates.count
-                    )
-                }
-            }
-            .buttonStyle(.plain)
-            .frame(maxWidth: 720, alignment: .leading)
-            .padding(18)
-            .frame(maxWidth: .infinity)
-        }
-        .background(Color(red: 0.986, green: 0.978, blue: 0.964).ignoresSafeArea())
-        .navigationTitle(tr("My workouts", "Mine økter"))
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
 struct LibraryPremiumIntro<Accessory: View>: View {
     let eyebrow: String
     let title: String
@@ -5211,18 +5148,6 @@ struct MyTrainingPlansLibraryView: View {
 
 
 
-    private func scheduledDateText(
-        _ plan: TrainingPlan
-    ) -> String {
-        guard let start = plan.startDate else {
-            return "Not dated"
-        }
-
-        return start.formatted(
-            date: .abbreviated,
-            time: .omitted
-        )
-    }
 }
 
 

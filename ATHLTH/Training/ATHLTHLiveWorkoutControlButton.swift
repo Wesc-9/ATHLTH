@@ -122,25 +122,6 @@ enum ATHLTHLiveAddAction: String, CaseIterable, Identifiable {
     }
 }
 
-/// A lightweight, opaque menu, with no system confirmation bubble or
-/// independent workout state. All selections route back to the host.
-struct ATHLTHLiveAddMenu: View {
-    var actions: [ATHLTHLiveAddAction] = ATHLTHLiveAddAction.allCases
-    let onSelect: (ATHLTHLiveAddAction) -> Void
-    let onClose: () -> Void
-
-    var body: some View {
-        ATHLTHLiveWorkoutActionMenu(
-            actions: actions,
-            title: { $0.title },
-            subtitle: { $0.subtitle },
-            symbol: { $0.symbol },
-            onSelect: onSelect,
-            onClose: onClose
-        )
-    }
-}
-
 struct ATHLTHLiveWorkoutActionMenu<Action: Identifiable & Equatable>: View {
     let actions: [Action]
     let title: (Action) -> String

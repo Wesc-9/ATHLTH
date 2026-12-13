@@ -1,38 +1,6 @@
 import MapKit
 import SwiftUI
 
-struct ATHLTHOnlineAvatar: View {
-    @EnvironmentObject private var realtime: ATHLTHRealtimeSocialStore
-
-    let profile: SocialProfileCard
-    let size: CGFloat
-
-    var body: some View {
-        SocialAvatar(
-            profile: profile,
-            size: size
-        )
-        .overlay(alignment: .bottomTrailing) {
-            if realtime.isOnline(profile.userID) {
-                Circle()
-                    .fill(Color.green)
-                    .frame(
-                        width: max(size * 0.24, 11),
-                        height: max(size * 0.24, 11)
-                    )
-                    .overlay {
-                        Circle()
-                            .stroke(
-                                Color.white,
-                                lineWidth: 2
-                            )
-                    }
-                    .accessibilityLabel("Online")
-            }
-        }
-    }
-}
-
 struct ATHLTHLiveWorkoutMapView: View {
     @EnvironmentObject private var realtime: ATHLTHRealtimeSocialStore
     @EnvironmentObject private var social: SocialStore

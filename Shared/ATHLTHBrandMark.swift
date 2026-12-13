@@ -119,25 +119,6 @@ struct ATHLTHMarkShape: Shape {
     }
 }
 
-private struct ATHLTHFoldShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            CGPoint(
-                x: rect.minX + rect.width * x,
-                y: rect.minY + rect.height * y
-            )
-        }
-
-        var path = Path()
-        path.move(to: p(0.55, 0.20))
-        path.addLine(to: p(0.69, 0.49))
-        path.addLine(to: p(0.61, 0.67))
-        path.addLine(to: p(0.47, 0.37))
-        path.closeSubpath()
-        return path
-    }
-}
-
 struct ATHLTHBrandMark: View {
     var size: ATHLTHBrandSize = .standard
     var showTagline = false

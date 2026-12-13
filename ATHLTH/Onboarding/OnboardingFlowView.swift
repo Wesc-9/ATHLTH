@@ -1586,10 +1586,6 @@ struct OnboardingFlowView: View {
         }
     }
 
-    private func openAppleWatchApp() {
-        AppleWatchInstallSupport.openWatchApp()
-    }
-
     private var appleHealthConnectionStep: some View {
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 8) {
@@ -2151,15 +2147,6 @@ struct OnboardingFlowView: View {
         .padding(.top, 2)
     }
 
-    @ViewBuilder
-    private func validationRule(_ title: String, passed: Bool) -> some View {
-        Label(
-            title,
-            systemImage: passed ? "checkmark.circle.fill" : "circle"
-        )
-        .foregroundStyle(passed ? OnboardingTheme.success : Color.secondary)
-    }
-
     private func loadUsernameSuggestions() async {
         usernameSuggestions = await usernameService.suggestions(
             for: session.usernameSeed
@@ -2257,15 +2244,6 @@ struct OnboardingFlowView: View {
             return true
         case .appNotInstalled:
             return false
-        }
-    }
-
-    private func handleWatchSetupAction() {
-        switch watchConnection.state {
-        case .appNotInstalled:
-            showingWatchInstallHelp = true
-        case .ready, .checking, .unsupported, .notPaired:
-            break
         }
     }
 

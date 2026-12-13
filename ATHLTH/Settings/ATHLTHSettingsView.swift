@@ -3047,40 +3047,6 @@ private struct AppleCalendarSettingsView: View {
         .padding(.vertical, 14)
     }
 
-    private func calendarInfoRow(
-        icon: String,
-        title: String,
-        text: String
-    ) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(ATHLTHTheme.accent)
-                .frame(width: 32, height: 32)
-                .background(
-                    ATHLTHTheme.accentSoft,
-                    in: RoundedRectangle(
-                        cornerRadius: 10,
-                        style: .continuous
-                    )
-                )
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-
-                Text(text)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(
-                        horizontal: false,
-                        vertical: true
-                    )
-            }
-
-            Spacer()
-        }
-    }
 }
 
 private struct ATHLTHPremiumSettingsChoices<Option: Identifiable & Equatable>: View {

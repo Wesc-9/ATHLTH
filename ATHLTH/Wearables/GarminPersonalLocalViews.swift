@@ -33,48 +33,6 @@ struct GarminPersonalMetricsView: View {
     }
 }
 
-struct GarminPersonalHistoryRows: View {
-    let snapshot: GarminPersonalPreview
-    let existing: [SocialPublishableWorkout]
-    let startDate: Date?
-    let endDate: Date?
-    var healthWorkouts: [WorkoutSummary] = []
-    private var workouts: [GarminImportedActivity] {
-        snapshot.workouts.filter { item in
-            (startDate.map { item.workout.startedAt >= $0 } ?? true) &&
-            (endDate.map { item.workout.startedAt <= $0 } ?? true)
-        }
-    }
-    var body: some View {
-        Text("Garmin · siste 30 dager. Øktene vises separat og inngår ikke i ATHLTHs summer.")
-            .font(.caption).foregroundStyle(.secondary)
-        if snapshot.historyPossiblyTruncated {
-            Text("Importgrensen på 500 økter er nådd. Historikken kan være ufullstendig.")
-                .font(.caption).foregroundStyle(.secondary)
-        }
-        ForEach(workouts, id: \.workout.id) { item in
-            VStack(alignment: .leading, spacing: 5) {
-                Text(item.originalActivityType.replacingOccurrences(of: "_", with: " ").capitalized)
-                    .font(.headline)
-                Text(item.workout.startedAt.formatted(date: .abbreviated, time: .shortened))
-                    .font(.caption)
-                Text(Duration.seconds(item.workout.duration).formatted(.units(allowed: [.hours, .minutes, .seconds])))
-                if let distance = item.workout.distanceMeters {
-                    Text((distance / 1000).formatted(.number.precision(.fractionLength(2))) + " km")
-                }
-                if let heartRate = item.workout.averageHeartRate {
-                    Text(heartRate.formatted(.number.precision(.fractionLength(0))) + " bpm")
-                }
-                if existing.contains(where: { GarminHistoryMatchPolicy.possibleMatch(item.workout, $0) }) ||
-                    healthWorkouts.contains(where: { GarminHistoryMatchPolicy.possibleMatch(item.workout, summary: $0) }) {
-                    Label("Mulig duplikat i Apple Helse / ATHLTH", systemImage: "exclamationmark.circle")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-        }
-        if workouts.isEmpty { Text("Ingen Garmin-økter i valgt periode.") }
-    }
-}
 struct GarminExistingWorkoutRow: View {
     let item: GarminImportedActivity
     let possibleDuplicate: Bool

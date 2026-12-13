@@ -447,40 +447,6 @@ struct ATHLTHTrainPrimaryButtonStyle: ButtonStyle {
     }
 }
 
-/// A chronological spine rather than a grid of unrelated phase cards.
-struct ATHLTHTrainPhaseRow: View {
-    let number: Int
-    let title: String
-    let detail: String
-    var isLast = false
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            VStack(spacing: 5) {
-                Text(String(format: "%02d", number))
-                    .font(.caption.monospacedDigit().weight(.medium))
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                    .frame(width: 30, height: 30)
-                    .overlay(Circle().strokeBorder(ATHLTHTrainDesign.gold.opacity(0.7), lineWidth: 0.8))
-                if !isLast {
-                    Rectangle().fill(ATHLTHTrainDesign.rule).frame(width: 1, height: 24)
-                }
-            }
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 5) {
-                Text(title).font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ATHLTHTrainDesign.ink)
-                Text(detail).font(.caption)
-                    .foregroundStyle(ATHLTHTrainDesign.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.top, 4)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
-}
-
 struct ATHLTHTrainActivityTile: View {
     let title: String
     let symbol: String

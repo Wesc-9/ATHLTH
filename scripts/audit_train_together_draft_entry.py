@@ -109,7 +109,14 @@ assert "editorModeIndex" not in direct_editor
 assert "initialStudioAdvanced:" not in composer
 assert "initialStudioAdvanced:" not in revision
 assert 'draftContext: "quick-walk-overview"' in quick
-assert 'draftContext: "quick-strength-overview"' in quick
+strength = Path("ATHLTH/Strength/WorkoutStartOptionsView.swift").read_text()
+root = Path("ATHLTH/Views/ProductRootTabView.swift").read_text()
+assert "WorkoutStartOptionsView(" in root.split("else if kind == .strength {", 1)[1].lstrip()[:40]
+editor = strength.split(".sheet(isPresented: $showingStrengthBuilder)", 1)[1].split(".presentationDetents", 1)[0]
+assert "WorkoutTemplateBuilderView(" in editor
+assert 'draftContext: "quick-strength-compose-' in editor
+assert "initialActivity: .strength" in editor
+assert "ATHLTHUnifiedWorkout.editorBlocks(from: configuredSession)" in editor
 assert "settings.recordAdvancedSetup(" not in quick
 assert "modeSelector" not in ipad_entry
 assert "options: WorkoutSetupPreference.allCases" not in settings_view

@@ -2,34 +2,6 @@ import Combine
 import SwiftUI
 import Charts
 
-/// Measure the actual cards once at their respective widths and propose the
-/// taller height to both. No GeometryReader preference feedback loop.
-private struct StudioHomeEqualCardRow: Layout {
-    let spacing: CGFloat
-    let rightWidth: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews,
-                      cache: inout ()) -> CGSize {
-        guard subviews.count == 2 else { return .zero }
-        let width = proposal.width ?? (subviews[0].sizeThatFits(.unspecified).width + rightWidth + spacing)
-        let left = max(0, width - spacing - rightWidth)
-        let first = subviews[0].sizeThatFits(.init(width: left, height: nil))
-        let second = subviews[1].sizeThatFits(.init(width: rightWidth, height: nil))
-        return CGSize(width: width, height: max(first.height, second.height))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize,
-                       subviews: Subviews, cache: inout ()) {
-        guard subviews.count == 2 else { return }
-        let left = max(0, bounds.width - spacing - rightWidth)
-        subviews[0].place(at: bounds.origin, anchor: .topLeading,
-                          proposal: .init(width: left, height: bounds.height))
-        subviews[1].place(at: CGPoint(x: bounds.minX + left + spacing, y: bounds.minY),
-                          anchor: .topLeading,
-                          proposal: .init(width: rightWidth, height: bounds.height))
-    }
-}
-
 /// Keep seven existing calendar cards fully visible on wide iPads and allow
 /// horizontal scrolling only in compact Stage Manager windows.
 enum ATHLTHStudioWeekTileLayout {

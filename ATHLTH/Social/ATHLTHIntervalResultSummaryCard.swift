@@ -106,11 +106,6 @@ struct ATHLTHIntervalResultSummaryCard: View {
         (work + recovery).contains { sampledPulseBPM(for: $0.index) != nil }
     }
 
-    private func samplePulse(for index: Int) -> String? {
-        guard let pulse = sampledPulseBPM(for: index) else { return nil }
-        return "\(Int(pulse.rounded())) bpm"
-    }
-
     private var sampledWorkPulse: String? {
         let health = work.flatMap { measuredPhasePulse($0.index) }
         if !health.isEmpty {
