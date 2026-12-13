@@ -8288,7 +8288,9 @@ struct WorkoutTemplateBuilderView: View {
                 persistWorkoutDraft()
             }) {
                 if combinedCardioPicker || cardioPickerWalking != nil {
-                    let height: CGFloat = combinedCardioPicker ? 420 : 250
+                    // Fit the larger, accessible choice cards without opening
+                    // an unnecessarily empty full-screen picker for three choices.
+                    let height: CGFloat = combinedCardioPicker ? 680 : 370
                     ATHLTHRunningExercisePickerView(
                         userID: session.profile.userID,
                         phase: selectedPhase,

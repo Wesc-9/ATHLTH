@@ -34,7 +34,7 @@ struct ATHLTHRunningExercisePickerView: View {
     }
 
     private var compactChoices: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Text(ATHLTHLocalization.choose(english: "Choose activity", norwegian: "Velg aktivitet"))
                     .font(.headline)
@@ -54,9 +54,9 @@ struct ATHLTHRunningExercisePickerView: View {
                 .accessibilityLabel(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk"))
             }
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 18) {
                     ForEach(combinedCardio ? [false, true] : [walkingOnly], id: \.self) { walking in
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 8) {
                             Text(walking
                                  ? ATHLTHLocalization.choose(english: "Walking", norwegian: "Gå")
                                  : ATHLTHLocalization.choose(english: "Running", norwegian: "Løping"))
@@ -64,7 +64,7 @@ struct ATHLTHRunningExercisePickerView: View {
                                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                                 .padding(.leading, 4)
                                 .accessibilityAddTraits(.isHeader)
-                            VStack(spacing: 4) {
+                            VStack(spacing: 10) {
                                 ForEach(ATHLTHCardioChoice.allCases) { choice in
                                     cardioRow(choice, walking: walking)
                                 }
@@ -91,28 +91,39 @@ struct ATHLTHRunningExercisePickerView: View {
             onSelect([ATHLTHRunningLibraryExerciseAdapter.block(for: entry, phase: phase)])
             dismiss()
         } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Image(systemName: choice.symbol(walking: walking))
-                    .font(.system(size: 18, weight: .medium))
+                    .font(.system(size: 24, weight: .medium))
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    .frame(width: 30)
+                    .frame(width: 44, height: 44)
+                    .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 13))
+                    .accessibilityHidden(true)
                 Text(choice.title(walking: walking))
-                    .font(.subheadline.weight(.medium))
+                    .font(.headline)
                     .foregroundStyle(ATHLTHPlanDesign.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 6)
+                    .layoutPriority(1)
+                Spacer(minLength: 4)
                 Image(systemName: "plus")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(width: 44, height: 44)
+                    .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                    .accessibilityHidden(true)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .frame(minHeight: 44)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
+            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 18))
+            .overlay {
+                RoundedRectangle(cornerRadius: 18)
+                    .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8)
+            }
             .contentShape(Rectangle())
-            .background(ATHLTHPlanDesign.selectedSurface.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
         .disabled(available == nil)
+        .opacity(available == nil ? 0.48 : 1)
         .accessibilityIdentifier("athlth-cardio-choice-\(walking ? "walk" : "run")-\(choice)")
     }
 }
