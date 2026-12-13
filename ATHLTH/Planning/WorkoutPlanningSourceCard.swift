@@ -9,6 +9,8 @@ struct WorkoutPlanningSourceCard: View {
     let onResumeDraft: (() -> Void)?
     let onRecoveryRest: (() -> Void)?
     let onRestDay: (() -> Void)?
+    let embedded: Bool
+    let restDayEnabled: Bool
 
     init(
         context: String,
@@ -16,7 +18,9 @@ struct WorkoutPlanningSourceCard: View {
         onUsePlanned: @escaping () -> Void,
         onResumeDraft: (() -> Void)? = nil,
         onRecoveryRest: (() -> Void)? = nil,
-        onRestDay: (() -> Void)? = nil
+        onRestDay: (() -> Void)? = nil,
+        embedded: Bool = false,
+        restDayEnabled: Bool = true
     ) {
         self.context = context
         self.onCreateNew = onCreateNew
@@ -24,28 +28,34 @@ struct WorkoutPlanningSourceCard: View {
         self.onResumeDraft = onResumeDraft
         self.onRecoveryRest = onRecoveryRest
         self.onRestDay = onRestDay
+        self.embedded = embedded
+        self.restDayEnabled = restDayEnabled
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 17) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("ATHLTH · PLAN")
-                    .font(.system(size: 10, weight: .bold))
-                    .tracking(2.2)
-                    .foregroundStyle(ATHLTHTheme.accentDeep)
+                if !embedded {
+                    Text("ATHLTH · PLAN")
+                        .font(.system(size: 10, weight: .bold))
+                        .tracking(2.2)
+                        .foregroundStyle(ATHLTHTheme.accentDeep)
+                }
 
                 Text(ATHLTHLocalization.choose(
                     english: "How do you want to start?",
                     norwegian: "Hvordan vil du starte?"
                 ))
-                .font(.system(size: 25, weight: .bold, design: .rounded))
+                .font(.system(size: embedded ? 21 : 25, weight: .bold, design: .rounded))
                 .foregroundStyle(ATHLTHTheme.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
 
-                Text(context)
-                    .font(.subheadline)
-                    .foregroundStyle(ATHLTHTheme.mutedText)
-                    .fixedSize(horizontal: false, vertical: true)
+                if !context.isEmpty {
+                    Text(context)
+                        .font(.subheadline)
+                        .foregroundStyle(ATHLTHTheme.mutedText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(.bottom, 1)
 
@@ -96,6 +106,7 @@ struct WorkoutPlanningSourceCard: View {
                     tint: ATHLTHTheme.vitality,
                     action: onCreateNew
                 )
+                .accessibilityIdentifier("athlth-plan-source-scratch")
 
                 sourceTile(
                     title: ATHLTHLocalization.choose(
@@ -111,10 +122,12 @@ struct WorkoutPlanningSourceCard: View {
                     tint: ATHLTHTheme.accentDeep,
                     action: onUsePlanned
                 )
+                .accessibilityIdentifier("athlth-plan-source-library")
             }
 
             if let onRecoveryRest {
                 ATHLTHRecoveryRestEntryCard(action: onRecoveryRest)
+                    .accessibilityIdentifier("athlth-plan-source-recovery")
             }
             if let onRestDay {
                 ATHLTHCompactPlanActionCard(
@@ -128,8 +141,16 @@ struct WorkoutPlanningSourceCard: View {
                     symbol: "moon.stars.fill",
                     action: onRestDay
                 )
+                .disabled(!restDayEnabled)
+                .opacity(restDayEnabled ? 1 : 0.55)
+                .accessibilityIdentifier(embedded ? "athlth-ipad-add-rest-day" : "athlth-plan-source-rest-day")
+                .accessibilityHint(restDayEnabled ? "" : ATHLTHLocalization.choose(
+                    english: "Remove existing workouts before marking a rest day.",
+                    norwegian: "Fjern eksisterende økter før du markerer hviledag."
+                ))
             }
 
+            if !embedded {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "lightbulb")
                     .font(.system(size: 14, weight: .medium))
@@ -150,6 +171,7 @@ struct WorkoutPlanningSourceCard: View {
                 ATHLTHTheme.surfaceStone.opacity(0.7),
                 in: RoundedRectangle(cornerRadius: 18)
             )
+            }
         }
         .padding(.horizontal, 2)
     }
@@ -255,7 +277,7 @@ struct WorkoutPlanningSourceCard: View {
                         .stroke(Color.white.opacity(0.75), lineWidth: 1)
                 }
             }
-            .frame(height: 315)
+            .frame(height: embedded ? 260 : 315)
             .contentShape(
                 RoundedRectangle(cornerRadius: 23, style: .continuous)
             )
@@ -415,6 +437,8 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
     private let includesRestDay: Bool
     private let fixedDayID: UUID?
     private let onSaved: (() -> Void)?
+    private let onSaveWorkout: ((PlannedSession) -> Bool)?
+    private let lockedDate: Date?
     @State private var selectedPlanID: UUID?
     @State private var selectedDayID: UUID?
     @State private var date: Date
@@ -448,7 +472,7 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
     }
 
     private var checkpointsStandaloneHome: Bool {
-        !allowPlanSelection && fixedPlanID == nil && fixedDayID == nil
+        onSaveWorkout == nil && !allowPlanSelection && fixedPlanID == nil && fixedDayID == nil
     }
 
     private var recoveryCheckpointKey: String {
@@ -512,6 +536,8 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
         includesRestDay: Bool = true,
         initialMode: Mode = .recovery,
         initialRecipe: ATHLTHRecoveryRecipe? = nil,
+        lockedDate: Date? = nil,
+        onSaveWorkout: ((PlannedSession) -> Bool)? = nil,
         onSaved: (() -> Void)? = nil
     ) {
         fixedPlanID = planID
@@ -522,6 +548,8 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
         _recipeTitle = State(initialValue: initialRecipe?.title)
         fixedDayID = dayID
         self.onSaved = onSaved
+        self.onSaveWorkout = onSaveWorkout
+        self.lockedDate = lockedDate
         _selectedPlanID = State(initialValue: planID)
         _selectedDayID = State(initialValue: dayID)
         _date = State(initialValue: date)
@@ -816,6 +844,12 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
                     .font(.caption)
                     .foregroundStyle(ATHLTHTheme.accentDeep)
                 }
+            } else if let lockedDate {
+                Label(lockedDate.formatted(.dateTime.weekday(.wide).day().month(.wide)), systemImage: "calendar")
+                    .font(.subheadline.weight(.medium))
+                if mode != .rest {
+                    DatePicker(tr("Time", "Tidspunkt"), selection: $date, displayedComponents: .hourAndMinute)
+                }
             } else {
                 DatePicker(
                     ATHLTHLocalization.choose(
@@ -1082,12 +1116,12 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
             )
             return
         }
-        let sessionDate = destinationDay?.date ?? date
+        let sessionDate = lockedDate ?? destinationDay?.date ?? date
         let calendar = Calendar.current
         let plannedStart: Date
         if isRest {
             plannedStart = calendar.startOfDay(for: sessionDate)
-        } else if let planDate = destinationDay?.date {
+        } else if let planDate = lockedDate ?? destinationDay?.date {
             let components = calendar.dateComponents([.hour, .minute], from: date)
             plannedStart = calendar.date(
                 bySettingHour: components.hour ?? 18,
@@ -1106,7 +1140,13 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
                 title: recipeTitle, notes: notes
             )
 
-        if allowPlanSelection, let selectedPlanID, let destinationDay {
+        if let onSaveWorkout {
+            guard onSaveWorkout(planned) else {
+                errorMessage = tr("The workout could not be saved on this date. Check the day and try again.",
+                                  "Økten kunne ikke lagres på denne datoen. Kontroller dagen og prøv igjen.")
+                return
+            }
+        } else if allowPlanSelection, let selectedPlanID, let destinationDay {
             session.addSession(planned, toDay: destinationDay.dayID, inPlan: selectedPlanID)
         } else {
             session.addStandalonePlannedSession(planned)

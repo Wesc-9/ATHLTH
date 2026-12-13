@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The iPad planner uses the SAME six activity types and the SAME workout
-/// editor as iPhone. Only the choice surface and the workspace layout differ.
+/// The iPad planner shares iPhone's source choice and editor.
+/// Typed activities remain optional shortcuts in its wider workspace.
 enum ATHLTHStudioWorkoutEntryLayoutPolicy {
     static func columns(for width: CGFloat, accessibility: Bool = false) -> Int {
         if accessibility || width < 440 { return 1 }
@@ -29,12 +29,17 @@ struct ATHLTHStudioWorkoutEntryView: View {
     var favoriteWorkouts: [PlannedSession] = []
     @Binding var scheduledTime: Date
     let onChoose: (ATHLTHPlannedWorkoutType) -> Void
+    let onCreateNew: () -> Void
+    let onUsePlanned: () -> Void
+    let onRecovery: () -> Void
+    var canAddRestDay = true
     var onResumeDraft: (ATHLTHStudioFocusedWorkoutDraft) -> Void = { _ in }
     var onDeleteDraft: (ATHLTHStudioFocusedWorkoutDraft) -> Void = { _ in }
     var onFavorite: (PlannedSession) -> Void = { _ in }
     var onRestDay: () -> Void = {}
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var showsTrainingForms = false
 
     private let gold = ATHLTHStudioStyle.gold
     private let ink = ATHLTHStudioStyle.ink
@@ -56,11 +61,20 @@ struct ATHLTHStudioWorkoutEntryView: View {
                     VStack(alignment: .leading, spacing: 18) {
                         intro(compact: narrow)
                         dayOverview
-                        activityGrid(
-                            width: geometry.size.width - (hasSidePanel ? 310 : 56),
+                        WorkoutPlanningSourceCard(
+                            context: "",
+                            onCreateNew: onCreateNew,
+                            onUsePlanned: onUsePlanned,
+                            onRecoveryRest: onRecovery,
+                            onRestDay: onRestDay,
+                            embedded: true,
+                            restDayEnabled: canAddRestDay && plannedWorkouts.isEmpty
+                        )
+                        .accessibilityIdentifier("athlth-ipad-planner-source-choice")
+                        trainingFormShortcuts(
+                            width: max(0, geometry.size.width - (hasSidePanel ? 342 : 54)),
                             narrow: narrow
                         )
-                        restDayButton
                         if !hasSidePanel { planningInspector }
                         workflowFooter
                     }
@@ -81,14 +95,15 @@ struct ATHLTHStudioWorkoutEntryView: View {
         }
         .background(ATHLTHStudioStyle.canvas)
         .accessibilityIdentifier("athlth-ipad-premium-workout-entry")
+        .onChange(of: date) { _, _ in showsTrainingForms = false }
     }
 
     @ViewBuilder
     private func intro(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             heading
-            Text(tr("Choose an activity to open the workout overview. Use the workout builder for detailed phases and targets.",
-                    "Velg aktivitet for å åpne øktoversikten. Bruk øktbyggeren for detaljerte øktdeler og mål."))
+            Text(tr("Build a workout, choose one from the library, or plan recovery and rest for the selected date.",
+                    "Bygg en økt, velg en fra biblioteket eller planlegg restitusjon og hvile for valgt dato."))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -119,6 +134,45 @@ struct ATHLTHStudioWorkoutEntryView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private func trainingFormShortcuts(width: CGFloat, narrow: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button {
+                showsTrainingForms.toggle()
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "square.grid.2x2")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(gold)
+                        .frame(width: 32)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(tr("Training forms", "Treningsformer"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ink)
+                        Text(tr("Go directly to a specific workout type", "Gå direkte til en bestemt treningsform"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: showsTrainingForms ? "chevron.up" : "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(gold)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 12)
+                .frame(minHeight: 48)
+                .background(Color.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 15))
+                .overlay { RoundedRectangle(cornerRadius: 15).stroke(outline.opacity(0.6), lineWidth: 0.8) }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-ipad-planner-training-forms")
+            .accessibilityValue(showsTrainingForms ? tr("Expanded", "Utvidet") : tr("Collapsed", "Skjult"))
+            if showsTrainingForms {
+                activityGrid(width: width, narrow: narrow)
+            }
+        }
+    }
+
     private func activityGrid(width: CGFloat, narrow: Bool) -> some View {
         let columnCount = ATHLTHStudioWorkoutEntryLayoutPolicy.columns(
             for: width, accessibility: dynamicTypeSize.isAccessibilitySize
@@ -133,7 +187,7 @@ struct ATHLTHStudioWorkoutEntryView: View {
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(ink)
                 Spacer()
-                Text(tr("6 choices", "6 valg"))
+                Text(tr("\(ATHLTHPlannedWorkoutType.defaultOrder.count) choices", "\(ATHLTHPlannedWorkoutType.defaultOrder.count) valg"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -283,24 +337,6 @@ struct ATHLTHStudioWorkoutEntryView: View {
         .accessibilityIdentifier("athlth-ipad-planner-day-overview")
     }
 
-    private var restDayButton: some View {
-        Button(action: onRestDay) {
-            Label(tr("Add rest day", "Legg til hviledag"), systemImage: "moon.zzz")
-                .font(.subheadline.weight(.semibold))
-                .frame(maxWidth: .infinity, minHeight: 42)
-                .foregroundStyle(gold)
-                .background(.white, in: RoundedRectangle(cornerRadius: 13))
-                .overlay { RoundedRectangle(cornerRadius: 13).stroke(outline, lineWidth: 0.8) }
-        }
-        .buttonStyle(.plain)
-        .disabled(!plannedWorkouts.isEmpty)
-        .opacity(plannedWorkouts.isEmpty ? 1 : 0.55)
-        .accessibilityHint(plannedWorkouts.isEmpty
-            ? tr("Schedules a rest day", "Planlegger en hviledag")
-            : tr("Remove planned workouts first", "Fjern planlagte økter først"))
-        .accessibilityIdentifier("athlth-ipad-add-rest-day")
-    }
-
     private var planningInspector: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 10) {
@@ -369,7 +405,7 @@ struct ATHLTHStudioWorkoutEntryView: View {
                                     }
                                 }
                                 Spacer()
-                                Image(systemName: "plus.circle").foregroundStyle(gold)
+                                Image(systemName: "chevron.right").foregroundStyle(gold)
                             }
                             .frame(minHeight: 38)
                             .contentShape(Rectangle())

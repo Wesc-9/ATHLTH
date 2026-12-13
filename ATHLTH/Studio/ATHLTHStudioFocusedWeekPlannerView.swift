@@ -45,6 +45,10 @@ enum ATHLTHStudioDayChangePolicy {
     }
 
     /// A time picker changes the clock, never the selected weekday.
+    static func editorActivity(for selection: ATHLTHPlannedWorkoutType) -> ATHLTHPlannedWorkoutType? {
+        selection == .custom ? nil : selection
+    }
+
     static func timeOnDay(_ time: Date, day: Date, calendar: Calendar = .current) -> Date {
         let clock = calendar.dateComponents([.hour, .minute], from: time)
         return calendar.date(bySettingHour: clock.hour ?? 18,
@@ -138,14 +142,17 @@ struct ATHLTHStudioFocusedWeekPlannerView: View {
     @State private var saveMessage: String?
     @State private var saveSucceeded = false
     @State private var selectedActivity: ATHLTHPlannedWorkoutType?
+    @State private var importedSource: PlannedSession?
+    @State private var showingWorkoutLibrary = false
+    @State private var showingRecoveryPlanner = false
     @State private var activeDraftContext: String?
     @State private var resumingDraft = false
     @State private var drafts: [ATHLTHStudioFocusedWorkoutDraft] = []
     @State private var exitToOverview = false
     @State private var externalCloseRequest = 0
     @State private var pendingDraftDeletion: ATHLTHStudioFocusedWorkoutDraft?
-    // Chosen before entering the same Basic/Advanced editor used on iPhone.
-    // The editor still allows switching modes without losing the recipe.
+    // .custom is the same neutral lifecycle marker as iPhone's scratch
+    // flow; the shared editor receives nil until content determines activity.
 
     init(initialDate: Date, onClose: @escaping () -> Void) {
         self.onClose = onClose
@@ -220,6 +227,31 @@ struct ATHLTHStudioFocusedWeekPlannerView: View {
             reloadDrafts()
         }
         .task { await favorites.refresh() }
+        .sheet(isPresented: $showingWorkoutLibrary) {
+            ATHLTHPlannedWorkoutTypePickerView(onSelect: { workout, type in
+                openLibraryWorkout(workout, type: type)
+                showingWorkoutLibrary = false
+            })
+            .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showingRecoveryPlanner) {
+            ATHLTHRecoveryRestPlanningSheet(
+                date: scheduledTime,
+                allowPlanSelection: false,
+                includesRestDay: false,
+                lockedDate: selectedDate,
+                onSaveWorkout: { workout in
+                    let previous = scheduledTime
+                    if let start = workout.scheduledStart {
+                        scheduledTime = ATHLTHStudioDayChangePolicy.timeOnDay(start, day: selectedDate)
+                    }
+                    let saved = saveWorkout(workout, for: selectedDate)
+                    if !saved { scheduledTime = previous }
+                    return saved
+                }
+            )
+            .presentationDetents([.large])
+        }
         .confirmationDialog(
             ATHLTHLocalization.choose(english: "Delete draft?", norwegian: "Slette utkast?"),
             isPresented: Binding(get: { pendingDraftDeletion != nil },
@@ -230,6 +262,7 @@ struct ATHLTHStudioFocusedWeekPlannerView: View {
                 if let draft = pendingDraftDeletion {
                     UserDefaults.standard.removeObject(forKey: WorkoutTemplateBuilderView.checkpointKey(
                         userID: session.profile.userID, context: draft.context))
+                    UserDefaults.standard.removeObject(forKey: importKey(draft.context))
                     reloadDrafts()
                 }
                 pendingDraftDeletion = nil
@@ -515,15 +548,37 @@ struct ATHLTHStudioFocusedWeekPlannerView: View {
                 }
                 if let selectedActivity {
                     WorkoutTemplateBuilderView(
+                        initialTitle: importedSource.map { $0.title.isEmpty ? selectedActivity.title : $0.title } ?? "",
+                        initialBlocks: importedSource.map { ATHLTHUnifiedWorkout.editorBlocks(from: $0) } ?? [],
+                        initialRouteID: importedSource?.routeID,
+                        initialDurationOverrideMinutes: importedSource?.durationMinutes,
+                        initialExtras: importedExtras,
                         draftContext: activeDraftContext ?? "ipad-focused-day-\(session.profile.userID.uuidString)-\(dateKey)-\(selectedActivity.rawValue)",
                         resumeSavedScratchDraft: resumingDraft,
+                        sourceTemplateID: importedSource?.id,
                         plannedDate: scheduledTime,
-                        initialActivity: selectedActivity,
+                        initialActivity: ATHLTHStudioDayChangePolicy.editorActivity(for: selectedActivity),
                         onScheduledTimeChanged: {
                             scheduledTime = ATHLTHStudioDayChangePolicy.timeOnDay($0, day: selectedDate)
                         },
                         onAddStandalone: { draft in
-                            saveWorkout(draft, for: selectedDate)
+                            var edited = draft
+                            if let original = importedSource {
+                                // Same imported-session metadata handoff as iPhone;
+                                // edited recipe/gear/music remain authoritative.
+                                edited.notes = original.notes
+                                edited.workoutTemplateID = original.workoutTemplateID
+                                edited.targetDistanceKilometers = edited.targetDistanceKilometers ?? original.targetDistanceKilometers
+                                edited.targetAlertConfiguration = original.targetAlertConfiguration
+                                edited.autoPauseEnabled = original.autoPauseEnabled
+                                edited.reminderMinutesBefore = original.reminderMinutesBefore
+                                edited.targetPaceSecondsPerKilometer = original.targetPaceSecondsPerKilometer
+                            }
+                            let saved = saveWorkout(edited, for: selectedDate)
+                            if saved, let activeDraftContext {
+                                UserDefaults.standard.removeObject(forKey: importKey(activeDraftContext))
+                            }
+                            return saved
                         },
                         onValidateSave: { _ in
                             validateDay()
@@ -550,9 +605,8 @@ struct ATHLTHStudioFocusedWeekPlannerView: View {
         }
     }
 
-    /// The iPad-specific choice surface shares the iPhone activity catalog
-    /// and opens the existing WorkoutTemplateBuilderView. No second engine
-    /// or duplicate draft persistence is introduced by this presentation.
+    /// Shared source picker and existing workout editor; only the iPad
+    /// workspace layout and optional activity shortcuts differ.
     private var selectedDay: ATHLTHStudioHomeWeek.Day? {
         // The browsed week may not contain the editing date. Never use
         // its snapshot to validate a save or render the selected day.
@@ -583,33 +637,99 @@ struct ATHLTHStudioFocusedWeekPlannerView: View {
             drafts: drafts,
             favoriteWorkouts: favoriteWorkouts,
             scheduledTime: $scheduledTime,
-            onChoose: { type in
-                activeDraftContext = "ipad-focused-day-\(session.profile.userID.uuidString)-\(dateKey)-\(type.rawValue)-\(UUID().uuidString)"
-                resumingDraft = false
-                selectedActivity = type
-            },
+            onChoose: { type in openScratch(type) },
+            onCreateNew: { openScratch(.custom) },
+            onUsePlanned: { showingWorkoutLibrary = true },
+            onRecovery: { showingRecoveryPlanner = true },
+            canAddRestDay: selectedDay.map { $0.planned.isEmpty && $0.restDays.isEmpty && $0.recorded.isEmpty } ?? false,
             onResumeDraft: { draft in
                 navigation.selectDay(draft.date)
                 scheduledTime = draft.date
                 activeDraftContext = draft.context
+                importedSource = UserDefaults.standard.data(forKey: importKey(draft.context))
+                    .flatMap { try? JSONDecoder().decode(PlannedSession.self, from: $0) }
                 resumingDraft = true
                 selectedActivity = draft.activity
             },
             onDeleteDraft: { pendingDraftDeletion = $0 },
             onFavorite: { source in
-                let previous = scheduledTime
-                scheduledTime = settings.defaultPlannedWorkoutStart(on: selectedDate)
-                let copy = session.independentScheduledWorkout(from: source, on: scheduledTime)
-                _ = saveWorkout(copy, for: selectedDate)
-                scheduledTime = previous
+                openLibraryWorkout(source, type: ATHLTHPlannedWorkoutType.from(source))
             },
             onRestDay: { addRestDay() }
         )
         .onAppear { reloadDrafts() }
     }
 
+    private func newDraftContext(_ type: ATHLTHPlannedWorkoutType) -> String {
+        "ipad-focused-day-\(session.profile.userID.uuidString)-\(dateKey)-\(type.rawValue)-\(UUID().uuidString)"
+    }
+
+    private func importKey(_ context: String) -> String {
+        WorkoutTemplateBuilderView.checkpointKey(userID: session.profile.userID, context: context) + ".import-source"
+    }
+
+    private func openScratch(_ type: ATHLTHPlannedWorkoutType) {
+        importedSource = nil
+        activeDraftContext = newDraftContext(type)
+        resumingDraft = false
+        selectedActivity = type
+    }
+
+    private func openLibraryWorkout(_ source: PlannedSession, type: ATHLTHPlannedWorkoutType) {
+        guard !source.isExplicitRestDay else {
+            saveSucceeded = false
+            saveMessage = ATHLTHLocalization.choose(english: "Use Rest day for a day without training.", norwegian: "Bruk Hviledag for en treningsfri dag.")
+            return
+        }
+        let copy = session.independentScheduledWorkout(from: source, on: scheduledTime)
+        let context = newDraftContext(type)
+        // Save the independent source only under this account's draft ID.
+        // The normal editor owns recipe edits and checkpoints.
+        guard let data = try? JSONEncoder().encode(copy) else {
+            saveSucceeded = false
+            saveMessage = ATHLTHLocalization.choose(english: "Could not prepare this workout.", norwegian: "Kunne ikke klargjøre treningsøkten.")
+            return
+        }
+        UserDefaults.standard.set(data, forKey: importKey(context))
+        importedSource = copy
+        activeDraftContext = context
+        resumingDraft = false
+        selectedActivity = type
+    }
+
+    private var importedExtras: ATHLTHWorkoutPlannerExtras {
+        guard let source = importedSource else { return .init() }
+        return ATHLTHWorkoutPlannerExtras(
+            gearIDs: source.gearIDs,
+            spotifyPlaylist: source.spotifyPlaylist,
+            spotifyAutoplayOnStart: source.spotifyAutoplayOnStart,
+            spotifyIntervalTrack: source.spotifyIntervalTrack,
+            audioCoachConfiguration: source.audioCoachConfiguration,
+            routeAlertConfiguration: source.routeAlertConfiguration,
+            ghostTargetDurationSeconds: source.ghostTargetDurationSeconds,
+            ghostUpdates: source.ghostUpdates,
+            intervalGhostConfiguration: source.resolvedWorkoutBlocks.compactMap(\.intervalGhostConfiguration).first
+        )
+    }
+
     private func reloadDrafts() {
         drafts = WorkoutTemplateBuilderView.focusedDayDrafts(userID: session.profile.userID)
+        // Remove only orphaned import snapshots in this account's focused-day
+        // namespace. Preserve metadata for every persisted editor draft.
+        let prefix = "athlth.workoutBuilder.draft.v1.\(session.profile.userID.uuidString)."
+        let suffix = ".import-source"
+        let defaults = UserDefaults.standard
+        let scoped = "ipad-focused-day-\(session.profile.userID.uuidString)-"
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(prefix) && key.hasSuffix(suffix) {
+            let base = String(key.dropLast(suffix.count))
+            let encoded = String(base.dropFirst(prefix.count))
+            guard let bytes = Data(base64Encoded: encoded),
+                  let context = String(data: bytes, encoding: .utf8),
+                  context.hasPrefix(scoped),
+                  context != activeDraftContext,
+                  defaults.data(forKey: base) == nil else { continue }
+            defaults.removeObject(forKey: key)
+        }
     }
 
     private func finishEditorClose() {
@@ -625,7 +745,13 @@ struct ATHLTHStudioFocusedWeekPlannerView: View {
     }
 
     private func closeEditor() {
+        if let context = activeDraftContext,
+           UserDefaults.standard.data(forKey: WorkoutTemplateBuilderView.checkpointKey(
+               userID: session.profile.userID, context: context)) == nil {
+            UserDefaults.standard.removeObject(forKey: importKey(context))
+        }
         selectedActivity = nil
+        importedSource = nil
         activeDraftContext = nil
         resumingDraft = false
         reloadDrafts()
@@ -635,14 +761,7 @@ struct ATHLTHStudioFocusedWeekPlannerView: View {
         // Never silently replace an existing workout or recorded activity.
         guard editable, let day = selectedDay,
               day.planned.isEmpty, day.restDays.isEmpty, day.recorded.isEmpty else { return }
-        var rest = PlannedSession(
-            id: UUID(), title: ATHLTHLocalization.choose(english: "Rest day", norwegian: "Hviledag"),
-            kind: .recovery, scheduledStart: nil, durationMinutes: nil,
-            targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,
-            routeID: nil, exercises: [], notes: nil
-        )
-        rest.workoutCategory = "rest_day"
-        _ = saveWorkout(rest, for: selectedDate)
+        _ = saveWorkout(ATHLTHRestDayQuickScheduling.session(for: selectedDate), for: selectedDate)
     }
 
     private var dateKey: String {
@@ -701,6 +820,9 @@ struct ATHLTHStudioFocusedWeekPlannerView: View {
               Calendar.current.isDate(date, inSameDayAs: selectedDate)
         else { return false }
         if validateDay() != nil { return false }
+        if proposed.isExplicitRestDay {
+            guard let day = selectedDay, day.planned.isEmpty, day.restDays.isEmpty, day.recorded.isEmpty else { return false }
+        }
 
         // The shared recipe editor returns a workout without a scheduled date.
         // Use the user's chosen day/time rather than silently saving a
@@ -710,12 +832,12 @@ struct ATHLTHStudioFocusedWeekPlannerView: View {
         let chosenTime = calendar.dateComponents(
             [.hour, .minute, .second], from: scheduledTime
         )
-        let when = calendar.date(
+        let when = workout.isExplicitRestDay ? calendar.startOfDay(for: date) : (calendar.date(
             bySettingHour: chosenTime.hour ?? 18,
             minute: chosenTime.minute ?? 0,
             second: chosenTime.second ?? 0,
             of: date
-        ) ?? date
+        ) ?? date)
         workout.scheduledStart = when
 
         let saved: Bool

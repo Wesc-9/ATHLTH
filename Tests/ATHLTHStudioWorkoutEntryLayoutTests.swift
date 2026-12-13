@@ -55,6 +55,23 @@ final class ATHLTHStudioWorkoutEntryLayoutTests: XCTestCase {
         }
     }
 
+    func testNeutralScratchAndTypedShortcutsUseTheSharedEditor() {
+        XCTAssertNil(ATHLTHStudioDayChangePolicy.editorActivity(for: .custom))
+        for type in ATHLTHPlannedWorkoutType.defaultOrder where type != .custom {
+            XCTAssertEqual(ATHLTHStudioDayChangePolicy.editorActivity(for: type), type)
+            XCTAssertNil(type.scratchQuickAdd)
+        }
+    }
+
+    func testQuickRestDayUsesSharedCalendarModel() {
+        let calendar = Calendar(identifier: .gregorian)
+        let selected = Date(timeIntervalSinceReferenceDate: 700_020_000)
+        let rest = ATHLTHRestDayQuickScheduling.session(for: selected, calendar: calendar)
+        XCTAssertTrue(rest.isExplicitRestDay)
+        XCTAssertEqual(rest.scheduledStart, calendar.startOfDay(for: selected))
+        XCTAssertTrue(rest.resolvedWorkoutBlocks.isEmpty)
+    }
+
     func testIntervalRecipeIsInsertedAtomicallyIntoSelectedPhase() {
         let source = ATHLTHRunningExercisePreset.fourByFour.blocks(in: .main)
         let result = ATHLTHWorkoutPhasePlacement.insertingRecipe(
