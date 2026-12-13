@@ -507,7 +507,13 @@ private struct ATHLTHSceneRootView: View {
 
     private var sceneSync: AnyView {
         AnyView(sceneAccount
+        .onChange(of: appSession.onboardingProfile?.healthBasics) { _, _ in
+            ATHLTHHealthProfileSyncStore.shared.schedule(session: appSession)
+        }
         .task(id: "\(appSession.profile.userID)-\(appSession.signedIn)-\(scenePhase == .active)") {
+            ATHLTHHealthProfileSyncStore.shared.switchAccount(
+                appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil
+            )
             guard appSession.signedIn, scenePhase == .active,
                   !appSession.previewModeEnabled else { return }
             let owner = appSession.profile.userID
@@ -527,6 +533,7 @@ private struct ATHLTHSceneRootView: View {
                     plans: studioPlanSync, goalSync: goalAccountSync,
                     audio: audioCoachAccountSync, history: strengthAccountSync
                 )
+                ATHLTHHealthProfileSyncStore.shared.schedule(session: appSession)
                 await notifications.refreshAccountNotifications()
                 guard maySync() else { return }
                 await messaging.refreshPreferences()

@@ -1888,6 +1888,10 @@ private enum HealthProfileField: String, Identifiable {
 }
 
 struct PersonalHealthProfileView: View {
+    @ObservedObject private var profileSync = ATHLTHHealthProfileSyncStore.shared
+    @State private var showingProfileSyncConsent = false
+    @State private var showingProfileSyncRevoke = false
+    @State private var showingProfileSyncConflict = false
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var session: AppSessionStore
     // The app injects this same shared manager. Profile editing only needs
@@ -1924,6 +1928,7 @@ struct PersonalHealthProfileView: View {
             LazyVStack(alignment: .leading, spacing: 24) {
                 sourceSection
                 detailsSection
+                privateProfileSyncSection
                 ATHLTHPrivateProfileDetailsView()
                 privacySection
             }
@@ -1952,6 +1957,7 @@ struct PersonalHealthProfileView: View {
         .onAppear {
             healthAuthorizationRequested = health.hasRequestedAuthorization
             loadFromSession()
+            profileSync.schedule(session: session)
         }
         .onChange(of: session.onboardingProfile) { _, _ in
             // The overview follows the saved profile, but an open editor
@@ -1971,6 +1977,82 @@ struct PersonalHealthProfileView: View {
                     Text(session.trainingStorageError ?? ATHLTHLocalization.choose(
                         english: "Please try again.", norwegian: "Prøv igjen."))
                 }
+        }
+    }
+
+    private var privateProfileSyncSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle(ATHLTHLocalization.choose(english: "PRIVATE ACCOUNT SYNC", norwegian: "PRIVAT KONTOSYNKRONISERING"))
+            ATHLTHCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    Label(ATHLTHLocalization.choose(english: "Health profile across devices", norwegian: "Helseprofil på tvers av enheter"),
+                          systemImage: "lock.shield")
+                        .font(.headline)
+                    Text(ATHLTHLocalization.choose(
+                        english: "Sync saved profile values privately via ATHLTH. Heart-rate zones follow your maximum heart rate. This is separate from Apple Health and AI sharing.",
+                        norwegian: "Synkroniser lagrede profilverdier privat via ATHLTH. Pulssonene følger makspulsen din. Dette er separat fra Apple Health og AI-deling."))
+                        .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+                    if profileSync.isBusy { ProgressView() }
+                    if !profileSync.status.isEmpty {
+                        Text(profileSync.status).font(.caption)
+                    }
+                    if profileSync.pendingRevocation {
+                        Button(ATHLTHLocalization.choose(english: "Retry removal", norwegian: "Prøv å fjerne serverkopien igjen")) {
+                            Task { await profileSync.perform(.automatic, session: session) }
+                        }
+                    } else if profileSync.enabled {
+                        if profileSync.hasConflict {
+                            Button(ATHLTHLocalization.choose(english: "Resolve different values", norwegian: "Avklar ulike profilverdier")) {
+                                showingProfileSyncConflict = true
+                            }
+                        }
+                        Button(ATHLTHLocalization.choose(english: "Sync now", norwegian: "Synkroniser nå")) {
+                            Task { await profileSync.perform(.automatic, session: session) }
+                        }
+                        Button(ATHLTHLocalization.choose(english: "Disable and remove server copy", norwegian: "Slå av og fjern serverkopi"), role: .destructive) {
+                            showingProfileSyncRevoke = true
+                        }
+                    } else {
+                        Button(ATHLTHLocalization.choose(english: "Enable private sync", norwegian: "Aktiver privat synkronisering")) {
+                            showingProfileSyncConsent = true
+                        }
+                    }
+                }
+                .disabled(profileSync.isBusy || !session.signedIn || session.previewModeEnabled)
+            }
+        }
+        .confirmationDialog(ATHLTHLocalization.choose(english: "Allow private health profile sync?", norwegian: "Tillat privat synkronisering av helseprofil?"),
+                            isPresented: $showingProfileSyncConsent, titleVisibility: .visible) {
+            Button(ATHLTHLocalization.choose(english: "I consent – enable sync", norwegian: "Jeg samtykker – aktiver")) {
+                Task { await profileSync.perform(.enable, session: session) }
+            }
+            Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt"), role: .cancel) {}
+        } message: {
+            Text(ATHLTHLocalization.choose(
+                english: "Your birth date, calculation sex, height, weight and maximum heart rate (including its selected workout source ID/date) are stored on ATHLTH's Supabase server to sync devices you authorize. No raw HealthKit samples are sent by this feature. Optional; you may withdraw at any time. The local profile stays available.",
+                norwegian: "Fødselsdato, kjønn for helseberegninger, høyde, vekt og makspuls (inkludert valgt øktkildes ID/dato) lagres på ATHLTHs Supabase-server for å synkronisere enheter du godkjenner. Funksjonen sender ikke råmålinger fra Apple Health. Frivillig; samtykket kan trekkes tilbake når som helst. Lokal profil beholdes."))
+        }
+        .confirmationDialog(ATHLTHLocalization.choose(english: "Turn off account sync?", norwegian: "Slå av kontosynkronisering?"),
+                            isPresented: $showingProfileSyncRevoke, titleVisibility: .visible) {
+            Button(ATHLTHLocalization.choose(english: "Remove server copy", norwegian: "Fjern serverkopi"), role: .destructive) {
+                Task { await profileSync.perform(.revoke, session: session) }
+            }
+            Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt"), role: .cancel) {}
+        } message: {
+            Text(ATHLTHLocalization.choose(english: "Your local profile stays. Other devices stop syncing when they reconnect. Removal requires a connection.",
+                norwegian: "Lokal profil beholdes. Andre enheter slutter å synkronisere når de kobler til igjen. Fjerning krever nettforbindelse."))
+        }
+        .confirmationDialog(ATHLTHLocalization.choose(english: "Which profile should be kept?", norwegian: "Hvilken profil skal beholdes?"),
+                            isPresented: $showingProfileSyncConflict, titleVisibility: .visible) {
+            Button(ATHLTHLocalization.choose(english: "Keep this device's values", norwegian: "Behold denne enhetens verdier")) {
+                Task { await profileSync.perform(.useLocal, session: session) }
+            }
+            Button(ATHLTHLocalization.choose(english: "Use account values", norwegian: "Bruk kontoens verdier")) {
+                Task { await profileSync.perform(.useRemote, session: session) }
+            }
+            Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt"), role: .cancel) {}
+        } message: {
+            Text(ATHLTHLocalization.choose(english: "Choosing a copy replaces the other profile's values, including missing fields.", norwegian: "Valget erstatter verdiene i den andre profilen, også felter som mangler."))
         }
     }
 
