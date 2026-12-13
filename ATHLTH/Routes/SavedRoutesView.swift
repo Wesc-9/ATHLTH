@@ -145,6 +145,7 @@ struct ATHLTHRouteBrowseCriteria: Equatable {
 
 struct ATHLTHRouteInlineFilters: View {
     @Binding var criteria: ATHLTHRouteBrowseCriteria
+    var friendsOnly: Binding<Bool>? = nil
     private enum Category: Equatable { case surface, length, direction }
     @State private var expanded: Category?
     var body: some View {
@@ -173,6 +174,25 @@ struct ATHLTHRouteInlineFilters: View {
                             criteria.direction = criteria.direction == option ? nil : option
                         }
                     }
+                }
+                if let friendsOnly {
+                    Button {
+                        friendsOnly.wrappedValue.toggle()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Label(PublicRouteBrowseFilter.friends.title,
+                                  systemImage: PublicRouteBrowseFilter.friends.symbol)
+                            if friendsOnly.wrappedValue {
+                                Image(systemName: "xmark")
+                                    .font(.caption2.weight(.semibold))
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .athlthLibraryFilterChrome(selected: friendsOnly.wrappedValue)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(friendsOnly.wrappedValue ? [.isSelected] : [])
+                    .accessibilityIdentifier("route-filter-friends")
                 }
             }
             .padding(.trailing, 8)

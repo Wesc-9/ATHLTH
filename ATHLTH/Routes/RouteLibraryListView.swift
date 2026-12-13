@@ -616,32 +616,13 @@ struct RouteLibraryListView: View {
 
             }
 
-            ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(PublicRouteBrowseFilter.allCases) { option in
-                    Button {
-                        publicFilter = publicFilter.toggled(option)
-                        lengthFilter = 0
-                        sort = .nearest
-                    } label: {
-                        HStack(spacing: 6) {
-                            Label(option.title, systemImage: option.symbol)
-                            if publicFilter == option && option != .all {
-                                Image(systemName: "xmark")
-                                    .font(.caption2.weight(.semibold))
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                        .athlthLibraryFilterChrome(selected: publicFilter == option)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(publicFilter == option ? [.isSelected] : [])
-                }
-            }
-            .padding(.trailing, 16)
-            }
-            .padding(.trailing, -16)
-            ATHLTHRouteInlineFilters(criteria: $criteria)
+            ATHLTHRouteInlineFilters(
+                criteria: $criteria,
+                friendsOnly: Binding(
+                    get: { publicFilter == .friends },
+                    set: { publicFilter = $0 ? .friends : .all }
+                )
+            )
                 .padding(.trailing, -16)
         }
     }
