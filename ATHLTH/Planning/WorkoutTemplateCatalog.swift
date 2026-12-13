@@ -7602,17 +7602,19 @@ struct WorkoutTemplateBuilderView: View {
             }
             if let id = inlineStudioStepID,
                let index = blocks.firstIndex(where: { $0.editorDragID == id }) {
-                HStack(alignment: .center, spacing: 10) {
-                    blockArtwork(blocks[index], size: 68)
-                        .accessibilityHidden(true)
-                    Text(ATHLTHWorkoutNameSuggestion.displayStepTitle(blocks[index]))
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(studioInk)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
+                if blocks[index].kind != .run || blocks[index].isRestOrActiveRecovery {
+                    HStack(alignment: .center, spacing: 10) {
+                        blockArtwork(blocks[index], size: 68)
+                            .accessibilityHidden(true)
+                        Text(ATHLTHWorkoutNameSuggestion.displayStepTitle(blocks[index]))
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(studioInk)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    Divider()
                 }
-                Divider()
-                AnyView(blockDetails(index))
+                AnyView(blockDetails(index, inlineInspector: true))
                     .id(id)
                 Group {
                     workbenchAction(blocks[index].spotifyTrack?.title ?? tr("Music for this segment", "Musikk for denne øktdelen"), symbol: "music.note") {
@@ -11796,17 +11798,18 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     @ViewBuilder
-    private func compactExerciseInformation(_ block: WorkoutTemplateBlock) -> some View {
+    private func compactExerciseInformation(_ block: WorkoutTemplateBlock, showsExerciseIdentity: Bool = true) -> some View {
         if let entry = exerciseLibrary.entryForWorkoutArtwork(block) {
-            ATHLTHStudioExerciseInfoRow(entry: entry)
+            ATHLTHStudioExerciseInfoRow(entry: entry, showsExerciseIdentity: showsExerciseIdentity)
         }
     }
 
     @ViewBuilder
-    private func blockDetails(_ index: Int) -> some View {
+    private func blockDetails(_ index: Int, inlineInspector: Bool = false) -> some View {
         let block = blocks[index]
-        if !block.isRestOrActiveRecovery {
-            compactExerciseInformation(block)
+        let combinesRunHeader = inlineInspector && block.kind == .run && !block.isRestOrActiveRecovery
+        if !block.isRestOrActiveRecovery && !combinesRunHeader {
+            compactExerciseInformation(block, showsExerciseIdentity: !inlineInspector)
         }
         if block.isRestOrActiveRecovery {
             Picker(tr("Recovery type", "Pausetype"), selection: Binding<Bool>(
@@ -11845,7 +11848,9 @@ struct WorkoutTemplateBuilderView: View {
                         let cardio = blocks.filter { $0.kind == .run }
                         if cardio.allSatisfy({ $0.isIndoor == true }) { studioBasicRunEnvironment = .indoor }
                         else if cardio.allSatisfy({ $0.isIndoor != true }) { studioBasicRunEnvironment = .outdoor }
-                    }
+                    },
+                    headerArtwork: combinesRunHeader ? AnyView(blockArtwork(block, size: 68).accessibilityHidden(true)) : nil,
+                    headerGuidance: combinesRunHeader ? AnyView(compactExerciseInformation(block, showsExerciseIdentity: false)) : nil
                 )
             case .exercise:
                 Toggle(
@@ -13572,6 +13577,7 @@ struct ATHLTHWorkoutWorkbenchHistory {
 private struct ATHLTHStudioExerciseInfoRow: View {
     @EnvironmentObject private var library: ExerciseLibraryStore
     let entry: ExerciseLibraryEntry
+    var showsExerciseIdentity = true
     @State private var expanded = false
 
     var body: some View {
@@ -13580,14 +13586,20 @@ private struct ATHLTHStudioExerciseInfoRow: View {
                 withAnimation(.easeInOut(duration: 0.18)) { expanded.toggle() }
             } label: {
                 HStack(spacing: 10) {
-                    ExerciseArtwork(entry: entry, size: 48).equatable()
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(library.localizedExerciseName(entry)).font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.ink).lineLimit(1)
-                        Text(ATHLTHLocalization.choose(english: "Exercise information", norwegian: "Om øvelsen · Slik gjør du")).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    if showsExerciseIdentity {
+                        ExerciseArtwork(entry: entry, size: 48).equatable()
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(library.localizedExerciseName(entry)).font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.ink).lineLimit(1)
+                            Text(ATHLTHLocalization.choose(english: "Exercise information", norwegian: "Om øvelsen · Slik gjør du")).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
+                    } else {
+                        Label(ATHLTHLocalization.choose(english: "How to perform the exercise", norwegian: "Slik gjør du øvelsen"), systemImage: "info.circle")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
                     }
                     Spacer(minLength: 4)
                     Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTrainDesign.bronze)
-                }.frame(minHeight: 48).contentShape(Rectangle())
+                }.frame(minHeight: showsExerciseIdentity ? 48 : 44).contentShape(Rectangle())
             }.buttonStyle(.plain)
             if expanded {
                 if let summary = library.localizedExerciseSummary(entry), !summary.isEmpty {
@@ -13595,7 +13607,9 @@ private struct ATHLTHStudioExerciseInfoRow: View {
                 }
                 let instructions = library.localizedExerciseInstructions(entry)
                 if !instructions.isEmpty {
-                    Text(ATHLTHLocalization.choose(english: "How to perform", norwegian: "Slik utføres øvelsen")).font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.ink)
+                    if showsExerciseIdentity {
+                        Text(ATHLTHLocalization.choose(english: "How to perform", norwegian: "Slik utføres øvelsen")).font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.ink)
+                    }
                     ForEach(Array(instructions.enumerated()), id: \.offset) { index, instruction in
                         HStack(alignment: .top, spacing: 6) {
                             Text("\(index + 1).").monospacedDigit().foregroundStyle(ATHLTHTrainDesign.bronze)

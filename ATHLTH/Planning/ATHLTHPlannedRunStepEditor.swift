@@ -26,6 +26,10 @@ struct ATHLTHPlannedRunStepEditor: View {
     @Environment(\.locale) private var locale
     var onEnvironmentChange: ((Bool) -> Void)? = nil
     var showsRecoveryActivityPicker = true
+    // The wide iPad inspector supplies its artwork and guidance here so the
+    // editable title and environment control appear only once.
+    var headerArtwork: AnyView? = nil
+    var headerGuidance: AnyView? = nil
 
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
@@ -138,12 +142,13 @@ struct ATHLTHPlannedRunStepEditor: View {
             // heading followed by an ellipsized second title field.
             VStack(alignment: .leading, spacing: 9) {
                 HStack(alignment: .center, spacing: 8) {
+                if let headerArtwork { headerArtwork }
                 TextField(
                     tr("Step name", "Navn på deløkt"),
                     text: $block.title,
                     axis: .vertical
                 )
-                .font(.title2.weight(.semibold))
+                .font((headerArtwork == nil ? Font.title2 : Font.title3).weight(.semibold))
                 .foregroundStyle(ATHLTHPlanDesign.ink)
                 .lineLimit(1...4)
                 .fixedSize(horizontal: false, vertical: true)
@@ -162,6 +167,11 @@ struct ATHLTHPlannedRunStepEditor: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let headerGuidance {
+                Divider()
+                headerGuidance
+            }
 
             if showsRecoveryActivityPicker && Self.allowsRecoveryActivitySelection(for: block) {
                 ATHLTHIntervalActivityPicker(block: $block, recovery: true,
