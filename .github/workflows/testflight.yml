@@ -110,7 +110,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Verify full release gate before legacy signing and archive
-        if: ${{ !(github.ref == 'refs/heads/release/v3.2.2' && github.event_name == 'push' && github.event.before == 'd8d10ebe5338a52a0457c25e5ce6fe6271170c21' && github.event.head_commit.message == 'Authorize corrected build 162 one-time internal TestFlight retry without acceptance tests' && github.run_attempt == '1') && contains(fromJSON('["refs/heads/release/v2.2.5","refs/heads/release/v2.2.6","refs/heads/release/v2.2.7","refs/heads/release/v2.2.8","refs/heads/release/v2.2.9","refs/heads/release/v2.3.0","refs/heads/release/v3.0.0","refs/heads/release/v3.0.1","refs/heads/release/v3.0.2","refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1","refs/heads/release/v3.2.2"]'), github.ref) && !contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4"]'), github.ref) }}
+        if: ${{ !(github.ref == 'refs/heads/release/v3.2.2' && github.event_name == 'push' && github.event.before == 'd1a61dda7d479107347c2169d3379dd999f97edf' && github.event.head_commit.message == 'Fix recovery planner save callback and authorize internal build 162 retry' && github.run_attempt == '1') && contains(fromJSON('["refs/heads/release/v2.2.5","refs/heads/release/v2.2.6","refs/heads/release/v2.2.7","refs/heads/release/v2.2.8","refs/heads/release/v2.2.9","refs/heads/release/v2.3.0","refs/heads/release/v3.0.0","refs/heads/release/v3.0.1","refs/heads/release/v3.0.2","refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1","refs/heads/release/v3.2.2"]'), github.ref) && !contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4"]'), github.ref) }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -128,7 +128,7 @@ jobs:
       ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
       ATHLTH_INTERNAL_ONCE_152: '0'
       # First explicitly authorized push only; no bypass for later commits or reruns.
-      ATHLTH_INTERNAL_ONCE_322: ${{ (github.ref == 'refs/heads/release/v3.2.2' && github.event_name == 'push' && github.event.before == 'd8d10ebe5338a52a0457c25e5ce6fe6271170c21' && github.event.head_commit.message == 'Authorize corrected build 162 one-time internal TestFlight retry without acceptance tests' && github.run_attempt == '1') && '1' || '0' }}
+      ATHLTH_INTERNAL_ONCE_322: ${{ (github.ref == 'refs/heads/release/v3.2.2' && github.event_name == 'push' && github.event.before == 'd1a61dda7d479107347c2169d3379dd999f97edf' && github.event.head_commit.message == 'Fix recovery planner save callback and authorize internal build 162 retry' && github.run_attempt == '1') && '1' || '0' }}
       # Internal-only export, with the normal full release gate intact.
       ATHLTH_INTERNAL_314: ${{ github.ref == 'refs/heads/release/v3.1.4' && '1' || '0' }}
       ATHLTH_GARMIN_INTERNAL_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.garmin_internal_test && github.ref == 'refs/heads/release/v3.0.3' && '1' || '0' }}
@@ -811,7 +811,7 @@ jobs:
           test "$GITHUB_REPOSITORY" = 'Wesc-9/ATHLTH'
           test "$GITHUB_REF_NAME" = 'release/v3.2.2'
           test "$GITHUB_RUN_ATTEMPT" = '1'
-          test "$(jq -r '.before' "$GITHUB_EVENT_PATH")" = 'd8d10ebe5338a52a0457c25e5ce6fe6271170c21'
+          test "$(jq -r '.before' "$GITHUB_EVENT_PATH")" = 'd1a61dda7d479107347c2169d3379dd999f97edf'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq '.object.sha')
           test "$current" = "$GITHUB_SHA"

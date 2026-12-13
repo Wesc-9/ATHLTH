@@ -6233,12 +6233,13 @@ struct SessionEditorView: View {
                 ATHLTHRecoveryRestPlanningSheet(
                     date: scheduledTime,
                     allowPlanSelection: false,
-                    includesRestDay: false
-                ) {
-                    finishDraft()
-                    onExit?()
-                    dismiss()
-                }
+                    includesRestDay: false,
+                    onSaved: {
+                        finishDraft()
+                        onExit?()
+                        dismiss()
+                    }
+                )
                 .presentationDetents([.large])
             }
             .fullScreenCover(
