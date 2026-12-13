@@ -1282,54 +1282,6 @@ struct ATHLTHTrainProgressReferenceView<Header: View>: View {
         }
     }
 
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(tr("YOUR TRAINING", "TRENINGEN DIN"))
-                        .font(.caption.weight(.semibold))
-                        .tracking(1.5)
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    Text(tr("Progress", "Fremdrift"))
-                        .font(.system(size: 38, weight: .regular, design: .serif))
-                        .foregroundStyle(ink)
-                    Text(tr("Your development, in one place", "Din utvikling, samlet på ett sted"))
-                        .font(.caption)
-                        .foregroundStyle(muted)
-                }
-                Spacer(minLength: 8)
-                Menu {
-                    Picker(tr("Period", "Periode"), selection: $period) {
-                        ForEach(Period.allCases) { option in
-                            Text(option.title).tag(option)
-                        }
-                    }
-                } label: {
-                    Label(timeDescription, systemImage: "calendar")
-                        .font(.subheadline)
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .padding(12)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 14))
-                }
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                Text(heroValue)
-                    .font(.system(size: heroFigureSize, weight: .light, design: .serif))
-                    .monospacedDigit()
-                    .foregroundStyle(ink)
-                Text(heroUnit)
-                    .font(.caption.weight(.semibold))
-                    .tracking(1)
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                Text(heroSubline)
-                    .font(.subheadline)
-                    .foregroundStyle(muted)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20)
-            .referenceProgressCard()
-        }
-    }
     private var activeStats: [Stat] {
         switch area {
         case .general:
