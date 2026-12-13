@@ -693,6 +693,7 @@ private struct ATHLTHSettingsShortcutGroup: View {
 
 }
 
+@MainActor
 private func localizedSettingsSectionTitle(
     _ title: String
 ) -> String {
@@ -1158,6 +1159,7 @@ if session.currentRole.canAccessControlCenter {
 
 }
 
+@MainActor
 private func settingsSection<Content: View>(
     _ title: String,
     @ViewBuilder content: () -> Content
