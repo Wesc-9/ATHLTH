@@ -89,8 +89,11 @@ struct ATHLTHCoachWorkoutIntentPatch: Equatable {
             if let value = ATHLTHCoachChatPlanIntake.Experience(rawValue: experience) { result.experience = value }
             else { review = true }
         }
-        // Literal duration wins over model output, including unsupported values.
-        if let requested = ATHLTHCoachChatWorkoutIntake.requestedMinutes(in: source) ?? minutes {
+        if let split = ATHLTHCoachChatWorkoutIntake.explicitHybridSplit(source) {
+            result.treadmillMinutes = split.running
+            result.minutes = split.running + split.strength
+            if !result.isStrengthFocus { result.focus = .fullBody }
+        } else if let requested = ATHLTHCoachChatWorkoutIntake.requestedMinutes(in: source) ?? minutes {
             if (result.focus == .recovery ? 5...60 : 15...60).contains(requested) { result.minutes = requested }
             else { review = true }
         }
@@ -139,6 +142,11 @@ struct ATHLTHCoachWorkoutIntentPatch: Equatable {
         let lower = source.lowercased()
         if action == "revise", ["i dag", "today", "i morgen", "tomorrow", "neste uke", "next week", "om en uke", "om én uke", "om 1 uke"].contains(where: { lower.contains($0) }) {
             result.date = baseline.date
+        }
+        if let running = result.treadmillMinutes {
+            result.method = .traditional
+            result.alternatives = 1
+            if result.place != .gym || result.forTogether == true || !result.isStrengthFocus || result.minutes - running < 15 { review = true }
         }
         result.submitted = false
         result.rememberPreferences = nil
@@ -317,6 +325,8 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
     var requiredExerciseNames: [String]? = nil
     var excludedExerciseNames: [String]? = nil
     var retainedExerciseIDs: Set<UUID>? = nil
+    var treadmillMinutes: Int? = nil
+    var isStrengthFocus: Bool { ![.running, .walking, .recovery].contains(focus) }
     var activeMuscleGroups: [MuscleGroup] {
         guard focus == .fullBody else { return [] }
         return MuscleGroup.allCases.filter { muscleGroups?.contains($0) == true }
@@ -350,6 +360,17 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
         return isTogetherRequest(source) || ATHLTHCoachWorkoutCreationIntent.isRequest(source) ||
             (["økt", "workout", "session"].contains { text.contains($0) } &&
              ["planlegg", "planlegge", "gi meg", "foreslå", "forslag", "alternativ", "suggest", "plan a", "give me"].contains { text.contains($0) })
+    }
+
+    static func explicitHybridSplit(_ source: String) -> (running: Int, strength: Int)? {
+        let text = source.lowercased()
+        let pattern = #"\b([0-9]{1,2})\s*(?:minutter|minutt|minutes|minute|min)\s*(?:med\s+)?(?:rolig\s+)?(?:løping|løp|running|run)(?:\s+på\s+(?:tredemølle|mølle))?\s*(?:og|etterfulgt av|and|then|\+)\s*([0-9]{1,2})\s*(?:minutter|minutt|minutes|minute|min)\s*(?:med\s+)?(?:styrke|styrketrening|strength)\b"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let r = Range(match.range(at: 1), in: text), let s = Range(match.range(at: 2), in: text),
+              let running = Int(text[r]), let strength = Int(text[s]),
+              (5...45).contains(running), (15...55).contains(strength), running + strength <= 60 else { return nil }
+        return (running, strength)
     }
 
     /// Explicit duration overrides remembered preferences. Accept compact
@@ -459,7 +480,11 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
                 if groups.count <= 4 { intake.focus = .fullBody; intake.muscleGroups = groups }
             }
         }
-        if let minutes = requestedMinutes(in: source) {
+        if let split = explicitHybridSplit(source), !recoveryRequest {
+            intake.treadmillMinutes = split.running
+            intake.minutes = split.running + split.strength
+            if !intake.isStrengthFocus { intake.focus = .fullBody }
+        } else if let minutes = requestedMinutes(in: source) {
             intake.minutes = min(60, max(intake.focus == .recovery ? 5 : 15, minutes))
         }
         if ["tre ", "3 ", "three "].contains(where: { text.contains($0 + "alternativ") || text.contains($0 + "økt") || text.contains($0 + "workout") }) { intake.alternatives = 3 }
@@ -482,7 +507,8 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
         else if text.contains("amrap") { intake.method = .amrap }
         else if text.contains("sirkel") || text.contains("circuit") { intake.method = .circuit }
         else if text.contains("supersett") || text.contains("superset") { intake.method = .superset }
-        if !intake.activeMuscleGroups.isEmpty { intake.method = .traditional }
+        if !intake.activeMuscleGroups.isEmpty || intake.treadmillMinutes != nil { intake.method = .traditional }
+        if intake.treadmillMinutes != nil { intake.alternatives = 1 }
         return intake
     }
 }
@@ -590,6 +616,43 @@ enum ATHLTHCoachChatWorkoutFactory {
         guard (1...3).contains(intake.alternatives),
               (intake.focus == .recovery ? 5...60 : 15...60).contains(intake.minutes),
               intake.date >= Calendar.current.startOfDay(for: Date()) else { return [] }
+        if let requestedRun = intake.treadmillMinutes {
+            guard intake.isStrengthFocus, intake.place == .gym, intake.forTogether != true,
+                  intake.alternatives == 1, requestedRun >= 5, intake.minutes - requestedRun >= 15 else { return [] }
+            let runMinutes = ATHLTHUniversalCoachPolicy.aerobicBudget(requested: requestedRun, evidence: aerobicEvidence[.running])
+            guard let run = ATHLTHHybridWorkoutLaunchPlan.quickTreadmillPart(minutes: runMinutes) else { return [] }
+            var strengthIntake = intake
+            strengthIntake.treadmillMinutes = nil
+            strengthIntake.minutes = intake.minutes - requestedRun
+            strengthIntake.method = .traditional
+            guard let strength = makeDrafts(strengthIntake, library: library, history: history,
+                aerobicEvidence: aerobicEvidence, favoriteExerciseIDs: favoriteExerciseIDs,
+                excludedExerciseIDs: excludedExerciseIDs, recoveryMuscles: recoveryMuscles).first else { return [] }
+            let strengthBlocks = strength.workout.resolvedWorkoutBlocks.filter {
+                !($0.kind == .note && $0.resolvedPhase == .cooldown)
+            }
+            guard let prepared = ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(strengthBlocks,
+                kind: .strength, include: true, skip: false, maximumMinutes: strengthIntake.minutes),
+                prepared.allSatisfy({ $0.kind == .exercise || $0.kind == .rest }) else { return [] }
+            let runBlocks = run.resolvedWorkoutBlocks.map { block -> WorkoutTemplateBlock in
+                var copy = block
+                copy.notes = ATHLTHLocalization.choose(english: "Easy conversational pace; begin gradually.", norwegian: "Rolig pratetempo. Start gradvis.")
+                return copy
+            }
+            let blocks = (runBlocks + prepared).enumerated().map {
+                ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1)
+            }
+            guard let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks),
+                  seconds <= Double(intake.minutes * 60) else { return [] }
+            var workout = strength.workout
+            ATHLTHUnifiedWorkout.apply(blocks: blocks,
+                title: ATHLTHLocalization.choose(english: "Treadmill + strength", norwegian: "Tredemølle + styrke") + " · " + intake.workoutFocusTitle,
+                routeID: nil, estimatedMinutes: Int(ceil(seconds / 60)), to: &workout)
+            guard ATHLTHHybridWorkoutLaunchPlan.parts(for: workout) != nil,
+                  ATHLTHUniversalCoachPolicy.passesRecipeQualityGate(workout, libraryIDs: Set(library.map(\.id)),
+                    maximumMinutes: intake.minutes) else { return [] }
+            return [ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, requestedMinutes: intake.minutes)]
+        }
         if intake.hasExerciseConstraints && [.running, .walking, .recovery].contains(intake.focus) { return [] }
         if intake.focus == .recovery {
             // Only authored guides; no invented exercises or individual medical claims.

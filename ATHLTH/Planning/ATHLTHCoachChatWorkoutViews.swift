@@ -182,8 +182,25 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
                 }
             }
             DatePicker(workoutText("Date", "Dato"), selection: binding(\.date), in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
-            Stepper(workoutText("Duration", "Varighet") + ": \(intake.minutes) min", value: binding(\.minutes), in: (intake.focus == .recovery ? 5...60 : 15...60), step: 5)
-            Stepper(workoutText("Alternatives", "Alternativer") + ": \(intake.alternatives)", value: binding(\.alternatives), in: 1...3)
+            if let running = intake.treadmillMinutes {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(workoutText("Treadmill + strength", "Tredemølle + styrke"), systemImage: "figure.run")
+                        .font(.subheadline.weight(.semibold))
+                    Text("\(running) min + \(intake.minutes - running) min · \(intake.minutes) min")
+                    Text(workoutText("Confirm that a treadmill is available. Cardio stays easy and may be shorter based on recorded experience.",
+                        "Bekreft at du har tredemølle. Løpingen holdes rolig og kan bli kortere ut fra registrert erfaring."))
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button(workoutText("Remove treadmill part", "Fjern mølledelen")) {
+                        var updated = intake
+                        updated.treadmillMinutes = nil
+                        updated.minutes = max(15, intake.minutes - running)
+                        onChange(updated)
+                    }.buttonStyle(.plain).foregroundStyle(ATHLTHTrainDesign.bronze)
+                }
+            } else {
+                Stepper(workoutText("Duration", "Varighet") + ": \(intake.minutes) min", value: binding(\.minutes), in: (intake.focus == .recovery ? 5...60 : 15...60), step: 5)
+                Stepper(workoutText("Alternatives", "Alternativer") + ": \(intake.alternatives)", value: binding(\.alternatives), in: 1...3)
+            }
             Picker(workoutText("Place", "Treningssted"), selection: binding(\.place)) {
                 ForEach([ATHLTHCoachChatPlanIntake.Place.gym, .home, .outdoors], id: \.self) { Text($0.title).tag($0) }
             }
@@ -212,6 +229,7 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
             Button { onGenerate(intake) } label: {
                 Text(workoutText("Submit", "Send inn skjema")).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity)
             }.buttonStyle(.borderedProminent).tint(ATHLTHTrainDesign.bronze)
+             .disabled(intake.treadmillMinutes != nil && (intake.place != .gym || intake.forTogether == true || !intake.isStrengthFocus))
         }.padding(14).background(.white, in: RoundedRectangle(cornerRadius: 18))
     }
 }

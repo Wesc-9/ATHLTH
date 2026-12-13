@@ -2543,7 +2543,8 @@ struct RecoveryCoachView: View {
             let recentWorkout = priorHistory.suffix(4).reversed().compactMap(\.workoutIntake).first
             let latestDrafts = priorHistory.last?.workoutDrafts
             let singleRecentDraft = latestDrafts?.count == 1 && latestDrafts?.first?.used == false ? latestDrafts?.first : nil
-            let explicitWorkout = ATHLTHCoachChatWorkoutIntake.isRequest(clean)
+            let explicitWorkout = ATHLTHCoachChatWorkoutIntake.isRequest(clean) ||
+                ATHLTHCoachChatWorkoutIntake.explicitHybridSplit(clean) != nil
             let planAdjustment = ATHLTHCoachPlanChatIntent.isAdjustmentRequest(clean, hasActivePlan: session.activePlan != nil)
             // Explicit plan actions and scoped health queries stay on their
             // dedicated routes; AI only proposes an editable workout intake.
@@ -2763,7 +2764,7 @@ struct RecoveryCoachView: View {
         var selectedLocally = false
         // Compare only valid complete recipes. The original deterministic
         // result remains the fallback if model availability or generation fails.
-        if drafts.count == 1, intake.alternatives == 1, intake.forTogether != true,
+        if drafts.count == 1, intake.alternatives == 1, intake.forTogether != true, intake.treadmillMinutes == nil,
            intake.focus != .recovery, intake.focus != .running, intake.focus != .walking,
            ATHLTHIntelligenceEngine.isLocalAvailable {
             var exploration = intake
@@ -2796,7 +2797,9 @@ struct RecoveryCoachView: View {
               let index = messages.firstIndex(where: { $0.id == messageID }),
               messages[index].workoutIntake == intake else { return }
         guard drafts.count == intake.alternatives else {
-            errorMessage = intake.hasExerciseConstraints || !intake.activeMuscleGroups.isEmpty
+            errorMessage = intake.treadmillMinutes != nil
+                ? recoveryAIText("Could not build a launchable treadmill and strength combination within your choices.", "Kunne ikke bygge en startklar kombinasjon av tredemølle og styrke innenfor valgene dine.")
+                : intake.hasExerciseConstraints || !intake.activeMuscleGroups.isEmpty
                 ? recoveryAIText("The requested exercises or muscle groups could not all be included within the confirmed time, equipment and quality rules. Check exact library names or change the choices.",
                     "Øvelsesønskene eller muskelgruppene kunne ikke alle oppfylles innen valgt tid, utstyr og kvalitetsregler. Kontroller biblioteknavnene eller juster valgene.")
                 : recoveryAIText("Not enough distinct suitable library workouts. Change the choices and try again.",
