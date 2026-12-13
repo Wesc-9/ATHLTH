@@ -1641,7 +1641,7 @@ enum WatchHomeSentQueue {
 
     static func inserting(_ workout: WatchPreparedWorkoutTransfer, into queue: [WatchPreparedWorkoutTransfer],
                           consumed: Set<UUID>, owner: UUID?, now: Date = Date()) -> [WatchPreparedWorkoutTransfer] {
-        let existing = visible(queue, owner: owner, now: now)
+        let existing = visible(queue, owner: owner, now: now).filter { !consumed.contains($0.id) }
         guard !consumed.contains(workout.id), !visible([workout], owner: owner, now: now).isEmpty,
               !existing.contains(where: {
                   ($0.id == workout.id || (workout.plannedSessionID != nil && $0.plannedSessionID == workout.plannedSessionID))

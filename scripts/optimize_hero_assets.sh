@@ -113,7 +113,8 @@ for folder in \
   "ATHLTH/Assets.xcassets/CommunityHero.imageset" \
   "ATHLTH/Assets.xcassets/ProfileHero.imageset" \
   "ATHLTH/Assets.xcassets/StrengthPostWorkoutHero.imageset" \
-  "ATHLTH/Assets.xcassets/StrengthQuickStartHero.imageset" \
+  "ATHLTH/Assets.xcassets/StrengthQuickHero.imageset" \
+  "ATHLTH/Assets.xcassets/StudioMountainSunrise.imageset" \
   ATHLTH/Assets.xcassets/Goal*.imageset
 do
   [ -d "$folder" ] || continue

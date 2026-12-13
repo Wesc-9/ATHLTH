@@ -68,6 +68,27 @@ final class WorkoutIntegrity174Tests: XCTestCase {
         XCTAssertEqual(saved.first(where: { $0.id == rows[123].id })?.distanceMeters, 1234)
     }
 
+    func testFourHoursOfTreadmillTicksWithLateUpdatesAndRestores() throws {
+        var workout = treadmill()
+        workout.setTreadmillSpeed(10, at: start)
+        for second in 1...14_400 {
+            let date = start.addingTimeInterval(TimeInterval(second))
+            workout.advanceTreadmillDistance(at: date)
+            if second.isMultiple(of: 60) {
+                workout.advanceTreadmillDistance(at: date.addingTimeInterval(-5))
+                workout.setTreadmillSpeed(20, at: date.addingTimeInterval(-2))
+                workout.advanceTreadmillDistance(at: date)
+            }
+            if second.isMultiple(of: 1800) {
+                workout.lastCheckpoint = date
+                workout = try JSONDecoder().decode(PhoneWorkout.self, from: JSONEncoder().encode(workout))
+                XCTAssertEqual(workout.distanceMeters, Double(second) * 10 / 3.6, accuracy: 0.001)
+            }
+        }
+        XCTAssertEqual(workout.treadmillSpeedKilometersPerHour, 10)
+        XCTAssertEqual(workout.treadmillSpeedHistory?.count, 1)
+    }
+
     func testTreadmillIntegratesSpeedChangesAndExcludesPause() {
         var workout = treadmill()
         workout.setTreadmillSpeed(10, at: start)

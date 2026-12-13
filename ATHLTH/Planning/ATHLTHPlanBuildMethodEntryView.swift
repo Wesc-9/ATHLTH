@@ -40,7 +40,7 @@ struct ATHLTHPlanBuildMethodEntryView: View {
                     "Plan your workouts freely, switch calendar views and ask ATHLTH Coach for help.",
                     "Planlegg øktene fritt, bytt mellom dagsplan og ukeoversikt, og få hjelp av ATHLTH Coach."
                 ),
-                photo: "PlanScheduleHero",
+                photo: "GoalEndurance",
                 symbol: "calendar",
                 qualities: [
                     ("calendar", tr("Daily and weekly", "Dag og uke")),

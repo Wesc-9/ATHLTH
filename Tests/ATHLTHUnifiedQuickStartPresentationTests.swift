@@ -273,13 +273,40 @@ final class ATHLTHCompletedSportsReviewTests: XCTestCase {
 }
 
 
-final class ATHLTHWatchHomeSentQueueTests: XCTestCase {
+extension ATHLTHUnifiedQuickStartPresentationTests {
+    func testSearchAcceptsEitherLanguageAndRequiresEveryWord() {
+        XCTAssertEqual(ATHLTHSettingsShortcut.matches("  COACH  stemme "), [.audio])
+        XCTAssertEqual(ATHLTHSettingsShortcut.matches("synkroniser Apple Helse"), [.health])
+        XCTAssertEqual(ATHLTHSettingsShortcut.matches("route alerts"), [.navigation])
+        XCTAssertEqual(ATHLTHSettingsShortcut.matches("Apple Watch"), [.watch])
+        XCTAssertTrue(ATHLTHSettingsShortcut.matches("Spotify klokke").isEmpty)
+        XCTAssertTrue(ATHLTHSettingsShortcut.matches("  ").isEmpty)
+    }
+}
+
+extension ATHLTHUnifiedQuickStartPresentationTests {
     private func workout(_ title: String, date: Date, owner: UUID, session: UUID? = nil,
                          mode: WatchWorkoutStartMode = .onWatch) -> WatchPreparedWorkoutTransfer {
         WatchPreparedWorkoutTransfer(id: UUID(), title: title, summary: "", kind: .walking,
             routeID: nil, runningWorkout: nil, audioCoach: nil, startMode: mode,
             plannedPlanID: session == nil ? nil : UUID(), plannedSessionID: session,
             updatedAt: date, ownerID: owner)
+    }
+
+    func testReconnectWithOutOfOrderRetriesAndConsumedCards() {
+        let now = Date(), owner = UUID()
+        let transfers = (0..<500).map { index in
+            workout(String(index), date: now.addingTimeInterval(-Double(index)), owner: owner)
+        }
+        let expired = workout("Expired", date: now.addingTimeInterval(-86_400), owner: owner)
+        let foreign = workout("Other account", date: now, owner: UUID())
+        let consumed: Set<UUID> = [transfers[0].id]
+        var queue = [transfers[0]]
+        for item in Array(transfers.reversed()) + transfers + [expired, foreign] {
+            queue = WatchHomeSentQueue.inserting(item, into: queue, consumed: consumed, owner: owner, now: now)
+            XCTAssertLessThanOrEqual(queue.count, 24)
+        }
+        XCTAssertEqual(queue, Array(transfers[1...24]))
     }
 
     func testTwoManualTransfersAndDuplicateDelivery() {

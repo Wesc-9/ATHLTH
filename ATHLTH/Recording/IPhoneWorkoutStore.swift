@@ -272,24 +272,28 @@ struct PhoneWorkout: Codable, Identifiable {
     }
     /// Integrate entered belt speed over active time only, never GPS or pause time.
     mutating func advanceTreadmillDistance(at date: Date) {
-        guard runEnvironment == .treadmill else { return }
+        _ = integrateTreadmillDistance(at: date)
+    }
+
+    // Late ticks must not rewind the anchor or replace a more recent speed.
+    private mutating func integrateTreadmillDistance(at date: Date) -> TimeInterval? {
+        guard runEnvironment == .treadmill else { return nil }
         let elapsed = self.elapsed(at: date)
-        guard elapsed.isFinite else { return }
-        defer { treadmillDistanceElapsedSeconds = elapsed }
-        guard let previous = treadmillDistanceElapsedSeconds,
-              let speed = treadmillSpeedKilometersPerHour,
-              speed.isFinite, (0...30).contains(speed), elapsed >= previous
-        else { return }
-        distanceMeters += speed / 3.6 * (elapsed - previous)
+        guard elapsed.isFinite else { return nil }
+        if let previous = treadmillDistanceElapsedSeconds, previous.isFinite {
+            guard elapsed >= previous else { return nil }
+            if let speed = treadmillSpeedKilometersPerHour, speed.isFinite, (0...30).contains(speed) {
+                distanceMeters += speed / 3.6 * (elapsed - previous)
+            }
+        }
+        treadmillDistanceElapsedSeconds = elapsed
+        return elapsed
     }
 
     mutating func setTreadmillSpeed(_ speed: Double, at date: Date) {
-        guard runEnvironment == .treadmill,
-              speed.isFinite, (0...30).contains(speed) else { return }
-        advanceTreadmillDistance(at: date)
+        guard speed.isFinite, (0...30).contains(speed),
+              let elapsed = integrateTreadmillDistance(at: date) else { return }
         treadmillSpeedKilometersPerHour = speed
-        treadmillDistanceElapsedSeconds = elapsed(at: date)
-        let elapsed = elapsed(at: date)
         if treadmillSpeedHistory?.last?.kilometersPerHour != speed {
             var samples = treadmillSpeedHistory ?? []
             samples.append(PhoneTreadmillSpeedEntry(

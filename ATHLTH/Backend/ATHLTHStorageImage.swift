@@ -252,12 +252,15 @@ struct ATHLTHStorageImage<Content: View>: View {
         // Public thumbnails can be served immediately from memory, without
         // resolving a URL or starting a download. Private media remains uncached.
         let isPrivate = ATHLTHStorageImageURL.privateWorkoutPath(url) != nil
+        // Only immutable, app-bundled files may share decoded thumbnails.
+        let canCache = !isPrivate && (!url.isFileURL ||
+            url.standardizedFileURL.path.hasPrefix(Bundle.main.bundleURL.path + "/"))
         let cacheGeneration = ATHLTHSizedStorageImageCache.shared.generation
         let cacheKey: String? = maxPixelSize.map {
             [accountID?.uuidString ?? "anonymous", String($0), url.absoluteString]
                 .joined(separator: "|")
         }
-        if !isPrivate, !url.isFileURL,
+        if canCache,
            let cacheKey,
            let cached = ATHLTHSizedStorageImageCache.shared.image(for: cacheKey) {
             resolvedRequest = requested
@@ -315,7 +318,7 @@ struct ATHLTHStorageImage<Content: View>: View {
             guard !Task.isCancelled, requestID == requested else { return }
             guard let prepared else { throw URLError(.cannotDecodeContentData) }
 
-            if !isPrivate, !url.isFileURL, let cacheKey,
+            if canCache, let cacheKey,
                ATHLTHSizedStorageImageCache.shared.generation == cacheGeneration {
                 ATHLTHSizedStorageImageCache.shared.store(
                     prepared.image,

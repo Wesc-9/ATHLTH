@@ -65,6 +65,31 @@ private enum ATHLTHSettingsCategory: String, CaseIterable, Identifiable {
     }
 }
 
+enum ATHLTHSettingsShortcut: CaseIterable, Hashable {
+    case audio, navigation, ghost, notifications, health, watch, airPods, spotify
+
+    private var terms: String {
+        switch self {
+        case .audio: return "audio coach audiocoach lydcoach stemme voice motivasjon motivation triggere triggers"
+        case .navigation: return "navigation navigasjon svinger turns ruteavvik route alerts"
+        case .ghost: return "ghost race ghostrace sammenligning pacing"
+        case .notifications: return "notifications reminders varsler varslinger påminnelser"
+        case .health: return "apple helse health healthkit synkroniser sync import"
+        case .watch: return "apple watch klokke synkroniser sync"
+        case .airPods: return "airpods hodetelefoner headphones lydutgang"
+        case .spotify: return "spotify musikk music spilleliste playlist"
+        }
+    }
+
+    static func matches(_ query: String) -> [Self] {
+        let words = query.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        guard !words.isEmpty else { return [] }
+        return allCases.filter { item in
+            words.allSatisfy { item.terms.localizedStandardContains($0) }
+        }
+    }
+}
+
 struct ATHLTHSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -120,14 +145,17 @@ struct ATHLTHSettingsView: View {
 
                     settingsSearchField
 
-                    if settingsSearchText.isEmpty {
+                    let shortcuts = ATHLTHSettingsShortcut.matches(settingsSearchText)
+                    if settingsSearchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         quickAccessSection
                         if session.signedIn && session.currentRole.canAccessControlCenter {
                             appearanceThemeCard
                         }
+                    } else if !shortcuts.isEmpty {
+                        shortcutSection(shortcuts)
                     }
 
-                    if filteredSettingsCategories.isEmpty &&
+                    if shortcuts.isEmpty && filteredSettingsCategories.isEmpty &&
                         !matchesContactSearch &&
                         !matchesWebsiteSearch {
                         ContentUnavailableView.search(text: settingsSearchText)
@@ -319,6 +347,49 @@ struct ATHLTHSettingsView: View {
             english: "Open ATHLTH support form",
             norwegian: "Åpne kontaktskjema til ATHLTH"
         ))
+    }
+
+    private func shortcutSection(_ shortcuts: [ATHLTHSettingsShortcut]) -> some View {
+        PremiumSettingsCard {
+            ForEach(shortcuts, id: \.self) { shortcut in
+                shortcutRow(shortcut)
+                if shortcut != shortcuts.last { SettingsDivider() }
+            }
+        }
+        .onAppear { airPodsRoute = ATHLTHAirPodsRoute.current() }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
+            airPodsRoute = ATHLTHAirPodsRoute.current()
+        }
+    }
+
+    @ViewBuilder
+    private func shortcutRow(_ shortcut: ATHLTHSettingsShortcut) -> some View {
+        switch shortcut {
+        case .health: connectionRow(.health)
+        case .watch: connectionRow(.watch)
+        case .airPods: connectionRow(.airPods)
+        case .spotify: connectionRow(.spotify)
+        case .audio:
+            NavigationLink { ATHLTHAudioCoachSettingsView() } label: {
+                trainingPreferenceRow("waveform", "Audio coach", "Audio coach",
+                                      "Voice, motivation and triggers", "Stemme, motivasjon og triggere")
+            }.buttonStyle(.plain)
+        case .navigation:
+            NavigationLink { ATHLTHRouteGuardianSettingsView() } label: {
+                trainingPreferenceRow("location.north.line", "Navigation", "Navigasjon",
+                                      "Turns and route deviation", "Svinger og ruteavvik")
+            }.buttonStyle(.plain)
+        case .ghost:
+            NavigationLink { ATHLTHGhostUpdatesSettingsView() } label: {
+                trainingPreferenceRow("flag.checkered", "Ghost race", "Ghost race",
+                                      "Pacing and comparison updates", "Tempo og sammenligning")
+            }.buttonStyle(.plain)
+        case .notifications:
+            NavigationLink { ATHLTHNotificationSettingsView() } label: {
+                trainingPreferenceRow("bell", "Notifications", "Varsler",
+                                      "Reminders, training and community", "Påminnelser, trening og fellesskap")
+            }.buttonStyle(.plain)
+        }
     }
 
     @ViewBuilder

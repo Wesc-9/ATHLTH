@@ -55,7 +55,7 @@ enum ATHLTHStudioLibraryPage: String, CaseIterable, Identifiable, Hashable {
         case .overview: nil
         case .exercises: "StrengthFeedGym"
         case .workouts: "ATHLTHTrackIntervals"
-        case .trainingPlans: "PlanScheduleHero"
+        case .trainingPlans: "GoalEndurance"
         case .routes: "ATHLTHTrailEndurance"
         }
     }

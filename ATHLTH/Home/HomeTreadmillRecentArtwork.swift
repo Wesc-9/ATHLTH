@@ -14,23 +14,16 @@ struct HomeTreadmillRecentArtwork: View {
     /// identity instead of reusing an outdoor running photo in the feed.
     static let backgroundAssetName = "TreadmillRecentCardHero"
 
-    /// Use the original photo rather than the possibly downsampled UIKit
-    /// asset rendition. Loaded once and reused across Recent Activity cards.
-    /// The build validates its dimensions before bundling it.
-    private static let originalPhoto: UIImage? = {
-        guard let url = Bundle.main.url(
-            forResource: "TreadmillRecentCardHeroFull",
-            withExtension: "jpg"
-        ) else { return nil }
-        return UIImage(contentsOfFile: url.path)
-    }()
+    @Environment(\.displayScale) private var displayScale
+    private static let photoURL = Bundle.main.url(
+        forResource: "TreadmillRecentCardHeroFull", withExtension: "jpg"
+    )
 
-    private var treadmillImage: Image {
-        if let originalPhoto = Self.originalPhoto {
-            Image(uiImage: originalPhoto)
-        } else {
-            Image(Self.backgroundAssetName)
-        }
+    // Round up to share thumbnails across similarly sized cards. Aspect fill
+    // needs enough source width to cover the height of a narrow card too.
+    private func pixelLimit(_ size: CGSize) -> Int {
+        let pixels = max(size.width, size.height * 1.5) * displayScale
+        return pixels <= 512 ? 512 : (pixels <= 1024 ? 1024 : 1536)
     }
 
     var body: some View {
@@ -41,7 +34,13 @@ struct HomeTreadmillRecentArtwork: View {
             averageHeartRate: averageHeartRate
         ) {
             GeometryReader { geometry in
-                treadmillImage.resizable().scaledToFill()
+                ATHLTHStorageImage(url: Self.photoURL, maxPixelSize: pixelLimit(geometry.size)) { phase in
+                    switch phase {
+                    case .success(let image): image.resizable().scaledToFill()
+                    case .empty where Self.photoURL != nil: Color.black.opacity(0.2)
+                    default: Image(Self.backgroundAssetName).resizable().scaledToFill()
+                    }
+                }
                     .frame(width: geometry.size.width, height: geometry.size.height)
                     .clipped()
             }
