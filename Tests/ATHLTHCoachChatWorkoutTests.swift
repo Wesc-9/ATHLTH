@@ -19,6 +19,17 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertFalse(result.needsReview)
     }
 
+    func testRegionalFocusKeepsTheParentMuscleAndRequestedDuration() throws {
+        let intake = ATHLTHCoachChatWorkoutIntake.prefilled(from: "Lag en økt med øvre bryst på 60 min")
+        XCTAssertEqual(intake.activeRegions, [.upperChest])
+        XCTAssertTrue(intake.activeMuscleGroups.contains(.chest))
+        XCTAssertEqual(intake.minutes, 60)
+        let patch = ATHLTHCoachWorkoutIntentPatch(action: "create", regionalFocus: ["rearShoulder"])
+        let resolved = try XCTUnwrap(patch.resolve(source: "Bakside skuldre", baseline: .init(), previous: nil))
+        XCTAssertEqual(resolved.intake.activeRegions, [.rearShoulder])
+        XCTAssertTrue(resolved.intake.activeMuscleGroups.contains(.shoulders))
+    }
+
     func testOfflineExerciseRevisionRequiresAnExplicitReplacement() {
         let patch = ATHLTHCoachWorkoutIntentPatch.explicitExerciseRevision("Bytt ut Armheving med Benkpress")
         XCTAssertEqual(patch?.action, "revise")

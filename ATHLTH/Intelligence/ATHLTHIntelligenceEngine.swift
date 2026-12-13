@@ -10,6 +10,7 @@ private struct GuidedCoachWorkoutIntent {
     var action: String
     var focus: String?
     var muscleGroups: [String]?
+    var regionalFocus: [String]?
     var includeExercises: [String]?
     var excludeExercises: [String]?
     var place: String?
@@ -212,6 +213,7 @@ enum ATHLTHIntelligenceEngine {
                 Strength goal: general, hypertrophy, maximal strength. Endurance goal: automatic, easy, steady, longEasy, intervals, threshold, hills. Recovery goal: automatic, calm, mobility, post-run, post-legs, upper, massage.
                 forTogether and ownOnly: true or false only if explicitly asked.
                 muscleGroups: chest, back, shoulders, arms, biceps, triceps, legs, glutes, core. For combinations return focus fullBody and an array of 2 to 4 explicit groups. Empty array only if explicitly asking for unrestricted full body. These combinations use traditional strength.
+                regionalFocus: upperChest, upperBack, lats, frontShoulder, sideShoulder, rearShoulder, hamstrings, tricepsLongHead. Extract only explicitly requested regional emphasis (max three); do not infer anatomy. Empty list only to explicitly clear emphasis.
                 includeExercises and excludeExercises: exact names copied verbatim from the current message only. Never translate or invent a name. For "replace X with Y" put X in excludeExercises and Y in includeExercises. Do not copy a prior restriction unless requested again. The app will resolve exact library names and reject ambiguous names.
                 Set unsupportedConstraint true when a material request cannot be represented by these fields, e.g. exact sets/weights, specific equipment, mixed cardio and strength, warmup preferences, dates other than today/tomorrow/next week, or medical restrictions. Never silently broaden such a request. Return action none when uncertain whether a new workout is requested.
                 """)
@@ -224,7 +226,7 @@ enum ATHLTHIntelligenceEngine {
                 try Task.checkCancellation()
                 let p = response.content
                 return ATHLTHCoachWorkoutIntentPatch(action: p.action, focus: p.focus, muscleGroups: p.muscleGroups,
-                    includeExercises: p.includeExercises, excludeExercises: p.excludeExercises, place: p.place,
+                    regionalFocus: p.regionalFocus, includeExercises: p.includeExercises, excludeExercises: p.excludeExercises, place: p.place,
                     experience: p.experience, minutes: p.minutes, alternatives: p.alternatives, method: p.method,
                     strengthGoal: p.strengthGoal, enduranceGoal: p.enduranceGoal, recoveryGoal: p.recoveryGoal,
                     forTogether: p.forTogether, ownOnly: p.ownOnly, unsupportedConstraint: p.unsupportedConstraint)

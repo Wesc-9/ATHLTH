@@ -6,6 +6,7 @@ struct ATHLTHCoachWorkoutIntentPatch: Equatable {
     var action: String
     var focus: String? = nil
     var muscleGroups: [String]? = nil
+    var regionalFocus: [String]? = nil
     var includeExercises: [String]? = nil
     var excludeExercises: [String]? = nil
     var place: String? = nil
@@ -41,6 +42,19 @@ struct ATHLTHCoachWorkoutIntentPatch: Equatable {
                 result.muscleGroups = parsed.isEmpty ? nil : Set(parsed)
                 if !parsed.isEmpty { result.focus = .fullBody; result.method = .traditional }
             } else { review = true }
+        }
+        if let regionalFocus {
+            let parsed = regionalFocus.compactMap(ATHLTHCoachChatWorkoutIntake.Region.init(rawValue:))
+            if parsed.count == regionalFocus.count, Set(parsed).count <= 3 {
+                result.regionalFocus = Set(parsed)
+                if !parsed.isEmpty {
+                    result.focus = .fullBody
+                    result.muscleGroups = (result.muscleGroups ?? []).union(parsed.map(\.group))
+                    result.method = .traditional
+                }
+            } else { review = true }
+        } else if focus != nil && result.focus != .fullBody {
+            result.regionalFocus = nil
         }
         // Exercise names must actually appear in the athlete's message.
         // Do not allow a model to invent or translate a name into another lift.
@@ -89,7 +103,8 @@ struct ATHLTHCoachWorkoutIntentPatch: Equatable {
                 result.method = value
             } else { review = true }
         }
-        if result.focus != .fullBody { result.method = nil; result.muscleGroups = nil }
+        if result.focus != .fullBody { result.method = nil; result.muscleGroups = nil; result.regionalFocus = nil }
+        if result.activeMuscleGroups.count > 4 { review = true; result.muscleGroups = Set(result.activeMuscleGroups.prefix(4)) }
         if !result.activeMuscleGroups.isEmpty { result.method = .traditional }
         if let strengthGoal {
             if ["general", "hypertrophy", "maximal strength"].contains(strengthGoal) {
@@ -234,6 +249,46 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
             return ATHLTHCoachChatPlanIntake.MuscleFocus(rawValue: rawValue)?.matches(entry) == true
         }
     }
+    enum Region: String, CaseIterable, Codable, Hashable {
+        case upperChest, upperBack, lats, frontShoulder, sideShoulder, rearShoulder, hamstrings, tricepsLongHead
+        var group: MuscleGroup {
+            switch self {
+            case .upperChest: .chest
+            case .upperBack, .lats: .back
+            case .frontShoulder, .sideShoulder, .rearShoulder: .shoulders
+            case .hamstrings: .legs
+            case .tricepsLongHead: .triceps
+            }
+        }
+        var catalogKey: String {
+            switch self {
+            case .upperChest: "clavicular-pectoralis"
+            case .upperBack: "upper-back"
+            case .lats: "latissimus"
+            case .frontShoulder: "anterior-deltoid"
+            case .sideShoulder: "lateral-deltoid"
+            case .rearShoulder: "posterior-deltoid"
+            case .hamstrings: "hamstrings"
+            case .tricepsLongHead: "triceps-long-head"
+            }
+        }
+        var aliases: [String] {
+            switch self {
+            case .upperChest: ["øvre bryst", "upper chest"]
+            case .upperBack: ["øvre rygg", "upper back"]
+            case .lats: ["lats", "brede rygg", "latissimus"]
+            case .frontShoulder: ["fremre skuld", "front delt", "anterior delt"]
+            case .sideShoulder: ["side skuld", "midtre skuld", "side delt", "lateral delt"]
+            case .rearShoulder: ["bakside skuld", "bakre skuld", "rear delt"]
+            case .hamstrings: ["bakside lår", "hamstrings"]
+            case .tricepsLongHead: ["triceps lange hode", "lange tricepshodet", "long head of triceps"]
+            }
+        }
+        var title: String { aliases[0].prefix(1).uppercased() + aliases[0].dropFirst() }
+        func matches(_ entry: ExerciseLibraryEntry) -> Bool {
+            ATHLTHUniversalCoachPolicy.regionalEmphasis(entry).contains(catalogKey)
+        }
+    }
     enum Method: String, CaseIterable, Codable {
         case traditional, circuit, superset, emom, amrap
         var title: String {
@@ -254,6 +309,11 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
     var recoveryGoal: String? = nil
     var focus: Focus = .fullBody
     var muscleGroups: Set<MuscleGroup>? = nil
+    var regionalFocus: Set<Region>? = nil
+    var activeRegions: [Region] {
+        guard focus == .fullBody else { return [] }
+        return Region.allCases.filter { regionalFocus?.contains($0) == true && activeMuscleGroups.contains($0.group) }
+    }
     var requiredExerciseNames: [String]? = nil
     var excludedExerciseNames: [String]? = nil
     var retainedExerciseIDs: Set<UUID>? = nil
@@ -387,6 +447,16 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
             if (2...4).contains(groups.count) {
                 intake.focus = .fullBody
                 intake.muscleGroups = Set(groups)
+            }
+        }
+        if !recoveryRequest, !["uten ", "ikke ", "without ", "avoid ", "unntatt "].contains(where: { text.contains($0) }) {
+            let regions = Region.allCases.filter { region in region.aliases.contains { text.contains($0) } }
+            if (1...3).contains(regions.count) {
+                intake.regionalFocus = Set(regions)
+                var groups = intake.muscleGroups ?? []
+                if let existing = MuscleGroup(rawValue: intake.focus.rawValue), existing != .arms { groups.insert(existing) }
+                groups.formUnion(regions.map(\.group))
+                if groups.count <= 4 { intake.focus = .fullBody; intake.muscleGroups = groups }
             }
         }
         if let minutes = requestedMinutes(in: source) {
@@ -573,6 +643,7 @@ enum ATHLTHCoachChatWorkoutFactory {
             return [ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, forTogether: intake.forTogether, requestedMinutes: intake.minutes)]
         }
         let groups = intake.activeMuscleGroups
+        let regions = intake.activeRegions
         let method = intake.focus == .fullBody && groups.isEmpty ? intake.method ?? .traditional : .traditional
         guard groups.count <= 4 else { return [] }
         guard let excludedByName = resolveExerciseNames(intake.excludedExerciseNames ?? [], in: library) else { return [] }
@@ -609,10 +680,12 @@ enum ATHLTHCoachChatWorkoutFactory {
         let required = namedRequired.union((intake.retainedExerciseIDs ?? []).subtracting(excludedByName))
         guard required.count <= 12, required.isSubset(of: Set(eligible.map(\.id))),
               required.isDisjoint(with: excludedByName),
-              groups.allSatisfy({ group in eligible.contains(where: { group.matches($0) }) }) else { return [] }
+              groups.allSatisfy({ group in eligible.contains(where: { group.matches($0) }) }),
+              regions.allSatisfy({ region in eligible.contains(where: { region.matches($0) }) }) else { return [] }
         let recovery = shared ? [] : recoveryMuscles
         let ranked = eligible.enumerated().map { offset, entry in
             (offset: offset, entry: entry, score: Double(ATHLTHUniversalCoachPolicy.exerciseSuitability(entry, intent: intent) +
+                (regions.contains(where: { $0.matches(entry) }) ? 20 : 0) +
                 ATHLTHUniversalCoachPolicy.favoriteBonus(
                     id: ATHLTHCoachPreferences.canonicalExerciseID(entry.id),
                     favorites: favoriteExerciseIDs)) - recoveryPenalty(
@@ -654,6 +727,11 @@ enum ATHLTHCoachChatWorkoutFactory {
                 for offset in 0..<min(ordered.count, 24) {
                     let pool = Array(ordered[offset...]) + Array(ordered[..<offset])
                     var chosen = pool.filter { required.contains($0.id) }
+                    for region in regions where !chosen.contains(where: { region.matches($0) }) {
+                        if let match = pool.first(where: { region.matches($0) && !chosen.map(\.id).contains($0.id) }) {
+                            chosen.append(match)
+                        }
+                    }
                     for group in groups where !chosen.contains(where: { group.matches($0) }) {
                         guard let match = pool.first(where: { group.matches($0) && !chosen.map(\.id).contains($0.id) }) else { continue }
                         chosen.append(match)
@@ -805,6 +883,7 @@ enum ATHLTHCoachChatWorkoutFactory {
             let finalIDs = Set(blocks.compactMap(\.exerciseID))
             guard required.isSubset(of: finalIDs), excludedByName.isDisjoint(with: finalIDs),
                   groups.allSatisfy({ group in entries.contains(where: { finalIDs.contains($0.id) && group.matches($0) }) }),
+                  regions.allSatisfy({ region in entries.contains(where: { finalIDs.contains($0.id) && region.matches($0) }) }),
                   let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks),
                   seconds <= Double(intake.minutes * 60) else { return [] }
             ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title, routeID: nil,

@@ -2841,6 +2841,9 @@ struct RecoveryCoachView: View {
         if !intake.activeMuscleGroups.isEmpty {
             reply += "\n\n" + recoveryAIText("Primary muscle focus: ", "Primært muskelfokus: ") + intake.workoutFocusTitle + "."
         }
+        if !intake.activeRegions.isEmpty {
+            reply += "\n\n" + recoveryAIText("Exercise emphasis: ", "Øvelsesvalg med vekt på: ") + intake.activeRegions.map(\.title).joined(separator: ", ") + "."
+        }
         if intake.hasExerciseConstraints {
             reply += "\n\n" + recoveryAIText("Your exercise requirements were checked against the final recipe.", "Øvelsesønskene dine er kontrollert mot det ferdige øktinnholdet.")
         }

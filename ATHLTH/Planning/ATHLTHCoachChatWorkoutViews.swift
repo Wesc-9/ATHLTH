@@ -60,6 +60,7 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
                 var updated = intake
                 updated.focus = focus
                 updated.muscleGroups = nil
+                updated.regionalFocus = nil
                 onChange(updated)
             })) {
                 ForEach(ATHLTHCoachChatWorkoutIntake.Focus.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -104,6 +105,7 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
                             if groups.contains(group) { groups.remove(group) }
                             else if groups.count < 4 { groups.insert(group) }
                             updated.muscleGroups = groups
+                            updated.regionalFocus = updated.regionalFocus?.filter { groups.contains($0.group) }
                             updated.method = .traditional
                             onChange(updated)
                         } label: {
@@ -115,6 +117,26 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
                         }.buttonStyle(.plain)
                     }
                 }.tint(ATHLTHTrainDesign.bronze)
+                if !intake.activeMuscleGroups.isEmpty {
+                    DisclosureGroup(workoutText("Muscle emphasis", "Mer presist muskelfokus")) {
+                        ForEach(ATHLTHCoachChatWorkoutIntake.Region.allCases.filter { intake.activeMuscleGroups.contains($0.group) }, id: \.self) { region in
+                            Button {
+                                var updated = intake
+                                var selected = updated.regionalFocus ?? []
+                                if selected.contains(region) { selected.remove(region) }
+                                else if selected.count < 3 { selected.insert(region) }
+                                updated.regionalFocus = selected
+                                onChange(updated)
+                            } label: {
+                                HStack {
+                                    Text(region.title)
+                                    Spacer()
+                                    Image(systemName: intake.activeRegions.contains(region) ? "checkmark.circle.fill" : "circle")
+                                }.frame(minHeight: 32)
+                            }.buttonStyle(.plain)
+                        }
+                    }.tint(ATHLTHTrainDesign.bronze)
+                }
             }
             if intake.hasExerciseConstraints {
                 VStack(alignment: .leading, spacing: 6) {
