@@ -100,55 +100,10 @@ enum ATHLTHSettingsShortcut: CaseIterable, Hashable {
 
 struct ATHLTHSettingsView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
 
     @EnvironmentObject private var settings: AppSettingsStore
-    @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var session: AppSessionStore
-    @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
-    @EnvironmentObject private var subscriptionStore: SubscriptionStore
-    @EnvironmentObject private var social: SocialStore
-    @EnvironmentObject private var notifications: ATHLTHNotificationStore
-    @EnvironmentObject private var calendarSync: AppleCalendarSyncStore
-    @EnvironmentObject private var spotify: SpotifyPlaybackStore
-    @EnvironmentObject private var homeAssistant: HomeAssistantConnectionStore
-    #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)
-    @ObservedObject private var garminConnectionStore = GarminPersonalLocalStore.shared
-    #endif
-
-    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
-    @State private var showingMembership = false
-    @State private var membershipRestoreMessage: String?
-    @State private var healthRequestInProgress = false
-    @State private var showingAppleHealthPauseConfirmation = false
     @State private var settingsSearchText = ""
-    @State private var airPodsRoute = ATHLTHAirPodsRoute.current()
-    @AppStorage("athlth.airpods.recognizedAudioRoute") private var recognizedAirPodsRoute = ""
-
-    private var appearanceThemeCard: some View {
-        ATHLTHCard {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(ATHLTHLocalization.choose(english: "Appearance", norwegian: "Utseende"))
-                    .font(.headline)
-                Picker(ATHLTHLocalization.choose(english: "Theme", norwegian: "Tema"),
-                       selection: Binding(get: {
-                           let _ = appearanceTheme
-                           return ATHLTHAppearance.current.rawValue
-                       }, set: { value in
-                           guard canManageAppearance, ATHLTHAppearance(rawValue: value) != nil else { return }
-                           appearanceTheme = value
-                       })) {
-                    Text("ATHLTH Original").tag(ATHLTHAppearance.original.rawValue)
-                    Text("ATHLTH Champagne").tag(ATHLTHAppearance.champagne.rawValue)
-                    Text("Midnight Navy").tag(ATHLTHAppearance.midnightNavy.rawValue)
-                }
-                .pickerStyle(.menu)
-                Text(ATHLTHLocalization.choose(english: "Experimental theme. Reopen the app to refresh all supported surfaces.", norwegian: "Testtema. Åpne appen på nytt for å oppdatere alle støttede flater."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
 
     var body: some View {
         ZStack {
@@ -199,6 +154,7 @@ struct ATHLTHSettingsView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
+            .accessibilityIdentifier("athlth-settings-scroll")
         }
         // Keep the enclosing iPad Studio sidebar and its navigation active
         // while the user opens nested settings and widget pages.
@@ -206,24 +162,6 @@ struct ATHLTHSettingsView: View {
             UIDevice.current.userInterfaceIdiom == .pad ? .visible : .hidden,
             for: .navigationBar
         )
-        .sheet(isPresented: $showingMembership) {
-            SubscriptionOfferView {
-                showingMembership = false
-            }
-        }
-    }
-
-    private func refreshConnectionStatus() async {
-        _ = await health.restoreAuthorizationStateFromSystem()
-        // Only connection destinations request a stale-data refresh.
-        // Opening the main list must not trigger HealthKit scans.
-        if settings.appleHealthIntegrationEnabled,
-           health.hasRequestedAuthorization,
-           !health.hasCompletedHealthReadThisLaunch,
-           !health.shouldDeferAutomaticHealthWork,
-           !health.isRefreshing {
-            await health.refreshIfStale(maxAge: 90)
-        }
     }
 
     private var matchesContactSearch: Bool {
@@ -326,7 +264,7 @@ struct ATHLTHSettingsView: View {
     }
 
     private var mainSettingsGroups: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        Group {
             directSettingsGroup("Personal", [.healthProfile, .account, .pets])
             settingsCategoryGroup(
                 ATHLTHLocalization.choose(english: "TRAINING & DEVICES", norwegian: "TRENING OG ENHETER"),
@@ -363,139 +301,11 @@ struct ATHLTHSettingsView: View {
     }
 
     private func directSettingsGroup(_ title: String, _ items: [ATHLTHSettingsShortcut]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(localizedSettingsSectionTitle(title).uppercased())
-                .font(.system(size: 10, weight: .bold, design: .rounded))
-                .tracking(2.1)
-                .foregroundStyle(ATHLTHTheme.accentDeep.opacity(0.80))
-                .padding(.leading, 5)
-            shortcutSection(items)
-        }
-    }
-
-    private func directLink<Destination: View>(_ icon: String, _ en: String, _ no: String,
-        _ detailEn: String, _ detailNo: String, @ViewBuilder destination: () -> Destination) -> some View {
-        NavigationLink(destination: destination()) {
-            trainingPreferenceRow(icon, en, no, detailEn, detailNo)
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func inlineChoice<Option: Identifiable & Hashable>(
-        _ icon: String, _ en: String, _ no: String, options: [Option],
-        selection: Binding<Option>, title: @escaping (Option) -> String
-    ) -> some View {
-        let label = ATHLTHLocalization.choose(english: en, norwegian: no)
-        return PremiumSettingsRow(icon: icon, title: label) {
-            Picker(label, selection: selection) {
-                ForEach(options) { option in Text(title(option)).tag(option) }
-            }
-            .labelsHidden().pickerStyle(.menu)
-            .tint(ATHLTHTheme.accentDeep)
-            .accessibilityLabel(label)
-        }
+        ATHLTHSettingsShortcutGroup(title: title, shortcuts: items)
     }
 
     private func shortcutSection(_ shortcuts: [ATHLTHSettingsShortcut]) -> some View {
-        PremiumSettingsCard {
-            ForEach(shortcuts, id: \.self) { shortcut in
-                shortcutRow(shortcut)
-                if shortcut != shortcuts.last { SettingsDivider() }
-            }
-        }
-        .task(id: shortcuts) {
-            if shortcuts.contains(.health) { await refreshConnectionStatus() }
-            if shortcuts.contains(.airPods) { airPodsRoute = ATHLTHAirPodsRoute.current() }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
-            if shortcuts.contains(.airPods) { airPodsRoute = ATHLTHAirPodsRoute.current() }
-        }
-    }
-
-    @ViewBuilder
-    private func shortcutRow(_ shortcut: ATHLTHSettingsShortcut) -> some View {
-        switch shortcut {
-        case .diagnostics:
-            NavigationLink { ATHLTHSystemDiagnosticsView() } label: {
-                trainingPreferenceRow("stethoscope", "System Diagnostics", "Systemdiagnostikk",
-                                      "Performance, storage, Health and Watch", "Ytelse, lagring, Apple Helse og Watch")
-            }.buttonStyle(.plain)
-        case .health: connectionRow(.health)
-        case .watch: connectionRow(.watch)
-        case .airPods: connectionRow(.airPods)
-        case .spotify: connectionRow(.spotify)
-        case .calendar: connectionRow(.calendar)
-        case .garmin: connectionRow(.garmin)
-        case .homeAssistant: connectionRow(.homeAssistant)
-        case .healthProfile:
-            directLink("heart.text.square", "Health & training profile", "Helse- og treningsprofil",
-                       "Maximum heart rate, body measurements, goals and private sync", "Makspuls, kroppsmål, mål og privat synkronisering") { PersonalHealthProfileView() }
-        case .maximumHeartRate:
-            directLink("heart.circle.fill", "Maximum heart rate", "Makspuls",
-                       "Saved value and Z1–Z5 zones", "Lagret verdi og pulssoner Z1–Z5") { PersonalHealthProfileView(opensMaximumHeartRate: true) }
-        case .account:
-            directLink("person.badge.key", "Account & security", "Konto og sikkerhet",
-                       "Sign-in, app lock, devices and your data", "Innlogging, applås, enheter og data") { ATHLTHAccountSecurityView() }
-        case .pets:
-            directLink("pawprint.fill", "My pets", "Mine kjæledyr",
-                       "Companions and activity history", "Turkamerater og aktivitetshistorikk") { ATHLTHPetsSettingsView() }
-        case .language:
-            inlineChoice("globe", "Language", "Språk", options: AppLanguage.currentlySupported,
-                         selection: $settings.language, title: { $0.title })
-        case .measurements:
-            inlineChoice("ruler", "Measurements", "Måleenheter", options: MeasurementPreference.allCases,
-                         selection: $settings.measurementPreference, title: { $0.title })
-        case .timeFormat:
-            inlineChoice("clock", "Time format", "Tidsformat", options: TimeFormatPreference.allCases,
-                         selection: $settings.timeFormatPreference, title: { $0.title })
-        case .widgets:
-            directLink("rectangle.grid.2x2", "Widgets & live surfaces", "Widgeter og livevisninger",
-                       "Home Screen, Live Activities, Siri and Lock Screen", "Hjemskjerm, Live Activities, Siri og låseskjerm") { ATHLTHWidgetsAndSurfacesSettingsView() }
-        case .privacy:
-            directLink("person.2.shield.checkmark", "Sharing & privacy", "Deling og personvern",
-                       "Feed, workout sharing and profile visibility", "Feed, øktdeling og profilsynlighet") { ATHLTHPrivacyCenterView() }
-        case .coachPrivacy:
-            directLink("sparkles", "ATHLTH Coach", "ATHLTH Coach",
-                       "AI access and optional health context", "AI-tilgang og valgfri bruk av helsedata") { ATHLTHCoachPrivacySettingsView() }
-        case .termsOfService:
-            directLink("doc.text", "Terms of Service", "Brukervilkår",
-                       "Read the ATHLTH terms", "Les vilkårene for ATHLTH") { LegalDocumentView(kind: .terms) }
-        case .privacyPolicy:
-            directLink("lock.shield", "Privacy Policy", "Personvernerklæring",
-                       "How ATHLTH handles your data", "Hvordan ATHLTH behandler opplysningene dine") { LegalDocumentView(kind: .privacy) }
-        case .barWeight:
-            directLink("scalemass", "Default bar weight", "Standard stangvekt",
-                       "Defaults and per-exercise overrides", "Standard og tilpasning per øvelse") { ATHLTHStrengthBarMassSettingsView() }
-        case .strengthLive:
-            directLink("ipad", "Live strength on iPad", "Styrkeøkt på iPad",
-                       "Private live workout sharing", "Privat deling av pågående økt") { ATHLTHStrengthLiveSharingSettingsView() }
-        case .guidancePriority:
-            directLink("list.number", "Alert priority", "Prioritering av varsler",
-                       "Order of guidance messages", "Rekkefølge på veiledningsmeldinger") { ATHLTHGuidancePrioritySettingsView() }
-        case .achievements:
-            directLink("medal.fill", "Achievements", "Prestasjoner",
-                       "Animations, sound and haptics", "Animasjoner, lyd og vibrasjon") { ATHLTHAchievementSettingsView() }
-        case .audio:
-            NavigationLink { ATHLTHAudioCoachSettingsView() } label: {
-                trainingPreferenceRow("waveform", "Audio coach", "Audio coach",
-                                      "Voice, motivation and triggers", "Stemme, motivasjon og triggere")
-            }.buttonStyle(.plain)
-        case .navigation:
-            NavigationLink { ATHLTHRouteGuardianSettingsView() } label: {
-                trainingPreferenceRow("location.north.line", "Navigation", "Navigasjon",
-                                      "Turns and route deviation", "Svinger og ruteavvik")
-            }.buttonStyle(.plain)
-        case .ghost:
-            NavigationLink { ATHLTHGhostUpdatesSettingsView() } label: {
-                trainingPreferenceRow("flag.checkered", "Ghost race", "Ghost race",
-                                      "Pacing and comparison updates", "Tempo og sammenligning")
-            }.buttonStyle(.plain)
-        case .notifications:
-            NavigationLink { ATHLTHNotificationSettingsView() } label: {
-                trainingPreferenceRow("bell", "Notifications", "Varsler",
-                                      "Reminders, training and community", "Påminnelser, trening og fellesskap")
-            }.buttonStyle(.plain)
-        }
+        ATHLTHSettingsShortcutGroup(title: nil, shortcuts: shortcuts)
     }
 
     @ViewBuilder
@@ -516,7 +326,7 @@ struct ATHLTHSettingsView: View {
                 PremiumSettingsCard {
                     ForEach(matches) { category in
                         NavigationLink {
-                            settingsDetailPage(for: category)
+                            ATHLTHSettingsCategoryDestination(category: category)
                         } label: {
                             settingsCategoryRow(category)
                         }
@@ -641,11 +451,437 @@ struct ATHLTHSettingsView: View {
         .contentShape(Rectangle())
     }
 
+    private var settingsBackground: some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    ATHLTHTheme.canvasTop,
+                    Color.white,
+                    ATHLTHTheme.canvasBottom
+                ],
+                startPoint: .top,
+                endPoint: .bottomTrailing
+            )
+
+            RadialGradient(
+                colors: [
+                    ATHLTHTheme.premiumGold.opacity(0.055),
+                    Color.clear
+                ],
+                center: .topTrailing,
+                startRadius: 20,
+                endRadius: 420
+            )
+        }
+        .ignoresSafeArea()
+    }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: 13) {
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(ATHLTHTheme.primaryText)
+                    .frame(width: 43, height: 43)
+                    .background(Color.white.opacity(0.96), in: Circle())
+                    .overlay {
+                        Circle().stroke(ATHLTHTheme.border, lineWidth: 0.8)
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                ATHLTHLocalization.choose(english: "Back", norwegian: "Tilbake")
+            )
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(
+                    ATHLTHLocalization.choose(
+                        english: "ATHLTH / SETTINGS",
+                        norwegian: "ATHLTH / INNSTILLINGER"
+                    )
+                )
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(2.1)
+                    .foregroundStyle(ATHLTHTheme.premiumGold)
+
+                Text(ATHLTHLocalization.choose(
+                    english: "Settings", norwegian: "Innstillinger"
+                ))
+                .font(.system(size: 32, weight: .regular, design: .serif))
+                .foregroundStyle(ATHLTHTheme.primaryText)
+
+                Text(ATHLTHLocalization.choose(
+                    english: "Make ATHLTH yours.",
+                    norwegian: "Dine valg. Din trening."
+                ))
+                .font(.subheadline)
+                .foregroundStyle(ATHLTHTheme.mutedText)
+            }
+
+            Spacer(minLength: 0)
+
+            Image(systemName: "slider.horizontal.3")
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(ATHLTHTheme.accentDeep)
+                .frame(width: 44, height: 44)
+                .background(ATHLTHTheme.premiumGoldSoft, in: Circle())
+                .accessibilityHidden(true)
+        }
+        .padding(.top, 6)
+        .padding(.bottom, 9)
+    }
+
+    @ViewBuilder
+    private var appVersion: String {
+        let version = Bundle.main.object(
+            forInfoDictionaryKey: "CFBundleShortVersionString"
+        ) as? String ?? "—"
+        return version
+    }
+}
+
+
+// A NavigationLink can build its destination value while laying out a row.
+// Defer construction of the actual destination until SwiftUI mounts it.
+private struct ATHLTHSettingsDeferredDestination<Content: View>: View {
+    let makeContent: () -> Content
+    var body: some View { makeContent() }
+}
+
+private struct ATHLTHSettingsCategoryDestination: View {
+    let category: ATHLTHSettingsCategory
+
+    var body: some View {
+        if category == .training {
+            ATHLTHSettingsScreen(title: category.title, subtitle: category.detail) {
+                ATHLTHSettingsShortcutGroup(title: "Guidance", shortcuts: [.audio, .navigation, .ghost, .guidancePriority])
+                ATHLTHSettingsShortcutGroup(title: "Notifications", shortcuts: [.notifications, .achievements])
+                ATHLTHTrainingSettingsView(embedded: true)
+            }
+            .toolbar(.visible, for: .navigationBar)
+        } else {
+            ATHLTHSettingsDestinationHost(destination: .category(category))
+        }
+    }
+}
+
+private struct ATHLTHSettingsShortcutGroup: View {
+    @EnvironmentObject private var settings: AppSettingsStore
+    let title: String?
+    let shortcuts: [ATHLTHSettingsShortcut]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let title {
+                Text(localizedSettingsSectionTitle(title).uppercased())
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .tracking(2.1)
+                    .foregroundStyle(ATHLTHTheme.accentDeep.opacity(0.80))
+                    .padding(.leading, 5)
+            }
+            PremiumSettingsCard {
+                ForEach(shortcuts, id: \.self) { shortcut in
+                    shortcutRow(shortcut)
+                    if shortcut != shortcuts.last { SettingsDivider() }
+                }
+            }
+        }
+    }
+
+    private func directLink<Destination: View>(_ icon: String, _ en: String, _ no: String,
+        _ detailEn: String, _ detailNo: String, @ViewBuilder destination: @escaping () -> Destination) -> some View {
+        NavigationLink {
+            ATHLTHSettingsDeferredDestination(makeContent: destination)
+        } label: {
+            trainingPreferenceRow(icon, en, no, detailEn, detailNo)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func inlineChoice<Option: Identifiable & Hashable>(
+        _ icon: String, _ en: String, _ no: String, options: [Option],
+        selection: Binding<Option>, title: @escaping (Option) -> String
+    ) -> some View {
+        let label = ATHLTHLocalization.choose(english: en, norwegian: no)
+        return PremiumSettingsRow(icon: icon, title: label) {
+            Picker(label, selection: selection) {
+                ForEach(options) { option in Text(title(option)).tag(option) }
+            }
+            .labelsHidden().pickerStyle(.menu)
+            .tint(ATHLTHTheme.accentDeep)
+            .accessibilityLabel(label)
+        }
+    }
+
+    @ViewBuilder
+    private func shortcutRow(_ shortcut: ATHLTHSettingsShortcut) -> some View {
+        switch shortcut {
+        case .diagnostics:
+            NavigationLink { ATHLTHSystemDiagnosticsView() } label: {
+                trainingPreferenceRow("stethoscope", "System Diagnostics", "Systemdiagnostikk",
+                                      "Performance, storage, Health and Watch", "Ytelse, lagring, Apple Helse og Watch")
+            }.buttonStyle(.plain)
+        case .health: ATHLTHSettingsDestinationHost(destination: .connection(.health))
+        case .watch: ATHLTHSettingsDestinationHost(destination: .connection(.watch))
+        case .airPods: ATHLTHSettingsDestinationHost(destination: .connection(.airPods))
+        case .spotify: ATHLTHSettingsDestinationHost(destination: .connection(.spotify))
+        case .calendar: ATHLTHSettingsDestinationHost(destination: .connection(.calendar))
+        case .garmin: ATHLTHSettingsDestinationHost(destination: .connection(.garmin))
+        case .homeAssistant: ATHLTHSettingsDestinationHost(destination: .connection(.homeAssistant))
+        case .healthProfile:
+            directLink("heart.text.square", "Health & training profile", "Helse- og treningsprofil",
+                       "Maximum heart rate, body measurements, goals and private sync", "Makspuls, kroppsmål, mål og privat synkronisering") { PersonalHealthProfileView() }
+        case .maximumHeartRate:
+            directLink("heart.circle.fill", "Maximum heart rate", "Makspuls",
+                       "Saved value and Z1–Z5 zones", "Lagret verdi og pulssoner Z1–Z5") { PersonalHealthProfileView(opensMaximumHeartRate: true) }
+        case .account:
+            directLink("person.badge.key", "Account & security", "Konto og sikkerhet",
+                       "Sign-in, app lock, devices and your data", "Innlogging, applås, enheter og data") { ATHLTHAccountSecurityView() }
+                .accessibilityIdentifier("athlth-settings-account-security")
+        case .pets:
+            directLink("pawprint.fill", "My pets", "Mine kjæledyr",
+                       "Companions and activity history", "Turkamerater og aktivitetshistorikk") { ATHLTHPetsSettingsView() }
+        case .language:
+            inlineChoice("globe", "Language", "Språk", options: AppLanguage.currentlySupported,
+                         selection: $settings.language, title: { $0.title })
+        case .measurements:
+            inlineChoice("ruler", "Measurements", "Måleenheter", options: MeasurementPreference.allCases,
+                         selection: $settings.measurementPreference, title: { $0.title })
+        case .timeFormat:
+            inlineChoice("clock", "Time format", "Tidsformat", options: TimeFormatPreference.allCases,
+                         selection: $settings.timeFormatPreference, title: { $0.title })
+        case .widgets:
+            directLink("rectangle.grid.2x2", "Widgets & live surfaces", "Widgeter og livevisninger",
+                       "Home Screen, Live Activities, Siri and Lock Screen", "Hjemskjerm, Live Activities, Siri og låseskjerm") { ATHLTHWidgetsAndSurfacesSettingsView() }
+        case .privacy:
+            directLink("person.2.shield.checkmark", "Sharing & privacy", "Deling og personvern",
+                       "Feed, workout sharing and profile visibility", "Feed, øktdeling og profilsynlighet") { ATHLTHPrivacyCenterView() }
+        case .coachPrivacy:
+            directLink("sparkles", "ATHLTH Coach", "ATHLTH Coach",
+                       "AI access and optional health context", "AI-tilgang og valgfri bruk av helsedata") { ATHLTHCoachPrivacySettingsView() }
+        case .termsOfService:
+            directLink("doc.text", "Terms of Service", "Brukervilkår",
+                       "Read the ATHLTH terms", "Les vilkårene for ATHLTH") { LegalDocumentView(kind: .terms) }
+        case .privacyPolicy:
+            directLink("lock.shield", "Privacy Policy", "Personvernerklæring",
+                       "How ATHLTH handles your data", "Hvordan ATHLTH behandler opplysningene dine") { LegalDocumentView(kind: .privacy) }
+        case .barWeight:
+            directLink("scalemass", "Default bar weight", "Standard stangvekt",
+                       "Defaults and per-exercise overrides", "Standard og tilpasning per øvelse") { ATHLTHStrengthBarMassSettingsView() }
+        case .strengthLive:
+            directLink("ipad", "Live strength on iPad", "Styrkeøkt på iPad",
+                       "Private live workout sharing", "Privat deling av pågående økt") { ATHLTHStrengthLiveSharingSettingsView() }
+        case .guidancePriority:
+            directLink("list.number", "Alert priority", "Prioritering av varsler",
+                       "Order of guidance messages", "Rekkefølge på veiledningsmeldinger") { ATHLTHGuidancePrioritySettingsView() }
+        case .achievements:
+            directLink("medal.fill", "Achievements", "Prestasjoner",
+                       "Animations, sound and haptics", "Animasjoner, lyd og vibrasjon") { ATHLTHAchievementSettingsView() }
+        case .audio:
+            NavigationLink { ATHLTHAudioCoachSettingsView() } label: {
+                trainingPreferenceRow("waveform", "Audio coach", "Audio coach",
+                                      "Voice, motivation and triggers", "Stemme, motivasjon og triggere")
+            }.buttonStyle(.plain)
+        case .navigation:
+            NavigationLink { ATHLTHRouteGuardianSettingsView() } label: {
+                trainingPreferenceRow("location.north.line", "Navigation", "Navigasjon",
+                                      "Turns and route deviation", "Svinger og ruteavvik")
+            }.buttonStyle(.plain)
+        case .ghost:
+            NavigationLink { ATHLTHGhostUpdatesSettingsView() } label: {
+                trainingPreferenceRow("flag.checkered", "Ghost race", "Ghost race",
+                                      "Pacing and comparison updates", "Tempo og sammenligning")
+            }.buttonStyle(.plain)
+        case .notifications:
+            NavigationLink { ATHLTHNotificationSettingsView() } label: {
+                trainingPreferenceRow("bell", "Notifications", "Varsler",
+                                      "Reminders, training and community", "Påminnelser, trening og fellesskap")
+            }.buttonStyle(.plain)
+        }
+    }
+
+    private func trainingPreferenceRow(_ icon: String, _ en: String, _ no: String,
+                                       _ detailEn: String, _ detailNo: String) -> some View {
+        PremiumSettingsRow(icon: icon, iconTint: ATHLTHTheme.accentDeep,
+                           iconBackground: ATHLTHTheme.premiumGoldSoft,
+                           title: ATHLTHLocalization.choose(english: en, norwegian: no),
+                           subtitle: ATHLTHLocalization.choose(english: detailEn, norwegian: detailNo)) {
+            Image(systemName: "chevron.right").foregroundStyle(ATHLTHTheme.mutedText)
+        }
+    }
+
+    private func localizedSettingsSectionTitle(
+        _ title: String
+    ) -> String {
+        guard ATHLTHLocalization.isNorwegian else {
+            return title
+        }
+
+        switch title {
+        case "App":
+            return "App"
+        case "Profile":
+            return "Profil"
+        case "Personal":
+            return "Personlig"
+        case "Guidance":
+            return "Veiledning"
+        case "Notifications":
+            return "Varsler"
+        case "iOS Permissions":
+            return "iOS-tillatelser"
+        case "Privacy & Data":
+            return "Personvern og data"
+        case "Health & Sync":
+            return "Helse og synkronisering"
+        case "Connections":
+            return "Tilkoblinger"
+        case "Active connections":
+            return "Aktive tilkoblinger"
+        case "Available connections":
+            return "Kan tilkobles"
+        case "Managed by iPhone":
+            return "Administreres fra iPhone"
+        case "Preferences":
+            return "Preferanser"
+        case "Membership":
+            return "Medlemskap"
+        case "Account":
+            return "Konto"
+        case "About":
+            return "Om ATHLTH"
+        case "Privacy":
+            return "Personvern"
+        case "Support":
+            return "Brukerstøtte"
+        case "Developer":
+            return "Utvikler"
+        case "Admin":
+            return "Admin"
+        case "Developer Tools":
+            return "Utviklerverktøy"
+        case "Tools":
+            return "Verktøy"
+        default:
+            return title
+        }
+    }
+
+}
+
+private struct ATHLTHSettingsDestinationHost: View {
+    enum Destination {
+        case category(ATHLTHSettingsCategory)
+        case connection(ATHLTHSettingsShortcut)
+    }
+    let destination: Destination
+    @Environment(\.openURL) private var openURL
+
+    @EnvironmentObject private var settings: AppSettingsStore
+    @EnvironmentObject private var health: HealthKitManager
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
+    @EnvironmentObject private var subscriptionStore: SubscriptionStore
+    @EnvironmentObject private var social: SocialStore
+    @EnvironmentObject private var notifications: ATHLTHNotificationStore
+    @EnvironmentObject private var calendarSync: AppleCalendarSyncStore
+    @EnvironmentObject private var spotify: SpotifyPlaybackStore
+    @EnvironmentObject private var homeAssistant: HomeAssistantConnectionStore
+    #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)
+    @ObservedObject private var garminConnectionStore = GarminPersonalLocalStore.shared
+    #endif
+
+    @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
+    @State private var showingMembership = false
+    @State private var membershipRestoreMessage: String?
+    @State private var healthRequestInProgress = false
+    @State private var showingAppleHealthPauseConfirmation = false
+    @State private var airPodsRoute = ATHLTHAirPodsRoute.current()
+    @AppStorage("athlth.airpods.recognizedAudioRoute") private var recognizedAirPodsRoute = ""
+
+    private var appearanceThemeCard: some View {
+        ATHLTHCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(ATHLTHLocalization.choose(english: "Appearance", norwegian: "Utseende"))
+                    .font(.headline)
+                Picker(ATHLTHLocalization.choose(english: "Theme", norwegian: "Tema"),
+                       selection: Binding(get: {
+                           let _ = appearanceTheme
+                           return ATHLTHAppearance.current.rawValue
+                       }, set: { value in
+                           guard canManageAppearance, ATHLTHAppearance(rawValue: value) != nil else { return }
+                           appearanceTheme = value
+                       })) {
+                    Text("ATHLTH Original").tag(ATHLTHAppearance.original.rawValue)
+                    Text("ATHLTH Champagne").tag(ATHLTHAppearance.champagne.rawValue)
+                    Text("Midnight Navy").tag(ATHLTHAppearance.midnightNavy.rawValue)
+                }
+                .pickerStyle(.menu)
+                Text(ATHLTHLocalization.choose(english: "Experimental theme. Reopen the app to refresh all supported surfaces.", norwegian: "Testtema. Åpne appen på nytt for å oppdatere alle støttede flater."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    var body: some View {
+        Group {
+            switch destination {
+            case .category(let category):
+                settingsDetailPage(for: category)
+            case .connection(let shortcut):
+                connectionShortcut(shortcut)
+            }
+        }
+        .sheet(isPresented: $showingMembership) {
+            SubscriptionOfferView { showingMembership = false }
+        }
+    }
+
+    @ViewBuilder
+    private func connectionShortcut(_ shortcut: ATHLTHSettingsShortcut) -> some View {
+        switch shortcut {
+        case .health: connectionRow(.health)
+        case .watch: connectionRow(.watch)
+        case .airPods:
+            connectionRow(.airPods)
+                .onAppear { airPodsRoute = ATHLTHAirPodsRoute.current() }
+                .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
+                    airPodsRoute = ATHLTHAirPodsRoute.current()
+                }
+        case .spotify: connectionRow(.spotify)
+        case .calendar: connectionRow(.calendar)
+        case .garmin: connectionRow(.garmin)
+        case .homeAssistant: connectionRow(.homeAssistant)
+        default: EmptyView()
+        }
+    }
+
+    private func refreshConnectionStatus() async {
+        _ = await health.restoreAuthorizationStateFromSystem()
+        // Only connection destinations request a stale-data refresh.
+        // Opening the main list must not trigger HealthKit scans.
+        if settings.appleHealthIntegrationEnabled,
+           health.hasRequestedAuthorization,
+           !health.hasCompletedHealthReadThisLaunch,
+           !health.shouldDeferAutomaticHealthWork,
+           !health.isRefreshing {
+            await health.refreshIfStale(maxAge: 90)
+        }
+    }
+
+    private var canManageAppearance: Bool {
+        !session.previewModeEnabled &&
+            ATHLTHAppearance.canSelectTheme(signedIn: session.signedIn, role: session.currentRole)
+    }
+
     private func settingsDetailPage(
         for category: ATHLTHSettingsCategory
     ) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 6) {
+            LazyVStack(alignment: .leading, spacing: 6) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(category.title)
                         .font(.system(size: 29, weight: .regular, design: .serif))
@@ -665,7 +901,7 @@ struct ATHLTHSettingsView: View {
             .frame(maxWidth: .infinity)
         }
         .task(id: category) {
-            if category == .health { await refreshConnectionStatus() }
+            if category == .health { _ = await health.restoreAuthorizationStateFromSystem() }
         }
         .background(settingsBackground)
         .navigationTitle(category.title)
@@ -1310,19 +1546,9 @@ settingsSection(ATHLTHLocalization.choose(
 
     private var trainingSettingsSection: some View {
         Group {
-            directSettingsGroup("Guidance", [.audio, .navigation, .ghost, .guidancePriority])
-            directSettingsGroup("Notifications", [.notifications, .achievements])
+            ATHLTHSettingsShortcutGroup(title: "Guidance", shortcuts: [.audio, .navigation, .ghost, .guidancePriority])
+            ATHLTHSettingsShortcutGroup(title: "Notifications", shortcuts: [.notifications, .achievements])
             ATHLTHTrainingSettingsView(embedded: true)
-        }
-    }
-
-    private func trainingPreferenceRow(_ icon: String, _ en: String, _ no: String,
-                                       _ detailEn: String, _ detailNo: String) -> some View {
-        PremiumSettingsRow(icon: icon, iconTint: ATHLTHTheme.accentDeep,
-                           iconBackground: ATHLTHTheme.premiumGoldSoft,
-                           title: ATHLTHLocalization.choose(english: en, norwegian: no),
-                           subtitle: ATHLTHLocalization.choose(english: detailEn, norwegian: detailNo)) {
-            Image(systemName: "chevron.right").foregroundStyle(ATHLTHTheme.mutedText)
         }
     }
 
@@ -1664,64 +1890,6 @@ if session.currentRole.canAccessControlCenter {
         .ignoresSafeArea()
     }
 
-    private var header: some View {
-        HStack(alignment: .center, spacing: 13) {
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(ATHLTHTheme.primaryText)
-                    .frame(width: 43, height: 43)
-                    .background(Color.white.opacity(0.96), in: Circle())
-                    .overlay {
-                        Circle().stroke(ATHLTHTheme.border, lineWidth: 0.8)
-                    }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(
-                ATHLTHLocalization.choose(english: "Back", norwegian: "Tilbake")
-            )
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(
-                    ATHLTHLocalization.choose(
-                        english: "ATHLTH / SETTINGS",
-                        norwegian: "ATHLTH / INNSTILLINGER"
-                    )
-                )
-                    .font(.system(size: 10, weight: .semibold))
-                    .tracking(2.1)
-                    .foregroundStyle(ATHLTHTheme.premiumGold)
-
-                Text(ATHLTHLocalization.choose(
-                    english: "Settings", norwegian: "Innstillinger"
-                ))
-                .font(.system(size: 32, weight: .regular, design: .serif))
-                .foregroundStyle(ATHLTHTheme.primaryText)
-
-                Text(ATHLTHLocalization.choose(
-                    english: "Make ATHLTH yours.",
-                    norwegian: "Dine valg. Din trening."
-                ))
-                .font(.subheadline)
-                .foregroundStyle(ATHLTHTheme.mutedText)
-            }
-
-            Spacer(minLength: 0)
-
-            Image(systemName: "slider.horizontal.3")
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(ATHLTHTheme.accentDeep)
-                .frame(width: 44, height: 44)
-                .background(ATHLTHTheme.premiumGoldSoft, in: Circle())
-                .accessibilityHidden(true)
-        }
-        .padding(.top, 6)
-        .padding(.bottom, 9)
-    }
-
-    @ViewBuilder
     private func settingsSection<Content: View>(
         _ title: String,
         @ViewBuilder content: () -> Content
@@ -2374,12 +2542,6 @@ if session.currentRole.canAccessControlCenter {
         )
     }
 
-    private var appVersion: String {
-        let version = Bundle.main.object(
-            forInfoDictionaryKey: "CFBundleShortVersionString"
-        ) as? String ?? "—"
-        return version
-    }
 }
 
 private struct AppleCalendarSettingsView: View {
@@ -3006,11 +3168,8 @@ struct PremiumSettingsCard<Content: View>: View {
             RoundedRectangle(cornerRadius: 23, style: .continuous)
                 .stroke(ATHLTHTheme.border.opacity(0.75), lineWidth: 0.8)
         }
-        .shadow(
-            color: ATHLTHTheme.accentDeep.opacity(0.04),
-            radius: 15,
-            x: 0, y: 7
-        )
+        // A border supplies separation without blurring every scrolling card.
+        // Preserve the theme gradient and rounded surface.
     }
 }
 
@@ -3687,3 +3846,4 @@ private struct ATHLTHCoachPrivacySettingsView: View {
         consent = session.signedIn ? RecoveryCoachConsentPreferences.load(userID: session.profile.userID) : nil
     }
 }
+
