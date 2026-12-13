@@ -226,7 +226,12 @@ for token in (
 print("PASS: production and preview tab 2 both use the reference Insights view.")
 if "struct ATHLTHRecoveryView: View" in root or "ATHLTHRecoveryView(" in insights:
     fail("The obsolete Recovery/Insights view or route must stay removed")
-for token in ("regionTints: tints", "ForEach(ATHLTHMuscleRecoveryPresentation.groups", "status.readinessScore", "READY TO TRAIN", "NEEDS RECOVERY"):
+for token in (
+    "regionTints: tints", "onRegionTap:", "static func rows(", "return groups.map",
+    "percent: status.map(percent) ?? 100", "hasEvidence: status != nil",
+    "ATHLTHMuscleRecoveryPresentation.rows(statuses)", "ForEach(rows)",
+    "status.readinessScore", "READY TO TRAIN", "NEEDS RECOVERY",
+):
     if token not in sections:
         fail(f"Shared muscle recovery presentation missing: {token}")
 if "RecoveryDerivedSnapshotBuilder.build(" not in insights:
