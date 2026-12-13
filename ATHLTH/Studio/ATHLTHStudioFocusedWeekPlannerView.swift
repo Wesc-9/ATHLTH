@@ -313,7 +313,7 @@ struct ATHLTHStudioFocusedWeekPlannerView: View {
             Spacer(minLength: 5)
         }
         .padding(.horizontal, 18)
-        .frame(minHeight: 66)
+        .frame(minHeight: selectedActivity != nil ? 52 : 66)
         .background(.regularMaterial)
         .overlay(alignment: .bottom) {
             ATHLTHStudioStyle.outline.opacity(0.5).frame(height: 1)

@@ -341,6 +341,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         _ = actions.perform(.edit(id))
     }
     var inlineSelectedID: UUID? = nil
+    var compactWorkbenchHeader = false
     var onReorderActivityChanged: ((Bool) -> Void)? = nil
     private func onMove(_ id: UUID, _ phase: WorkoutPhaseKind, _ targetID: UUID?) {
         _ = actions.perform(.move(id, phase, targetID))
@@ -472,15 +473,18 @@ struct ATHLTHPlannedWorkoutStudioView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("ØKTINNHOLD")
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(2)
-                        .foregroundStyle(bronze)
+                    if !compactWorkbenchHeader {
+                        Text("ØKTINNHOLD")
+                            .font(.system(size: 10, weight: .bold))
+                            .tracking(2)
+                            .foregroundStyle(bronze)
+                    }
                     Text(ATHLTHLocalization.choose(
                         english: "Build your workout", norwegian: "Bygg økten"
                     ))
-                    .font(.system(size: 25, weight: .semibold, design: .serif))
+                    .font(.system(size: compactWorkbenchHeader ? 22 : 25, weight: .semibold, design: .serif))
                     .foregroundStyle(ink)
+                    .accessibilityAddTraits(.isHeader)
                 }
                 Spacer(minLength: 2)
                 addSectionMenu

@@ -7037,11 +7037,9 @@ struct WorkoutTemplateBuilderView: View {
                     workbenchResizeHandle(fraction: $studioSummaryFraction, total: geometry.size.width, reversed: false)
                     workbenchPanel {
                         if studioAdvanced {
-                            Text(tr("Workout blocks", "Treningsblokker"))
-                                .font(.title2.weight(.semibold))
-                                .foregroundStyle(studioInk)
-                                .accessibilityAddTraits(.isHeader)
-                            workbenchHistoryBar
+                            if !studioFullscreenEditing {
+                                workbenchHistoryBar
+                            }
                             plannedStudio
                         } else {
                             simplePlannedWorkoutComposer
@@ -7554,13 +7552,17 @@ struct WorkoutTemplateBuilderView: View {
                         inlineStudioIntervalID = nil
                         persistWorkoutDraft()
                     } label: {
-                        Text(tr("Done", "Ferdig"))
-                            .font(.subheadline.weight(.semibold))
+                        Image(systemName: "xmark")
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(studioAccent)
-                            .frame(minHeight: 44)
+                            .frame(width: 32, height: 32)
+                            .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(tr("Close details", "Lukk detaljer"))
+                    .accessibilityIdentifier("athlth-ipad-workbench-close-inspector")
                 }
             }
             if let group = inlineStudioIntervalID,
@@ -7753,10 +7755,14 @@ struct WorkoutTemplateBuilderView: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 if studioFullscreenEditing {
                     HStack(spacing: 2) {
-                        Label(studioAdvanced ? tr("Workout builder", "Øktbygger") : tr("Workout overview", "Øktoversikt"),
-                              systemImage: studioAdvanced ? "slider.horizontal.3" : "list.bullet")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle((usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHPlanDesign.accentInk))
+                        if studioAdvanced && studioPanelCount > 1 {
+                            workbenchHistoryBar
+                        } else {
+                            Label(studioAdvanced ? tr("Workout builder", "Øktbygger") : tr("Workout overview", "Øktoversikt"),
+                                  systemImage: studioAdvanced ? "slider.horizontal.3" : "list.bullet")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHPlanDesign.accentInk)
+                        }
                         Spacer(minLength: 8)
                         if !studioAdvanced && compactPlanWorkoutSettings {
                             AnyView(compactLibrarySaveButton)
@@ -7768,7 +7774,7 @@ struct WorkoutTemplateBuilderView: View {
                         workoutBuilderToolbarButton
                     }
                     .padding(.horizontal, 18)
-                    .padding(.vertical, 2)
+                    .padding(.vertical, studioAdvanced && studioPanelCount > 1 ? 0 : 2)
                     .disabled(quickStartBusy)
                     .background(studioBackground)
                     .overlay(alignment: .bottom) {
@@ -10297,6 +10303,7 @@ struct WorkoutTemplateBuilderView: View {
             allowsStrengthForms: mayInsertStrengthModes,
             showsEmbeddedDragLibrary: studioPanelCount != 3,
             inlineSelectedID: inlineStudioIntervalID ?? inlineStudioStepID,
+            compactWorkbenchHeader: studioPanelCount > 1,
             onReorderActivityChanged: setReorderActivity
         ))
     }
