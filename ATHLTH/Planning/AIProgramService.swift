@@ -397,6 +397,59 @@ enum ATHLTHUniversalCoachPolicy {
 
     /// Insert preparation only into the actual executable recipe and only
     /// within the requested time. Never replace work or shorten set rest.
+    /// The single-session target is not the weekly plan's fixed exercise count.
+    /// Longer full-body sessions can cover more patterns. Focused sessions
+    /// have a lower ceiling to avoid multiplying work for the same muscle.
+    static func singleSessionStrengthExerciseCount(minutes: Int, fullBody: Bool,
+                                                    broadFocus: Bool, available: Int) -> Int {
+        let desired = minutes >= 45
+            ? min(fullBody ? 7 : broadFocus ? 6 : 5, max(4, (minutes + 7) / 8))
+            : min(5, max(2, minutes / 10))
+        return min(desired, available)
+    }
+
+    /// Keep working-set rest and RPE intact. Allocate a real preparation and
+    /// easy finish for longer workouts; do not manufacture extra heavy sets
+    /// or fill the remaining time with arbitrary pauses.
+    static func fitLongStrengthSession(_ source: [WorkoutTemplateBlock], minutes: Int,
+                                      fullBody: Bool) -> [WorkoutTemplateBlock] {
+        let budget = Double(minutes * 60)
+        var work = source
+        while work.filter({ $0.kind == .exercise }).count > 2,
+              let elapsed = ATHLTHWorkoutDurationEstimator.previewSeconds(for: work),
+              elapsed > budget - 300 {
+            guard let last = work.lastIndex(where: { $0.kind == .exercise }) else { break }
+            work.removeSubrange(last..<work.endIndex)
+            while work.last?.kind == .rest { work.removeLast() }
+        }
+        guard let elapsed = ATHLTHWorkoutDurationEstimator.previewSeconds(for: work),
+              elapsed <= budget else { return [] }
+        var result = traditionalStrengthPreparation(work, minutes: minutes)
+        // Extend the actual preparation only to a meaningful upper bound.
+        if let index = result.firstIndex(where: { $0.resolvedPhase == .warmup && $0.kind == .note }),
+           let seconds = result[index].durationSeconds {
+            let extra = min(240, max(0, floor((budget - elapsed - seconds - 180) / 30) * 30))
+            result[index].durationSeconds = seconds + extra
+        }
+        if let used = ATHLTHWorkoutDurationEstimator.previewSeconds(for: result) {
+            let remaining = floor((budget - used) / 30) * 30
+            // Easy movement is a real, explicitly labelled closing phase.
+            // A full-body session may include up to ten minutes of easy
+            // conditioning; a focused session only a short cooldown.
+            let finish = min(fullBody ? 600 : 300, remaining)
+            if finish >= 120 {
+                result.append(WorkoutTemplateBlock(sequence: result.count + 1, kind: .note,
+                    title: ATHLTHLocalization.choose(english: "Easy cooldown and movement", norwegian: "Rolig nedtrapping og bevegelse"),
+                    exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+                    durationSeconds: finish, targetWeightKilograms: nil, loadNote: nil,
+                    notes: ATHLTHLocalization.choose(english: "Walk comfortably and gradually lower effort. Skip if you need rest.",
+                        norwegian: "Gå i behagelig tempo og senk intensiteten gradvis. Hopp over ved behov for hvile."),
+                    phase: .cooldown))
+            }
+        }
+        return result.enumerated().map { ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1) }
+    }
+
     static func traditionalStrengthPreparation(_ blocks: [WorkoutTemplateBlock], minutes: Int) -> [WorkoutTemplateBlock] {
         guard !blocks.isEmpty, !blocks.contains(where: { $0.resolvedPhase == .warmup }),
               blocks.contains(where: { $0.kind == .exercise }),

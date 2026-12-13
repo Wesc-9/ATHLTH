@@ -2530,6 +2530,16 @@ struct RecoveryCoachView: View {
                 persistConversation()
                 return
             }
+            if let previous = priorHistory.reversed().compactMap(\.workoutIntake).first,
+               let revised = ATHLTHCoachChatWorkoutIntake.durationFollowUp(clean, previous: previous),
+               priorHistory.suffix(4).contains(where: { $0.workoutIntake != nil || $0.workoutDrafts != nil }) {
+                messages.append(RecoveryCoachMessage(role: .assistant,
+                    text: recoveryAIText("I'll adjust the duration and keep your other workout choices.",
+                        "Jeg tilpasser varigheten og beholder de andre øktvalgene dine."),
+                    workoutIntake: revised))
+                persistConversation()
+                return
+            }
             if ATHLTHCoachChatWorkoutIntake.isRequest(clean) {
                 let intake = ATHLTHCoachChatWorkoutIntake.prefilled(from: clean,
                     preferences: ATHLTHTrainingProfile.load(userID: requestOwnerID).coachPreferences)
@@ -2710,14 +2720,32 @@ struct RecoveryCoachView: View {
             profile.updatedAt = Date()
             profile.save(userID: session.profile.userID)
         }
-        messages.append(RecoveryCoachMessage(role: .assistant,
-            text: historyAllowed && intake.forTogether != true &&
-                context.muscles.contains(where: { $0.recoveryPercent < MuscleRecoveryStatus.readyPercent })
-                ? recoveryAIText("Open a workout to review it. Recent muscle load is considered when ranking strength exercises, without changing your chosen focus.",
-                    "Åpne en økt for å se detaljene. Nyere muskelbelastning tas med i rangeringen av styrkeøvelser, uten å endre valgt fokus.")
-                : recoveryAIText("Open a workout to review it and choose when to add it.",
-                    "Åpne en økt for å se detaljene og velge når du vil legge den til."),
-            workoutDrafts: drafts))
+        let estimates = drafts.compactMap { $0.workout.durationMinutes }
+        let actual = estimates.first ?? 0
+        var reply = recoveryAIText("I prepared a workout for your chosen focus and goal. Estimated duration: \(actual) min, including planned rest.",
+            "Jeg har laget en økt for valgt fokus og treningsmål. Estimert varighet: \(actual) min, inkludert planlagte pauser.")
+        if estimates.count > 1 {
+            reply = recoveryAIText("I prepared \(drafts.count) alternatives. Estimated durations: \(estimates.map(String.init).joined(separator: ", ")) min.",
+                "Jeg har laget \(drafts.count) alternativer. Estimert varighet: \(estimates.map(String.init).joined(separator: ", ")) min.")
+        }
+        if estimates.contains(where: { $0 < intake.minutes - 3 }) {
+            let explanation: String
+            switch intake.focus {
+            case .running, .walking:
+                explanation = recoveryAIText("The endurance policy limits the suggested load when training evidence is limited. Build up gradually.",
+                    "Utholdenhetsreglene begrenser foreslått belastning når treningsgrunnlaget er begrenset. Bygg opp gradvis.")
+            default:
+                explanation = recoveryAIText("The exercise selection and recovery budget do not fill the requested time without adding unnecessary volume or pauses.",
+                    "Øvelsesvalget og pausene fyller ikke hele den ønskede tiden uten å legge til unødvendig treningsvolum eller pauser.")
+            }
+            reply += "\n\n" + recoveryAIText("You requested \(intake.minutes) min. ", "Du ba om \(intake.minutes) min. ") + explanation
+        }
+        if historyAllowed && intake.forTogether != true && intake.focus != .running && intake.focus != .walking && intake.focus != .recovery &&
+            context.muscles.contains(where: { $0.recoveryPercent < MuscleRecoveryStatus.readyPercent }) {
+            reply += "\n\n" + recoveryAIText("Recent muscle load was considered in exercise ranking.", "Nyere muskelbelastning er tatt med i rangeringen av øvelser.")
+        }
+        reply += "\n\n" + recoveryAIText("Open the workout to review or customize the actual recipe.", "Åpne økten for å se eller tilpasse det faktiske innholdet.")
+        messages.append(RecoveryCoachMessage(role: .assistant, text: reply, workoutDrafts: drafts))
         errorMessage = nil
         persistConversation()
     }

@@ -76,6 +76,35 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
              ["planlegg", "planlegge", "gi meg", "foreslå", "forslag", "alternativ", "suggest", "plan a", "give me"].contains { text.contains($0) })
     }
 
+    /// Explicit duration overrides remembered preferences. Accept compact
+    /// Norwegian units and hour expressions as well as the intake slider.
+    static func requestedMinutes(in source: String) -> Int? {
+        let text = source.lowercased()
+        let pattern = #"\b([0-9]{1,3})\s*(?:minutter|minutt|minutes|minute|min)\b"#
+        if let regex = try? NSRegularExpression(pattern: pattern),
+           let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+           let range = Range(match.range(at: 1), in: text),
+           let value = Int(text[range]) { return value }
+        if text.range(of: #"\b(?:1|en|én|one)\s*(?:time|hour|t)\b"#, options: .regularExpression) != nil { return 60 }
+        return nil
+    }
+
+    static func durationFollowUp(_ source: String, previous: Self) -> Self? {
+        let text = source.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let minutes = requestedMinutes(in: text),
+              (previous.focus == .recovery ? 5...60 : 15...60).contains(minutes),
+              !text.contains("?"), text.count <= 100 else { return nil }
+        let durationOnly = text.range(of: #"^(?:[0-9]{1,3}\s*(?:minutter|minutt|minutes|minute|min)|(?:1|en|én|one)\s*(?:time|hour|t))[.!]?$"#,
+            options: .regularExpression) != nil
+        let correction = ["jeg ba om", "jeg mente", "jeg vil ha", "jeg ønsker", "gjør den", "make it", "i meant", "i asked for", "endre varighet"].contains { text.hasPrefix($0) }
+        guard durationOnly || correction else { return nil }
+        var next = previous
+        next.minutes = minutes
+        next.submitted = false
+        next.rememberPreferences = nil
+        return next
+    }
+
     static func prefilled(from source: String, now: Date = Date(), calendar: Calendar = .current,
                           preferences: ATHLTHCoachPreferences? = nil) -> Self {
         let text = source.lowercased()
@@ -114,8 +143,7 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
                 intake.recoveryGoal = "massage"
             }
             intake.minutes = 15
-            if let range = text.range(of: #"\b(?:5|10|15|20|25|30|35|40|45|50|55|60)\s*(?:minutter|min|minutes)\b"#, options: .regularExpression),
-               let minutes = Int(text[range].prefix(while: { $0.isNumber })) { intake.minutes = minutes }
+
         } else if text.contains("rygg") || text.contains("back") { intake.focus = .back }
         else if text.contains("bryst") || text.contains("chest") { intake.focus = .chest }
         else if text.contains("skuld") || text.contains("shoulder") { intake.focus = .shoulders }
@@ -125,8 +153,9 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
         else if text.contains("løp") || text.contains("running") { intake.focus = .running }
         else if text.contains("gåtur") || text.contains("walking") { intake.focus = .walking }
         else if text.contains("helkropp") || text.contains("full body") { intake.focus = .fullBody }
-        if let range = text.range(of: #"\b(?:15|20|25|30|35|40|45|50|55|60)\s*(?:minutter|min|minutes)\b"#, options: .regularExpression),
-           let minutes = Int(text[range].prefix(while: { $0.isNumber })) { intake.minutes = minutes }
+        if let minutes = requestedMinutes(in: source) {
+            intake.minutes = min(60, max(intake.focus == .recovery ? 5 : 15, minutes))
+        }
         if ["tre ", "3 ", "three "].contains(where: { text.contains($0 + "alternativ") || text.contains($0 + "økt") || text.contains($0 + "workout") }) { intake.alternatives = 3 }
         else if ["to ", "2 ", "two "].contains(where: { text.contains($0 + "alternativ") || text.contains($0 + "økt") || text.contains($0 + "workout") }) { intake.alternatives = 2 }
         intake.ownOnly = text.contains("mine øvelser") || text.contains("my exercises")
@@ -157,6 +186,15 @@ struct ATHLTHCoachChatWorkoutDraft: Codable, Hashable, Identifiable {
     let date: Date
     var used = false
     var forTogether: Bool? = nil
+    var requestedMinutes: Int? = nil
+
+    var durationDescription: String? {
+        guard let requestedMinutes, let actual = workout.durationMinutes,
+              actual < requestedMinutes - 3 else { return nil }
+        return ATHLTHLocalization.choose(
+            english: "Requested \(requestedMinutes) min · estimated \(actual) min",
+            norwegian: "Ønsket \(requestedMinutes) min · estimert \(actual) min")
+    }
 }
 
 enum ATHLTHCoachLibraryGate {
@@ -256,7 +294,7 @@ enum ATHLTHCoachChatWorkoutFactory {
             }
             guard ATHLTHUniversalCoachPolicy.passesRecipeQualityGate(workout, libraryIDs: Set(library.map(\.id)),
                 maximumMinutes: intake.minutes) else { return [] }
-            return [ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, forTogether: intake.forTogether)]
+            return [ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, forTogether: intake.forTogether, requestedMinutes: intake.minutes)]
         }
         let method = intake.focus == .fullBody ? intake.method ?? .traditional : .traditional
         let libraryIDs = Set(library.map(\.id))
@@ -306,9 +344,13 @@ enum ATHLTHCoachChatWorkoutFactory {
         case .superset: count = 2
         case .emom: count = intake.minutes >= 17 ? 3 : 2
         case .amrap: count = 3
-        case .traditional: count = min(5, max(2, intake.minutes / 10))
+        case .traditional:
+            count = ATHLTHUniversalCoachPolicy.singleSessionStrengthExerciseCount(
+                minutes: intake.minutes, fullBody: intake.focus == .fullBody,
+                broadFocus: intake.focus == .back || intake.focus == .legs,
+                available: max(0, candidates.count - intake.alternatives + 1))
         }
-        guard candidates.count >= count + intake.alternatives - 1 else { return [] }
+        guard count >= 2, candidates.count >= count + intake.alternatives - 1 else { return [] }
         let now = Date()
         let earliest = now.addingTimeInterval(-56 * 86_400)
         let recent = ATHLTHCoachStrengthComparableHistory.independentCompletedWorkouts(
@@ -406,7 +448,9 @@ enum ATHLTHCoachChatWorkoutFactory {
                 scheduledStart: nil, durationMinutes: intake.minutes, targetDistanceKilometers: nil,
                 targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: exercises, notes: nil)
             let timedIDs = Set(entries.filter { isStaticCore($0) }.map(\.id))
-            var blocks = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
+            var blocks = method == .traditional && intake.minutes >= 45
+                ? ATHLTHUniversalCoachPolicy.uniformStrengthBlocks(exercises)
+                : ATHLTHUnifiedWorkout.editorBlocks(from: workout)
             for index in blocks.indices where blocks[index].kind == .exercise {
                 guard let id = blocks[index].exerciseID, timedIDs.contains(id) else { continue }
                 blocks[index].repetitions = nil
@@ -414,7 +458,15 @@ enum ATHLTHCoachChatWorkoutFactory {
                 blocks[index].targetEffortRPE = nil
             }
             if method == .traditional {
-                blocks = ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation(blocks, minutes: intake.minutes)
+                if intake.minutes >= 45 {
+                    // Fit the actual executable session rather than the calendar
+                    // duration. Preserve rest and intensity; remove whole lower
+                    // priority movements if the longer prescription exceeds time.
+                    blocks = ATHLTHUniversalCoachPolicy.fitLongStrengthSession(
+                        blocks, minutes: intake.minutes, fullBody: intake.focus == .fullBody)
+                } else {
+                    blocks = ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation(blocks, minutes: intake.minutes)
+                }
             }
             if method != .traditional {
                 let stations = blocks.filter { $0.kind == .exercise }
@@ -453,7 +505,7 @@ enum ATHLTHCoachChatWorkoutFactory {
                   ATHLTHWorkoutExerciseBinding.bind(&workout, library: library).isReady,
                   ATHLTHUniversalCoachPolicy.passesRecipeQualityGate(workout, libraryIDs: libraryIDs,
                     maximumMinutes: intake.minutes) else { return [] }
-            drafts.append(ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, forTogether: intake.forTogether))
+            drafts.append(ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, forTogether: intake.forTogether, requestedMinutes: intake.minutes))
         }
         return drafts
     }
@@ -507,7 +559,7 @@ enum ATHLTHRecoveryCoachRecipes {
                                                  norwegian: "Frivillig rolig aktivitet. Tilpass eller hvil ved behov.")
             )
             workout.scheduledStart = nil
-            return ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, forTogether: intake.forTogether)
+            return ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, forTogether: intake.forTogether, requestedMinutes: intake.minutes)
         }
     }
 }

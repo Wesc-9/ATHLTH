@@ -12,6 +12,42 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertEqual(intake.date, Calendar.current.date(byAdding: .day, value: 7, to: Calendar.current.startOfDay(for: now)))
         XCTAssertFalse(ATHLTHCoachChatWorkoutIntake.isRequest("Utsett økten min"))
     }
+    func testExplicitDurationAndFollowUpOverrideEarlierChoices() {
+        XCTAssertEqual(ATHLTHCoachChatWorkoutIntake.prefilled(from: "Lag en 60min økt").minutes, 60)
+        XCTAssertEqual(ATHLTHCoachChatWorkoutIntake.prefilled(from: "Planlegg en økt på én time").minutes, 60)
+        var previous = ATHLTHCoachChatWorkoutIntake()
+        previous.focus = .chest
+        previous.submitted = true
+        let revised = ATHLTHCoachChatWorkoutIntake.durationFollowUp("Jeg ba om 60min", previous: previous)
+        XCTAssertEqual(revised?.minutes, 60)
+        XCTAssertEqual(revised?.focus, .chest)
+        XCTAssertEqual(revised?.submitted, false)
+    }
+
+    @MainActor func testLongStrengthSessionUsesRealAdditionalTimeWithoutFakingDuration() throws {
+        let entries = (1...9).map { number -> ExerciseLibraryEntry in
+            let exercise = Exercise(id: UUID(), origin: .publicCatalog, ownerID: nil,
+                name: "Movement \(number)", instructions: [], primaryMuscles: ["Back"],
+                secondaryMuscles: [], equipment: ["Dumbbell"], imageURL: nil,
+                isVisibleOutsideOwnerLibrary: true)
+            return ExerciseLibraryEntry(id: exercise.id, exercise: exercise,
+                source: .athlthCatalog, sourceIdentifier: nil, summary: nil, tips: [],
+                category: "Strength", difficulty: nil, bodyPart: "Back", imageStartURL: nil, imagePeakURL: nil)
+        }
+        var intake = ATHLTHCoachChatWorkoutIntake()
+        intake.focus = .back
+        let short = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries).first)
+        intake.minutes = 60
+        let long = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries).first)
+        let seconds = try XCTUnwrap(ATHLTHWorkoutDurationEstimator.previewSeconds(for: long.workout.resolvedWorkoutBlocks))
+        XCTAssertEqual(long.requestedMinutes, 60)
+        XCTAssertEqual(long.workout.durationMinutes, Int(ceil(seconds / 60)))
+        XCTAssertGreaterThan(long.workout.durationMinutes ?? 0, short.workout.durationMinutes ?? 0)
+        XCTAssertLessThanOrEqual(seconds, 3600)
+        XCTAssertTrue(long.workout.resolvedWorkoutBlocks.contains { $0.resolvedPhase == .warmup })
+        XCTAssertTrue(ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(long.workout, library: entries))
+    }
+
     @MainActor func testEmptyLibraryCannotInventStrengthExercises() {
         var intake = ATHLTHCoachChatWorkoutIntake()
         intake.focus = .back

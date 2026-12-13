@@ -123,7 +123,7 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
                 .font(.subheadline)
             Text(intake.focus == .recovery
                  ? workoutText("Uses guided exercises without equipment. Rest is also a valid choice.", "Bruker veiledede øvelser uten utstyr. Hvile er også et alternativ.")
-                 : workoutText("Only available library exercises. Nothing is scheduled yet.", "Kun tilgjengelige bibliotekøvelser. Ingenting planlegges ennå."))
+                 : workoutText("The requested time is a target. The real exercise and recovery estimate is shown; shorter workouts are explained.", "Ønsket varighet er et mål. Øvelser og pauser beregnes faktisk; kortere økter forklares."))
                 .font(.caption).foregroundStyle(.secondary)
             Button { onGenerate(intake) } label: {
                 Text(workoutText("Submit", "Send inn skjema")).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity)
@@ -145,6 +145,9 @@ struct ATHLTHCoachChatWorkoutCard: View {
                 Text(draft.workout.title).font(.headline)
                 Text("\(draft.workout.durationMinutes ?? 0) min · " + draft.date.formatted(date: .abbreviated, time: .omitted))
                     .font(.caption).foregroundStyle(.secondary)
+                if let durationDescription = draft.durationDescription {
+                    Text(durationDescription).font(.caption2).foregroundStyle(ATHLTHTrainDesign.bronze)
+                }
                 Text(workoutText("Open workout", "Åpne økt")).font(.subheadline).foregroundStyle(ATHLTHTrainDesign.bronze)
             }
             Spacer(minLength: 0)
@@ -164,6 +167,7 @@ struct ATHLTHCoachChatWorkoutPreview: View {
     @State private var error: String?
     @State private var saving = false
     @State private var showingTogetherEditor = false
+    @State private var advancedPreview = false
 
     var body: some View {
         NavigationStack {
@@ -172,27 +176,20 @@ struct ATHLTHCoachChatWorkoutPreview: View {
                     Text(draft.workout.title).font(.system(.largeTitle, design: .serif))
                     Text("\(draft.workout.durationMinutes ?? 0) min").foregroundStyle(.secondary)
                     ATHLTHCoachWorkoutRationale(blocks: draft.workout.resolvedWorkoutBlocks, kind: draft.workout.kind)
-                    ForEach(Array(draft.workout.resolvedWorkoutBlocks.enumerated()), id: \.offset) { item in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(item.element.title).font(.headline)
-                            if let method = item.element.groupKind {
-                                Text(method.title + (item.element.groupRounds.map { " · \($0) " + workoutText("rounds", "runder") } ?? ""))
-                                    .font(.caption).foregroundStyle(ATHLTHTrainDesign.bronze)
-                                if let clock = item.element.groupClockSeconds {
-                                    Text(ATHLTHWorkoutDurationEstimator.conciseDuration(clock) + (method == .emom ? workoutText(" / station", " / stasjon") : workoutText(" total", " totalt")))
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                            if let sets = item.element.setCount, let reps = item.element.repetitions {
-                                Text("\(sets) × \(reps)").font(.subheadline).foregroundStyle(.secondary)
-                            } else if let reps = item.element.repetitions {
-                                Text("\(reps) reps").font(.subheadline).foregroundStyle(.secondary)
-                            } else if let seconds = item.element.durationSeconds {
-                                Text(ATHLTHWorkoutDurationEstimator.conciseDuration(seconds)).font(.subheadline).foregroundStyle(.secondary)
-                            }
-                        }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(.white, in: RoundedRectangle(cornerRadius: 14))
+                    if let durationDescription = draft.durationDescription {
+                        Text(durationDescription).font(.subheadline.weight(.medium))
+                            .foregroundStyle(ATHLTHTrainDesign.bronze)
                     }
+                    Picker(workoutText("View", "Visning"), selection: $advancedPreview) {
+                        Text(workoutText("Overview", "Øktoversikt")).tag(false)
+                        Text(workoutText("Details", "Detaljer")).tag(true)
+                    }.pickerStyle(.segmented)
+                    ATHLTHWorkoutRecipePreview(title: draft.workout.title,
+                        summary: "", category: draft.workout.kind.rawValue,
+                        symbol: draft.workout.kind.systemImage, difficulty: nil,
+                        durationMinutes: draft.workout.durationMinutes,
+                        blocks: ATHLTHUnifiedWorkout.editorBlocks(from: draft.workout),
+                        embeddedInDetails: true, detailAdvancedMode: $advancedPreview)
                     DatePicker(workoutText("Date and time", "Dato og klokkeslett"), selection: $date)
                     if let error { Text(error).foregroundStyle(.red).font(.caption) }
                     if !draft.used {
@@ -205,7 +202,7 @@ struct ATHLTHCoachChatWorkoutPreview: View {
                             }
                             showingTogetherEditor = true
                         } label: {
-                            Label(workoutText("Train together", "Tren sammen"), systemImage: "person.2")
+                            Label(workoutText("Customize or train together", "Tilpass økten eller tren sammen"), systemImage: "slider.horizontal.3")
                                 .font(.headline).frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.bordered)
