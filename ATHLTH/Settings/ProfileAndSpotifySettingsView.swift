@@ -3776,9 +3776,7 @@ struct ATHLTHAccountAIConsentView: View {
 struct ATHLTHAccountSecurityView: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var accountService: SupabaseAccountService
-    @EnvironmentObject private var messaging: MessagingStore
 
-    @State private var showingSignOutConfirmation = false
     @State private var signOutInProgress = false
     @State private var sendingReset = false
     @State private var showingEmailChange = false
@@ -3934,9 +3932,16 @@ struct ATHLTHAccountSecurityView: View {
 
                 accountSection(tr("Account actions", "Kontohandlinger")) {
                     PremiumSettingsCard {
-                        Button {
-                            showingSignOutConfirmation = true
-                        } label: {
+                        ATHLTHAccountSignOutControl(
+                            allDevices: false,
+                            inProgress: $signOutInProgress,
+                            blocked: sendingReset,
+                            onStart: { statusMessage = nil },
+                            onError: { error in
+                                statusIsError = true
+                                statusMessage = error
+                            }
+                        ) {
                             PremiumSettingsRow(
                                 icon: "rectangle.portrait.and.arrow.right",
                                 iconTint: ATHLTHTheme.accentDeep,
@@ -3948,8 +3953,6 @@ struct ATHLTHAccountSecurityView: View {
                                 else { accountChevron }
                             }
                         }
-                        .buttonStyle(.plain)
-                        .disabled(signOutInProgress || sendingReset)
                         SettingsDivider()
                         NavigationLink {
                             DeleteAccountView()
@@ -3993,16 +3996,6 @@ struct ATHLTHAccountSecurityView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingEmailChange) {
             ATHLTHChangeAccountEmailView()
-        }
-        .confirmationDialog(
-            tr("Sign out of ATHLTH?", "Logge ut av ATHLTH?"),
-            isPresented: $showingSignOutConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button(tr("Sign Out", "Logg ut"), role: .destructive) {
-                Task { await signOut() }
-            }
-            Button(tr("Cancel", "Avbryt"), role: .cancel) {}
         }
         .alert(
             statusIsError ? "ATHLTH" : tr("Check Your Email", "Sjekk e-posten din"),
@@ -4152,21 +4145,6 @@ struct ATHLTHAccountSecurityView: View {
         }
     }
 
-    private func signOut() async {
-        guard !signOutInProgress, !sendingReset else { return }
-        signOutInProgress = true
-        statusMessage = nil
-        defer { signOutInProgress = false }
-
-        do {
-            try await accountService.signOut()
-            messaging.reset()
-            session.clearAfterSignOut()
-        } catch {
-            statusIsError = true
-            statusMessage = error.localizedDescription
-        }
-    }
 }
 
 

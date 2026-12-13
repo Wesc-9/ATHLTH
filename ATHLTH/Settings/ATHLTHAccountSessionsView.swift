@@ -27,13 +27,11 @@ struct ATHLTHAccountSession: Decodable, Identifiable {
 struct ATHLTHAccountSessionsView: View {
     @EnvironmentObject private var accountService: SupabaseAccountService
     @EnvironmentObject private var session: AppSessionStore
-    @EnvironmentObject private var messaging: MessagingStore
     @State private var entries: [ATHLTHAccountSession] = []
     @State private var loading = false
     @State private var errorText: String?
     @State private var selected: ATHLTHAccountSession?
     @State private var revoking = false
-    @State private var showingGlobalSignOutConfirmation = false
     @State private var signingOut = false
     @State private var signOutError: String?
 
@@ -59,9 +57,13 @@ struct ATHLTHAccountSessionsView: View {
                 Text(tr("Revoked sessions may retain access until their current access token expires.", "Tilbakekalte innlogginger kan ha tilgang frem til gjeldende tilgangstoken utløper."))
                     .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
                 PremiumSettingsCard {
-                    Button {
-                        showingGlobalSignOutConfirmation = true
-                    } label: {
+                    ATHLTHAccountSignOutControl(
+                        allDevices: true,
+                        inProgress: $signingOut,
+                        blocked: loading || revoking || !session.signedIn,
+                        onStart: { signOutError = nil },
+                        onError: { signOutError = $0 }
+                    ) {
                         PremiumSettingsRow(
                             icon: "rectangle.portrait.and.arrow.right",
                             iconTint: .red,
@@ -73,8 +75,6 @@ struct ATHLTHAccountSessionsView: View {
                             if signingOut { ProgressView() }
                         }
                     }
-                    .buttonStyle(.plain)
-                    .disabled(loading || revoking || signingOut || !session.signedIn)
                     .accessibilityIdentifier("athlth-account-sign-out-all-devices")
                 }
             }
@@ -100,18 +100,6 @@ struct ATHLTHAccountSessionsView: View {
                 Task { await revoke(item) }
             }
             Button(tr("Cancel", "Avbryt"), role: .cancel) { selected = nil }
-        }
-        .confirmationDialog(
-            tr("Sign out on all devices?", "Logge ut av alle enheter?"),
-            isPresented: $showingGlobalSignOutConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button(tr("Sign out everywhere", "Logg ut overalt"), role: .destructive) {
-                Task { await signOutEverywhere() }
-            }
-            Button(tr("Cancel", "Avbryt"), role: .cancel) {}
-        } message: {
-            Text(tr("All sessions will be revoked. Other devices may retain access until their current token expires.", "Alle innlogginger tilbakekalles. Andre enheter kan ha tilgang frem til gjeldende token utløper."))
         }
         .alert("ATHLTH", isPresented: Binding(
             get: { signOutError != nil }, set: { if !$0 { signOutError = nil } }
@@ -177,20 +165,6 @@ struct ATHLTHAccountSessionsView: View {
         }
     }
 
-    @MainActor private func signOutEverywhere() async {
-        guard !loading, !revoking, !signingOut, session.signedIn else { return }
-        signingOut = true
-        signOutError = nil
-        defer { signingOut = false }
-        do {
-            try await accountService.signOut(allDevices: true)
-            messaging.reset()
-            session.clearAfterSignOut()
-        } catch {
-            signOutError = error.localizedDescription
-        }
-    }
-
     @MainActor private func revoke(_ item: ATHLTHAccountSession) async {
         guard !revoking, !signingOut, !item.isCurrent, item.isActive else { return }
         revoking = true
@@ -200,6 +174,62 @@ struct ATHLTHAccountSessionsView: View {
             await load()
         } catch {
             errorText = tr("Could not revoke access.", "Kunne ikke trekke tilbake tilgang.")
+        }
+    }
+}
+
+/// Sign-out is a leaf control: message-store publications must not invalidate
+/// the entire account/security or device-history scroll hierarchy.
+/// Both local and global sign-out share the existing backend and cleanup.
+struct ATHLTHAccountSignOutControl<Label: View>: View {
+    @EnvironmentObject private var accountService: SupabaseAccountService
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var messaging: MessagingStore
+    let allDevices: Bool
+    @Binding var inProgress: Bool
+    let blocked: Bool
+    let onStart: () -> Void
+    let onError: (String) -> Void
+    @ViewBuilder var label: Label
+    @State private var confirming = false
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    var body: some View {
+        Button { confirming = true } label: { label }
+            .buttonStyle(.plain)
+            .disabled(blocked || inProgress || !session.signedIn)
+            .confirmationDialog(
+                allDevices ? tr("Sign out on all devices?", "Logge ut av alle enheter?")
+                           : tr("Sign out of ATHLTH?", "Logge ut av ATHLTH?"),
+                isPresented: $confirming,
+                titleVisibility: .visible
+            ) {
+                Button(allDevices ? tr("Sign out everywhere", "Logg ut overalt")
+                                  : tr("Sign Out", "Logg ut"), role: .destructive) {
+                    Task { await signOut() }
+                }
+                Button(tr("Cancel", "Avbryt"), role: .cancel) {}
+            } message: {
+                if allDevices {
+                    Text(tr("All sessions will be revoked. Other devices may retain access until their current token expires.", "Alle innlogginger tilbakekalles. Andre enheter kan ha tilgang frem til gjeldende token utløper."))
+                }
+            }
+    }
+
+    @MainActor private func signOut() async {
+        guard !blocked, !inProgress, session.signedIn else { return }
+        inProgress = true
+        onStart()
+        defer { inProgress = false }
+        do {
+            try await accountService.signOut(allDevices: allDevices)
+            messaging.reset()
+            session.clearAfterSignOut()
+        } catch {
+            onError(error.localizedDescription)
         }
     }
 }
