@@ -111,7 +111,7 @@ struct ATHLTHTournamentCreator: View {
             guard totalExerciseCount < 12 || convertingLibraryID != nil else { return }
             if let id = convertingLibraryID {
                 competitionSettings.selectedExerciseIDs?.removeAll { $0 == id }
-                competitionSettings.exerciseEnvironments.removeValue(forKey: id)
+                // The catalog identity did not change. Keep the agreed venue.
                 competitionSettings.race.scoringGoals?.removeValue(forKey: ATHLTHCompetitionRaceRules.key(id))
                 competitionSettings.race.exerciseWeights?.removeValue(forKey: ATHLTHCompetitionRaceRules.key(id))
             }
@@ -126,6 +126,9 @@ struct ATHLTHTournamentCreator: View {
     }
 
     private func removeMeasure(_ id: UUID) {
+        if let libraryID = plannedMeasures.first(where: { $0.id == id })?.libraryID {
+            competitionSettings.exerciseEnvironments.removeValue(forKey: libraryID)
+        }
         let remaining = plannedMeasures.filter { $0.id != id }
         competitionSettings.race.measureDrafts = remaining.isEmpty ? nil : remaining
         exerciseCount = totalExerciseCount
@@ -207,6 +210,7 @@ struct ATHLTHTournamentCreator: View {
     }
     @State private var rematchSearchError: String?
     @State private var exerciseDetailsRetry = 0
+    @State private var reviewProfiles: [UUID: SocialProfileCard] = [:]
     /// Sports chosen from Quick Train cannot silently change to another mode.
     let fixedActivity: ATHLTHTournamentActivity?
     /// Entry flows choose a single competition format. The detailed rules
@@ -344,15 +348,7 @@ struct ATHLTHTournamentCreator: View {
         _drawPoints = State(initialValue:
             continuation?.drawPoints ?? 1)
         var initialSettings = continuation?.competitionSettings ?? .init()
-        // Older Coach drafts stored selections in a hidden separate list.
-        // Restore them as ordinary editable candidates instead.
-        if !initialSettings.coachExerciseIDs.isEmpty {
-            let manualIDs = Set(initialSettings.race.plannedMeasures.compactMap(\.libraryID))
-            var seen = manualIDs
-            initialSettings.selectedExerciseIDs = ((initialSettings.selectedExerciseIDs ?? []) + initialSettings.coachExerciseIDs)
-                .filter { seen.insert($0).inserted }
-            initialSettings.coachExerciseIDs = []
-        }
+        initialSettings.normalizeEditorSelections()
         if duelMode || continuation?.competitionSettings.race.duelMode == true {
             initialSettings.race.duelMode = true
             if continuation == nil { initialSettings.selectedExerciseIDs = initialExerciseIDs ?? [] }
@@ -748,6 +744,9 @@ struct ATHLTHTournamentCreator: View {
                                      }
                                      if !plannedMeasures.isEmpty {
                                         let kept = plannedMeasures.filter { newValue.contains($0.activity) }
+                                        for item in plannedMeasures where !newValue.contains(item.activity) {
+                                            if let id = item.libraryID { competitionSettings.exerciseEnvironments.removeValue(forKey: id) }
+                                        }
                                         competitionSettings.race.measureDrafts = kept.isEmpty ? nil : kept
                                         exerciseCount = totalExerciseCount
                                     }
@@ -870,6 +869,11 @@ struct ATHLTHTournamentCreator: View {
                     .font(.caption)
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
                     .multilineTextAlignment(.center)
+                if showsSendAction && rematchSearchError != nil {
+                    Button("Hent øvelsesdetaljer på nytt") { exerciseDetailsRetry += 1 }
+                        .font(.caption.weight(.semibold))
+                        .tint(ATHLTHArenaV3Style.gold)
+                }
             }
             Button {
                 if showsSendAction {
@@ -1219,14 +1223,15 @@ struct ATHLTHTournamentCreator: View {
         winPoints = saved.winPoints
         drawPoints = saved.drawPoints
         competitionSettings = saved.competitionSettings
+        competitionSettings.normalizeEditorSelections()
         competitionSettings.race.previousCompetitionID = continuationParentID
         competitionSettings.race.seasonNumber = continuationSeasonNumber
         allowExtensions = saved.allowExtensions
         publicResults = saved.publicResults
         proofMode = saved.proofMode
         exerciseMode = saved.exerciseMode
-        exerciseCount = saved.competitionSettings.selectedExerciseIDs.map {
-            $0.count + saved.competitionSettings.race.plannedMeasures.count
+        exerciseCount = competitionSettings.selectedExerciseIDs.map {
+            $0.count + competitionSettings.race.plannedMeasures.count
         } ?? saved.exerciseCount
         proposalsCloseAt = saved.proposalsCloseAt ??
             Date().addingTimeInterval(2 * 86_400)
@@ -1475,6 +1480,9 @@ struct ATHLTHTournamentCreator: View {
                             Button("Endre resultatmål", systemImage: "slider.horizontal.3") {
                                 convertingLibraryID = nil
                                 editingMeasure = item
+                            }
+                            if let libraryID = item.libraryID {
+                                exerciseVenueMenu(id: libraryID, activity: item.activity)
                             }
                             Button("Flytt opp", systemImage: "arrow.up") { moveMeasure(item.id, by: -1) }
                             Button("Flytt ned", systemImage: "arrow.down") { moveMeasure(item.id, by: 1) }
@@ -2151,7 +2159,7 @@ struct ATHLTHTournamentCreator: View {
             SocialAvatar(profile: SocialProfileCard(userID: own.userID, username: own.username,
                 displayName: own.displayName, bio: own.bio, avatarURL: own.avatarURL?.absoluteString,
                 profileVisibility: nil, createdAt: nil, updatedAt: nil), size: size)
-        } else if let profile = social.profile(for: athlete.id) ?? discovered.first(where: { $0.userID == athlete.id }) {
+        } else if let profile = social.profile(for: athlete.id) ?? discovered.first(where: { $0.userID == athlete.id }) ?? reviewProfiles[athlete.id] {
             SocialAvatar(profile: profile, size: size)
         } else {
             Text(String(athlete.username.prefix(2)).uppercased())
@@ -2198,6 +2206,14 @@ struct ATHLTHTournamentCreator: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(ATHLTHArenaV3Style.panel())
+        .task(id: chosenIDs) {
+            for id in chosenIDs where social.profile(for: id) == nil && reviewProfiles[id] == nil {
+                guard !Task.isCancelled else { return }
+                if let loaded = await social.loadFriendProfile(id), !Task.isCancelled {
+                    reviewProfiles[id] = loaded.card
+                }
+            }
+        }
     }
 
     private var reviewExercises: some View {
@@ -2231,6 +2247,9 @@ struct ATHLTHTournamentCreator: View {
                     Text(reviewMeasureDetails(item))
                         .font(.caption)
                         .foregroundStyle(ATHLTHArenaV3Style.secondary)
+                    if let id = item.libraryID {
+                        reviewRow("Treningsmiljø", competitionSettings.effectiveEnvironment(activity: item.activity, exerciseID: id).title)
+                    }
                     if item.manualMetric != nil && item.isValid {
                         Label("Manuell resultatregistrering", systemImage: "checkmark.seal")
                             .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)

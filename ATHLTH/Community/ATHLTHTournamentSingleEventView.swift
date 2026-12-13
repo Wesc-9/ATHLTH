@@ -1109,11 +1109,29 @@ struct ATHLTHManualStrengthReportFields: View {
         }
         ForEach($inputs) { $input in
             Section {
-                if needsReps { TextField("Repetisjoner", text: $input.reps).keyboardType(.numberPad) }
+                if needsReps {
+                    TextField("Repetisjoner", text: $input.reps).keyboardType(.numberPad)
+                    if rule.measure.needsReps {
+                        Text(rule.measure == .fastestReps
+                            ? "Registrer nøyaktig \(rule.repetitions) repetisjoner."
+                            : "Minst \(rule.repetitions) repetisjoner.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 if needsWeight && rule.measure != .volume {
                     TextField(weightTitle, text: $input.weight).keyboardType(.decimalPad)
+                    if rule.acceptsFixedLoad && rule.effectiveLoadMode == .shared {
+                        Text("Avtalt belastning: \(rule.kilograms.formatted()) kg. Registrer faktisk brukt vekt.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
-                if needsTime { TextField("Tid (sek)", text: $input.seconds).keyboardType(.decimalPad) }
+                if needsTime {
+                    TextField("Tid (sek)", text: $input.seconds).keyboardType(.decimalPad)
+                    if rule.measure == .repsInTime {
+                        Text("Maksimalt \(rule.durationSeconds) sekunder.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 if rule.measure == .relativeStrength {
                     TextField("Egen kroppsvekt (kg)", text: $input.mass).keyboardType(.decimalPad)
                     Text("Brukes til å beregne resultatet. Bare forholdstallet deles.").font(.caption).foregroundStyle(.secondary)

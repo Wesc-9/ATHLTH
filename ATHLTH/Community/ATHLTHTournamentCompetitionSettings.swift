@@ -200,6 +200,22 @@ struct ATHLTHTournamentCompetitionSettings: Codable, Equatable {
         }
     }
 
+    /// Published competitions include the library IDs of manual measures in
+    /// selectedExerciseIDs. The editor stores those measures separately.
+    mutating func normalizeEditorSelections() {
+        let customIDs = Set(race.plannedMeasures.compactMap(\.libraryID))
+        if selectedExerciseIDs != nil || !coachExerciseIDs.isEmpty || !customIDs.isEmpty {
+            var seen = customIDs
+            selectedExerciseIDs = ((selectedExerciseIDs ?? []) + coachExerciseIDs)
+                .filter { seen.insert($0).inserted }
+        }
+        coachExerciseIDs = []
+    }
+
+    var editorExerciseIDs: Set<UUID> {
+        Set(selectedExerciseIDs ?? []).union(race.plannedMeasures.compactMap(\.libraryID))
+    }
+
     /// Never silently ignore stale overrides, unknown activities or an
     /// exercise whose real catalog activity has not yet been resolved.
     func environmentsValid(activities: Set<ATHLTHTournamentActivity>,
@@ -209,9 +225,10 @@ struct ATHLTHTournamentCompetitionSettings: Codable, Equatable {
                   guard let activity = ATHLTHTournamentActivity(rawValue: key), activities.contains(activity) else { return false }
                   return allowedEnvironments(activity: activity).contains(value)
               }) else { return false }
-        let selected = Set(selectedExerciseIDs ?? [])
+        let selected = editorExerciseIDs
         return exerciseEnvironments.allSatisfy { id, value in
-            guard selected.contains(id), let activity = exerciseActivities[id],
+            guard selected.contains(id), let activity = exerciseActivities[id] ??
+                race.plannedMeasures.first(where: { $0.libraryID == id })?.activity,
                   activities.contains(activity) else { return false }
             return allowedEnvironments(activity: activity, exerciseID: id).contains(value)
         }
@@ -287,7 +304,7 @@ struct ATHLTHTournamentCompetitionSettings: Codable, Equatable {
         if !race.isValid { return "Kontroller resultatmål, belastning, varighet og antall forsøk." }
         if !environment.supports(race) { return "Treningsmiljøet passer ikke med resultatmålingen eller liveposisjon." }
         if activityEnvironments.count > ATHLTHTournamentActivity.allCases.count || exerciseEnvironments.count > 12 ||
-            !Set(exerciseEnvironments.keys).isSubset(of: Set(selectedExerciseIDs ?? [])) { return "Kontroller miljøkrav for valgte øvelser." }
+            !Set(exerciseEnvironments.keys).isSubset(of: editorExerciseIDs) { return "Kontroller miljøkrav for valgte øvelser." }
         if !(1...30).contains(invitationDays) { return "Svarfristen må være mellom 1 og 30 dager." }
         if race.plannedMeasures.count + (selectedExerciseIDs?.count ?? 0) > 12 { return "Velg maksimalt 12 øvelser." }
         if selectedExerciseIDs.map({ !(($0.count > 0 || !race.plannedMeasures.isEmpty) && Set($0).count == $0.count && coachExerciseIDs.isEmpty) }) == true { return "Kontroller øvelseslisten for tomme eller doble valg." }

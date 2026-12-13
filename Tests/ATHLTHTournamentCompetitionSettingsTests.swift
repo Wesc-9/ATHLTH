@@ -11,6 +11,27 @@ final class ATHLTHTournamentCompetitionSettingsTests: XCTestCase {
         ]
     }
 
+    func testPublishedManualMeasureReopensWithoutDuplicateCatalogID() {
+        let standard = UUID()
+        let custom = UUID()
+        var settings = ATHLTHTournamentCompetitionSettings()
+        settings.selectedExerciseIDs = [standard, custom]
+        settings.race.measureDrafts = [
+            ATHLTHCompetitionMeasureDraft(activity: .strength, measure: .repsInTime,
+                libraryID: custom, libraryName: "Armheving med strikk")
+        ]
+        settings.exerciseEnvironments[custom] = .gym
+        settings.normalizeEditorSelections()
+        XCTAssertEqual(settings.selectedExerciseIDs, [standard])
+        XCTAssertEqual(settings.editorExerciseIDs, Set([standard, custom]))
+        XCTAssertEqual(settings.effectiveEnvironment(activity: .strength, exerciseID: custom), .gym)
+        XCTAssertTrue(settings.environmentsValid(activities: [.strength], exerciseActivities: [standard: .strength]))
+        XCTAssertNil(settings.validationIssue)
+        XCTAssertFalse(settings.environmentsCanPublish(activities: [.strength]))
+        XCTAssertEqual(settings.race.manualPublication(selectedIDs: settings.selectedExerciseIDs ?? [],
+            allowed: [.strength])?.selectedIDs, [standard, custom])
+    }
+
     func testHybridCompetitionCanUseSeparateVenueRules() throws {
         let runID = UUID(), strengthID = UUID()
         let sports: Set<ATHLTHTournamentActivity> = [.running, .strength]
