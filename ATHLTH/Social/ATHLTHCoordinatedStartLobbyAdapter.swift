@@ -124,7 +124,9 @@ struct TrainTogetherCreatorLobbyView: View {
 
     var body: some View {
         Group {
-            if let room = session, let source = room.invitePayload?.workout.id,
+            if session?.invitePayload?.workout.plannedGroupLobbyID != nil {
+                legacyReadyLobby
+            } else if let room = session, let source = room.invitePayload?.workout.id,
                let draft = sharedDraft.draft, draft.sourceWorkoutID == source,
                draft.ownerID == social.currentUserID, draft.cancelledAt == nil,
                !sharedDraft.isWithdrawn(source) {
@@ -201,7 +203,8 @@ struct TrainTogetherCreatorLobbyView: View {
             ), role: .cancel) {}
         }
         .task(id: session?.invitePayload?.workout.id) {
-            if let sourceID = session?.invitePayload?.workout.id {
+            if session?.invitePayload?.workout.plannedGroupLobbyID == nil,
+               let sourceID = session?.invitePayload?.workout.id {
                 await sharedDraft.watch(sourceID)
             }
         }

@@ -2,6 +2,18 @@ import Foundation
 import Supabase
 
 extension SupabaseSocialService {
+    func createPlannedGroupLobby(workout: PlannedSession, friends: [SocialProfileCard],
+                                 creatorName: String, creatorUsername: String?, route: TrainingRoute?) async throws -> UUID {
+        let snapshot = TrainTogetherLiveDraftStore.invitationSnapshot(workout)
+        let payload = SocialWorkoutInvitePayload(workout: snapshot, route: route,
+            participationMode: workout.trainTogetherMode == .physical ? .physical : .remote,
+            maxParticipants: friends.count + 1, startIndependently: false)
+        let parameters = PlannedGroupLobbyParameters(source: workout.id, payload: payload,
+            creatorName: creatorName, creatorUsername: creatorUsername,
+            friends: friends.map { .init(id: $0.userID, name: $0.resolvedName, username: $0.username) })
+        return try await client.rpc("create_planned_group_workout_lobby", params: parameters).execute().value
+    }
+
     func createWorkoutSession(
         title: String,
         workoutKind: WorkoutKind,
@@ -791,5 +803,30 @@ private struct SharedWorkoutFinalResultParameters: Encodable {
         try c.encode(p_duration_seconds, forKey: .p_duration_seconds)
         try c.encode(p_distance_meters, forKey: .p_distance_meters)
         try c.encode(p_exercise_count, forKey: .p_exercise_count)
+    }
+}
+
+private struct PlannedGroupLobbyParameters: Encodable {
+    struct Friend: Encodable {
+        let id: UUID
+        let name: String
+        let username: String?
+    }
+    let source: UUID
+    let payload: SocialWorkoutInvitePayload
+    let creatorName: String
+    let creatorUsername: String?
+    let friends: [Friend]
+    enum CodingKeys: String, CodingKey {
+        case source = "p_source", payload = "p_payload", creatorName = "p_creator_name"
+        case creatorUsername = "p_creator_username", friends = "p_friends"
+    }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(source, forKey: .source)
+        try c.encode(payload, forKey: .payload)
+        try c.encode(creatorName, forKey: .creatorName)
+        try c.encode(creatorUsername, forKey: .creatorUsername)
+        try c.encode(friends, forKey: .friends)
     }
 }

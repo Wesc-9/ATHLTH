@@ -13082,13 +13082,6 @@ struct WorkoutTemplateBuilderView: View {
         actionNotice = nil
         let invitation = onInvitePlannedFriend != nil && inlineFriendPlan.hasFriends
             ? inlineFriendPlan : nil
-        // Do not silently drop additional guests on the one-partner backend.
-        if invitation?.requiresGroupLobby == true {
-            actionNotice = tr("Group invitations are not available for planned lobbies yet. All selected friends are retained in your draft.",
-                              "Gruppeinvitasjoner til planlagt lobby er ikke tilgjengelig ennå. Alle valgte venner beholdes i utkastet.")
-            persistWorkoutDraft()
-            return
-        }
         guard canSave, let workout = libraryBoundSnapshot(id: requiredInitialFriendID != nil ? collaborationWorkoutID : invitation?.id) else { return }
         if let issue = onValidateSave?(workout) {
             actionNotice = issue

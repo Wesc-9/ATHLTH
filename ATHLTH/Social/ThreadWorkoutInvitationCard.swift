@@ -861,7 +861,9 @@ struct PlannedWorkoutLobbyView: View {
     }
 
     var body: some View {
-        if workout.trainTogetherMode != nil {
+        if workout.plannedGroupLobbyID != nil {
+            PlannedGroupWorkoutLobbyView(workout: workout, onStartWorkout: onStartWorkout)
+        } else if workout.trainTogetherMode != nil {
             TrainTogetherLiveDraftRoomView(sourceWorkoutID: sourceWorkoutID,
                 fallbackWorkout: workout, onStartSolo: onStartWorkout,
                 onResumeWorkout: onResumeWorkout, showsClose: true)
@@ -1773,5 +1775,99 @@ struct PlannedWorkoutLobbyView: View {
                 norwegian: "Kunne ikke oppdatere status. Prøv igjen."
             )
         }
+    }
+}
+
+
+/// Fixed planned recipe using the existing multi-participant session.
+struct PlannedGroupWorkoutLobbyView: View {
+    @EnvironmentObject private var social: SocialStore
+    @EnvironmentObject private var session: AppSessionStore
+    let workout: PlannedSession
+    var onStartWorkout: ((PlannedSession, WorkoutCaptureDevice) -> Void)? = nil
+    @State private var error: String?
+    @State private var working = false
+    @State private var loaded = false
+    @State private var guestInvite: SocialWorkoutInviteDisplay?
+    private var roomID: UUID { workout.plannedGroupLobbyID ?? workout.id }
+    private var room: SocialWorkoutSessionRecord? {
+        social.workoutSessions.first(where: { $0.id == roomID })
+    }
+    private var people: [SocialWorkoutParticipantRecord] {
+        social.workoutParticipants.filter { $0.sessionID == roomID }
+    }
+    private var mine: SocialWorkoutParticipantRecord? {
+        people.first { $0.userID == social.currentUserID }
+    }
+    private var recipe: PlannedSession { room?.invitePayload?.workout ?? workout }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                ATHLTHLobbyScheduleCard(date: recipe.scheduledStart,
+                    unscheduledText: "Ikke avtalt",
+                    place: recipe.meetingPoint?.name ?? (recipe.trainTogetherMode == .physical ? "Møtested ikke valgt" : "Tren hvor du vil"),
+                    placeDetail: recipe.meetingPoint?.address, workoutTitle: recipe.title,
+                    environment: recipe.trainTogetherIndoor.map { $0 ? "Innendørs" : "Utendørs" })
+                ATHLTHLobbyExerciseCard(workout: recipe, routes: session.savedRoutes) { EmptyView() }
+                ATHLTHTrainTogetherSurface {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Deltakere").font(.headline)
+                        ForEach(people) { person in
+                            HStack {
+                                Text(person.displayNameSnapshot)
+                                Spacer()
+                                Text(person.state == .creator ? "Arrangør" :
+                                    person.state == .accepted ? (person.isReady ? "Klar" : "Godtatt") :
+                                    person.state == .declined ? "Avslått" : "Invitert")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                if let error { Text(error).font(.caption).foregroundStyle(.red) }
+                if !loaded { ProgressView() }
+                if room?.status == .active, let mine {
+                    if mine.state == .creator {
+                        Button {
+                            guard !working else { return }
+                            working = true
+                            Task { @MainActor in
+                                defer { working = false }
+                                if await social.enterPlannedGroupReadyLobby(sessionID: roomID) {
+                                    let device = social.proposedCreatorCaptureDevice(for: roomID)
+                                    if let onStartWorkout { onStartWorkout(workout, device) }
+                                    else { social.requestSharedRoomLaunch(workoutID: workout.id, sessionID: roomID, device: device) }
+                                } else if let message = social.errorMessage { error = message }
+                            }
+                        } label: {
+                            Label("Åpne klar-lobby", systemImage: "person.3").frame(maxWidth: .infinity, minHeight: 44)
+                        }.buttonStyle(.borderedProminent).disabled(working)
+                    } else if mine.state == .accepted, let room {
+                        Button {
+                            guestInvite = .init(session: room, participant: mine, creator: social.profile(for: room.creatorID))
+                        } label: {
+                            Label("Åpne klar-lobby", systemImage: "person.3").frame(maxWidth: .infinity, minHeight: 44)
+                        }.buttonStyle(.borderedProminent)
+                    }
+                }
+            }.padding(16)
+        }
+        .navigationTitle("Fellesøkt")
+        .sheet(item: $guestInvite) { WorkoutInviteLaunchSheet(invite: $0) }
+        .refreshable { await refresh() }
+        .task(id: roomID) {
+            while !Task.isCancelled {
+                await refresh()
+                do { try await Task.sleep(for: .seconds(8)) } catch { return }
+            }
+        }
+    }
+    private func refresh() async {
+        do {
+            try await social.refreshWorkoutLobby(sessionID: roomID, promoteToActive: false)
+            error = nil
+            loaded = true
+        } catch { if !Task.isCancelled { self.error = error.localizedDescription; loaded = true } }
     }
 }

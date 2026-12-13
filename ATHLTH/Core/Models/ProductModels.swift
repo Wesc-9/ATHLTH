@@ -1295,6 +1295,7 @@ struct PlannedSession: Identifiable, Codable, Hashable {
     // Stored on the organizer's calendar item so the invitation and its
     // replies can be resolved again when the calendar is reopened.
     var invitedPartnerID: UUID? = nil
+    var plannedGroupLobbyID: UUID? = nil
     // The guest may propose adding exercises only if the organizer allows it.
     // All proposed modifications still require organizer approval.
     var allowInviteeExercises: Bool? = nil
@@ -1308,6 +1309,7 @@ struct PlannedSession: Identifiable, Codable, Hashable {
         var copy = self
         copy.trainTogetherMode = nil
         copy.invitedPartnerID = nil
+        copy.plannedGroupLobbyID = nil
         copy.allowInviteeExercises = nil
         copy.trainTogetherAllowsSolo = nil
         copy.trainTogetherIndoor = nil

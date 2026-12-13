@@ -3836,7 +3836,9 @@ struct WorkoutInviteLaunchSheet: View {
 
     var body: some View {
         Group {
-            if let source = payload?.workout.id, let draft = sharedDraft.draft,
+            if payload?.workout.plannedGroupLobbyID != nil {
+                legacyReadyLobby
+            } else if let source = payload?.workout.id, let draft = sharedDraft.draft,
                draft.sourceWorkoutID == source, draft.partnerID == social.currentUserID,
                ownParticipant?.state == .accepted, draft.cancelledAt == nil,
                !sharedDraft.isWithdrawn(source) {
@@ -3862,7 +3864,11 @@ struct WorkoutInviteLaunchSheet: View {
             }
         }
         .task(id: payload?.workout.id) {
-            if let source = payload?.workout.id { await sharedDraft.watch(source) }
+            if payload?.workout.plannedGroupLobbyID == nil {
+                if let source = payload?.workout.id { await sharedDraft.watch(source) }
+            } else {
+                persistAcceptedGroupCalendar()
+            }
         }
         .sheet(item: $roomDestination) { destination in
             ATHLTHReadyRoomPresentation(sessionID: invite.session.id,
@@ -3939,7 +3945,21 @@ struct WorkoutInviteLaunchSheet: View {
                                 .id("\(draft.sourceWorkoutID.uuidString)-\(draft.meetingCheckInRevision)")
                         }
 
-                        guestReadinessControls(copiedWorkout)
+                        if payload?.workout.plannedGroupLobbyID != nil && ownParticipant?.state == .invited {
+                            HStack {
+                                Button("Avslå", role: .destructive) {
+                                    Task { if await social.declineWorkoutInvite(invite) { dismiss() } }
+                                }.buttonStyle(.bordered)
+                                Button("Godta invitasjon") {
+                                    Task {
+                                        if await social.acceptWorkoutInvite(invite) { persistAcceptedGroupCalendar() }
+                                        else { launchError = social.errorMessage }
+                                    }
+                                }.buttonStyle(.borderedProminent)
+                            }
+                        } else {
+                            guestReadinessControls(copiedWorkout)
+                        }
                     } else {
                         ContentUnavailableView(
                             ATHLTHLocalization.choose(
@@ -4601,6 +4621,17 @@ struct WorkoutInviteLaunchSheet: View {
             }
             isUndoingReady = false
         }
+    }
+
+    private func persistAcceptedGroupCalendar() {
+        guard ownParticipant?.state == .accepted, let payload,
+              payload.workout.plannedGroupLobbyID != nil,
+              payload.workout.scheduledStart != nil,
+              !session.standalonePlannedSessions.contains(where: { $0.id == payload.workout.id }) else { return }
+        var copy = payload.recipientCopy()
+        copy.scheduledStart = payload.workout.scheduledStart
+        copy.sharedSourceOwnerID = invite.session.creatorID
+        session.addStandalonePlannedSession(copy)
     }
 
     private func readyAndWait(_ workout: PlannedSession, alreadyReady: Bool = false) {

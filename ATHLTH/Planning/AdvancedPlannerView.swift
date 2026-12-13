@@ -5247,6 +5247,9 @@ struct SessionEditorView: View {
         _ workout: PlannedSession,
         inlinePlan: ATHLTHInlineWorkoutFriendPlan? = nil
     ) async -> String? {
+        if let inlinePlan, inlinePlan.requiresGroupLobby {
+            return await publishPlannedGroupWorkout(workout, plan: inlinePlan)
+        }
         guard inlinePlan != nil || scheduledTime > Date() else {
             return ATHLTHLocalization.choose(
                 english: "Choose a future workout date before inviting.",
@@ -5275,6 +5278,49 @@ struct SessionEditorView: View {
         finishDraft()
         queuedSharedLobbyWorkout = saved
         return nil
+    }
+
+    @MainActor
+    private func publishPlannedGroupWorkout(_ draft: PlannedSession, plan: ATHLTHInlineWorkoutFriendPlan) async -> String? {
+        guard scheduledTime > Date(), isStandalone, onPreparedWorkout == nil,
+              (2...ATHLTHInlineWorkoutFriendPlan.maximumFriends).contains(plan.friendIDs.count) else {
+            return ATHLTHLocalization.choose(english: "Choose a future date and valid participants.",
+                norwegian: "Velg en fremtidig dato og gyldige deltakere.")
+        }
+        if directPartnerID != nil && allowInviteeExercises {
+            return ATHLTHLocalization.choose(english: "Group workouts currently use a locked recipe. Choose a locked workout before inviting.",
+                norwegian: "Gruppeøkter bruker foreløpig en låst økt. Velg låst økt før du inviterer.")
+        }
+        var workout = draft
+        workout.scheduledStart = scheduledTime
+        workout.trainTogetherMode = plan.physicalMeetup ? .physical : .sameWorkout
+        workout.invitedPartnerID = nil
+        workout.plannedGroupLobbyID = workout.id
+        workout.allowInviteeExercises = false
+        workout.trainTogetherIndoor = directPartnerID != nil ? directSetupIndoor : draft.trainTogetherIndoor
+        workout.meetingPoint = plan.physicalMeetup ? plan.meetingPoint : nil
+        workout.reminderMinutesBefore = reminderMinutesBefore > 0 ? reminderMinutesBefore : nil
+        guard let bound = libraryBoundWorkout(workout) else {
+            return ATHLTHLocalization.choose(english: "Resolve library exercises before inviting.",
+                norwegian: "Knytt øvelsene til biblioteket før du inviterer.")
+        }
+        do {
+            try await social.publishPlannedGroupLobby(workout: bound, friendIDs: plan.friendIDs,
+                creatorName: session.profile.displayName, creatorUsername: session.profile.username,
+                route: session.savedRoutes.first(where: { $0.id == bound.routeID }))
+            if session.standalonePlannedSessions.contains(where: { $0.id == bound.id }) {
+                session.updateStandalonePlannedSession(bound)
+            } else {
+                session.addStandalonePlannedSession(bound)
+            }
+            collaborationInviteBaseline = bound
+            collaborationInvitationSent = true
+            finishDraft()
+            queuedSharedLobbyWorkout = bound
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
     }
 
     /// The timeline builder returns the same PlannedSession recipe the editor
@@ -5438,10 +5484,7 @@ struct SessionEditorView: View {
         NavigationStack {
             if let workout = presentedSharedLobbyWorkout {
                 AnyView(
-                    TrainTogetherLiveDraftRoomView(
-                        sourceWorkoutID: workout.id,
-                        fallbackWorkout: workout
-                    )
+                    PlannedWorkoutLobbyView(workout: workout)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) {

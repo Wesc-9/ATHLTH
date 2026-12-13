@@ -1475,6 +1475,46 @@ final class SocialStore: ObservableObject {
         }
     }
 
+    func publishPlannedGroupLobby(workout: PlannedSession, friendIDs: Set<UUID>,
+                                  creatorName: String, creatorUsername: String?, route: TrainingRoute?) async throws {
+        guard let scope = workoutLobbyRefreshScope, let owner = currentUserID,
+              workout.plannedGroupLobbyID == workout.id,
+              (2...5).contains(friendIDs.count), !friendIDs.contains(owner),
+              workout.scheduledStart.map({ $0 > Date() }) == true else {
+            throw SocialWorkoutServiceError.workoutSessionUnavailable
+        }
+        let friends = trainingPartners.filter { friendIDs.contains($0.userID) && isMutualFollow($0.userID) }
+        guard Set(friends.map(\.userID)) == friendIDs else { throw SocialWorkoutServiceError.workoutSessionUnavailable }
+        let id = try await service.createPlannedGroupLobby(workout: workout, friends: friends,
+            creatorName: creatorName, creatorUsername: creatorUsername, route: route)
+        guard id == workout.id, scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else {
+            throw CancellationError()
+        }
+        try? await refreshWorkoutLobby(sessionID: id, promoteToActive: false)
+    }
+
+    func enterPlannedGroupReadyLobby(sessionID: UUID) async -> Bool {
+        guard let scope = workoutLobbyRefreshScope, let owner = currentUserID,
+              currentJoinedWorkoutSessionID == nil, recordingWorkoutSessionID == nil,
+              coordinatedLobbySessionID == nil else { return false }
+        do {
+            try await refreshWorkoutLobby(sessionID: sessionID, promoteToActive: false)
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled),
+                  let room = workoutSessions.first(where: { $0.id == sessionID }),
+                  room.creatorID == owner, room.status == .active,
+                  room.invitePayload?.workout.plannedGroupLobbyID == sessionID,
+                  currentJoinedWorkoutSessionID == nil, recordingWorkoutSessionID == nil,
+                  coordinatedLobbySessionID == nil else { return false }
+            coordinatedLobbySessionID = sessionID
+            creatorCaptureDevices[sessionID] = .iPhone
+            isCoordinatedLobbyMinimized = false
+            return await waitForCoordinatedWorkoutStart(sessionID: sessionID)
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
     @discardableResult
     func beginWorkoutWithFriends(
         title: String,
@@ -4029,7 +4069,11 @@ final class SocialStore: ObservableObject {
             sessions
             .filter { candidate in
                 guard candidate.creatorID == currentUserID,
-                      candidate.status == .active
+                      candidate.status == .active,
+                      candidate.invitePayload?.workout.plannedGroupLobbyID == nil ||
+                        candidate.id == coordinatedLobbySessionID ||
+                        candidate.id == currentJoinedWorkoutSessionID ||
+                        candidate.coordinatedStartAt != nil
                 else {
                     return false
                 }
