@@ -462,10 +462,23 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
         return ManualPublication(selectedIDs: combined, rules: result)
     }
 
+    enum ResultRule: Equatable {
+        case standard, manual(ATHLTHCompetitionMeasureDraft), unavailable
+    }
+
+    func resultRule(libraryID: UUID?, activity: String) -> ResultRule {
+        guard activity == "strength", !plannedMeasures.isEmpty else { return .standard }
+        guard let libraryID else { return .unavailable }
+        let matches = plannedMeasures.filter { $0.libraryID == libraryID }
+        if matches.isEmpty { return .standard }
+        guard matches.count == 1, let rule = matches.first, rule.isValid,
+              rule.manualMetric != nil else { return .unavailable }
+        return .manual(rule)
+    }
+
     func manualStrengthRule(libraryID: UUID?) -> ATHLTHCompetitionMeasureDraft? {
-        guard let libraryID else { return nil }
-        let matches = plannedMeasures.filter { $0.libraryID == libraryID && $0.manualMetric != nil && $0.isValid }
-        return matches.count == 1 ? matches.first : nil
+        if case .manual(let rule) = resultRule(libraryID: libraryID, activity: "strength") { return rule }
+        return nil
     }
 
     // Transient creation request only; database removes these keys from

@@ -587,6 +587,18 @@ struct ATHLTHTournamentCloudService {
         }
         var publicationSettings = draft.competitionSettings
         if !publicationSettings.race.plannedMeasures.isEmpty {
+            publicationSettings.normalizeEditorSelections()
+        }
+        if let issue = publicationSettings.validationIssue {
+            throw NSError(domain: "ATHLTHCompetition", code: 5,
+                userInfo: [NSLocalizedDescriptionKey: issue])
+        }
+        guard publicationSettings.environmentsCanPublish(activities: Set(draft.allowedActivities)) else {
+            throw NSError(domain: "ATHLTHCompetition", code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Ulike treningsmiljøkrav per øvelse kan ikke publiseres ennå."])
+        }
+        publicationSettings.removeRedundantEnvironmentOverrides(activities: Set(draft.allowedActivities))
+        if !publicationSettings.race.plannedMeasures.isEmpty {
             guard draft.exerciseMode == .owner, draft.proofMode == .opponent,
                   let publication = publicationSettings.race.manualPublication(
                     selectedIDs: publicationSettings.selectedExerciseIDs ?? [], allowed: Set(draft.allowedActivities),
@@ -602,13 +614,6 @@ struct ATHLTHTournamentCloudService {
         guard (duel ? (draft.singleEventMode && draft.participants.count == 2) :
             draft.participants.count >= (draft.singleEventMode ? 3 : draft.format == .cup ? 4 : 2)) else {
             throw ATHLTHTournamentEngineError.tooFewParticipants
-        }
-        guard draft.competitionSettings.environmentsCanPublish(activities: Set(draft.allowedActivities)) else {
-            throw NSError(domain: "ATHLTHCompetition", code: 1,
-                          userInfo: [NSLocalizedDescriptionKey: "Valgt treningsmiljø kan ikke publiseres med disse aktivitetene ennå."])
-        }
-        guard draft.competitionSettings.isValid else {
-            throw ATHLTHTournamentEngineError.invalidGroupSize
         }
         try ATHLTHTournamentEngine.validate(
             draft.participants,

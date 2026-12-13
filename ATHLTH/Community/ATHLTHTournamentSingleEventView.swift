@@ -777,8 +777,9 @@ private struct ATHLTHSharedEventProgressView: View {
         busy = true
         defer { busy = false }
         do {
-            let refreshedRows = try await cloud.sharedState(tournamentID: tournament.id)
-            let refreshedStandings = try await cloud.statuses(tournamentID: tournament.id)
+            async let rowRequest = cloud.sharedState(tournamentID: tournament.id)
+            async let standingsRequest = cloud.statuses(tournamentID: tournament.id)
+            let (refreshedRows, refreshedStandings) = try await (rowRequest, standingsRequest)
             guard !Task.isCancelled, session.signedIn, session.profile.userID == userID else { return }
             rows = refreshedRows
             standings = refreshedStandings
@@ -822,6 +823,7 @@ private struct ATHLTHSharedExerciseReportSheet: View {
     let onSubmitManual: @MainActor ([ATHLTHManualStrengthAttempt], String) async throws -> Void
     let onSubmit: @MainActor (Double?, String, UUID?) async throws -> Void
     @State private var rulesLoaded = false
+    @State private var ruleLoadRetry = 0
     @State private var score = ""
     @State private var note = ""
     @State private var source: UUID?
@@ -884,10 +886,17 @@ private struct ATHLTHSharedExerciseReportSheet: View {
         NavigationStack {
             Form {
                 if exercise.activity == "strength" && !raceRules.plannedMeasures.isEmpty && !rulesLoaded {
-                    ProgressView("Henter avtalte regler")
-                    if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
-                } else if let rule = raceRules.manualStrengthRule(libraryID: libraryExerciseID) {
-                    ATHLTHManualStrengthReportFields(rule: rule, unit: exercise.unit,
+                    if let errorMessage {
+                        Label(errorMessage, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                        Button("Hent reglene på nytt") { ruleLoadRetry += 1 }
+                    } else {
+                        ProgressView("Henter avtalte regler")
+                    }
+                } else if raceRules.resultRule(libraryID: libraryExerciseID, activity: exercise.activity) == .unavailable {
+                    Label("De avtalte resultatreglene kunne ikke valideres. Lukk og åpne øvelsen på nytt.", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.secondary)
+                } else if case .manual(let rule) = raceRules.resultRule(libraryID: libraryExerciseID, activity: exercise.activity) {
+                    ATHLTHManualStrengthReportFields(rule: rule, unit: rule.manualResultUnit,
                         enabled: ownsReport && exercise.canSubmit) { attempts, note in
                             try await onSubmitManual(attempts, note)
                             dismiss()
@@ -981,8 +990,9 @@ private struct ATHLTHSharedExerciseReportSheet: View {
             }
             .navigationTitle("Registrer resultat").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } } }
-            .task {
+            .task(id: ruleLoadRetry) {
                 guard ownsReport else { return }
+                errorMessage = nil
                 let candidates = try? await ATHLTHTournamentLobbyCloudService().candidates(tournamentID: tournamentID)
                 guard ownsReport, !Task.isCancelled else { return }
                 libraryExerciseID = candidates?.first(where: { $0.id == exercise.candidateID })?.exerciseID
@@ -992,7 +1002,7 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                     errorMessage = "Kunne ikke hente øvelsesreglene. Lukk og prøv igjen."
                     return
                 }
-                if raceRules.manualStrengthRule(libraryID: libraryExerciseID) != nil { return }
+                guard raceRules.resultRule(libraryID: libraryExerciseID, activity: exercise.activity) == .standard else { return }
                 personalBaseline = ATHLTHCompetitionLocalResult.personalBaseline(
                     exercise: exercise, libraryExerciseID: libraryExerciseID,
                     health: ownHealthHistory, phone: ownPhoneHistory, strength: ownStrengthHistory, venue: venue
@@ -1027,6 +1037,7 @@ struct ATHLTHManualStrengthReportFields: View {
         var weight = ""
         var seconds = ""
         var mass = ""
+        var timerStartedAt: TimeInterval? = nil
         var sets = [SetInput()]
     }
 
@@ -1055,6 +1066,7 @@ struct ATHLTHManualStrengthReportFields: View {
         return number(text)
     }
     private var attempts: [ATHLTHManualStrengthAttempt]? {
+        guard inputs.allSatisfy({ $0.timerStartedAt == nil }) else { return nil }
         let result = inputs.compactMap { input -> ATHLTHManualStrengthAttempt? in
             var attempt = ATHLTHManualStrengthAttempt(loadBasis: rule.loadBasis ?? .totalKilograms)
             if needsReps {
@@ -1126,7 +1138,36 @@ struct ATHLTHManualStrengthReportFields: View {
                     }
                 }
                 if needsTime {
+                    if enabled {
+                        if let start = input.timerStartedAt {
+                            TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                                let elapsed = max(0, ProcessInfo.processInfo.systemUptime - start)
+                                let limit = rule.measure == .repsInTime ? Double(rule.durationSeconds) : Double.infinity
+                                VStack(alignment: .leading) {
+                                    HStack {
+                                        Text(min(elapsed, limit).formatted(.number.precision(.fractionLength(1))) + " sek")
+                                            .font(.title3.monospacedDigit().weight(.semibold))
+                                        Spacer()
+                                        Button(elapsed >= limit ? "Bruk tiden" : "Stopp") {
+                                            input.seconds = String((min(elapsed, limit) * 10).rounded(.down) / 10)
+                                            input.timerStartedAt = nil
+                                        }.buttonStyle(.borderless)
+                                    }
+                                    if elapsed >= limit {
+                                        Label("Tiden er ute", systemImage: "timer").font(.caption.weight(.semibold))
+                                    }
+                                }
+                            }
+                        } else {
+                            Button("Start stoppeklokke", systemImage: "timer") {
+                                input.timerStartedAt = ProcessInfo.processInfo.systemUptime
+                            }.buttonStyle(.borderless)
+                        }
+                        Text("Stoppeklokken er kun et hjelpemiddel. Du bekrefter selv resultatet.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     TextField("Tid (sek)", text: $input.seconds).keyboardType(.decimalPad)
+                        .disabled(input.timerStartedAt != nil)
                     if rule.measure == .repsInTime {
                         Text("Maksimalt \(rule.durationSeconds) sekunder.")
                             .font(.caption).foregroundStyle(.secondary)

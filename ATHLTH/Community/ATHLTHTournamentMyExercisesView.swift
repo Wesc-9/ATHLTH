@@ -116,8 +116,16 @@ struct ATHLTHTournamentMyExercisesView: View {
             await reload()
         }
         .fullScreenCover(item: $reportSlot) { slot in
-            if let candidate = candidates.first(where: { $0.id == slot.candidateID }),
-               let rule = tournament.raceRules.manualStrengthRule(libraryID: candidate.exerciseID) {
+            let candidate = candidates.first(where: { $0.id == slot.candidateID })
+            let resolution = tournament.raceRules.resultRule(libraryID: candidate?.exerciseID,
+                activity: candidate?.activityTemplateID != nil ? "cardio" : "strength")
+            if resolution == .unavailable {
+                NavigationStack {
+                    ContentUnavailableView("Resultatregler utilgjengelige", systemImage: "exclamationmark.triangle",
+                        description: Text("Lukk og hent øvelseslisten på nytt før du registrerer resultat."))
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { reportSlot = nil } } }
+                }
+            } else if case .manual(let rule) = resolution {
                 NavigationStack {
                     Form {
                         ATHLTHManualStrengthReportFields(rule: rule, unit: rule.manualResultUnit,
@@ -344,22 +352,26 @@ struct ATHLTHTournamentMyExercisesView: View {
             let newSlots = try await exercises
             async let recorded = cloud.completions(slotIDs: newSlots.map(\.id))
             async let exerciseNamesTask = cloud.candidateNames(newCandidates)
+            let ids = Array(Set(newCandidates.map(\.lookupID)))
+            let newCompletions = try await recorded
+            let newNames = try await exerciseNamesTask
+            let newMetrics = tournament.raceRules.scoringMode != nil
+                ? try await cloud.exerciseMetrics(ids: ids) : [:]
+            async let detailsRequest = try? cloud.competitionExerciseDetails(ids: ids)
+            async let pacesRequest = try? ATHLTHCompetitionEffectiveExercisePace.load(tournamentID: tournament.id)
+            let details = await detailsRequest ?? []
+            let paces = await pacesRequest ?? []
+            guard !Task.isCancelled, session.signedIn, session.profile.userID == userID else { return }
             candidates = newCandidates
             slots = newSlots
-            completions = try await recorded
-            exerciseNames = try await exerciseNamesTask
-            if tournament.raceRules.scoringMode != nil {
-                exerciseMetrics = try await cloud.exerciseMetrics(ids: newCandidates.map(\.lookupID))
-            }
-            let details = (try? await cloud.competitionExerciseDetails(ids: Array(Set(newCandidates.map(\.lookupID))))) ?? []
-            let paces = (try? await ATHLTHCompetitionEffectiveExercisePace.load(tournamentID: tournament.id)) ?? []
-            guard !Task.isCancelled else { return }
+            completions = newCompletions
+            exerciseNames = newNames
+            exerciseMetrics = newMetrics
             exerciseDetails = Dictionary(details.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             effectivePaces = paces
             errorMessage = nil
         } catch {
-            effectivePaces = []
-            exerciseDetails = [:]
+            guard !Task.isCancelled, session.signedIn, session.profile.userID == userID else { return }
             errorMessage = "Kunne ikke hente øvelsesfrister: " +
                 error.localizedDescription
         }

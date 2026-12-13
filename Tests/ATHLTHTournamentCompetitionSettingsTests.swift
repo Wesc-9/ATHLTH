@@ -11,6 +11,25 @@ final class ATHLTHTournamentCompetitionSettingsTests: XCTestCase {
         ]
     }
 
+    func testIdenticalEnvironmentOverridesAreSafeToPublishButDistinctOnesAreNot() {
+        let id = UUID()
+        var settings = ATHLTHTournamentCompetitionSettings()
+        settings.environment = .gym
+        settings.selectedExerciseIDs = [id]
+        settings.activityEnvironments["strength"] = .gym
+        settings.exerciseEnvironments[id] = .gym
+        XCTAssertTrue(settings.environmentsCanPublish(activities: [.strength]))
+        settings.removeRedundantEnvironmentOverrides(activities: [.strength])
+        XCTAssertTrue(settings.activityEnvironments.isEmpty)
+        XCTAssertTrue(settings.exerciseEnvironments.isEmpty)
+        XCTAssertEqual(settings.environment, .gym)
+        settings.environment = .any
+        settings.exerciseEnvironments[id] = .gym
+        XCTAssertFalse(settings.environmentsCanPublish(activities: [.strength]))
+        settings.removeRedundantEnvironmentOverrides(activities: [.strength])
+        XCTAssertEqual(settings.exerciseEnvironments[id], .gym)
+    }
+
     func testPublishedManualMeasureReopensWithoutDuplicateCatalogID() {
         let standard = UUID()
         let custom = UUID()

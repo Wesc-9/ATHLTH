@@ -160,6 +160,34 @@ final class ATHLTHCompetitionRaceRulesTests: XCTestCase {
         XCTAssertNotNil(settings.validationIssue)
     }
 
+    func testUnifiedResultRuleNeverFallsBackForConflictingManualRules() {
+        let id = UUID()
+        var rule = ATHLTHCompetitionMeasureDraft(activity: .strength, measure: .repsInTime,
+            libraryID: id, libraryName: "Armheving")
+        var rules = ATHLTHCompetitionRaceRules()
+        rules.measureDrafts = [rule]
+        XCTAssertEqual(rules.resultRule(libraryID: id, activity: "strength"), .manual(rule))
+        XCTAssertEqual(rules.resultRule(libraryID: UUID(), activity: "strength"), .standard)
+        XCTAssertEqual(rules.resultRule(libraryID: nil, activity: "strength"), .unavailable)
+        XCTAssertEqual(rules.resultRule(libraryID: nil, activity: "running"), .standard)
+        rule.id = UUID()
+        rules.measureDrafts?.append(rule)
+        XCTAssertEqual(rules.resultRule(libraryID: id, activity: "strength"), .unavailable)
+    }
+
+    func testCompetitionPointMethodsHandleTiesAndWeights() {
+        let values: [Double] = [10, 10, 8]
+        let handicaps = [0, 0, 0]
+        XCTAssertEqual(ATHLTHCompetitionRaceRules.previewPoints(mode: .ranking, metric: "repetitions",
+            values: values, handicaps: handicaps, basePoints: 2, weight: 3, goal: nil), [18, 18, 6])
+        XCTAssertEqual(ATHLTHCompetitionRaceRules.previewPoints(mode: .winner, metric: "repetitions",
+            values: values, handicaps: handicaps, basePoints: 2, weight: 3, goal: nil), [6, 6, 0])
+        XCTAssertEqual(ATHLTHCompetitionRaceRules.previewPoints(mode: .completion, metric: "repetitions",
+            values: values, handicaps: handicaps, basePoints: 2, weight: 3, goal: nil), [6, 6, 6])
+        XCTAssertEqual(ATHLTHCompetitionRaceRules.previewPoints(mode: .target, metric: "fastest_time",
+            values: values, handicaps: handicaps, basePoints: 2, weight: 3, goal: 9), [0, 0, 6])
+    }
+
     func testUnifiedDuelModeRoundTripsThroughSharedRaceRules() throws {
         var rules = ATHLTHCompetitionRaceRules()
         rules.duelMode = true

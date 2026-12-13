@@ -234,10 +234,20 @@ struct ATHLTHTournamentCompetitionSettings: Codable, Equatable {
         }
     }
 
-    /// Hierarchical rules may be saved as recipes, but must never be
-    /// published with a server that would discard their restrictions.
+    /// Identical overrides can be removed without weakening requirements.
+    /// Distinct rules remain blocked until the server validates them.
     func environmentsCanPublish(activities: Set<ATHLTHTournamentActivity>) -> Bool {
-        activityEnvironments.isEmpty && exerciseEnvironments.isEmpty && environment.canPublish(for: activities)
+        environment.canPublish(for: activities) &&
+        activityEnvironments.allSatisfy { key, value in
+            ATHLTHTournamentActivity(rawValue: key).map { activities.contains($0) } == true && value == environment
+        } &&
+        exerciseEnvironments.allSatisfy { editorExerciseIDs.contains($0.key) && $0.value == environment }
+    }
+
+    mutating func removeRedundantEnvironmentOverrides(activities: Set<ATHLTHTournamentActivity>) {
+        guard environmentsCanPublish(activities: activities) else { return }
+        activityEnvironments.removeAll()
+        exerciseEnvironments.removeAll()
     }
 
     // Preserve the server's existing meeting_place contract. The optional
