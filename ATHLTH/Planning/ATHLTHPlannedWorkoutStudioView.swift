@@ -1759,7 +1759,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                     HStack(spacing: 9) {
                     ATHLTHWorkoutFormatArtwork(kind: .intervals, size: 40)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(compact?.displayTitle ?? summary?.displayName ?? ATHLTHLocalization.choose(
+                        Text(summary?.displayName ?? ATHLTHLocalization.choose(
                             english: "Interval sequence", norwegian: "Intervallrekke"
                         ))
                         .font(.subheadline.weight(.semibold))
