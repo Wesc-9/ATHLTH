@@ -162,14 +162,7 @@ struct ATHLTHSharedEventExerciseRow: Decodable, Identifiable {
         case evidenceNote = "evidence_note"
     }
     var unit: String {
-        switch metric {
-        case "distance", "time", "fastest_time": "sek"
-        case "duration": "m"
-        case "kilograms": "kg"
-        case "volume": "kg × reps"
-        case "ratio": "× kroppsvekt"
-        default: "repetisjoner"
-        }
+        ATHLTHCompetitionRaceRules.ScalarResultMetric(rawValue: metric)?.unit ?? ""
     }
     var instruction: String {
         switch metric {

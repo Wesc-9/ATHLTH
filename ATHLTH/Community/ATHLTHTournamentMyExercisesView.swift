@@ -175,6 +175,10 @@ struct ATHLTHTournamentMyExercisesView: View {
         match: ATHLTHTournamentRemoteMatch
     ) -> some View {
         let candidate = candidates.first { $0.id == slot.candidateID }
+        let manualRule = tournament.raceRules.manualStrengthRule(libraryID: candidate?.exerciseID)
+        let metric = (manualRule?.manualMetric ?? candidate.flatMap {
+            exerciseDetails[$0.lookupID]?.metric ?? exerciseMetrics[$0.lookupID]
+        }).flatMap(ATHLTHCompetitionRaceRules.ScalarResultMetric.init(rawValue:))
         let ownCompletion = completions.first {
             $0.matchExerciseID == slot.id && $0.userID == userID
         }
@@ -200,6 +204,16 @@ struct ATHLTHTournamentMyExercisesView: View {
                     } ?? "Øvelse \(slot.position)")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(ATHLTHArenaV3Style.ink)
+                    if let rule = manualRule {
+                        Text(rule.manualRuleSummary)
+                            .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+                    }
+                    if let score = ownCompletion?.measuredScore,
+                       let formatted = metric?.formattedResult(score) {
+                        Text("Ditt registrerte resultat: " + formatted)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(ATHLTHArenaV3Style.ink)
+                    }
                     if tournament.raceRules.discipline == .sprint {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
                             let start = slot.scheduledAt.addingTimeInterval(
@@ -274,7 +288,7 @@ struct ATHLTHTournamentMyExercisesView: View {
             if let opponent = unreviewedOpponent,
                slot.state == "pending" {
                 VStack(alignment: .leading,spacing: 7) {
-                    Text(opponent.measuredScore.map { "Motstanderens måling: " + $0.formatted() } ?? "Motstanderen har registrert øvelsen.")
+                    Text(opponent.measuredScore.flatMap { metric?.formattedResult($0) }.map { "Motstanderens måling: " + $0 } ?? "Motstanderen har registrert øvelsen.")
                         .font(.caption)
                     HStack(spacing: 15) {
                         Button("Godkjenn") {

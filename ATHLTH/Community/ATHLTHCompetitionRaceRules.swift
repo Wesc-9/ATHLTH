@@ -466,6 +466,22 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
         case distance, duration, time, repetitions, kilograms, volume, ratio
         case fastestTime = "fastest_time"
 
+        var unit: String {
+            switch self {
+            case .distance, .time, .fastestTime: "sek"
+            case .duration: "m"
+            case .repetitions: "repetisjoner"
+            case .kilograms: "kg"
+            case .volume: "kg × reps"
+            case .ratio: "× kroppsvekt"
+            }
+        }
+
+        func formattedResult(_ value: Double) -> String? {
+            guard accepts(value) else { return nil }
+            return value.formatted(.number.precision(.fractionLength(0...3))) + " " + unit
+        }
+
         var inputTitle: String {
             switch self {
             case .distance, .time, .fastestTime: "Resultat i sekunder"
