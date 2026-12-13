@@ -678,19 +678,26 @@ extension Array where Element == WorkoutTemplateBlock {
     }
 
     var exceedsExecutionLimit: Bool {
-        // Skip allocating execution steps on every editor redraw for ordinary recipes.
-        guard count > 1_000 / 39 else { return false }
-        var upperBound = 0
-        for block in self {
-            if block.groupID != nil {
-                upperBound += 20
-            } else if block.kind == .exercise {
-                let sets = Swift.min(20, Swift.max(1, block.setCount ?? 1))
-                upperBound += sets + ((block.restBetweenSetsSeconds ?? 0) > 0 ? sets - 1 : 0)
+        // Count the canonical execution sequence without allocating or copying
+        // exercise snapshots on every editor redraw. Match expandedSteps.
+        var cursor = 0
+        var total = 0
+        while cursor < count {
+            let current = self[cursor]
+            if let groupID = current.groupID, let kind = current.groupKind {
+                let start = cursor
+                while cursor < count && self[cursor].groupID == groupID { cursor += 1 }
+                let maximum = kind == .intervals ? ATHLTHIntervalRecipeEditing.maximumRounds : 20
+                let rounds = Swift.min(Swift.max(current.groupRounds ?? 1, 1), maximum)
+                let skipsFinal = self[cursor - 1].isRestOrActiveRecovery &&
+                    (rounds > 1 || kind == .circuit || kind == .superset)
+                total += (cursor - start) * rounds - (skipsFinal ? 1 : 0)
             } else {
-                upperBound += 1
+                cursor += 1
+                let sets = current.kind == .exercise ? Swift.min(Swift.max(current.setCount ?? 1, 1), 20) : 1
+                total += sets + ((current.restBetweenSetsSeconds ?? 0) > 0 ? sets - 1 : 0)
             }
-            if upperBound > 1_000 { return expandedSteps(limit: 1_001).count > 1_000 }
+            if total > 1_000 { return true }
         }
         return false
     }
@@ -791,7 +798,8 @@ extension Array where Element == WorkoutTemplateBlock {
                     cursor += 1
                 }
                 let members = Array(self[start..<cursor])
-                let rounds = Swift.min(Swift.max(current.groupRounds ?? 1, 1), 20)
+                let maximum = current.groupKind == .intervals ? ATHLTHIntervalRecipeEditing.maximumRounds : 20
+                let rounds = Swift.min(Swift.max(current.groupRounds ?? 1, 1), maximum)
                 let stationCount = members.filter { $0.kind == .exercise }.count
                 for round in 1...rounds {
                     for (position, member) in members.enumerated() {
@@ -7512,11 +7520,16 @@ struct WorkoutTemplateBuilderView: View {
                 Stepper(tr("Repetitions", "Repetisjoner") + ": \(summary.rounds)", value: Binding(
                     get: { ATHLTHIntervalRecipeEditing.summary(for: group, in: blocks)?.rounds ?? summary.rounds },
                     set: { updateWorkbenchInterval(group, rounds: $0, finalRecovery: summary.hasFinalRecovery) }
-                ), in: 1...20)
+                ), in: 1...max(1, ATHLTHIntervalRecipeEditing.maximumRounds(
+                    availableBlocks: ATHLTHIntervalRecipeEditing.maximumEditableBlocks - blocks.filter { $0.groupID != group }.count,
+                    finalRecovery: summary.hasFinalRecovery
+                )))
                 Toggle(tr("Recovery after final effort", "Pause etter siste drag"), isOn: Binding(
                     get: { ATHLTHIntervalRecipeEditing.summary(for: group, in: blocks)?.hasFinalRecovery ?? false },
                     set: { updateWorkbenchInterval(group, rounds: summary.rounds, finalRecovery: $0) }
                 )).tint(studioAccent)
+                    .disabled(!summary.hasFinalRecovery &&
+                        summary.rounds * 2 + blocks.filter { $0.groupID != group }.count > ATHLTHIntervalRecipeEditing.maximumEditableBlocks)
                 let members = blocks.filter { $0.groupID == group }
                 Picker(tr("Step", "Deløkt"), selection: Binding<UUID?>(
                     get: { inlineStudioStepID },
@@ -11447,13 +11460,13 @@ struct WorkoutTemplateBuilderView: View {
         memberIndices: [Int], rounds: Int
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(1...min(max(rounds, 1), 20), id: \.self) { round in
+            ForEach(1...min(max(rounds, 1), ATHLTHIntervalRecipeEditing.maximumRounds), id: \.self) { round in
                 VStack(alignment: .leading, spacing: 5) {
                     Text(tr("Round", "Runde") + " \(round)")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(studioInk)
                     ForEach(memberIndices, id: \.self) { index in
-                        if !(round == min(max(rounds, 1), 20) &&
+                        if !(round == min(max(rounds, 1), ATHLTHIntervalRecipeEditing.maximumRounds) &&
                              index == memberIndices.last &&
                              blocks[index].isRestOrActiveRecovery &&
                              rounds > 1) {
@@ -12082,6 +12095,7 @@ struct WorkoutTemplateBuilderView: View {
         ATHLTHIntervalGroupAdjustmentView(
             groupID: draft.id,
             blocks: draft.recipe,
+            availableBlockCapacity: max(0, ATHLTHIntervalRecipeEditing.maximumEditableBlocks - blocks.count),
             onDraftChange: { recipe in
                 guard pendingIntervalFormat?.id == draft.id else { return }
                 pendingIntervalFormat = ATHLTHPendingIntervalFormatDraft(

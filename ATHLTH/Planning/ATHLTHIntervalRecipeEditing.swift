@@ -5,6 +5,15 @@ import Foundation
 /// metadata gives the editor a stable accordion without repeating or deleting
 /// a final recovery during Watch execution.
 enum ATHLTHIntervalRecipeEditing {
+    // One interval limit for imported, compact and individually edited recipes.
+    static let maximumRounds = 60
+    static let maximumEditableBlocks = 200
+
+    static func maximumRounds(availableBlocks: Int, finalRecovery: Bool) -> Int {
+        guard availableBlocks > 0 else { return 0 }
+        return min(maximumRounds, (availableBlocks + (finalRecovery ? 0 : 1)) / 2)
+    }
+
     @MainActor
     static func newSeed(in phase: WorkoutPhaseKind, walking: Bool,
                         activeRecovery: Bool, entries: [ExerciseLibraryEntry]) -> [WorkoutTemplateBlock] {
@@ -53,7 +62,7 @@ enum ATHLTHIntervalRecipeEditing {
         guard items.first?.groupKind == .intervals,
               items.first?.groupRounds == 1 else { return nil }
         let efforts = items.filter { $0.kind == .run && !$0.isActiveRecovery }
-        guard efforts.count >= 1, efforts.count <= 20 else { return nil }
+        guard efforts.count >= 1, efforts.count <= maximumRounds else { return nil }
         // Respect individually edited targets without ever synthesizing rounds.
         let recovering = items.filter(\.isRestOrActiveRecovery)
         guard recovering.count == efforts.count ||
@@ -98,7 +107,7 @@ enum ATHLTHIntervalRecipeEditing {
     ) -> [WorkoutTemplateBlock]? {
         guard let range = contiguousRange(for: groupID, in: source),
               summary(for: groupID, in: source) != nil,
-              (1...20).contains(rounds) else { return nil }
+              (1...maximumRounds).contains(rounds) else { return nil }
         let existing = Array(source[range])
         let efforts = existing.filter { $0.kind == .run && !$0.isActiveRecovery }
         let rests = existing.filter(\.isRestOrActiveRecovery)
@@ -131,7 +140,7 @@ enum ATHLTHIntervalRecipeEditing {
                 replaced.append(rest)
             }
         }
-        guard source.count - existing.count + replaced.count <= 200 else {
+        guard source.count - existing.count + replaced.count <= maximumEditableBlocks else {
             return nil
         }
         var updated = source
@@ -247,7 +256,7 @@ enum ATHLTHIntervalRecipeEditing {
               replacement.allSatisfy({ $0.groupID == groupID }),
               summary(for: groupID, in: replacement) != nil,
               Set(replacement.map(\.editorDragID)).count == replacement.count,
-              source.count - range.count + replacement.count <= 200 else { return nil }
+              source.count - range.count + replacement.count <= maximumEditableBlocks else { return nil }
         var updated = source
         updated.replaceSubrange(range, with: replacement)
         return renumbered(updated)

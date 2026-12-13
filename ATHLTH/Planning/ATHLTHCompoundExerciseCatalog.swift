@@ -65,7 +65,7 @@ struct ATHLTHCompoundExercise: Identifiable {
         // Hills, threshold and fartlek may contain the same explicit
         // effort/recovery sequence as a traditional interval. Preserve
         // existing native formats and never recast mixed or split phases.
-        let canGroupIntervals = (3...40).contains(blocks.count) &&
+        let canGroupIntervals = (3...(ATHLTHIntervalRecipeEditing.maximumRounds * 2)).contains(blocks.count) &&
             blocks.allSatisfy { $0.groupID == nil && $0.groupKind == nil } &&
             blocks.enumerated().allSatisfy { index, step in
                 index.isMultiple(of: 2)

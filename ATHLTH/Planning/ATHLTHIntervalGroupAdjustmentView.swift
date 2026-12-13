@@ -13,6 +13,16 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
     private let scopedRecovery: Bool?
     private let settingsOnly: Bool
     private let showsIndividualSteps: Bool
+    private let availableBlockCapacity: Int
+    private var roundLimit: Int {
+        max(1, ATHLTHIntervalRecipeEditing.maximumRounds(
+            availableBlocks: availableBlockCapacity, finalRecovery: finalRecovery
+        ))
+    }
+    private var canSaveRecipe: Bool {
+        draft.count <= availableBlockCapacity &&
+            ATHLTHIntervalRecipeEditing.summary(for: groupID, in: draft) != nil
+    }
     private var visibleSteps: [WorkoutTemplateBlock] {
         guard let scopedRecovery else { return draft }
         return draft.filter { $0.isRestOrActiveRecovery == scopedRecovery }
@@ -40,6 +50,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
         scopedRecovery: Bool? = nil,
         settingsOnly: Bool = false,
         showsIndividualSteps: Bool = true,
+        availableBlockCapacity: Int? = nil,
         onDraftChange: (([WorkoutTemplateBlock]) -> Void)? = nil,
         onCancel: (() -> Void)? = nil,
         onSave: @escaping ([WorkoutTemplateBlock]) -> Void
@@ -53,6 +64,8 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
         self.onCancel = onCancel
         let members = blocks.filter { $0.groupID == groupID }
         self.recipe = members
+        self.availableBlockCapacity = availableBlockCapacity ??
+            max(0, ATHLTHIntervalRecipeEditing.maximumEditableBlocks - (blocks.count - members.count))
         _draft = State(initialValue: members)
         let firstEffort = members.first {
             $0.kind == .run && !$0.isActiveRecovery
@@ -169,7 +182,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                               systemImage: "repeat")
                             .font(.headline)
                             .foregroundStyle(ink)
-                        Stepper(value: $rounds, in: 1...20) {
+                        Stepper(value: $rounds, in: 1...roundLimit) {
                             HStack {
                                 Text(tr("Number of efforts", "Antall drag"))
                                 Spacer()
@@ -181,6 +194,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                         Toggle(tr("Recovery after final effort",
                                   "Pause etter siste drag"), isOn: $finalRecovery)
                             .tint(bronze)
+                            .disabled(!finalRecovery && rounds * 2 > availableBlockCapacity)
                         Text("\(rounds) " + tr("efforts", "drag") + " · " +
                              "\(rounds - (finalRecovery ? 0 : 1)) " +
                              tr("recoveries", "pauser"))
@@ -349,6 +363,11 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(alignment: .leading, spacing: 8) {
+                    if !canSaveRecipe {
+                        Text(tr("Reduce the number of steps to fit this workout.", "Reduser antall deløkter for å få plass i økten."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     if scopedRecovery == nil {
                     HStack {
                         Label("\(rounds) " + tr("efforts", "drag"), systemImage: "repeat")
@@ -356,7 +375,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                             .foregroundStyle(ink)
                         Spacer()
                         Menu {
-                            ForEach(1...20, id: \.self) { count in
+                            ForEach(1...roundLimit, id: \.self) { count in
                                 Button {
                                     rounds = count
                                 } label: {
@@ -422,6 +441,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                         .buttonStyle(.borderedProminent)
                         .tint(ATHLTHTheme.accentDeep)
                         .accessibilityIdentifier("interval-picker-done")
+                        .disabled(!canSaveRecipe)
                     }
                 }
                 .padding(.horizontal, 16)

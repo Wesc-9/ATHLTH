@@ -114,7 +114,7 @@ struct ATHLTHPlanInlineGroupComposer: View {
             }
 
             Stepper(tr("Rounds", "Antall runder") + ": \(rounds)",
-                    value: $rounds, in: 1...20)
+                    value: $rounds, in: 1...(isSuperset ? 20 : ATHLTHIntervalRecipeEditing.maximumRounds))
                 .font(.subheadline)
                 .tint(gold)
 
@@ -186,7 +186,7 @@ enum ATHLTHPlanInlineGroupFactory {
         rounds: Int, workSeconds: Int, recoverySeconds: Int,
         includeFinalRecovery: Bool
     ) -> [WorkoutTemplateBlock] {
-        guard (1...20).contains(rounds),
+        guard (1...ATHLTHIntervalRecipeEditing.maximumRounds).contains(rounds),
               workSeconds > 0, recoverySeconds > 0 else { return [] }
         let id = UUID()
         var result: [WorkoutTemplateBlock] = []

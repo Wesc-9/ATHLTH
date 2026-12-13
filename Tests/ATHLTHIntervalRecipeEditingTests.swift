@@ -85,6 +85,30 @@ final class ATHLTHIntervalRecipeEditingTests: XCTestCase {
     }
 
     @MainActor
+    func testSixtyEffortsRemainEditableAndExecuteAllSteps() throws {
+        let (id, original) = recipe()
+        let expanded = try XCTUnwrap(ATHLTHIntervalRecipeEditing.changing(
+            original, groupID: id, rounds: 60, finalRecovery: false
+        ))
+        XCTAssertEqual(expanded.count, 119)
+        let summary = try XCTUnwrap(ATHLTHIntervalRecipeEditing.summary(for: id, in: expanded))
+        XCTAssertEqual(summary.rounds, 60)
+        XCTAssertEqual(summary.recoveryCount, 59)
+        XCTAssertEqual(summary.exactSeconds, 119 * 30)
+        XCTAssertEqual(expanded.expandedForExecution().count, 119)
+        XCTAssertEqual(Set(expanded.map(\.editorDragID)).count, 119)
+        XCTAssertNil(ATHLTHIntervalRecipeEditing.changing(
+            original, groupID: id, rounds: 61, finalRecovery: false
+        ))
+        XCTAssertEqual(ATHLTHPlanInlineGroupFactory.intervals(
+            rounds: 60, workSeconds: 30, recoverySeconds: 30, includeFinalRecovery: false
+        ).count, 119)
+        XCTAssertEqual(ATHLTHIntervalRecipeEditing.maximumRounds(availableBlocks: 119, finalRecovery: false), 60)
+        XCTAssertEqual(ATHLTHIntervalRecipeEditing.maximumRounds(availableBlocks: 119, finalRecovery: true), 59)
+        XCTAssertEqual(ATHLTHIntervalRecipeEditing.maximumRounds(availableBlocks: 0, finalRecovery: false), 0)
+    }
+
+    @MainActor
     func testRoundCountPreservesExistingEditsAndAddsOnlyNewPairs() throws {
         let original = ATHLTHRunningExercisePreset.fourByFour.blocks(in: .main)
         let id = try XCTUnwrap(original.first?.groupID)

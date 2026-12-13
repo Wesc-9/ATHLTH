@@ -89,6 +89,24 @@ final class ATHLTHIntervalGroupEditingTests: XCTestCase {
         XCTAssertNil(ATHLTHIntervalGroupEditing.individualSteps(in: original, groupID: UUID()))
     }
 
+    func testLegacySixtyRoundIntervalDoesNotSilentlyLoseEfforts() throws {
+        let (id, source) = recipe(rounds: 60)
+        let steps = source.expandedForExecution()
+        XCTAssertEqual(steps.count, 119)
+        XCTAssertEqual(steps.filter { !$0.isRestOrActiveRecovery }.count, 60)
+        XCTAssertFalse(steps.last?.isRestOrActiveRecovery ?? true)
+        XCTAssertEqual(ATHLTHIntervalGroupEditing.individualSteps(
+            in: source, groupID: id, keepingEditableGroup: true
+        )?.count, 119)
+    }
+
+    func testExpandedLimitCountsLongIntervalsWithoutMaterializingSteps() {
+        let groups = (0..<9).flatMap { _ in recipe(rounds: 60).1 }
+        XCTAssertTrue(groups.exceedsExecutionLimit)
+        XCTAssertFalse(Array(groups.prefix(16)).exceedsExecutionLimit)
+        XCTAssertEqual(Array(groups.prefix(16)).expandedForExecution().count, 952)
+    }
+
     func testExpansionRejectsRecipesThatWouldExceedEditablePlanLimit() {
         let (group, original) = recipe(rounds: 20)
         let large = Array(repeating: original[0], count: 11)

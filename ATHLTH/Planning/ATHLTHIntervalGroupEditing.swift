@@ -51,11 +51,12 @@ enum ATHLTHIntervalGroupEditing {
               indices.count == last - first + 1,
               blocks[first].groupKind == .intervals else { return nil }
         let members = Array(blocks[first...last])
-        let rounds = min(max(blocks[first].groupRounds ?? 1, 1), 20)
+        let rounds = blocks[first].groupRounds ?? 1
+        guard (1...ATHLTHIntervalRecipeEditing.maximumRounds).contains(rounds) else { return nil }
         // Reject an over-limit draft rather than silently truncate its recipe.
         let expected = members.count * rounds -
-            (rounds > 1 && members.last?.kind == .rest ? 1 : 0)
-        guard expected <= 1_000, blocks.count - members.count + expected <= 200 else {
+            (rounds > 1 && members.last?.isRestOrActiveRecovery == true ? 1 : 0)
+        guard expected <= 1_000, blocks.count - members.count + expected <= ATHLTHIntervalRecipeEditing.maximumEditableBlocks else {
             return nil
         }
         return first...last
