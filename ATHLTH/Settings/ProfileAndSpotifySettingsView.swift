@@ -1922,6 +1922,8 @@ struct PersonalHealthProfileView: View {
     @State private var editingField: HealthProfileField?
     @State private var refreshingAppleHealth = false
     @State private var showingHealthProfileSaveError = false
+    @State private var appleProfileValueMessage: String?
+    @State private var refreshingAppleProfileField = false
 
     var body: some View {
         ScrollView {
@@ -1989,8 +1991,8 @@ struct PersonalHealthProfileView: View {
                           systemImage: "lock.shield")
                         .font(.headline)
                     Text(ATHLTHLocalization.choose(
-                        english: "Sync saved profile values privately via ATHLTH. Heart-rate zones follow your maximum heart rate. This is separate from Apple Health and AI sharing.",
-                        norwegian: "Synkroniser lagrede profilverdier privat via ATHLTH. Pulssonene følger makspulsen din. Dette er separat fra Apple Health og AI-deling."))
+                        english: "Apple Health profile values stay on your device. Manually saved values and your chosen maximum heart rate can follow your ATHLTH account. This is separate from Apple Health permissions and AI sharing.",
+                        norwegian: "Profilverdier fra Apple Health blir på enheten. Manuelt lagrede verdier og valgt makspuls kan følge ATHLTH-kontoen din. Dette er separat fra Apple Health-tillatelser og AI-deling."))
                         .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
                     if profileSync.isBusy { ProgressView() }
                     if !profileSync.status.isEmpty {
@@ -2029,8 +2031,8 @@ struct PersonalHealthProfileView: View {
             Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt"), role: .cancel) {}
         } message: {
             Text(ATHLTHLocalization.choose(
-                english: "Your birth date, calculation sex, height, weight and maximum heart rate (including its selected workout source ID/date) are stored on ATHLTH's Supabase server to sync devices you authorize. No raw HealthKit samples are sent by this feature. Optional; you may withdraw at any time. The local profile stays available.",
-                norwegian: "Fødselsdato, kjønn for helseberegninger, høyde, vekt og makspuls (inkludert valgt øktkildes ID/dato) lagres på ATHLTHs Supabase-server for å synkronisere enheter du godkjenner. Funksjonen sender ikke råmålinger fra Apple Health. Frivillig; samtykket kan trekkes tilbake når som helst. Lokal profil beholdes."))
+                english: "I consent to ATHLTH storing manually saved birth date, calculation sex, height, weight and my chosen maximum heart rate (including source ID/date if selected) on its Supabase server for synchronization across devices signed into my account. Imported Apple Health profile values and raw samples are not copied by this feature. Optional; withdraw in this menu at any time. Local values remain available.",
+                norwegian: "Jeg samtykker til at ATHLTH lagrer manuelt registrert fødselsdato, kjønn for helseberegninger, høyde, vekt og valgt makspuls (inkludert øktkildens ID/dato hvis valgt) på Supabase-serveren for synkronisering mellom enheter innlogget på kontoen min. Importerte Apple Health-profilverdier og råmålinger kopieres ikke av funksjonen. Frivillig; samtykket kan trekkes tilbake her når som helst. Lokale verdier beholdes."))
         }
         .confirmationDialog(ATHLTHLocalization.choose(english: "Turn off account sync?", norwegian: "Slå av kontosynkronisering?"),
                             isPresented: $showingProfileSyncRevoke, titleVisibility: .visible) {
@@ -2052,7 +2054,7 @@ struct PersonalHealthProfileView: View {
             }
             Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt"), role: .cancel) {}
         } message: {
-            Text(ATHLTHLocalization.choose(english: "Choosing a copy replaces the other profile's values, including missing fields.", norwegian: "Valget erstatter verdiene i den andre profilen, også felter som mangler."))
+            Text(ATHLTHLocalization.choose(english: "This resolves the account-synced values only. Apple Health values stay local unless an explicit account value overrides the same field. Older values with unknown sources are not uploaded.", norwegian: "Valget gjelder kun kontosynkroniserte verdier. Apple Health-verdier forblir lokale med mindre en uttrykkelig kontoverdi overstyrer samme felt. Eldre verdier med ukjent kilde lastes ikke opp."))
         }
     }
 
@@ -2259,6 +2261,16 @@ struct PersonalHealthProfileView: View {
         return "\(bpm) bpm" + suffix
     }
 
+    private func healthValueSourceLabel(_ field: HealthProfileField) -> String? {
+        guard let source = session.onboardingProfile?.resolvedHealthFieldSources[field.rawValue] else { return nil }
+        switch source {
+        case .appleHealth: return "Apple Health"
+        case .manual: return ATHLTHLocalization.choose(english: "Manual", norwegian: "Manuelt")
+        case .account: return ATHLTHLocalization.choose(english: "ATHLTH account", norwegian: "ATHLTH-konto")
+        case .localUnknown: return ATHLTHLocalization.choose(english: "Stored locally", norwegian: "Lagret lokalt")
+        }
+    }
+
     private func healthDetailRow(
         _ field: HealthProfileField,
         value: String,
@@ -2266,6 +2278,7 @@ struct PersonalHealthProfileView: View {
     ) -> some View {
         Button {
             loadFromSession()
+            appleProfileValueMessage = nil
             editingField = field
         } label: {
             HStack(spacing: 12) {
@@ -2274,9 +2287,15 @@ struct PersonalHealthProfileView: View {
                     .foregroundStyle(ATHLTHTheme.premiumGold)
                     .frame(width: 34)
 
-                Text(field.title)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(ATHLTHTheme.primaryText)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(field.title)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(ATHLTHTheme.primaryText)
+                    if isSet, let source = healthValueSourceLabel(field) {
+                        Text(source).font(.caption2)
+                            .foregroundStyle(ATHLTHTheme.mutedText)
+                    }
+                }
 
                 Spacer(minLength: 10)
 
@@ -2460,6 +2479,24 @@ struct PersonalHealthProfileView: View {
                             maximumHeartRateSourceCards
                         }
                         .padding(.vertical, 8)
+                    }
+                }
+
+                if field != .maximumHeartRate, settings.appleHealthIntegrationEnabled, healthAuthorizationRequested {
+                    Section {
+                        Button {
+                            Task { await useAppleHealthValue(field) }
+                        } label: {
+                            if refreshingAppleProfileField { ProgressView() }
+                            else { Label(ATHLTHLocalization.choose(english: "Use Apple Health value", norwegian: "Bruk verdi fra Apple Health"), systemImage: "heart.text.square") }
+                        }
+                        .disabled(refreshingAppleProfileField)
+                        if let appleProfileValueMessage {
+                            Text(appleProfileValueMessage).font(.caption)
+                                .foregroundStyle(ATHLTHTheme.mutedText)
+                        }
+                    } footer: {
+                        Text(ATHLTHLocalization.choose(english: "Saving a manual value overrides Apple Health until you choose this source again.", norwegian: "En manuelt lagret verdi overstyrer Apple Health til du velger denne kilden igjen."))
                     }
                 }
 
@@ -2913,6 +2950,35 @@ struct PersonalHealthProfileView: View {
         }
     }
 
+    @MainActor
+    private func useAppleHealthValue(_ field: HealthProfileField) async {
+        guard let valueField = HealthProfileValueField(rawValue: field.rawValue),
+              valueField != .maximumHeartRate, session.signedIn,
+              settings.appleHealthIntegrationEnabled, health.hasRequestedAuthorization else { return }
+        let owner = session.profile.userID
+        refreshingAppleProfileField = true
+        appleProfileValueMessage = nil
+        defer { refreshingAppleProfileField = false }
+        await health.refreshPersonalDetails()
+        guard !Task.isCancelled, session.signedIn, session.profile.userID == owner,
+              editingField == field, settings.appleHealthIntegrationEnabled else { return }
+        let incoming = health.personalDetails
+        guard incoming.hasValue(valueField) else {
+            appleProfileValueMessage = ATHLTHLocalization.choose(english: "No value available from Apple Health. Your saved value is unchanged.", norwegian: "Ingen verdi tilgjengelig fra Apple Health. Lagret verdi er uendret.")
+            return
+        }
+        var values = session.onboardingProfile?.healthBasics ?? .empty
+        var sources = session.onboardingProfile?.resolvedHealthFieldSources ?? [:]
+        values.copy(valueField, from: incoming)
+        sources[field.rawValue] = .appleHealth
+        session.updatePersonalDetails(values, source: .mixed, fieldSources: sources)
+        guard session.checkpointTrainingContent() else {
+            showingHealthProfileSaveError = true
+            return
+        }
+        editingField = nil
+    }
+
     @discardableResult
     private func persistManualDetails(_ field: HealthProfileField) -> Bool {
         // Apply only the field the user edited, using the latest saved
@@ -2945,9 +3011,16 @@ struct PersonalHealthProfileView: View {
             existingSource == .appleHealth ||
             existingSource == .mixed
 
+        var sources = session.onboardingProfile?.resolvedHealthFieldSources ?? [:]
+        if isFieldSet(field) {
+            sources[field.rawValue] = .manual
+        } else {
+            sources.removeValue(forKey: field.rawValue)
+        }
         session.updatePersonalDetails(
             manualDetails,
-            source: keepsAppleHealthLinked ? .mixed : .manual
+            source: keepsAppleHealthLinked ? .mixed : .manual,
+            fieldSources: sources
         )
         // An explicit Save is a durability checkpoint, not a debounced write.
         guard session.checkpointTrainingContent() else {

@@ -507,8 +507,11 @@ private struct ATHLTHSceneRootView: View {
 
     private var sceneSync: AnyView {
         AnyView(sceneAccount
-        .onChange(of: appSession.onboardingProfile?.healthBasics) { _, _ in
+        .onChange(of: appSession.onboardingProfile?.accountHealthBasics) { _, _ in
             ATHLTHHealthProfileSyncStore.shared.schedule(session: appSession)
+        }
+        .onChange(of: appSession.onboardingCompleted) { _, completed in
+            if completed { ATHLTHHealthProfileSyncStore.shared.schedule(session: appSession) }
         }
         .task(id: "\(appSession.profile.userID)-\(appSession.signedIn)-\(scenePhase == .active)") {
             ATHLTHHealthProfileSyncStore.shared.switchAccount(
@@ -3060,7 +3063,9 @@ struct AppRootView: View {
         AnyView(
             lifecycleHealthSyncContent
         .onChange(of: health.personalDetails) { _, details in
-            guard let source = appSession.onboardingProfile?.personalDetailsSource,
+            guard appSession.signedIn, !appSession.previewModeEnabled,
+                  settings.appleHealthIntegrationEnabled, health.hasRequestedAuthorization,
+                  let source = appSession.onboardingProfile?.personalDetailsSource,
                   source == .appleHealth || source == .mixed,
                   details.hasAnyValue
             else {
@@ -3898,7 +3903,9 @@ struct AppRootView: View {
 
 
     private func syncAppleHealthProfileDetailsIfNeeded() {
-        guard let source = appSession.onboardingProfile?.personalDetailsSource,
+        guard appSession.signedIn, !appSession.previewModeEnabled,
+              settings.appleHealthIntegrationEnabled, health.hasRequestedAuthorization,
+              let source = appSession.onboardingProfile?.personalDetailsSource,
               source == .appleHealth || source == .mixed,
               health.personalDetails.hasAnyValue
         else {

@@ -29,6 +29,7 @@ final class ATHLTHHealthProfileSyncStore: ObservableObject {
     private var owner: UUID?
     private var generation = UUID()
     private var scheduled: Task<Void, Never>?
+    private var lastConsentProbe: Date?
 
     private struct Consent: Codable {
         let id: UUID
@@ -76,6 +77,7 @@ final class ATHLTHHealthProfileSyncStore: ObservableObject {
         scheduled = nil
         generation = UUID()
         owner = userID
+        lastConsentProbe = nil
         let saved = userID.flatMap { consent($0) }
         enabled = saved != nil && saved?.revokePending == false
         pendingRevocation = saved?.revokePending == true
@@ -85,7 +87,11 @@ final class ATHLTHHealthProfileSyncStore: ObservableObject {
     }
     func schedule(session: AppSessionStore) {
         switchAccount(session.signedIn && !session.previewModeEnabled ? session.profile.userID : nil)
-        guard enabled || pendingRevocation else { return }
+        guard owner != nil, session.onboardingCompleted else { return }
+        // Discover an existing account-wide consent without asking the user
+        // again on every device. No profile is uploaded during discovery.
+        if !enabled, !pendingRevocation, let lastConsentProbe,
+           Date().timeIntervalSince(lastConsentProbe) < 20 { return }
         guard !isBusy else { return } // foreground cadence reconciles any in-flight edits
         scheduled?.cancel()
         scheduled = Task { [weak self, weak session] in
@@ -97,7 +103,7 @@ final class ATHLTHHealthProfileSyncStore: ObservableObject {
 
     func perform(_ request: Request, session: AppSessionStore) async {
         switchAccount(session.signedIn && !session.previewModeEnabled ? session.profile.userID : nil)
-        guard let id = owner, !isBusy else { return }
+        guard let id = owner, !isBusy, session.onboardingCompleted else { return }
         var saved = consent(id)
         if case .revoke = request {
             guard var previous = saved else { return }
@@ -106,7 +112,6 @@ final class ATHLTHHealthProfileSyncStore: ObservableObject {
             saved = previous
             hasConflict = false
         }
-        if case .automatic = request, saved == nil { return }
         if client.auth.currentUser?.id != id {
             status = tr("Waiting for account connection.", "Venter på kontotilkobling.")
             return
@@ -116,13 +121,14 @@ final class ATHLTHHealthProfileSyncStore: ObservableObject {
         defer { if generation == stamp { isBusy = false } }
         func owns() -> Bool {
             !Task.isCancelled && generation == stamp && owner == id &&
-                session.signedIn && !session.previewModeEnabled && session.profile.userID == id &&
+                session.signedIn && session.onboardingCompleted && !session.previewModeEnabled && session.profile.userID == id &&
                 client.auth.currentUser?.id == id
         }
         do {
             let rows: [Remote] = try await client.from("health_profile_account_state")
                 .select("revision,consent_id,body_base64").eq("user_id", value: id).limit(1).execute().value
             guard owns() else { return }
+            lastConsentProbe = Date()
             let row = rows.first
             if let saved, saved.revokePending {
                 if let row, row.consent_id == saved.id {
@@ -137,13 +143,29 @@ final class ATHLTHHealthProfileSyncStore: ObservableObject {
                 return
             }
 
-            let local = session.onboardingProfile?.healthBasics ?? .empty
+            if case .automatic = request {
+                if let token = row?.consent_id {
+                    if saved?.id != token {
+                        // Only a server-side explicit consent authorizes this.
+                        saved = Consent(id: token, acknowledged: nil)
+                        setConsent(saved, userID: id)
+                    }
+                } else {
+                    if saved != nil {
+                        setConsent(nil, userID: id)
+                        status = tr("Account sync was disabled.", "Kontosynkronisering er slått av.")
+                    }
+                    hasConflict = false
+                    return
+                }
+            }
+            let local = session.onboardingProfile?.accountHealthBasics ?? .empty
             guard Self.valid(local) else { throw SyncError.invalid }
             let localData = try data(local)
             let localHash = fingerprint(localData)
             if case .enable = request {
                 if let row, let token = row.consent_id {
-                    saved = Consent(id: token, acknowledged: nil)
+                    saved = saved?.id == token ? saved : Consent(id: token, acknowledged: nil)
                     setConsent(saved, userID: id)
                 } else {
                     guard session.checkpointTrainingContent(), owns() else { throw SyncError.invalid }
@@ -170,6 +192,19 @@ final class ATHLTHHealthProfileSyncStore: ObservableObject {
             let remote = try JSONDecoder().decode(HealthProfileBasics.self, from: bytes)
             guard Self.valid(remote) else { throw SyncError.invalid }
             let remoteHash = fingerprint(try data(remote))
+            let explicitResolution: Bool
+            switch request {
+            case .useLocal, .useRemote: explicitResolution = true
+            default: explicitResolution = false
+            }
+            if !explicitResolution,
+               ATHLTHHybridHealthProfilePolicy.hasUnknownConflict(remote,
+                 current: session.onboardingProfile?.healthBasics ?? .empty,
+                 sources: session.onboardingProfile?.resolvedHealthFieldSources ?? [:]) {
+                hasConflict = true
+                status = tr("An older local value has an unknown source. Review your profile before choosing.", "En eldre lokal verdi har ukjent kilde. Kontroller profilen før du velger.")
+                return
+            }
             let action: ATHLTHHealthProfileSyncDecision.Action
             switch request {
             case .useLocal: action = .upload
@@ -191,8 +226,7 @@ final class ATHLTHHealthProfileSyncStore: ObservableObject {
                 current.acknowledged = localHash
             case .download:
                 guard owns() else { return }
-                let source = session.onboardingProfile?.personalDetailsSource
-                session.updatePersonalDetails(remote, source: source == .appleHealth || source == .mixed ? .mixed : .manual)
+                session.applyAccountHealthProfile(remote)
                 guard session.checkpointTrainingContent() else { throw SyncError.invalid }
                 current.acknowledged = remoteHash
             }

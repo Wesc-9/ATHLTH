@@ -465,6 +465,112 @@ struct UserGoalRecord: Identifiable, Codable, Hashable {
     }
 }
 
+/// Provenance is local metadata, never part of the cloud health payload.
+enum HealthProfileValueSource: String, Codable, Hashable {
+    case appleHealth, manual, account, localUnknown
+    var isAccountEligible: Bool { self == .manual || self == .account }
+}
+
+enum HealthProfileValueField: String, CaseIterable {
+    case dateOfBirth, healthSex, weight, height, maximumHeartRate
+}
+
+extension HealthProfileBasics {
+    func hasValue(_ field: HealthProfileValueField) -> Bool {
+        switch field {
+        case .dateOfBirth: dateOfBirth != nil
+        case .healthSex: healthSex != nil
+        case .weight: weightKilograms != nil
+        case .height: heightCentimeters != nil
+        case .maximumHeartRate: maximumHeartRateBPM != nil
+        }
+    }
+
+    mutating func copy(_ field: HealthProfileValueField, from other: HealthProfileBasics) {
+        switch field {
+        case .dateOfBirth: dateOfBirth = other.dateOfBirth
+        case .healthSex: healthSex = other.healthSex
+        case .weight: weightKilograms = other.weightKilograms
+        case .height: heightCentimeters = other.heightCentimeters
+        case .maximumHeartRate:
+            maximumHeartRateBPM = other.maximumHeartRateBPM
+            maximumHeartRateIsEstimated = other.maximumHeartRateBPM == nil ? nil : other.maximumHeartRateIsEstimated
+            maximumHeartRateUsesWorkoutPeak = other.maximumHeartRateBPM == nil ? nil : other.maximumHeartRateUsesWorkoutPeak
+            maximumHeartRateWorkoutID = other.maximumHeartRateBPM != nil && other.maximumHeartRateUsesWorkoutPeak == true ? other.maximumHeartRateWorkoutID : nil
+            maximumHeartRateWorkoutDate = other.maximumHeartRateBPM != nil && other.maximumHeartRateUsesWorkoutPeak == true ? other.maximumHeartRateWorkoutDate : nil
+        }
+    }
+
+    func valueEquals(_ field: HealthProfileValueField, _ other: HealthProfileBasics) -> Bool {
+        var lhs = Self.empty, rhs = Self.empty
+        lhs.copy(field, from: self)
+        rhs.copy(field, from: other)
+        return lhs == rhs
+    }
+}
+
+/// Keep the established effective HealthProfileBasics interface for all
+/// training consumers; restrict uploads to explicitly chosen account values.
+enum ATHLTHHybridHealthProfilePolicy {
+    typealias Sources = [String: HealthProfileValueSource]
+
+    static func legacySources(_ basics: HealthProfileBasics, source: PersonalDetailsSource) -> Sources {
+        var result: Sources = [:]
+        for field in HealthProfileValueField.allCases where basics.hasValue(field) {
+            if field == .maximumHeartRate || source == .manual { result[field.rawValue] = .manual }
+            else if source == .appleHealth { result[field.rawValue] = .appleHealth }
+            else { result[field.rawValue] = .localUnknown }
+        }
+        return result
+    }
+
+    static func accountValues(_ basics: HealthProfileBasics, sources: Sources) -> HealthProfileBasics {
+        var result = HealthProfileBasics.empty
+        for field in HealthProfileValueField.allCases where sources[field.rawValue]?.isAccountEligible == true {
+            result.copy(field, from: basics)
+        }
+        return result
+    }
+
+    static func mergeApple(_ incoming: HealthProfileBasics, into current: HealthProfileBasics,
+                           sources: Sources) -> (HealthProfileBasics, Sources) {
+        var values = current, result = sources
+        for field in HealthProfileValueField.allCases where field != .maximumHeartRate && incoming.hasValue(field) {
+            // Mixed legacy provenance is unknown: never guess it is manual
+            // or overwrite a possibly explicit value with a HealthKit reading.
+            if current.hasValue(field), result[field.rawValue] != .appleHealth { continue }
+            values.copy(field, from: incoming)
+            result[field.rawValue] = .appleHealth
+        }
+        return (values, result)
+    }
+
+    static func mergeAccount(_ incoming: HealthProfileBasics, into current: HealthProfileBasics,
+                             sources: Sources) -> (HealthProfileBasics, Sources) {
+        var values = current, result = sources
+        for field in HealthProfileValueField.allCases {
+            if incoming.hasValue(field) {
+                if !current.valueEquals(field, incoming) || result[field.rawValue]?.isAccountEligible != true {
+                    values.copy(field, from: incoming)
+                    result[field.rawValue] = .account
+                }
+            } else if result[field.rawValue]?.isAccountEligible == true {
+                // An account deletion must not delete an independent Apple value.
+                values.copy(field, from: .empty)
+                result.removeValue(forKey: field.rawValue)
+            }
+        }
+        return (values, result)
+    }
+
+    static func hasUnknownConflict(_ remote: HealthProfileBasics, current: HealthProfileBasics, sources: Sources) -> Bool {
+        HealthProfileValueField.allCases.contains { field in
+            sources[field.rawValue] == .localUnknown && current.hasValue(field) &&
+                remote.hasValue(field) && !current.valueEquals(field, remote)
+        }
+    }
+}
+
 struct OnboardingProfileData: Codable, Hashable {
     var dateOfBirth: Date?
     var healthSex: HealthSex?
@@ -476,6 +582,7 @@ struct OnboardingProfileData: Codable, Hashable {
     var maximumHeartRateWorkoutID: UUID? = nil
     var maximumHeartRateWorkoutDate: Date? = nil
     var personalDetailsSource: PersonalDetailsSource
+    var healthFieldSources: ATHLTHHybridHealthProfilePolicy.Sources? = nil
     var trainingFocus: TrainingFocus? = nil
     // Optional to decode profiles stored by earlier app versions.
     var trainingFocusIDs: [String]? = nil
@@ -483,6 +590,14 @@ struct OnboardingProfileData: Codable, Hashable {
     var currentGoal: UserGoalRecord?
     var interests: Set<ATHLTHInterest>
     var personalizedOfferConsent: PersonalizedOfferConsent
+
+    var resolvedHealthFieldSources: ATHLTHHybridHealthProfilePolicy.Sources {
+        healthFieldSources ?? ATHLTHHybridHealthProfilePolicy.legacySources(healthBasics, source: personalDetailsSource)
+    }
+
+    var accountHealthBasics: HealthProfileBasics {
+        ATHLTHHybridHealthProfilePolicy.accountValues(healthBasics, sources: resolvedHealthFieldSources)
+    }
 
     var healthBasics: HealthProfileBasics {
         HealthProfileBasics(

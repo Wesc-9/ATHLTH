@@ -653,12 +653,11 @@ final class AppSessionStore: ObservableObject {
 
     func updatePersonalDetails(
         _ basics: HealthProfileBasics,
-        source: PersonalDetailsSource
+        source: PersonalDetailsSource,
+        fieldSources: ATHLTHHybridHealthProfilePolicy.Sources? = nil
     ) {
         let existing = onboardingProfile
-
-        saveOnboardingProfile(
-            OnboardingProfileData(
+        let updated = OnboardingProfileData(
                 dateOfBirth: basics.dateOfBirth,
                 healthSex: basics.healthSex,
                 weightKilograms: basics.weightKilograms,
@@ -669,13 +668,15 @@ final class AppSessionStore: ObservableObject {
                 maximumHeartRateWorkoutID: basics.maximumHeartRateWorkoutID,
                 maximumHeartRateWorkoutDate: basics.maximumHeartRateWorkoutDate,
                 personalDetailsSource: source,
+                healthFieldSources: fieldSources ?? existing?.resolvedHealthFieldSources,
                 trainingFocus: existing?.trainingFocus,
                 trainingFocusIDs: existing?.trainingFocusIDs,
                 currentGoal: existing?.currentGoal,
                 interests: existing?.interests ?? [],
                 personalizedOfferConsent: existing?.personalizedOfferConsent ?? .notAsked
             )
-        )
+        guard updated != existing else { return }
+        saveOnboardingProfile(updated)
     }
 
 
@@ -719,49 +720,23 @@ final class AppSessionStore: ObservableObject {
         _ healthBasics: HealthProfileBasics
     ) {
         guard healthBasics.hasAnyValue else { return }
+        let current = onboardingProfile?.healthBasics ?? .empty
+        let sources = onboardingProfile?.resolvedHealthFieldSources ?? [:]
+        let (values, updatedSources) = ATHLTHHybridHealthProfilePolicy.mergeApple(
+            healthBasics, into: current, sources: sources)
+        let source: PersonalDetailsSource = updatedSources.values.contains(where: { $0 != .appleHealth }) ? .mixed : .appleHealth
+        updatePersonalDetails(values, source: source, fieldSources: updatedSources)
+    }
 
-        let existing = onboardingProfile
-        let merged = HealthProfileBasics(
-            dateOfBirth: healthBasics.dateOfBirth ?? existing?.dateOfBirth,
-            healthSex: healthBasics.healthSex ?? existing?.healthSex,
-            weightKilograms:
-                healthBasics.weightKilograms ?? existing?.weightKilograms,
-            heightCentimeters:
-                healthBasics.heightCentimeters ?? existing?.heightCentimeters,
-            maximumHeartRateBPM:
-                existing?.maximumHeartRateBPM ??
-                healthBasics.maximumHeartRateBPM,
-            maximumHeartRateIsEstimated:
-                existing?.maximumHeartRateBPM != nil
-                    ? existing?.maximumHeartRateIsEstimated
-                    : healthBasics.maximumHeartRateIsEstimated,
-            maximumHeartRateUsesWorkoutPeak:
-                existing?.maximumHeartRateBPM != nil
-                    ? existing?.maximumHeartRateUsesWorkoutPeak
-                    : healthBasics.maximumHeartRateUsesWorkoutPeak,
-            maximumHeartRateWorkoutID:
-                existing?.maximumHeartRateBPM != nil
-                    ? existing?.maximumHeartRateWorkoutID
-                    : healthBasics.maximumHeartRateWorkoutID,
-            maximumHeartRateWorkoutDate:
-                existing?.maximumHeartRateBPM != nil
-                    ? existing?.maximumHeartRateWorkoutDate
-                    : healthBasics.maximumHeartRateWorkoutDate
-        )
-
-        let usesManualFallback =
-            (healthBasics.dateOfBirth == nil && existing?.dateOfBirth != nil) ||
-            (healthBasics.healthSex == nil && existing?.healthSex != nil) ||
-            (healthBasics.weightKilograms == nil &&
-                existing?.weightKilograms != nil) ||
-            (healthBasics.heightCentimeters == nil &&
-                existing?.heightCentimeters != nil) ||
-            existing?.maximumHeartRateBPM != nil
-
-        updatePersonalDetails(
-            merged,
-            source: usesManualFallback ? .mixed : .appleHealth
-        )
+    func applyAccountHealthProfile(_ incoming: HealthProfileBasics) {
+        let current = onboardingProfile?.healthBasics ?? .empty
+        let sources = onboardingProfile?.resolvedHealthFieldSources ?? [:]
+        let (values, updatedSources) = ATHLTHHybridHealthProfilePolicy.mergeAccount(
+            incoming, into: current, sources: sources)
+        // Preserve local HealthKit integration and its independently acquired values.
+        let previous = onboardingProfile?.personalDetailsSource
+        let linked = previous == .appleHealth || previous == .mixed
+        updatePersonalDetails(values, source: linked ? .mixed : .manual, fieldSources: updatedSources)
     }
 
     func completeOnboarding() {
