@@ -19,13 +19,23 @@ enum ATHLTHCoverSafeArea {
 enum ATHLTHAppearance: String, CaseIterable {
     case original, champagne, midnightNavy
     static let storageKey = "athlth.appearance.theme"
+    static let defaultTheme: Self = .champagne
+    static let adminDefaultTheme: Self = .midnightNavy
+
+    static func canSelectTheme(signedIn: Bool, role: AccountRole?) -> Bool {
+        signedIn && role?.canAccessControlCenter == true
+    }
+
+    static func resolved(signedIn: Bool, role: AccountRole?, storedTheme: String?) -> Self {
+        guard canSelectTheme(signedIn: signedIn, role: role) else { return defaultTheme }
+        return storedTheme.flatMap(Self.init(rawValue:)) ?? adminDefaultTheme
+    }
+
     static var current: Self {
         let defaults = UserDefaults.standard
-        guard defaults.bool(forKey: "session.signedIn"),
-              let rawRole = defaults.string(forKey: "session.accountRole"),
-              let role = AccountRole(rawValue: rawRole),
-              role.canAccessControlCenter else { return .champagne }
-        return Self(rawValue: defaults.string(forKey: storageKey) ?? "") ?? .champagne
+        return resolved(signedIn: defaults.bool(forKey: "session.signedIn"),
+            role: defaults.string(forKey: "session.accountRole").flatMap(AccountRole.init(rawValue:)),
+            storedTheme: defaults.string(forKey: storageKey))
     }
 }
 

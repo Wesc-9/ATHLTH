@@ -12291,21 +12291,21 @@ struct WorkoutTemplateBuilderView: View {
             actionNotice = tr("This workout cannot be added here.", "Denne treningsøkten kan ikke legges til her.")
             return
         }
-        if isPlannedWorkout && !studioAdvanced && initialActivity == .running {
-            removeBasicOwnedBlocks()
+        let wasEmpty = blocks.isEmpty
+        blocks = ATHLTHWorkoutPhasePlacement.importingWorkout(
+            source.map { preparedEnvironmentBlock($0) }, into: blocks)
+        studioBasicOwnedBlockIDs.removeAll()
+        studioVisiblePhases.formUnion(blocks.map(\.resolvedPhase))
+        if wasEmpty {
+            title = workout.title
+            selectedPhase = blocks.first?.resolvedPhase ?? .main
+            selectedRouteID = workout.routeID
         }
-        // A full workout inserted into an empty builder keeps the source
-        // warm-up, main and cool-down. In an existing recipe, the athlete's
-        // selected destination phase is honored as before.
-        let importingWholeWorkout = blocks.isEmpty
-        let oldIDs = Set(blocks.map(\.editorDragID))
-        blocks = ATHLTHWorkoutPhasePlacement.insertingRecipe(
-            source.map { preparedEnvironmentBlock($0) },
-            into: blocks, destination: importingWholeWorkout ? nil : selectedPhase
-        )
-        if isPlannedWorkout && !studioAdvanced && initialActivity == .running {
-            studioBasicOwnedBlockIDs.formUnion(blocks.map(\.editorDragID).filter { !oldIDs.contains($0) })
-        }
+        manualDurationMinutes = nil
+        durationInputText = ""
+        studioBasicRunMode = ATHLTHBasicFreeRunPolicy.initialMode(blocks: blocks, routeID: selectedRouteID)
+        studioBasicWorkoutTitle = wasEmpty ? workout.title : nil
+        savedToMyWorkouts = false
         // Flush immediately after importing a library recipe; the user may
         // close the app before the next SwiftUI onChange/scene callback.
         persistWorkoutDraft()

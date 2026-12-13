@@ -14,7 +14,9 @@ enum ATHLTHUnifiedWorkout {
     static func editorBlocks(from workout: PlannedSession) -> [WorkoutTemplateBlock] {
         if !workout.resolvedWorkoutBlocks.isEmpty {
             return workout.resolvedWorkoutBlocks.map { source in
-                guard source.kind == .run, source.cardioActivity == nil else { return source }
+                guard source.kind == .run, source.cardioActivity == nil else {
+                    return ATHLTHCardioRecipePolicy.normalize(source)
+                }
                 var block = source
                 // Legacy walking recipes may omit the gait on the main
                 // effort as well as on their supporting phases.
@@ -24,7 +26,7 @@ enum ATHLTHUnifiedWorkout {
                           source.resolvedPhase == .warmup || source.resolvedPhase == .cooldown {
                     block.cardioActivity = .running
                 }
-                return block
+                return ATHLTHCardioRecipePolicy.normalize(block)
             }
         }
 
@@ -142,7 +144,7 @@ enum ATHLTHUnifiedWorkout {
                 blocks.append(timed)
             }
         }
-        return blocks
+        return ATHLTHCardioRecipePolicy.normalized(blocks)
     }
 
     /// A legacy simple cycling/rowing/HIIT/mobility/etc. plan may have a title,
@@ -273,12 +275,16 @@ enum ATHLTHUnifiedWorkout {
                             ),
                             phase: .recovery, sequence: blocks.count + 1
                         )
-                        if interval.recoveryStyle == .activeJog {
+                        if interval.recoveryStyle == .activeJog || (rest.distanceMeters ?? 0) > 0 {
                             recovery.kind = .run
                             recovery.activityTag = "active_recovery"
-                            recovery.cardioActivity = .walking
-                            recovery.exerciseSlug = "walking"
+                            let description = template.summary.lowercased()
+                            let explicitJog = template.isBuiltIn &&
+                                ["rolig jogg", "jogging recovery", "easy running between", "relaxed running"]
+                                    .contains { description.contains($0) }
+                            recovery.cardioActivity = ((rest.distanceMeters ?? 0) > 0 || explicitJog) ? .running : .walking
                             recovery.title = ATHLTHLocalization.choose(english: "Active recovery", norwegian: "Aktiv pause")
+                            recovery.exerciseSlug = ATHLTHIntervalCardioExercise(block: recovery).slug
                         }
                         if let groupID {
                             recovery.groupID = groupID

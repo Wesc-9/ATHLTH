@@ -218,7 +218,8 @@ struct ATHLTHLinkedExerciseDetailView: View {
                     entry: displayEntry(matched: matchedEntry),
                     selectionTitle: nil,
                     onSelect: nil,
-                    workoutEditor: workoutEditor
+                    workoutEditor: workoutEditor,
+                    onClose: { dismiss() }
                 )
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -271,13 +272,7 @@ struct ATHLTHLinkedExerciseDetailView: View {
                     .background(.regularMaterial)
                 }
             }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(ATHLTHLocalization.choose(
-                        english: "Close", norwegian: "Lukk"
-                    )) { dismiss() }
-                }
-            }
+ 
         }
     }
 }

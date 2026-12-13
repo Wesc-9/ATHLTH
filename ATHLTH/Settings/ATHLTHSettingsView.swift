@@ -123,7 +123,14 @@ struct ATHLTHSettingsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text(ATHLTHLocalization.choose(english: "Appearance", norwegian: "Utseende"))
                     .font(.headline)
-                Picker("Tema", selection: $appearanceTheme) {
+                Picker(ATHLTHLocalization.choose(english: "Theme", norwegian: "Tema"),
+                       selection: Binding(get: {
+                           let _ = appearanceTheme
+                           return ATHLTHAppearance.current.rawValue
+                       }, set: { value in
+                           guard canManageAppearance, ATHLTHAppearance(rawValue: value) != nil else { return }
+                           appearanceTheme = value
+                       })) {
                     Text("ATHLTH Original").tag(ATHLTHAppearance.original.rawValue)
                     Text("ATHLTH Champagne").tag(ATHLTHAppearance.champagne.rawValue)
                     Text("Midnight Navy").tag(ATHLTHAppearance.midnightNavy.rawValue)
@@ -443,7 +450,8 @@ struct ATHLTHSettingsView: View {
     }
 
     private var canManageAppearance: Bool {
-        session.signedIn && session.currentRole.canAccessControlCenter
+        !session.previewModeEnabled &&
+            ATHLTHAppearance.canSelectTheme(signedIn: session.signedIn, role: session.currentRole)
     }
 
     private var canShowDeveloperSettings: Bool {

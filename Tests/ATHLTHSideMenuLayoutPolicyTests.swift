@@ -201,13 +201,14 @@ final class ATHLTHiPadStudioSidebarPolicyTests: XCTestCase {
 
 
 final class ATHLTHAppearanceDefaultTests: XCTestCase {
-    func testMidnightNavyIsDefaultForAllRoles() {
+    func testDefaultThemeRespectsAdministratorAccess() {
         for role in AccountRole.allCases {
-            XCTAssertEqual(ATHLTHAppearance.resolved(signedIn: true, role: role, storedTheme: nil), .midnightNavy)
+            XCTAssertEqual(ATHLTHAppearance.resolved(signedIn: true, role: role, storedTheme: nil),
+                           role.canAccessControlCenter ? .midnightNavy : .champagne)
         }
-        XCTAssertEqual(ATHLTHAppearance.resolved(signedIn: false, role: .owner, storedTheme: "champagne"), .midnightNavy)
-        XCTAssertEqual(ATHLTHAppearance.resolved(signedIn: true, role: .user, storedTheme: "champagne"), .midnightNavy)
-        XCTAssertEqual(ATHLTHAppearance.resolved(signedIn: true, role: nil, storedTheme: "original"), .midnightNavy)
+        XCTAssertEqual(ATHLTHAppearance.resolved(signedIn: false, role: .owner, storedTheme: "midnightNavy"), .champagne)
+        XCTAssertEqual(ATHLTHAppearance.resolved(signedIn: true, role: .user, storedTheme: "midnightNavy"), .champagne)
+        XCTAssertEqual(ATHLTHAppearance.resolved(signedIn: true, role: nil, storedTheme: "original"), .champagne)
     }
 
     func testOnlyAuthenticatedAdminAndOwnerCanOverrideTheme() {
@@ -220,15 +221,5 @@ final class ATHLTHAppearanceDefaultTests: XCTestCase {
         }
     }
 
-    func testLegacyMigrationRunsOnlyOnce() throws {
-        let suite = "ATHLTHAppearanceTests." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        defaults.set("champagne", forKey: ATHLTHAppearance.storageKey)
-        ATHLTHAppearance.migrateDefaultIfNeeded(defaults: defaults)
-        XCTAssertNil(defaults.string(forKey: ATHLTHAppearance.storageKey))
-        defaults.set("original", forKey: ATHLTHAppearance.storageKey)
-        ATHLTHAppearance.migrateDefaultIfNeeded(defaults: defaults)
-        XCTAssertEqual(defaults.string(forKey: ATHLTHAppearance.storageKey), "original")
-    }
+
 }
