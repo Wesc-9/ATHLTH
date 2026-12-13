@@ -214,6 +214,12 @@ struct TrainTogetherCreatorLobbyView: View {
                     .font(.caption).padding(8).frame(maxWidth: .infinity).background(.regularMaterial)
             }
         }
+        .onChange(of: session?.invitePayload?.groupRecipeRevision, initial: true) { _, _ in
+            guard let payload = session?.invitePayload, payload.workout.plannedGroupLobbyID == sessionID,
+                  let local = appSession.standalonePlannedSessions.first(where: { $0.id == payload.workout.id }) else { return }
+            let updated = payload.mergingGroupRecipe(into: local)
+            if updated != local { appSession.updateStandalonePlannedSession(updated) }
+        }
         .task(id: "\(sessionID)-\(scenePhase)") {
             guard scenePhase == .active else { return }
             if !didLoadCaptureDevice {
@@ -285,6 +291,10 @@ struct TrainTogetherCreatorLobbyView: View {
                         ATHLTHLobbyExerciseCard(workout: workout, routes: appSession.savedRoutes) {
                             EmptyView()
                         }
+                    }
+                    if (readyTab == .overview || readyTab == .exercises),
+                       let room = session, room.invitePayload?.workout.plannedGroupLobbyID != nil {
+                        ATHLTHPlannedGroupRecipeCard(room: room, participants: participants)
                     }
 
                     if session?.lobbyClosed == false, !hasStarted, let startAt = session?.coordinatedStartAt {
@@ -627,7 +637,8 @@ struct TrainTogetherCreatorLobbyView: View {
                         Task {
                             let ready = await social.markCurrentUserReady(
                                 sessionID: sessionID,
-                                captureDevice: selectedCaptureDevice
+                                captureDevice: selectedCaptureDevice,
+                                groupRecipeRevision: session?.invitePayload?.resolvedGroupRecipeRevision
                             )
                             if !ready {
                                 startError = social.errorMessage ??
@@ -972,7 +983,8 @@ struct TrainTogetherCreatorLobbyView: View {
             var isReady = creatorReady
             if !isReady {
                 isReady = await social.markCurrentUserReady(
-                    sessionID: sessionID, captureDevice: selectedCaptureDevice
+                    sessionID: sessionID, captureDevice: selectedCaptureDevice,
+                    groupRecipeRevision: session?.invitePayload?.resolvedGroupRecipeRevision
                 )
             }
             guard isReady else {
@@ -1158,5 +1170,87 @@ struct TrainTogetherCreatorLobbyView: View {
         default:
             return nil
         }
+    }
+}
+
+
+/// Shared by the organizer and accepted group members. The editor captures
+/// the displayed revision; a stale save is rejected by the server.
+struct ATHLTHPlannedGroupRecipeCard: View {
+    @EnvironmentObject private var social: SocialStore
+    let room: SocialWorkoutSessionRecord
+    let participants: [SocialWorkoutParticipantRecord]
+    @State private var editing: Selection?
+    private struct Selection: Identifiable {
+        let workout: PlannedSession
+        let revision: Int
+        var id: String { "\(workout.id)-\(revision)" }
+    }
+    private var everyoneUnready: Bool {
+        !participants.isEmpty && !participants.contains { $0.state != .declined && ($0.isReady || $0.workoutStartedAt != nil) }
+    }
+    private var mayEdit: Bool {
+        room.invitePayload?.workout.allowInviteeExercises == true &&
+        room.acceptsGroupStart && everyoneUnready &&
+        participants.contains { $0.userID == social.currentUserID && ($0.state == .creator || $0.state == .accepted) }
+    }
+    var body: some View {
+        if let payload = room.invitePayload {
+            VStack(alignment: .leading, spacing: 10) {
+                Label(payload.workout.allowInviteeExercises == true ? "Bygg økten sammen" : "Låst treningsøkt",
+                      systemImage: payload.workout.allowInviteeExercises == true ? "person.3" : "lock")
+                    .font(.headline)
+                Text("Versjon \(payload.resolvedGroupRecipeRevision + 1)")
+                    .font(.caption).foregroundStyle(.secondary)
+                if payload.workout.allowInviteeExercises == true {
+                    Text(everyoneUnready
+                        ? "Godkjente deltakere kan endre øvelser, format og treningsinnhold. Tid, sted og rute er faste."
+                        : "Alle må angre Klar før økten kan endres.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button {
+                        editing = Selection(workout: payload.workout, revision: payload.resolvedGroupRecipeRevision)
+                    } label: {
+                        Label("Rediger fellesøkt", systemImage: "slider.horizontal.3")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }.buttonStyle(.borderedProminent)
+                     .tint(ATHLTHTrainTogetherDesign.accent).disabled(!mayEdit)
+                }
+            }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
+             .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18))
+             .sheet(item: $editing) { selection in
+                 editor(selection)
+             }
+        }
+    }
+    private func editor(_ selection: Selection) -> some View {
+        let source = selection.workout
+        return WorkoutTemplateBuilderView(
+            initialTitle: source.title,
+            initialBlocks: ATHLTHUnifiedWorkout.editorBlocks(from: source),
+            initialRouteID: source.routeID,
+            initialDurationOverrideMinutes: source.durationMinutes,
+            initialExtras: ATHLTHWorkoutPlannerExtras(
+                audioCoachConfiguration: source.audioCoachConfiguration,
+                routeAlertConfiguration: source.routeAlertConfiguration),
+            draftContext: "planned-group-\(source.id)-revision-\(selection.revision)",
+            plannedDate: source.scheduledStart,
+            initialActivity: nil,
+            collaborationWorkoutID: source.id,
+            collaborationInviteSent: true,
+            saveButtonTitle: "Lagre fellesøkt",
+            usesDirectTrainTogetherSetup: source.trainTogetherIndoor != nil,
+            onSaveSharedRevision: { edited in
+                guard edited.routeID == source.routeID else { return "Ruten er låst i denne gruppeøkten." }
+                var recipe = TrainTogetherLiveDraftStore.mergingEditorRecipe(edited, into: source)
+                recipe.trainTogetherIndoor = source.trainTogetherIndoor
+                if let indoor = source.trainTogetherIndoor {
+                    recipe.workoutBlocks = recipe.workoutBlocks?.map {
+                        ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock($0, environment: indoor ? .indoor : .outdoor)
+                    }
+                }
+                return await social.savePlannedGroupRecipe(sessionID: source.id, revision: selection.revision, workout: recipe)
+            },
+            initialRunEnvironment: source.trainTogetherIndoor.map { $0 ? .indoor : .outdoor }
+        )
     }
 }

@@ -1251,6 +1251,27 @@ struct SocialWorkoutInvitePayload: Codable, Hashable {
     var participationMode:
         SocialWorkoutParticipationMode? = nil
     var maxParticipants: Int? = nil
+    var groupRecipeRevision: Int? = nil
+    var resolvedGroupRecipeRevision: Int { groupRecipeRevision ?? 0 }
+
+    /// Copy only the shared recipe, keeping each athlete's personal targets,
+    /// recording options and gear intact.
+    func mergingGroupRecipe(into local: PlannedSession) -> PlannedSession {
+        var copy = local
+        copy.title = workout.title
+        copy.kind = workout.kind
+        copy.durationMinutes = workout.durationMinutes
+        copy.targetDistanceKilometers = workout.targetDistanceKilometers
+        copy.workoutCategory = workout.workoutCategory
+        copy.workoutBlocks = workout.workoutBlocks
+        copy.exercises = workout.exercises
+        copy.runningWorkout = workout.runningWorkout
+        copy.runningWorkouts = workout.runningWorkouts
+        copy.audioCoachConfiguration = workout.audioCoachConfiguration
+        copy.allowInviteeExercises = workout.allowInviteeExercises
+        return copy
+    }
+
     // In-person friends can choose an independent start without losing
     // their shared lobby or live workout progress.
     var startIndependently: Bool? = nil

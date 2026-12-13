@@ -3870,6 +3870,17 @@ struct WorkoutInviteLaunchSheet: View {
                 persistAcceptedGroupCalendar()
             }
         }
+        .task(id: payload?.workout.plannedGroupLobbyID) {
+            guard let groupID = payload?.workout.plannedGroupLobbyID else { return }
+            while !Task.isCancelled {
+                try? await social.refreshWorkoutLobby(sessionID: groupID, promoteToActive: false)
+                guard !Task.isCancelled else { return }
+                persistAcceptedGroupCalendar()
+                if resolvedSession.lobbyClosed { return }
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            }
+        }
+        .onChange(of: payload?.groupRecipeRevision) { _, _ in persistAcceptedGroupCalendar() }
         .sheet(item: $roomDestination) { destination in
             ATHLTHReadyRoomPresentation(sessionID: invite.session.id,
                 sourceID: payload?.workout.id, draftStore: sharedDraft, destination: destination)
@@ -3924,6 +3935,10 @@ struct WorkoutInviteLaunchSheet: View {
                         workoutSummary(
                             copiedWorkout
                         )
+                        if payload?.workout.plannedGroupLobbyID != nil, ownParticipant?.state == .accepted {
+                            ATHLTHPlannedGroupRecipeCard(room: resolvedSession,
+                                participants: social.workoutParticipants.filter { $0.sessionID == invite.session.id })
+                        }
                         devicePicker
                         Label(ATHLTHLocalization.choose(
                             english: "Recorded duration, distance and exercise count are shared only with accepted workout participants.",
@@ -4626,8 +4641,12 @@ struct WorkoutInviteLaunchSheet: View {
     private func persistAcceptedGroupCalendar() {
         guard ownParticipant?.state == .accepted, let payload,
               payload.workout.plannedGroupLobbyID != nil,
-              payload.workout.scheduledStart != nil,
-              !session.standalonePlannedSessions.contains(where: { $0.id == payload.workout.id }) else { return }
+              payload.workout.scheduledStart != nil else { return }
+        if let local = session.standalonePlannedSessions.first(where: { $0.id == payload.workout.id }) {
+            let updated = payload.mergingGroupRecipe(into: local)
+            if updated != local { session.updateStandalonePlannedSession(updated) }
+            return
+        }
         var copy = payload.recipientCopy()
         copy.scheduledStart = payload.workout.scheduledStart
         copy.sharedSourceOwnerID = invite.session.creatorID
@@ -4649,7 +4668,8 @@ struct WorkoutInviteLaunchSheet: View {
                 didMarkReady = ownParticipant?.isReady == true && ownParticipant?.state == .accepted
             } else {
                 didMarkReady = await social.markCurrentUserReady(
-                    sessionID: invite.session.id, captureDevice: captureDevice)
+                    sessionID: invite.session.id, captureDevice: captureDevice,
+                    groupRecipeRevision: payload?.resolvedGroupRecipeRevision)
             }
             guard didMarkReady else {
                 if !Task.isCancelled {

@@ -1493,6 +1493,21 @@ final class SocialStore: ObservableObject {
         try? await refreshWorkoutLobby(sessionID: id, promoteToActive: false)
     }
 
+    func savePlannedGroupRecipe(sessionID: UUID, revision: Int, workout: PlannedSession) async -> String? {
+        guard let scope = workoutLobbyRefreshScope else { return "Logg inn på nytt." }
+        do {
+            _ = try await service.savePlannedGroupRecipe(sessionID: sessionID, revision: revision, workout: workout)
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else {
+                return "Tilkoblingen ble avbrutt. Åpne lobbyen på nytt."
+            }
+            try await refreshWorkoutLobby(sessionID: sessionID, promoteToActive: false)
+            return nil
+        } catch {
+            try? await refreshWorkoutLobby(sessionID: sessionID, promoteToActive: false)
+            return error.localizedDescription
+        }
+    }
+
     func enterPlannedGroupReadyLobby(sessionID: UUID) async -> Bool {
         guard let scope = workoutLobbyRefreshScope, let owner = currentUserID,
               currentJoinedWorkoutSessionID == nil, recordingWorkoutSessionID == nil,
@@ -1917,10 +1932,12 @@ final class SocialStore: ObservableObject {
     @discardableResult
     func markCurrentUserReady(
         sessionID: UUID,
-        captureDevice: WorkoutCaptureDevice
+        captureDevice: WorkoutCaptureDevice,
+        groupRecipeRevision: Int? = nil
     ) async -> Bool {
         guard let scope = workoutLobbyRefreshScope else { return false }
         let account = scope.accountID
+        let shownRevision = groupRecipeRevision ?? workoutSessions.first(where: { $0.id == sessionID })?.invitePayload?.resolvedGroupRecipeRevision
         do {
             try await refreshWorkoutLobby(
                 sessionID: sessionID
@@ -1937,10 +1954,15 @@ final class SocialStore: ObservableObject {
                   participant.workoutStartedAt == nil, participant.launchFailedAt == nil
             else { return false }
 
-            try await service.setWorkoutReady(
-                participantID: participant.id,
-                captureDevice: captureDevice
-            )
+            if let payload = live.invitePayload, payload.workout.plannedGroupLobbyID == sessionID {
+                guard let shownRevision, shownRevision == payload.resolvedGroupRecipeRevision else {
+                    errorMessage = "Økten er oppdatert. Se gjennom siste versjon før du trykker Klar."
+                    return false
+                }
+                try await service.setPlannedGroupReady(sessionID: sessionID, revision: shownRevision, captureDevice: captureDevice)
+            } else {
+                try await service.setWorkoutReady(participantID: participant.id, captureDevice: captureDevice)
+            }
             // Keep the recording-device choice made inside the ready
             // lobby for the actual scheduled-workout launch.
             guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return false }

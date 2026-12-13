@@ -15,6 +15,20 @@ extension SupabaseSocialService {
         return try await client.rpc("create_planned_group_workout_lobby", params: parameters).execute().value
     }
 
+    @MainActor
+    func savePlannedGroupRecipe(sessionID: UUID, revision: Int, workout: PlannedSession) async throws -> Int {
+        let snapshot = TrainTogetherLiveDraftStore.invitationSnapshot(workout)
+        return try await client.rpc("save_planned_group_recipe",
+            params: GroupRecipeWrite(p_session: sessionID, p_revision: revision, p_workout: snapshot)).execute().value
+    }
+
+    func setPlannedGroupReady(sessionID: UUID, revision: Int, captureDevice: WorkoutCaptureDevice) async throws {
+        let ok: Bool = try await client.rpc("set_planned_group_ready",
+            params: GroupRecipeReady(p_session: sessionID, p_revision: revision,
+                p_device: captureDevice == .appleWatch ? "apple_watch" : "iphone")).execute().value
+        guard ok else { throw SocialWorkoutServiceError.workoutSessionUnavailable }
+    }
+
     func createWorkoutSession(
         title: String,
         workoutKind: WorkoutKind,
@@ -830,4 +844,15 @@ private struct PlannedGroupLobbyParameters: Encodable {
         try c.encode(creatorUsername, forKey: .creatorUsername)
         try c.encode(friends, forKey: .friends)
     }
+}
+
+private struct GroupRecipeWrite: Encodable {
+    let p_session: UUID
+    let p_revision: Int
+    let p_workout: PlannedSession
+}
+private struct GroupRecipeReady: Encodable {
+    let p_session: UUID
+    let p_revision: Int
+    let p_device: String
 }

@@ -5287,16 +5287,14 @@ struct SessionEditorView: View {
             return ATHLTHLocalization.choose(english: "Choose a future date and valid participants.",
                 norwegian: "Velg en fremtidig dato og gyldige deltakere.")
         }
-        if directPartnerID != nil && allowInviteeExercises {
-            return ATHLTHLocalization.choose(english: "Group workouts currently use a locked recipe. Choose a locked workout before inviting.",
-                norwegian: "Gruppeøkter bruker foreløpig en låst økt. Velg låst økt før du inviterer.")
-        }
         var workout = draft
         workout.scheduledStart = scheduledTime
         workout.trainTogetherMode = plan.physicalMeetup ? .physical : .sameWorkout
         workout.invitedPartnerID = nil
         workout.plannedGroupLobbyID = workout.id
-        workout.allowInviteeExercises = false
+        // Planned group creation defaults to collaboration; direct entry
+        // respects the organizer's existing locked/collaborative choice.
+        workout.allowInviteeExercises = directPartnerID == nil || allowInviteeExercises
         workout.trainTogetherIndoor = directPartnerID != nil ? directSetupIndoor : draft.trainTogetherIndoor
         workout.meetingPoint = plan.physicalMeetup ? plan.meetingPoint : nil
         workout.reminderMinutesBefore = reminderMinutesBefore > 0 ? reminderMinutesBefore : nil
