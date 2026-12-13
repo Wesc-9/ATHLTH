@@ -216,6 +216,8 @@ jobs:
             -only-testing:ATHLTHTests/ATHLTHExerciseAlphabetLibraryTests/testRetiredSquatPrototypeRemainsResolvableButNotSelectable \
             -only-testing:ATHLTHTests/ATHLTHStudioAnalyticsTests/testEnduranceProjectionDeduplicatesExactHealthIdentity \
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testHomeScrollingPerformance \
+            -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testSettingsScrollingPerformance \
+            -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testAccountSecurityScrollingPerformance \
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testExerciseLibraryScrollingPerformance \
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testHomeLaunchPerformance \
             -only-testing:ATHLTHUITests/ATHLTHHomeScrollPerformanceTests/testWorkoutStudioScrollingPerformance \

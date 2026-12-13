@@ -905,6 +905,10 @@ private struct ATHLTHCompatibilityPreviewRootView: View {
                 singleWorkoutDate: ProcessInfo.processInfo.arguments.contains("--athlth-coach-plan")
                     ? nil : Calendar.current.startOfDay(for: .now)
             )
+        } else if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-settings") {
+            NavigationStack {
+                ATHLTHSettingsView()
+            }
         } else if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-challenge-editor") {
             ATHLTHChallengeEditorSmokeHost()
         } else if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-workout-sheet-reopen") {

@@ -43,7 +43,7 @@ struct ATHLTHAccountSessionsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            LazyVStack(alignment: .leading, spacing: 20) {
                 Text(tr("Signed-in devices", "Innloggede enheter"))
                     .font(.system(size: 32, design: .serif))
                 Text(tr("Manage your account sessions. Last activity refers to token refresh, not live presence.", "Administrer innloggingene dine. Sist oppdatert gjelder fornyelse av innloggingen, ikke om enheten er i bruk nå."))
@@ -80,6 +80,7 @@ struct ATHLTHAccountSessionsView: View {
             }
             .padding(18).frame(maxWidth: 720).frame(maxWidth: .infinity)
         }
+        .accessibilityIdentifier("athlth-account-devices-scroll")
         .background(ATHLTHTheme.canvasTop.ignoresSafeArea())
         .navigationTitle(tr("Devices", "Enheter"))
         .navigationBarTitleDisplayMode(.inline)
@@ -122,7 +123,8 @@ struct ATHLTHAccountSessionsView: View {
     }
 
     private func section(_ title: String, items: [ATHLTHAccountSession]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let sorted = items.sorted { $0.signedInAt > $1.signedInAt }
+        return VStack(alignment: .leading, spacing: 10) {
             Text(title.uppercased()).font(.caption.weight(.semibold)).tracking(1.8)
                 .foregroundStyle(ATHLTHTheme.accentDeep)
             PremiumSettingsCard {
@@ -131,7 +133,7 @@ struct ATHLTHAccountSessionsView: View {
                         .font(.subheadline).foregroundStyle(ATHLTHTheme.mutedText)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(16)
                 }
-                ForEach(items.sorted { $0.signedInAt > $1.signedInAt }) { item in
+                ForEach(sorted) { item in
                     VStack(alignment: .leading, spacing: 6) {
                         PremiumSettingsRow(
                             icon: item.deviceKind == "iPad" ? "ipad" : item.deviceKind == "iPhone" ? "iphone" : "desktopcomputer",
@@ -155,7 +157,7 @@ struct ATHLTHAccountSessionsView: View {
                                 .padding(.horizontal, 16).padding(.bottom, 10)
                         }
                     }
-                    if item.id != items.sorted(by: { $0.signedInAt > $1.signedInAt }).last?.id { SettingsDivider() }
+                    if item.id != sorted.last?.id { SettingsDivider() }
                 }
             }
         }

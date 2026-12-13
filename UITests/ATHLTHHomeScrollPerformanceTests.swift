@@ -15,6 +15,44 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
     }
 
     @MainActor
+    func testSettingsScrollingPerformance() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--athlth-compatibility-preview", "--athlth-compatibility-settings"]
+        app.launch()
+        let root = app.scrollViews["athlth-settings-scroll"].firstMatch
+        XCTAssertTrue(root.waitForExistence(timeout: 60))
+        try measureScrolling(app, scroll: root, area: "SETTINGS")
+        // Return to the first section, then measure the real account page.
+        for _ in 0..<5 { root.swipeDown() }
+        let account = app.buttons["athlth-settings-account-security"].firstMatch
+        XCTAssertTrue(account.waitForExistence(timeout: 15) && account.isHittable)
+        account.tap()
+        let security = app.scrollViews["athlth-account-security-scroll"].firstMatch
+        XCTAssertTrue(security.waitForExistence(timeout: 30))
+        // XCTest only permits one measure block per method. Exercise nested
+        // navigation separately and assert the production page stays alive.
+        for _ in 0..<8 {
+            security.swipeUp()
+            security.swipeDown()
+        }
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    @MainActor
+    func testAccountSecurityScrollingPerformance() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--athlth-compatibility-preview", "--athlth-compatibility-settings"]
+        app.launch()
+        let account = app.buttons["athlth-settings-account-security"].firstMatch
+        XCTAssertTrue(account.waitForExistence(timeout: 60) && account.isHittable)
+        account.tap()
+        let security = app.scrollViews["athlth-account-security-scroll"].firstMatch
+        try measureScrolling(app, scroll: security, area: "ACCOUNT_SECURITY")
+    }
+
+    @MainActor
     func testExerciseLibraryScrollingPerformance() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

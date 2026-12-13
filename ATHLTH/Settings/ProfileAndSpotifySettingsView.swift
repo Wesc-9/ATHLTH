@@ -3794,7 +3794,7 @@ struct ATHLTHAccountSecurityView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            LazyVStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(tr("Account & Security", "Konto og sikkerhet"))
                         .font(.system(size: 32, weight: .regular, design: .serif))
@@ -3925,6 +3925,7 @@ struct ATHLTHAccountSecurityView: View {
                                            subtitle: tr("Manage access and login history", "Administrer tilgang og innloggingshistorikk"))
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("athlth-account-devices")
                         .disabled(signOutInProgress || sendingReset)
                     }
                 }
@@ -3977,14 +3978,11 @@ struct ATHLTHAccountSecurityView: View {
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
         }
+        .accessibilityIdentifier("athlth-account-security-scroll")
         .background {
-            ZStack {
-                LinearGradient(colors: [ATHLTHTheme.canvasTop, .white, ATHLTHTheme.canvasBottom],
-                               startPoint: .top, endPoint: .bottomTrailing)
-                RadialGradient(colors: [ATHLTHTheme.premiumGold.opacity(0.055), .clear],
-                               center: .topTrailing, startRadius: 20, endRadius: 420)
-            }
-            .ignoresSafeArea()
+            LinearGradient(colors: [ATHLTHTheme.canvasTop, .white, ATHLTHTheme.canvasBottom],
+                           startPoint: .top, endPoint: .bottomTrailing)
+                .ignoresSafeArea()
         }
         .navigationTitle(
             accountText(
