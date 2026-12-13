@@ -14018,15 +14018,20 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
         // Evaluate alternatives only during the requested analysis, never while scrolling.
         for index in source.indices where StudioTimeBudget.ordinaryStrength(source[index]) && source[index].resolvedPhase == .main {
             let candidates = alternatives(source[index])
-            let ranked = candidates.enumerated().sorted { lhs, rhs in
-                func penalty(_ entry: ExerciseLibraryEntry) -> Double {
-                    ATHLTHCoachChatWorkoutFactory.recoveryPenalty(primary: entry.exercise.primaryMuscles,
-                        secondary: entry.exercise.secondaryMuscles, muscles: muscleRecovery)
+            // Evaluate once per candidate on the view's actor. Keep the first equal match.
+            var best: ExerciseLibraryEntry?
+            var lowest = Double.infinity
+            for candidate in candidates {
+                let penalty = ATHLTHCoachChatWorkoutFactory.recoveryPenalty(
+                    primary: candidate.exercise.primaryMuscles, secondary: candidate.exercise.secondaryMuscles,
+                    muscles: muscleRecovery)
+                if penalty < lowest {
+                    lowest = penalty
+                    best = candidate
                 }
-                let left = penalty(lhs.element), right = penalty(rhs.element)
-                return left == right ? lhs.offset < rhs.offset : left < right
+                if lowest == 0 { break }
             }
-            guard let entry = ranked.first?.element else { continue }
+            guard let entry = best else { continue }
             var revised = source
             revised[index] = replacement(source[index], entry)
             result.append(Proposal(title: "Alternativ: " + source[index].title, reason: "Forslag: " + entry.canonicalName + ". Samme utstyr, bevegelsesmønster og overlappende primærmuskler. Sett og repetisjoner beholdes; vekt må velges på nytt.", revised: revised))

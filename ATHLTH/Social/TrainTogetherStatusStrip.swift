@@ -57,12 +57,19 @@ struct TrainTogetherStatusStrip: View {
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
-    private func progress(_ person: SocialWorkoutParticipantRecord) -> SocialWorkoutProgress? {
-        guard let started = person.workoutStartedAt,
-              let state = companion.liveStates.first(where: { $0.userID == person.userID && $0.sessionID == sessionID }),
-              state.updatedAt >= started else { return nil }
+    private func sample(_ person: SocialWorkoutParticipantRecord, at now: Date) -> SocialWorkoutLiveStateRecord? {
+        guard companion.errorMessage == nil, let started = person.workoutStartedAt,
+              let state = companion.liveStates.first(where: { $0.userID == person.userID && $0.sessionID == person.sessionID }),
+              state.updatedAt >= started,
+              !person.isTraining || ATHLTHLiveSamplePolicy.fresh(state.updatedAt, at: now) else { return nil }
+        return state
+    }
+
+    private func progress(_ person: SocialWorkoutParticipantRecord, at now: Date) -> SocialWorkoutProgress? {
+        guard let state = sample(person, at: now) else { return nil }
         return state.payload.progress ?? state.payload.exercises.flatMap(SocialWorkoutProgress.strength)
     }
+
     private func avatar(_ person: SocialWorkoutParticipantRecord, size: CGFloat) -> some View {
         Group {
             if let profile = social.profile(for: person.userID), profile.avatarURL != nil {
@@ -77,6 +84,73 @@ struct TrainTogetherStatusStrip: View {
         }
         .overlay { Circle().strokeBorder(person.userID == social.currentUserID ? ATHLTHTheme.accentDeep : Color.secondary.opacity(0.5), lineWidth: 1.5) }
         .accessibilityLabel(person.displayNameSnapshot)
+    }
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private func liveSummary(_ participants: [SocialWorkoutParticipantRecord], at now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if companion.errorMessage != nil {
+                Label(tr("Live data unavailable. Retrying…", "Mangler livedata. Prøver igjen …"), systemImage: "wifi.exclamationmark")
+                    .font(.caption.weight(.medium))
+            }
+            if let total = participants.compactMap({ progress($0, at: now)?.total }).max(), total > 0 {
+                GeometryReader { geometry in
+                    let width = max(0, geometry.size.width - 44)
+                    ZStack(alignment: .topLeading) {
+                        Capsule().fill(Color.secondary.opacity(0.19))
+                            .frame(width: width, height: 3).offset(x: 22, y: 20)
+                        ForEach(0...min(total, 40), id: \.self) { i in
+                            Rectangle().fill(Color.secondary.opacity(0.5)).frame(width: 1, height: 8)
+                                .offset(x: 22 + width * CGFloat(i) / CGFloat(min(total, 40)), y: 18)
+                        }
+                        ForEach(Array(participants.enumerated()), id: \.element.id) { index, person in
+                            if let p = progress(person, at: now) {
+                                Button {
+                                    if person.userID == social.currentUserID { roomDestination = .overview }
+                                    else { roomDestination = .chat }
+                                } label: { avatar(person, size: 34).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                                .buttonStyle(.plain)
+                                .offset(x: width * CGFloat(p.fraction), y: CGFloat(index) * 44)
+                                .accessibilityLabel("\(person.displayNameSnapshot), \(p.completed)/\(p.total)")
+                            }
+                        }
+                    }
+                }.frame(height: CGFloat(participants.count) * 44)
+                HStack {
+                    Text(tr("Start", "Start"))
+                    Spacer()
+                    Text(tr("Finish", "Mål"))
+                }.font(.caption2).foregroundStyle(.secondary)
+            }
+            ForEach(participants) { person in
+                let state = sample(person, at: now)
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 6))
+                layout {
+                    Text(person.userID == social.currentUserID ? tr("You", "Du") : person.displayNameSnapshot)
+                        .font(.subheadline.weight(.medium)).lineLimit(2)
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
+                    if person.workoutFinishedAt != nil {
+                        Label(tr("Finished", "Fullført"), systemImage: "checkmark.circle")
+                    } else if person.isTraining && state == nil {
+                        Label(tr("Waiting for data", "Venter på måling"), systemImage: "clock.badge.exclamationmark")
+                    } else if let p = progress(person, at: now) {
+                        Text("\(p.completed)/\(p.total) " + tr("completed", "fullført"))
+                    } else if let elapsed = state?.payload.elapsedSeconds, (0...864000).contains(elapsed) {
+                        Text("\(Int(elapsed / 60)) min")
+                        if let meters = state?.payload.distanceMeters, meters.isFinite, meters >= 0 {
+                            Text((meters / 1000).formatted(.number.precision(.fractionLength(2))) + " km")
+                        }
+                    } else {
+                        Text(statusText(person))
+                    }
+                    if person.isTraining, let pulse = state?.payload.heartRateBPM, (25...250).contains(pulse) {
+                        Label("\(Int(pulse.rounded())) bpm", systemImage: "heart")
+                    }
+                }.font(.caption.monospacedDigit()).foregroundStyle(ATHLTHTrainTogetherDesign.ink)
+                    .accessibilityElement(children: .combine)
+            }
+        }
     }
 
     var body: some View {
@@ -151,73 +225,12 @@ struct TrainTogetherStatusStrip: View {
                     }
                     .padding(8).background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 10))
                 }
-                if let total = participants.compactMap({ progress($0)?.total }).max(), total > 0 {
-                    GeometryReader { geometry in
-                        let width = max(0, geometry.size.width - 32)
-                        ZStack(alignment: .topLeading) {
-                            Capsule().fill(Color.secondary.opacity(0.19))
-                                .frame(width: width, height: 3).offset(x: 16, y: 12)
-                            ForEach(0...min(total, 40), id: \.self) { i in
-                                Rectangle().fill(Color.secondary.opacity(0.5)).frame(width: 1, height: 8)
-                                    .offset(x: 16 + width * CGFloat(i) / CGFloat(min(total, 40)), y: 10)
-                            }
-                            ForEach(Array(participants.enumerated()), id: \.element.id) { index, person in
-                                if let p = progress(person) {
-                                    Button {
-                                        if person.userID == social.currentUserID { roomDestination = .overview }
-                                        else { roomDestination = .chat }
-                                    } label: { avatar(person, size: 28) }
-                                    .buttonStyle(.plain)
-                                    .offset(x: 2 + width * CGFloat(p.fraction), y: CGFloat(index) * 25)
-                                    .accessibilityLabel("\(person.displayNameSnapshot), \(p.completed)/\(p.total)")
-                                }
-                            }
-                        }
-                    }.frame(height: max(54, CGFloat(participants.count) * 25 + 4))
-                    HStack {
-                        Text(tr("Start", "Start"))
-                        Spacer()
-                        Text(tr("Finish", "Mål"))
-                    }.font(.caption2).foregroundStyle(.secondary)
-                }
-                ForEach(participants) { person in
-                    HStack(spacing: 6) {
-                        Text(person.userID == social.currentUserID ? tr("You", "Du") : person.displayNameSnapshot)
-                            .font(.caption2.weight(.semibold)).lineLimit(1)
-                        Spacer()
-                        if let p = progress(person) {
-                            Text("\(p.completed)/\(p.total) " + tr("completed", "fullført"))
-                                .font(.caption2.monospacedDigit())
-                        } else if let started = person.workoutStartedAt,
-                                  let state = companion.liveStates.first(where: { $0.userID == person.userID && $0.sessionID == sessionID }),
-                                  state.updatedAt >= started,
-                                  let elapsed = state.payload.elapsedSeconds, elapsed.isFinite {
-                            Text("\(Int(max(0, elapsed) / 60)) min" + (state.payload.distanceMeters.map { String(format: " · %.2f km", $0 / 1000) } ?? ""))
-                                .font(.caption2.monospacedDigit())
-                        } else {
-                            Label(statusText(person), systemImage: person.readyAt != nil &&
-                                person.workoutStartedAt == nil && person.launchFailedAt == nil &&
-                                person.workoutFinishedAt == nil ? "checkmark.circle.fill" : "circle")
-                                .font(.caption.weight(.medium))
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        if let state = companion.liveStates.first(where: { $0.userID == person.userID && $0.sessionID == sessionID }),
-                           person.workoutFinishedAt == nil,
-                           Date().timeIntervalSince(state.updatedAt) <= 20,
-                           let pulse = state.payload.heartRateBPM, pulse.isFinite, (25...250).contains(pulse) {
-                            Label("\(Int(pulse.rounded())) bpm", systemImage: "heart")
-                                .font(.caption2.monospacedDigit())
-                        }
-                        if let state = companion.liveStates.first(where: { $0.userID == person.userID && $0.sessionID == sessionID }),
-                           Date().timeIntervalSince(state.updatedAt) > 20, person.workoutFinishedAt == nil {
-                            Image(systemName: "clock.badge.exclamationmark").font(.caption2)
-                                .accessibilityLabel(tr("Last known progress", "Sist kjente fremdrift"))
-                        }
-                    }.foregroundStyle(.secondary)
+                TimelineView(.periodic(from: .now, by: 5)) { clock in
+                    liveSummary(participants, at: clock.date)
                 }
             }
-            .padding(11)
-            .athlthTrainTogetherCard(radius: 16, subtle: true)
+            .padding(16)
+            .athlthTrainTogetherCard(radius: 22, subtle: true)
             .task(id: sessionID) {
                 sharedSourceID = nil
                 chatLookupComplete = false
@@ -228,7 +241,10 @@ struct TrainTogetherStatusStrip: View {
                 var collaborationCycle = 0
                 while !Task.isCancelled {
                     if scenePhase == .active {
-                        try? await social.refreshWorkoutLobby(sessionID: sessionID)
+                        if collaborationCycle.isMultiple(of: 3) || companion.errorMessage != nil || participants.contains(where: { $0.workoutStartedAt == nil }) {
+                            try? await social.refreshWorkoutLobby(sessionID: sessionID)
+                        }
+                        guard !Task.isCancelled, self.sessionID == sessionID else { return }
                         await companion.refresh(sessionID: sessionID, includeChat: false)
                         if collaborationCycle.isMultiple(of: 5) {
                             await refreshIncomingCollaboration(sessionID)

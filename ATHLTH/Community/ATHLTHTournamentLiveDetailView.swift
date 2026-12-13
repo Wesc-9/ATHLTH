@@ -72,8 +72,10 @@ struct ATHLTHTournamentLiveDetailView: View {
     @State private var continuationExists = false
     @State private var checkingSeasonRenewal = false
     @State private var seasonNotice: String?
-    @State private var seasonHistory: [ATHLTHTournamentRemote] = []
+    @State private var visibleSeasons: [ATHLTHTournamentRemote] = []
     @State private var showAllSeasons = false
+    @State private var historyExpanded = false
+    @State private var participantsExpanded = false
 
     private let cloud = ATHLTHTournamentCloudService()
 
@@ -550,8 +552,14 @@ struct ATHLTHTournamentLiveDetailView: View {
             )
             if hasLoaded {
                 ATHLTHLobbyPeopleCard(markers: entries.filter { $0.removedAt == nil && ($0.response == "accepted" || $0.response == "invited") }.map { entry in
-                    .init(id: entry.userID, name: name(entry.userID), profile: social.profile(for: entry.userID), accepted: entry.response == "accepted",
-                          status: entry.response == "invited" ? "Invitert" : entry.isReady ? "Klar" : "Ikke klar", readyForStart: entry.isReady)
+                    let invited = entry.response == "invited"
+                    let ready = current.status == "inviting" && !invited && entry.isReady
+                    let activity = athleteProgress.first { $0.userID == entry.userID }
+                    let label = current.status == "inviting" ? (ready ? "Klar" : "Ikke klar")
+                        : current.status == "active" ? (activity?.label ?? "Venter på status") : statusLabel
+                    return ATHLTHLobbyTrackMarker(id: entry.userID, name: name(entry.userID),
+                          profile: social.profile(for: entry.userID), accepted: !invited,
+                          status: invited ? "Invitert" : label, readyForStart: ready)
                 }, duel: current.isDuel)
             }
             if !current.isDuel { competitionSummary }
@@ -904,10 +912,15 @@ struct ATHLTHTournamentLiveDetailView: View {
             DisclosureGroup("Konkurranseregler") { eventInformation }
                 .tint(ATHLTHArenaV3Style.gold)
             if !current.singleEventMode && !current.isDuel {
-                DisclosureGroup("Sesonghistorikk") { seasonHistorySection }
-                    .tint(ATHLTHArenaV3Style.gold)
+                DisclosureGroup("Sesonghistorikk", isExpanded: $historyExpanded) {
+                    if historyExpanded { seasonHistorySection }
+                }.tint(ATHLTHArenaV3Style.gold)
             }
-            athleteProgressSection
+            if !current.isDuel {
+                DisclosureGroup("Deltakerstatus", isExpanded: $participantsExpanded) {
+                    if participantsExpanded { athleteProgressSection }
+                }.tint(ATHLTHArenaV3Style.gold)
+            }
             ATHLTHCompetitionLiveMapView(
                 tournament: current,
                 userID: userID,
@@ -975,7 +988,8 @@ struct ATHLTHTournamentLiveDetailView: View {
     }
 
     private var seasonHistorySection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let seasonHistory = ATHLTHTournamentSeasonContinuation.history(current: current, visible: visibleSeasons)
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Sesonger").font(.subheadline.bold())
                 Spacer()
@@ -1232,11 +1246,10 @@ struct ATHLTHTournamentLiveDetailView: View {
 
     private var athleteProgressSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            sectionTitle("Deltakerstatus")
             Text("Status er synlig uten at skjulte resultater eller privat trening deles.")
                 .font(.caption)
                 .foregroundStyle(ATHLTHArenaV3Style.secondary)
-            ForEach(entries.filter { $0.response == "accepted" || $0.response == "invited" }) { entry in
+            ForEach(entries.filter { $0.removedAt == nil && ($0.response == "accepted" || $0.response == "invited") }) { entry in
                 let progress = athleteProgress.first { $0.userID == entry.userID }
                 HStack(spacing: 10) {
                     Image(systemName: progress?.symbol ?? "clock")
@@ -1661,7 +1674,7 @@ struct ATHLTHTournamentLiveDetailView: View {
             try Task.checkCancellation()
             guard !reloadRequested else { return }
             latest = all.first { $0.id == current.id } ?? latest
-            seasonHistory = ATHLTHTournamentSeasonContinuation.history(current: current, visible: all)
+            if !current.singleEventMode && !current.isDuel { visibleSeasons = all }
             continuationExists = all.contains {
                 $0.raceRules.previousCompetitionID == current.id && $0.status != "cancelled"
             }

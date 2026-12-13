@@ -348,6 +348,12 @@ enum ATHLTHLobbyPhase: Equatable {
     }
 }
 
+enum ATHLTHLiveSamplePolicy {
+    static func fresh(_ timestamp: Date, at now: Date) -> Bool {
+        (0...20).contains(now.timeIntervalSince(timestamp))
+    }
+}
+
 struct ATHLTHLobbyTrackMarker: Identifiable {
     let id: UUID
     let name: String
@@ -362,6 +368,11 @@ struct ATHLTHLobbyTrackMarker: Identifiable {
     var measuredAt: Date? = nil
     var liveMeters: Double? = nil
 
+    func stale(at now: Date) -> Bool {
+        guard let measuredAt else { return false }
+        return !ATHLTHLiveSamplePolicy.fresh(measuredAt, at: now)
+    }
+
     func waiting(for phase: ATHLTHLobbyPhase) -> Bool {
         switch phase {
         case .waitingAcceptance: return !accepted
@@ -375,8 +386,8 @@ struct ATHLTHLobbyTrackMarker: Identifiable {
         guard pair.count == 2, pair[0].id != pair[1].id,
               pair.allSatisfy({ $0.accepted }),
               let a = pair[0].measuredAt, let b = pair[1].measuredAt,
-              (0...20).contains(now.timeIntervalSince(a)),
-              (0...20).contains(now.timeIntervalSince(b)),
+              ATHLTHLiveSamplePolicy.fresh(a, at: now),
+              ATHLTHLiveSamplePolicy.fresh(b, at: now),
               abs(a.timeIntervalSince(b)) <= 5,
               let x = pair[0].liveMeters, let y = pair[1].liveMeters,
               x.isFinite, y.isFinite, x >= 0, y >= 0 else { return nil }
@@ -555,7 +566,7 @@ struct ATHLTHLobbyStatusCard: View {
     private var pairProgress: some View {
         TimelineView(.periodic(from: .now, by: 5)) { clock in
             VStack(alignment: .leading, spacing: 10) {
-                let measured = markers.filter { $0.fraction?.isFinite == true }
+                let measured = markers.filter { $0.fraction?.isFinite == true && !$0.stale(at: clock.date) }
                 if measured.count == 2 {
                     GeometryReader { geometry in
                         let span = max(0, geometry.size.width - 32)
@@ -583,13 +594,16 @@ struct ATHLTHLobbyStatusCard: View {
                             avatar(marker).accessibilityHidden(true)
                             Text(marker.name).font(.subheadline.weight(.semibold))
                             Spacer(minLength: 6)
-                            if let time = marker.measuredAt, clock.date.timeIntervalSince(time) > 20 {
-                                Text(tr("Last known", "Sist kjent")).font(.caption)
+                            if let time = marker.measuredAt, marker.stale(at: clock.date) {
+                                VStack(alignment: .trailing) {
+                                    Label(tr("Last update", "Sist oppdatert"), systemImage: "clock.badge.exclamationmark")
+                                    Text(time, style: .time)
+                                }.font(.caption)
                             } else {
                                 Text(marker.metric ?? marker.status ?? "—").font(.caption.monospacedDigit())
                             }
                         }
-                        if measured.count < 2, let value = marker.fraction, value.isFinite {
+                        if measured.count < 2, !marker.stale(at: clock.date), let value = marker.fraction, value.isFinite {
                             ProgressView(value: min(1, max(0, value))).tint(ATHLTHTrainTogetherDesign.accent)
                         }
                     }.accessibilityElement(children: .combine)
@@ -642,7 +656,7 @@ struct ATHLTHLobbyPeopleCard: View {
             layout {
                 tile(markers[0], size: 64)
                 Text("VS").font(.headline.bold()).italic()
-                    .foregroundStyle(Color(red: 0.95, green: 0.81, blue: 0.53))
+                    .foregroundStyle(ATHLTHTheme.isMidnight ? ATHLTHTheme.champagne : Color(red: 0.95, green: 0.81, blue: 0.53))
                     .frame(minHeight: typeSize.isAccessibilitySize ? 24 : 70)
                 tile(markers[1], size: 64)
             }
@@ -931,10 +945,10 @@ struct ATHLTHLobbyLiveAthleteRow: View {
         sample?.payload.progress ?? sample?.payload.exercises.flatMap(SocialWorkoutProgress.strength)
     }
 
-    private var status: String {
+    private func status(at now: Date) -> String {
         if participant?.workoutFinishedAt != nil { return ATHLTHLocalization.choose(english: "Finished", norwegian: "Ferdig") }
         if participant?.workoutStartedAt != nil {
-            if sample == nil || (sample.map { Date().timeIntervalSince($0.updatedAt) > 20 } ?? false) {
+            if sample == nil || (sample.map { !ATHLTHLiveSamplePolicy.fresh($0.updatedAt, at: now) } ?? false) {
                 return ATHLTHLocalization.choose(english: "Training · no recent update", norwegian: "Trener · ingen fersk oppdatering")
             }
             return ATHLTHLocalization.choose(english: "Training", norwegian: "Trener")
@@ -945,30 +959,48 @@ struct ATHLTHLobbyLiveAthleteRow: View {
     }
 
     var body: some View {
+        TimelineView(.periodic(from: .now, by: 5)) { clock in
+            details(at: clock.date)
+        }
+    }
+
+    private func details(at now: Date) -> some View {
+        let fresh = sample.map { ATHLTHLiveSamplePolicy.fresh($0.updatedAt, at: now) } == true
+        return Group {
+            if participant?.isTraining == true && !fresh {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(name).font(.subheadline.bold())
+                    Label(status(at: now), systemImage: "clock.badge.exclamationmark")
+                        .font(.caption)
+                    if let sample { Text(sample.updatedAt, style: .time).font(.caption) }
+                }.accessibilityElement(children: .combine)
+            } else {
+                measuredDetails(at: now)
+            }
+        }
+    }
+
+    private func measuredDetails(at now: Date) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(name).font(.subheadline.weight(.semibold)).lineLimit(1)
                 Spacer(minLength: 8)
-                Text(status).font(.caption.weight(.medium))
+                Text(status(at: now)).font(.caption.weight(.medium))
                     .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
             }
             if let title = sample?.payload.currentTitle, participant?.workoutFinishedAt == nil {
                 Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
             if let sample, participant?.isTraining == true, participant?.workoutFinishedAt == nil {
-                TimelineView(.periodic(from: .now, by: 5)) { clock in
-                    if (0...20).contains(clock.date.timeIntervalSince(sample.updatedAt)) {
-                        HStack {
-                            if let number = sample.payload.currentSetNumber, let count = sample.payload.currentSetCount,
-                               number > 0, number <= count {
-                                Label(ATHLTHLocalization.choose(english: "Set", norwegian: "Sett") + " \(number)/\(count)", systemImage: "dumbbell")
-                            }
-                            if sample.payload.isResting == true {
-                                Label(ATHLTHLocalization.choose(english: "Rest", norwegian: "Pause"), systemImage: "pause.circle")
-                            }
-                        }.font(.caption.monospacedDigit())
+                HStack {
+                    if let number = sample.payload.currentSetNumber, let count = sample.payload.currentSetCount,
+                       number > 0, number <= count {
+                        Label(ATHLTHLocalization.choose(english: "Set", norwegian: "Sett") + " \(number)/\(count)", systemImage: "dumbbell")
                     }
-                }
+                    if sample.payload.isResting == true {
+                        Label(ATHLTHLocalization.choose(english: "Rest", norwegian: "Pause"), systemImage: "pause.circle")
+                    }
+                }.font(.caption.monospacedDigit())
             }
             if let progress, progress.total > 0 {
                 ProgressView(value: progress.fraction)
@@ -984,14 +1016,11 @@ struct ATHLTHLobbyLiveAthleteRow: View {
                     if let elapsed = sample.payload.elapsedSeconds, elapsed.isFinite, elapsed >= 0, elapsed <= 86400 {
                         Label("\(Int(elapsed / 60)) min", systemImage: "clock")
                     }
-                    if participant?.isTraining == true, Date().timeIntervalSince(sample.updatedAt) <= 20,
+                    if participant?.isTraining == true, ATHLTHLiveSamplePolicy.fresh(sample.updatedAt, at: now),
                        let pulse = sample.payload.heartRateBPM, pulse.isFinite, (25...250).contains(pulse) {
                         Label("\(Int(pulse.rounded())) bpm", systemImage: "heart")
                     }
                     Spacer(minLength: 0)
-                    if participant?.isTraining == true, Date().timeIntervalSince(sample.updatedAt) > 20 {
-                        Text(ATHLTHLocalization.choose(english: "Last known", norwegian: "Sist kjent"))
-                    }
                     Text(sample.updatedAt, style: .relative)
                 }.font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
             }

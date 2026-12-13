@@ -104,23 +104,31 @@ struct ATHLTHCompetitionLiveMapView: View {
                             .font(.caption)
                             .foregroundStyle(ATHLTHArenaV3Style.secondary)
                         if sharing {
-                            if positions.isEmpty {
-                                Text("Venter på GPS-posisjoner…")
-                                    .font(.caption)
-                            } else {
-                                Map(initialPosition: .automatic) {
-                                    ForEach(positions) { person in
-                                        Marker(
-                                            names[person.userID] ?? "Utøver",
-                                            coordinate: CLLocationCoordinate2D(
-                                                latitude: person.latitude,
-                                                longitude: person.longitude
-                                            )
-                                        )
-                                    }
+                            TimelineView(.periodic(from: .now, by: 2)) { clock in
+                                let visible = positions.filter { position in
+                                    ATHLTHCompetitionLiveWindowPolicy.freshPosition(
+                                        timestamp: position.updatedAt, latitude: position.latitude,
+                                        longitude: position.longitude, accuracy: position.accuracyMeters,
+                                        maxAge: 25, now: clock.date)
                                 }
-                                .frame(height: 255)
-                                .clipShape(RoundedRectangle(cornerRadius: 15))
+                                if visible.isEmpty {
+                                    Text("Venter på GPS-posisjoner…")
+                                        .font(.caption)
+                                } else {
+                                    Map(initialPosition: .automatic) {
+                                        ForEach(visible) { person in
+                                            Marker(
+                                                names[person.userID] ?? "Utøver",
+                                                coordinate: CLLocationCoordinate2D(
+                                                    latitude: person.latitude,
+                                                    longitude: person.longitude
+                                                )
+                                            )
+                                        }
+                                    }
+                                    .frame(height: 255)
+                                    .clipShape(RoundedRectangle(cornerRadius: 15))
+                                }
                             }
                         }
                     }

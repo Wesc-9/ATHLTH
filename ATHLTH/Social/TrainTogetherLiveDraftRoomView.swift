@@ -557,6 +557,10 @@ struct TrainTogetherLiveDraftRoomView: View {
     @State private var finalResultsSessionID: UUID?
     @State private var roomDataError: String?
     @State private var refreshingRoomData = false
+    @State private var roomRefreshQueued = false
+    @Environment(\.dynamicTypeSize) private var recapTypeSize
+    @State private var showLiveRoute = false
+    @State private var showLiveDetails = false
     @State private var refreshingPace = false
     @State private var guestLobbyInvite: SocialWorkoutInviteDisplay?
     @State private var joiningGuestLobby = false
@@ -733,7 +737,9 @@ struct TrainTogetherLiveDraftRoomView: View {
         ScrollViewReader { proxy in
         ATHLTHLobbyPage {
                 if let draft = live.draft, let workout = live.workout {
-                    lobbyStatus(draft)
+                    if selectedTab != .recap && selectedTab != .history {
+                        lobbyStatus(draft)
+                    }
                     Group {
                         if showsLobbyRail {
                             Color.clear.frame(height: 1).accessibilityHidden(true)
@@ -747,7 +753,14 @@ struct TrainTogetherLiveDraftRoomView: View {
                            !live.isWithdrawn(sourceWorkoutID) {
                             readinessContent
                         }
-                        lobbyOverview(workout, draft: draft)
+                        if !hasEnteredWorkoutExecution {
+                            lobbyOverview(workout, draft: draft)
+                        } else {
+                            Text(workout.title).font(.title2.bold()).fixedSize(horizontal: false, vertical: true)
+                            DisclosureGroup(tr("Workout information", "Øktinformasjon")) {
+                                schedule(workout, draft: draft)
+                            }.tint(accent)
+                        }
                         if isOwner || partnerAccepted(draft) {
                             SharedWorkoutDetailConsentCard(sourceID: sourceWorkoutID, userID: session.profile.userID)
                         }
@@ -920,7 +933,9 @@ struct TrainTogetherLiveDraftRoomView: View {
                         }
                         workoutContent(workout, draft: draft)
                     } else if selectedTab == .participants {
-                        ATHLTHLobbyPeopleCard(markers: peopleMarkers(draft))
+                        if !hasEnteredWorkoutExecution {
+                            ATHLTHLobbyPeopleCard(markers: peopleMarkers(draft))
+                        }
                         if let readinessParticipantContent, !live.isWithdrawn(sourceWorkoutID) {
                             readinessParticipantContent
                         }
@@ -1122,17 +1137,21 @@ struct TrainTogetherLiveDraftRoomView: View {
             guard live.draft != nil else { return }
             while !Task.isCancelled {
                 if scenePhase == .active {
-                    await updateRoomPresence(editor == nil ? "viewing" : "editing")
-                    await refreshRoomData()
-                    if !hasEnteredWorkoutExecution || selectedTab == .recap {
-                        await refreshPace()
+                    if matchingSession?.resolvedWorkoutPhase != .completed {
+                        await updateRoomPresence(editor == nil ? "viewing" : "editing")
+                    }
+                    if !hasCompleteRecap || !paceLoaded || roomDataError != nil {
+                        await refreshRoomData()
+                        if !hasEnteredWorkoutExecution || selectedTab == .recap {
+                            await refreshPace()
+                        }
                     }
                 }
                 do { try await Task.sleep(for: .seconds(12)) } catch { break }
             }
         }
         .task(id: selectedTab) {
-            if selectedTab == .history || selectedTab == .recap { await refreshRoomData() }
+            if selectedTab == .history || selectedTab == .recap || selectedTab == .workout { await refreshRoomData() }
             if selectedTab == .approvals || selectedTab == .recap { await refreshPace() }
         }
         .task(id: matchingSession?.id) {
@@ -1317,19 +1336,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             }
             .padding(14)
             .athlthTrainTogetherCard(radius: 22, subtle: true)
-            ATHLTHLobbyScheduleCard(
-                date: workout.scheduledStart,
-                unscheduledText: tr("Not scheduled", "Ikke avtalt"),
-                place: draft.isPhysical ? (workout.meetingPoint?.name ?? tr("Meeting point not set", "Møtested ikke valgt")) : tr("Train wherever you like", "Tren hvor du vil"),
-                placeDetail: draft.isPhysical ? workout.meetingPoint?.address : nil,
-                placeIcon: draft.isPhysical ? "mappin.and.ellipse" : "network",
-                pendingDate: draft.proposedDate,
-                environment: workout.trainTogetherIndoor.map { $0 ? tr("Indoors", "Innendørs") : tr("Outdoors", "Utendørs") } ?? tr("Not specified", "Ikke oppgitt"),
-                goals: paceMode == "none" ? [] : paceLines(workout, draft: draft),
-                informationTitle: tr("Workout information", "Øktinformasjon"),
-                mapURL: draft.isPhysical ? meetingMapURL(workout) : nil,
-                meetingInstructions: draft.isPhysical ? workout.meetingPoint?.instructions : nil
-            )
+            schedule(workout, draft: draft)
             if draft.isPhysical && isOwner && canEdit {
                 Button {
                     meetingEdit = MeetingEdit(workout: workout, revision: draft.revision)
@@ -1340,6 +1347,22 @@ struct TrainTogetherLiveDraftRoomView: View {
                 .buttonStyle(.bordered).tint(accent)
             }
         }
+    }
+
+    private func schedule(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
+        ATHLTHLobbyScheduleCard(
+            date: workout.scheduledStart,
+            unscheduledText: tr("Not scheduled", "Ikke avtalt"),
+            place: draft.isPhysical ? (workout.meetingPoint?.name ?? tr("Meeting point not set", "Møtested ikke valgt")) : tr("Train wherever you like", "Tren hvor du vil"),
+            placeDetail: draft.isPhysical ? workout.meetingPoint?.address : nil,
+            placeIcon: draft.isPhysical ? "mappin.and.ellipse" : "network",
+            pendingDate: draft.proposedDate,
+            environment: workout.trainTogetherIndoor.map { $0 ? tr("Indoors", "Innendørs") : tr("Outdoors", "Utendørs") } ?? tr("Not specified", "Ikke oppgitt"),
+            goals: paceMode == "none" ? [] : paceLines(workout, draft: draft),
+            informationTitle: tr("Workout information", "Øktinformasjon"),
+            mapURL: draft.isPhysical ? meetingMapURL(workout) : nil,
+            meetingInstructions: draft.isPhysical ? workout.meetingPoint?.instructions : nil
+        )
     }
 
     private func paceLines(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> [ATHLTHLobbyGoalLine] {
@@ -1605,7 +1628,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         let target = live.workout?.targetDistanceKilometers
         let markers = [draft.ownerID, draft.partnerID].map { id -> ATHLTHLobbyTrackMarker in
             if let person = people.first(where: { $0.userID == id }) {
-                let state = lobbyCompanion.liveStates.first { $0.sessionID == current?.id && $0.userID == id }
+                let state = lobbyCompanion.errorMessage == nil ? lobbyCompanion.liveStates.first { $0.sessionID == current?.id && $0.userID == id } : nil
                 return .workout(person: person, profile: social.profile(for: id), state: state, targetKilometers: target)
             }
             return .init(id: id, name: name(id), profile: social.profile(for: id),
@@ -1716,8 +1739,19 @@ struct TrainTogetherLiveDraftRoomView: View {
         return URL(string: "https://maps.apple.com/?ll=\(latitude),\(longitude)")
     }
 
-    private func liveOverview(_ draft: TrainTogetherLiveDraft, active: SocialWorkoutSessionRecord) -> some View {
+    private func liveRows(_ draft: TrainTogetherLiveDraft, active: SocialWorkoutSessionRecord) -> some View {
         let people = social.activeWorkoutParticipants + social.workoutParticipants
+        return ForEach([draft.ownerID, draft.partnerID], id: \.self) { id in
+            let person = people.first { $0.sessionID == active.id && $0.userID == id }
+            let state = lobbyCompanion.liveStates.first { $0.sessionID == active.id && $0.userID == id }
+            let validSample = lobbyCompanion.errorMessage == nil && state.map { sample in
+                person?.workoutStartedAt.map { sample.updatedAt >= $0 } ?? false
+            } == true ? state : nil
+            ATHLTHLobbyLiveAthleteRow(name: name(id), participant: person, sample: validSample)
+        }
+    }
+
+    private func liveOverview(_ draft: TrainTogetherLiveDraft, active: SocialWorkoutSessionRecord) -> some View {
         let completed = active.resolvedWorkoutPhase == .completed
         return ATHLTHTrainTogetherSurface(spacing: 12) {
             HStack {
@@ -1725,27 +1759,35 @@ struct TrainTogetherLiveDraftRoomView: View {
                       systemImage: completed ? "checkmark.circle.fill" : "waveform.path.ecg")
                     .font(.headline).foregroundStyle(accent)
                 Spacer()
-                if !completed {
-                    Circle().fill(accent).frame(width: 7, height: 7)
-                }
+            }
+            if !completed, lobbyCompanion.errorMessage != nil {
+                Label(tr("Live data unavailable. Retrying…", "Mangler livedata. Prøver igjen …"), systemImage: "wifi.exclamationmark")
+                    .font(.subheadline)
+                Button(tr("Retry now", "Prøv igjen nå")) {
+                    Task { await lobbyCompanion.refresh(sessionID: active.id, includeChat: false) }
+                }.buttonStyle(.bordered).controlSize(.large)
             }
             if let workout = live.workout, workout.trainTogetherIndoor != true,
-               let routeID = workout.routeID, let route = lobbyRoute(routeID) {
-                DisclosureGroup(tr("Route map", "Rutekart")) {
-                    RouteMapSnapshotThumbnail(route: route, height: 160)
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
+               let routeID = workout.routeID {
+                DisclosureGroup(tr("Route map", "Rutekart"), isExpanded: $showLiveRoute) {
+                    if showLiveRoute {
+                        if let route = lobbyRoute(routeID) {
+                            RouteMapSnapshotThumbnail(route: route, height: 160)
+                                .clipShape(RoundedRectangle(cornerRadius: 16))
+                        } else {
+                            Text(tr("Route unavailable", "Ruten er ikke tilgjengelig")).font(.caption)
+                        }
+                    }
                 }.tint(accent)
             }
-            DisclosureGroup(tr("Participant details", "Deltakerdetaljer")) {
-                ForEach([draft.ownerID, draft.partnerID], id: \.self) { id in
-                    let person = people.first { $0.sessionID == active.id && $0.userID == id }
-                    let state = lobbyCompanion.liveStates.first { $0.sessionID == active.id && $0.userID == id }
-                    let validSample = lobbyCompanion.errorMessage == nil && state.map { sample in
-                        person?.workoutStartedAt.map { sample.updatedAt >= $0 } ?? false
-                    } == true ? state : nil
-                    ATHLTHLobbyLiveAthleteRow(name: name(id), participant: person, sample: validSample)
-                }
-            }.tint(accent)
+            if selectedTab == .participants {
+                liveRows(draft, active: active)
+            } else {
+                DisclosureGroup(tr("Participant details", "Deltakerdetaljer"), isExpanded: $showLiveDetails) {
+                    if showLiveDetails { liveRows(draft, active: active) }
+                }.tint(accent)
+            }
+
             if completed {
                 Button { selectedTab = .recap } label: {
                     Label(tr("View recap", "Se treningssammendrag"), systemImage: "chart.bar")
@@ -1771,17 +1813,14 @@ struct TrainTogetherLiveDraftRoomView: View {
         let isRun = live.workout?.kind == .running
         return ATHLTHTrainTogetherSurface(spacing: 12) {
             Label(tr("Shared workout recap", "Felles treningssammendrag"), systemImage: "chart.bar").font(.headline)
-            Text(tr("Final totals come from completed recordings. If unavailable, last reported progress is marked separately.",
-                    "Sluttverdier hentes fra avsluttede treningsopptak. Hvis de mangler, merkes sist rapporterte fremdrift separat."))
-                .font(.caption).foregroundStyle(.secondary)
-            if let active, active.resolvedWorkoutPhase == .completed,
-               finalResultsSessionID == active.id, finalResults.count == 2,
+            if active?.resolvedWorkoutPhase == .completed && !hasCompleteRecap {
+                Text(tr("Waiting for final recordings. Last reported data is marked separately.",
+                        "Venter på sluttresultater. Sist rapporterte målinger er merket separat."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if hasCompleteRecap,
                let mine = finalResults.first(where: { $0.userID == session.profile.userID }),
-               let other = finalResults.first(where: { $0.userID != session.profile.userID }),
-               (0...864000).contains(mine.durationSeconds), (0...864000).contains(other.durationSeconds),
-               Set(finalResults.map(\.userID)) == Set([draft.ownerID, draft.partnerID]),
-               people.contains(where: { $0.sessionID == active.id && $0.userID == mine.userID && $0.workoutFinishedAt != nil }),
-               people.contains(where: { $0.sessionID == active.id && $0.userID == other.userID && $0.workoutFinishedAt != nil }) {
+               let other = finalResults.first(where: { $0.userID != session.profile.userID }) {
                 finalComparison(mine, other)
             }
             ForEach([draft.ownerID, draft.partnerID], id: \.self) { id in
@@ -1808,7 +1847,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                         Text("\(Int(end.timeIntervalSince(start) / 60)) min · " + start.formatted(date: .omitted, time: .shortened) + "–" + end.formatted(date: .omitted, time: .shortened))
                             .font(.subheadline.monospacedDigit()).foregroundStyle(accent)
                     }
-                    if let final {
+                    if let final, !hasCompleteRecap || recapTypeSize.isAccessibilitySize {
                         Label(tr("Final recorded result", "Registrert sluttresultat"), systemImage: "checkmark.circle")
                             .font(.caption.weight(.semibold)).foregroundStyle(accent)
                         Label(Duration.seconds(final.durationSeconds).formatted(.time(pattern: .hourMinuteSecond)), systemImage: "clock")
@@ -1853,8 +1892,20 @@ struct TrainTogetherLiveDraftRoomView: View {
             if let active, active.resolvedWorkoutPhase == .completed,
                let me = people.first(where: { $0.sessionID == active.id && $0.userID == session.profile.userID }),
                let start = me.workoutStartedAt, let end = me.workoutFinishedAt, end > start {
-                ATHLTHPrivateSharedRecords(owner: me.userID, source: draft.sourceWorkoutID, start: start, end: end)
-                    .id(active.id)
+                if let workout = live.workout, workout.kind == .running || workout.kind == .walking {
+                    if finalResultsSessionID == active.id,
+                       let meters = finalResults.first(where: { $0.userID == me.userID })?.distanceMeters,
+                       let goal = ATHLTHSharedRecapPolicy.distanceProgress(meters: meters, kilometers: workout.targetDistanceKilometers) {
+                        Label(tr("Your distance goal", "Ditt distansemål") + " · " + goal.formatted(.percent.precision(.fractionLength(0))),
+                              systemImage: goal >= 1 ? "checkmark.seal.fill" : "target").font(.subheadline.bold())
+                        ProgressView(value: min(1, goal)).tint(accent)
+                    }
+                    ATHLTHPrivateCardioComparison(owner: me.userID, source: draft.sourceWorkoutID, start: start,
+                                                  end: end, walking: workout.kind == .walking).id(active.id)
+                } else {
+                    ATHLTHPrivateSharedRecords(owner: me.userID, source: draft.sourceWorkoutID, start: start, end: end)
+                        .id(active.id)
+                }
             }
             if active?.resolvedWorkoutPhase == .completed, isOwner,
                let workout = live.workout, workout.trainTogetherMode != nil,
@@ -1881,36 +1932,43 @@ struct TrainTogetherLiveDraftRoomView: View {
         }
     }
 
+    private func recapDistance(_ meters: Double?) -> String {
+        guard let meters, meters.isFinite, meters >= 0 else { return "—" }
+        return (meters / 1000).formatted(.number.precision(.fractionLength(2))) + " km"
+    }
+
     private func finalComparison(_ mine: RoomFinalResult, _ other: RoomFinalResult) -> some View {
         let ownTime = Duration.seconds(mine.durationSeconds).formatted(.time(pattern: .hourMinuteSecond))
         let partnerTime = Duration.seconds(other.durationSeconds).formatted(.time(pattern: .hourMinuteSecond))
         return VStack(alignment: .leading, spacing: 12) {
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
-                GridRow {
-                    Text(tr("Results", "Resultat"))
-                    Text(tr("You", "Du"))
-                    Text(name(other.userID))
-                }.font(.subheadline.bold())
-                GridRow {
-                    Text(tr("Time", "Tid"))
-                    Text(ownTime)
-                    Text(partnerTime)
-                }.accessibilityElement(children: .combine)
-                if let a = mine.distanceMeters, let b = other.distanceMeters, a.isFinite, b.isFinite, a >= 0, b >= 0 {
+            if !recapTypeSize.isAccessibilitySize {
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
                     GridRow {
-                        Text(tr("Distance", "Distanse"))
-                        Text((a / 1000).formatted(.number.precision(.fractionLength(2))) + " km")
-                        Text((b / 1000).formatted(.number.precision(.fractionLength(2))) + " km")
-                    }.accessibilityElement(children: .combine)
-                }
-                if let a = mine.exerciseCount, let b = other.exerciseCount, a >= 0, b >= 0 {
+                        Text(tr("Results", "Resultat"))
+                        Text(tr("You", "Du"))
+                        Text(name(other.userID))
+                    }.font(.subheadline.bold())
                     GridRow {
-                        Text(tr("Exercises", "Øvelser"))
-                        Text(String(a))
-                        Text(String(b))
+                        Text(tr("Time", "Tid"))
+                        Text(ownTime)
+                        Text(partnerTime)
                     }.accessibilityElement(children: .combine)
-                }
-            }.font(.caption.monospacedDigit())
+                    if mine.distanceMeters != nil || other.distanceMeters != nil {
+                        GridRow {
+                            Text(tr("Distance", "Distanse"))
+                            Text(recapDistance(mine.distanceMeters))
+                            Text(recapDistance(other.distanceMeters))
+                        }.accessibilityElement(children: .combine)
+                    }
+                    if mine.exerciseCount != nil || other.exerciseCount != nil {
+                        GridRow {
+                            Text(tr("Exercises", "Øvelser"))
+                            Text(mine.exerciseCount.map { String($0) } ?? "—")
+                            Text(other.exerciseCount.map { String($0) } ?? "—")
+                        }.accessibilityElement(children: .combine)
+                    }
+                }.font(.caption.monospacedDigit())
+            }
             DisclosureGroup(tr("Differences", "Forskjeller")) {
                     if let a = mine.distanceMeters, let b = other.distanceMeters,
                        a.isFinite, b.isFinite, a >= 0, b >= 0 {
@@ -2103,18 +2161,46 @@ struct TrainTogetherLiveDraftRoomView: View {
         } catch { if !Task.isCancelled { roomDataError = tr("Room status unavailable.", "Romstatus er ikke tilgjengelig.") } }
     }
 
+    private var hasCompleteRecap: Bool {
+        guard selectedTab == .recap, session.signedIn, let room = matchingSession, room.resolvedWorkoutPhase == .completed,
+              let draft = live.draft, [draft.ownerID, draft.partnerID].contains(session.profile.userID),
+              finalResultsSessionID == room.id, finalResults.count == 2,
+              Set(finalResults.map(\.userID)) == Set([draft.ownerID, draft.partnerID]) else { return false }
+        let people = social.activeWorkoutParticipants + social.workoutParticipants
+        return [draft.ownerID, draft.partnerID].allSatisfy { id in
+            people.contains { $0.sessionID == room.id && $0.userID == id && $0.workoutFinishedAt != nil }
+        }
+    }
+
     @MainActor private func refreshRoomData() async {
         let owner = session.profile.userID
-        guard !refreshingRoomData, session.signedIn,
+        guard session.signedIn,
               SupabaseEnvironment.client.auth.currentUser?.id == owner else { return }
+        if refreshingRoomData {
+            roomRefreshQueued = true
+            return
+        }
         refreshingRoomData = true
-        defer { refreshingRoomData = false }
+        defer {
+            refreshingRoomData = false
+            if roomRefreshQueued {
+                roomRefreshQueued = false
+                if session.signedIn && session.profile.userID == owner && scenePhase == .active {
+                    Task { await refreshRoomData() }
+                }
+            }
+        }
         let trace = ATHLTHPerformance.begin("LobbyRoomRefresh")
         defer { ATHLTHPerformance.end("LobbyRoomRefresh", id: trace) }
         do {
             let client = SupabaseEnvironment.client
-            let updatedPresence: [RoomPresence] = try await client.from("social_workout_room_presence").select()
-                .eq("source_workout_id", value: sourceWorkoutID).execute().value
+            let updatedPresence: [RoomPresence]?
+            if selectedTab == .workout && canEdit {
+                updatedPresence = try await client.from("social_workout_room_presence").select()
+                    .eq("source_workout_id", value: sourceWorkoutID).execute().value
+            } else {
+                updatedPresence = nil
+            }
             let updatedHistory: [RoomRevision]?
             if selectedTab == .history {
                 updatedHistory = try await client.from("social_workout_room_history").select()
@@ -2125,8 +2211,10 @@ struct TrainTogetherLiveDraftRoomView: View {
             guard !Task.isCancelled, session.signedIn, session.profile.userID == owner,
                   client.auth.currentUser?.id == owner else { return }
             // Freshness timestamps remain part of the equality check.
-            let orderedPresence = updatedPresence.sorted { $0.userID.uuidString < $1.userID.uuidString }
-            if presence != orderedPresence { presence = orderedPresence }
+            if let updatedPresence {
+                let orderedPresence = updatedPresence.sorted { $0.userID.uuidString < $1.userID.uuidString }
+                if presence != orderedPresence { presence = orderedPresence }
+            }
             if let updatedHistory, history != updatedHistory { history = updatedHistory }
             if selectedTab == .recap, let sessionID = matchingSession?.id {
                 // A failed read is not an authoritative empty result.
@@ -2137,17 +2225,19 @@ struct TrainTogetherLiveDraftRoomView: View {
                     .eq("session_id", value: sessionID).execute().value
                 guard !Task.isCancelled, session.signedIn, session.profile.userID == owner,
                       client.auth.currentUser?.id == owner, matchingSession?.id == sessionID else { return }
-                let orderedResults = results.filter { (0...864000).contains($0.durationSeconds) }.sorted { $0.userID.uuidString < $1.userID.uuidString }
+                let orderedResults = results.filter { result in
+                    (0...864000).contains(result.durationSeconds) &&
+                    (result.distanceMeters.map { $0.isFinite && $0 >= 0 } ?? true) &&
+                    (result.exerciseCount.map { $0 >= 0 } ?? true)
+                }.sorted { $0.userID.uuidString < $1.userID.uuidString }
                 if finalResults != orderedResults { finalResults = orderedResults }
                 if finalResultsSessionID != sessionID { finalResultsSessionID = sessionID }
             }
             if roomDataError != nil { roomDataError = nil }
             if let sessionID = matchingSession?.id {
                 try await social.refreshWorkoutLobby(sessionID: sessionID, promoteToActive: false)
-                if selectedTab == .recap || matchingSession?.resolvedWorkoutPhase != .active {
-                    if selectedTab == .overview || selectedTab == .recap {
-                        await lobbyCompanion.refresh(sessionID: sessionID, includeChat: false)
-                    }
+                if selectedTab == .recap && !hasCompleteRecap {
+                    await lobbyCompanion.refresh(sessionID: sessionID, includeChat: false)
                 }
             } else {
                 try await social.refreshWorkoutLobbyDiscovery()
@@ -3277,6 +3367,72 @@ struct ATHLTHReadyRoomLookupView: View {
 }
 
 // Personal bests are resolved locally only for the signed-in athlete.
+enum ATHLTHSharedRecapPolicy {
+    static func distanceProgress(meters: Double, kilometers: Double?) -> Double? {
+        guard let kilometers, kilometers.isFinite, kilometers > 0,
+              meters.isFinite, meters >= 0 else { return nil }
+        let ratio = (meters / 1000) / kilometers
+        guard ratio.isFinite else { return nil }
+        // Don't round an unfinished goal up to 100%.
+        return ratio < 1 ? min(ratio, 0.99) : ratio
+    }
+
+    static func comparableDistance(_ previous: Double, current: Double) -> Bool {
+        previous.isFinite && current.isFinite && current >= 100 && previous >= 100 &&
+            abs(previous - current) <= current * 0.05
+    }
+}
+
+private struct ATHLTHPrivateCardioComparison: View {
+    @EnvironmentObject private var phone: IPhoneWorkoutStore
+    @EnvironmentObject private var session: AppSessionStore
+    let owner: UUID
+    let source: UUID
+    let start: Date
+    let end: Date
+    let walking: Bool
+    @State private var comparison: String?
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            if let comparison, session.signedIn, session.profile.userID == owner, phone.recordingAccountID == owner {
+                Label(comparison, systemImage: "clock.arrow.circlepath").font(.subheadline)
+            }
+        }
+        .task(id: phone.historyRevision) {
+            comparison = nil
+            guard session.signedIn, session.profile.userID == owner, phone.recordingAccountID == owner else { return }
+            let matches = phone.history.filter { item in
+                guard item.plannedSessionID == source, item.walking == walking, let finish = item.end else { return false }
+                return item.start < end && finish > start && finish > item.start
+            }
+            guard matches.count == 1, let current = matches.first, let finish = current.end,
+                  let environment = current.runEnvironment, current.indoorSwitchActiveSeconds == nil,
+                  let pace = ATHLTHLobbyPaceComparisonRow.reportedAverage(
+                    distanceMeters: current.distanceMeters, elapsedSeconds: current.elapsed(at: finish)) else { return }
+            var previous: (date: Date, pace: Double)?
+            for item in phone.history {
+                guard let last = item.end, last < current.start, last > item.start,
+                      item.walking == walking, item.runEnvironment == environment,
+                      item.indoorSwitchActiveSeconds == nil, item.plannedRouteID == current.plannedRouteID,
+                      last > (previous?.date ?? .distantPast),
+                      ATHLTHSharedRecapPolicy.comparableDistance(item.distanceMeters, current: current.distanceMeters),
+                      let oldPace = ATHLTHLobbyPaceComparisonRow.reportedAverage(
+                        distanceMeters: item.distanceMeters, elapsedSeconds: item.elapsed(at: last)) else { continue }
+                previous = (last, oldPace)
+            }
+            if let previous {
+                let today = ATHLTHLobbyGoalLine.pace(pace)
+                let prior = ATHLTHLobbyGoalLine.pace(previous.pace)
+                let date = previous.date.formatted(date: .abbreviated, time: .omitted)
+                comparison = ATHLTHLocalization.choose(
+                    english: "Your pace \(today) · Similar distance on \(date): \(prior)",
+                    norwegian: "Ditt tempo \(today) · Lignende distanse \(date): \(prior)")
+            }
+        }
+    }
+}
+
 private struct ATHLTHPrivateSharedRecords: View {
     @EnvironmentObject private var strength: StrengthWorkoutStore
     @EnvironmentObject private var session: AppSessionStore
@@ -3285,9 +3441,13 @@ private struct ATHLTHPrivateSharedRecords: View {
     let start: Date
     let end: Date
     @State private var records: [StrengthWorkoutPersonalRecord] = []
+    @State private var comparison: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if let comparison, session.signedIn, session.profile.userID == owner, strength.recordingAccountID == owner {
+                Label(comparison, systemImage: "dumbbell").font(.subheadline)
+            }
             if !records.isEmpty, session.signedIn, session.profile.userID == owner, strength.recordingAccountID == owner {
                 Label(ATHLTHLocalization.choose(english: "Personal bests · only you", norwegian: "Personlige rekorder · bare du"),
                       systemImage: "rosette").font(.subheadline.bold())
@@ -3298,6 +3458,7 @@ private struct ATHLTHPrivateSharedRecords: View {
         }
         .task(id: strength.workoutHistoryRevision) {
             records = []
+            comparison = nil
             guard session.signedIn, session.profile.userID == owner, strength.recordingAccountID == owner else { return }
             let matches = strength.workoutHistory.filter { log in
                 guard log.plannedSessionID == source, let finished = log.endedAt else { return false }
@@ -3305,6 +3466,18 @@ private struct ATHLTHPrivateSharedRecords: View {
             }
             guard matches.count == 1, let log = matches.first else { return }
             records = strength.workoutPersonalRecords(for: log)
+            let ids = log.exercises.compactMap { $0.exercise.libraryExerciseID }
+            guard !ids.isEmpty, ids.count == log.exercises.count, log.totalCompletedSets > 0 else { return }
+            let prior = strength.workoutHistory.lazy.filter { past in
+                guard let finish = past.endedAt, finish < log.startedAt, finish > past.startedAt,
+                      past.exercises.count == ids.count else { return false }
+                return past.exercises.compactMap { $0.exercise.libraryExerciseID } == ids && past.totalCompletedSets > 0
+            }.max { $0.startedAt < $1.startedAt }
+            if let prior {
+                comparison = ATHLTHLocalization.choose(
+                    english: "Completed sets: \(log.totalCompletedSets) · Last time with the same exercises: \(prior.totalCompletedSets)",
+                    norwegian: "Fullførte sett: \(log.totalCompletedSets) · Sist med samme øvelser: \(prior.totalCompletedSets)")
+            }
         }
     }
 }

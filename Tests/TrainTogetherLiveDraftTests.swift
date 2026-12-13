@@ -4,6 +4,29 @@ import XCTest
 @testable import ATHLTH
 
 final class TrainTogetherLiveDraftTests: XCTestCase {
+    func testLiveSamplesExpireAndRecoverWithoutNewScreen() {
+        let now = Date()
+        var marker = ATHLTHLobbyTrackMarker(id: UUID(), name: "A", profile: nil, accepted: true)
+        marker.measuredAt = now.addingTimeInterval(-20)
+        XCTAssertFalse(marker.stale(at: now))
+        XCTAssertTrue(marker.stale(at: now.addingTimeInterval(1)))
+        marker.measuredAt = now.addingTimeInterval(2)
+        XCTAssertTrue(marker.stale(at: now))
+        XCTAssertFalse(marker.stale(at: now.addingTimeInterval(2)))
+    }
+
+    func testSharedDistanceGoalsAndComparableHistory() {
+        XCTAssertNil(ATHLTHSharedRecapPolicy.distanceProgress(meters: 100, kilometers: 0))
+        XCTAssertNil(ATHLTHSharedRecapPolicy.distanceProgress(meters: .nan, kilometers: 5))
+        XCTAssertNil(ATHLTHSharedRecapPolicy.distanceProgress(meters: 5000, kilometers: nil))
+        XCTAssertEqual(ATHLTHSharedRecapPolicy.distanceProgress(meters: 4999, kilometers: 5), 0.99)
+        XCTAssertEqual(ATHLTHSharedRecapPolicy.distanceProgress(meters: 5000, kilometers: 5), 1)
+        XCTAssertEqual(ATHLTHSharedRecapPolicy.distanceProgress(meters: 6000, kilometers: 5), 1.2)
+        XCTAssertTrue(ATHLTHSharedRecapPolicy.comparableDistance(4750, current: 5000))
+        XCTAssertFalse(ATHLTHSharedRecapPolicy.comparableDistance(5251, current: 5000))
+        XCTAssertFalse(ATHLTHSharedRecapPolicy.comparableDistance(5, current: 5))
+    }
+
     func testAutomaticCardioConsentRequiresBothCurrentRecordingTokens() throws {
         let sender = UUID(), recipient = UUID(), a = UUID(), b = UUID()
         let consent = SharedCardioAutomaticConsent(sender: a, recipient: b)
