@@ -5169,6 +5169,7 @@ struct WorkoutTemplateBuilderView: View {
     @State private var showingWorkbenchCoach = false
     @State private var workbenchCoachIntake = ATHLTHCoachChatWorkoutIntake()
     @State private var workbenchCoachDrafts: [ATHLTHCoachChatWorkoutDraft] = []
+    @State private var workbenchCoachRecoveryRequest: UUID?
     @State private var workbenchCoachNotice: String?
     @State private var workbenchCoachPrompt = ""
     @State private var workbenchCoachOwner: UUID?
@@ -7135,12 +7136,55 @@ struct WorkoutTemplateBuilderView: View {
             intake.forTogether = true
             intake.ownOnly = false
         }
+        workbenchCoachRecoveryRequest = nil
         workbenchCoachIntake = intake
         workbenchCoachPrompt = ""
         workbenchCoachDrafts = []
         workbenchCoachNotice = nil
         workbenchCoachOwner = session.profile.userID
         showingWorkbenchCoach = true
+    }
+
+    private func generateWorkbenchSuggestions(healthWorkouts: [WorkoutSummary]) {
+        guard session.signedIn, session.profile.userID == workbenchCoachOwner else { return }
+        var intake = workbenchCoachIntake
+        if intake.focus == .running || intake.focus == .walking { intake.alternatives = 1 }
+        if collaborationWorkoutID != nil {
+            intake.forTogether = true
+            intake.ownOnly = false
+            if intake.method == .emom || intake.method == .amrap { intake.method = .traditional }
+        }
+        let historyAllowed = collaborationWorkoutID == nil && CoachHistoryPermission.isEnabled(userID: session.profile.userID)
+        let evidence = historyAllowed
+            ? ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: healthWorkouts) : [:]
+        let owner = session.profile.userID
+        let originalIntake = workbenchCoachIntake
+        let history = historyAllowed ? strengthHistoryStore.workoutHistory : []
+        let token = UUID()
+        workbenchCoachRecoveryRequest = token
+        Task { @MainActor in
+            defer {
+                if workbenchCoachRecoveryRequest == token { workbenchCoachRecoveryRequest = nil }
+            }
+            var recovery: [RecoveryAIMuscleInput] = []
+            if historyAllowed && intake.forTogether != true &&
+                (plannedDate.map { Calendar.current.isDateInToday($0) } ?? true) {
+                recovery = await ATHLTHCoachMuscleRecoveryContext.snapshot(
+                    userID: owner, history: history, workouts: healthWorkouts)
+            }
+            guard !Task.isCancelled, showingWorkbenchCoach, session.signedIn,
+                  session.profile.userID == owner, workbenchCoachOwner == owner,
+                  workbenchCoachRecoveryRequest == token, workbenchCoachIntake == originalIntake else { return }
+            let stillAllowed = historyAllowed && CoachHistoryPermission.isEnabled(userID: owner)
+            workbenchCoachDrafts = ATHLTHCoachChatWorkoutFactory.makeDrafts(
+                intake, library: exerciseLibrary.selectableExercises,
+                history: stillAllowed ? history : [],
+                aerobicEvidence: stillAllowed ? evidence : [:],
+                recoveryMuscles: stillAllowed ? recovery : []
+            )
+            workbenchCoachNotice = workbenchCoachDrafts.isEmpty
+                ? tr("No matching workout. Adjust the choices.", "Fant ingen passende økt. Endre valgene.") : nil
+        }
     }
 
     private func workbenchCoachSheet(healthWorkouts: [WorkoutSummary]) -> some View {
@@ -7218,34 +7262,23 @@ struct WorkoutTemplateBuilderView: View {
                                 "Forslagene bruker øvelsesbiblioteket. Ingenting legges til før du godkjenner."))
                             .font(.caption).foregroundStyle(.secondary)
                         Button {
-                            guard session.signedIn, session.profile.userID == workbenchCoachOwner else { return }
-                            var intake = workbenchCoachIntake
-                            if intake.focus == .running || intake.focus == .walking { intake.alternatives = 1 }
-                            if collaborationWorkoutID != nil {
-                                intake.forTogether = true
-                                intake.ownOnly = false
-                                if intake.method == .emom || intake.method == .amrap { intake.method = .traditional }
-                            }
-                            let historyAllowed = collaborationWorkoutID == nil && CoachHistoryPermission.isEnabled(userID: session.profile.userID)
-                            let evidence = historyAllowed
-                                ? ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: healthWorkouts) : [:]
-                            workbenchCoachDrafts = ATHLTHCoachChatWorkoutFactory.makeDrafts(
-                                intake, library: exerciseLibrary.selectableExercises,
-                                history: historyAllowed ? strengthHistoryStore.workoutHistory : [],
-                                aerobicEvidence: evidence
-                            )
-                            workbenchCoachNotice = workbenchCoachDrafts.isEmpty
-                                ? tr("No matching workout. Adjust the choices.", "Fant ingen passende økt. Endre valgene.") : nil
+                            generateWorkbenchSuggestions(healthWorkouts: healthWorkouts)
                         } label: {
-                            Text(tr("Create suggestions", "Lag øktforslag"))
-                                .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                            if workbenchCoachRecoveryRequest != nil {
+                                ProgressView().frame(maxWidth: .infinity, minHeight: 44)
+                            } else {
+                                Text(tr("Create suggestions", "Lag øktforslag"))
+                                    .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                            }
                         }
                         .buttonStyle(.borderedProminent)
+                        .disabled(workbenchCoachRecoveryRequest != nil)
                         .tint(studioAccent)
                     }
                     .padding(16)
                     .background(.white, in: RoundedRectangle(cornerRadius: 16))
                     .onChange(of: workbenchCoachIntake) { _, _ in
+                        workbenchCoachRecoveryRequest = nil
                         workbenchCoachDrafts = []
                         workbenchCoachNotice = nil
                     }
@@ -13471,6 +13504,9 @@ struct StudioTimeBudget {
 private struct ATHLTHStudioWorkoutReviewCoach: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var health: HealthKitManager
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var strengthHistory: StrengthWorkoutStore
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     let source: [WorkoutTemplateBlock]
     let kind: WorkoutKind
     let plannedDay: Date?
@@ -13511,8 +13547,43 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
     }
 
     private func analyze() async {
-        guard let token = request else { return }
+        guard let token = request, session.signedIn else { return }
+        let owner = session.profile.userID
+        var muscleRecovery: [RecoveryAIMuscleInput] = []
+        if (plannedDay.map { Calendar.current.isDateInToday($0) } ?? true),
+           CoachHistoryPermission.isEnabled(userID: owner) {
+            muscleRecovery = await ATHLTHCoachMuscleRecoveryContext.snapshot(
+                userID: owner, history: strengthHistory.workoutHistory, workouts: health.workouts)
+        }
+        guard !Task.isCancelled, request == token, session.signedIn,
+              session.profile.userID == owner else { return }
+        if !CoachHistoryPermission.isEnabled(userID: owner) { muscleRecovery = [] }
+        let loadedMuscles = muscleRecovery.filter { $0.recoveryPercent < 70 }
         var result: [Proposal] = []
+        var localizedLoad = source
+        var affected: [String] = []
+        for index in source.indices where StudioTimeBudget.ordinaryStrength(source[index]) &&
+            source[index].resolvedPhase == .main {
+            let block = source[index]
+            guard let exercise = block.exerciseSnapshot ??
+                ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises)?.exercise.snapshot,
+                ATHLTHCoachChatWorkoutFactory.recoveryPenalty(primary: exercise.primaryMuscles,
+                    secondary: exercise.secondaryMuscles ?? [], muscles: loadedMuscles) > 0 else { continue }
+            affected.append(block.title)
+            if !keepSets, (block.setCount ?? 1) >= 3 {
+                localizedLoad[index].setCount = (block.setCount ?? 1) - 1
+            }
+            if let effort = block.targetEffortRPE, effort > 6 {
+                localizedLoad[index].targetEffortRPE = 6
+                localizedLoad[index].targetWeightKilograms = nil
+            }
+        }
+        if !affected.isEmpty {
+            let reason = "Registrert muskelbelastning påvirker " + affected.joined(separator: ", ") +
+                ". Vurder mindre belastning. Valgt treningsmål og øvelser beholdes; ingen endring uten godkjenning."
+            result.append(Proposal(title: "Muskelrestitusjon", reason: reason,
+                revised: localizedLoad == source ? nil : localizedLoad))
+        }
         if let readiness = freshReadiness, readiness.state == .recover || readiness.state == .takeItEasy {
             var lighter = source
             for i in lighter.indices where StudioTimeBudget.ordinaryStrength(lighter[i]) && lighter[i].resolvedPhase == .main {
@@ -13559,7 +13630,16 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
         }
         // Evaluate alternatives only during the requested analysis, never while scrolling.
         for index in source.indices where StudioTimeBudget.ordinaryStrength(source[index]) && source[index].resolvedPhase == .main {
-            guard let entry = alternatives(source[index]).first else { continue }
+            let candidates = alternatives(source[index])
+            let ranked = candidates.enumerated().sorted { lhs, rhs in
+                func penalty(_ entry: ExerciseLibraryEntry) -> Double {
+                    ATHLTHCoachChatWorkoutFactory.recoveryPenalty(primary: entry.exercise.primaryMuscles,
+                        secondary: entry.exercise.secondaryMuscles, muscles: muscleRecovery)
+                }
+                let left = penalty(lhs.element), right = penalty(rhs.element)
+                return left == right ? lhs.offset < rhs.offset : left < right
+            }
+            guard let entry = ranked.first?.element else { continue }
             var revised = source
             revised[index] = replacement(source[index], entry)
             result.append(Proposal(title: "Alternativ: " + source[index].title, reason: "Forslag: " + entry.canonicalName + ". Samme utstyr, bevegelsesmønster og overlappende primærmuskler. Sett og repetisjoner beholdes; vekt må velges på nytt.", revised: revised))
@@ -13575,7 +13655,8 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
                 result = indices.map { result[$0] }
             }
         }
-        guard !Task.isCancelled, request == token else { return }
+        guard !Task.isCancelled, request == token, session.signedIn,
+              session.profile.userID == owner else { return }
         proposals = result
         analyzed = true
         request = nil

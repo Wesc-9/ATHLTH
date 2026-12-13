@@ -1,4 +1,5 @@
 import XCTest
+import CoreGraphics
 @testable import ATHLTH
 
 final class MuscleRecoveryMinuteWeightingTests: XCTestCase {
@@ -259,6 +260,17 @@ final class MuscleRecoveryMinuteWeightingTests: XCTestCase {
                                           recoveryDoses: [MuscleRecoveryDose(endedAt: now, load: 0.11, recoveryHours: 24)])
         XCTAssertEqual(ATHLTHMuscleRecoveryPresentation.percent(status), 89)
         XCTAssertTrue(ATHLTHMuscleRecoveryPresentation.isReady(status))
+    }
+
+    func testAtlasHitTestingUsesSameAnatomyInScaledViews() {
+        XCTAssertEqual(ATHLTHPremiumMuscleAtlas.region(at: CGPoint(x: 84, y: 235),
+            size: CGSize(width: 200, height: 360), isFront: true), .quads)
+        XCTAssertEqual(ATHLTHPremiumMuscleAtlas.region(at: CGPoint(x: 42, y: 117.5),
+            size: CGSize(width: 100, height: 180), isFront: true), .quads)
+        XCTAssertEqual(ATHLTHPremiumMuscleAtlas.region(at: CGPoint(x: 85, y: 200),
+            size: CGSize(width: 200, height: 360), isFront: false), .glutes)
+        XCTAssertNil(ATHLTHPremiumMuscleAtlas.region(at: .zero,
+            size: CGSize(width: 200, height: 360), isFront: true))
     }
 
     func testEffortAndInclineUseOnlyValidReportedValues() {

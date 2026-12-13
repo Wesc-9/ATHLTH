@@ -331,6 +331,15 @@ enum ATHLTHMuscleRecoveryPresentation {
         Int((status.readinessScore * 100).rounded())
     }
 
+    static func categoryTitle(_ percent: Int) -> String {
+        switch percent {
+        case readyPercent...: return ATHLTHLocalization.choose(english: "Ready to train", norwegian: "Klar for trening")
+        case 70..<readyPercent: return ATHLTHLocalization.choose(english: "Light load", norwegian: "Lett belastning")
+        case 40..<70: return ATHLTHLocalization.choose(english: "Moderate load", norwegian: "Moderat belastning")
+        default: return ATHLTHLocalization.choose(english: "High load", norwegian: "Høy belastning")
+        }
+    }
+
     static func tint(_ percent: Int) -> Color {
         switch percent {
         case readyPercent...: return ATHLTHInsightsStyle.accent
@@ -447,11 +456,12 @@ struct ATHLTHInsightsMuscleCard: View {
 
     private func muscleDetail(_ group: String) -> some View {
         let status = statuses.first { $0.muscleGroup == group }
+        let callback: ((RecoverySorenessLevel) -> Void)?
+        if let onSoreness { callback = { level in onSoreness(group, level) } }
+        else { callback = nil }
         return ATHLTHMuscleRecoveryDetail(
             group: group, status: status, initialSoreness: sorenessRatings[group],
-            onSoreness: onSoreness.map { update in
-                { level in update(group, level) }
-            })
+            onSoreness: callback)
     }
 
     private func muscleMap(_ profile: StrengthMuscleProfile, tints: [StrengthMuscleRegion: Color]) -> some View {
@@ -626,7 +636,7 @@ private struct ATHLTHMuscleRecoveryDetail: View {
             .frame(width: 84, height: 84)
             VStack(alignment: .leading, spacing: 5) {
                 Text(tr("Estimated recovery", "Estimert restitusjon")).font(.headline)
-                Text(status?.statusTitle ?? tr("Starting value", "Startverdi"))
+                Text(status == nil ? tr("Starting value", "Startverdi") : ATHLTHMuscleRecoveryPresentation.categoryTitle(percent))
                     .font(.subheadline).foregroundStyle(ATHLTHInsightsStyle.muted)
             }
             Spacer(minLength: 0)
@@ -669,7 +679,7 @@ private struct ATHLTHMuscleRecoveryDetail: View {
         if seconds <= 0 { return tr("Reached", "Oppnådd") }
         let minutes = max(1, Int(ceil(seconds / 60)))
         if minutes < 60 { return "\(minutes) min" }
-        return "\(minutes / 60) t \(minutes % 60) min"
+        return "\(minutes / 60) " + tr("h", "t") + " \(minutes % 60) min"
     }
 }
 

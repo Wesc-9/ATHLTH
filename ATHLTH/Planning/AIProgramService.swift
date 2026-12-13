@@ -2241,7 +2241,8 @@ final class AIProgramService {
         outdoorSharePercent: Int? = nil,
         favoriteExerciseIDs: Set<UUID> = [],
         excludedExerciseIDs: Set<UUID> = [],
-        strengthHistory: [StrengthWorkoutLog] = []
+        strengthHistory: [StrengthWorkoutLog] = [],
+        recoveryMuscles: [RecoveryAIMuscleInput] = []
     ) async throws -> AIProgramDraft {
         guard (1...52).contains(request.weekCount),
               (1...7).contains(request.sessionsPerWeek),
@@ -2663,7 +2664,10 @@ final class AIProgramService {
                     let foundation = 8 * ATHLTHUniversalCoachPolicy.singleStrengthPriority(
                         name: item.canonicalName, primaryMuscles: muscleText(item))
                     let region = ATHLTHUniversalCoachPolicy.regionalGoalBonus(sessionGoal + " " + trainingGoal, entry: item)
-                    let score = base + suitability + foundation + preferenceScore + region + ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [item.canonicalName])
+                    let recoveryPenalty = composeSingleWorkout ? Int(ATHLTHCoachChatWorkoutFactory.recoveryPenalty(
+                        primary: item.exercise.primaryMuscles, secondary: item.exercise.secondaryMuscles,
+                        muscles: recoveryMuscles).rounded()) : 0
+                    let score = base + suitability + foundation + preferenceScore + region + ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [item.canonicalName]) - recoveryPenalty
                     return (item, score)
                 }
                 let suitabilityByID = Dictionary(scored.map { ($0.entry.id, $0.score) }, uniquingKeysWith: max)

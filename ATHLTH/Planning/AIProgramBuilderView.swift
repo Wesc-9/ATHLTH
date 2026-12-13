@@ -4502,6 +4502,16 @@ struct AIProgramBuilderView: View {
             let gym = gymAccess.lowercased()
             let historyAllowed = CoachHistoryPermission.isEnabled(userID: requestOwnerID)
             let history = historyAllowed ? strength.workoutHistory : []
+            var recoveryMuscles: [RecoveryAIMuscleInput] = []
+            if historyAllowed, planUsesReadiness, isSingleWorkout,
+               Calendar.current.isDateInToday(singleWorkoutDate ?? startDate) {
+                recoveryMuscles = await ATHLTHCoachMuscleRecoveryContext.snapshot(
+                    userID: requestOwnerID, history: history, workouts: health.workouts)
+                try Task.checkCancellation()
+                guard session.signedIn, session.profile.userID == requestOwnerID else {
+                    throw AIProgramError.sessionExpired
+                }
+            }
             let evidence = historyAllowed ? ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: health.workouts) : [:]
             let dated = ATHLTHUniversalCoachPolicy.datedStrengthEvidence(history: history, anchor: startDate)
             let selectedModes = isStandaloneCoachJourney ? standaloneIntake.sharedModeWeights : [:]
@@ -4550,7 +4560,7 @@ struct AIProgramBuilderView: View {
                     ? standaloneIntake.outdoorSharePercent : nil,
                 favoriteExerciseIDs: coachFavorites.coachExerciseIDs(for: session.profile.userID),
                 excludedExerciseIDs: ATHLTHCoachPreferences.excludedIDs(for: session.profile.userID),
-                strengthHistory: history)
+                strengthHistory: history, recoveryMuscles: recoveryMuscles)
             try Task.checkCancellation()
             guard session.signedIn, session.profile.userID == requestOwnerID else {
                 throw AIProgramError.sessionExpired
