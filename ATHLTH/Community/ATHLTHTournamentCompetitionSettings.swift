@@ -273,32 +273,33 @@ struct ATHLTHTournamentCompetitionSettings: Codable, Equatable {
     var joinApproval: ATHLTHCompetitionJoinApproval = .admin
     var agreement: ATHLTHCompetitionAgreement = .init()
 
-    var isValid: Bool {
+    var validationIssue: String? {
         let now = Date()
-        let validStart = startsAt.map {
-            $0 >= now.addingTimeInterval(-120) &&
-            $0 <= now.addingTimeInterval(366 * 86_400)
-        } ?? true
-        let validVenue = meetingPlace.count <= 240 &&
-            ((meetingLat == nil && meetingLon == nil) ||
-             (meetingLat.map { (-90...90).contains($0) } == true &&
-              meetingLon.map { (-180...180).contains($0) } == true))
-        let validEnd = endsAt.map { $0 > max(now, startsAt ?? now) && $0 <= now.addingTimeInterval(366 * 86_400) } ?? true
-        return validStart && validEnd && validVenue && race.isValid && environment.supports(race) &&
-            activityEnvironments.count <= ATHLTHTournamentActivity.allCases.count &&
-            exerciseEnvironments.count <= 12 &&
-            Set(exerciseEnvironments.keys).isSubset(of: Set(selectedExerciseIDs ?? [])) &&
-            (1...30).contains(invitationDays) &&
-            race.plannedMeasures.count + (selectedExerciseIDs?.count ?? 0) <= 12 &&
-            (selectedExerciseIDs.map { ($0.count > 0 || !race.plannedMeasures.isEmpty) && Set($0).count == $0.count && coachExerciseIDs.isEmpty } ?? true) &&
-            (race.plannedMeasures.isEmpty || (race.discipline == .workout && coachExerciseIDs.isEmpty)) &&
-            coachExerciseIDs.count <= 12 &&
-            Set(coachExerciseIDs).count == coachExerciseIDs.count &&
-            (startMode != .scheduled || startsAt != nil) &&
-            (1...unit.maximumCount).contains(every) &&
-            ATHLTHTournamentCadence.completionHours.contains(completionHours) &&
-            agreement.isValid
+        if startMode == .scheduled && startsAt == nil { return "Velg dato og klokkeslett for start." }
+        if let start = startsAt, !(start >= now.addingTimeInterval(-120) && start <= now.addingTimeInterval(366 * 86_400)) {
+            return "Starttidspunktet er utløpt eller ligger for langt frem. Velg ny starttid."
+        }
+        if let end = endsAt, !(end > max(now, startsAt ?? now) && end <= now.addingTimeInterval(366 * 86_400)) {
+            return "Velg en gyldig sluttfrist etter start."
+        }
+        if meetingPlace.count > 240 || !((meetingLat == nil && meetingLon == nil) ||
+            (meetingLat.map { (-90...90).contains($0) } == true && meetingLon.map { (-180...180).contains($0) } == true)) { return "Kontroller møtestedet." }
+        if !race.isValid { return "Kontroller resultatmål, belastning, varighet og antall forsøk." }
+        if !environment.supports(race) { return "Treningsmiljøet passer ikke med resultatmålingen eller liveposisjon." }
+        if activityEnvironments.count > ATHLTHTournamentActivity.allCases.count || exerciseEnvironments.count > 12 ||
+            !Set(exerciseEnvironments.keys).isSubset(of: Set(selectedExerciseIDs ?? [])) { return "Kontroller miljøkrav for valgte øvelser." }
+        if !(1...30).contains(invitationDays) { return "Svarfristen må være mellom 1 og 30 dager." }
+        if race.plannedMeasures.count + (selectedExerciseIDs?.count ?? 0) > 12 { return "Velg maksimalt 12 øvelser." }
+        if selectedExerciseIDs.map({ !(($0.count > 0 || !race.plannedMeasures.isEmpty) && Set($0).count == $0.count && coachExerciseIDs.isEmpty) }) == true { return "Kontroller øvelseslisten for tomme eller doble valg." }
+        if !race.plannedMeasures.isEmpty && (race.discipline != .workout || !coachExerciseIDs.isEmpty) { return "Tilpassede øvelser krever en fast treningsøkt." }
+        if coachExerciseIDs.count > 12 || Set(coachExerciseIDs).count != coachExerciseIDs.count { return "Kontroller Coach-øvelsene." }
+        if !(1...unit.maximumCount).contains(every) { return "Velg et gyldig intervall mellom øvelsene." }
+        if !ATHLTHTournamentCadence.completionHours.contains(completionHours) { return "Velg gyldig gjennomføringsfrist." }
+        if !agreement.isValid { return "Kontroller lengden på konkurranseavtalen." }
+        return nil
     }
+
+    var isValid: Bool { validationIssue == nil }
 
     var requiresExplicitConsent: Bool {
         agreement.hasTerms

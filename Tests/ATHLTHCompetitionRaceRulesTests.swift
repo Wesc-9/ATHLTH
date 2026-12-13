@@ -136,6 +136,30 @@ final class ATHLTHCompetitionRaceRulesTests: XCTestCase {
         XCTAssertFalse(race.isOperational)
     }
 
+    func testTimedRepetitionsMixedWithStandardExercisesCanPublish() {
+        let standard = UUID()
+        let timed = UUID()
+        var rule = ATHLTHCompetitionMeasureDraft(activity: .strength, measure: .repsInTime,
+            libraryID: timed, libraryName: "Armheving med strikk")
+        rule.durationSeconds = 60
+        rule.kilograms = 15
+        rule.loadMode = .shared
+        rule.pointsWeight = 4
+        var race = ATHLTHCompetitionRaceRules()
+        race.measureDrafts = [rule]
+        let result = race.manualPublication(selectedIDs: [standard], allowed: [.strength])
+        XCTAssertEqual(result?.selectedIDs, [standard, timed])
+        XCTAssertEqual(result?.rules.weight(for: timed), 4)
+        XCTAssertEqual(rule.manualMetric, "repetitions")
+        var settings = ATHLTHTournamentCompetitionSettings()
+        settings.selectedExerciseIDs = [standard]
+        settings.race = race
+        settings.environment = .gym
+        XCTAssertNil(settings.validationIssue)
+        settings.startMode = .scheduled
+        XCTAssertNotNil(settings.validationIssue)
+    }
+
     func testUnifiedDuelModeRoundTripsThroughSharedRaceRules() throws {
         var rules = ATHLTHCompetitionRaceRules()
         rules.duelMode = true

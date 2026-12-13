@@ -89,6 +89,7 @@ struct ATHLTHTournamentCreator: View {
     @State private var pendingHoldDraft: ATHLTHCompetitionMeasureDraft?
     private var plannedMeasures: [ATHLTHCompetitionMeasureDraft] { competitionSettings.race.plannedMeasures }
     private var totalExerciseCount: Int { (competitionSettings.selectedExerciseIDs?.count ?? 0) + plannedMeasures.count }
+    private var resolvedExerciseCount: Int { usesExplicitExercises ? totalExerciseCount : exerciseCount }
 
     private func saveMeasure(_ value: ATHLTHCompetitionMeasureDraft) {
         guard value.isValid, allowedActivities.contains(value.activity) else { return }
@@ -196,15 +197,16 @@ struct ATHLTHTournamentCreator: View {
                 exerciseDetails[id]?.hasSupportedMetric != true
         }) { return false }
         if !plannedMeasures.isEmpty {
-            return manualPublicationReady && totalExerciseCount == exerciseCount
+            return manualPublicationReady && totalExerciseCount > 0
         }
-        if usesExplicitExercises && (ids.isEmpty || exerciseMode != .owner || ids.count != exerciseCount) { return false }
+        if usesExplicitExercises && (ids.isEmpty || exerciseMode != .owner) { return false }
         if competitionSettings.race.effectiveScoringMode.needsGoal {
             return ids.allSatisfy { competitionSettings.race.goal(for: $0).map { $0.isFinite && $0 > 0 } == true }
         }
         return true
     }
     @State private var rematchSearchError: String?
+    @State private var exerciseDetailsRetry = 0
     /// Sports chosen from Quick Train cannot silently change to another mode.
     let fixedActivity: ATHLTHTournamentActivity?
     /// Entry flows choose a single competition format. The detailed rules
@@ -425,18 +427,44 @@ struct ATHLTHTournamentCreator: View {
         return String(title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
     }
 
-    private var publishHint: String {
-        if allowedActivities.isEmpty { return "Velg minst én gren." }
-        if !ATHLTHTournamentActivity.canCreate(with: allowedActivities) { return "Fjern grener som ikke er tilgjengelige ennå." }
-        if isDuel && participantCount != 2 { return "Velg én motstander." }
-        if !plannedMeasures.isEmpty && !manualPublicationReady { return "Tilpassede styrkemål krever manuelt resultat, en fast øvelsesliste og gyldige måleregler." }
-        if usesExplicitExercises && totalExerciseCount == 0 { return "Legg til minst én konkurranseøvelse." }
-        if !scoringValid { return "Kontroller øvelser, mål og resultatgodkjenning." }
-        if !competitionSettings.environmentsCanPublish(activities: allowedActivities) {
-            return "Valgte miljøkrav støttes ikke ved publisering ennå."
+    private var publicationIssue: String? {
+        if effectiveTitle.count < 3 { return "Legg til et navn på konkurransen." }
+        if busy { return "Deltakerlisten oppdateres." }
+        if !ATHLTHTournamentActivity.canCreate(with: allowedActivities) { return "Velg tilgjengelige konkurransegrener." }
+        if (isDuel ? participantCount != 2 : participantCount < (isSingleEvent ? 3 : format == .cup ? 4 : 2)) { return "Kontroller antall deltakere." }
+        if isDuel && competitionSettings.race.discipline != .workout { return "Velg treningsøkt som konkurranseform." }
+        if isSingleEvent && competitionSettings.race.discipline != .workout &&
+            (allowedActivities.count != 1 || resolvedExerciseCount != 1 || exerciseMode == .open) { return "Denne konkurranseformen krever én gren og én øvelse." }
+        if let issue = competitionSettings.validationIssue { return issue }
+        if !plannedMeasures.isEmpty && !manualPublicationReady {
+            if proofMode != .opponent { return "Velg manuell resultatgodkjenning." }
+            if exerciseMode != .owner { return "Velg en fast øvelsesliste." }
+            if competitionSettings.race.recordingDevice != .any { return "Tilpassede styrkemål krever valgfri registreringsenhet." }
+            if competitionSettings.race.effectiveScoringMode.needsGoal { return "Velg en poengmodell uten separat måltall for tilpassede styrkemål." }
+            return "Kontroller målereglene og at hver bibliotekøvelse bare er valgt én gang."
         }
-        return "Kontroller regler og obligatoriske felt før invitasjon."
+        if !competitionSettings.race.isOperational && !manualPublicationReady { return "Valgt konkurranseform eller registreringskrav støttes ikke ennå." }
+        if usesExplicitExercises && totalExerciseCount == 0 { return "Legg til minst én konkurranseøvelse." }
+        if !competitionSettings.environmentsCanPublish(activities: allowedActivities) { return "Velg et felles treningsmiljø. Individuelle miljøkrav kan foreløpig ikke publiseres." }
+        if !competitionSettings.environmentsValid(activities: allowedActivities, exerciseActivities: exerciseActivities) { return "Kontroller treningsmiljøet for hver øvelse." }
+        if !scoringValid {
+            if let missing = (competitionSettings.selectedExerciseIDs ?? []).first(where: { exerciseDetails[$0] == nil }) {
+                return "Mangler øvelsesdetaljer for " + (rematchNames[missing] ?? "en valgt øvelse") + ". Prøv å hente øvelsen på nytt."
+            }
+            return "Kontroller resultatmål og resultatgodkjenning."
+        }
+        if isRematch && (exerciseMode != .owner || resolvedExerciseCount == 0) { return "Velg øvelser til rematchen." }
+        if isSingleEvent && competitionSettings.race.discipline == .workout && proofMode == .verified { return "Velg manuell resultatgodkjenning." }
+        if !competitionSettings.coachExerciseIDs.isEmpty &&
+            (exerciseMode != .owner || competitionSettings.coachExerciseIDs.count != resolvedExerciseCount) { return "Kontroller Coach-øvelsene." }
+        if fixedActivity.map({ allowedActivities != Set([$0]) }) == true { return "Konkurransens gren må samsvare med valgt aktivitet." }
+        if !isSingleEvent && !ATHLTHTournamentCadence.options.contains(cadenceDays) { return "Velg et gyldig rundeintervall." }
+        if inviteSource == .club && selectedClubID == nil { return "Velg klubb." }
+        if exerciseMode == .vote && !(proposalsCloseAt > Date().addingTimeInterval(120) && votesCloseAt > proposalsCloseAt && votesCloseAt < Date().addingTimeInterval(30 * 86_400)) { return "Kontroller fristene for forslag og avstemning." }
+        return nil
     }
+
+    private var publishHint: String { publicationIssue ?? "" }
 
     private var canSaveTemplate: Bool {
         effectiveTitle.count >= 3 &&
@@ -446,34 +474,7 @@ struct ATHLTHTournamentCreator: View {
         !templateSaving && !publishing
     }
 
-    private var canSave: Bool {
-        effectiveTitle.count >= 3 &&
-        // The shared event engine has distinct roster limits for duel and single event.
-        (isDuel ? participantCount == 2 : participantCount >= (isSingleEvent ? 3 : format == .cup ? 4 : 2)) &&
-        !busy && ATHLTHTournamentActivity.canCreate(with: allowedActivities) &&
-        (!isDuel || competitionSettings.race.discipline == .workout) &&
-        (!isSingleEvent || competitionSettings.race.discipline == .workout ||
-            (allowedActivities.count == 1 && exerciseCount == 1 && exerciseMode != .open)) &&
-        competitionSettings.isValid &&
-        (competitionSettings.race.isOperational || manualPublicationReady) && competitionSettings.environmentsCanPublish(activities: allowedActivities) &&
-        competitionSettings.environmentsValid(activities: allowedActivities, exerciseActivities: exerciseActivities) && scoringValid &&
-        (!isRematch || (exerciseMode == .owner && totalExerciseCount == exerciseCount && exerciseCount > 0)) &&
-        (!(isSingleEvent && competitionSettings.race.discipline == .workout && proofMode == .verified)) &&
-        (competitionSettings.coachExerciseIDs.isEmpty ||
-          (exerciseMode == .owner &&
-           competitionSettings.coachExerciseIDs.count == exerciseCount)) &&
-        (fixedActivity.map { allowedActivities == Set([$0]) } ?? true) &&
-        ATHLTHTournamentCadence.options.contains(cadenceDays) &&
-        ATHLTHTournamentCadence.completionHours.contains(
-            competitionSettings.completionHours
-        ) &&
-        (inviteSource != .club || selectedClubID != nil) &&
-        (exerciseMode != .vote || (
-            proposalsCloseAt > Date().addingTimeInterval(120) &&
-            votesCloseAt > proposalsCloseAt &&
-            votesCloseAt < Date().addingTimeInterval(30 * 86_400)
-        ))
-    }
+    private var canSave: Bool { publicationIssue == nil }
 
     var body: some View {
         NavigationStack {
@@ -590,7 +591,7 @@ struct ATHLTHTournamentCreator: View {
                 saveMeasure(updated)
             }
         }
-        .task(id: competitionSettings.selectedExerciseIDs ?? []) {
+        .task(id: (competitionSettings.selectedExerciseIDs ?? []).map(\.uuidString).joined(separator: ",") + ":\(exerciseDetailsRetry)") {
             let missing = (competitionSettings.selectedExerciseIDs ?? []).filter {
                 exerciseDetails[$0] == nil
             }
@@ -1019,7 +1020,7 @@ struct ATHLTHTournamentCreator: View {
                 return copy
             },
             exerciseMode: exerciseMode,
-            exerciseCount: exerciseCount,
+            exerciseCount: resolvedExerciseCount,
             proposalsCloseAt: exerciseMode == .vote ? proposalsCloseAt : nil,
             votesCloseAt: exerciseMode == .vote ? votesCloseAt : nil,
             approvePlayerChanges: approvePlayerChanges,
@@ -1029,7 +1030,7 @@ struct ATHLTHTournamentCreator: View {
             // Legacy cadence still controls tournament match rounds.
             // The new per-exercise release is governed separately by
             // competitionSettings, and both UIs share one deadline value.
-            cadenceDays: cadenceDays,
+            cadenceDays: isSingleEvent ? 7 : cadenceDays,
             completionHours: competitionSettings.completionHours,
             rotationMode: isSingleEvent ? .all : rotationMode,
             restWeekdays: isSingleEvent ? [] : Array(restWeekdays).sorted(),
@@ -1041,7 +1042,7 @@ struct ATHLTHTournamentCreator: View {
             competitionSettings: forCheckpoint ? competitionSettings : configured,
             createdAt: draftCreatedAt
         )
-        if forCheckpoint { draft.exerciseCount = exerciseCount }
+        if forCheckpoint { draft.exerciseCount = resolvedExerciseCount }
         return draft
     }
 
@@ -1428,20 +1429,14 @@ struct ATHLTHTournamentCreator: View {
                         .keyboardType(.decimalPad)
                         .padding(9).background(ATHLTHArenaV3Style.cream, in: RoundedRectangle(cornerRadius: 10))
                 }
-                Stepper(value: Binding(
+                competitionWeightControl(Binding(
                     get: { competitionSettings.race.weight(for: id) },
                     set: { value in
                         var weights = competitionSettings.race.exerciseWeights ?? [:]
                         weights[ATHLTHCompetitionRaceRules.key(id)] = value
                         competitionSettings.race.exerciseWeights = weights
-                    }), in: 1...5) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "scalemass").foregroundStyle(ATHLTHArenaV3Style.gold)
-                        Text("Poengvekt").foregroundStyle(ATHLTHArenaV3Style.secondary)
-                        Text("\(competitionSettings.race.weight(for: id))×").fontWeight(.semibold).monospacedDigit()
-                    }.font(.caption)
-                }
-                .padding(.leading, 4)
+                    }))
+
                 }
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .background(ATHLTHArenaV3Style.cream.opacity(0.65), in: RoundedRectangle(cornerRadius: 14))
@@ -1452,48 +1447,66 @@ struct ATHLTHTournamentCreator: View {
                 }
             }
             ForEach(plannedMeasures) { item in
-                HStack(spacing: 12) {
-                    Button {
-                        convertingLibraryID = nil
-                        editingMeasure = item
-                    } label: {
-                        HStack(spacing: 10) {
-                            ATHLTHCompetitionExerciseArtwork(entry: item.libraryID.flatMap { exerciseLibrary.entry(withID: $0) },
-                                symbol: item.activity.symbol, size: 48)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(item.libraryID.flatMap { exerciseLibrary.entry(withID: $0) }.map { exerciseLibrary.localizedExerciseName($0) }
-                                    ?? item.libraryName ?? item.routeName ?? item.measure.title)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(ATHLTHArenaV3Style.ink)
-                                Label(item.measure.title, systemImage: "chevron.down")
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(ATHLTHArenaV3Style.gold)
-                                Text(reviewMeasureDetails(item))
-                                    .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
-                                if !manualPublicationReady {
-                                    Text("Utkast").font(.caption2).foregroundStyle(ATHLTHArenaV3Style.secondary)
-                                }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center, spacing: 10) {
+                        ATHLTHCompetitionExerciseArtwork(entry: item.libraryID.flatMap { exerciseLibrary.entry(withID: $0) },
+                            symbol: item.activity.symbol, size: 48)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(measureDisplayName(item))
+                                .font(.subheadline.weight(.semibold))
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button {
+                                convertingLibraryID = nil
+                                editingMeasure = item
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "trophy")
+                                    Text(item.measure.title).multilineTextAlignment(.leading)
+                                    Image(systemName: "chevron.down").font(.caption2)
+                                }.font(.subheadline.weight(.medium))
+                                 .foregroundStyle(ATHLTHArenaV3Style.gold)
+                                 .frame(minHeight: 28, alignment: .leading)
+                                 .contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                            Text(reviewMeasureDetails(item, includesWeight: false))
+                                .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                        Menu {
+                            Button("Endre resultatmål", systemImage: "slider.horizontal.3") {
+                                convertingLibraryID = nil
+                                editingMeasure = item
                             }
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption)
-                                .foregroundStyle(ATHLTHArenaV3Style.secondary)
-                        }
-                        .frame(minHeight: 44)
-                    }.buttonStyle(.plain)
-                    Button(role: .destructive) {
-                        removeMeasure(item.id)
-                    } label: { Image(systemName: "minus.circle").frame(width: 44, height: 44) }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Fjern konkurranseøvelse")
+                            Button("Flytt opp", systemImage: "arrow.up") { moveMeasure(item.id, by: -1) }
+                            Button("Flytt ned", systemImage: "arrow.down") { moveMeasure(item.id, by: 1) }
+                            Button(role: .destructive) { removeMeasure(item.id) } label: {
+                                Label("Fjern øvelse", systemImage: "minus.circle")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis").foregroundStyle(ATHLTHArenaV3Style.gold)
+                                .frame(width: 44, height: 44)
+                        }.accessibilityLabel("Valg for konkurranseøvelse")
+                    }
+                    competitionWeightControl(Binding(
+                        get: { plannedMeasures.first(where: { $0.id == item.id })?.pointsWeight ?? item.pointsWeight },
+                        set: { weight in
+                            var items = plannedMeasures
+                            guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+                            items[index].pointsWeight = weight
+                            competitionSettings.race.measureDrafts = items
+                        }))
                 }
-                Divider()
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .background(ATHLTHArenaV3Style.cream.opacity(0.65), in: RoundedRectangle(cornerRadius: 14))
             }
             competitionAddButtons
             if allowedActivities.isEmpty {
                 Text("Velg minst én gren først.").font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
             }
-            if let rematchSearchError { Text(rematchSearchError).font(.caption).foregroundStyle(.red) }
+            if let rematchSearchError {
+                Text(rematchSearchError).font(.caption).foregroundStyle(.red)
+                Button("Prøv på nytt") { exerciseDetailsRetry += 1 }
+                    .font(.caption.weight(.semibold)).tint(ATHLTHArenaV3Style.gold)
+            }
             if usesExplicitExercises {
                 Text("\(totalExerciseCount) av 12 valgt").font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
                 if !isDuel && !isRematch && plannedMeasures.isEmpty && !competitionSettings.race.effectiveScoringMode.needsGoal {
@@ -1513,6 +1526,28 @@ struct ATHLTHTournamentCreator: View {
         }
         .padding(15).background(ATHLTHArenaV3Style.panel())
 
+    }
+
+    private func competitionWeightControl(_ weight: Binding<Int>) -> some View {
+        Stepper(value: weight, in: 1...5) {
+            HStack(spacing: 6) {
+                Image(systemName: "scalemass").foregroundStyle(ATHLTHArenaV3Style.gold)
+                Text("Poengvekt").foregroundStyle(ATHLTHArenaV3Style.secondary)
+                Text("\(weight.wrappedValue)×").fontWeight(.semibold).monospacedDigit()
+            }.font(.caption)
+        }.padding(.leading, 4)
+    }
+
+    private func measureDisplayName(_ item: ATHLTHCompetitionMeasureDraft) -> String {
+        item.libraryID.flatMap { exerciseLibrary.entry(withID: $0) }.map { exerciseLibrary.localizedExerciseName($0) }
+            ?? item.libraryName ?? item.routeName ?? item.measure.title
+    }
+
+    private func moveMeasure(_ id: UUID, by offset: Int) {
+        var items = plannedMeasures
+        guard let index = items.firstIndex(where: { $0.id == id }), items.indices.contains(index + offset) else { return }
+        items.swapAt(index, index + offset)
+        competitionSettings.race.measureDrafts = items
     }
 
     private func moveCompetitionExercise(_ id: UUID, by offset: Int) {
@@ -2109,6 +2144,22 @@ struct ATHLTHTournamentCreator: View {
         }
     }
 
+    @ViewBuilder
+    private func reviewAvatar(_ athlete: ATHLTHTournamentParticipant, size: CGFloat) -> some View {
+        if athlete.id == session.profile.userID {
+            let own = session.profile
+            SocialAvatar(profile: SocialProfileCard(userID: own.userID, username: own.username,
+                displayName: own.displayName, bio: own.bio, avatarURL: own.avatarURL?.absoluteString,
+                profileVisibility: nil, createdAt: nil, updatedAt: nil), size: size)
+        } else if let profile = social.profile(for: athlete.id) ?? discovered.first(where: { $0.userID == athlete.id }) {
+            SocialAvatar(profile: profile, size: size)
+        } else {
+            Text(String(athlete.username.prefix(2)).uppercased())
+                .font(.headline).frame(width: size, height: size)
+                .background(ATHLTHArenaV3Style.cream, in: Circle())
+        }
+    }
+
     private var reviewHeader: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(canSave ? "KLAR FOR INVITASJON" : "GJENNOMGANG AV KONKURRANSEN")
@@ -2124,10 +2175,7 @@ struct ATHLTHTournamentCreator: View {
                             Text("VS").font(.caption.weight(.bold)).foregroundStyle(ATHLTHArenaV3Style.gold)
                         }
                         VStack(spacing: 6) {
-                            Text(String(athlete.username.prefix(2)).uppercased())
-                                .font(.headline)
-                                .frame(width: 48, height: 48)
-                                .background(ATHLTHArenaV3Style.cream, in: Circle())
+                            reviewAvatar(athlete, size: 52)
                             Text(athlete.username).font(.caption.weight(.medium))
                                 .lineLimit(2).multilineTextAlignment(.center)
                         }
@@ -2138,9 +2186,10 @@ struct ATHLTHTournamentCreator: View {
             } else {
                 reviewRow("Deltakere", "\(athletes.count)")
                 ForEach(athletes, id: \.id) { athlete in
-                    Label(athlete.username, systemImage: "person.circle")
-                        .font(.subheadline)
-                        .foregroundStyle(ATHLTHArenaV3Style.ink)
+                    HStack(spacing: 10) {
+                        reviewAvatar(athlete, size: 34)
+                        Text(athlete.username).font(.subheadline)
+                    }.foregroundStyle(ATHLTHArenaV3Style.ink)
                 }
                 if !isSingleEvent { reviewRow("Sesong", "\(continuationSeasonNumber ?? 1)") }
                 if !warmupRounds.isEmpty { reviewRow("Oppvarming", "\(warmupRounds.count) runder · 0 poeng") }
@@ -2154,7 +2203,7 @@ struct ATHLTHTournamentCreator: View {
     private var reviewExercises: some View {
         reviewCard("Konkurranseøvelser", symbol: "list.bullet.rectangle") {
             reviewRow("Grener", ATHLTHTournamentActivity.allCases.filter { allowedActivities.contains($0) }.map(\.title).joined(separator: " · "))
-            reviewRow("Øvelser", exerciseMode == .open ? "Åpen liste" : "\(exerciseCount)")
+            reviewRow("Øvelser", exerciseMode == .open ? "Åpen liste" : "\(resolvedExerciseCount)")
             if competitionSettings.race.discipline != .workout {
                 reviewRow("Konkurranseform", competitionSettings.race.discipline.title)
                 if competitionSettings.race.discipline == .distance ||
@@ -2173,7 +2222,7 @@ struct ATHLTHTournamentCreator: View {
             ForEach(plannedMeasures) { item in
                 Divider()
                 VStack(alignment: .leading, spacing: 5) {
-                    Label(item.libraryName ?? item.routeName ?? item.activity.title, systemImage: item.activity.symbol)
+                    Label(measureDisplayName(item), systemImage: item.activity.symbol)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(ATHLTHArenaV3Style.ink)
                     Text(item.measure.title)
@@ -2182,9 +2231,13 @@ struct ATHLTHTournamentCreator: View {
                     Text(reviewMeasureDetails(item))
                         .font(.caption)
                         .foregroundStyle(ATHLTHArenaV3Style.secondary)
-                    Text("Kun utkast · kan ikke publiseres ennå")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
+                    if item.manualMetric != nil && item.isValid {
+                        Label("Manuell resultatregistrering", systemImage: "checkmark.seal")
+                            .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+                    } else {
+                        Text("Dette resultatmålet støttes ikke ved publisering ennå.")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -2212,7 +2265,7 @@ struct ATHLTHTournamentCreator: View {
         }
     }
 
-    private func reviewMeasureDetails(_ item: ATHLTHCompetitionMeasureDraft) -> String {
+    private func reviewMeasureDetails(_ item: ATHLTHCompetitionMeasureDraft, includesWeight: Bool = true) -> String {
         var details: [String] = []
         if item.measure.needsReps { details.append("\(item.repetitions) reps") }
         if let load = item.loadDescription { details.append(load) }
@@ -2228,7 +2281,7 @@ struct ATHLTHTournamentCreator: View {
             details.append("\(item.intervals) × \(item.workSeconds) sek · pause \(item.restSeconds) sek")
         }
         details.append("\(item.attempts) forsøk")
-        details.append("\(item.pointsWeight)× poeng")
+        if includesWeight { details.append("\(item.pointsWeight)× poeng") }
         return details.joined(separator: " · ")
     }
 

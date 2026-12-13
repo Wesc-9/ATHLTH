@@ -116,15 +116,15 @@ enum ATHLTHCompetitionMeasure: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .heaviest: "Høyeste vekt (1 rep)"
-        case .heaviestForReps: "Høyeste vekt ved X reps"
-        case .mostReps: "Flest sammenhengende reps"
-        case .repsAtWeight: "Flest reps ved bestemt vekt"
-        case .repsInTime: "Flest reps innen en tid"
+        case .heaviest: "Tyngste løft (1 repetisjon)"
+        case .heaviestForReps: "Tyngste løft med valgt antall repetisjoner"
+        case .mostReps: "Flest sammenhengende repetisjoner"
+        case .repsAtWeight: "Flest repetisjoner med fast vekt"
+        case .repsInTime: "Flest repetisjoner på tid"
         case .volume: "Høyest treningsvolum"
         case .relativeStrength: "Relativ styrke"
         case .holdTime: "Lengst holdetid"
-        case .fastestReps: "Raskeste gjennomføring av X reps"
+        case .fastestReps: "Raskest gjennomføring av valgt antall repetisjoner"
         case .fastestDistance: "Raskeste distanse"
         case .distanceInTime: "Lengst distanse innen en tid"
         case .continuousDistance: "Lengst sammenhengende distanse"
