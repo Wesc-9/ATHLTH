@@ -4996,8 +4996,17 @@ struct ATHLTHInlineWorkoutFriendPlan: Codable, Hashable {
     var physicalMeetup = true
     var meetingPoint: PlannedWorkoutMeetingPoint? = nil
 
+    static let maximumFriends = 5
+    var hasFriends: Bool { !friendIDs.isEmpty }
+    var requiresGroupLobby: Bool { friendIDs.count > 1 }
     var partnerID: UUID? {
         friendIDs.count == 1 ? friendIDs.first : nil
+    }
+    static func preselected(_ partnerID: UUID?, physical: Bool,
+                            meetingPoint: PlannedWorkoutMeetingPoint?) -> Self {
+        .init(isVisible: partnerID != nil,
+              friendIDs: Set([partnerID].compactMap { $0 }),
+              physicalMeetup: physical, meetingPoint: physical ? meetingPoint : nil)
     }
 }
 
@@ -5306,6 +5315,7 @@ struct WorkoutTemplateBuilderView: View {
     private let onSaveSharedRevision: ((PlannedSession) async -> String?)?
     private let onFinalizeSharedWorkout: ((PlannedSession) async -> String?)?
     private let onInvitePlannedFriend: ((PlannedSession, ATHLTHInlineWorkoutFriendPlan) async -> String?)?
+    private let requiredInitialFriendID: UUID?
     /// The imported-session planner keeps its compact grouped Basic view in
     /// SessionEditorView. Switching modes returns the complete unsaved recipe.
     private let onValidateSave: ((PlannedSession) -> String?)?
@@ -5378,6 +5388,8 @@ struct WorkoutTemplateBuilderView: View {
         quickStartBusy: Bool = false,
         onQuickStartOptions: (() -> Void)? = nil,
         onInvitePlannedFriend: ((PlannedSession, ATHLTHInlineWorkoutFriendPlan) async -> String?)? = nil,
+        initialFriendPlan: ATHLTHInlineWorkoutFriendPlan = .init(),
+        requiredInitialFriendID: UUID? = nil,
         opensWorkoutBuilder: Bool = false
     ) {
         let startBlank = ATHLTHWorkoutDraftRecoveryPolicy.beginsNewStandaloneScratch(
@@ -5495,6 +5507,8 @@ struct WorkoutTemplateBuilderView: View {
         self.onSaveSharedRevision = onSaveSharedRevision
         self.onFinalizeSharedWorkout = onFinalizeSharedWorkout
         self.onInvitePlannedFriend = onInvitePlannedFriend
+        self.requiredInitialFriendID = requiredInitialFriendID
+        _inlineFriendPlan = State(initialValue: initialFriendPlan)
         self.onValidateSave = onValidateSave
         self.saveButtonTitle = saveButtonTitle
         self.quickStartFooter = quickStartFooter
@@ -5632,6 +5646,10 @@ struct WorkoutTemplateBuilderView: View {
         title = stored.title
         if onInvitePlannedFriend != nil, let plan = stored.inlineFriendPlan {
             inlineFriendPlan = plan
+            if let requiredInitialFriendID {
+                inlineFriendPlan.friendIDs.insert(requiredInitialFriendID)
+                inlineFriendPlan.isVisible = true
+            }
         }
         blocks = ATHLTHCircuitRoundRestPolicy.normalized(
             ATHLTHWorkoutSetExpansion.collapsingLegacySets(
@@ -5798,7 +5816,7 @@ struct WorkoutTemplateBuilderView: View {
                ) {
                 // A legacy unscoped exercise checkpoint must not edit an
                 // arbitrary first block after restoration.
-                if extra != .basicExercise && (extra != .friendMeetingPoint || inlineFriendPlan.physicalMeetup && inlineFriendPlan.partnerID != nil && onInvitePlannedFriend != nil) { selectedWorkoutExtra = extra }
+                if extra != .basicExercise && (extra != .friendMeetingPoint || inlineFriendPlan.physicalMeetup && inlineFriendPlan.hasFriends && onInvitePlannedFriend != nil) { selectedWorkoutExtra = extra }
             } else if key.hasPrefix("step:"),
                       let index = Int(key.dropFirst("step:".count)),
                       blocks.indices.contains(index) {
@@ -9010,20 +9028,24 @@ struct WorkoutTemplateBuilderView: View {
                         selectedFriendIDs: Binding(
                             get: { inlineFriendPlan.friendIDs },
                             set: { ids in
-                                if ids != inlineFriendPlan.friendIDs {
+                                var selection = ids
+                                if let requiredInitialFriendID { selection.insert(requiredInitialFriendID) }
+                                if selection != inlineFriendPlan.friendIDs {
                                     inlineFriendPlan.id = UUID()
                                 }
-                                inlineFriendPlan.friendIDs = ids
-                                if ids.isEmpty { inlineFriendPlan.meetingPoint = nil }
+                                inlineFriendPlan.friendIDs = selection
+                                if selection.isEmpty { inlineFriendPlan.meetingPoint = nil }
                                 persistWorkoutDraft()
                             }
                         ),
-                        maximumPartners: 1,
-                        invitationTitle: tr("Train with a friend", "Tren med en venn"),
+                        maximumPartners: ATHLTHInlineWorkoutFriendPlan.maximumFriends,
+                        invitationTitle: tr("Train with friends", "Tren med venner"),
                         mutualOnly: true,
-                        initiallyExpanded: true
+                        initiallyExpanded: requiredInitialFriendID == nil,
+                        editOnly: requiredInitialFriendID != nil,
+                        requiredFriendID: requiredInitialFriendID
                     )
-                    if inlineFriendPlan.partnerID != nil {
+                    if inlineFriendPlan.hasFriends {
                         Divider()
                         WorkoutSocialModePicker(mode: Binding(
                             get: { inlineFriendPlan.physicalMeetup ? .physical : .remote },
@@ -12549,7 +12571,7 @@ struct WorkoutTemplateBuilderView: View {
                 Button {
                     saveWorkout()
                 } label: {
-                    Label(inlineFriendPlan.partnerID != nil && onInvitePlannedFriend != nil
+                    Label(inlineFriendPlan.hasFriends && onInvitePlannedFriend != nil
                         ? tr("Invite and open lobby", "Inviter og åpne lobby")
                         : (saveButtonTitle ?? (editorDestination == .library
                             ? tr("Save workout", "Lagre treningsøkt")
@@ -13058,9 +13080,16 @@ struct WorkoutTemplateBuilderView: View {
 
     private func saveWorkout() {
         actionNotice = nil
-        let invitation = onInvitePlannedFriend != nil && inlineFriendPlan.partnerID != nil
+        let invitation = onInvitePlannedFriend != nil && inlineFriendPlan.hasFriends
             ? inlineFriendPlan : nil
-        guard canSave, let workout = libraryBoundSnapshot(id: invitation?.id) else { return }
+        // Do not silently drop additional guests on the one-partner backend.
+        if invitation?.requiresGroupLobby == true {
+            actionNotice = tr("Group invitations are not available for planned lobbies yet. All selected friends are retained in your draft.",
+                              "Gruppeinvitasjoner til planlagt lobby er ikke tilgjengelig ennå. Alle valgte venner beholdes i utkastet.")
+            persistWorkoutDraft()
+            return
+        }
+        guard canSave, let workout = libraryBoundSnapshot(id: requiredInitialFriendID != nil ? collaborationWorkoutID : invitation?.id) else { return }
         if let issue = onValidateSave?(workout) {
             actionNotice = issue
             return

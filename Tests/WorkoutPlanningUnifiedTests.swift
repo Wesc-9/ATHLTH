@@ -34,6 +34,22 @@ final class WorkoutPlanningUnifiedTests: XCTestCase {
         XCTAssertFalse(D.sharedRevision.canSaveLibraryCopy)
     }
 
+    func testPlannedFriendSelectionRetainsAllParticipants() throws {
+        let first = UUID()
+        let second = UUID()
+        var plan = ATHLTHInlineWorkoutFriendPlan.preselected(first, physical: true, meetingPoint: nil)
+        XCTAssertEqual(plan.partnerID, first)
+        XCTAssertTrue(plan.isVisible)
+        plan.friendIDs.insert(second)
+        XCTAssertTrue(plan.hasFriends)
+        XCTAssertTrue(plan.requiresGroupLobby)
+        XCTAssertNil(plan.partnerID)
+        let restored = try JSONDecoder().decode(ATHLTHInlineWorkoutFriendPlan.self,
+            from: JSONEncoder().encode(plan))
+        XCTAssertEqual(restored.friendIDs, Set([first, second]))
+        XCTAssertEqual(restored.id, plan.id)
+    }
+
     func testManualStandaloneAlwaysOffersSourceSelectionWithAndWithoutDraft() {
         for hasDraft in [false, true] {
             XCTAssertTrue(SessionEditorEntryRouting.requiresSourceChoice(

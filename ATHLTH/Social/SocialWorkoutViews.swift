@@ -17,14 +17,19 @@ struct WorkoutFriendPicker: View {
     var maximumPartners = 5
     var invitationTitle: String? = nil
     var mutualOnly = false
+    var editOnly = false
+    var requiredFriendID: UUID? = nil
 
     init(selectedFriendIDs: Binding<Set<UUID>>, maximumPartners: Int = 5,
          invitationTitle: String? = nil, mutualOnly: Bool = false,
-         initiallyExpanded: Bool = false) {
+         initiallyExpanded: Bool = false, editOnly: Bool = false,
+         requiredFriendID: UUID? = nil) {
         _selectedFriendIDs = selectedFriendIDs
         self.maximumPartners = maximumPartners
         self.invitationTitle = invitationTitle
         self.mutualOnly = mutualOnly
+        self.editOnly = editOnly
+        self.requiredFriendID = requiredFriendID
         _isExpanded = State(initialValue: initiallyExpanded)
     }
 
@@ -60,6 +65,10 @@ struct WorkoutFriendPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button {
+                if editOnly {
+                    showingAllFriends = true
+                    return
+                }
                 withAnimation(.easeInOut(duration: 0.2)) {
                     isExpanded.toggle()
                 }
@@ -86,9 +95,15 @@ struct WorkoutFriendPicker: View {
                          ))
                         .font(.caption.weight(.medium))
                         .foregroundStyle(ATHLTHPlanDesign.accent)
-                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ATHLTHTheme.mutedText)
+                    if editOnly {
+                        Text(ATHLTHLocalization.choose(english: "Edit", norwegian: "Endre"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.accent)
+                    } else {
+                        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ATHLTHTheme.mutedText)
+                    }
                 }
                 .frame(minHeight: 36)
                 .contentShape(Rectangle())
@@ -99,7 +114,19 @@ struct WorkoutFriendPicker: View {
                 norwegian: "Vis eller skjul valg av treningspartner"
             ))
 
-            if isExpanded {
+            if editOnly && !selectedFriends.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(selectedFriends) { friend in
+                            HStack(spacing: 6) {
+                                ATHLTHSocialStatusAvatar(profile: friend, size: 34)
+                                Text(friend.resolvedName).font(.caption.weight(.medium)).lineLimit(1)
+                            }
+                        }
+                    }
+                }
+            }
+            if isExpanded && !editOnly {
                 HStack(alignment: .top, spacing: 8) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 9) {
@@ -217,6 +244,7 @@ struct WorkoutFriendPicker: View {
         .sheet(isPresented: $showingAllFriends) {
             NavigationStack {
                 List {
+                    if requiredFriendID == nil {
                     Section {
                         Button {
                             selectedFriendIDs.removeAll()
@@ -242,6 +270,7 @@ struct WorkoutFriendPicker: View {
                             }
                         }
                         .foregroundStyle(ATHLTHPlanDesign.ink)
+                    }
                     }
                     Section {
                         if searchablePartners.isEmpty {
@@ -278,9 +307,9 @@ struct WorkoutFriendPicker: View {
                             .buttonStyle(.plain)
                             .foregroundStyle(ATHLTHPlanDesign.ink)
                             .disabled(
-                                !(mutualOnly && maximumPartners == 1) &&
+                                friend.userID == requiredFriendID || (!(mutualOnly && maximumPartners == 1) &&
                                 selectedFriendIDs.count >= maximumPartners &&
-                                !selectedFriendIDs.contains(friend.userID)
+                                !selectedFriendIDs.contains(friend.userID))
                             )
                         }
                     } header: {
@@ -289,8 +318,8 @@ struct WorkoutFriendPicker: View {
                         ))
                     } footer: {
                         Text(mutualOnly ? ATHLTHLocalization.choose(
-                            english: "Choose a mutual training partner.",
-                            norwegian: "Velg en gjensidig treningspartner."
+                            english: "Choose up to \(maximumPartners) mutual training partners.",
+                            norwegian: "Velg opptil \(maximumPartners) gjensidige treningspartnere."
                         ) : ATHLTHLocalization.choose(
                             english: "Choose up to \(maximumPartners) athletes. New contacts receive a message request.",
                             norwegian: "Velg opptil \(maximumPartners) personer. Nye kontakter får en meldingsforespørsel."
@@ -369,6 +398,7 @@ struct WorkoutFriendPicker: View {
         guard friend.userID != social.currentUserID,
               !mutualOnly || social.isMutualFollow(friend.userID) else { return }
         if selectedFriendIDs.contains(friend.userID) {
+            guard friend.userID != requiredFriendID else { return }
             selectedFriendIDs.remove(friend.userID)
         } else if mutualOnly && maximumPartners == 1 {
             selectedFriendIDs = [friend.userID]

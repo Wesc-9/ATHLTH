@@ -5127,7 +5127,12 @@ struct SessionEditorView: View {
         inlinePlan: ATHLTHInlineWorkoutFriendPlan? = nil
     ) async -> String? {
         let invitePhysical = inlinePlan?.physicalMeetup ?? physicalMeetup
-        let inviteCollaborative = inlinePlan == nil && allowInviteeExercises
+        let inviteCollaborative = (inlinePlan == nil || directPartnerID != nil) && allowInviteeExercises
+        if inlinePlan?.requiresGroupLobby == true {
+            return ATHLTHLocalization.choose(
+                english: "A planned group lobby is required. No invitations were sent.",
+                norwegian: "Planlagt gruppelobby kreves. Ingen invitasjoner ble sendt.")
+        }
         guard isStandalone, onPreparedWorkout == nil,
               selectedScratchWorkoutType != nil,
               !collaborationInvitationSent,
@@ -6504,12 +6509,14 @@ struct SessionEditorView: View {
                         ? { workout in await finalizeSharedWorkoutAndQueueLobby(workout) } : nil,
                     initialRunEnvironment: directPartnerID != nil
                         ? (directSetupIndoor ? .indoor : .outdoor) : nil,
-                    onInvitePlannedFriend: isStandalone && selectedPartnerID == nil &&
+                    onInvitePlannedFriend: isStandalone && (selectedPartnerID == nil || directPartnerID != nil) &&
                         onPreparedWorkout == nil && selectedScratchWorkoutType != nil &&
                         !saveToActivePlan && !showingImportedAdvancedWorkout
                         ? { workout, plan in
                             await finalizeSharedWorkoutAndQueueLobby(workout, inlinePlan: plan)
                         } : nil,
+                    initialFriendPlan: .preselected(directPartnerID, physical: physicalMeetup, meetingPoint: meetingPoint),
+                    requiredInitialFriendID: directPartnerID,
                     opensWorkoutBuilder: requestedWorkoutBuilder
                 )
                 .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
