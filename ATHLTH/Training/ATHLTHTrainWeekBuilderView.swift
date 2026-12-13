@@ -791,7 +791,13 @@ struct ATHLTHTrainWorkoutBuilderView: View {
                     initialExtras: ATHLTHWorkoutPlannerExtras(
                         gearIDs: draft.gearIDs,
                         spotifyPlaylist: draft.spotifyPlaylist,
-                        spotifyAutoplayOnStart: draft.spotifyAutoplayOnStart
+                        spotifyAutoplayOnStart: draft.spotifyAutoplayOnStart,
+                        spotifyIntervalTrack: draft.spotifyIntervalTrack,
+                        audioCoachConfiguration: draft.audioCoachConfiguration,
+                        routeAlertConfiguration: draft.routeAlertConfiguration,
+                        ghostTargetDurationSeconds: draft.ghostTargetDurationSeconds,
+                        ghostUpdates: draft.ghostUpdates,
+                        intervalGhostConfiguration: draft.resolvedWorkoutBlocks.compactMap(\.intervalGhostConfiguration).first
                     ),
                     draftContext: "plan-\(planID.uuidString)-day-\(dayID.uuidString)-workout-\(existingWorkout?.id.uuidString ?? "new")",
                     onSaveToPlan: { title, blocks, routeID, knownMinutes, wasManual, extras in
@@ -804,6 +810,11 @@ struct ATHLTHTrainWorkoutBuilderView: View {
                         nextDraft.gearIDs = extras.gearIDs
                         nextDraft.spotifyPlaylist = extras.spotifyPlaylist
                         nextDraft.spotifyAutoplayOnStart = extras.spotifyAutoplayOnStart
+                        nextDraft.spotifyIntervalTrack = extras.spotifyIntervalTrack
+                        nextDraft.audioCoachConfiguration = extras.audioCoachConfiguration
+                        nextDraft.routeAlertConfiguration = extras.routeAlertConfiguration
+                        nextDraft.ghostTargetDurationSeconds = extras.ghostTargetDurationSeconds
+                        nextDraft.ghostUpdates = extras.ghostUpdates
                         draft = nextDraft
                         durationWasEditedManually = wasManual
                         persistLocalDraft()
@@ -833,9 +844,6 @@ struct ATHLTHTrainWorkoutBuilderView: View {
                         if advanced {
                             // The interval recipe remains the sole running source;
                             // never offer a parallel editor for a structured hybrid.
-                            if draft.kind == .running && draft.resolvedWorkoutBlocks.isEmpty {
-                                advancedIntervalEntry
-                            }
                             if !ATHLTHUnifiedWorkout.editorBlocks(from: draft).isEmpty {
                                 detailedBlocksSummary
                             }

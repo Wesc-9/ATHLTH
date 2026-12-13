@@ -2521,9 +2521,7 @@ struct WorkoutTemplateLibraryView: View {
             visibleLimit = ATHLTHLibraryPagination.pageSize
         }
         .sheet(isPresented: $showingLibraryRunningBuilder) {
-            ATHLTHTrainIntervalComposerView { workout in
-                runningLibrary.save(workout)
-            }
+            WorkoutTemplateBuilderView(draftContext: "library-running-workout", initialActivity: .running)
         }
         .sheet(isPresented: $showingLibraryWorkoutBuilder) {
             WorkoutTemplateBuilderView()
@@ -4583,7 +4581,7 @@ struct MyWorkoutTemplatesView: View {
                         showingRunningBuilder = true
                     } label: {
                         Label(ATHLTHLocalization.choose(
-                            english: "Advanced run", norwegian: "Detaljert løpeøkt"
+                            english: "Running workout", norwegian: "Løpeøkt"
                         ), systemImage: "figure.run")
                             .frame(maxWidth: .infinity)
                     }
@@ -4749,9 +4747,7 @@ struct MyWorkoutTemplatesView: View {
         .navigationTitle(ATHLTHLocalization.choose(english: "My workouts", norwegian: "Mine treningsøkter"))
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingRunningBuilder) {
-            ATHLTHTrainIntervalComposerView { workout in
-                runningLibrary.save(workout)
-            }
+            WorkoutTemplateBuilderView(draftContext: "my-library-running-workout", initialActivity: .running)
         }
         .sheet(isPresented: $showingHybridBuilder) {
             WorkoutTemplateBuilderView()
@@ -5068,6 +5064,25 @@ private struct ATHLTHWideLibraryPickerSizing: PresentationSizing {
     ) -> ProposedViewSize {
         ProposedViewSize(width: width, height: nil)
     }
+}
+
+/// The destination determines persistence and sharing, never the editor.
+enum ATHLTHWorkoutEditorDestination: Equatable {
+    case library, standalone, plan, quickStart, sharedDraft, sharedRevision
+
+    static func resolve(quickStart: Bool, sharedRevision: Bool,
+                        sharedDraft: Bool, plan: Bool, standalone: Bool) -> Self {
+        if quickStart { return .quickStart }
+        if sharedRevision { return .sharedRevision }
+        if sharedDraft { return .sharedDraft }
+        if plan { return .plan }
+        if standalone { return .standalone }
+        return .library
+    }
+
+    var isShared: Bool { self == .sharedDraft || self == .sharedRevision }
+    var requiresCalendarEstimate: Bool { self != .library }
+    var canSaveLibraryCopy: Bool { self != .library && self != .sharedRevision }
 }
 
 /// The editor's visibility must not select the workout execution mode.
@@ -5446,12 +5461,10 @@ struct WorkoutTemplateBuilderView: View {
         self.plannedDate = plannedDate
         self.initialActivity = initialActivity
         self.onScheduledTimeChanged = onScheduledTimeChanged
-        // The old preferred Simple/Advanced mode no longer controls entry.
-        let usesOverview = onSaveToPlan != nil || onAddStandalone != nil ||
-            onSaveSharedRevision != nil || quickStartFooter != nil
-        _studioAdvanced = State(initialValue: usesOverview
-            ? ATHLTHWorkoutOverviewPresentationPolicy.startsInBuilder(explicitRequest: opensWorkoutBuilder)
-            : (initialStudioAdvanced ?? (initialActivity == nil)))
+        // Every destination starts with the same overview. Only an explicit
+        // builder request or restored draft can open the detailed editor.
+        _studioAdvanced = State(initialValue:
+            ATHLTHWorkoutOverviewPresentationPolicy.startsInBuilder(explicitRequest: opensWorkoutBuilder))
         _studioBasicRunMode = State(initialValue:
             ATHLTHBasicFreeRunPolicy.initialMode(
                 blocks: initialRecipe, routeID: initialRouteID
@@ -5891,35 +5904,29 @@ struct WorkoutTemplateBuilderView: View {
         UserDefaults.standard.set(data, forKey: draftStorageKey)
     }
 
-    // Standalone workout creation keeps its established palette. When opened
-    // from the plan, use the same tokens as the first plan-creation screen.
-    private var isPlannedWorkout: Bool {
-        onSaveToPlan != nil || onAddStandalone != nil || onSaveSharedRevision != nil || quickStartFooter != nil
+    private var editorDestination: ATHLTHWorkoutEditorDestination {
+        .resolve(quickStart: quickStartFooter != nil,
+            sharedRevision: onSaveSharedRevision != nil,
+            sharedDraft: onFinalizeSharedWorkout != nil || collaborationWorkoutID != nil ||
+                usesDirectTrainTogetherSetup,
+            plan: onSaveToPlan != nil, standalone: onAddStandalone != nil)
     }
 
-    // Advanced planned sessions support mixed recipes. Do not silently
-    // turn the All filter into the launch activity's primary filter.
     private var effectiveSavedWorkoutScope: ATHLTHWorkoutLibraryActivityScope {
         ATHLTHWorkoutLibraryActivityScope.editorSelection(
             requested: savedWorkoutActivityScope, activity: initialActivity,
-            advanced: studioAdvanced, planned: isPlannedWorkout
+            advanced: studioAdvanced, planned: true
         )
     }
-    private var usesAdvancedColors: Bool { isPlannedWorkout && studioAdvanced }
+    private var usesAdvancedColors: Bool { studioAdvanced }
     private var studioInk: Color {
-        if usesAdvancedColors { return ATHLTHAdvancedWorkoutPalette.ink }
-        return isPlannedWorkout ? ATHLTHTrainDesign.ink
-            : Color(red: 0.17, green: 0.17, blue: 0.18)
+        usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink
     }
     private var studioAccent: Color {
-        if usesAdvancedColors { return ATHLTHAdvancedWorkoutPalette.accentInk }
-        return isPlannedWorkout ? ATHLTHTrainDesign.bronze
-            : Color(red: 0.65, green: 0.53, blue: 0.37)
+        usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze
     }
     private var studioBackground: Color {
-        if usesAdvancedColors { return ATHLTHAdvancedWorkoutPalette.canvas }
-        return isPlannedWorkout ? ATHLTHTrainDesign.canvas
-            : Color(red: 0.986, green: 0.978, blue: 0.964)
+        usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.canvas : ATHLTHTrainDesign.canvas
     }
 
     private func tr(_ english: String, _ norwegian: String) -> String {
@@ -5932,7 +5939,7 @@ struct WorkoutTemplateBuilderView: View {
 
     private var hasOutdoorCardio: Bool {
         blocks.contains {
-            $0.kind == .run && !$0.isActiveRecovery && $0.isIndoor != true && !ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0)
+            $0.kind == .run && !$0.isActiveRecovery && $0.isIndoor != !ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0)
         }
     }
 
@@ -5952,7 +5959,7 @@ struct WorkoutTemplateBuilderView: View {
     /// before exposing its strength forms or importing a complete workout.
     private var allowsMixedRunningContent: Bool {
         ATHLTHStudioContentPolicy.allowsMixedPlannedContent(
-            planned: isPlannedWorkout, activity: initialActivity)
+            planned: true, activity: initialActivity)
     }
 
     private var mayInsertStrengthModes: Bool {
@@ -5965,7 +5972,7 @@ struct WorkoutTemplateBuilderView: View {
     private var hasStrengthGroupsInNonStrengthWorkout: Bool {
         // Basic may import a full library strength workout even when its
         // original quick-choice category was walking or mixed.
-        if isPlannedWorkout && (!studioAdvanced || allowsMixedRunningContent) { return false }
+        if (!studioAdvanced || allowsMixedRunningContent) { return false }
         guard let activity = initialActivity, activity != .strength else {
             return false
         }
@@ -6031,8 +6038,8 @@ struct WorkoutTemplateBuilderView: View {
                 $0.isIndoor != true }
         // A distance-based outdoor route is a complete planned workout,
         // even without an estimated finishing time.
-        let advancedFreeRun = isPlannedWorkout && containsOpenCardio
-        let basicFreeRun = isPlannedWorkout && !studioAdvanced &&
+        let advancedFreeRun = containsOpenCardio
+        let basicFreeRun = !studioAdvanced &&
             initialActivity == .running && studioBasicRunMode == .free &&
             (blocks.isEmpty || ATHLTHBasicFreeRunPolicy.isFreeRunning(blocks))
         return (hasRunning || hasStrength || hasCycling ||
@@ -6040,7 +6047,7 @@ struct WorkoutTemplateBuilderView: View {
             !hasIncompleteStrengthGroup &&
             !hasInvalidDropSetWeights &&
             !hasStrengthGroupsInNonStrengthWorkout &&
-            (!isPlannedWorkout || resolvedDurationMinutes != nil ||
+            (!editorDestination.requiresCalendarEstimate || resolvedDurationMinutes != nil ||
              routeDistanceGoal || basicFreeRun || advancedFreeRun || quickStartOpenStrength)
     }
 
@@ -6163,21 +6170,16 @@ struct WorkoutTemplateBuilderView: View {
 
     private struct DurationProjectionKey: Equatable {
         let blocks: [WorkoutTemplateBlock]
-        let planned: Bool
         let walking: Bool
     }
 
     private var knownDurationMinutes: Int? {
-        let key = DurationProjectionKey(blocks: blocks, planned: isPlannedWorkout,
-                                        walking: initialActivity == .walking)
+        let key = DurationProjectionKey(blocks: blocks, walking: initialActivity == .walking)
         return durationMemo.value(for: key) {
             let signpost = ATHLTHPerformance.begin("WorkoutDurationProjection")
             defer { ATHLTHPerformance.end("WorkoutDurationProjection", id: signpost) }
-            if key.planned {
-                return ATHLTHWorkoutDurationEstimator.previewMinutes(
-                    for: key.blocks, defaultActivity: key.walking ? .walking : .running)
-            }
-            return ATHLTHWorkoutDurationEstimator.minutes(for: key.blocks)
+            return ATHLTHWorkoutDurationEstimator.previewMinutes(
+                for: key.blocks, defaultActivity: key.walking ? .walking : .running)
         }
     }
 
@@ -6276,13 +6278,12 @@ struct WorkoutTemplateBuilderView: View {
                 selectedWorkoutExtra = .navigation
             },
             showsNavigation: activeRouteID != nil,
-            showsGear: studioAdvanced || !isPlannedWorkout || !basicHasStandaloneGear,
-            showsExpandedLabel: !compact && !compactPlanWorkoutSettings && isPlannedWorkout &&
+            showsGear: studioAdvanced || !basicHasStandaloneGear,
+            showsExpandedLabel: !compact && !compactPlanWorkoutSettings &&
                 !studioAdvanced,
             showsPlanWithFriend: onInvitePlannedFriend != nil,
-            showsGhostRace: isPlannedWorkout && !studioAdvanced
-                ? initialActivity == .running
-                : (!compactPlanWorkoutSettings || initialActivity == .running),
+            showsGhostRace: !editorDestination.isShared &&
+                (studioAdvanced || initialActivity == .running || hasActualRunning),
             watchStartingScreen: draftContext.hasPrefix("quick-run-")
                 ? $quickRunWatchCompetitionStart : nil,
             onQuickStartOptions: onQuickStartOptions
@@ -6457,11 +6458,11 @@ struct WorkoutTemplateBuilderView: View {
             .foregroundStyle(studioInk.opacity(0.58))
         }
         .padding(ATHLTHPlanDesign.Density.comfortable.cardPadding)
-        .athlthPlanCard(radius: 20, warm: isPlannedWorkout)
+        .athlthPlanCard(radius: 20, warm: true)
     }
 
     var body: some View {
-        if ATHLTHDeviceRole.isIPad && isPlannedWorkout {
+        if ATHLTHDeviceRole.isIPad {
             AnyView(workoutEditorNavigation.presentationSizing(wideLibraryPickerSizing))
         } else {
             AnyView(workoutEditorNavigation)
@@ -6595,7 +6596,7 @@ struct WorkoutTemplateBuilderView: View {
                             guard draftActive else { return }
                             openWorkbenchCoach()
                         }
-                    } else if initialQuickAdd == "exercise" && isPlannedWorkout {
+                    } else if initialQuickAdd == "exercise" {
                         // Present the shared library only after the Studio
                         // sheet has actually entered its view hierarchy.
                         Task { @MainActor in
@@ -6622,7 +6623,7 @@ struct WorkoutTemplateBuilderView: View {
                 if circuitDefaults != blocks { blocks = circuitDefaults }
                 if let selectedStepID = inlineStudioStepID, !blocks.contains(where: { $0.editorDragID == selectedStepID }) { inlineStudioStepID = nil }
                 if let group = inlineStudioIntervalID, !blocks.contains(where: { $0.groupID == group }) { inlineStudioIntervalID = nil }
-                if isPlannedWorkout && (initialActivity == .running || initialActivity == .walking || usesDirectTrainTogetherSetup) {
+                if (initialActivity == .running || initialActivity == .walking || usesDirectTrainTogetherSetup) {
                     // New running/walking steps inherit the environment selected in
                     // Workout Details, including when added in Advanced.
                     synchronizeRunningEnvironment()
@@ -6630,7 +6631,7 @@ struct WorkoutTemplateBuilderView: View {
                 // A manual calendar time is the athlete's explicit choice.
                 // Recalculate only derived estimates as recipe rows change;
                 // otherwise importing a workout/exercise erased their input.
-                if let manualDurationMinutes, isPlannedWorkout {
+                if let manualDurationMinutes {
                     durationInputText = String(manualDurationMinutes)
                 } else {
                     manualDurationMinutes = nil
@@ -6892,7 +6893,7 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private func openWorkoutBuilder() {
-        guard isPlannedWorkout, !quickStartBusy, !collaborationInviteSending else { return }
+        guard !quickStartBusy, !collaborationInviteSending else { return }
         studioAdvanced = true
         collapsedGroupIDs.removeAll()
         persistWorkoutDraft()
@@ -6930,7 +6931,7 @@ struct WorkoutTemplateBuilderView: View {
     // onChange modifiers. Avoid a single extremely deep SwiftUI generic type.
     private var studioPanelCount: Int {
         ATHLTHWorkoutStudioLayoutPolicy.panelCount(
-            isIPad: ATHLTHDeviceRole.isIPad, planned: isPlannedWorkout,
+            isIPad: ATHLTHDeviceRole.isIPad, planned: true,
             advanced: studioAdvanced, width: studioEditorWidth,
             accessibility: studioDynamicType.isAccessibilitySize,
             inspectorRequested: inlineStudioStepID != nil
@@ -6939,7 +6940,7 @@ struct WorkoutTemplateBuilderView: View {
 
     private var canOpenInlineStepInspector: Bool {
         ATHLTHWorkoutStudioLayoutPolicy.panelCount(
-            isIPad: ATHLTHDeviceRole.isIPad, planned: isPlannedWorkout,
+            isIPad: ATHLTHDeviceRole.isIPad, planned: true,
             advanced: studioAdvanced, width: studioEditorWidth,
             accessibility: studioDynamicType.isAccessibilitySize,
             inspectorRequested: true
@@ -6949,13 +6950,13 @@ struct WorkoutTemplateBuilderView: View {
     private var editorScrollContent: AnyView {
         // Keep geometry and inspector observers confined to the iPad layout.
         // Recipe history belongs to the shared editor lifecycle.
-        guard ATHLTHDeviceRole.isIPad, isPlannedWorkout else { return legacyEditorScrollContent }
+        guard ATHLTHDeviceRole.isIPad, true else { return singleColumnEditorContent }
         return AnyView(
             Group {
                 if studioPanelCount > 1 {
                     iPadWorkoutWorkbench
                 } else {
-                    legacyEditorScrollContent
+                    singleColumnEditorContent
                 }
             }
             .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
@@ -7182,7 +7183,7 @@ struct WorkoutTemplateBuilderView: View {
         if initialActivity == .running { intake.focus = .running }
         if initialActivity == .walking { intake.focus = .walking }
         intake.minutes = min(60, max(15, resolvedDurationMinutes ?? 30))
-        if collaborationWorkoutID != nil {
+        if editorDestination.isShared {
             intake.forTogether = true
             intake.ownOnly = false
         }
@@ -7199,12 +7200,12 @@ struct WorkoutTemplateBuilderView: View {
         guard session.signedIn, session.profile.userID == workbenchCoachOwner else { return }
         var intake = workbenchCoachIntake
         if intake.focus == .running || intake.focus == .walking { intake.alternatives = 1 }
-        if collaborationWorkoutID != nil {
+        if editorDestination.isShared {
             intake.forTogether = true
             intake.ownOnly = false
             if intake.method == .emom || intake.method == .amrap { intake.method = .traditional }
         }
-        let historyAllowed = collaborationWorkoutID == nil && CoachHistoryPermission.isEnabled(userID: session.profile.userID)
+        let historyAllowed = !editorDestination.isShared && CoachHistoryPermission.isEnabled(userID: session.profile.userID)
         let evidence = historyAllowed
             ? ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: healthWorkouts) : [:]
         let owner = session.profile.userID
@@ -7252,7 +7253,7 @@ struct WorkoutTemplateBuilderView: View {
                             if !workbenchCoachFocuses.contains(intake.focus) {
                                 intake.focus = workbenchCoachFocuses.first ?? .fullBody
                             }
-                            if collaborationWorkoutID != nil {
+                            if editorDestination.isShared {
                                 intake.forTogether = true
                                 intake.ownOnly = false
                             }
@@ -7260,7 +7261,7 @@ struct WorkoutTemplateBuilderView: View {
                         }
                         .buttonStyle(.bordered)
                         .disabled(workbenchCoachPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        if collaborationWorkoutID != nil {
+                        if editorDestination.isShared {
                             Label(tr("Shared workout", "Fellesøkt"), systemImage: "person.2")
                                 .font(.subheadline.weight(.semibold)).foregroundStyle(studioAccent)
                             Text(tr("Choose the level and equipment suitable for both. Coach uses public library exercises, no individual history or shared weight prescriptions. Save the proposal for your partner to review.",
@@ -7283,10 +7284,10 @@ struct WorkoutTemplateBuilderView: View {
                                     get: { workbenchCoachIntake.method ?? .traditional },
                                     set: { workbenchCoachIntake.method = $0 })) {
                                     ForEach(ATHLTHCoachChatWorkoutIntake.Method.allCases.filter {
-                                        collaborationWorkoutID == nil || ($0 != .emom && $0 != .amrap)
+                                        !editorDestination.isShared || ($0 != .emom && $0 != .amrap)
                                     }, id: \.self) { Text($0.title).tag($0) }
                                 }
-                                Text(collaborationWorkoutID != nil
+                                Text(editorDestination.isShared
                                      ? tr("EMOM and AMRAP can be added manually when both agree on the level.",
                                           "EMOM og AMRAP kan bygges manuelt når begge er enige om nivået.")
                                      : tr("Timed methods require suitable exercises and recorded experience.", "Tidsstyrte metoder krever passende øvelser og registrert erfaring."))
@@ -7304,7 +7305,7 @@ struct WorkoutTemplateBuilderView: View {
                                     Text($0.title).tag($0)
                                 }
                             }
-                            if collaborationWorkoutID == nil {
+                            if !editorDestination.isShared {
                                 Toggle(tr("Only my exercises", "Kun mine øvelser"), isOn: $workbenchCoachIntake.ownOnly)
                             }
                         }
@@ -7462,21 +7463,18 @@ struct WorkoutTemplateBuilderView: View {
 
     @ViewBuilder
     private var overviewCoachActions: some View {
-        if onSaveSharedRevision == nil && session.signedIn &&
-            (onFinalizeSharedWorkout == nil || collaborationWorkoutID != nil) {
+        if session.signedIn {
             HStack(spacing: 9) {
                 coachActionTile(tr("Build with Coach", "Bygg med Coach"), symbol: "sparkles") {
                     openWorkbenchCoach()
                 }
                 .accessibilityIdentifier("athlth-studio-universal-coach")
-                if collaborationWorkoutID == nil || usesDirectTrainTogetherSetup {
-                    coachActionTile(tr("Improve with Coach", "Forbedre med Coach"), symbol: "checkmark.seal") {
-                        showingWorkoutReviewCoach = true
-                    }
-                    .disabled(blocks.isEmpty)
-                    .opacity(blocks.isEmpty ? 0.45 : 1)
-                    .accessibilityIdentifier("athlth-studio-review-coach")
+                coachActionTile(tr("Improve with Coach", "Forbedre med Coach"), symbol: "checkmark.seal") {
+                    showingWorkoutReviewCoach = true
                 }
+                .disabled(blocks.isEmpty)
+                .opacity(blocks.isEmpty ? 0.45 : 1)
+                .accessibilityIdentifier("athlth-studio-review-coach")
             }
         }
     }
@@ -7635,43 +7633,25 @@ struct WorkoutTemplateBuilderView: View {
         }
     }
 
-    private var legacyEditorScrollContent: AnyView {
+    private var singleColumnEditorContent: AnyView {
         AnyView(
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    if isPlannedWorkout {
-                        if studioAdvanced {
-                            studioPlanWorkspace
-                        } else {
-                            AnyView(simplePlannedWorkoutComposer)
-                        }
-                        if focusedPlannerDay == nil, onSaveSharedRevision == nil, let actionNotice {
-                            Label(actionNotice, systemImage: "info.circle")
-                                .font(.caption)
-                                .foregroundStyle(studioAccent)
-                        }
+                    if studioAdvanced {
+                        studioPlanWorkspace
                     } else {
-                        if let plannedDate {
-                            Label(
-                                plannedDate.formatted(.dateTime.day().month().year()),
-                                systemImage: "calendar"
-                            )
-                        }
-                        workoutOverview
-                        durationSettings
-                        workbenchHistoryBar
-                        timeline
-                        inlineFriendPlanSection
+                        AnyView(simplePlannedWorkoutComposer)
                     }
-                    if !compactPlanWorkoutSettings && quickStartFooter == nil {
-                        if isPlannedWorkout && !studioAdvanced {
+                    if focusedPlannerDay == nil, let actionNotice {
+                        Label(actionNotice, systemImage: "info.circle")
+                            .font(.caption)
+                            .foregroundStyle(studioAccent)
+                    }
+                    if !studioAdvanced {
+                        if !compactPlanWorkoutSettings && quickStartFooter == nil {
                             AnyView(workoutExtrasMenu)
                                 .accessibilityIdentifier("athlth-workout-extra-settings")
-                        } else if !isPlannedWorkout {
-                            AnyView(workoutSettingsSection)
                         }
-                    }
-                    if !isPlannedWorkout || !studioAdvanced {
                         overviewCoachActions
                     }
                     if draftNotice {
@@ -7685,7 +7665,7 @@ struct WorkoutTemplateBuilderView: View {
                 .padding(.top, 10)
                 .padding(.bottom, 28)
                 .frame(maxWidth: compactPlanWorkoutSettings ? .infinity :
-                    (studioFullscreenEditing && isPlannedWorkout ? 1280 : 720))
+                    (studioFullscreenEditing ? 1280 : 720))
                 .frame(maxWidth: .infinity)
             }
             .background(studioBackground.ignoresSafeArea())
@@ -7707,9 +7687,9 @@ struct WorkoutTemplateBuilderView: View {
         AnyView(editorScrollContent
             .sheet(isPresented: $showingWorkoutReviewCoach) {
                 ATHLTHStudioWorkoutReviewCoach(source: blocks, kind: resolvedWorkoutKind, plannedDay: plannedDate,
-                    usesPersonalEvidence: collaborationWorkoutID == nil && !usesDirectTrainTogetherSetup,
+                    usesPersonalEvidence: !editorDestination.isShared,
                     alternatives: compatibleAlternatives, replacement: compatibleReplacement) { original, revised in
-                    guard blocks == original, blocks.map(\.editorDragID) == original.map(\.editorDragID), session.signedIn, collaborationWorkoutID == nil || usesDirectTrainTogetherSetup else { return false }
+                    guard blocks == original, blocks.map(\.editorDragID) == original.map(\.editorDragID), session.signedIn else { return false }
                     let previous = blocks
                     blocks = revised
                     if let issue = onValidateSave?(workoutSnapshot()) {
@@ -7721,8 +7701,12 @@ struct WorkoutTemplateBuilderView: View {
                 }
             }
             .sheet(isPresented: $showingWorkbenchCoach) {
-                ATHLTHCoachWorkoutEvidenceReader { workouts in
-                    workbenchCoachSheet(healthWorkouts: workouts)
+                if editorDestination.isShared {
+                    workbenchCoachSheet(healthWorkouts: [])
+                } else {
+                    ATHLTHCoachWorkoutEvidenceReader { workouts in
+                        workbenchCoachSheet(healthWorkouts: workouts)
+                    }
                 }
             }
             .onChange(of: session.profile.userID) { _, _ in
@@ -7747,7 +7731,7 @@ struct WorkoutTemplateBuilderView: View {
             // Keep access to the detailed builder pinned while scrolling.
             // The overview and builder share the current workout draft.
             .safeAreaInset(edge: .top, spacing: 0) {
-                if isPlannedWorkout && studioFullscreenEditing {
+                if studioFullscreenEditing {
                     HStack(spacing: 2) {
                         Label(studioAdvanced ? tr("Workout builder", "Øktbygger") : tr("Workout overview", "Øktoversikt"),
                               systemImage: studioAdvanced ? "slider.horizontal.3" : "list.bullet")
@@ -7785,16 +7769,16 @@ struct WorkoutTemplateBuilderView: View {
                 // Date/time in the shared details card is authoritative for
                 // both Basic and Advanced, and the scheduled session is
                 // updated through the existing parent callback.
-                if isPlannedWorkout, plannedDate != nil {
+                if plannedDate != nil {
                     onScheduledTimeChanged?(value)
                 }
             }
             .onChange(of: studioBasicRunEnvironment) { _, _ in
-                guard isPlannedWorkout, initialActivity == .running || initialActivity == .walking else { return }
+                guard initialActivity == .running || initialActivity == .walking else { return }
                 synchronizeRunningEnvironment()
             }
             .onChange(of: studioBasicRunMode) { _, mode in
-                guard isPlannedWorkout, !studioAdvanced,
+                guard !studioAdvanced,
                       initialActivity == .running else { return }
                 // Only content added by the previous Basic selection is
                 // cleared; pre-existing edited exercise rows are preserved.
@@ -7928,7 +7912,6 @@ struct WorkoutTemplateBuilderView: View {
                 }
             }) {
                 Group {
-                    if isPlannedWorkout {
                         NavigationStack {
                             ATHLTHUnifiedWorkoutsLibraryView(
                                 onSelectPlanned: { workout in
@@ -7953,9 +7936,6 @@ struct WorkoutTemplateBuilderView: View {
                                 }
                             }
                         }
-                    } else {
-                        savedWorkoutPickerSheet
-                    }
                 }
                 // Use a wide iPad page sheet instead of the narrow form
                 // popup. Native drag-to-dismiss keeps the underlying
@@ -8126,7 +8106,7 @@ struct WorkoutTemplateBuilderView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding()
                         .background(ATHLTHTheme.card)
-                } else if isPlannedWorkout && studioAdvanced {
+                } else if studioAdvanced {
                     // Only the overview can save, invite or launch recording.
                     EmptyView()
                 } else if let quickStartFooter {
@@ -8143,16 +8123,10 @@ struct WorkoutTemplateBuilderView: View {
                     saveBar
                 }
             }
-            .navigationTitle(isPlannedWorkout
-                ? (studioAdvanced ? tr("Workout builder", "Øktbygger") : tr("Workout overview", "Øktoversikt"))
-                : quickStartFooter != nil
-                    ? tr("Start workout", "Start treningsøkt")
-                    : onSaveToPlan == nil
-                        ? tr("Create Workout", "Lag treningsøkt")
-                        : tr("Build planned workout", "Bygg planlagt økt"))
+            .navigationTitle(studioAdvanced ? tr("Workout builder", "Øktbygger") : tr("Workout overview", "Øktoversikt"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if isPlannedWorkout && !studioFullscreenEditing {
+                if !studioFullscreenEditing {
                     ToolbarItem(placement: .confirmationAction) {
                         HStack(spacing: 2) {
                             if !studioAdvanced {
@@ -8165,7 +8139,7 @@ struct WorkoutTemplateBuilderView: View {
                     }
                 }
                 ToolbarItem(placement: .cancellationAction) {
-                    if !isPlannedWorkout || !studioAdvanced {
+                    if !studioAdvanced {
                     Button {
                         if ATHLTHScratchComposerPresentationPolicy.requiresExitDecision(
                             isScratchHost: onCloseRequested != nil || draftContext.hasPrefix("ipad-focused-day-"),
@@ -8277,7 +8251,7 @@ struct WorkoutTemplateBuilderView: View {
                         // Explicitly choosing an exercise switches away from
                         // an isolated free-strength block; it never leaves a
                         // hidden 45-minute activity in the resulting recipe.
-                        if !configuringStrengthFormat && isPlannedWorkout && !studioAdvanced &&
+                        if !configuringStrengthFormat && !studioAdvanced &&
                            initialActivity == .strength &&
                            blocks.count == 1 &&
                            blocks.first.map(
@@ -10069,7 +10043,7 @@ struct WorkoutTemplateBuilderView: View {
            ATHLTHBasicWorkoutRoutePolicy.shouldClearSelectedRoute(
                routeID: routeID, before: previousBlocks, after: blocks
            ) {
-            selectedRouteID = blocks.first(where: { $0.kind == .run && $0.isIndoor != true && $0.routeID != nil })?.routeID
+            selectedRouteID = blocks.first(where: { $0.kind == .run && $0.isIndoor != $0.routeID != nil })?.routeID
         }
         if blocks.isEmpty {
             basicContentsExpanded = true
@@ -10103,7 +10077,7 @@ struct WorkoutTemplateBuilderView: View {
                   recipe, initialActivity: initialActivity,
                   containsStrength: hasStrength
               )),
-              (studioAdvanced || !isPlannedWorkout || initialActivity == nil ||
+              (studioAdvanced || initialActivity == nil ||
                   ATHLTHBasicWorkoutImportPolicy.accepts(
                       blocks: recipe, initialActivity: initialActivity
                   )) else {
@@ -10180,7 +10154,7 @@ struct WorkoutTemplateBuilderView: View {
                 LinearGradient(
                     colors: [
                         .white,
-                        isPlannedWorkout ? ATHLTHTheme.cardWarm.opacity(0.45)
+                        true ? ATHLTHTheme.cardWarm.opacity(0.45)
                             : Color(red: 0.965, green: 0.952, blue: 0.932)
                     ],
                     startPoint: .topLeading,
@@ -10208,7 +10182,7 @@ struct WorkoutTemplateBuilderView: View {
                         text: $title
                     )
                     .font(.system(size: 27, weight: .semibold,
-                                  design: isPlannedWorkout ? .serif : .rounded))
+                                  design: true ? .serif : .rounded))
                     .foregroundStyle(studioInk)
                     .tint(studioAccent)
                     .lineLimit(1)
@@ -10247,7 +10221,7 @@ struct WorkoutTemplateBuilderView: View {
         .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 23, style: .continuous)
-                .strokeBorder(isPlannedWorkout ? ATHLTHPlanDesign.outline
+                .strokeBorder(true ? ATHLTHPlanDesign.outline
                                 : Color.white.opacity(0.92), lineWidth: 1)
         }
         .shadow(color: studioInk.opacity(0.07), radius: 16, y: 8)
@@ -10260,10 +10234,10 @@ struct WorkoutTemplateBuilderView: View {
             .lineLimit(1)
             .padding(.horizontal, 9)
             .frame(height: 28)
-            .background(isPlannedWorkout ? ATHLTHPlanDesign.selectedSurface
+            .background(true ? ATHLTHPlanDesign.selectedSurface
                          : Color.white.opacity(0.79), in: Capsule())
             .overlay {
-                Capsule().strokeBorder(isPlannedWorkout ? ATHLTHPlanDesign.outline
+                Capsule().strokeBorder(true ? ATHLTHPlanDesign.outline
                                        : Color.clear, lineWidth: 0.7)
             }
     }
@@ -10781,7 +10755,7 @@ struct WorkoutTemplateBuilderView: View {
         )
         blocks.remove(at: index)
         selectedRouteID = previousSelection ?? blocks.first(where: {
-            $0.kind == .run && $0.isIndoor != true && $0.routeID != nil
+            $0.kind == .run && $0.isIndoor != $0.routeID != nil
         })?.routeID
         if let groupID,
            blocks.filter({ $0.groupID == groupID }).count < 2 {
@@ -10915,7 +10889,7 @@ struct WorkoutTemplateBuilderView: View {
     /// workout on a calendar day. Advanced retains the full timeline and
     /// every selected exercise/group is preserved while switching modes.
     private func replaceBasicRunningGoal() {
-        guard !studioAdvanced, isPlannedWorkout,
+        guard !studioAdvanced, true,
               initialActivity == .running,
               studioBasicGoalSelected else { return }
         removeBasicOwnedBlocks()
@@ -11108,7 +11082,7 @@ struct WorkoutTemplateBuilderView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(22)
-                .athlthPlanCard(radius: 22, warm: isPlannedWorkout)
+                .athlthPlanCard(radius: 22, warm: true)
             } else {
                 VStack(spacing: 11) {
                     ForEach(timelineSections) { section in
@@ -11454,19 +11428,19 @@ struct WorkoutTemplateBuilderView: View {
                         .foregroundStyle(studioAccent)
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: ATHLTHPlanDesign.minTapHeight)
-                        .background(isPlannedWorkout ? ATHLTHPlanDesign.selectedSurface
+                        .background(true ? ATHLTHPlanDesign.selectedSurface
                                      : studioAccent.opacity(0.065),
                                     in: RoundedRectangle(cornerRadius: 11))
                         .overlay {
                             RoundedRectangle(cornerRadius: 11)
-                                .strokeBorder(isPlannedWorkout ? ATHLTHPlanDesign.outline
+                                .strokeBorder(true ? ATHLTHPlanDesign.outline
                                               : Color.clear, lineWidth: 0.8)
                         }
                 }
             }
         }
         .padding(13)
-        .athlthPlanCard(radius: 21, warm: isPlannedWorkout)
+        .athlthPlanCard(radius: 21, warm: true)
     }
 
     private func intervalGroupSummary(members: [Int], rounds: Int) -> String {
@@ -11533,11 +11507,11 @@ struct WorkoutTemplateBuilderView: View {
                 }
                 .padding(11)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(isPlannedWorkout ? ATHLTHPlanDesign.selectedSurface : studioBackground,
+                .background(true ? ATHLTHPlanDesign.selectedSurface : studioBackground,
                             in: RoundedRectangle(cornerRadius: 13))
                 .overlay {
                     RoundedRectangle(cornerRadius: 13)
-                        .strokeBorder(isPlannedWorkout ? ATHLTHPlanDesign.outline
+                        .strokeBorder(true ? ATHLTHPlanDesign.outline
                                       : Color.clear, lineWidth: 0.8)
                 }
             }
@@ -11709,7 +11683,7 @@ struct WorkoutTemplateBuilderView: View {
                     .fill(LinearGradient(
                         colors: [
                             ATHLTHPlanDesign.surface,
-                            isPlannedWorkout ? ATHLTHTheme.cardWarm.opacity(0.38)
+                            true ? ATHLTHTheme.cardWarm.opacity(0.38)
                                 : ATHLTHPlanDesign.surface
                         ],
                         startPoint: .topLeading, endPoint: .bottomTrailing
@@ -11719,7 +11693,7 @@ struct WorkoutTemplateBuilderView: View {
         .overlay {
             if !nested {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(isPlannedWorkout ? ATHLTHPlanDesign.outline
+                    .strokeBorder(true ? ATHLTHPlanDesign.outline
                                   : studioInk.opacity(0.04), lineWidth: 0.8)
             }
         }
@@ -11773,7 +11747,7 @@ struct WorkoutTemplateBuilderView: View {
                 .font(.system(size: 21, weight: .medium))
                 .foregroundStyle(studioInk.opacity(0.82))
                 .frame(width: size, height: size)
-                .background(isPlannedWorkout ? ATHLTHPlanDesign.selectedSurface : studioBackground,
+                .background(true ? ATHLTHPlanDesign.selectedSurface : studioBackground,
                             in: RoundedRectangle(cornerRadius: 11))
         }
     }
@@ -11853,7 +11827,7 @@ struct WorkoutTemplateBuilderView: View {
                         else if cardio.allSatisfy({ $0.isIndoor != true }) { studioBasicRunEnvironment = .outdoor }
                     }
                 )
-                if !isPlannedWorkout && blocks[index].isIndoor != true {
+                if false && blocks[index].isIndoor != true {
                     routeSection
                 }
             case .exercise:
@@ -12044,7 +12018,7 @@ struct WorkoutTemplateBuilderView: View {
                                 showingBlockPicker = false
                             }
                         }
-                        if studioAdvanced || !isPlannedWorkout {
+                        if studioAdvanced {
                             blockPickerTrainingFormRows
                         } else {
                             DisclosureGroup(isExpanded: $showingPickerTrainingForms) {
@@ -12556,8 +12530,8 @@ struct WorkoutTemplateBuilderView: View {
                     .accessibilityIdentifier("athlth-focused-workout-save-notice")
                     .accessibilityAddTraits(.updatesFrequently)
             }
-            let canReview = !compactPlanWorkoutSettings && focusedPlannerDay == nil && onSaveSharedRevision == nil && !blocks.isEmpty
-            let canSaveCopy = !compactPlanWorkoutSettings && isPlannedWorkout && onSaveSharedRevision == nil && !blocks.isEmpty
+            let canReview = !compactPlanWorkoutSettings && focusedPlannerDay == nil && !blocks.isEmpty
+            let canSaveCopy = !compactPlanWorkoutSettings && editorDestination.canSaveLibraryCopy && !blocks.isEmpty
             if canReview || canSaveCopy {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 0) {
@@ -12584,32 +12558,14 @@ struct WorkoutTemplateBuilderView: View {
             }
 
             HStack(spacing: 10) {
-                if !isPlannedWorkout {
-                    Button {
-                        showingBlockPicker = true
-                    } label: {
-                        Label(tr("Add block", "Legg til blokk"),
-                              systemImage: "plus.circle")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(studioInk)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 48)
-                            .background((usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHPlanDesign.surface),
-                                        in: RoundedRectangle(cornerRadius: ATHLTHPlanDesign.fieldRadius))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: ATHLTHPlanDesign.fieldRadius)
-                                    .strokeBorder((usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHPlanDesign.outline), lineWidth: 0.8)
-                            }
-                    }
-                }
                 Button {
                     saveWorkout()
                 } label: {
                     Label(inlineFriendPlan.partnerID != nil && onInvitePlannedFriend != nil
                         ? tr("Invite and open lobby", "Inviter og åpne lobby")
-                        : (saveButtonTitle ?? (isPlannedWorkout
-                            ? tr("Save and continue", "Lagre og gå videre")
-                            : tr("Save workout", "Lagre treningsøkt"))),
+                        : (saveButtonTitle ?? (editorDestination == .library
+                            ? tr("Save workout", "Lagre treningsøkt")
+                            : tr("Save and continue", "Lagre og gå videre"))),
                           systemImage: "checkmark.circle.fill")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(ATHLTHTheme.onPremiumAccent)
@@ -12626,7 +12582,7 @@ struct WorkoutTemplateBuilderView: View {
         .padding(.horizontal, 16)
         .padding(.top, 10)
         .padding(.bottom, 2)
-        .frame(maxWidth: studioFullscreenEditing && isPlannedWorkout ? 1010 : .infinity)
+        .frame(maxWidth: studioFullscreenEditing ? 1010 : .infinity)
         .frame(maxWidth: .infinity)
         .background {
             if usesAdvancedColors { ATHLTHAdvancedWorkoutPalette.canvas } else { Rectangle().fill(.regularMaterial) }
@@ -12658,7 +12614,7 @@ struct WorkoutTemplateBuilderView: View {
 
     private func appendRunningExerciseBlocks(_ selected: [WorkoutTemplateBlock]) {
         guard !selected.isEmpty else { return }
-        if isPlannedWorkout && !studioAdvanced &&
+        if !studioAdvanced &&
            initialActivity == .running {
             // Picking a structured run replaces ONLY the empty Free Run
             // placeholder, never an athlete-authored interval prescription.
@@ -12675,7 +12631,7 @@ struct WorkoutTemplateBuilderView: View {
         // every effort and its recovery as one atomic sequence in the
         // selected section, irrespective of each block's source phase.
         let inserted = selected.map { preparedEnvironmentBlock($0) }
-        if usesDirectTrainTogetherSetup && !blocks.contains(where: { $0.kind == .run }) && inserted.contains(where: { $0.kind == .run && $0.isIndoor == true && $0.treadmillInclinePercent != nil }) {
+        if usesDirectTrainTogetherSetup && !blocks.contains(where: { $0.kind == .run }) && inserted.contains(where: { $0.kind == .run && $0.isIndoor == $0.treadmillInclinePercent != nil }) {
             studioBasicRunEnvironment = .indoor
         }
         blocks = ATHLTHWorkoutPhasePlacement.insertingRecipe(
@@ -12971,13 +12927,13 @@ struct WorkoutTemplateBuilderView: View {
         ATHLTHPlannedWorkoutMetrics.editorEnvironmentBlock(
             block, environment: studioBasicRunEnvironment,
             shared: usesDirectTrainTogetherSetup,
-            inheritsCardioDefault: isPlannedWorkout &&
+            inheritsCardioDefault: true &&
                 (initialActivity == .running || initialActivity == .walking)
         )
     }
 
     private func synchronizeRunningEnvironment() {
-        guard isPlannedWorkout, initialActivity == .running || initialActivity == .walking || usesDirectTrainTogetherSetup else { return }
+        guard initialActivity == .running || initialActivity == .walking || usesDirectTrainTogetherSetup else { return }
         // Only fill unassigned environments. Explicit per-step choices survive
         // all later recipe edits, including adding a treadmill to another phase.
         let place = studioBasicRunEnvironment
@@ -12996,7 +12952,7 @@ struct WorkoutTemplateBuilderView: View {
 
     private var basicFreeRunningKind: WorkoutKind {
         if quickStartOpenStrength { return .strength }
-        if isPlannedWorkout && !studioAdvanced &&
+        if !studioAdvanced &&
            initialActivity == .running && studioBasicRunMode == .free &&
            blocks.isEmpty {
             return .running
@@ -13007,7 +12963,7 @@ struct WorkoutTemplateBuilderView: View {
     private func workoutSnapshot(id: UUID? = nil) -> PlannedSession {
         let requestedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let suggestedBasicTitle: String = {
-            guard isPlannedWorkout && !studioAdvanced,
+            guard !studioAdvanced,
                   initialActivity == .running else { return categoryTitle }
             switch studioBasicRunMode {
             case .free: return RunQuickStartMode.free.title
@@ -13024,7 +12980,7 @@ struct WorkoutTemplateBuilderView: View {
             durationMinutes: resolvedDurationMinutes,
             routeTitle: activeRoute?.title
         )
-        let fallbackTitle = isPlannedWorkout && !blocks.isEmpty &&
+        let fallbackTitle = !blocks.isEmpty &&
             !isBasicFreeRunningSelected && activeRouteID == nil
             ? suggestedAdvancedTitle : suggestedBasicTitle
         let cleanTitle = requestedTitle.isEmpty
@@ -13032,7 +12988,7 @@ struct WorkoutTemplateBuilderView: View {
             : requestedTitle
 
         var snapshotBlocks: [WorkoutTemplateBlock] =
-            isPlannedWorkout && !studioAdvanced &&
+            !studioAdvanced &&
             initialActivity == .running && studioBasicRunMode == .free &&
             blocks.isEmpty
             ? [ATHLTHPlannedRunStepEditor.inheritingIndoor(studioBasicRunEnvironment != .outdoor, to: ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock())]
@@ -13083,7 +13039,7 @@ struct WorkoutTemplateBuilderView: View {
                 fallback: settings.ghostRaceAudioConfiguration
               )
             : nil
-        if isPlannedWorkout, initialActivity == .running,
+        if initialActivity == .running,
            category == "running" || category == "treadmill" || (blocks.isEmpty && !studioAdvanced) {
             let cardio = snapshotBlocks.filter { $0.kind == .run }
             if cardio.isEmpty || cardio.contains(where: { $0.isIndoor != true }) {
@@ -13166,7 +13122,7 @@ struct WorkoutTemplateBuilderView: View {
         let planningMinutes = ATHLTHBasicFreeRunPolicy.scheduledMinutes(
             blocks: workout.workoutBlocks ?? blocks,
             requestedMinutes: resolvedDurationMinutes ?? (containsOpenCardio ? 30 : nil),
-            basicFreeRunning: isPlannedWorkout && !studioAdvanced &&
+            basicFreeRunning: !studioAdvanced &&
                 initialActivity == .running && studioBasicRunMode == .free
         )
         if onSaveToPlan == nil, onAddStandalone == nil,

@@ -2676,11 +2676,12 @@ struct TrainTogetherLiveDraftRoomView: View {
             ),
             draftContext: "train-together-\(source.id.uuidString)-revision-\(selection.revision)",
             plannedDate: source.scheduledStart,
-            initialActivity: ATHLTHPlannedWorkoutType.from(source),
+            initialActivity: nil,
             collaborationPartnerName: selection.partnerName,
             collaborationWorkoutID: source.id,
             collaborationInviteSent: true,
             saveButtonTitle: tr("Save shared workout", "Lagre fellesøkt"),
+            usesDirectTrainTogetherSetup: source.trainTogetherIndoor != nil,
             onSaveSharedRevision: { edited in
                 guard canEdit else { return tr("Editing is no longer available.", "Redigering er ikke lenger tilgjengelig.") }
                 let revision = TrainTogetherLiveDraftStore.mergingEditorRecipe(edited, into: source)

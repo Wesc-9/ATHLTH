@@ -18,6 +18,22 @@ final class WorkoutPlanningUnifiedTests: XCTestCase {
         )
     }
 
+    func testEditorDestinationsSharePolicyWithoutLosingSaveSemantics() {
+        typealias D = ATHLTHWorkoutEditorDestination
+        XCTAssertEqual(D.resolve(quickStart: false, sharedRevision: false, sharedDraft: false, plan: false, standalone: false), .library)
+        XCTAssertEqual(D.resolve(quickStart: false, sharedRevision: false, sharedDraft: false, plan: true, standalone: false), .plan)
+        XCTAssertEqual(D.resolve(quickStart: false, sharedRevision: false, sharedDraft: false, plan: false, standalone: true), .standalone)
+        XCTAssertEqual(D.resolve(quickStart: true, sharedRevision: false, sharedDraft: false, plan: false, standalone: true), .quickStart)
+        XCTAssertEqual(D.resolve(quickStart: false, sharedRevision: false, sharedDraft: true, plan: false, standalone: true), .sharedDraft)
+        XCTAssertEqual(D.resolve(quickStart: false, sharedRevision: true, sharedDraft: true, plan: false, standalone: false), .sharedRevision)
+        XCTAssertFalse(D.library.requiresCalendarEstimate)
+        XCTAssertTrue(D.plan.requiresCalendarEstimate)
+        XCTAssertTrue(D.sharedDraft.isShared)
+        XCTAssertTrue(D.sharedRevision.isShared)
+        XCTAssertFalse(D.library.isShared)
+        XCTAssertFalse(D.sharedRevision.canSaveLibraryCopy)
+    }
+
     func testManualStandaloneAlwaysOffersSourceSelectionWithAndWithoutDraft() {
         for hasDraft in [false, true] {
             XCTAssertTrue(SessionEditorEntryRouting.requiresSourceChoice(
