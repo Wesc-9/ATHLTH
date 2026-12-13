@@ -24,6 +24,10 @@ enum ATHLTHCoachRouteIntent {
         } else if lower.contains("løpetur") || lower.contains("løpe ") || lower.contains("running") {
             brief.selectActivity(.running)
         }
+        if let radius = explicitRadius(lower) {
+            brief.startMode = .nearby
+            brief.startRadiusKilometers = radius
+        }
         let lengthText = routeLengthText(lower)
         let distance = number(in: lengthText, pattern: #"(?<![/\d:])\d+(?:[,.]\d+)?\s*km\b"#)
         let time = explicitDuration(in: lower)
@@ -53,7 +57,7 @@ enum ATHLTHCoachRouteIntent {
             brief.surface = .gravel
         } else if lower.contains("asfalt") || lower.contains("asphalt") {
             brief.surface = .asphalt
-        } else if lower.contains("sti") || lower.contains("trail") {
+        } else if lower.range(of: #"\b(?:sti|stier|stien|trail|trails)\b"#, options: .regularExpression) != nil {
             brief.surface = .path
         }
         if lower.contains("bort fra sentrum") || lower.contains("roligere") || lower.contains("away from city") {
@@ -137,8 +141,7 @@ enum ATHLTHCoachRouteIntent {
     @MainActor
     static func interpret(_ input: String, preserving existing: ATHLTHCoachRouteBrief) async throws -> Interpretation {
         let local = initialBrief(from: input, preserving: existing)
-        guard let json = try await ATHLTHIntelligenceEngine.localRoutePreferences(input),
-              let patch = decodePatch(json) else {
+        guard let patch = try await ATHLTHIntelligenceEngine.localRoutePreferences(input) else {
             return Interpretation(brief: local, patch: nil, usedAI: false)
         }
         return Interpretation(brief: applying(patch, to: local, input: input), patch: patch, usedAI: true)
@@ -172,7 +175,8 @@ enum ATHLTHCoachRouteIntent {
         let lengthText = routeLengthText(input.lowercased())
         let explicitRange = explicitDistanceRange(in: lengthText)
         let exact = number(in: lengthText, pattern: #"(?<![/\d:])\d+(?:[,.]\d+)?\s*km\b"#)
-        if explicitRange == nil && exact == nil {
+        let hasStartRadius = lengthText != input.lowercased()
+        if explicitRange == nil && exact == nil && !hasStartRadius {
             if let from = patch.distanceFrom, from.isFinite, (0...30).contains(from) {
                 if let to = patch.distanceTo, to.isFinite, (0.8...30).contains(to), from <= to {
                     result.useDistance = true
@@ -212,7 +216,17 @@ enum ATHLTHCoachRouteIntent {
             if scope == "current" || scope == "custom" { result.startMode = .current }
             else if ["nearby", "city", "map"].contains(scope) { result.startMode = .nearby }
         }
-        if let radius = patch.startRadiusKilometers, radius.isFinite, (0.5...30).contains(radius) { result.startRadiusKilometers = radius }
+        if let radius = explicitRadius(input.lowercased()) ?? patch.startRadiusKilometers, radius.isFinite, (0.5...30).contains(radius) { result.startRadiusKilometers = radius }
+        // A clear positive request wins over a conflicting model suggestion.
+        let text = input.lowercased()
+        if text.range(of: #"\b(ikke|unngå|uten|heller|unntatt|avoid|no|not|without)\b"#, options: .regularExpression) == nil {
+            if text.range(of: #"\b(grus|gravel|asfalt|asphalt|sti|trail)\b"#, options: .regularExpression) != nil {
+                result.surface = local.surface
+            }
+            if text.range(of: #"\b(rundtur|rundløype|loop|tur-retur|samme vei tilbake|out and back|[ée]n vei|one way)\b"#, options: .regularExpression) != nil {
+                result.routeShape = local.routeShape
+            }
+        }
         return result.validationMessage == nil ? result : local
     }
 
@@ -230,10 +244,19 @@ enum ATHLTHCoachRouteIntent {
         return a...b
     }
 
+    private static let radiusPattern = #"(?:innenfor|innen|radius(?: på)?|maks avstand til start(?:sted)?|within|radius of)\s*\d+(?:[,.]\d+)?\s*km\b"#
+
+    private static func explicitRadius(_ text: String) -> Double? {
+        guard let match = text.range(of: radiusPattern, options: .regularExpression),
+              let radius = number(in: String(text[match]), pattern: #"\d+(?:[,.]\d+)?"#),
+              (0.5...30).contains(radius) else { return nil }
+        return radius
+    }
+
     private static func routeLengthText(_ value: String) -> String {
         // A radius is not workout length. Strip explicitly labelled
         // distance-to-start phrases before looking for route kilometers.
-        value.replacingOccurrences(of: #"(?:innenfor|innen|radius(?: på)?|maks avstand til start(?:sted)?|within|radius of)\s*\d+(?:[,.]\d+)?\s*km\b"#, with: "", options: .regularExpression)
+        value.replacingOccurrences(of: radiusPattern, with: "", options: .regularExpression)
     }
 
     private static func explicitDuration(in value: String) -> Double? {

@@ -3,6 +3,20 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHCompletedRunningPerformanceTests: XCTestCase {
+    func testEffortComparisonRequiresRecordedSpeedAndTarget() {
+        var step = ATHLTHRecordedRunningStep(index: 1, title: "Drag", phase: "main",
+            activeSeconds: 300, distanceMeters: 1000)
+        XCTAssertNil(IntervalSpeedComparison.evaluate(step))
+        step.targetPaceSecondsPerKilometer = 300
+        XCTAssertEqual(IntervalSpeedComparison.evaluate(step), .within)
+        step.distanceMeters = 1100
+        XCTAssertEqual(IntervalSpeedComparison.evaluate(step), .above)
+        step.distanceMeters = 900
+        XCTAssertEqual(IntervalSpeedComparison.evaluate(step), .below)
+        step.distanceMeters = 0
+        XCTAssertNil(IntervalSpeedComparison.evaluate(step))
+    }
+
     func testCoachPaceRejectsNonfiniteAndExtremeSpeedInsteadOfTrapping() {
         XCTAssertEqual(ATHLTHCoachRunningIntelligence.observedPaceSecondsPerKilometer(speed: 12), 300)
         for speed in [0.0, -1, .infinity, .nan, Double.leastNonzeroMagnitude, Double.greatestFiniteMagnitude] {

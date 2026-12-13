@@ -86,6 +86,29 @@ final class ATHLTHCoachRouteIntentTests: XCTestCase {
         XCTAssertEqual(brief.maximumDistanceKilometers, 5)
     }
 
+    func testModelCannotOverrideExplicitSurfaceShapeOrRange() {
+        let input = "Rundtur på grus 3–5 km"
+        let local = ATHLTHCoachRouteIntent.initialBrief(from: input)
+        let patch = ATHLTHCoachRouteIntent.PreferencePatch(
+            distanceFrom: 5, distanceTo: 5, surface: "asphalt", routeShape: "oneWay"
+        )
+        let result = ATHLTHCoachRouteIntent.applying(patch, to: local, input: input)
+        XCTAssertEqual(result.distanceKilometers, 3)
+        XCTAssertEqual(result.maximumDistanceKilometers, 5)
+        XCTAssertEqual(result.surface, .gravel)
+        XCTAssertEqual(result.routeShape, .loop)
+    }
+
+    func testStartRadiusAloneCannotBecomeWorkoutLength() {
+        let input = "Start innenfor 4,5 km"
+        let local = ATHLTHCoachRouteIntent.initialBrief(from: input)
+        let patch = ATHLTHCoachRouteIntent.PreferencePatch(distanceFrom: 2, startRadiusKilometers: 2)
+        let result = ATHLTHCoachRouteIntent.applying(patch, to: local, input: input)
+        XCTAssertEqual(result.distanceKilometers, local.distanceKilometers)
+        XCTAssertEqual(result.startRadiusKilometers, 4.5)
+        XCTAssertEqual(result.startMode, .nearby)
+    }
+
     func testLocalModelCannotCollapseExplicitRange() throws {
         let input = "Ønsker løype i naturen på rundt 3-5km"
         let local = ATHLTHCoachRouteIntent.initialBrief(from: input)

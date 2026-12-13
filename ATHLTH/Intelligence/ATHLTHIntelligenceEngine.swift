@@ -3,6 +3,31 @@ import Foundation
 import FoundationModels
 #endif
 
+#if canImport(FoundationModels)
+@available(iOS 26.0, *)
+@Generable
+private struct GuidedRoutePreferences {
+    var activity: String?
+    var hikePreference: String?
+    var distanceFrom: Double?
+    var distanceTo: Double?
+    var durationMinutes: Int?
+    var paceMinutesPerKilometer: Double?
+    var useDistance: Bool?
+    var useDuration: Bool?
+    var surface: String?
+    var setting: String?
+    var surroundings: [String]?
+    var elevation: String?
+    var avoidBusyRoads: Bool?
+    var routeShape: String?
+    var startScope: String?
+    var startRadiusKilometers: Double?
+    var startQuery: String?
+    var preferNewRoutes: Bool?
+}
+#endif
+
 enum ATHLTHIntelligenceProvider: String, CaseIterable, Sendable {
     case rules, appleLocal, appleCloud, appleVision, groq, openAIRealtime
 
@@ -135,13 +160,13 @@ enum ATHLTHIntelligenceEngine {
     /// Interpret only athlete-authored text on the device. No location,
     /// training history or remote provider is used. The route layer validates
     /// the response and computes real routes separately.
-    static func localRoutePreferences(_ input: String) async throws -> String? {
+    static func localRoutePreferences(_ input: String) async throws -> ATHLTHCoachRouteIntent.PreferencePatch? {
         guard isLocalAvailable else { return nil }
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
             let session = LanguageModelSession(instructions: """
                 Interpret a Norwegian Bokmål or English walking, running or hiking route request.
-                Return only one JSON object, no markdown. Include ONLY keys explicitly requested
+                Fill ONLY fields explicitly requested
                 or clearly implied by the athlete; omit all others. Never invent a distance,
                 duration, pace, place, geometry, or default. Keep both endpoints of a range.
                 Allowed keys and values:
@@ -165,9 +190,31 @@ enum ATHLTHIntelligenceEngine {
                 Never provide coordinates or claim that a route exists.
                 """)
             do {
-                let response = try await session.respond(to: String(input.prefix(1200)))
+                let response = try await session.respond(
+                    to: String(input.prefix(1200)), generating: GuidedRoutePreferences.self
+                )
                 try Task.checkCancellation()
-                return response.content
+                let values = response.content
+                return ATHLTHCoachRouteIntent.PreferencePatch(
+                    activity: values.activity,
+                    hikePreference: values.hikePreference,
+                    distanceFrom: values.distanceFrom,
+                    distanceTo: values.distanceTo,
+                    durationMinutes: values.durationMinutes,
+                    paceMinutesPerKilometer: values.paceMinutesPerKilometer,
+                    useDistance: values.useDistance,
+                    useDuration: values.useDuration,
+                    surface: values.surface,
+                    setting: values.setting,
+                    surroundings: values.surroundings,
+                    elevation: values.elevation,
+                    avoidBusyRoads: values.avoidBusyRoads,
+                    routeShape: values.routeShape,
+                    startScope: values.startScope,
+                    startRadiusKilometers: values.startRadiusKilometers,
+                    startQuery: values.startQuery,
+                    preferNewRoutes: values.preferNewRoutes
+                )
             } catch is CancellationError {
                 throw CancellationError()
             } catch {

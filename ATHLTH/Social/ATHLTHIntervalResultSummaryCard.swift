@@ -1,6 +1,19 @@
 import SwiftUI
 import Charts
 
+enum IntervalSpeedComparison: Equatable {
+    case below, within, above
+
+    static func evaluate(_ step: ATHLTHRecordedRunningStep) -> Self? {
+        guard let speed = step.actualSpeedKilometersPerHour,
+              let pace = step.targetPaceSecondsPerKilometer, pace.isFinite, pace > 0,
+              (3600 / pace).isFinite else { return nil }
+        let planned = 3600 / pace
+        if abs(speed - planned) / planned <= 0.05 { return .within }
+        return speed > planned ? .above : .below
+    }
+}
+
 /// Result-first post-run analysis. Work efforts are the hero; recovery,
 /// warm-up and cool-down never inflate the interval averages.
 struct ATHLTHIntervalResultSummaryCard: View {
@@ -151,15 +164,9 @@ struct ATHLTHIntervalResultSummaryCard: View {
     }
 
     private var targetComparison: (onTarget: Int, compared: Int)? {
-        let pairs = work.compactMap { step -> (Double, Double)? in
-            guard let pace = step.targetPaceSecondsPerKilometer,
-                  pace.isFinite, pace > 0,
-                  let actual = step.actualSpeedKilometersPerHour else { return nil }
-            return (actual, 3_600 / pace)
-        }
-        guard !pairs.isEmpty else { return nil }
-        return (pairs.filter { abs($0.0 - $0.1) / $0.1 <= 0.05 }.count,
-                pairs.count)
+        let results = work.compactMap(IntervalSpeedComparison.evaluate)
+        guard !results.isEmpty else { return nil }
+        return (results.filter { $0 == .within }.count, results.count)
     }
 
     private func phaseName(_ phase: ATHLTHRecordedRunningStep,
@@ -381,6 +388,11 @@ struct ATHLTHIntervalResultSummaryCard: View {
                 }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(ATHLTHPlanDesign.ink)
+
+                if work.count > 1 {
+                    IntervalCoachComparison(efforts: work)
+                        .id(work)
+                }
 
                 if let targetComparison {
                     Label(
@@ -620,5 +632,91 @@ struct ATHLTHIntervalResultSummaryCard: View {
         .padding(10)
         .background(ATHLTHPlanDesign.selectedSurface,
                     in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+
+private struct IntervalCoachComparison: View {
+    let efforts: [ATHLTHRecordedRunningStep]
+    @State private var expanded = false
+    @State private var answer: String?
+
+    private func tr(_ english: String, _ norwegian: String) -> String {
+        ATHLTHLocalization.choose(english: english, norwegian: norwegian)
+    }
+
+    private func pace(_ seconds: Double) -> String {
+        guard let total = Int(exactly: seconds.rounded()) else { return "—" }
+        return String(format: "%d:%02d min/km", total / 60, total % 60)
+    }
+
+    private func compare() async {
+        guard let first = efforts.first, let last = efforts.last,
+              let speed = last.actualSpeedKilometersPerHour else {
+            answer = tr("The last effort has no reliable speed.", "Siste drag mangler pålitelig fart.")
+            return
+        }
+        let seconds = 3600 / speed
+        let actual = pace(seconds)
+        let result: String
+        if let target = last.targetPaceSecondsPerKilometer,
+           let comparison = IntervalSpeedComparison.evaluate(last) {
+            let status: String
+            switch comparison {
+            case .within: status = tr("within 5% of target", "innenfor 5 % av målfarten")
+            case .above: status = tr("above target speed", "over målfarten")
+            case .below: status = tr("below target speed", "under målfarten")
+            }
+            result = tr("Last effort at \(actual), \(status) (\(pace(target))).",
+                        "Siste drag gikk i \(actual), \(status) (\(pace(target))).")
+        } else {
+            result = tr("Last effort at \(actual) with no target pace.", "Siste drag gikk i \(actual) uten angitt målfart.")
+        }
+        guard let initial = first.actualSpeedKilometersPerHour else {
+            answer = result + tr(" First effort speed is missing.", " Første drag mangler registrert fart.")
+            return
+        }
+        let difference = Int((seconds - 3600 / initial).rounded())
+        let delta: String
+        if difference == 0 {
+            delta = tr("The first and last efforts were equally fast to the nearest second per km.",
+                       "Første og siste drag hadde likt tempo avrundet til nærmeste sekund per km.")
+        } else {
+            let change = difference < 0 ? tr("faster", "raskere") : tr("slower", "saktere")
+            delta = tr("That was \(abs(difference)) s/km \(change) than the first effort.",
+                       "Det var \(abs(difference)) sek/km \(change) enn første drag.")
+        }
+        let primary = result + " " + delta
+        let alternate = result + tr(" First effort at \(pace(3600 / initial)).", " Første drag gikk i \(pace(3600 / initial)).")
+        answer = primary
+        let wording = try? await ATHLTHIntelligenceEngine.privateWording(
+            feature: .workoutInsight, options: [primary, alternate],
+            question: tr("How did the last effort compare with the first and the target?",
+                         "Hvordan gikk siste drag sammenlignet med første drag og målfarten?")
+        )
+        guard !Task.isCancelled else { return }
+        answer = wording ?? primary
+    }
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            if expanded {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let answer { Text(answer) }
+                    if efforts.first?.isUserReported == true || efforts.last?.isUserReported == true {
+                        Text(tr("Includes manually entered speed.", "Inkluderer manuelt oppgitt fart."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .font(.subheadline)
+                .task {
+                    if answer == nil { await compare() }
+                }
+            }
+        } label: {
+            Label(tr("Compare efforts", "Sammenlign dragene"), systemImage: "chart.bar")
+                .font(.subheadline.weight(.semibold))
+        }
+        .tint(ATHLTHPlanDesign.accentInk)
     }
 }
