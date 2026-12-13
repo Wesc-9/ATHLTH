@@ -2779,8 +2779,11 @@ struct RecoveryCoachView: View {
               let index = messages.firstIndex(where: { $0.id == messageID }),
               messages[index].workoutIntake == intake else { return }
         guard drafts.count == intake.alternatives else {
-            errorMessage = recoveryAIText("Not enough distinct suitable library workouts. Change the choices and try again.",
-                "Fant ikke nok forskjellige økter med passende bibliotekøvelser. Juster valgene og prøv igjen.")
+            errorMessage = intake.hasExerciseConstraints || !intake.activeMuscleGroups.isEmpty
+                ? recoveryAIText("The requested exercises or muscle groups could not all be included within the confirmed time, equipment and quality rules. Check exact library names or change the choices.",
+                    "Øvelsesønskene eller muskelgruppene kunne ikke alle oppfylles innen valgt tid, utstyr og kvalitetsregler. Kontroller biblioteknavnene eller juster valgene.")
+                : recoveryAIText("Not enough distinct suitable library workouts. Change the choices and try again.",
+                    "Fant ikke nok forskjellige økter med passende bibliotekøvelser. Juster valgene og prøv igjen.")
             return
         }
         var submitted = intake
@@ -2817,6 +2820,12 @@ struct RecoveryCoachView: View {
         if historyAllowed && intake.forTogether != true && intake.focus != .running && intake.focus != .walking && intake.focus != .recovery &&
             context.muscles.contains(where: { $0.recoveryPercent < MuscleRecoveryStatus.readyPercent }) {
             reply += "\n\n" + recoveryAIText("Recent muscle load was considered in exercise ranking.", "Nyere muskelbelastning er tatt med i rangeringen av øvelser.")
+        }
+        if !intake.activeMuscleGroups.isEmpty {
+            reply += "\n\n" + recoveryAIText("Primary muscle focus: ", "Primært muskelfokus: ") + intake.workoutFocusTitle + "."
+        }
+        if intake.hasExerciseConstraints {
+            reply += "\n\n" + recoveryAIText("Your exercise requirements were checked against the final recipe.", "Øvelsesønskene dine er kontrollert mot det ferdige øktinnholdet.")
         }
         if selectedLocally {
             reply += "\n\n" + recoveryAIText("Apple Intelligence compared quality-checked exercise options on this device. ATHLTH determined the training prescription.",

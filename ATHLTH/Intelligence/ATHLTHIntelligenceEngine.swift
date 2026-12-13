@@ -9,6 +9,9 @@ import FoundationModels
 private struct GuidedCoachWorkoutIntent {
     var action: String
     var focus: String?
+    var muscleGroups: [String]?
+    var includeExercises: [String]?
+    var excludeExercises: [String]?
     var place: String?
     var experience: String?
     var minutes: Int?
@@ -208,17 +211,20 @@ enum ATHLTHIntelligenceEngine {
                 Minutes: requested whole minutes. Alternatives: 1 to 3. Method: traditional, circuit, superset, emom, amrap (grouped formats only for full body).
                 Strength goal: general, hypertrophy, maximal strength. Endurance goal: automatic, easy, steady, longEasy, intervals, threshold, hills. Recovery goal: automatic, calm, mobility, post-run, post-legs, upper, massage.
                 forTogether and ownOnly: true or false only if explicitly asked.
-                Set unsupportedConstraint true when a material request cannot be represented by these fields, e.g. multiple specific muscle groups, named exercise requirements/exclusions, exact sets/weights, specific equipment, mixed cardio and strength, warmup preferences, dates other than today/tomorrow/next week, or medical restrictions. Never silently broaden such a request. Return action none when uncertain whether a new workout is requested.
+                muscleGroups: chest, back, shoulders, arms, biceps, triceps, legs, glutes, core. For combinations return focus fullBody and an array of 2 to 4 explicit groups. Empty array only if explicitly asking for unrestricted full body. These combinations use traditional strength.
+                includeExercises and excludeExercises: exact names copied verbatim from the current message only. Never translate or invent a name. For "replace X with Y" put X in excludeExercises and Y in includeExercises. Do not copy a prior restriction unless requested again. The app will resolve exact library names and reject ambiguous names.
+                Set unsupportedConstraint true when a material request cannot be represented by these fields, e.g. exact sets/weights, specific equipment, mixed cardio and strength, warmup preferences, dates other than today/tomorrow/next week, or medical restrictions. Never silently broaden such a request. Return action none when uncertain whether a new workout is requested.
                 """)
             let prior = previous.map { value in
-                "Recent draft: focus=\(value.focus.rawValue); place=\(value.place.rawValue); minutes=\(value.minutes); method=\(value.method?.rawValue ?? "automatic"); goal=\(value.strengthGoal ?? value.enduranceGoal ?? value.recoveryGoal ?? "automatic"); shared=\(value.forTogether == true)."
+                "Recent draft: focus=\(value.focus.rawValue); groups=\(value.activeMuscleGroups.map(\.rawValue).joined(separator: ",")); place=\(value.place.rawValue); minutes=\(value.minutes); method=\(value.method?.rawValue ?? "automatic"); goal=\(value.strengthGoal ?? value.enduranceGoal ?? value.recoveryGoal ?? "automatic"); shared=\(value.forTogether == true)."
             } ?? "No recent workout draft."
             do {
                 let response = try await session.respond(to: prior + "\nAthlete message: " + String(input.prefix(1500)),
                     generating: GuidedCoachWorkoutIntent.self)
                 try Task.checkCancellation()
                 let p = response.content
-                return ATHLTHCoachWorkoutIntentPatch(action: p.action, focus: p.focus, place: p.place,
+                return ATHLTHCoachWorkoutIntentPatch(action: p.action, focus: p.focus, muscleGroups: p.muscleGroups,
+                    includeExercises: p.includeExercises, excludeExercises: p.excludeExercises, place: p.place,
                     experience: p.experience, minutes: p.minutes, alternatives: p.alternatives, method: p.method,
                     strengthGoal: p.strengthGoal, enduranceGoal: p.enduranceGoal, recoveryGoal: p.recoveryGoal,
                     forTogether: p.forTogether, ownOnly: p.ownOnly, unsupportedConstraint: p.unsupportedConstraint)

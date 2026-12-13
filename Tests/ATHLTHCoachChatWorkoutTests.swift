@@ -19,6 +19,20 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertFalse(result.needsReview)
     }
 
+    func testCombinedMuscleIntentAndExerciseRevision() throws {
+        let baseline = ATHLTHCoachChatWorkoutIntake.prefilled(from: "Lag en økt for bryst og triceps på 60 min")
+        XCTAssertEqual(baseline.activeMuscleGroups, [.chest, .triceps])
+        XCTAssertEqual(baseline.minutes, 60)
+        let patch = ATHLTHCoachWorkoutIntentPatch(action: "revise", includeExercises: ["Benkpress"], excludeExercises: ["Armheving"])
+        let updated = try XCTUnwrap(patch.resolve(source: "Bytt Armheving med Benkpress", baseline: .init(), previous: baseline))
+        XCTAssertEqual(updated.intake.activeMuscleGroups, [.chest, .triceps])
+        XCTAssertEqual(updated.intake.requiredExerciseNames, ["Benkpress"])
+        XCTAssertEqual(updated.intake.excludedExerciseNames, ["Armheving"])
+        XCTAssertEqual(updated.intake.minutes, 60)
+        let invented = ATHLTHCoachWorkoutIntentPatch(action: "revise", includeExercises: ["Unknown lift"])
+        XCTAssertTrue(try XCTUnwrap(invented.resolve(source: "Gjør den bedre", baseline: .init(), previous: baseline)).needsReview)
+    }
+
     func testLocalRecipeChoiceCannotDiscardRequestedDuration() {
         XCTAssertEqual(ATHLTHCoachWorkoutIntentPatch.durationComparableIndices([36, 58, 60], requested: 60), [1, 2])
         XCTAssertEqual(ATHLTHCoachWorkoutIntentPatch.durationComparableIndices([nil, 70, 0], requested: 60), [])

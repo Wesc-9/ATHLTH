@@ -56,7 +56,12 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label(workoutText("Workout setup", "Sett opp økt"), systemImage: "dumbbell").font(.headline)
-            Picker(workoutText("Focus", "Fokus"), selection: binding(\.focus)) {
+            Picker(workoutText("Focus", "Fokus"), selection: Binding(get: { intake.focus }, set: { focus in
+                var updated = intake
+                updated.focus = focus
+                updated.muscleGroups = nil
+                onChange(updated)
+            })) {
                 ForEach(ATHLTHCoachChatWorkoutIntake.Focus.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             if intake.focus == .running || intake.focus == .walking {
@@ -91,6 +96,52 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
                 }
             }
             if intake.focus == .fullBody {
+                DisclosureGroup(workoutText("Muscle groups", "Muskelgrupper") + (intake.activeMuscleGroups.isEmpty ? "" : " · " + intake.workoutFocusTitle)) {
+                    ForEach(ATHLTHCoachChatWorkoutIntake.MuscleGroup.allCases, id: \.self) { group in
+                        Button {
+                            var updated = intake
+                            var groups = updated.muscleGroups ?? []
+                            if groups.contains(group) { groups.remove(group) }
+                            else if groups.count < 4 { groups.insert(group) }
+                            updated.muscleGroups = groups
+                            updated.method = .traditional
+                            onChange(updated)
+                        } label: {
+                            HStack {
+                                Text(group.title)
+                                Spacer()
+                                Image(systemName: intake.activeMuscleGroups.contains(group) ? "checkmark.circle.fill" : "circle")
+                            }.frame(minHeight: 32)
+                        }.buttonStyle(.plain)
+                    }
+                }.tint(ATHLTHTrainDesign.bronze)
+            }
+            if intake.hasExerciseConstraints {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(workoutText("Exercise requirements", "Øvelsesønsker")).font(.subheadline.weight(.semibold))
+                    ForEach(Array((intake.requiredExerciseNames ?? []).enumerated()), id: \.offset) { index, name in
+                        HStack {
+                            Label(name, systemImage: "plus.circle")
+                            Spacer()
+                            Button { var updated = intake; updated.requiredExerciseNames?.remove(at: index); onChange(updated) } label: {
+                                Image(systemName: "xmark.circle")
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                    ForEach(Array((intake.excludedExerciseNames ?? []).enumerated()), id: \.offset) { index, name in
+                        HStack {
+                            Label(name, systemImage: "minus.circle")
+                            Spacer()
+                            Button { var updated = intake; updated.excludedExerciseNames?.remove(at: index); onChange(updated) } label: {
+                                Image(systemName: "xmark.circle")
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                    Text(workoutText("Names must match a unique available library exercise.", "Navn må samsvare med én tilgjengelig bibliotekøvelse."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if intake.focus == .fullBody && intake.activeMuscleGroups.isEmpty {
                 Picker(workoutText("Method", "Treningsmetode"), selection: Binding(
                     get: { intake.method ?? .traditional },
                     set: { method in var updated = intake; updated.method = method; onChange(updated) })) {

@@ -5,6 +5,9 @@ import Foundation
 struct ATHLTHCoachWorkoutIntentPatch: Equatable {
     var action: String
     var focus: String? = nil
+    var muscleGroups: [String]? = nil
+    var includeExercises: [String]? = nil
+    var excludeExercises: [String]? = nil
     var place: String? = nil
     var experience: String? = nil
     var minutes: Int? = nil
@@ -31,6 +34,39 @@ struct ATHLTHCoachWorkoutIntentPatch: Equatable {
             if let value = ATHLTHCoachChatWorkoutIntake.Focus(rawValue: focus) { result.focus = value }
             else { review = true }
         }
+        if focus != nil && muscleGroups == nil && result.focus != .fullBody { result.muscleGroups = nil }
+        if let muscleGroups {
+            let parsed = muscleGroups.compactMap(ATHLTHCoachChatWorkoutIntake.MuscleGroup.init(rawValue:))
+            if parsed.count == muscleGroups.count, Set(parsed).count <= 4 {
+                result.muscleGroups = parsed.isEmpty ? nil : Set(parsed)
+                if !parsed.isEmpty { result.focus = .fullBody; result.method = .traditional }
+            } else { review = true }
+        }
+        // Exercise names must actually appear in the athlete's message.
+        // Do not allow a model to invent or translate a name into another lift.
+        let sourceKey = ATHLTHExerciseReferenceResolver.key(source)
+        func verifiedNames(_ names: [String]?) -> [String] {
+            guard let names else { return [] }
+            let values = names.filter {
+                let key = ATHLTHExerciseReferenceResolver.key($0)
+                return key.count >= 3 && $0.count <= 100 && sourceKey.contains(key)
+            }
+            if values.count != names.count || values.count > 6 { review = true }
+            return Array(values.prefix(6))
+        }
+        let includes = verifiedNames(includeExercises)
+        let excludes = verifiedNames(excludeExercises)
+        if !includes.isEmpty || !excludes.isEmpty {
+            let includeKeys = Set(includes.map(ATHLTHExerciseReferenceResolver.key))
+            let excludeKeys = Set(excludes.map(ATHLTHExerciseReferenceResolver.key))
+            if !includeKeys.isDisjoint(with: excludeKeys) { review = true }
+            var keep = (result.requiredExerciseNames ?? []).filter { !excludeKeys.contains(ATHLTHExerciseReferenceResolver.key($0)) }
+            var avoid = (result.excludedExerciseNames ?? []).filter { !includeKeys.contains(ATHLTHExerciseReferenceResolver.key($0)) }
+            for name in includes where !keep.contains(name) { keep.append(name) }
+            for name in excludes where !avoid.contains(name) { avoid.append(name) }
+            result.requiredExerciseNames = keep
+            result.excludedExerciseNames = avoid
+        }
         if let place {
             if let value = ATHLTHCoachChatPlanIntake.Place(rawValue: place), value != .seasonal { result.place = value }
             else { review = true }
@@ -49,11 +85,12 @@ struct ATHLTHCoachWorkoutIntentPatch: Equatable {
             else { review = true }
         }
         if let method {
-            if let value = ATHLTHCoachChatWorkoutIntake.Method(rawValue: method), result.focus == .fullBody || value == .traditional {
+            if let value = ATHLTHCoachChatWorkoutIntake.Method(rawValue: method), (result.focus == .fullBody && result.activeMuscleGroups.isEmpty) || value == .traditional {
                 result.method = value
             } else { review = true }
         }
-        if result.focus != .fullBody { result.method = nil }
+        if result.focus != .fullBody { result.method = nil; result.muscleGroups = nil }
+        if !result.activeMuscleGroups.isEmpty { result.method = .traditional }
         if let strengthGoal {
             if ["general", "hypertrophy", "maximal strength"].contains(strengthGoal) {
                 result.strengthGoal = strengthGoal == "general" ? nil : strengthGoal
@@ -148,6 +185,25 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
             }
         }
     }
+    enum MuscleGroup: String, CaseIterable, Codable, Hashable {
+        case chest, back, shoulders, arms, biceps, triceps, legs, glutes, core
+        var title: String {
+            switch self {
+            case .biceps: return "Biceps"
+            case .triceps: return "Triceps"
+            default:
+                return ATHLTHCoachChatPlanIntake.MuscleFocus(rawValue: rawValue)?.title ?? rawValue
+            }
+        }
+        func matches(_ entry: ExerciseLibraryEntry) -> Bool {
+            if self == .biceps || self == .triceps {
+                return entry.exercise.primaryMuscles.contains {
+                    ATHLTHExerciseReferenceResolver.key($0) == rawValue
+                }
+            }
+            return ATHLTHCoachChatPlanIntake.MuscleFocus(rawValue: rawValue)?.matches(entry) == true
+        }
+    }
     enum Method: String, CaseIterable, Codable {
         case traditional, circuit, superset, emom, amrap
         var title: String {
@@ -167,6 +223,19 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
     var enduranceGoal: String? = nil
     var recoveryGoal: String? = nil
     var focus: Focus = .fullBody
+    var muscleGroups: Set<MuscleGroup>? = nil
+    var requiredExerciseNames: [String]? = nil
+    var excludedExerciseNames: [String]? = nil
+    var activeMuscleGroups: [MuscleGroup] {
+        guard focus == .fullBody else { return [] }
+        return MuscleGroup.allCases.filter { muscleGroups?.contains($0) == true }
+    }
+    var workoutFocusTitle: String {
+        activeMuscleGroups.isEmpty ? focus.title : activeMuscleGroups.map(\.title).joined(separator: " + ")
+    }
+    var hasExerciseConstraints: Bool {
+        !(requiredExerciseNames ?? []).isEmpty || !(excludedExerciseNames ?? []).isEmpty
+    }
     var place: ATHLTHCoachChatPlanIntake.Place = .gym
     var experience: ATHLTHCoachChatPlanIntake.Experience = .beginner
     var date = Calendar.current.startOfDay(for: Date())
@@ -269,6 +338,26 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
         else if text.contains("løp") || text.contains("running") { intake.focus = .running }
         else if text.contains("gåtur") || text.contains("walking") { intake.focus = .walking }
         else if text.contains("helkropp") || text.contains("full body") { intake.focus = .fullBody }
+        // Conservative offline fallback for explicit joined muscle names.
+        let words: [(MuscleGroup, [String])] = [
+            (.chest, ["bryst", "chest"]), (.back, ["rygg", "back"]),
+            (.shoulders, ["skuldre", "shoulders"]), (.arms, ["armer", "arms"]),
+            (.biceps, ["biceps"]), (.triceps, ["triceps"]), (.legs, ["bein", "ben", "legs"]),
+            (.glutes, ["sete", "glutes"]), (.core, ["kjerne", "core", "mage"])
+        ]
+        if !recoveryRequest, !["uten ", "ikke ", "without ", "avoid ", "unntatt "].contains(where: { text.contains($0) }),
+           intake.focus != .running, intake.focus != .walking,
+           text.contains(" og ") || text.contains(" and ") || text.contains(" + ") {
+            let groups = words.compactMap { group, aliases in
+                aliases.contains(where: { word in
+                    text.range(of: "\\b" + NSRegularExpression.escapedPattern(for: word) + "\\b", options: .regularExpression) != nil
+                }) ? group : nil
+            }
+            if (2...4).contains(groups.count) {
+                intake.focus = .fullBody
+                intake.muscleGroups = Set(groups)
+            }
+        }
         if let minutes = requestedMinutes(in: source) {
             intake.minutes = min(60, max(intake.focus == .recovery ? 5 : 15, minutes))
         }
@@ -292,6 +381,7 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
         else if text.contains("amrap") { intake.method = .amrap }
         else if text.contains("sirkel") || text.contains("circuit") { intake.method = .circuit }
         else if text.contains("supersett") || text.contains("superset") { intake.method = .superset }
+        if !intake.activeMuscleGroups.isEmpty { intake.method = .traditional }
         return intake
     }
 }
@@ -341,6 +431,23 @@ enum ATHLTHCoachChatWorkoutFactory {
         return entry.sourceIdentifier.map(identifiers.contains) ?? false
     }
 
+    /// A name resolves only to one real library identity. Ambiguous and
+    /// missing names are never guessed. The caller supplies the eligible pool.
+    static func resolveExerciseNames(_ names: [String], in library: [ExerciseLibraryEntry]) -> Set<UUID>? {
+        guard names.count <= 6 else { return nil }
+        var result = Set<UUID>()
+        for name in names {
+            let key = ATHLTHExerciseReferenceResolver.key(name)
+            guard !key.isEmpty else { return nil }
+            let matches = Set(library.filter {
+                [ $0.canonicalName, $0.exercise.name ].map(ATHLTHExerciseReferenceResolver.key).contains(key)
+            }.map(\.id))
+            guard matches.count == 1, let id = matches.first else { return nil }
+            result.insert(id)
+        }
+        return result
+    }
+
     /// Only recorded load is eligible. Missing groups and ready groups are neutral.
     /// A soft penalty preserves the requested focus, equipment and movement quality.
     static func recoveryPenalty(primary: [String], secondary: [String], muscles: [RecoveryAIMuscleInput]) -> Double {
@@ -361,6 +468,7 @@ enum ATHLTHCoachChatWorkoutFactory {
         guard (1...3).contains(intake.alternatives),
               (intake.focus == .recovery ? 5...60 : 15...60).contains(intake.minutes),
               intake.date >= Calendar.current.startOfDay(for: Date()) else { return [] }
+        if intake.hasExerciseConstraints && [.running, .walking, .recovery].contains(intake.focus) { return [] }
         if intake.focus == .recovery {
             // Only authored guides; no invented exercises or individual medical claims.
             // Do not use personal health or partner data to generate shared sessions.
@@ -412,14 +520,18 @@ enum ATHLTHCoachChatWorkoutFactory {
                 maximumMinutes: intake.minutes) else { return [] }
             return [ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, forTogether: intake.forTogether, requestedMinutes: intake.minutes)]
         }
-        let method = intake.focus == .fullBody ? intake.method ?? .traditional : .traditional
+        let groups = intake.activeMuscleGroups
+        let method = intake.focus == .fullBody && groups.isEmpty ? intake.method ?? .traditional : .traditional
+        guard groups.count <= 4 else { return [] }
+        guard let excludedByName = resolveExerciseNames(intake.excludedExerciseNames ?? [], in: library) else { return [] }
         let libraryIDs = Set(library.map(\.id))
         let bodyweight = intake.place == .outdoors || intake.place == .home
         let intent = ATHLTHUniversalCoachPolicy.intent(goal: intake.strengthGoal ?? "")
         let eligible = StrengthAIExerciseSelectionPolicy.available(from: library, excluding: [],
             source: intake.ownOnly && !shared ? .mine : .library,
-            focuses: intake.focus == .arms ? ["Biceps", "Triceps"] : intake.focus.muscle.map { [$0] } ?? [], equipment: nil, includeTimed: intake.focus == .core, primaryOnly: true,
+            focuses: groups.isEmpty ? (intake.focus == .arms ? ["Biceps", "Triceps"] : intake.focus.muscle.map { [$0] } ?? []) : [], equipment: nil, includeTimed: intake.focus == .core || groups.contains(.core), primaryOnly: true,
             additionalFilter: { entry in
+                guard !excludedByName.contains(entry.id), groups.isEmpty || groups.contains(where: { $0.matches(entry) }) else { return false }
                 guard !bodyweight || (!entry.exercise.equipment.isEmpty && entry.exercise.equipment.allSatisfy({
                     ["bodyweight", "body weight", "none", "no equipment", "kroppsvekt"].contains($0.lowercased())
                 })) else { return false }
@@ -441,6 +553,9 @@ enum ATHLTHCoachChatWorkoutFactory {
                 }
                 return true
             })
+        guard let required = resolveExerciseNames(intake.requiredExerciseNames ?? [], in: eligible),
+              required.isDisjoint(with: excludedByName),
+              groups.allSatisfy({ group in eligible.contains(where: { group.matches($0) }) }) else { return [] }
         let recovery = shared ? [] : recoveryMuscles
         let ranked = eligible.enumerated().map { offset, entry in
             (offset: offset, entry: entry, score: Double(ATHLTHUniversalCoachPolicy.exerciseSuitability(entry, intent: intent) +
@@ -462,11 +577,11 @@ enum ATHLTHCoachChatWorkoutFactory {
         case .amrap: count = 3
         case .traditional:
             count = ATHLTHUniversalCoachPolicy.singleSessionStrengthExerciseCount(
-                minutes: intake.minutes, fullBody: intake.focus == .fullBody,
-                broadFocus: intake.focus == .back || intake.focus == .legs,
+                minutes: intake.minutes, fullBody: intake.focus == .fullBody && groups.isEmpty,
+                broadFocus: intake.focus == .back || intake.focus == .legs || !groups.isEmpty,
                 available: max(0, candidates.count - intake.alternatives + 1))
         }
-        guard count >= 2, candidates.count >= count + intake.alternatives - 1 else { return [] }
+        guard count >= 2, count >= required.count, candidates.count >= count + intake.alternatives - 1 else { return [] }
         let now = Date()
         let earliest = now.addingTimeInterval(-56 * 86_400)
         let recent = ATHLTHCoachStrengthComparableHistory.independentCompletedWorkouts(
@@ -479,7 +594,27 @@ enum ATHLTHCoachChatWorkoutFactory {
             let start = min(variant * count, candidates.count - count - (intake.alternatives - 1 - variant))
             let ordered = Array(candidates[start...]) + Array(candidates[..<start])
             let entries: [ExerciseLibraryEntry]
-            if intake.focus == .fullBody {
+            if !groups.isEmpty || !required.isEmpty {
+                let used = Set(drafts.map { Set($0.workout.resolvedWorkoutBlocks.compactMap(\.exerciseID)) })
+                var selected: [ExerciseLibraryEntry]?
+                for offset in 0..<min(ordered.count, 24) {
+                    let pool = Array(ordered[offset...]) + Array(ordered[..<offset])
+                    var chosen = pool.filter { required.contains($0.id) }
+                    for group in groups where !chosen.contains(where: { group.matches($0) }) {
+                        guard let match = pool.first(where: { group.matches($0) && !chosen.map(\.id).contains($0.id) }) else { continue }
+                        chosen.append(match)
+                    }
+                    guard chosen.count <= count, groups.allSatisfy({ group in chosen.contains(where: { group.matches($0) }) }) else { continue }
+                    var families = Set(chosen.map(ATHLTHUniversalCoachPolicy.strengthFamily))
+                    for entry in pool where chosen.count < count && !chosen.map(\.id).contains(entry.id) {
+                        if families.insert(ATHLTHUniversalCoachPolicy.strengthFamily(entry)).inserted { chosen.append(entry) }
+                    }
+                    for entry in pool where chosen.count < count && !chosen.map(\.id).contains(entry.id) { chosen.append(entry) }
+                    if chosen.count == count && !used.contains(Set(chosen.map(\.id))) { selected = chosen; break }
+                }
+                guard let selected else { return [] }
+                entries = selected
+            } else if intake.focus == .fullBody {
                 let used = Set(drafts.map { Set($0.workout.resolvedWorkoutBlocks.compactMap(\.exerciseID)) })
                 var options: [[ExerciseLibraryEntry]] = []
                 // Distinct alternatives should remain possible even if
@@ -558,7 +693,7 @@ enum ATHLTHCoachChatWorkoutFactory {
                         english: "Suggested load from comparable completed sets. Adjust before training if needed.",
                         norwegian: "Forslag til vekt basert på sammenlignbare, gjennomførte sett. Juster ved behov før trening.") : nil)
             }
-            let title = (method == .traditional ? intake.focus.title : intake.focus.title + " · " + method.title)
+            let title = (method == .traditional ? intake.workoutFocusTitle : intake.workoutFocusTitle + " · " + method.title)
                 + (intake.alternatives > 1 ? " · \(variant + 1)" : "")
             var workout = PlannedSession(id: UUID(), title: title, kind: .strength,
                 scheduledStart: nil, durationMinutes: intake.minutes, targetDistanceKilometers: nil,
@@ -579,7 +714,7 @@ enum ATHLTHCoachChatWorkoutFactory {
                     // duration. Preserve rest and intensity; remove whole lower
                     // priority movements if the longer prescription exceeds time.
                     blocks = ATHLTHUniversalCoachPolicy.fitLongStrengthSession(
-                        blocks, minutes: intake.minutes, fullBody: intake.focus == .fullBody)
+                        blocks, minutes: intake.minutes, fullBody: intake.focus == .fullBody && groups.isEmpty)
                 } else {
                     blocks = ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation(blocks, minutes: intake.minutes)
                 }
@@ -613,7 +748,10 @@ enum ATHLTHCoachChatWorkoutFactory {
                 }
                 guard !blocks.isEmpty, ATHLTHPlanDraftValidator.timedGroupIssues(blocks).isEmpty else { return [] }
             }
-            guard let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks),
+            let finalIDs = Set(blocks.compactMap(\.exerciseID))
+            guard required.isSubset(of: finalIDs), excludedByName.isDisjoint(with: finalIDs),
+                  groups.allSatisfy({ group in entries.contains(where: { finalIDs.contains($0.id) && group.matches($0) }) }),
+                  let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks),
                   seconds <= Double(intake.minutes * 60) else { return [] }
             ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title, routeID: nil,
                 estimatedMinutes: Int(ceil(seconds / 60)), to: &workout)
