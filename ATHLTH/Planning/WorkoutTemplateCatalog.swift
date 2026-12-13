@@ -6549,7 +6549,7 @@ struct WorkoutTemplateBuilderView: View {
                 }
                 if usesDirectTrainTogetherSetup { synchronizeRunningEnvironment() }
                 draftActive = true
-                if tracksWorkbenchHistory { workbenchHistory.reset(to: workbenchRecipe) }
+                workbenchHistory.reset(to: workbenchRecipe)
                 // Save the opened source immediately, including an imported
                 // workout with no subsequent user edits before app suspension.
                 // Never overwrite an existing snapshot until restore finishes.
@@ -6610,7 +6610,8 @@ struct WorkoutTemplateBuilderView: View {
             .onChange(of: blocks) { oldBlocks, newBlocks in
                 // Deleting the last builder step must not silently recreate Free Run.
                 if studioAdvanced, initialActivity == .running,
-                   !oldBlocks.isEmpty, newBlocks.isEmpty {
+                   !oldBlocks.isEmpty, newBlocks.isEmpty,
+                   !workbenchHistory.matchesCurrent(workbenchRecipe) {
                     studioBasicRunMode = .structured
                 }
                 let circuitDefaults = ATHLTHCircuitRoundRestPolicy.normalized(blocks)
@@ -6633,6 +6634,16 @@ struct WorkoutTemplateBuilderView: View {
                 }
                 savedToMyWorkouts = false
                 scheduleWorkoutDraftCheckpoint()
+            }
+            .onChange(of: workbenchRecipe) { _, _ in
+                guard draftActive, !draftFinished else { return }
+                workbenchHistory.record(workbenchRecipe)
+            }
+            .onChange(of: session.profile.userID) { _, _ in
+                resetWorkbenchTransientState()
+            }
+            .onChange(of: session.signedIn) { _, _ in
+                resetWorkbenchTransientState()
             }
             .onChange(of: title) { _, _ in
                 savedToMyWorkouts = false
@@ -6870,7 +6881,10 @@ struct WorkoutTemplateBuilderView: View {
     // Erase the workbench boundary, not the workout state or bindings.
     // Detailed builder is a subpage of the same draft, without identity card.
     private var studioPlanWorkspace: AnyView {
-        plannedStudio
+        AnyView(VStack(alignment: .leading, spacing: 8) {
+            workbenchHistoryBar
+            plannedStudio
+        })
     }
 
     private func openWorkoutBuilder() {
@@ -6928,8 +6942,8 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private var editorScrollContent: AnyView {
-        // Keep the phone editor's original view hierarchy and avoid geometry,
-        // recipe-history and Coach observers on devices that cannot use the workbench.
+        // Keep geometry and inspector observers confined to the iPad layout.
+        // Recipe history belongs to the shared editor lifecycle.
         guard ATHLTHDeviceRole.isIPad, isPlannedWorkout else { return legacyEditorScrollContent }
         return AnyView(
             Group {
@@ -6941,20 +6955,6 @@ struct WorkoutTemplateBuilderView: View {
             }
             .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
                 studioEditorWidth = width
-            }
-            .onChange(of: trackedWorkbenchRecipe) { old, recipe in
-                guard draftActive, let recipe else {
-                    workbenchHistory = ATHLTHWorkoutWorkbenchHistory()
-                    return
-                }
-                if old == nil { workbenchHistory.reset(to: recipe) }
-                else { workbenchHistory.record(recipe) }
-            }
-            .onChange(of: session.profile.userID) { _, _ in
-                resetWorkbenchTransientState()
-            }
-            .onChange(of: session.signedIn) { _, signedIn in
-                if !signedIn { resetWorkbenchTransientState() }
             }
             .onChange(of: studioPanelCount) { old, new in
                 if old == 3 && new != 3 {
@@ -7074,17 +7074,10 @@ struct WorkoutTemplateBuilderView: View {
             }
     }
 
-    private var tracksWorkbenchHistory: Bool {
-        ATHLTHDeviceRole.isIPad && isPlannedWorkout && studioAdvanced
-    }
-
-    private var trackedWorkbenchRecipe: ATHLTHWorkoutWorkbenchHistory.Recipe? {
-        tracksWorkbenchHistory ? workbenchRecipe : nil
-    }
-
     private func resetWorkbenchTransientState() {
         showingWorkbenchCoach = false
         workbenchCoachOwner = nil
+        workbenchCoachRecoveryRequest = nil
         workbenchCoachDrafts = []
         workbenchCoachPrompt = ""
         workbenchCoachNotice = nil
@@ -7094,12 +7087,17 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private var workbenchRecipe: ATHLTHWorkoutWorkbenchHistory.Recipe {
-        .init(blocks: blocks, phases: studioVisiblePhases, routeID: selectedRouteID)
+        .init(blocks: blocks, phases: studioVisiblePhases, routeID: selectedRouteID,
+              ownedBlockIDs: studioBasicOwnedBlockIDs.intersection(Set(blocks.map(\.editorDragID))),
+              runMode: studioBasicRunMode)
     }
 
     private var workbenchHistoryBar: some View {
         HStack(spacing: 10) {
             Button {
+                // Flush the latest edit even if SwiftUI has not yet delivered
+                // the onChange callback (e.g. a fast tap after editing).
+                workbenchHistory.record(workbenchRecipe)
                 if let recipe = workbenchHistory.undo() { restoreWorkbenchRecipe(recipe) }
             } label: {
                 Label(tr("Undo", "Angre"), systemImage: "arrow.uturn.backward")
@@ -7108,6 +7106,7 @@ struct WorkoutTemplateBuilderView: View {
             .disabled(!workbenchHistory.canUndo)
             .accessibilityIdentifier("athlth-ipad-workbench-undo")
             Button {
+                workbenchHistory.record(workbenchRecipe)
                 if let recipe = workbenchHistory.redo() { restoreWorkbenchRecipe(recipe) }
             } label: {
                 Label(tr("Redo", "Gjør om"), systemImage: "arrow.uturn.forward")
@@ -7131,7 +7130,10 @@ struct WorkoutTemplateBuilderView: View {
         inlineStudioIntervalID = nil
         blocks = recipe.blocks
         studioVisiblePhases = recipe.phases
-        studioBasicOwnedBlockIDs.formIntersection(Set(blocks.map(\.editorDragID)))
+        studioBasicOwnedBlockIDs = recipe.ownedBlockIDs.intersection(Set(blocks.map(\.editorDragID)))
+        if let runMode = recipe.runMode { studioBasicRunMode = runMode }
+        expandedBlockIndex = nil
+        expandedBasicFormats.formIntersection(Set(blocks.compactMap(\.groupID)))
         if !studioVisiblePhases.contains(selectedPhase) {
             selectedPhase = blocks.first?.resolvedPhase ?? .main
         }
@@ -7633,6 +7635,7 @@ struct WorkoutTemplateBuilderView: View {
                         }
                         workoutOverview
                         durationSettings
+                        workbenchHistoryBar
                         timeline
                         inlineFriendPlanSection
                     }
@@ -8823,11 +8826,16 @@ struct WorkoutTemplateBuilderView: View {
     private var simplePlannedWorkoutComposer: some View {
         VStack(alignment: .leading, spacing: 13) {
             if studioPanelCount == 1 { studioPlanHeader }
+            workbenchHistoryBar
 
             // The selected exercise is the primary content, not an option
             // buried beneath the activity and library add actions.
             if !blocks.isEmpty {
                 basicWorkoutContents
+                if collaborationWorkoutID == nil && !usesDirectTrainTogetherSetup &&
+                    onSaveSharedRevision == nil && onFinalizeSharedWorkout == nil {
+                    ATHLTHWorkoutPersonalReferenceCard(blocks: blocks)
+                }
             }
 
             Text(tr("Make it yours", "Gjør økten til din"))
@@ -13519,6 +13527,15 @@ struct ATHLTHWorkoutWorkbenchHistory {
         let blocks: [WorkoutTemplateBlock]
         let phases: Set<WorkoutPhaseKind>
         let routeID: UUID?
+        var ownedBlockIDs: Set<UUID> = []
+        var runMode: RunQuickStartMode? = nil
+
+        static func == (lhs: Recipe, rhs: Recipe) -> Bool {
+            lhs.blocks == rhs.blocks &&
+                lhs.blocks.map(\.editorDragID) == rhs.blocks.map(\.editorDragID) &&
+                lhs.phases == rhs.phases && lhs.routeID == rhs.routeID &&
+                lhs.ownedBlockIDs == rhs.ownedBlockIDs && lhs.runMode == rhs.runMode
+        }
     }
 
     private var current: Recipe?
@@ -13526,6 +13543,8 @@ struct ATHLTHWorkoutWorkbenchHistory {
     private var next: [Recipe] = []
     var canUndo: Bool { !previous.isEmpty }
     var canRedo: Bool { !next.isEmpty }
+
+    func matchesCurrent(_ recipe: Recipe) -> Bool { current == recipe }
 
     mutating func reset(to recipe: Recipe) {
         current = recipe
@@ -13737,6 +13756,117 @@ struct StudioTimeBudget {
     }
 }
 
+/// One read-only historical reference projection for overview and Coach.
+private enum ATHLTHWorkoutPersonalReferences {
+    struct Result {
+        let cardio: [String]
+        let strength: [String]
+    }
+
+    static func make(blocks: [WorkoutTemplateBlock], workouts: [WorkoutSummary],
+                     strengthHistory: [StrengthWorkoutLog], entries: [ExerciseLibraryEntry]) -> Result {
+        let runs = workouts.filter { $0.activity == .running }
+            .map { ATHLTHCoachRunningIntelligence.Exposure($0) }
+        let walks = workouts.filter { $0.activity == .walking }
+            .map { ATHLTHCoachRunningIntelligence.Exposure($0) }
+        var cardioLines: [String] = []
+        var strengthLines: [String] = []
+        for block in blocks where block.resolvedPhase == .main {
+            if cardioLines.count < 4,
+               let estimate = ATHLTHCoachRunningIntelligence.steadyPreview(
+                for: block, history: block.cardioActivity == .walking ? walks : runs
+               ) {
+                let pace = Int(estimate.paceSecondsPerKilometer.rounded())
+                let paceText = String(format: "%d:%02d", pace / 60, pace % 60)
+                let km = String(format: "%.2f", estimate.distanceMeters / 1_000)
+                cardioLines.append(block.title + ": " + paceText + " min/km · " +
+                    ATHLTHWorkoutDurationEstimator.conciseDuration(estimate.durationSeconds) +
+                    " · " + km + " km (" + String(estimate.comparableSessions) + " økter)")
+            }
+            if strengthLines.count < 4, StudioTimeBudget.ordinaryStrength(block),
+               block.targetWeightKilograms == nil, block.individualSetTargets?.isEmpty != false,
+               let reps = block.repetitions,
+               let snapshot = block.exerciseSnapshot ??
+                ATHLTHExerciseReferenceResolver.resolve(block, in: entries)?.exercise.snapshot,
+               let evidence = ATHLTHCoachStrengthComparableHistory.nextRepetitionTarget(
+                for: snapshot, history: strengthHistory,
+                sets: block.setCount ?? 1, reps: reps, allowAdditionalRep: false
+               ) {
+                strengthLines.append(block.title + ": " +
+                    String(format: "%g", evidence.weightKg) + " kg ved " + String(reps) + " reps")
+            }
+        }
+        return Result(cardio: cardioLines, strength: strengthLines)
+    }
+}
+
+/// The health/strength observers exist only when the athlete opens this
+/// optional section. Normal overview scrolling never reads history.
+private struct ATHLTHWorkoutPersonalReferenceCard: View {
+    @EnvironmentObject private var session: AppSessionStore
+    let blocks: [WorkoutTemplateBlock]
+    @State private var expanded = false
+
+    var body: some View {
+        if session.signedIn && CoachHistoryPermission.isEnabled(userID: session.profile.userID) {
+            DisclosureGroup(isExpanded: $expanded) {
+                if expanded {
+                    ATHLTHWorkoutPersonalReferenceContent(blocks: blocks)
+                        .id(session.profile.userID)
+                }
+            } label: {
+                Label(ATHLTHLocalization.choose(english: "Personal estimates", norwegian: "Personlige estimater"),
+                      systemImage: "chart.line.uptrend.xyaxis")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .frame(minHeight: 44, alignment: .leading)
+            }
+            .tint(ATHLTHPlanDesign.accentInk)
+            .padding(.horizontal, 12)
+            .athlthPlanCard(radius: 16)
+            .accessibilityIdentifier("athlth-workout-personal-estimates")
+            .onChange(of: session.profile.userID) { _, _ in expanded = false }
+            .onChange(of: session.signedIn) { _, _ in expanded = false }
+        }
+    }
+}
+
+private struct ATHLTHWorkoutPersonalReferenceContent: View {
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
+    @EnvironmentObject private var strengthHistory: StrengthWorkoutStore
+    let blocks: [WorkoutTemplateBlock]
+
+    var body: some View {
+        ATHLTHCoachWorkoutEvidenceReader { workouts in
+            referenceContent(workouts)
+        }
+    }
+
+    @ViewBuilder
+    private func referenceContent(_ workouts: [WorkoutSummary]) -> some View {
+            if session.signedIn && CoachHistoryPermission.isEnabled(userID: session.profile.userID) {
+                let refs = ATHLTHWorkoutPersonalReferences.make(
+                    blocks: blocks, workouts: workouts,
+                    strengthHistory: strengthHistory.workoutHistory, entries: exerciseLibrary.selectableExercises)
+                VStack(alignment: .leading, spacing: 9) {
+                    if refs.cardio.isEmpty && refs.strength.isEmpty {
+                        Text(ATHLTHLocalization.choose(english: "Not enough comparable workouts for a personal estimate.", norwegian: "Ikke nok sammenlignbare økter til et personlig estimat."))
+                    } else {
+                        ForEach(Array((refs.cardio + refs.strength).enumerated()), id: \.offset) { _, line in
+                            Text(line).foregroundStyle(ATHLTHPlanDesign.ink)
+                        }
+                        Text(ATHLTHLocalization.choose(english: "Based on history, not a workout target. Your selected goals remain unchanged.", norwegian: "Basert på historikk, ikke et treningsmål. Dine valgte mål beholdes."))
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                }
+                .font(.caption)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 12)
+            }
+    }
+}
+
 private struct ATHLTHStudioWorkoutReviewCoach: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var health: HealthKitManager
@@ -13835,37 +13965,11 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
         // Descriptive local estimates only, after the user requests analysis.
         // Never write a historical speed or load into the workout recipe.
         if CoachHistoryPermission.isEnabled(userID: owner) {
-            let runs = health.workouts.filter { $0.activity == .running }
-                .map { ATHLTHCoachRunningIntelligence.Exposure($0) }
-            let walks = health.workouts.filter { $0.activity == .walking }
-                .map { ATHLTHCoachRunningIntelligence.Exposure($0) }
-            var cardioLines: [String] = []
-            var strengthLines: [String] = []
-            for block in source where block.resolvedPhase == .main {
-                if cardioLines.count < 4,
-                   let estimate = ATHLTHCoachRunningIntelligence.steadyPreview(
-                    for: block, history: block.cardioActivity == .walking ? walks : runs
-                   ) {
-                    let pace = Int(estimate.paceSecondsPerKilometer.rounded())
-                    let paceText = String(format: "%d:%02d", pace / 60, pace % 60)
-                    let km = String(format: "%.2f", estimate.distanceMeters / 1_000)
-                    cardioLines.append(block.title + ": " + paceText + " min/km · " +
-                        ATHLTHWorkoutDurationEstimator.conciseDuration(estimate.durationSeconds) +
-                        " · " + km + " km (" + String(estimate.comparableSessions) + " økter)")
-                }
-                if strengthLines.count < 4, StudioTimeBudget.ordinaryStrength(block),
-                   block.targetWeightKilograms == nil, block.individualSetTargets?.isEmpty != false,
-                   let reps = block.repetitions,
-                   let snapshot = block.exerciseSnapshot ??
-                    ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises)?.exercise.snapshot,
-                   let evidence = ATHLTHCoachStrengthComparableHistory.nextRepetitionTarget(
-                    for: snapshot, history: strengthHistory.workoutHistory,
-                    sets: block.setCount ?? 1, reps: reps, allowAdditionalRep: false
-                   ) {
-                    strengthLines.append(block.title + ": " +
-                        String(format: "%g", evidence.weightKg) + " kg ved " + String(reps) + " reps")
-                }
-            }
+            let references = ATHLTHWorkoutPersonalReferences.make(
+                blocks: source, workouts: health.workouts,
+                strengthHistory: strengthHistory.workoutHistory, entries: exerciseLibrary.selectableExercises)
+            let cardioLines = references.cardio
+            let strengthLines = references.strength
             if !cardioLines.isEmpty {
                 result.append(Proposal(title: "Personlig tempoestimat",
                     reason: cardioLines.joined(separator: "\n") +

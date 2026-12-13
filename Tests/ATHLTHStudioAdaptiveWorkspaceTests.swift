@@ -100,6 +100,57 @@ final class ATHLTHStudioAdaptiveWorkspaceTests: XCTestCase {
         XCTAssertFalse(history.canRedo)
     }
 
+    func testUndoRedoRestoresEditorIdentityAndOwnedBlocks() throws {
+        var history = ATHLTHWorkoutWorkbenchHistory()
+        let originalBlock = WorkoutTemplateBlock(
+            sequence: 1, kind: .run, title: "Run", exerciseSlug: nil,
+            distanceMeters: nil, repetitions: nil, durationSeconds: 300,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .main)
+        var replacement = originalBlock
+        replacement.editorDragID = UUID()
+        XCTAssertEqual(originalBlock, replacement)
+        let original = ATHLTHWorkoutWorkbenchHistory.Recipe(
+            blocks: [originalBlock], phases: [.main], routeID: nil,
+            ownedBlockIDs: [originalBlock.editorDragID], runMode: .structured)
+        let edited = ATHLTHWorkoutWorkbenchHistory.Recipe(
+            blocks: [replacement], phases: [.main], routeID: nil,
+            ownedBlockIDs: [], runMode: .structured)
+        history.reset(to: original)
+        history.record(edited)
+        XCTAssertTrue(history.canUndo)
+        let restored = try XCTUnwrap(history.undo())
+        XCTAssertEqual(restored.blocks.first?.editorDragID, originalBlock.editorDragID)
+        XCTAssertEqual(restored.ownedBlockIDs, [originalBlock.editorDragID])
+        history.record(restored)
+        XCTAssertTrue(history.canRedo)
+        XCTAssertEqual(history.redo(), edited)
+    }
+
+    func testUndoRedoRestoresFreeVersusStructuredMode() throws {
+        var history = ATHLTHWorkoutWorkbenchHistory()
+        let original = ATHLTHWorkoutWorkbenchHistory.Recipe(
+            blocks: [], phases: [], routeID: nil, runMode: .free)
+        let edited = ATHLTHWorkoutWorkbenchHistory.Recipe(
+            blocks: [], phases: [], routeID: nil, runMode: .structured)
+        history.reset(to: original)
+        history.record(edited)
+        XCTAssertEqual(history.undo()?.runMode, .free)
+        XCTAssertTrue(history.matchesCurrent(original))
+        history.record(original)
+        XCTAssertEqual(history.redo()?.runMode, .structured)
+    }
+
+    func testSharedEditorHistoryRetainsAtMostThirtyEdits() {
+        var history = ATHLTHWorkoutWorkbenchHistory()
+        history.reset(to: .init(blocks: [], phases: [], routeID: nil))
+        for i in 1...40 {
+            history.record(.init(blocks: [], phases: i.isMultiple(of: 2) ? [.warmup] : [.main], routeID: nil))
+        }
+        var steps = 0
+        while history.undo() != nil { steps += 1 }
+        XCTAssertEqual(steps, 30)
+    }
+
     func testWorkbenchNewEditInvalidatesRedoAndRouteChangesResetHistory() {
         var history = ATHLTHWorkoutWorkbenchHistory()
         let original = ATHLTHWorkoutWorkbenchHistory.Recipe(blocks: [], phases: [], routeID: nil)
