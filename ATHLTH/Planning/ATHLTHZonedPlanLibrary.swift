@@ -535,10 +535,12 @@ enum ATHLTHZonedPlanLibrary {
             let blockPhase: WorkoutPhaseKind = recovery ? .recovery : phase
             let isCycling = sport == "cycling"
             let description = (step.descriptionEn ?? "").lowercased()
+            let walkingReturn = !isCycling && recovery && description == "3-4 min walk back up"
+            let downhillEffort = !isCycling && !recovery && description == "downhill 200-300m (8-12% grade) controlled"
             let explicitlyStopped = description.contains("full rest (stopped)") ||
                 description.contains("rest before simulated start")
             let isActiveRecovery = !explicitlyStopped && (
-                ATHLTHCardioRecipePolicy.isExplicitActiveRecovery(description) ||
+                walkingReturn || ATHLTHCardioRecipePolicy.isExplicitActiveRecovery(description) ||
                 ["spin", "ride", "pedal", "cycle", "downhill"].contains { description.contains($0) } ||
                 (step.distanceM ?? 0) > 0 ||
                 (step.distanceKm ?? 0) > 0 ||
@@ -562,7 +564,7 @@ enum ATHLTHZonedPlanLibrary {
                 kind: instructionOnly ? .note :
                     (passiveRest ? .rest : (isCycling ? .note : .run)),
                 title: copy.title,
-                exerciseSlug: nil,
+                exerciseSlug: walkingReturn ? "walking" : (downhillEffort ? "running" : nil),
                 distanceMeters: step.distanceM ?? step.distanceKm.map { $0 * 1_000 },
                 repetitions: nil,
                 durationSeconds: effectiveDuration,
@@ -572,7 +574,7 @@ enum ATHLTHZonedPlanLibrary {
                 phase: blockPhase,
                 targetHeartRateZone: zone?.athlthZone,
                 cardioActivity: isCycling || passiveRest || instructionOnly ? nil :
-                    (ATHLTHCardioRecipePolicy.walkingMentioned(description) ? .walking :
+                    (walkingReturn ? .walking : downhillEffort ? .running : ATHLTHCardioRecipePolicy.walkingMentioned(description) ? .walking :
                         (recovery && !ATHLTHCardioRecipePolicy.runningMentioned(description) &&
                             (step.distanceM ?? 0) <= 0 && (step.distanceKm ?? 0) <= 0 &&
                             step.zone == nil ? .walking : .running))

@@ -45,6 +45,8 @@ struct ATHLTHCompactIntervalRows: View {
     var flowAnnotation: String? = nil
     var showsPosition = true
     var showsLibraryExercises = false
+    var effortTitleOverride: String? = nil
+    var recoveryTitleOverride: String? = nil
 
     private var ink: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink }
     private var paper: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHPlanDesign.surface }
@@ -75,16 +77,16 @@ struct ATHLTHCompactIntervalRows: View {
             }
             VStack(spacing: 5) {
                 intervalCompactRow(
-                    title: showsLibraryExercises
+                    title: effortTitleOverride ?? (showsLibraryExercises
                         ? (compact.effortExercise?.title ?? ATHLTHLocalization.choose(english: "Varied exercises", norwegian: "Varierte øvelser"))
-                        : compact.effortTitle,
+                        : compact.effortTitle),
                     symbol: compact.effortExercise.map { $0.cardioChoice.symbol(walking: $0.walking) } ?? "figure.run",
                     value: compact.effort, label: "1", targets: compact.effortTargets,
                     reference: compact.effortReference, exercise: compact.effortExercise
                 ) { onEffort() }
                 if compact.hasRecovery {
                     intervalCompactRow(
-                        title: compact.recoveryTitle,
+                        title: recoveryTitleOverride ?? compact.recoveryTitle,
                         symbol: compact.recoveryExercise.map { $0.cardioChoice.symbol(walking: $0.walking) }
                             ?? (compact.recoveryTargets.activeRecoveryActivity.isSet ? "figure.walk" : "pause.fill"),
                         value: compact.recovery, label: "2", targets: compact.recoveryTargets,

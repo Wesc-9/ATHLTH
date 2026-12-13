@@ -158,8 +158,9 @@ enum ATHLTHStudioPhaseRenderRows {
                     return value
                 })
                 incline = Target(items.map {
-                    guard $0.kind == .run, let value = $0.treadmillInclinePercent,
-                          value.isFinite, value >= 0 else { return nil }
+                    guard $0.kind == .run,
+                          let value = $0.treadmillInclinePercent ?? $0.targetGradientPercent,
+                          value.isFinite else { return nil }
                     return value
                 })
                 treadmill = !items.isEmpty && items.allSatisfy {

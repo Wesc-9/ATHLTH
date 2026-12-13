@@ -263,6 +263,7 @@ struct ATHLTHCompoundArtwork: View {
 
 struct ATHLTHCompoundExerciseDetailView: View {
     @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var library: ExerciseLibraryStore
     @Environment(\.dismiss) private var dismiss
 
     let exercise: ATHLTHCompoundExercise
@@ -290,11 +291,21 @@ struct ATHLTHCompoundExerciseDetailView: View {
     private func prepareIntervalDraft() {
         guard intervalDraft == nil, exercise.isRunning || exercise.isWalking,
               (exercise.blocks.contains(where: \.isRestOrActiveRecovery) || exercise.studioMetadata != nil) else { return }
-        let prepared = exercise.blocksForReuse(in: insertionPhase)
+        var prepared = exercise.blocksForReuse(in: insertionPhase)
+        // Native compact repeat recipes use the same explicit-step editor.
+        // Only expand an entire valid interval group, retaining every step.
+        if let id = prepared.first?.groupID,
+           prepared.allSatisfy({ $0.groupID == id && $0.groupKind == .intervals }),
+           (prepared.first?.groupRounds ?? 1) > 1,
+           let expanded = ATHLTHIntervalGroupEditing.individualSteps(
+                in: prepared, groupID: id, keepingEditableGroup: true) {
+            prepared = expanded
+        }
         guard let id = prepared.first?.groupID,
               prepared.allSatisfy({ $0.groupID == id }),
               ATHLTHIntervalRecipeEditing.summary(for: id, in: prepared) != nil else { return }
-        intervalDraft = prepared
+        intervalDraft = ATHLTHIntervalCardioExercise.bindingMissingReferences(
+            prepared, entries: library.allExercises)
     }
     @State private var measuredIntervalResults: [ATHLTHCompoundExerciseProgress.Result] = []
     @State private var fourByFourResults: [ATHLTHFourByFourRecords.Result] = []
@@ -633,7 +644,9 @@ struct ATHLTHCompoundExerciseDetailView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let onSelect {
                 ATHLTHExerciseSelectionFooter(disabled: selectionDisabled) {
-                    onSelect(exercise.blocksForReuse(in: insertionPhase, sourceBlocks: intervalDraft))
+                    let reusable = exercise.blocksForReuse(in: insertionPhase, sourceBlocks: intervalDraft)
+                    onSelect(ATHLTHIntervalCardioExercise.bindingMissingReferences(
+                        reusable, entries: library.allExercises))
                     dismiss()
                 }
             }
@@ -645,6 +658,17 @@ struct ATHLTHCompoundExerciseDetailView: View {
         group: UUID, summary: ATHLTHIntervalRecipeEditing.Summary
     ) -> some View {
         let compact = ATHLTHStudioPhaseRenderRows.CompactInterval(summary: summary, members: displayBlocks)
+        let efforts = displayBlocks.filter { $0.kind == .run && !$0.isRestOrActiveRecovery }
+        let recoveries = displayBlocks.filter(\.isRestOrActiveRecovery)
+        let downhillTitle = ATHLTHLocalization.choose(english: "Downhill running", norwegian: "Løping i nedoverbakke")
+        let returnTitle = ATHLTHLocalization.choose(english: "Walk back uphill", norwegian: "Gå tilbake opp bakken")
+        let downhill = !efforts.isEmpty && efforts.allSatisfy {
+            $0.title == downhillTitle && $0.cardioActivity == .running &&
+            ($0.targetGradientPercent ?? 0) < 0
+        }
+        let walkingReturn = !recoveries.isEmpty && recoveries.allSatisfy {
+            $0.title == returnTitle && $0.isActiveRecovery && $0.cardioActivity == .walking
+        }
         return VStack(alignment: .leading, spacing: 10) {
             Button {
                 showingFullIntervalSequence.toggle()
@@ -686,7 +710,9 @@ struct ATHLTHCompoundExerciseDetailView: View {
             ATHLTHCompactIntervalRows(
                 compact: compact,
                 onEffort: { editRecoveryFirst = false; editInterval = group },
-                onRecovery: { editRecoveryFirst = true; editInterval = group }
+                onRecovery: { editRecoveryFirst = true; editInterval = group },
+                effortTitleOverride: downhill ? downhillTitle : nil,
+                recoveryTitleOverride: walkingReturn ? returnTitle : nil
             )
 
             Label(

@@ -95,6 +95,16 @@ enum ATHLTHZonedLocalization {
     ) -> StepCopy {
         let input = sourceEnglish.trimmingCharacters(in: .whitespacesAndNewlines)
         switch input.lowercased() {
+        case "downhill 200-300m (8-12% grade) controlled":
+            return StepCopy(
+                title: ATHLTHLocalization.choose(english: "Downhill running", norwegian: "Løping i nedoverbakke"),
+                instructions: ATHLTHLocalization.choose(english: "Run downhill with controlled technique on an 8–12% descent.", norwegian: "Løp kontrollert nedover med god teknikk i 8–12 % fall.")
+            )
+        case "3-4 min walk back up":
+            return StepCopy(
+                title: ATHLTHLocalization.choose(english: "Walk back uphill", norwegian: "Gå tilbake opp bakken"),
+                instructions: ATHLTHLocalization.choose(english: "Walk gently back up the hill during active recovery.", norwegian: "Gå rolig tilbake opp bakken som aktiv pause.")
+            )
         case "--- 6-8h rest ---":
             return StepCopy(
                 title: ATHLTHLocalization.choose(
