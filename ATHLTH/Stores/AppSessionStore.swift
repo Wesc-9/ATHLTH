@@ -798,6 +798,9 @@ final class AppSessionStore: ObservableObject {
             GoalStore.removeAccountImagesAfterDeletion(deletedID)
             defaults.removeObject(forKey: AccountLocalStorage.key("training", userID: deletedID))
             defaults.removeObject(forKey: AccountLocalStorage.key("coach", userID: deletedID))
+            let healthSyncConsentKey = AccountLocalStorage.key("healthProfileSyncConsent.v1", userID: deletedID)
+            defaults.removeObject(forKey: healthSyncConsentKey)
+            UserDefaults.standard.removeObject(forKey: healthSyncConsentKey)
             for name in ["arenaDrafts", "goals", "goalAccountSyncAcknowledgement", "personalTrainingProfile", "profileRecordDisplayCache", "featuredProfileRecords", "featuredProfileRecordsPending", "strengthHistory", "strengthHistoryBeforeTimedFixV1", "strengthBarDefaultMassV1", "strengthBarExerciseMassV1", "strengthActive", "phoneHistory", "phoneActive", "manualTimedActiveV1", "customQuickManualWorkoutHistory", "workoutCompletionImpacts", "coachHistoryConsent", "aiHealthDataConsent", "cloudBackupConsent", "cloudBackupConsentChangedAt", "spotifyMusicPresets"] {
                 defaults.removeObject(forKey: AccountLocalStorage.key(name, userID: deletedID))
             }
