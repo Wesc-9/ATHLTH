@@ -216,9 +216,7 @@ struct ATHLTHSharedEventExerciseRow: Decodable, Identifiable {
         opensAt.map { $0 <= Date() } == true && deadlineAt.map { $0 > Date() } == true
     }
     func accepts(_ score: Double) -> Bool {
-        score.isFinite && (0...100_000_000).contains(score) &&
-            (metric != "distance" || score > 0) &&
-            (metric != "repetitions" || score.rounded(.towardZero) == score)
+        ATHLTHCompetitionRaceRules.ScalarResultMetric(rawValue: metric)?.accepts(score) == true
     }
 }
 

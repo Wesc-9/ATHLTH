@@ -119,7 +119,10 @@ struct ATHLTHTournamentMyExercisesView: View {
             let candidate = candidates.first(where: { $0.id == slot.candidateID })
             let resolution = tournament.raceRules.resultRule(libraryID: candidate?.exerciseID,
                 activity: candidate?.activityTemplateID != nil ? "cardio" : "strength")
-            if resolution == .unavailable {
+            let metric = candidate.flatMap { exerciseDetails[$0.lookupID]?.metric ?? exerciseMetrics[$0.lookupID] }
+            if candidate == nil || resolution == .unavailable ||
+                (resolution == .standard && tournament.raceRules.scoringMode != nil &&
+                    metric.flatMap(ATHLTHCompetitionRaceRules.ScalarResultMetric.init(rawValue:)) == nil) {
                 NavigationStack {
                     ContentUnavailableView("Resultatregler utilgjengelige", systemImage: "exclamationmark.triangle",
                         description: Text("Lukk og hent øvelseslisten på nytt før du registrerer resultat."))
@@ -130,7 +133,8 @@ struct ATHLTHTournamentMyExercisesView: View {
                     Form {
                         ATHLTHManualStrengthReportFields(rule: rule, unit: rule.manualResultUnit,
                             enabled: session.signedIn && session.profile.userID == userID &&
-                                slot.state == "pending" && slot.scheduledAt <= Date() && slot.deadlineAt > Date()) { attempts, note in
+                                slot.state == "pending" && slot.scheduledAt <= Date() && slot.deadlineAt > Date(),
+                            venue: ATHLTHCompetitionEnvironment(rawValue: tournament.requiredEnvironment) ?? .any) { attempts, note in
                                     try await cloud.submitManualStrength(slotID: slot.id, attempts: attempts, evidence: note)
                                     reportSlot = nil
                                     await reload()
@@ -138,18 +142,21 @@ struct ATHLTHTournamentMyExercisesView: View {
                     }
                     .navigationTitle("Registrer resultat").navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { reportSlot = nil } } }
+                    .onChange(of: session.profile.userID) { _, _ in reportSlot = nil }
+                    .onChange(of: session.signedIn) { _, signedIn in if !signedIn { reportSlot = nil } }
                 }
             } else {
             ATHLTHTournamentExerciseEvidenceSheet(
                 requiresVerifiedWorkout: tournament.raceRules.discipline == .sprint,
-                measuredMetric: tournament.raceRules.scoringMode == nil ? nil : candidates.first(where: { $0.id == slot.candidateID }).map { exerciseMetrics[$0.lookupID] ?? "repetitions" },
+                measuredMetric: tournament.raceRules.scoringMode == nil ? nil : metric,
                 userID: userID,
                 earliestStart: slot.scheduledAt.addingTimeInterval(
                     tournament.raceRules.discipline == .sprint ? TimeInterval(tournament.raceRules.countdownSeconds) : 0),
                 exerciseName: candidates.first(where: {
                     $0.id == slot.candidateID
                 }).flatMap { exerciseNames[$0.lookupID] } ?? "Øvelse",
-                deadline: slot.deadlineAt
+                deadline: slot.deadlineAt,
+                venue: ATHLTHCompetitionEnvironment(rawValue: tournament.requiredEnvironment) ?? .any
             ) { note, sourceWorkoutID, score in
                 if let score {
                     try await cloud.submitMeasuredExercise(slotID: slot.id, score: score, evidence: note)
@@ -390,6 +397,7 @@ private struct ATHLTHTournamentExerciseEvidenceSheet: View {
     let earliestStart: Date
     let exerciseName: String
     let deadline: Date
+    var venue: ATHLTHCompetitionEnvironment = .any
     let onSubmit: @MainActor (String, UUID?, Double?) async throws -> Void
 
     @State private var evidence = ""
@@ -397,8 +405,9 @@ private struct ATHLTHTournamentExerciseEvidenceSheet: View {
     private var measuredValue: Double? { Double(measuredText.replacingOccurrences(of: ",", with: ".")) }
     private var measuredValid: Bool {
         guard let metric = measuredMetric else { return true }
-        guard let value = measuredValue, value.isFinite, (0...100_000_000).contains(value) else { return false }
-        return (metric != "distance" || value > 0) && (metric != "repetitions" || value.rounded(.towardZero) == value)
+        guard let value = measuredValue,
+              let rule = ATHLTHCompetitionRaceRules.ScalarResultMetric(rawValue: metric) else { return false }
+        return rule.accepts(value)
     }
     @State private var verifiedWorkouts: [ATHLTHTournamentEligibleWorkout] = []
     @State private var selectedWorkoutID: UUID?
@@ -437,7 +446,13 @@ private struct ATHLTHTournamentExerciseEvidenceSheet: View {
                 Text("Beskriv hva du gjennomførte. Registreringen er tidsstemplet og synlig i konkurransen. Korrekt treningsresultat må fortsatt godkjennes etter konkurransereglene.")
                     .font(.subheadline)
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
-                if !requiresVerifiedWorkout && !localWorkouts.isEmpty {
+                if venue != .any {
+                    Label(venue.title, systemImage: "checkmark.shield")
+                        .font(.subheadline)
+                    Text(venue.detail + " Dokumenter treningsmiljøet i beskrivelsen.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if !requiresVerifiedWorkout && venue == .any && !localWorkouts.isEmpty {
                     Picker("Hent fra treningshistorikken", selection: Binding(
                         get: { selectedLocalID },
                         set: { id in
@@ -460,9 +475,11 @@ private struct ATHLTHTournamentExerciseEvidenceSheet: View {
                     Text("Kontroller at den valgte økten gjelder konkurranseøvelsen. Lokal historikk er ikke serververifisering.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                if let metric = measuredMetric {
-                    TextField(metric == "duration" ? "Resultat i meter" : metric == "distance" || metric == "time" ? "Resultat i sekunder" : "Antall repetisjoner", text: $measuredText)
-                        .keyboardType(.decimalPad).padding(12).background(ATHLTHArenaV3Style.panel())
+                if let metric = measuredMetric,
+                   let rule = ATHLTHCompetitionRaceRules.ScalarResultMetric(rawValue: metric) {
+                    TextField(rule.inputTitle, text: $measuredText)
+                        .keyboardType(rule == .repetitions ? .numberPad : .decimalPad)
+                        .padding(12).background(ATHLTHArenaV3Style.panel())
                 }
                 TextField("Beskriv gjennomføringen",text: $evidence,axis: .vertical)
                     .lineLimit(3...6)
@@ -493,7 +510,8 @@ private struct ATHLTHTournamentExerciseEvidenceSheet: View {
                 }
                 Button {
                     Task {
-                        guard ownsReport, deadline > Date(),
+                        guard ownsReport, !submitting, measuredValid, earliestStart <= Date(), deadline > Date(),
+                              (3...500).contains(evidence.trimmingCharacters(in: .whitespacesAndNewlines).count),
                               !requiresVerifiedWorkout || verifiedWorkouts.contains(where: { $0.sourceWorkoutID == selectedWorkoutID }) else { return }
                         submitting=true
                         defer { submitting=false }

@@ -160,6 +160,19 @@ final class ATHLTHCompetitionRaceRulesTests: XCTestCase {
         XCTAssertNotNil(settings.validationIssue)
     }
 
+    func testScalarResultMetricsUseSameValidationForAllFormats() {
+        typealias M = ATHLTHCompetitionRaceRules.ScalarResultMetric
+        XCTAssertFalse(M.distance.accepts(0))
+        XCTAssertFalse(M.fastestTime.accepts(0))
+        XCTAssertTrue(M.time.accepts(0))
+        XCTAssertTrue(M.repetitions.accepts(12))
+        XCTAssertFalse(M.repetitions.accepts(12.5))
+        XCTAssertTrue(M.kilograms.accepts(12.5))
+        XCTAssertFalse(M.volume.accepts(-1))
+        XCTAssertFalse(M.ratio.accepts(.infinity))
+        XCTAssertNil(M(rawValue: "unknown"))
+    }
+
     func testUnifiedResultRuleNeverFallsBackForConflictingManualRules() {
         let id = UUID()
         var rule = ATHLTHCompetitionMeasureDraft(activity: .strength, measure: .repsInTime,

@@ -543,7 +543,10 @@ private struct ATHLTHSharedEventProgressView: View {
         .confirmationDialog("Start med personlig Ghost?",
             isPresented: Binding(get: { ghostReview != nil }, set: { if !$0 { ghostReview = nil } }),
             titleVisibility: .visible, presenting: ghostReview) { review in
-                Button("Start løpeøkt") { Task { await startPersonalGhost(review) } }
+                Button("Start på iPhone") { Task { await startPersonalGhost(review, captureDevice: .iPhone) } }
+                if watchConnection.isReady {
+                    Button("Start på Apple Watch") { Task { await startPersonalGhost(review, captureDevice: .appleWatch) } }
+                }
                 Button("Avbryt", role: .cancel) {}
             } message: { review in
                 Text(review.title + " · " + ATHLTHLobbyGoalLine.pace(review.pace) +
@@ -742,7 +745,8 @@ private struct ATHLTHSharedEventProgressView: View {
             duration: exercise.metric == "duration" ? target : nil)
     }
 
-    @MainActor private func startPersonalGhost(_ reviewed: ATHLTHCompetitionPersonalGhostReview) async {
+    @MainActor private func startPersonalGhost(_ reviewed: ATHLTHCompetitionPersonalGhostReview,
+                                                captureDevice: WorkoutCaptureDevice) async {
         guard !preparingGhost else { return }
         preparingGhost = true
         defer { preparingGhost = false }
@@ -750,13 +754,14 @@ private struct ATHLTHSharedEventProgressView: View {
             try await GhostRaceStartService.startSoloPace(
                 paceSeconds: reviewed.pace, distanceMeters: reviewed.distance, durationSeconds: reviewed.duration,
                 ghostRace: ghostRace, realtime: realtime, watchConnection: watchConnection, phoneWorkout: phone,
-                captureDevice: .iPhone, settings: settings,
+                captureDevice: captureDevice, settings: settings,
                 maximumHeartRateBPM: ATHLTHHeartRateZones.resolvedMaximumBPM(
                     configured: session.onboardingProfile?.maximumHeartRateBPM,
                     dateOfBirth: session.onboardingProfile?.dateOfBirth),
                 validateBeforeStart: {
                     let fresh = try await validatedPersonalGhost(candidateID: reviewed.candidateID)
-                    guard fresh == reviewed else {
+                    guard fresh == reviewed,
+                          captureDevice != .appleWatch || watchConnection.isReady else {
                         throw NSError(domain: "ATHLTH.CompetitionGhost", code: 409,
                             userInfo: [NSLocalizedDescriptionKey: "Øvelsen eller måltempoet har endret seg. Se gjennom på nytt."])
                     }
@@ -897,7 +902,7 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                         .foregroundStyle(.secondary)
                 } else if case .manual(let rule) = raceRules.resultRule(libraryID: libraryExerciseID, activity: exercise.activity) {
                     ATHLTHManualStrengthReportFields(rule: rule, unit: rule.manualResultUnit,
-                        enabled: ownsReport && exercise.canSubmit) { attempts, note in
+                        enabled: ownsReport && exercise.canSubmit, venue: venue) { attempts, note in
                             try await onSubmitManual(attempts, note)
                             dismiss()
                         }
@@ -1044,6 +1049,7 @@ struct ATHLTHManualStrengthReportFields: View {
     let rule: ATHLTHCompetitionMeasureDraft
     let unit: String
     let enabled: Bool
+    var venue: ATHLTHCompetitionEnvironment = .any
     let onSubmit: @MainActor ([ATHLTHManualStrengthAttempt], String) async throws -> Void
     @State private var inputs = [AttemptInput()]
     @State private var note = ""
@@ -1114,6 +1120,12 @@ struct ATHLTHManualStrengthReportFields: View {
         Section(rule.libraryName ?? "Styrke") {
             Text(rule.manualRuleSummary).font(.subheadline.weight(.medium))
             if let rules = rule.executionRules, !rules.isEmpty { Text(rules).font(.caption) }
+            if venue != .any {
+                Label(venue.title, systemImage: "checkmark.shield")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text(venue.detail + " Bekreft treningsmiljøet i resultatnotatet.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Label("Manuell registrering · tillitsbasert", systemImage: "info.circle")
                 .font(.caption).foregroundStyle(.secondary)
             Label("Skjult for andre til alle har levert", systemImage: "lock")

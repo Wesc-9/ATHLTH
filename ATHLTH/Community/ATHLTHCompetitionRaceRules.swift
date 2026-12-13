@@ -462,6 +462,28 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
         return ManualPublication(selectedIDs: combined, rules: result)
     }
 
+    enum ScalarResultMetric: String, CaseIterable {
+        case distance, duration, time, repetitions, kilograms, volume, ratio
+        case fastestTime = "fastest_time"
+
+        var inputTitle: String {
+            switch self {
+            case .distance, .time, .fastestTime: "Resultat i sekunder"
+            case .duration: "Resultat i meter"
+            case .repetitions: "Antall repetisjoner"
+            case .kilograms: "Resultat i kg"
+            case .volume: "Treningsvolum (kg × repetisjoner)"
+            case .ratio: "Relativ styrke (× kroppsvekt)"
+            }
+        }
+
+        func accepts(_ value: Double) -> Bool {
+            value.isFinite && (0...100_000_000).contains(value) &&
+            (self != .distance && self != .fastestTime || value > 0) &&
+            (self != .repetitions || value.rounded(.towardZero) == value)
+        }
+    }
+
     enum ResultRule: Equatable {
         case standard, manual(ATHLTHCompetitionMeasureDraft), unavailable
     }
