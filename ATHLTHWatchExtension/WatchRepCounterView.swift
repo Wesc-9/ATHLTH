@@ -209,7 +209,8 @@ private struct WatchMotionSetSheet: View {
         guard enabled, workout.state == .running, !workout.strengthActionPending,
               let current = workout.strengthSession, current.motionRepSetSupported else { return false }
         return current.workoutID == original.workoutID &&
-            current.exerciseIndex == original.exerciseIndex && current.setIndex == original.setIndex
+            current.exerciseIndex == original.exerciseIndex && current.setIndex == original.setIndex &&
+            current.exerciseName == original.exerciseName
     }
 
     private var sameSet: Bool {
@@ -285,6 +286,10 @@ private struct WatchMotionSetSheet: View {
                         .handGestureShortcut(.primaryAction, isEnabled: sameSet)
                         .disabled(!sameSet)
                 } else {
+                    if counter.unavailable {
+                        Text(tr("Sensor unavailable · manual count", "Sensor utilgjengelig · manuell telling"))
+                            .font(.caption2).foregroundStyle(WatchTheme.muted)
+                    }
                     Button {
                         reps = ATHLTHRepMotionCountPolicy.increment(reps)
                         WKInterfaceDevice.current().play(.click)
@@ -329,6 +334,7 @@ private struct WatchMotionSetSheet: View {
         }
         .onChange(of: automatic) { _, value in
             if !value && preparing { cancelPreparation() }
+            else if !value && autoMode && !reviewing { openReview() }
         }
         .onDisappear {
             preparationCancelled = true
@@ -351,7 +357,7 @@ private struct WatchMotionSetSheet: View {
         // Nothing starts, and no motion updates are requested, during preparation.
         while true {
             guard !Task.isCancelled, !preparationCancelled, validContext,
-                  scenePhase == .active, automatic else { cancelPreparation(); return }
+                  scenePhase == .active, automatic, workout.strengthSession?.motionRepProfile == profile else { cancelPreparation(); return }
             let remaining = ATHLTHRepMotionPreparation.remaining(
                 deadline: deadline, now: ProcessInfo.processInfo.systemUptime)
             if remaining == 0 { break }
@@ -370,6 +376,10 @@ private struct WatchMotionSetSheet: View {
             cancelPreparation(); return
         }
         counter.start(profile: profile)
+        if counter.unavailable {
+            autoMode = false
+            reps = 0
+        }
         preparing = false
         preparationRemaining = 0
         if !counter.unavailable { WKInterfaceDevice.current().play(.start) }
