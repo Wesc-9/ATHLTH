@@ -4885,6 +4885,7 @@ private enum ATHLTHWorkoutExtraDestination: String, Identifiable {
     case spotify
     case basicExercise
     case audioCoach
+    case motion
     case ghostRace
     case navigation
 
@@ -5685,7 +5686,11 @@ struct WorkoutTemplateBuilderView: View {
                ) {
                 // A legacy unscoped exercise checkpoint must not edit an
                 // arbitrary first block after restoration.
-                if extra != .basicExercise && (extra != .friendMeetingPoint || inlineFriendPlan.physicalMeetup && inlineFriendPlan.hasFriends && showsInlineFriendPlanning) { selectedWorkoutExtra = extra }
+                if extra != .basicExercise &&
+                    (extra != .motion || canOpenMotionSettings) &&
+                    (extra != .friendMeetingPoint || inlineFriendPlan.physicalMeetup && inlineFriendPlan.hasFriends && showsInlineFriendPlanning) {
+                    selectedWorkoutExtra = extra
+                }
             } else if key.hasPrefix("step:"),
                       let index = Int(key.dropFirst("step:".count)),
                       blocks.indices.contains(index) {
@@ -6150,9 +6155,11 @@ struct WorkoutTemplateBuilderView: View {
         onInvitePlannedFriend != nil && !usesDirectTrainTogetherSetup && requiredInitialFriendID == nil
     }
 
-    private var workoutExtrasMenu: some View { workoutExtrasMenu(compact: false) }
+    private var canOpenMotionSettings: Bool {
+        session.signedIn && !session.previewModeEnabled && session.currentRole.canAccessControlCenter
+    }
 
-    private func workoutExtrasMenu(compact: Bool) -> some View {
+    private var workoutExtrasMenu: some View {
         ATHLTHWorkoutExtrasMenu(
             onGear: { selectedWorkoutExtra = .gear },
             onPlanWithFriend: openInlineFriendPlan,
@@ -6173,14 +6180,15 @@ struct WorkoutTemplateBuilderView: View {
             },
             showsNavigation: activeRouteID != nil,
             showsGear: studioAdvanced || !basicHasStandaloneGear,
-            showsExpandedLabel: !compact && !compactPlanWorkoutSettings &&
-                !studioAdvanced,
+            showsExpandedLabel: false,
             showsPlanWithFriend: showsInlineFriendPlanning,
             showsGhostRace: !editorDestination.isShared &&
                 (studioAdvanced || initialActivity == .running || hasActualRunning),
             watchStartingScreen: draftContext.hasPrefix("quick-run-")
                 ? $quickRunWatchCompetitionStart : nil,
-            onQuickStartOptions: onQuickStartOptions
+            onQuickStartOptions: onQuickStartOptions,
+            onMotion: canOpenMotionSettings ? { selectedWorkoutExtra = .motion } : nil,
+            usesCompactHeaderLabel: true
         )
     }
 
@@ -6810,10 +6818,15 @@ struct WorkoutTemplateBuilderView: View {
                 Text(tr("Done", "Ferdig"))
                     .font(.subheadline.weight(.semibold))
             } else {
-                Label(tr("Workout builder", "Øktbygger"), systemImage: "slider.horizontal.3")
-                    .font(.subheadline.weight(.semibold))
-                    .labelStyle(.titleAndIcon)
-                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 15, weight: .semibold))
+                    Text(tr("Workout builder", "Øktbygger"))
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
         }
         .foregroundStyle(studioAccent)
@@ -6919,9 +6932,6 @@ struct WorkoutTemplateBuilderView: View {
                             plannedStudio
                         } else {
                             simplePlannedWorkoutComposer
-                            if quickStartFooter == nil && !compactPlanWorkoutSettings {
-                                workoutExtrasMenu
-                            }
                             overviewCoachActions
                         }
                     }
@@ -7546,10 +7556,6 @@ struct WorkoutTemplateBuilderView: View {
                             .foregroundStyle(studioAccent)
                     }
                     if !studioAdvanced {
-                        if !compactPlanWorkoutSettings && quickStartFooter == nil {
-                            AnyView(workoutExtrasMenu)
-                                .accessibilityIdentifier("athlth-workout-extra-settings")
-                        }
                         overviewCoachActions
                     }
                     if draftNotice {
@@ -7644,7 +7650,7 @@ struct WorkoutTemplateBuilderView: View {
                             AnyView(compactLibrarySaveButton)
                         }
                         if !studioAdvanced {
-                            AnyView(workoutExtrasMenu(compact: true))
+                            AnyView(workoutExtrasMenu)
                                 .accessibilityIdentifier("athlth-ipad-plan-workout-settings")
                         }
                         workoutBuilderToolbarButton
@@ -7945,6 +7951,21 @@ struct WorkoutTemplateBuilderView: View {
                             }
                         }
                     }
+                case .motion:
+                    if canOpenMotionSettings {
+                        NavigationStack {
+                            ATHLTHMotionPilotView()
+                                .toolbar {
+                                    ToolbarItem(placement: .confirmationAction) {
+                                        Button(tr("Done", "Ferdig")) {
+                                            selectedWorkoutExtra = nil
+                                            resumeAuxiliarySheetAfterWake = nil
+                                            persistWorkoutDraft()
+                                        }
+                                    }
+                                }
+                        }
+                    }
                 case .ghostRace:
                     NavigationStack {
                         ScrollView {
@@ -8032,7 +8053,7 @@ struct WorkoutTemplateBuilderView: View {
                     ToolbarItem(placement: .confirmationAction) {
                         HStack(spacing: 2) {
                             if !studioAdvanced {
-                                AnyView(workoutExtrasMenu(compact: true))
+                                AnyView(workoutExtrasMenu)
                                     .accessibilityIdentifier("athlth-workout-extra-settings")
                             }
                             workoutBuilderToolbarButton

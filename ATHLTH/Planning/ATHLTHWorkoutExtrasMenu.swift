@@ -19,6 +19,8 @@ struct ATHLTHWorkoutExtrasMenu: View {
     var showsGhostRace = true
     var watchStartingScreen: Binding<Bool>? = nil
     var onQuickStartOptions: (() -> Void)? = nil
+    var onMotion: (() -> Void)? = nil
+    var usesCompactHeaderLabel = false
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -60,6 +62,11 @@ struct ATHLTHWorkoutExtrasMenu: View {
             Button(action: onAudioCoach) {
                 Label("Audio Coach", systemImage: "waveform")
             }
+            if let onMotion {
+                Button(action: onMotion) {
+                    Label("ATHLTH Motion", systemImage: "gyroscope")
+                }
+            }
             if showsGhostRace {
                 Button(action: onGhostRace) {
                     Label("Ghost Race", systemImage: "figure.run")
@@ -92,6 +99,12 @@ struct ATHLTHWorkoutExtrasMenu: View {
                         .strokeBorder((advancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHPlanDesign.outline), lineWidth: 0.8)
                 }
                 .contentShape(RoundedRectangle(cornerRadius: 16))
+            } else if usesCompactHeaderLabel {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHPlanDesign.accentInk)
+                    .frame(minWidth: 36, minHeight: 44)
+                    .contentShape(Rectangle())
             } else {
                 ATHLTHWorkoutHeaderSettingsLabel()
             }
