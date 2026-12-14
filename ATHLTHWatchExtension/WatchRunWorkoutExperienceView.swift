@@ -449,6 +449,12 @@ struct WatchRunWorkoutExperienceView: View {
                     ))
                     .accessibilityIdentifier("athlth-watch-first-page-workout-controls")
                 }
+                .overlay(alignment: .bottom) {
+                    if let step = workoutManager.currentStructuredRunningStep, step.measure != .open {
+                        WatchLiveProgress(value: currentStepProgress(step))
+                            .accessibilityLabel(ATHLTHLocalization.choose(english: "Interval progress", norwegian: "Intervallfremdrift"))
+                    }
+                }
 
                 if workoutManager.currentStructuredRunningStep != nil {
                     // During intervals always keep the current step visible.
@@ -857,7 +863,7 @@ struct WatchRunWorkoutExperienceView: View {
                     }
                     Spacer(minLength: 0)
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text("\(Int(workoutManager.heartRate.rounded()))")
+                    Text(workoutManager.hasFreshHeartRate ? "\(Int(workoutManager.heartRate.rounded()))" : "–")
                             .font(.system(size: compact ? 21 : 25,
                                           weight: .bold, design: .rounded))
                         Text(ATHLTHLocalization.choose(
@@ -867,7 +873,14 @@ struct WatchRunWorkoutExperienceView: View {
                     }
                 }
                 Spacer(minLength: 0)
-                if workoutManager.currentStructuredRunningStep != nil {
+                if let delta = workoutManager.ghostDistanceDeltaMeters, delta.isFinite,
+                   workoutManager.hasFixedGhostRace, let sample = workoutManager.ghostComparisonUpdatedAt,
+                   abs(sample.timeIntervalSinceNow) < 15 {
+                    Text(String(format: "%.0f m ", abs(delta)) + (delta >= 0
+                        ? ATHLTHLocalization.choose(english: "ahead", norwegian: "foran")
+                        : ATHLTHLocalization.choose(english: "behind", norwegian: "bak")))
+                        .font(.caption.bold()).foregroundStyle(WatchTheme.premiumGold)
+                } else if workoutManager.currentStructuredRunningStep != nil {
                     Text(liveWorkoutStepTitle)
                         .font(.system(size: 10, weight: .semibold))
                         .lineLimit(1)

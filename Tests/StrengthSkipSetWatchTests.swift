@@ -3,6 +3,52 @@ import XCTest
 @testable import ATHLTH
 
 final class StrengthSkipSetWatchTests: XCTestCase {
+    @MainActor
+    func testWatchSetEditKeepsTheSameEffortAndCanReplayOffline() throws {
+        let store = StrengthWorkoutStore()
+        store.startFreestyle(watchSessionID: UUID(), captureDevice: .appleWatch)
+        store.appendExercise(exercise(), sets: 3, reps: 8)
+        let current = try XCTUnwrap(store.watchSnapshot)
+        let edit = try XCTUnwrap(WatchLiveSetCountEdit(current, to: 4))
+        let local = try XCTUnwrap(edit.applying(to: current))
+        XCTAssertEqual(local.totalSets, 4)
+        XCTAssertEqual(local.exerciseQueue?.first?.setPlans?.last?.setNumber, 4)
+        XCTAssertNil(edit.applying(to: local))
+        let id = store.currentSet?.id
+        let command = WatchStrengthCommand(id: UUID(), workoutID: current.workoutID,
+            kind: .updateDraft, reps: 9, weightKilograms: 20, restSeconds: 60, addRestSeconds: nil,
+            sentAt: Date(), exerciseIndex: current.exerciseIndex, setIndex: current.setIndex, setCountEdit: edit)
+        let decoded = try JSONDecoder().decode(WatchStrengthCommand.self, from: JSONEncoder().encode(command))
+        store.replayOfflineWatchCommands([decoded, decoded])
+        XCTAssertEqual(store.watchSnapshot?.setCount, 4)
+        XCTAssertEqual(store.watchSnapshot?.draftReps, 9)
+        XCTAssertEqual(store.currentSet?.id, id)
+        XCTAssertEqual(store.watchSnapshot?.completedSets, 0)
+        var protected = current
+        protected.setIndex = 1
+        XCTAssertNil(WatchLiveSetCountEdit(protected, to: 1))
+        protected.inputMode = .iPhone
+        XCTAssertNil(WatchLiveSetCountEdit(protected, to: 4))
+        protected.inputMode = .both
+        protected.isEmbeddedRunningInterval = true
+        XCTAssertNil(WatchLiveSetCountEdit(protected, to: 4))
+        protected.isEmbeddedRunningInterval = false
+        protected.strengthModeRaw = "emom"
+        XCTAssertNil(WatchLiveSetCountEdit(protected, to: 4))
+    }
+
+    func testOfflineStatusAndRestoredReps() {
+        let start = Date()
+        let status = WatchWorkoutActivityState(isActive: true, title: nil, updatedAt: start)
+        XCTAssertFalse(status.needsOfflineConfirmation(at: start.addingTimeInterval(299)))
+        XCTAssertTrue(status.needsOfflineConfirmation(at: start.addingTimeInterval(300)))
+        var detector = ATHLTHRepMotionDetector()
+        detector.restoreCount(6)
+        XCTAssertEqual(detector.count, 6)
+        XCTAssertFalse(detector.uninterrupted)
+        XCTAssertEqual(detector.summary.count, 0)
+    }
+
     private func exercise() -> Exercise {
         Exercise(
             id: UUID(),

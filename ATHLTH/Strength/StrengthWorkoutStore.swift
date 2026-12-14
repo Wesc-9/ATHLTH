@@ -3240,6 +3240,18 @@ final class StrengthWorkoutStore: ObservableObject {
         return true
     }
 
+    // Both live delivery and offline replay pass through the same validation.
+    // Never shrink over a resolved, selected or grouped set.
+    func applyWatchSetCountEdit(_ command: WatchStrengthCommand) -> Bool {
+        guard command.kind == .updateDraft, let edit = command.setCountEdit,
+              let current = watchSnapshot, current.workoutID == command.workoutID,
+              current.exerciseIndex == command.exerciseIndex, current.setIndex == command.setIndex,
+              let exercise = currentExercise, currentSet?.isResolved == false,
+              exercise.groupID == nil, edit.applying(to: current) != nil,
+              exercise.sets.dropFirst(edit.requested).allSatisfy({ !$0.isResolved }) else { return false }
+        return adjustActiveExerciseSetCount(exercise.id, to: edit.requested)
+    }
+
     func replayOfflineWatchCommands(
         _ commands:
             [WatchStrengthCommand]
@@ -3331,6 +3343,7 @@ final class StrengthWorkoutStore: ObservableObject {
                     continue
                 }
 
+                if command.setCountEdit != nil && !applyWatchSetCountEdit(command) { continue }
                 setDraft(
                     reps: command.reps,
                     durationSeconds:

@@ -349,6 +349,13 @@ struct ATHLTHRepMotionDetector {
         self.calibration = calibration
     }
 
+    // Count only. No inferred cycles, tempo or calibration after a recovery.
+    mutating func restoreCount(_ value: Int) {
+        reset()
+        count = min(100, max(0, value))
+        interrupt()
+    }
+
     mutating func reset() { self = Self(profile: profile, calibration: calibration) }
 
     private mutating func resetCycle() {
@@ -428,7 +435,7 @@ struct ATHLTHRepMotionDetector {
 
 /// A count is tied to exactly one started effort, not merely an exercise name.
 /// Shared by the Watch UI and the final command guard.
-struct ATHLTHRepMotionSetKey: Equatable {
+struct ATHLTHRepMotionSetKey: Equatable, Codable {
     let workoutID: UUID
     let exerciseIndex: Int
     let setIndex: Int
@@ -499,9 +506,9 @@ enum ATHLTHRepMotionFlowPolicy {
     }
 }
 
-/// Transient only. A restarted effort, another set or a different account's
+/// Scoped to one recoverable effort. A restarted effort, another set or a different account's
 /// workout must never inherit the previous count.
-struct ATHLTHMotionDraft {
+struct ATHLTHMotionDraft: Codable {
     let key: ATHLTHRepMotionSetKey
     let reps: Int
     let detected: Int?

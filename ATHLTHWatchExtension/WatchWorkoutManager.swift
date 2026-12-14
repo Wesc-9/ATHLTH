@@ -202,7 +202,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     // acknowledges the newest value. Without this, delayed snapshots undo
     // consecutive taps and the Digital Crown appears to bounce.
     private var pendingStrengthWeight: (
-        workoutID: UUID, value: Double, changedAt: Date
+        workoutID: UUID, exercise: Int, set: Int, value: Double, changedAt: Date
     )?
     @Published private(set) var liveSurfaceConfiguration:
         ATHLTHLiveWorkoutSurfaceConfiguration =
@@ -219,7 +219,24 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
     private var workoutSession: HKWorkoutSession?
     /// One admission for local, prepared and system-initiated starts.
-    private var pendingWorkoutStartAdmissionID: UUID?
+    @Published private(set) var pendingWorkoutStartAdmissionID: UUID?
+    @Published private(set) var stalePhoneActivity: WatchWorkoutActivityState?
+
+    func confirmPhoneWorkoutEnded() {
+        defer { stalePhoneActivity = nil }
+        guard let old = stalePhoneActivity, old == companionWorkoutActivity,
+              old.needsOfflineConfirmation(at: Date()) else { return }
+        companionWorkoutActivity = nil
+        errorMessage = nil
+    }
+
+    private func offlineAdmission() -> Bool {
+        guard let cached = companionWorkoutActivity, cached.isActive else { return true }
+        if cached.needsOfflineConfirmation(at: Date()) { stalePhoneActivity = cached }
+        errorMessage = ATHLTHLocalization.choose(english: "Check the workout on iPhone.",
+                                                  norwegian: "Kontroller økten på iPhone.")
+        return false
+    }
     private var workoutBuilder: HKLiveWorkoutBuilder?
     private var collectingHybridTreadmillDistance = false
     private var hybridDistanceAnchor: ATHLTHHybridWatchDistanceAnchor?
@@ -249,6 +266,9 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     /// Immutable within one HealthKit workout, even if iPhone changes user.
     private var workoutOwnerID: UUID?
     private var finishing = false
+    private var retrySave: (builder: ObjectIdentifier, end: Date, collected: Bool)?
+    @Published private(set) var saveNeedsRetry = false
+    private var retriedCollection = false
     private var mirroringActive = false
     private var mirrorConnectionTask: Task<Void, Never>?
     private var mirrorConnectionGeneration = UUID()
@@ -1673,7 +1693,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
         var accepted = snapshot
         if let pending = pendingStrengthWeight {
-            if pending.workoutID != snapshot.workoutID {
+            if pending.workoutID != snapshot.workoutID || pending.exercise != snapshot.exerciseIndex ||
+                pending.set != snapshot.setIndex || snapshot.currentExerciseComplete {
                 pendingStrengthWeight = nil
             } else if abs(snapshot.draftWeightKilograms - pending.value) < 0.001 {
                 pendingStrengthWeight = nil
@@ -2707,6 +2728,24 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         collectingHybridTreadmillDistance = shouldCollect
     }
 
+    func changeLiveSetCount(_ original: WatchStrengthSessionSnapshot, to count: Int) {
+        guard state == .running || state == .paused, !strengthActionPending,
+              let live = strengthSession, live.workoutID == original.workoutID,
+              live.exerciseIndex == original.exerciseIndex, live.setIndex == original.setIndex,
+              let edit = WatchLiveSetCountEdit(original, to: count),
+              var revised = edit.applying(to: live) else { return }
+        revised.updatedAt = Date()
+        let command = WatchStrengthCommand(id: UUID(), workoutID: live.workoutID, kind: .updateDraft,
+            reps: live.draftReps, weightKilograms: live.draftWeightKilograms, restSeconds: live.draftRestSeconds,
+            durationSeconds: live.draftDurationSeconds, resistanceLevel: live.draftResistanceLevel,
+            addRestSeconds: nil, sentAt: revised.updatedAt, rpe: live.draftRPE, rir: live.draftRIR,
+            isWarmUp: live.isWarmUp, exerciseIndex: live.exerciseIndex, setIndex: live.setIndex,
+            setCountEdit: edit)
+        guard sendStrengthCommand(command) else { return }
+        strengthSession = revised
+        persistWorkoutRecoveryState()
+    }
+
     func updateStrengthDraft(
         reps: Int? = nil,
         durationSeconds: Int? = nil,
@@ -2736,7 +2775,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             let total = min(max(weightKilograms, 0), 999)
             snapshot.draftWeightKilograms = total
             pendingStrengthWeight = (
-                workoutID: snapshot.workoutID,
+                workoutID: snapshot.workoutID, exercise: snapshot.exerciseIndex, set: snapshot.setIndex,
                 value: total,
                 changedAt: Date()
             )
@@ -4053,20 +4092,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             errorMessage = WatchWorkoutError.accountSetupRequired.localizedDescription
             return false
         }
-        if companionWorkoutActivity?
-            .isActive == true {
-            errorMessage =
-                ATHLTHLocalization.choose(
-                    english:
-                        "A workout is already running on iPhone. Finish it before starting another workout.",
-                    norwegian:
-                        "En økt kjører allerede på iPhone. Avslutt den før du starter en ny økt."
-                )
-            return false
-        }
+        stalePhoneActivity = nil
+        let lastKnown = companionWorkoutActivity
 
         guard WCSession.isSupported() else {
-            return true
+            return offlineAdmission()
         }
 
         let session =
@@ -4079,8 +4109,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         else {
             // Preserve standalone/offline Watch workouts. When the iPhone is
             // disconnected, use the last durable activity state we have.
-            return companionWorkoutActivity?
-                .isActive != true
+            return offlineAdmission()
         }
 
         let payload: [String: Any] = [
@@ -4121,6 +4150,10 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         }
         // Also check after the wait, as an iPhone session could have
         // become active while the connectivity request was pending.
+        if allowed == true, companionWorkoutActivity == lastKnown {
+            companionWorkoutActivity = nil
+        }
+        if allowed == nil { return offlineAdmission() }
         guard allowed != false,
               companionWorkoutActivity?.isActive != true
         else {
@@ -4773,7 +4806,33 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         )
     }
 
+    private static let draftKey = "athlth.watch.motion.activeDraft.v1"
+    private struct StoredMotionDraft: Codable {
+        let owner: UUID
+        let value: ATHLTHMotionDraft
+    }
+
+    func storeMotionDraft(_ draft: ATHLTHMotionDraft?) {
+        guard let draft else {
+            UserDefaults.standard.removeObject(forKey: Self.draftKey)
+            return
+        }
+        guard let owner = motionHeadOwnerID, draft.matches(strengthSession?.motionRepSetKey),
+              let data = try? JSONEncoder().encode(StoredMotionDraft(owner: owner, value: draft))
+        else { return }
+        UserDefaults.standard.set(data, forKey: Self.draftKey)
+    }
+
+    func recoveredMotionDraft() -> ATHLTHMotionDraft? {
+        guard let data = UserDefaults.standard.data(forKey: Self.draftKey),
+              let saved = try? JSONDecoder().decode(StoredMotionDraft.self, from: data),
+              saved.owner == motionHeadOwnerID, saved.value.matches(strengthSession?.motionRepSetKey)
+        else { return nil }
+        return saved.value
+    }
+
     private func clearPersistedWorkoutState() {
+        storeMotionDraft(nil)
         UserDefaults.standard.removeObject(
             forKey: recoveryDefaultsKey
         )
@@ -5233,7 +5292,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 kind == .strength
                     ? self.strengthSession
                     : nil
-            self.state = .preparing
+            self.state = .preparing // The shared live host owns the launch progress view.
             self.kind = kind
             self.plannedRoute = resolvedRoute
             self.completedResult = nil
@@ -5391,7 +5450,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             let startedWorkoutID = universalWorkoutID
             collectingHybridTreadmillDistance = false
             synchronizeHybridTreadmillSensors()
-            finishing = false
+        finishing = false
+        retriedCollection = false
 
             let startDate = Date()
             startedAt = startDate
@@ -6068,6 +6128,9 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 if self.currentLapDistanceMeters != lapDistance {
                     self.currentLapDistanceMeters = lapDistance
                 }
+                // Keep the clock alive for resume and rest deadlines. A paused
+                // recorder has no new effort, nutrition or pace cues to evaluate.
+                guard self.state == .running else { return }
                 self.updateLocationPowerPolicy()
 
                 // Preserve the one-second deadline clock, but do not run
@@ -9625,8 +9688,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         } catch {
             // Audio Coach must never interrupt or terminate an active workout.
             // Keep the workout alive and surface only a lightweight diagnostic.
-            coachAudioSessionIsActive =
-                false
+            // A rejected activation can leave a previously active route behind.
+            deactivateAudioCoachAudioSession()
             errorMessage =
                 "Audio Coach: \(error.localizedDescription)"
             return false
@@ -9656,8 +9719,9 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             // The next speech activation cancels the retry.
             audioCoachRestorationTask = Task { @MainActor [weak self] in
                 guard let self else { return }
-                while !Task.isCancelled, self.coachAudioSessionIsActive {
-                    do { try await Task.sleep(for: .seconds(2)) }
+                for delay in [2, 4, 8, 16] {
+                    guard self.coachAudioSessionIsActive, !Task.isCancelled else { return }
+                    do { try await Task.sleep(for: .seconds(delay)) }
                     catch { return }
                     guard !Task.isCancelled else { return }
                     // Never deactivate the session of a newer cue.
@@ -9689,8 +9753,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     }
 
     private func finishWorkout(at endDate: Date) {
-        guard !finishing, let builder = workoutBuilder else { return }
-        let originalBuilderID = ObjectIdentifier(builder)
+        guard !finishing, !saveNeedsRetry, let builder = workoutBuilder else { return }
         finishing = true
         stopTimer()
         locationManager.stopUpdatingLocation()
@@ -9718,6 +9781,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         }
         persistWorkoutRecoveryState()
 
+        endOriginalCollection(builder, endDate: endDate)
+    }
+
+    private func endOriginalCollection(_ builder: HKLiveWorkoutBuilder, endDate: Date) {
+        let originalBuilderID = ObjectIdentifier(builder)
         builder.endCollection(
             withEnd: endDate
         ) { [weak self] success, error in
@@ -9729,45 +9797,56 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                           finishing: self.finishing
                       ) else { return }
 
-                if let error {
-                    self.fail(error)
-                    return
-                }
-
-                guard success else {
-                    self.fail(
-                        WatchWorkoutError.collectionCouldNotEnd
-                    )
-                    return
-                }
-
-                do {
-                    let saved = try await builder.finishWorkout()
-                    // A late HealthKit save must not finalize a replacement.
-                    guard ATHLTHWatchFinishContinuationPolicy.mayContinue(
-                        originalBuilderID: originalBuilderID,
-                        activeBuilderID: self.workoutBuilder.map(ObjectIdentifier.init),
-                        finishing: self.finishing
-                    ) else { return }
-                    guard let workout = saved else {
-                        self.fail(WatchWorkoutError.workoutCouldNotSave)
-                        return
+                guard success, error == nil else {
+                    if !self.retriedCollection {
+                        self.retriedCollection = true
+                        do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                        guard self.workoutBuilder === builder, self.finishing else { return }
+                        self.endOriginalCollection(builder, endDate: endDate)
+                    } else {
+                        self.recordSaveFailure(error ?? WatchWorkoutError.collectionCouldNotEnd,
+                                               builder: builder, end: endDate, collected: false)
                     }
-
-                    self.finishRouteIfNeeded(
-                        workout: workout,
-                        endDate: endDate,
-                        originalBuilderID: originalBuilderID
-                    )
-                } catch {
-                    guard ATHLTHWatchFinishContinuationPolicy.mayContinue(
-                        originalBuilderID: originalBuilderID,
-                        activeBuilderID: self.workoutBuilder.map(ObjectIdentifier.init),
-                        finishing: self.finishing
-                    ) else { return }
-                    self.fail(error)
+                    return
                 }
+                await self.saveOriginalBuilder(builder, endDate: endDate)
             }
+        }
+    }
+
+    private func saveOriginalBuilder(_ builder: HKLiveWorkoutBuilder, endDate: Date) async {
+        guard workoutBuilder === builder, finishing else { return }
+        do {
+            guard let saved = try await builder.finishWorkout() else {
+                throw WatchWorkoutError.workoutCouldNotSave
+            }
+            guard workoutBuilder === builder, finishing else { return }
+            finishRouteIfNeeded(workout: saved, endDate: endDate, originalBuilderID: ObjectIdentifier(builder))
+        } catch {
+            recordSaveFailure(error, builder: builder, end: endDate, collected: true)
+        }
+    }
+
+    private func recordSaveFailure(_ error: Error, builder: HKLiveWorkoutBuilder, end: Date, collected: Bool) {
+        guard workoutBuilder === builder, finishing else { return }
+        retrySave = (ObjectIdentifier(builder), end, collected)
+        finishing = false
+        saveNeedsRetry = true
+        fail(error)
+    }
+
+    func retryOriginalSave() {
+        guard !finishing, saveNeedsRetry, let retry = retrySave, let builder = workoutBuilder,
+              ObjectIdentifier(builder) == retry.builder, completedResult == nil else { return }
+        finishing = true
+        saveNeedsRetry = false
+        retrySave = nil
+        errorMessage = nil
+        publishState(.ending)
+        if retry.collected {
+            Task { await self.saveOriginalBuilder(builder, endDate: retry.end) }
+        } else {
+            endOriginalCollection(builder, endDate: retry.end)
         }
     }
 
@@ -9975,6 +10054,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         // has finished. Release the finalization lock BEFORE exposing Done.
         // Reset must still reject genuinely active or unfinished workouts.
         finishing = false
+        retrySave = nil
+        saveNeedsRetry = false
         publish {
             self.completedResult = result
             self.elapsedTime =
@@ -11102,7 +11183,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         locationManager.allowsBackgroundLocationUpdates = false
         cancelMirrorConnection()
         errorMessage = message
-        state = .failed(message)
+        publishState(.failed(message))
         WatchHomeAssistantBridge.shared
             .workoutStopped()
         reconcileCheckpointAfterFailure()
@@ -11120,10 +11201,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         locationManager.stopUpdatingLocation()
         locationManager.allowsBackgroundLocationUpdates = false
         cancelMirrorConnection()
-        publish {
-            self.errorMessage = error.localizedDescription
-            self.state = .failed(error.localizedDescription)
-        }
+        errorMessage = error.localizedDescription
+        publishState(.failed(error.localizedDescription))
         WatchHomeAssistantBridge.shared
             .workoutStopped()
         reconcileCheckpointAfterFailure()

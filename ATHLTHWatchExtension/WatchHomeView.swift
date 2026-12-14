@@ -56,7 +56,18 @@ struct WatchHomeView: View {
     var body: some View {
         NavigationStack(path: $shortcutPath) {
             Group {
-                if workoutManager.prioritizesCheckpointRecovery {
+                if workoutManager.saveNeedsRetry {
+                    ScrollView {
+                        VStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle").foregroundStyle(WatchTheme.warning)
+                            Text(tr("Workout not saved", "Økten er ikke lagret")).font(.headline)
+                            if let message = workoutManager.errorMessage { Text(message).font(.caption2) }
+                            Button(tr("Retry save", "Prøv å lagre igjen")) { workoutManager.retryOriginalSave() }
+                                .buttonStyle(.borderedProminent).tint(WatchTheme.liveAction)
+                        }
+                        .multilineTextAlignment(.center)
+                    }
+                } else if workoutManager.prioritizesCheckpointRecovery {
                     ProgressView(tr("Resuming workout…", "Gjenopptar økt …"))
                         .foregroundStyle(WatchTheme.planInk)
                         .multilineTextAlignment(.center)
@@ -152,10 +163,32 @@ struct WatchHomeView: View {
             default: break
             }
         }
+        .onChange(of: workoutManager.saveNeedsRetry) { _, needed in
+            if needed { selectedSharedLobby = nil; shortcutPath.removeAll(); launchError = nil }
+        }
+        .overlay {
+            if workoutManager.pendingWorkoutStartAdmissionID != nil && !workoutManager.isWorkoutPresented {
+                ProgressView(tr("Checking workout…", "Sjekker økt …"))
+                    .font(.caption).padding(12).watchSurface(radius: 14)
+            }
+        }
         .alert(tr("Workout", "Trening"), isPresented: Binding(
             get: { launchError != nil },
             set: { if !$0 { launchError = nil } }
-        )) { Button("OK", role: .cancel) {} } message: { Text(launchError ?? "") }
+        )) {
+            if workoutManager.stalePhoneActivity != nil {
+                Button(tr("iPhone workout ended", "Økten på iPhone er avsluttet")) {
+                    workoutManager.confirmPhoneWorkoutEnded()
+                }
+            }
+            Button("OK", role: .cancel) {}
+        } message: { Text(launchError ?? "") }
+        .onChange(of: workoutManager.stalePhoneActivity) { _, stale in
+            if stale != nil {
+                launchError = tr("Last known iPhone workout is still active. Confirm only if it ended, then start again.",
+                                 "Siste status viser aktiv økt på iPhone. Bekreft bare hvis den er avsluttet, og start på nytt.")
+            }
+        }
         .onChange(of: routeStore.companionAccountID) { _, _ in
             selectedSharedLobby = nil
             shortcutPath.removeAll()
@@ -242,7 +275,14 @@ struct WatchHomeView: View {
     }
 
     private var nextCard: some View {
-        Button { shortcutPath.append(.planned) } label: {
+        Button {
+            if let next = upcoming.first, let recipe = ATHLTHWatchTodayLaunchAdapter.prepared(from: next),
+               routeStore.automaticStartCountdownSeconds == nil, workoutManager.canAcceptPreparedWorkout() {
+                launch(recipe)
+            } else if upcoming.isEmpty, let shared = sharedLobbies.first {
+                selectedSharedLobby = shared
+            } else { shortcutPath.append(.planned) }
+        } label: {
             GeometryReader { proxy in
                 let next = upcoming.first
                 ZStack(alignment: .topLeading) {
@@ -254,10 +294,10 @@ struct WatchHomeView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 3) {
                             Image(systemName: "calendar").font(.system(size: 8))
-                            Text(tr("NEXT WORKOUT", "NESTE ØKT")).font(.system(size: 7, weight: .semibold)).tracking(0.5)
+                    Text(tr("NEXT WORKOUT", "NESTE ØKT")).font(.system(size: 9, weight: .bold)).tracking(0.5)
                         }.foregroundStyle(WatchTheme.heroLabel)
                         Text(next?.title ?? sharedLobbies.first?.title ?? tr("No planned workout", "Ingen planlagt økt"))
-                            .font(.system(size: 12, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.8)
+                        .font(.system(size: 14, weight: .semibold, design: .rounded)).lineLimit(2).minimumScaleFactor(0.75)
                         if let next {
                             if let date = next.scheduledStart {
                                 Text(date.formatted(date: .abbreviated, time: .shortened))
@@ -278,7 +318,8 @@ struct WatchHomeView: View {
                     }.padding(6).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).foregroundStyle(.white)
                 }.clipShape(RoundedRectangle(cornerRadius: 14))
             }
-        }.buttonStyle(.plain).accessibilityLabel(tr("Next planned workout", "Neste planlagte økt"))
+        }.buttonStyle(.plain)
+        .accessibilityLabel(upcoming.first.map { tr("Start ", "Start ") + $0.title } ?? tr("Upcoming", "Planlagte økter"))
     }
 
     private func dashboardShortcuts(spacing: CGFloat) -> some View {
@@ -318,6 +359,7 @@ struct WatchHomeView: View {
 
     private var morePage: some View {
         page(tr("More", "Mer")) {
+            moreShortcut(.planned, icon: "calendar", title: tr("Upcoming", "Planlagte økter"), count: upcoming.count + sharedLobbies.count)
             moreShortcut(.sent, icon: "applewatch.and.arrow.forward",
                          title: tr("Sent to Watch", "Sendt til klokken"),
                          count: sent.isEmpty ? nil : sent.count)
@@ -383,7 +425,9 @@ struct WatchHomeView: View {
             if await routeStore.launchPreparedWorkout(recipe, manager: workoutManager) {
                 shortcutPath.removeAll()
             } else {
-                launchError = tr("The workout is not ready. Check the route and active workout.", "Økten er ikke klar. Kontroller ruten og eventuell aktiv økt.")
+                if workoutManager.stalePhoneActivity == nil {
+                    launchError = workoutManager.errorMessage ?? tr("Check the route and active workout.", "Kontroller ruten og eventuell aktiv økt.")
+                }
             }
         }
     }

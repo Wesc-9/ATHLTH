@@ -193,7 +193,7 @@ struct WatchTrainingAlwaysOnDashboard: View {
                         max(current.setCount, 1)
                     ))
                 }
-                .font(.system(size: compact ? 8 : 9, weight: .bold))
+                .font(.system(size: compact ? 9 : 11, weight: .bold))
                 .foregroundStyle(accent)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
@@ -302,7 +302,9 @@ struct WatchTrainingAlwaysOnDashboard: View {
                             ))
                             .monospacedDigit()
                             .foregroundStyle(primary)
-                        Text("REPS")
+                    Text(current.setEffortStartedAt == nil
+                        ? ATHLTHLocalization.choose(english: "REP GOAL", norwegian: "REPMÅL")
+                        : "REPS")
                             .font(.system(size: compact ? 11 : 12,
                                           weight: .bold))
                             .foregroundStyle(accent)

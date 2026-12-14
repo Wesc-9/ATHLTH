@@ -479,6 +479,10 @@ struct ATHLTHStrengthWatchSyncObserver: View {
                 return true
             }
 
+            if command.setCountEdit != nil && !strengthWorkout.applyWatchSetCountEdit(command) {
+                sendSnapshotNow()
+                return true
+            }
             strengthWorkout.setDraft(
                 reps: command.reps,
                 durationSeconds:

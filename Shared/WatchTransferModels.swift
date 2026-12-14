@@ -2153,6 +2153,54 @@ enum ATHLTHStrengthWatchSnapshotAcceptance {
     }
 }
 
+struct WatchLiveSetCountEdit: Codable, Hashable {
+    let previous: Int
+    let requested: Int
+    let name: String
+    let libraryID: UUID?
+
+    init?(_ source: WatchStrengthSessionSnapshot, to count: Int) {
+        guard let exercise = source.exerciseQueue?.first(where: { $0.index == source.exerciseIndex }),
+              let name = source.exerciseName, !name.isEmpty,
+              source.inputMode != .iPhone, !source.currentExerciseComplete, !source.allExercisesComplete,
+              source.isEmbeddedRunningInterval != true, exercise.isEmbeddedRunningInterval != true,
+              source.strengthModeRaw == nil, exercise.strengthGroupID == nil,
+              source.requiresCompanionExecutionOrder != true, source.followsSharedExecutionOrder != true,
+              exercise.setCount == source.setCount, (1...20).contains(source.setCount),
+              (0..<source.setCount).contains(source.setIndex),
+              (1...20).contains(count), count != source.setCount, count > source.setIndex,
+              source.totalSets >= source.setCount else { return nil }
+        previous = source.setCount
+        requested = count
+        self.name = name
+        libraryID = exercise.libraryExerciseID
+    }
+
+    func applying(to source: WatchStrengthSessionSnapshot) -> WatchStrengthSessionSnapshot? {
+        guard WatchLiveSetCountEdit(source, to: requested) == self,
+              var queue = source.exerciseQueue,
+              let index = queue.firstIndex(where: { $0.index == source.exerciseIndex }) else { return nil }
+        var result = source
+        if var plans = queue[index].setPlans, !plans.isEmpty {
+            guard plans.count == previous, var template = plans.last else { return nil }
+            if requested < previous {
+                plans.removeLast(previous - requested)
+            } else {
+                while plans.count < requested {
+                    template.setNumber = plans.count + 1
+                    plans.append(template)
+                }
+            }
+            queue[index].setPlans = plans
+        }
+        queue[index].setCount = requested
+        result.exerciseQueue = queue
+        result.setCount = requested
+        result.totalSets += requested - previous
+        return result
+    }
+}
+
 enum WatchStrengthCommandKind: String, Codable, Hashable {
     case updateDraft
     case completeSet
@@ -2202,6 +2250,8 @@ struct WatchStrengthCommand: Codable, Hashable {
     var accountOwnerID: UUID? = nil
     // Optional, confirmed-set evidence. No raw sensor stream is transferred.
     var motionEvidence: ATHLTHRepMotionEvidence? = nil
+    // An absolute edit, scoped to the original workout, exercise and open set.
+    var setCountEdit: WatchLiveSetCountEdit? = nil
 }
 
 /// Recorder-owned event history survives until the full workout result is
@@ -3092,6 +3142,10 @@ struct WatchRemoteLaunchIdentity: Codable, Hashable {
 }
 
 struct WatchWorkoutActivityState: Codable, Hashable {
+    // Disconnected starts may override stale information only after confirmation.
+    func needsOfflineConfirmation(at now: Date) -> Bool {
+        isActive && now.timeIntervalSince(updatedAt) >= 300
+    }
     let isActive: Bool
     let title: String?
     let updatedAt: Date
