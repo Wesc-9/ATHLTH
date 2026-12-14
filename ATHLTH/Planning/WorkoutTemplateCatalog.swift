@@ -7392,32 +7392,32 @@ struct WorkoutTemplateBuilderView: View {
             UISelectionFeedbackGenerator().selectionChanged()
             action()
         } label: {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack {
-                    Image(systemName: symbol)
-                        .font(.system(size: 19, weight: .medium))
-                        .accessibilityHidden(true)
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
-                        .opacity(0.65)
-                        .accessibilityHidden(true)
-                }
+            HStack(spacing: 7) {
+                Image(systemName: symbol)
+                    .font(.system(size: 15, weight: .medium))
+                    .accessibilityHidden(true)
                 Text(title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.caption.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .opacity(0.65)
+                    .accessibilityHidden(true)
             }
             .foregroundStyle(primary ? Color.white : ATHLTHPlanDesign.accentInk)
-            .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 70, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .background(primary ? ATHLTHTheme.primaryAction : ATHLTHPlanDesign.selectedSurface,
-                        in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(ATHLTHPlanDesign.outline.opacity(primary ? 0.3 : 0.8), lineWidth: 0.8)
                     .allowsHitTesting(false)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 18))
+            .contentShape(RoundedRectangle(cornerRadius: 14))
         }
         .buttonStyle(ATHLTHOverviewActionPressStyle())
     }
