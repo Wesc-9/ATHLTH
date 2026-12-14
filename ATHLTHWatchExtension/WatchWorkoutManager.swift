@@ -283,6 +283,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     private var countdownPriorityEndsAt: Date?
     private var countdownNumberKey: String?
     private var motionCueGeneration: UUID?
+    private var motionHeadQuestion: (id: UUID, generation: UUID, utterance: AVSpeechUtterance?, finished: Bool)?
     private var lastTimedSetCountdownFollowupKey: String?
     private var lastTimedGroupCountdownFollowupKey: String?
     /// Watch rest haptics are independent from speech and work with Coach off.
@@ -9082,6 +9083,41 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         if before != audioCoachActivationGeneration { motionCueGeneration = audioCoachActivationGeneration }
     }
 
+    var motionHeadOwnerID: UUID? {
+        guard let owner = workoutOwnerID, owner == WatchRouteStore.shared.companionAccountID else { return nil }
+        return owner
+    }
+
+    func speakMotionHeadQuestion(_ count: Int, mayResume: Bool) -> UUID? {
+        guard state == .running, audioCoachConfiguration.enabled, !coachSpeechPaused,
+              !speechSynthesizer.isSpeaking, audioCoachActivationTask == nil else { return nil }
+        let before = audioCoachActivationGeneration
+        speak(coachPhrase(
+            english: mayResume ? "\(count) reps. Nod if correct, shake to continue." : "\(count) reps. Nod if correct.",
+            norwegian: mayResume ? "\(count) repetisjoner. Nikk hvis riktig, rist for å fortsette." : "\(count) repetisjoner. Nikk hvis riktig."),
+            priority: .routineCoach, forceLocal: true, rememberForReplay: false,
+            deadline: Date().addingTimeInterval(2))
+        guard before != audioCoachActivationGeneration else { return nil }
+        let id = UUID()
+        motionCueGeneration = audioCoachActivationGeneration
+        motionHeadQuestion = (id, audioCoachActivationGeneration, nil, false)
+        return id
+    }
+
+    func motionHeadQuestionFinished(_ id: UUID) -> Bool {
+        guard let question = motionHeadQuestion, question.id == id,
+              question.generation == audioCoachActivationGeneration,
+              state == .running, audioCoachConfiguration.enabled, !coachSpeechPaused,
+              !speechSynthesizer.isSpeaking, audioCoachActivationTask == nil else { return false }
+        return question.finished
+    }
+
+    func cancelMotionHeadQuestion(_ id: UUID? = nil) {
+        guard let question = motionHeadQuestion, id == nil || question.id == id else { return }
+        motionHeadQuestion = nil
+        cancelMotionSpeech()
+    }
+
     func speakMotionTempoDeviation() {
         guard state == .running, audioCoachConfiguration.enabled, !coachSpeechPaused,
               !speechSynthesizer.isSpeaking, audioCoachActivationTask == nil else { return }
@@ -9393,6 +9429,9 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                     utterance, spokenText, priority,
                     rememberForReplay, activationGeneration
                 )
+                if self.motionHeadQuestion?.generation == activationGeneration {
+                    self.motionHeadQuestion?.utterance = utterance
+                }
                 self.speechSynthesizer.speak(utterance)
                 self.watchCoachSpeechCompletion(utterance)
             }
@@ -11176,6 +11215,10 @@ extension WatchWorkoutManager:
     ) {
         Task { @MainActor [weak self] in
             guard let self else { return }
+            if self.motionHeadQuestion?.utterance === utterance,
+               self.motionHeadQuestion?.generation == self.audioCoachActivationGeneration {
+                self.motionHeadQuestion?.finished = true
+            }
             if let pending = self.pendingLocalCoachEvent,
                pending.utterance === utterance {
                 self.pendingLocalCoachEvent = nil
@@ -11217,6 +11260,7 @@ extension WatchWorkoutManager:
     ) {
         Task { @MainActor [weak self] in
             guard let self else { return }
+            if self.motionHeadQuestion?.utterance === utterance { self.motionHeadQuestion = nil }
             if self.pendingWatchCoachReplay?.utterance === utterance {
                 self.pendingWatchCoachReplay = nil
             }
