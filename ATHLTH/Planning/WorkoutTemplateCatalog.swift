@@ -2,6 +2,7 @@ import Foundation
 import Supabase
 import SwiftUI
 import UniformTypeIdentifiers
+import UIKit
 
 /// Movement identity is stored separately from the existing run timeline
 /// kind so old planned workouts and their playback remain compatible.
@@ -7367,11 +7368,11 @@ struct WorkoutTemplateBuilderView: View {
     private var overviewCoachActions: some View {
         if session.signedIn {
             HStack(spacing: 9) {
-                coachActionTile(tr("Build with Coach", "Bygg med Coach"), symbol: "sparkles") {
+                coachActionTile(tr("Build with Coach", "Bygg med Coach"), symbol: "sparkles", primary: true) {
                     openWorkbenchCoach()
                 }
                 .accessibilityIdentifier("athlth-studio-universal-coach")
-                coachActionTile(tr("Improve with Coach", "Forbedre med Coach"), symbol: "checkmark.seal") {
+                coachActionTile(tr("Improve with Coach", "Forbedre med Coach"), symbol: "checkmark.seal", primary: false) {
                     showingWorkoutReviewCoach = true
                 }
                 .disabled(blocks.isEmpty)
@@ -7381,32 +7382,39 @@ struct WorkoutTemplateBuilderView: View {
         }
     }
 
-    private func coachActionTile(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 7) {
-                Image(systemName: symbol)
-                    .font(.system(size: 16, weight: .medium))
-                    .accessibilityHidden(true)
+    private func coachActionTile(_ title: String, symbol: String, primary: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            UISelectionFeedbackGenerator().selectionChanged()
+            action()
+        } label: {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack {
+                    Image(systemName: symbol)
+                        .font(.system(size: 19, weight: .medium))
+                        .accessibilityHidden(true)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .opacity(0.65)
+                        .accessibilityHidden(true)
+                }
                 Text(title)
-                    .font(.subheadline.weight(.medium))
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.caption2.weight(.semibold))
-                    .accessibilityHidden(true)
+                    .font(.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-            .padding(.horizontal, 11)
-            .frame(maxWidth: .infinity, minHeight: 50)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
+            .foregroundStyle(primary ? Color.white : ATHLTHPlanDesign.accentInk)
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 70, alignment: .leading)
+            .background(primary ? ATHLTHTheme.primaryAction : ATHLTHPlanDesign.selectedSurface,
+                        in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 16)
-                    .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8)
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(ATHLTHPlanDesign.outline.opacity(primary ? 0.3 : 0.8), lineWidth: 0.8)
+                    .allowsHitTesting(false)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 16))
+            .contentShape(RoundedRectangle(cornerRadius: 18))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ATHLTHOverviewActionPressStyle())
     }
 
     private func workbenchAction(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
@@ -8764,10 +8772,10 @@ struct WorkoutTemplateBuilderView: View {
                 .foregroundStyle(ATHLTHPlanDesign.ink)
                 .accessibilityAddTraits(.isHeader)
 
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 8)], spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: studioDynamicType.isAccessibilitySize ? 280 : 145), spacing: 9)], spacing: 9) {
                 if initialActivity == nil {
                     basicAddAction(title: tr("Running and walking", "Løping og gå"),
-                        detail: tr("Choose running or walking, indoors or outdoors", "Velg løping eller gåing, ute eller på tredemølle"),
+                        detail: tr("Normal, treadmill and incline", "Normal, tredemølle og stigning"),
                         symbol: "figure.run", emphasized: true) {
                         selectedPhase = .main
                         cardioPickerWalking = nil
@@ -8777,8 +8785,8 @@ struct WorkoutTemplateBuilderView: View {
                     }
                     .accessibilityIdentifier("athlth-basic-cardio")
                     basicRouteAction(inline: true)
-                    basicAddAction(title: tr("Free strength", "Fri styrke"),
-                        detail: tr("Add strength training", "Legg til styrketrening"),
+                    basicAddAction(title: tr("Strength training", "Styrketrening"),
+                        detail: tr("Train without a fixed program", "Tren uten fast program"),
                         symbol: "dumbbell", emphasized: false) {
                         studioActionAddFreeStrength(.main)
                         persistWorkoutDraft()
@@ -8787,7 +8795,7 @@ struct WorkoutTemplateBuilderView: View {
                 }
                 if ATHLTHStudioContentPolicy.usesActivityActions(initialActivity) {
                     basicAddAction(title: tr("Format", "Format"),
-                        detail: tr("Intervals, circuits and more", "Intervaller, sirkeltrening og mer"),
+                        detail: tr("Intervals, circuits and more", "Intervall, sirkel m.m."),
                         symbol: "square.stack.3d.up", emphasized: false) {
                         selectedPhase = .main
                         addingOtherRunningContent = false
@@ -8858,9 +8866,9 @@ struct WorkoutTemplateBuilderView: View {
                 } else {
                     basicAddAction(
                         title: tr("Add exercise", "Legg til øvelse"),
-                        detail: tr("Choose from the exercise library",
-                                   "Velg fra øvelsesbiblioteket"),
-                        symbol: "plus.circle.fill",
+                        detail: tr("Exercise library",
+                                   "Øvelsesbibliotek"),
+                        symbol: "plus.circle",
                         emphasized: true
                     ) {
                         selectedPhase = .main
@@ -8872,8 +8880,8 @@ struct WorkoutTemplateBuilderView: View {
 
                 basicAddAction(
                     title: tr("Add workout", "Legg til treningsøkt"),
-                    detail: tr("Use a saved workout",
-                               "Hent en ferdig økt fra biblioteket"),
+                    detail: tr("Ready-made workouts",
+                               "Ferdige treningsøkter"),
                     symbol: "books.vertical",
                     emphasized: false
                 ) {
@@ -9013,7 +9021,7 @@ struct WorkoutTemplateBuilderView: View {
             if inline {
                 basicAddAction(
                     title: tr("Routes", "Ruter"),
-                    detail: tr("Choose a route from the library", "Velg fra rutebiblioteket"),
+                    detail: tr("Find or create your own route", "Finn eller lag din egen rute"),
                     symbol: "map",
                     emphasized: false
                 ) {
@@ -9052,36 +9060,57 @@ struct WorkoutTemplateBuilderView: View {
         selected: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 9) {
+        Button {
+            UISelectionFeedbackGenerator().selectionChanged()
+            action()
+        } label: {
+            VStack(alignment: .leading, spacing: 7) {
                 HStack {
                     Image(systemName: symbol)
-                        .font(.title2)
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .frame(width: 34, height: 34)
+                        .background(
+                            ATHLTHPlanDesign.selectedSurface,
+                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        )
                         .accessibilityHidden(true)
                     Spacer(minLength: 4)
                     Image(systemName: selected ? "checkmark.circle.fill" : "plus")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(selected ? ATHLTHPlanDesign.accentInk : ATHLTHPlanDesign.secondaryInk.opacity(0.85))
                         .accessibilityHidden(true)
                 }
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(detail)
+                        .font(.caption2)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 106, alignment: .topLeading)
             .background(
-                emphasized ? ATHLTHPlanDesign.selectedSurface : ATHLTHPlanDesign.surface,
-                in: RoundedRectangle(cornerRadius: 16)
+                ATHLTHPlanDesign.surface,
+                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 16)
-                    .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.7)
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(
+                        selected ? ATHLTHPlanDesign.accent : ATHLTHPlanDesign.outline.opacity(emphasized ? 0.9 : 0.65),
+                        lineWidth: selected ? 1.3 : 0.8
+                    )
+                    .allowsHitTesting(false)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 16))
+            .shadow(color: ATHLTHTheme.accentDeep.opacity(0.035), radius: 3, x: 0, y: 2)
+            .contentShape(RoundedRectangle(cornerRadius: 18))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ATHLTHOverviewActionPressStyle())
+        .accessibilityLabel(title)
         .accessibilityHint(detail)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -14053,5 +14082,18 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
                 .task(id: request) { await analyze() }
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } } }
         }
+    }
+}
+
+
+/// Local press feedback; no animation of the recipe or scroll layout.
+private struct ATHLTHOverviewActionPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
