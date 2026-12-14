@@ -2994,7 +2994,7 @@ struct WorkoutTemplateLibraryView: View {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(selected ? [.isSelected] : [])
-            .accessibilityIdentifier("athlth-workout-muscle-" + muscle)
+            .accessibilityIdentifier("athlth-workout-muscle-" + muscle.lowercased())
         }
 
         // Retain the existing home-workout metadata filter in general browsing.
