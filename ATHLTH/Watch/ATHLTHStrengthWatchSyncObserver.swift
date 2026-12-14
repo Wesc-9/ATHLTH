@@ -160,6 +160,28 @@ struct ATHLTHStrengthWatchSyncObserver: View {
     @State private var lastStrengthMutationAtByWorkout:
         [UUID: Date] = [:]
 
+    // Coalesce simultaneous set changes, including machine and treadmill edits.
+    private struct DraftSnapshotKey: Equatable {
+        let reps, duration, rest, resistance: Int
+        let weight, rpe, rir, speed, incline: Double
+        let warmUp: Bool
+
+        @MainActor init(_ store: StrengthWorkoutStore) {
+            reps = store.draftReps
+            duration = store.draftDurationSeconds
+            rest = store.draftRestSeconds
+            resistance = store.draftResistanceLevel
+            weight = store.draftWeightKilograms
+            rpe = store.draftRPE
+            rir = store.draftRIR
+            speed = store.draftTreadmillSpeedKilometersPerHour
+            incline = store.draftTreadmillInclinePercent
+            warmUp = store.draftWarmUp
+        }
+    }
+
+    @State private var acceptedDraft: (workout: UUID, set: UUID, sent: Date)?
+
     var body: some View {
         Color.clear
             .frame(width: 0, height: 0)
@@ -235,24 +257,9 @@ struct ATHLTHStrengthWatchSyncObserver: View {
                 sendSnapshotNow()
                 schedulePrivateStatusUpdate()
             }
-            .onChange(of: strengthWorkout.draftReps) { _, _ in
-                scheduleDraftSnapshot()
-            }
-            .onChange(of: strengthWorkout.draftWeightKilograms) { _, _ in
-                scheduleDraftSnapshot()
-            }
-            .onChange(of: strengthWorkout.draftRestSeconds) { _, _ in
-                scheduleDraftSnapshot()
-            }
-            .onChange(of: strengthWorkout.draftRPE) { _, _ in
-                scheduleDraftSnapshot()
-            }
-            .onChange(of: strengthWorkout.draftRIR) { _, _ in
-                scheduleDraftSnapshot()
-            }
-            .onChange(of: strengthWorkout.draftWarmUp) { _, _ in
-                scheduleDraftSnapshot()
-            }
+        .onChange(of: DraftSnapshotKey(strengthWorkout)) { _, _ in
+            scheduleDraftSnapshot()
+        }
             .onChange(of: strengthWorkout.setEffortClock) { _, _ in
                 sendSnapshotNow()
             }
@@ -483,6 +490,16 @@ struct ATHLTHStrengthWatchSyncObserver: View {
                 sendSnapshotNow()
                 return true
             }
+            if let setID = strengthWorkout.currentSet?.id {
+                // A set-count command may still change the queue. Never replay its
+                // older accompanying draft over a newer edit received on the fast path.
+                if let previous = acceptedDraft, previous.workout == workout.id,
+                   previous.set == setID, command.sentAt < previous.sent {
+                    sendSnapshotNow()
+                    return true
+                }
+                acceptedDraft = (workout.id, setID, command.sentAt)
+            }
             strengthWorkout.setDraft(
                 reps: command.reps,
                 durationSeconds:
@@ -579,11 +596,12 @@ struct ATHLTHStrengthWatchSyncObserver: View {
                         restSeconds:
                             strengthWorkout
                                 .draftRestSeconds,
-                        completedAt: command.sentAt
+                        completedAt: command.sentAt,
+                        motionEvidence: command.motionEvidence
                     )
             } else {
                 strengthWorkout
-                    .completeCurrentDraftSet(completedAt: command.sentAt)
+                    .completeCurrentDraftSet(completedAt: command.sentAt, motionEvidence: command.motionEvidence)
             }
 
         case .startSetEffort:

@@ -661,11 +661,16 @@ final class SupabaseSocialService: Sendable {
 
     // Fetch only the columns needed for the graph, within the signed-in user's RLS scope.
     func sharedWorkoutDates(owner: UUID, friends: Set<UUID>, since: Date, through: Date) async throws -> [SharedWorkoutDate] {
-        let ids = friends.map(\.uuidString).sorted()
+        guard currentUserID == owner, !Task.isCancelled else { throw CancellationError() }
+        let allowed = friends.subtracting([owner])
+        guard since <= through, !allowed.isEmpty else { return [] }
+        let ids = allowed.map(\.uuidString).sorted()
         var result: [SharedWorkoutDate] = []
         var seen = Set<UUID>()
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let start = formatter.string(from: since)
+        let end = formatter.string(from: through)
         for offset in stride(from: 0, to: ids.count, by: 50) {
             let batch = Array(ids.dropFirst(offset).prefix(50))
             var lower = 0
@@ -676,14 +681,16 @@ final class SupabaseSocialService: Sendable {
                     .eq("kind", value: "workout")
                     .in("actor_id", values: batch)
                     .in("visibility", values: ["friends", "public"])
-                    .gte("created_at", value: formatter.string(from: since))
-                    .lte("created_at", value: formatter.string(from: through))
+                    .gte("created_at", value: start)
+                    .lte("created_at", value: end)
                     .order("created_at", ascending: true)
                     .order("id", ascending: true)
                     .range(from: lower, to: lower + 199)
                     .execute().value
                 guard currentUserID == owner, !Task.isCancelled else { throw CancellationError() }
-                result.append(contentsOf: rows.filter { friends.contains($0.actorID) && seen.insert($0.id).inserted })
+                for row in rows where allowed.contains(row.actorID) && row.createdAt >= since && row.createdAt <= through {
+                    if seen.insert(row.id).inserted { result.append(row) }
+                }
                 if rows.count < 200 { break }
                 lower += rows.count
             }

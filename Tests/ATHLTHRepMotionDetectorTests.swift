@@ -2,6 +2,20 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHRepMotionDetectorTests: XCTestCase {
+    func testPartialReturnCannotSupplyUninterruptedTiming() {
+        var detector = ATHLTHRepMotionDetector()
+        var t = 0.0
+        detector.ingest(timestamp: t, x: 0, y: 0, z: 0)
+        let full = Array(repeating: 1.0, count: 20) + Array(repeating: -1.0, count: 17)
+        for rate in full + Array(repeating: 1.0, count: 20) + [-1.0, -1.0, 1.0] {
+            t += 0.05
+            detector.ingest(timestamp: t, x: rate, y: 0, z: 0)
+        }
+        XCTAssertEqual(detector.count, 1)
+        XCTAssertFalse(detector.uninterrupted)
+        XCTAssertNil(detector.summary.timings(confirmed: 1, uninterrupted: detector.uninterrupted))
+    }
+
     func testInterruptedCountKeepsCorrectionWithoutTiming() throws {
         let sample = ATHLTHRepMotionEvidence(detectedReps: 6, confirmedReps: 8,
                                               cycles: nil, sensorInterrupted: true)

@@ -21,6 +21,24 @@ final class ATHLTHStrengthAdvancedLiveSetTests: XCTestCase {
         )
     }
 
+    func testLiveWatchDraftRetainsMotionUntilRepsAreCorrected() throws {
+        let store = StrengthWorkoutStore()
+        store.startFreestyle(watchSessionID: nil, captureDevice: .iPhone)
+        store.appendExercise(makeExercise(), sets: 2, reps: 8, restSeconds: 0)
+        let exercise = try XCTUnwrap(store.currentExercise?.id)
+        let set = try XCTUnwrap(store.currentSet?.id)
+        let evidence = ATHLTHRepMotionEvidence(detectedReps: 7, confirmedReps: 8, cycles: nil)
+        store.setDraft(reps: 8, weightKilograms: 40, origin: .watch)
+        store.completeCurrentDraftSet(completedAt: Date(), motionEvidence: evidence)
+        XCTAssertEqual(store.activeWorkout?.exercises.first?.sets.first?.motionEvidence, evidence)
+        store.updateActiveSetResult(exerciseID: exercise, setID: set,
+            segments: [StrengthSetEffortSegment(reps: 9, weightKilograms: 40,
+                                                durationSeconds: nil, resistanceLevel: nil)])
+        let corrected = try XCTUnwrap(store.activeWorkout?.exercises.first?.sets.first)
+        XCTAssertEqual(corrected.completedReps, 9)
+        XCTAssertNil(corrected.motionEvidence)
+    }
+
     func testAdvancedRPEAndWarmUpAreWrittenOnceToOriginalSet() throws {
         var config = StrengthAdvancedConfiguration.standard
         config.effortMetric = .rpe

@@ -334,7 +334,7 @@ struct ATHLTHCommunityV5View: View {
 
     private func overview(friends: [SocialProfileCard], wide: Bool) -> some View {
         let pending = pendingActionCount
-        let upcoming = upcomingSharedWorkouts
+        let planned = plannedSharedWorkouts
         let invites = tournamentInvitations
         return LazyVStack(alignment: .leading, spacing: 20) {
             if !invites.isEmpty && pending + invites.count > 1 {
@@ -356,7 +356,19 @@ struct ATHLTHCommunityV5View: View {
             }
             CommunityFriendRail(friends: friends, isActive: isActive, refreshed: lastBackgroundRefreshAt)
             liveLobbyLinks
-            if !upcoming.isEmpty { sharedWorkoutsSection(upcoming) }
+            if !planned.delayed.isEmpty {
+                DisclosureGroup {
+                    compactWorkouts(planned.delayed)
+                } label: {
+                    Label(tr("Waiting to start", "Venter på oppstart"), systemImage: "clock")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text(planned.delayed.count.formatted()).monospacedDigit()
+                }
+                .tint(CommunityReferenceStyle.darkGold)
+                .padding(14).communityReferenceCard()
+            }
+            if !planned.upcoming.isEmpty { sharedWorkoutsSection(planned.upcoming) }
             communityShortcuts(wide: wide)
             if wide && !friends.isEmpty {
                 HStack(alignment: .top, spacing: 22) {
@@ -552,14 +564,16 @@ struct ATHLTHCommunityV5View: View {
     @ViewBuilder
     private func lobbyLink<LabelContent: View>(_ workout: SocialWorkoutSessionRecord,
                                                 @ViewBuilder label: () -> LabelContent) -> some View {
-        if workout.creatorID != session.profile.userID,
-           let invite = social.workoutInvites.first(where: {
-               $0.session.id == workout.id && $0.participant.userID == session.profile.userID &&
-               $0.participant.state == .accepted
-           }) {
+        if workout.creatorID == session.profile.userID {
+            NavigationLink { TrainTogetherCreatorLobbyView(sessionID: workout.id) } label: { label() }
+        } else if let invite = social.workoutInvites.first(where: {
+            $0.session.id == workout.id && $0.participant.userID == session.profile.userID &&
+            $0.participant.state == .accepted && !$0.session.lobbyClosed
+        }) {
             Button { selectedWorkout = invite } label: { label() }
         } else {
-            NavigationLink { TrainTogetherCreatorLobbyView(sessionID: workout.id) } label: { label() }
+            // An invitation may be refreshing or unavailable after a failed launch.
+            NavigationLink { TrainTogetherMarketplaceView() } label: { label() }
         }
     }
 
@@ -573,25 +587,21 @@ struct ATHLTHCommunityV5View: View {
         }
     }
 
-    private var upcomingSharedWorkouts: [SocialWorkoutSessionRecord] {
-        guard session.signedIn, social.currentUserID == session.profile.userID else { return [] }
+    private var plannedSharedWorkouts: (delayed: [SocialWorkoutSessionRecord], upcoming: [SocialWorkoutSessionRecord]) {
         let owner = session.profile.userID
+        guard session.signedIn, social.currentUserID == owner else { return ([], []) }
         let acceptedIDs = Set(social.workoutParticipants.filter {
-            $0.userID == owner && ($0.state == .accepted || $0.state == .creator)
+            $0.userID == owner && $0.state == .accepted && !$0.isTraining && $0.workoutFinishedAt == nil
         }.map(\.sessionID))
-        let now = Date()
-        return Array(social.workoutSessions.filter {
-            $0.status == .active &&
-            ($0.creatorID == owner || acceptedIDs.contains($0.id)) &&
-            $0.resolvedWorkoutPhase == .planned &&
-            (scheduledDate($0).map { $0 >= now } ?? false)
-        }.sorted {
-            (scheduledDate($0) ?? .distantFuture) < (scheduledDate($1) ?? .distantFuture)
-        }.prefix(3))
+        let eligible = social.workoutSessions.filter {
+            $0.status == .active && $0.endedAt == nil && $0.resolvedWorkoutPhase == .planned &&
+            ($0.creatorID == owner || acceptedIDs.contains($0.id))
+        }
+        return CommunityOverviewPolicy.partitionPlanned(eligible, now: Date(), date: scheduledDate)
     }
 
     private func scheduledDate(_ workout: SocialWorkoutSessionRecord) -> Date? {
-        workout.invitePayload?.workout.scheduledStart ?? workout.coordinatedStartAt
+        workout.coordinatedStartAt ?? workout.invitePayload?.workout.scheduledStart
     }
 
     private var activeChallenges: [ATHLTHChallenge] {
@@ -621,23 +631,37 @@ struct ATHLTHCommunityV5View: View {
         .accessibilityIdentifier("athlth-community-pending-actions")
     }
 
+    private func compactWorkouts(_ workouts: [SocialWorkoutSessionRecord]) -> some View {
+        ForEach(workouts) { workout in
+            if let date = scheduledDate(workout) {
+                lobbyLink(workout) {
+                    overviewRow(workout.title,
+                                detail: date.formatted(.dateTime.weekday(.wide).day().month().hour().minute()),
+                                symbol: "calendar")
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                }.buttonStyle(.plain)
+            }
+        }
+    }
+
     private func sharedWorkoutsSection(_ workouts: [SocialWorkoutSessionRecord]) -> some View {
-        let ids = Set(workouts.map(\.id))
-        let grouped = Dictionary(grouping: social.workoutParticipants.filter { ids.contains($0.sessionID) }, by: \.sessionID)
+        let next = workouts.first
+        let participants = social.workoutParticipants.filter { $0.sessionID == next?.id }
         return VStack(alignment: .leading, spacing: 10) {
             editorialHeading(tr("Upcoming shared workouts", "Kommende fellesøkter"))
-            ForEach(workouts) { workout in
-                lobbyLink(workout) {
-                    if workout.id == workouts.first?.id {
-                        CommunityUpcomingWorkoutCard(workout: workout, participants: grouped[workout.id] ?? [])
-                    } else if let date = scheduledDate(workout) {
-                        overviewRow(workout.title,
-                                    detail: date.formatted(.dateTime.weekday(.wide).day().month().hour().minute()),
-                                    symbol: "calendar")
-                            .padding(.horizontal, 14).padding(.vertical, 8).communityReferenceCard()
-                    }
+            if let next {
+                lobbyLink(next) {
+                    CommunityUpcomingWorkoutCard(workout: next, participants: participants)
+                }.buttonStyle(.plain)
+            }
+            if workouts.count > 1 {
+                compactWorkouts(Array(workouts.dropFirst().prefix(2))).communityReferenceCard()
+            }
+            if workouts.count > 3 {
+                DisclosureGroup(tr("More workouts", "Flere økter")) {
+                    compactWorkouts(Array(workouts.dropFirst(3)))
                 }
-                .buttonStyle(.plain)
+                .tint(CommunityReferenceStyle.darkGold)
             }
         }
         .accessibilityIdentifier("athlth-community-upcoming-workouts")
@@ -913,14 +937,15 @@ struct ATHLTHCommunityV5View: View {
 
     @MainActor
     private func refreshContent(force: Bool) async {
-        async let a: Void = refreshClubs(force: force, owner: session.profile.userID)
-        async let d: Void = messaging.refresh(force: force)
-        async let e: Void = weekly.refresh(force: force)
-        async let f: Void = force
+        let owner = session.profile.userID
+        async let clubs: Void = refreshClubs(force: force, owner: owner)
+        async let inbox: Void = messaging.refresh(force: force)
+        async let challenge: Void = weekly.refresh(force: force)
+        async let friends: Void = force
             ? social.refresh(challengeStore: challenges)
             : social.refreshIfStale(challengeStore: challenges)
-        async let g: Void = refreshTournamentSnapshot()
-        _ = await (a, d, e, f, g)
+        async let tournaments: Void = refreshTournamentSnapshot()
+        _ = await (clubs, inbox, challenge, friends, tournaments)
     }
 
     @MainActor
@@ -992,7 +1017,13 @@ private struct CommunityFriendActivity: View {
         let refresh: Date?
         let active: Bool
     }
-    @State private var summary: (key: WeekKey, rows: [SupabaseSocialService.SharedWorkoutDate])?
+    private struct WeekSummary {
+        let key: WeekKey
+        let counts: [Int]
+        let people: Int
+        let total: Int
+    }
+    @State private var summary: WeekSummary?
 
     var body: some View {
         if session.signedIn, session.profile.userID == social.currentUserID {
@@ -1006,8 +1037,8 @@ private struct CommunityFriendActivity: View {
                 session: { $0.activity.kind == "workout" ? $0.activity.workoutSessionID : nil })
             VStack(alignment: .leading, spacing: 16) {
                 if let summary, summary.key.owner == key.owner, summary.key.start == start,
-                   summary.key.friends == ids, !summary.rows.isEmpty {
-                    sharedWeekSection(summary.rows, start: start, now: now)
+                   summary.key.friends == ids, summary.total > 0 {
+                    sharedWeekSection(summary, start: start, now: now)
                 }
                 activitySection(recent)
             }
@@ -1019,7 +1050,12 @@ private struct CommunityFriendActivity: View {
                         owner: key.owner, friends: ids, since: start, through: now)
                     guard !Task.isCancelled, session.signedIn, session.profile.userID == key.owner,
                           social.currentUserID == key.owner else { return }
-                    summary = (key, rows)
+                    // Build the graph once per fetch. Reactions and comments redraw
+                    // the feed without regrouping every workout or retaining raw rows.
+                    let counts = CommunityOverviewPolicy.dailyCounts(rows.map(\.createdAt),
+                        start: start, now: now, calendar: Calendar.current)
+                    summary = WeekSummary(key: key, counts: counts,
+                                          people: Set(rows.map(\.actorID)).count, total: counts.reduce(0, +))
                 } catch {
                     if !Task.isCancelled { summary = nil }
                 }
@@ -1031,17 +1067,16 @@ private struct CommunityFriendActivity: View {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
 
-    private func sharedWeekSection(_ items: [SupabaseSocialService.SharedWorkoutDate], start: Date, now: Date) -> some View {
+    private func sharedWeekSection(_ summary: WeekSummary, start: Date, now: Date) -> some View {
         let calendar = Calendar.current
-        let counts = CommunityOverviewPolicy.dailyCounts(items.map(\.createdAt),
-                                                          start: start, now: now, calendar: calendar)
+        let counts = summary.counts
         let peak = max(counts.max() ?? 0, 1)
-        let people = Set(items.map(\.actorID)).count
+        let people = summary.people
         return VStack(alignment: .leading, spacing: 14) {
             Text(tr("Together this week", "Sammen denne uken"))
                 .font(.system(.title2, design: .serif).weight(.medium)).accessibilityAddTraits(.isHeader)
-            Text(tr("\(items.count) \(items.count == 1 ? "workout" : "workouts") shared by \(people) \(people == 1 ? "friend" : "friends")",
-                    "\(items.count) \(items.count == 1 ? "økt" : "økter") delt av \(people) \(people == 1 ? "venn" : "venner")"))
+            Text(tr("\(summary.total) \(summary.total == 1 ? "workout" : "workouts") shared by \(people) \(people == 1 ? "friend" : "friends")",
+                    "\(summary.total) \(summary.total == 1 ? "økt" : "økter") delt av \(people) \(people == 1 ? "venn" : "venner")"))
                 .font(.subheadline.weight(.medium))
             HStack(alignment: .bottom, spacing: 8) {
                 ForEach(0..<7, id: \.self) { offset in
@@ -1118,6 +1153,19 @@ private struct CommunityFriendActivity: View {
 }
 
 enum CommunityOverviewPolicy {
+    static func partitionPlanned<Item>(_ items: [Item], now: Date, date: (Item) -> Date?)
+        -> (delayed: [Item], upcoming: [Item]) {
+        var delayed: [(Date, Item)] = []
+        var upcoming: [(Date, Item)] = []
+        for item in items {
+            guard let start = date(item) else { continue }
+            if start < now { delayed.append((start, item)) }
+            else { upcoming.append((start, item)) }
+        }
+        return (delayed.sorted { $0.0 > $1.0 }.map { $0.1 },
+                upcoming.sorted { $0.0 < $1.0 }.map { $0.1 })
+    }
+
     static func friendRank(score: Double, others: [Double]) -> Int {
         1 + others.filter { $0 > score }.count
     }
@@ -1282,7 +1330,7 @@ private struct CommunityUpcomingWorkoutCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(workout.title).font(.headline)
                         .foregroundStyle(CommunityReferenceStyle.ink)
-                    if let date = workout.invitePayload?.workout.scheduledStart ?? workout.coordinatedStartAt {
+                    if let date = workout.coordinatedStartAt ?? workout.invitePayload?.workout.scheduledStart {
                         Text(date, format: .dateTime.weekday(.abbreviated).day().month().hour().minute())
                             .font(.subheadline).foregroundStyle(CommunityReferenceStyle.muted)
                         TimelineView(.periodic(from: .now, by: 60)) { tick in
@@ -1292,7 +1340,7 @@ private struct CommunityUpcomingWorkoutCard: View {
                                     Text(date, style: .relative)
                                 }
                             } else {
-                                Text(ATHLTHLocalization.choose(english: "Scheduled now", norwegian: "Planlagt nå"))
+                                Text(ATHLTHLocalization.choose(english: "Waiting to start", norwegian: "Venter på oppstart"))
                             }
                         }
                         .font(.caption.bold()).foregroundStyle(CommunityReferenceStyle.darkGold)

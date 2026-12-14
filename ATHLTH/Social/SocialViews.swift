@@ -2666,6 +2666,7 @@ struct FriendProfileView: View {
                             image
                                 .resizable()
                                 .scaledToFill()
+                                .athlthBoundedFill()
                         default:
                             Rectangle()
                                 .fill(

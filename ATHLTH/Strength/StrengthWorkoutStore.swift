@@ -489,6 +489,7 @@ final class StrengthWorkoutStore: ObservableObject {
         loadingAccount = true
         defer { loadingAccount = false }
         accountID = userID
+        lastPhoneDraftMutationAt = .distantPast
         clearSharedExecutionOrder()
         locallyExitedSharedOrder = nil
         activeGhostReferences = [:]
@@ -1892,7 +1893,7 @@ final class StrengthWorkoutStore: ObservableObject {
 
     @discardableResult
     func enqueueStrength(exerciseID: UUID, setID: UUID? = nil, next: Bool = false) -> Bool {
-        guard !isFollowingSharedOrder, var workout = activeWorkout else { return false }
+        guard !isManuallyPaused, !isPhoneRecoveryPending, !isFollowingSharedOrder, var workout = activeWorkout else { return false }
         let exercise = workout.exercises.first { $0.id == exerciseID }
         let groupID = setID == nil ? exercise?.groupID : nil
         if groupID != nil, exercise?.groupStyle != .circuit && exercise?.groupStyle != .superset { return false }
@@ -1920,7 +1921,7 @@ final class StrengthWorkoutStore: ObservableObject {
 
     @discardableResult
     func enqueueStrengthSets(exerciseID: UUID, setIDs: Set<UUID>) -> Bool {
-        guard !isFollowingSharedOrder, var workout = activeWorkout,
+        guard !isManuallyPaused, !isPhoneRecoveryPending, !isFollowingSharedOrder, var workout = activeWorkout,
               let exercise = workout.exercises.first(where: { $0.id == exerciseID && $0.groupID == nil })
         else { return false }
         var entries = pendingExecutionQueue
@@ -1940,7 +1941,7 @@ final class StrengthWorkoutStore: ObservableObject {
 
     @discardableResult
     func moveQueuedStrength(_ id: UUID, before targetID: UUID) -> Bool {
-        guard var workout = activeWorkout, id != targetID else { return false }
+        guard !isManuallyPaused, !isPhoneRecoveryPending, var workout = activeWorkout, id != targetID else { return false }
         var entries = pendingExecutionQueue
         guard let from = entries.firstIndex(where: { $0.id == id }),
               entries.contains(where: { $0.id == targetID }) else { return false }
@@ -1956,7 +1957,7 @@ final class StrengthWorkoutStore: ObservableObject {
 
     @discardableResult
     func postponeStrengthExercise(_ id: UUID) -> Bool {
-        guard !isFollowingSharedOrder, var workout = activeWorkout,
+        guard !isManuallyPaused, !isPhoneRecoveryPending, !isFollowingSharedOrder, var workout = activeWorkout,
               let index = workout.exercises.firstIndex(where: { $0.id == id && $0.groupID == nil && !$0.isCompleted }),
               workout.exercises.contains(where: { $0.id != id && !$0.isCompleted })
         else { return false }
@@ -1985,7 +1986,7 @@ final class StrengthWorkoutStore: ObservableObject {
     @discardableResult
     func updatePendingStrengthSet(exerciseID: UUID, setID: UUID, reps: Int?,
                                   duration: Int?, weight: Double?, rest: Int, resistance: Int?) -> Bool {
-        guard var workout = activeWorkout,
+        guard !isManuallyPaused, !isPhoneRecoveryPending, var workout = activeWorkout,
               let e = workout.exercises.firstIndex(where: { $0.id == exerciseID }),
               let i = workout.exercises[e].sets.firstIndex(where: { $0.id == setID && !$0.isResolved }),
               !(currentSet?.id == setID && (currentSetEffortClock != nil || currentTimedSetCountdown != nil)),
@@ -2015,7 +2016,7 @@ final class StrengthWorkoutStore: ObservableObject {
     }
 
     func setLiveGroupRest(exerciseID: UUID, station: Int, round: Int) {
-        guard var workout = activeWorkout,
+        guard !isManuallyPaused, !isPhoneRecoveryPending, var workout = activeWorkout,
               let exercise = workout.exercises.first(where: { $0.id == exerciseID }),
               let groupID = exercise.groupID,
               exercise.groupStyle == .circuit || exercise.groupStyle == .superset else { return }
@@ -2032,7 +2033,7 @@ final class StrengthWorkoutStore: ObservableObject {
     /// rounds can move or be omitted; measured results keep their IDs.
     @discardableResult
     func editFutureStrengthRound(groupID: UUID, round: Int, moveTo: Int? = nil) -> Bool {
-        guard var workout = activeWorkout, round >= 0 else { return false }
+        guard !isManuallyPaused, !isPhoneRecoveryPending, var workout = activeWorkout, round >= 0 else { return false }
         let stations = workout.exercises.indices.filter { workout.exercises[$0].groupID == groupID }
         guard stations.count >= 2,
               stations.allSatisfy({ index in
@@ -2090,7 +2091,7 @@ final class StrengthWorkoutStore: ObservableObject {
     }
 
     var canUndoLatestStrengthSet: Bool {
-        guard let workout = activeWorkout, workout.captureDevice == .iPhone,
+        guard !isManuallyPaused, !isPhoneRecoveryPending, let workout = activeWorkout, workout.captureDevice == .iPhone,
               currentSetEffortClock == nil, currentTimedSetCountdown == nil,
               let (e, i) = latestStrengthSet(in: workout) else { return false }
         return workout.exercises[e].groupID == nil &&
@@ -2154,7 +2155,7 @@ final class StrengthWorkoutStore: ObservableObject {
 
     @discardableResult
     func replacePendingStrengthExercise(_ id: UUID, with replacement: Exercise) -> Bool {
-        guard !isFollowingSharedOrder, var workout = activeWorkout,
+        guard !isManuallyPaused, !isPhoneRecoveryPending, !isFollowingSharedOrder, var workout = activeWorkout,
               let index = workout.exercises.firstIndex(where: { $0.id == id }),
               workout.exercises[index].groupID == nil,
               workout.exercises[index].isEmbeddedRunningInterval != true,
@@ -2176,21 +2177,21 @@ final class StrengthWorkoutStore: ObservableObject {
     }
 
     func removeQueuedStrength(_ id: UUID) {
-        guard var workout = activeWorkout else { return }
+        guard !isManuallyPaused, !isPhoneRecoveryPending, var workout = activeWorkout else { return }
         workout.liveExecutionQueue = pendingExecutionQueue.filter { $0.id != id }
         activeWorkout = workout
         persistCheckpointNow()
     }
 
     func clearStrengthQueue() {
-        guard var workout = activeWorkout else { return }
+        guard !isManuallyPaused, !isPhoneRecoveryPending, var workout = activeWorkout else { return }
         workout.liveExecutionQueue = nil
         activeWorkout = workout
         persistCheckpointNow()
     }
 
     func moveQueuedStrengthToFront(_ id: UUID) {
-        guard var workout = activeWorkout else { return }
+        guard !isManuallyPaused, !isPhoneRecoveryPending, var workout = activeWorkout else { return }
         var entries = pendingExecutionQueue
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         let entry = entries.remove(at: index)
@@ -2658,14 +2659,14 @@ final class StrengthWorkoutStore: ObservableObject {
             draftDurationSeconds = updatedDuration
         }
 
-        if let weightKilograms {
+        if let weightKilograms, weightKilograms.isFinite {
             draftWeightKilograms = max(weightKilograms, 0)
         }
-        if let treadmillSpeedKilometersPerHour {
+        if let treadmillSpeedKilometersPerHour, treadmillSpeedKilometersPerHour.isFinite {
             draftTreadmillSpeedKilometersPerHour =
                 min(max(treadmillSpeedKilometersPerHour, 0), 30)
         }
-        if let treadmillInclinePercent {
+        if let treadmillInclinePercent, treadmillInclinePercent.isFinite {
             draftTreadmillInclinePercent =
                 min(max(treadmillInclinePercent, 0), 20)
         }
@@ -2685,14 +2686,14 @@ final class StrengthWorkoutStore: ObservableObject {
             )
         }
 
-        if let rpe {
+        if let rpe, rpe.isFinite {
             draftRPE = min(
                 max(rpe, 1),
                 10
             )
         }
 
-        if let rir {
+        if let rir, rir.isFinite {
             draftRIR = min(
                 max(rir, 0),
                 10
@@ -4809,6 +4810,10 @@ final class StrengthWorkoutStore: ObservableObject {
     }
 
     func completeCurrentDraftSet(completedAt: Date = Date()) {
+        completeCurrentDraftSet(completedAt: completedAt, motionEvidence: nil)
+    }
+
+    func completeCurrentDraftSet(completedAt: Date, motionEvidence: ATHLTHRepMotionEvidence?) {
         if activeWorkout?.captureDevice == .appleWatch && currentSet?.hybridPhaseKind == "free" { return }
         let effortMetric =
             activeWorkout?
@@ -4858,7 +4863,8 @@ final class StrengthWorkoutStore: ObservableObject {
             isWarmUp: draftWarmUp,
             restSeconds:
                 draftRestSeconds,
-            completedAt: completedAt
+            completedAt: completedAt,
+            motionEvidence: motionEvidence
         )
     }
 
@@ -4950,6 +4956,8 @@ final class StrengthWorkoutStore: ObservableObject {
             totalReps > 0
                 ? totalReps
                 : set.completedReps
+        // Manual corrections must not keep timings for a different rep count.
+        set.motionEvidence = set.motionEvidence?.validated(against: set.completedReps)
         set.completedDurationSeconds =
             totalDuration > 0
                 ? totalDuration
@@ -6088,7 +6096,7 @@ final class StrengthWorkoutStore: ObservableObject {
         to requestedCount: Int,
         correctRecordedSets: Bool = false
     ) -> Bool {
-        guard (1...20).contains(requestedCount),
+        guard !isManuallyPaused, !isPhoneRecoveryPending, (1...20).contains(requestedCount),
               var workout = activeWorkout,
               let exerciseIndex = workout.exercises.firstIndex(where: {
                   $0.id == exerciseID
@@ -6213,7 +6221,9 @@ final class StrengthWorkoutStore: ObservableObject {
         }
 
         activeWorkout = workout
-        if selectedExerciseID == exerciseID {
+        // Resizing the queue must not reload plan defaults over an active draft.
+        if selectedExerciseID == exerciseID,
+           currentSet?.id != selectedSetID || currentSet?.isResolved != false {
             reloadDraftFromCurrentSet()
         }
         persistCheckpointNow()
@@ -6325,7 +6335,7 @@ final class StrengthWorkoutStore: ObservableObject {
     /// from this active execution and their count remains auditable.
     @discardableResult
     func omitRemainingSetsOfCurrentExercise() -> Bool {
-        guard var workout = activeWorkout,
+        guard !isManuallyPaused, !isPhoneRecoveryPending, var workout = activeWorkout,
               workout.exercises.indices.contains(currentExerciseIndex)
         else { return false }
 

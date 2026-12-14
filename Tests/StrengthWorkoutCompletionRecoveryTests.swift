@@ -4,6 +4,37 @@ import XCTest
 
 final class StrengthWorkoutCompletionRecoveryTests: XCTestCase {
     @MainActor
+    func testResizePreservesLiveDraftAcrossRecovery() throws {
+        let owner = UUID()
+        defer {
+            UserDefaults.standard.removeObject(forKey: AccountLocalStorage.key("strengthActive", userID: owner))
+            UserDefaults.standard.removeObject(forKey: AccountLocalStorage.key("strengthHistory", userID: owner))
+            StrengthWorkoutCompletionJournal.remove(userID: owner)
+        }
+        let store = StrengthWorkoutStore()
+        store.switchAccount(owner)
+        store.startFreestyle(watchSessionID: nil, captureDevice: .iPhone)
+        store.appendExercise(Exercise(id: UUID(), origin: .publicCatalog, ownerID: nil,
+            name: "Bench Press", instructions: [], primaryMuscles: [], secondaryMuscles: [],
+            equipment: [], imageURL: nil, isVisibleOutsideOwnerLibrary: true), sets: 2, reps: 8)
+        let exercise = try XCTUnwrap(store.activeWorkout?.exercises.first)
+        let selected = try XCTUnwrap(store.currentSet?.id)
+        store.setDraft(reps: 13, weightKilograms: 62.5, restSeconds: 75, rpe: 7)
+        store.setDraft(weightKilograms: .nan, rpe: .infinity)
+        XCTAssertTrue(store.adjustActiveExerciseSetCount(exercise.id, to: 4))
+        XCTAssertTrue(store.adjustActiveExerciseSetCount(exercise.id, to: 3))
+        let recovered = StrengthWorkoutStore()
+        recovered.switchAccount(owner)
+        XCTAssertEqual(recovered.currentSet?.id, selected)
+        XCTAssertEqual(recovered.currentExercise?.sets.count, 3)
+        XCTAssertEqual(recovered.draftReps, 13)
+        XCTAssertEqual(recovered.draftWeightKilograms, 62.5)
+        XCTAssertEqual(recovered.draftRestSeconds, 75)
+        XCTAssertEqual(recovered.draftRPE, 7)
+        XCTAssertFalse(recovered.adjustActiveExerciseSetCount(exercise.id, to: 2))
+    }
+
+    @MainActor
     func testLeavingSharedOrderSurvivesAccountCheckpointRecovery() throws {
         let owner = UUID(), other = UUID(), action = UUID(), occurrence = UUID()
         defer {
@@ -123,6 +154,10 @@ final class StrengthWorkoutCompletionRecoveryTests: XCTestCase {
         XCTAssertFalse(store.selectSetForNow(exerciseID: item.id, setID: second.id))
         XCTAssertFalse(store.skipCurrentSet())
         XCTAssertFalse(store.addExtraSetToCurrentExercise())
+        XCTAssertFalse(store.adjustActiveExerciseSetCount(item.id, to: 4))
+        XCTAssertFalse(store.enqueueStrength(exerciseID: item.id, setID: second.id))
+        XCTAssertFalse(store.updatePendingStrengthSet(exerciseID: item.id, setID: second.id,
+            reps: 12, duration: nil, weight: 40, rest: 90, resistance: nil))
         store.appendExercise(exercise)
         let paused = try XCTUnwrap(store.activeWorkout)
         XCTAssertEqual(paused.exercises.map(\.id), original.exercises.map(\.id))

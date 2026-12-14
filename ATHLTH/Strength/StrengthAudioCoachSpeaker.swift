@@ -14,6 +14,7 @@ final class StrengthAudioCoachSpeaker:
     private let audioOwner = "strength-\(UUID().uuidString)"
     private var cueQueue = ATHLTHCoachCueQueue()
     private var localSpeechWatchdog: Task<Void, Never>?
+    private var activeLocalUtterance: AVSpeechUtterance?
     private var eventLedger = ATHLTHCoachEventLedger()
     private var customStrengthWorkoutID: UUID?
     private var customStrengthSlots: [UUID: Int] = [:]
@@ -54,6 +55,7 @@ final class StrengthAudioCoachSpeaker:
     func suspendPlayback() {
         playbackGeneration = UUID()
         pendingLocalSpokenEvent = nil
+        activeLocalUtterance = nil
         localSpeechWatchdog?.cancel()
         localSpeechWatchdog = nil
         cueQueue.reset()
@@ -210,8 +212,7 @@ final class StrengthAudioCoachSpeaker:
                     shouldRemember: rememberForReplay,
                     generation: generation
                 )
-                self.synthesizer.speak(utterance)
-                self.watchLocalSpeech(utterance)
+            self.playLocal(utterance)
             },
             onStarted: { [weak self] in
                 self?.markSpokenEventStarted(
@@ -237,8 +238,7 @@ final class StrengthAudioCoachSpeaker:
                 shouldRemember: rememberForReplay,
                 generation: generation
             )
-            synthesizer.speak(utterance)
-            watchLocalSpeech(utterance)
+        playLocal(utterance)
         }
     }
 
@@ -325,8 +325,7 @@ final class StrengthAudioCoachSpeaker:
         utterance.rate = Float(min(max(configuration.speechRate, 0.55), 0.65))
         utterance.volume = Float(min(max(configuration.speechVolume, 0.2), 1))
         activateLocalAudio(duck: configuration.duckOtherAudio)
-        synthesizer.speak(utterance)
-        watchLocalSpeech(utterance)
+        playLocal(utterance)
     }
 
     private func deliverNextQueuedCue() {
@@ -383,7 +382,9 @@ final class StrengthAudioCoachSpeaker:
     ) {
         let utteranceID = ObjectIdentifier(utterance)
         Task { @MainActor [weak self] in
-            guard let self else { return }
+            guard let self, let active = self.activeLocalUtterance,
+                  ObjectIdentifier(active) == utteranceID else { return }
+            self.activeLocalUtterance = nil
             // A very short utterance can finish before its didStart Task
             // executes. Finishing successfully is also playback evidence.
             if let pending = self.pendingLocalSpokenEvent,
@@ -412,7 +413,9 @@ final class StrengthAudioCoachSpeaker:
     ) {
         let utteranceID = ObjectIdentifier(utterance)
         Task { @MainActor [weak self] in
-            guard let self else { return }
+            guard let self, let active = self.activeLocalUtterance,
+                  ObjectIdentifier(active) == utteranceID else { return }
+            self.activeLocalUtterance = nil
             // Never acknowledge a cue that was cancelled before playback.
             if self.pendingLocalSpokenEvent.map({
                 ObjectIdentifier($0.utterance) == utteranceID
@@ -429,6 +432,14 @@ final class StrengthAudioCoachSpeaker:
         }
     }
 
+    // A cancellation for the previous countdown can arrive after the next
+    // number starts. Only the current utterance owns the watchdog and lease.
+    private func playLocal(_ utterance: AVSpeechUtterance) {
+        activeLocalUtterance = utterance
+        synthesizer.speak(utterance)
+        watchLocalSpeech(utterance)
+    }
+
     /// Reclaim the music ducking lease when iOS omits the TTS delegate
     /// callback after a route change or interruption.
     private func watchLocalSpeech(_ utterance: AVSpeechUtterance) {
@@ -443,6 +454,8 @@ final class StrengthAudioCoachSpeaker:
                 catch { return }
                 guard !Task.isCancelled, let self else { return }
                 if !self.synthesizer.isSpeaking && !self.azureSpeech.isBusy {
+                    self.activeLocalUtterance = nil
+                    self.pendingLocalSpokenEvent = nil
                     self.localSpeechWatchdog = nil
                     self.deactivateAudioSession()
                     self.deliverNextQueuedCue()
@@ -451,6 +464,8 @@ final class StrengthAudioCoachSpeaker:
             }
             guard !Task.isCancelled, let self,
                   !self.azureSpeech.isBusy else { return }
+            self.activeLocalUtterance = nil
+            self.pendingLocalSpokenEvent = nil
             self.synthesizer.stopSpeaking(at: .immediate)
             self.localSpeechWatchdog = nil
             self.deactivateAudioSession()

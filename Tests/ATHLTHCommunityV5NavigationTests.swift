@@ -4,6 +4,15 @@ import UIKit
 
 /// Clubs is a standalone sidebar destination, not a Community tab.
 final class ATHLTHCommunityV5NavigationTests: XCTestCase {
+    func testDelayedStartsStayVisibleWithoutDisplacingUpcomingWorkouts() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let rows = CommunityOverviewPolicy.partitionPlanned([60, -300, 0, -10, 120, 180, 999], now: now) {
+            $0 == 999 ? nil : now.addingTimeInterval(Double($0))
+        }
+        XCTAssertEqual(rows.delayed, [-10, -300])
+        XCTAssertEqual(rows.upcoming, [0, 60, 120, 180])
+    }
+
     func testFriendsShareRankAndGapUsesNearestBetterResult() {
         XCTAssertEqual(CommunityOverviewPolicy.friendRank(score: 8, others: [8, 9, 3]), 2)
         XCTAssertEqual(CommunityOverviewPolicy.nextGap(score: 8, others: [12, 9, 8, 3], lowerWins: false), 1)

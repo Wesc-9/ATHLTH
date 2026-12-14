@@ -417,7 +417,13 @@ struct ATHLTHRepMotionDetector {
             }
         } else {
             if signed < -0.15 { inward += -signed * dt; returnActive += dt }
-            else if signed > 0.35 { resetCycle(); return count }
+            else if signed > 0.35 {
+                // Reversing again before a full return is an incomplete repetition.
+                // Keep confirmed counts, but exclude this set from tempo learning.
+                uninterrupted = false
+                resetCycle()
+                return count
+            }
             if inward >= max(profile.minimumReturn, outward * 0.8) {
                 if timestamp - cycleStart >= profile.minimumCycleSeconds && count < 100 {
                     count += 1

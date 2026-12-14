@@ -204,6 +204,9 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     private var pendingStrengthWeight: (
         workoutID: UUID, exercise: Int, set: Int, value: Double, changedAt: Date
     )?
+    private var pendingStrengthReps: (
+        workoutID: UUID, exercise: Int, set: Int, name: String?, value: Int, changedAt: Date
+    )?
     @Published private(set) var liveSurfaceConfiguration:
         ATHLTHLiveWorkoutSurfaceConfiguration =
             ATHLTHLiveWorkoutPreferencesStore.load()
@@ -1692,6 +1695,17 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         ) else { return }
 
         var accepted = snapshot
+        // A delayed intermediate phone echo must not undo consecutive Crown ticks.
+        if let pending = pendingStrengthReps {
+            if pending.workoutID == snapshot.workoutID, pending.exercise == snapshot.exerciseIndex,
+               pending.set == snapshot.setIndex, pending.name == snapshot.exerciseName,
+               !snapshot.currentExerciseComplete, !snapshot.allExercisesComplete,
+               pending.value != snapshot.draftReps, Date().timeIntervalSince(pending.changedAt) < 2 {
+                accepted.draftReps = pending.value
+            } else {
+                pendingStrengthReps = nil
+            }
+        }
         if let pending = pendingStrengthWeight {
             if pending.workoutID != snapshot.workoutID || pending.exercise != snapshot.exerciseIndex ||
                 pending.set != snapshot.setIndex || snapshot.currentExerciseComplete {
@@ -2763,6 +2777,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
         if let reps {
             snapshot.draftReps = max(reps, 0)
+            pendingStrengthReps = (snapshot.workoutID, snapshot.exerciseIndex, snapshot.setIndex,
+                                   snapshot.exerciseName, snapshot.draftReps, Date())
         }
         if let durationSeconds {
             let next = min(max(durationSeconds, 0), 7_200)
@@ -2771,7 +2787,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             }
             snapshot.draftDurationSeconds = next
         }
-        if let weightKilograms {
+        if let weightKilograms, weightKilograms.isFinite {
             let total = min(max(weightKilograms, 0), 999)
             snapshot.draftWeightKilograms = total
             pendingStrengthWeight = (
@@ -2788,11 +2804,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             snapshot.draftRestSeconds =
                 min(max(restSeconds, 0), 600)
         }
-        if let rpe {
+        if let rpe, rpe.isFinite {
             snapshot.draftRPE =
                 min(max(rpe, 1), 10)
         }
-        if let rir {
+        if let rir, rir.isFinite {
             snapshot.draftRIR =
                 min(max(rir, 0), 10)
         }
@@ -4849,6 +4865,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         strengthStatusCoachTask?.cancel()
         strengthStatusCoachTask = nil
         pendingStrengthWeight = nil
+        pendingStrengthReps = nil
         strengthCommandJournal = []
         publish {
             self.strengthSession = nil
@@ -5104,6 +5121,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             recovering: recoveryInProgress,
             healthKitSessionInProgress: healthKitUnfinished
         ) else { return }
+        pendingStrengthReps = nil
+        pendingStrengthWeight = nil
         pendingWatchCoachReplay = nil
         pendingLocalCoachEvent = nil
         audioCoachActivationGeneration = UUID()
