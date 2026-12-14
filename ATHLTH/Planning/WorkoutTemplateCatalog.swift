@@ -13708,6 +13708,27 @@ struct StudioTimeBudget {
     let keepCooldown: Bool
     let keepSets: Bool
 
+    static func reducedLoad(_ source: [WorkoutTemplateBlock]) -> [WorkoutTemplateBlock] {
+        var lighter = source
+        for i in lighter.indices where StudioTimeBudget.ordinaryStrength(lighter[i]) && lighter[i].resolvedPhase == .main {
+            if (lighter[i].setCount ?? 1) >= 3 { lighter[i].setCount = (lighter[i].setCount ?? 1) - 1 }
+            if let effort = lighter[i].targetEffortRPE, effort > 6 {
+                lighter[i].targetEffortRPE = 6; lighter[i].targetWeightKilograms = nil
+            }
+        }
+        return lighter
+    }
+
+    // A preview only. Coach reports short rests without applying changes.
+    static func restAdjusted(_ source: [WorkoutTemplateBlock], minimum: TimeInterval) -> [WorkoutTemplateBlock] {
+        var preview = source
+        for i in source.indices where ordinaryStrength(source[i]) &&
+            (source[i].setCount ?? 1) > 1 && (source[i].restBetweenSetsSeconds ?? 90) < minimum {
+            preview[i].restBetweenSetsSeconds = minimum
+        }
+        return preview
+    }
+
     static func ordinaryStrength(_ step: WorkoutTemplateBlock) -> Bool {
         step.kind == .exercise && step.groupID == nil && step.groupKind == nil &&
         step.executionGroupID == nil && step.executionRound == nil && step.assessmentMethod == nil &&
@@ -13969,13 +13990,7 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
                 revised: localizedLoad == source ? nil : localizedLoad))
         }
         if let readiness = freshReadiness, readiness.state == .recover || readiness.state == .takeItEasy {
-            var lighter = source
-            for i in lighter.indices where StudioTimeBudget.ordinaryStrength(lighter[i]) && lighter[i].resolvedPhase == .main {
-                if (lighter[i].setCount ?? 1) >= 3 { lighter[i].setCount = (lighter[i].setCount ?? 1) - 1 }
-                if let effort = lighter[i].targetEffortRPE, effort > 6 {
-                    lighter[i].targetEffortRPE = 6; lighter[i].targetWeightKilograms = nil
-                }
-            }
+            let lighter = StudioTimeBudget.reducedLoad(source)
             result.append(Proposal(title: "Tilpass til dagsformen", reason: lighter == source ? "Ferske målinger tilsier en roligere økt. Vurder å redusere intensiteten manuelt; ingen trygg automatisk justering av disse deløktene." : "Færre arbeidssett eller lavere eksplisitt innsatsmål. Ingen økning i belastning.", revised: lighter == source ? nil : lighter))
         } else if usesPersonalEvidence {
             result.append(Proposal(title: "Dagsform", reason: freshReadiness == nil ? "Ingen fersk, relevant dagsform tilgjengelig. Coach gjetter ikke." : "Ingen automatisk økning i belastning basert på dagsformen.", revised: nil))
@@ -14029,7 +14044,8 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
         } else {
             result.insert(Proposal(title: "Varighet", reason: "Sett et tidsmål for åpne deløkter for å beregne total tid.", revised: nil), at: 0)
         }
-        let shortRests = source.filter { StudioTimeBudget.ordinaryStrength($0) && ($0.setCount ?? 1) > 1 && ($0.restBetweenSetsSeconds ?? 90) < 60 }
+        let restPreview = StudioTimeBudget.restAdjusted(source, minimum: 60)
+        let shortRests = zip(source, restPreview).filter { $0.0.restBetweenSetsSeconds != $0.1.restBetweenSetsSeconds }
         if !shortRests.isEmpty {
             result.append(Proposal(title: "Pauser mellom sett", reason: "\(shortRests.count) øvelse(r) har under ett minutts pause. Vurder lengre pauser ved krevende arbeidssett; sirkeltrening og intervaller beholdes.", revised: nil))
         }

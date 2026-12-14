@@ -229,8 +229,11 @@ final class ATHLTHWorkoutQuickGoalTests: XCTestCase {
         pause.activityTag = "active_recovery"
         pause.targetHeartRateZone = 1
         let source = [effort, pause]
-        XCTAssertEqual(ATHLTHWorkoutImprovementPolicy.reducedLoad(source), source)
-        XCTAssertNil(ATHLTHWorkoutImprovementPolicy.shorter(source, minutes: 1))
+        XCTAssertEqual(StudioTimeBudget.reducedLoad(source), source)
+        let budget = StudioTimeBudget(source: source, timeLimit: 1, keepWarmup: false,
+                                      keepCooldown: false, keepSets: false)
+        XCTAssertNil(budget.fitTime(240).revised)
+        XCTAssertEqual(StudioTimeBudget.restAdjusted(source, minimum: 180), source)
     }
 
     func testGoalLedStrengthRestAndTimeChangesAreExplicitAndNonDestructive() {
@@ -241,12 +244,12 @@ final class ATHLTHWorkoutQuickGoalTests: XCTestCase {
         exercise.restBetweenSetsSeconds = 45
         let warmup = part("Warmup", phase: .warmup, order: 1)
         let source = [warmup, exercise]
-        let stronger = ATHLTHWorkoutImprovementPolicy.restAdjusted(source, minimum: 180)
+        let stronger = StudioTimeBudget.restAdjusted(source, minimum: 180)
         XCTAssertEqual(stronger[1].restBetweenSetsSeconds, 180)
         XCTAssertEqual(stronger[1].setCount, 4)
         XCTAssertEqual(stronger[0], warmup)
         XCTAssertEqual(source[1].restBetweenSetsSeconds, 45)
-        let lighter = ATHLTHWorkoutImprovementPolicy.reducedLoad(source)
+        let lighter = StudioTimeBudget.reducedLoad(source)
         XCTAssertEqual(lighter[1].setCount, 3)
         XCTAssertEqual(lighter[0], warmup)
     }
