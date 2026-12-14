@@ -119,3 +119,65 @@ final class ATHLTHRepMotionPersonalizationTests: XCTestCase {
         XCTAssertNil(summary.calibration(profile: .curl, confirmed: 4))
     }
 }
+
+
+extension ATHLTHRepMotionDetectorTests {
+    func testCycleTimingAndQuietReviewAreDraftOnly() {
+        var detector = ATHLTHRepMotionDetector(profile: .curl)
+        var time = 0.0
+        detector.ingest(timestamp: time, x: 0, y: 0, z: 0)
+        for rate in Array(repeating: 1.0, count: 20) + Array(repeating: -1.0, count: 20) {
+            time += 0.05
+            detector.ingest(timestamp: time, x: rate, y: 0, z: 0)
+        }
+        XCTAssertEqual(detector.count, 1)
+        let cycle = detector.summary.timings(confirmed: 1, uninterrupted: detector.uninterrupted)?.first
+        XCTAssertNotNil(cycle)
+        XCTAssertGreaterThan(cycle?.elapsed ?? 0, 1)
+        XCTAssertLessThanOrEqual(cycle?.activeSeconds ?? 100, cycle?.elapsed ?? 0)
+        XCTAssertNil(detector.summary.timings(confirmed: 2, uninterrupted: true))
+        for _ in 0..<80 {
+            time += 0.05
+            detector.ingest(timestamp: time, x: 0, y: 0, z: 0)
+        }
+        XCTAssertFalse(detector.suggestsReview)
+        for _ in 0..<100 {
+            time += 0.05
+            detector.ingest(timestamp: time, x: 0, y: 0, z: 0)
+        }
+        XCTAssertTrue(detector.suggestsReview)
+        XCTAssertEqual(detector.count, 1)
+        detector.interrupt()
+        XCTAssertFalse(detector.suggestsReview)
+        XCTAssertEqual(detector.count, 1)
+        XCTAssertNil(detector.summary.timings(confirmed: 1, uninterrupted: detector.uninterrupted))
+    }
+
+    func testGapDoesNotSuggestReview() {
+        var detector = ATHLTHRepMotionDetector()
+        var time = 0.0
+        detector.ingest(timestamp: time, x: 0, y: 0, z: 0)
+        for rate in Array(repeating: 1.0, count: 20) + Array(repeating: -1.0, count: 20) {
+            time += 0.05
+            detector.ingest(timestamp: time, x: rate, y: 0, z: 0)
+        }
+        detector.ingest(timestamp: time + 20, x: 0, y: 0, z: 0)
+        XCTAssertFalse(detector.suggestsReview)
+        XCTAssertFalse(detector.uninterrupted)
+    }
+}
+
+extension ATHLTHRepMotionPersonalizationTests {
+    func testStableCatalogIdentityAndBoundedLearning() {
+        XCTAssertEqual(ATHLTHRepMotionProfile.forLibraryExercise(UUID(uuidString: "eb73c410-e1a7-98dc-36b4-594464a34407")), .curl)
+        XCTAssertEqual(ATHLTHRepMotionProfile.forLibraryExercise(UUID(uuidString: "e171cb0d-00a2-2eba-435e-aa2b88343d16")), .lateralRaise)
+        XCTAssertNil(ATHLTHRepMotionProfile.forLibraryExercise(UUID()))
+        XCTAssertNil(ATHLTHRepMotionProfile.forLibraryExercise(nil))
+        let previous = ATHLTHRepMotionCalibration(profile: "curl", excursion: 0.65)
+        let candidate = ATHLTHRepMotionCalibration(profile: "curl", excursion: 0.85)
+        let merged = previous.incorporating(candidate, profile: .curl)
+        XCTAssertEqual(merged.confirmedSets, 2)
+        XCTAssertGreaterThan(merged.excursion, previous.excursion)
+        XCTAssertLessThan(merged.excursion, 0.72)
+    }
+}

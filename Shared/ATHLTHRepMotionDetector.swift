@@ -1,8 +1,7 @@
 import Foundation
 
-/// Initial heuristic profiles, not validated exercise recognition. Match
-/// exact localized names only; unknown or unsupported movements use manual
-/// input rather than inventing a count.
+/// Initial heuristic profiles, not validated exercise recognition. Live
+/// selection uses audited catalog identifiers; unknown movements stay manual.
 enum ATHLTHRepMotionProfile: String, Equatable {
     case generic, curl, lateralRaise
 
@@ -19,6 +18,19 @@ enum ATHLTHRepMotionProfile: String, Equatable {
             return .lateralRaise
         default:
             return nil
+        }
+    }
+
+    /// IDs derived from the immutable athlth-native: catalog slugs.
+    static func forLibraryExercise(_ id: UUID?) -> Self? {
+        switch id?.uuidString.lowercased() {
+        case "eb73c410-e1a7-98dc-36b4-594464a34407", // dumbbell-curl
+             "86bcfff3-e067-186b-d563-b35c79a87e93": // hammer-curl
+            return .curl
+        case "e171cb0d-00a2-2eba-435e-aa2b88343d16", // lateral-raise
+             "a928c504-6547-3ade-9fbb-0f170bbd8ed4": // lateral-raise-unspecified
+            return .lateralRaise
+        default: return nil
         }
     }
 
@@ -52,11 +64,42 @@ enum ATHLTHRepMotionVoiceLevel: String, CaseIterable, Identifiable {
     }
 }
 
+/// The detector observes wrist rotation, not muscle tension or load.
+/// Outward/return are sensor phases, not guaranteed concentric/eccentric phases.
+struct ATHLTHRepMotionCycle: Equatable {
+    let elapsed: Double
+    let outwardActive: Double
+    let returnActive: Double
+    let excursion: Double
+
+    var activeSeconds: Double { outwardActive + returnActive }
+}
+
 /// Aggregate only complete detected cycles, never retain raw sensor samples.
 struct ATHLTHRepMotionCycleSummary {
     private(set) var count = 0
     private(set) var smallest = Double.infinity
     private(set) var largest = 0.0
+    private(set) var cycles: [ATHLTHRepMotionCycle] = []
+
+    // No timing for corrected counts, interrupted sensor streams or legacy
+    // aggregates without complete cycle timings.
+    func timings(confirmed: Int, uninterrupted: Bool) -> [ATHLTHRepMotionCycle]? {
+        guard uninterrupted, confirmed > 0, count == confirmed,
+              cycles.count == confirmed else { return nil }
+        return cycles
+    }
+
+    mutating func record(cycle: ATHLTHRepMotionCycle) {
+        guard cycles.count < 100, cycle.elapsed.isFinite, cycle.elapsed > 0,
+              cycle.outwardActive.isFinite, cycle.returnActive.isFinite,
+              cycle.outwardActive > 0, cycle.returnActive > 0,
+              cycle.activeSeconds <= cycle.elapsed + 0.001,
+              cycle.excursion.isFinite, cycle.excursion > 0 else { return }
+        record(excursion: cycle.excursion)
+        cycles.append(cycle)
+    }
+
 
     mutating func record(excursion: Double) {
         guard excursion.isFinite, excursion > 0 else { return }
@@ -78,6 +121,20 @@ struct ATHLTHRepMotionCycleSummary {
 struct ATHLTHRepMotionCalibration: Codable, Equatable {
     let profile: String
     let excursion: Double
+    // Optional for previously stored V1 calibrations.
+    var confirmedSets: Int? = nil
+
+    func incorporating(_ candidate: Self, profile: ATHLTHRepMotionProfile) -> Self {
+        guard self.profile == profile.rawValue, candidate.profile == self.profile else { return candidate }
+        let prior = min(20, max(1, confirmedSets ?? 1))
+        // Bound the influence of a single confirmed set, including outliers.
+        let previous = threshold(for: profile)
+        let next = candidate.threshold(for: profile)
+        let bounded = min(previous * 1.10, max(previous * 0.90, next))
+        return Self(profile: self.profile,
+                    excursion: previous + (bounded - previous) / Double(prior + 1),
+                    confirmedSets: min(20, prior + 1))
+    }
 
     func threshold(for profile: ATHLTHRepMotionProfile) -> Double {
         guard self.profile == profile.rawValue, excursion.isFinite else {
@@ -113,6 +170,22 @@ struct ATHLTHRepMotionDetector {
     private var inward = 0.0
     private var cycleStart: Double?
     private var returning = false
+    private var outwardActive = 0.0
+    private var returnActive = 0.0
+    private var quietSince: Double?
+    private(set) var suggestsReview = false
+    private(set) var uninterrupted = true
+    private let reviewQuietSeconds: Double = 8
+
+    /// Preserve completed reps across a review/continue transition but do
+    /// not bridge a partial rep or claim uninterrupted timing.
+    mutating func interrupt() {
+        resetCycle()
+        lastTimestamp = nil
+        quietSince = nil
+        suggestsReview = false
+        uninterrupted = false
+    }
 
     init(profile: ATHLTHRepMotionProfile = .generic, calibration: ATHLTHRepMotionCalibration? = nil) {
         self.profile = profile
@@ -124,44 +197,57 @@ struct ATHLTHRepMotionDetector {
     private mutating func resetCycle() {
         axis = nil; direction = 0; outward = 0; inward = 0
         cycleStart = nil; returning = false
+        outwardActive = 0; returnActive = 0
     }
 
     @discardableResult
     mutating func ingest(timestamp: Double, x: Double, y: Double, z: Double) -> Int {
         guard timestamp.isFinite, x.isFinite, y.isFinite, z.isFinite else {
-            resetCycle(); lastTimestamp = nil; return count
+            interrupt(); return count
         }
         let previous = lastTimestamp
         lastTimestamp = timestamp
         guard let previous else { return count }
         let dt = timestamp - previous
-        guard dt > 0, dt <= 0.25 else { resetCycle(); return count }
+        guard dt > 0, dt <= 0.25 else { interrupt(); return count }
         let rates = [x, y, z]
-        guard rates.allSatisfy({ abs($0) <= 12 }) else { resetCycle(); return count }
+        guard rates.allSatisfy({ abs($0) <= 12 }) else { interrupt(); return count }
+        if count > 0 && rates.allSatisfy({ abs($0) <= 0.15 }) {
+            if quietSince == nil { quietSince = timestamp }
+            if let quietSince, timestamp - quietSince >= reviewQuietSeconds {
+                suggestsReview = true
+            }
+        } else {
+            quietSince = nil
+            suggestsReview = false
+        }
         if let cycleStart, timestamp - cycleStart > 10 { resetCycle() }
         if axis == nil {
             guard let dominant = rates.indices.max(by: { abs(rates[$0]) < abs(rates[$1]) }),
                   abs(rates[dominant]) >= 0.45 else { return count }
             axis = dominant
             direction = rates[dominant] > 0 ? 1 : -1
-            cycleStart = timestamp
+            cycleStart = previous
         }
         guard let axis, let cycleStart else { return count }
         let signed = rates[axis] * direction
         if !returning {
-            if signed > 0.15 { outward += signed * dt }
+            if signed > 0.15 { outward += signed * dt; outwardActive += dt }
             else if signed < -0.25 {
                 guard outward >= (calibration?.threshold(for: profile) ?? profile.minimumExcursion) else { resetCycle(); return count }
                 returning = true
                 inward = -signed * dt
+                returnActive = dt
             }
         } else {
-            if signed < -0.15 { inward += -signed * dt }
+            if signed < -0.15 { inward += -signed * dt; returnActive += dt }
             else if signed > 0.35 { resetCycle(); return count }
             if inward >= max(profile.minimumReturn, outward * 0.8) {
                 if timestamp - cycleStart >= profile.minimumCycleSeconds && count < 100 {
                     count += 1
-                    summary.record(excursion: outward)
+                    summary.record(cycle: ATHLTHRepMotionCycle(
+                        elapsed: timestamp - cycleStart, outwardActive: outwardActive,
+                        returnActive: returnActive, excursion: outward))
                 }
                 resetCycle()
             }
@@ -189,7 +275,8 @@ extension WatchStrengthSessionSnapshot {
 
     var motionRepProfile: ATHLTHRepMotionProfile? {
         guard motionRepSetSupported else { return nil }
-        return ATHLTHRepMotionProfile.forExercise(exerciseName)
+        return ATHLTHRepMotionProfile.forLibraryExercise(
+            exerciseQueue?.first(where: { $0.index == exerciseIndex })?.libraryExerciseID)
     }
 
     var motionRepSetKey: ATHLTHRepMotionSetKey? {

@@ -9082,12 +9082,10 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     func motionCalibrationKey(for snapshot: WatchStrengthSessionSnapshot) -> String? {
         guard let owner = workoutOwnerID,
               owner == WatchRouteStore.shared.companionAccountID,
-              let profile = snapshot.motionRepProfile, let name = snapshot.exerciseName else { return nil }
-        let exercise = snapshot.exerciseQueue?.first(where: { $0.index == snapshot.exerciseIndex })
-        let identity = exercise?.libraryExerciseID?.uuidString ??
-            name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-                .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return "athlth.watch.motion.calibration.v1.\(owner.uuidString).\(profile.rawValue).\(identity)"
+              let profile = snapshot.motionRepProfile,
+              let identity = snapshot.exerciseQueue?.first(where: { $0.index == snapshot.exerciseIndex })?.libraryExerciseID else { return nil }
+        let wrist = WKInterfaceDevice.current().wristLocation.rawValue
+        return "athlth.watch.motion.calibration.v2.\(owner.uuidString).\(profile.rawValue).\(identity.uuidString).\(wrist)"
     }
 
     private func speakCriticalCountdown(
