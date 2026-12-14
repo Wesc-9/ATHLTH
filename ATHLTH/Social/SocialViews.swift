@@ -1309,6 +1309,19 @@ struct SocialActivityCard: View {
 
             Spacer()
 
+            if communityStyle, canChallenge, !social.isMuted(item.actor.userID) {
+                NavigationLink {
+                    DirectMessageThreadView(friend: item.actor)
+                } label: {
+                    Image(systemName: "paperplane")
+                        .foregroundStyle(accent)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Send private message", norwegian: "Send privat melding"))
+            }
+
             if !item.comments.isEmpty {
                 Label(
                     "\(item.comments.count)",

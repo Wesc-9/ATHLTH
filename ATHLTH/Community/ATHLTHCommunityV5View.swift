@@ -198,7 +198,7 @@ struct ATHLTHCommunityV5View: View {
                                 weeklyChallengeHighlight(friends)
                             }
                             .padding(.horizontal, 14)
-                            .frame(width: contentWidth)
+                        .frame(width: min(viewport.size.width, 760))
                             .frame(maxWidth: .infinity)
                         }
 
@@ -336,35 +336,60 @@ struct ATHLTHCommunityV5View: View {
         let pending = pendingActionCount
         let upcoming = upcomingSharedWorkouts
         let invites = tournamentInvitations
-        let clubs = session.signedIn ? groups.joinedGroups : []
-        let next = upcomingGathering
         return LazyVStack(alignment: .leading, spacing: 20) {
-            if pending > 0 { pendingActions(count: pending) }
-            if !invites.isEmpty { tournamentRequests(invites) }
-            CommunityFriendRail(friends: friends)
+            if !invites.isEmpty && pending + invites.count > 1 {
+                DisclosureGroup {
+                    if pending > 0 { pendingActions(count: pending) }
+                    tournamentRequests(invites)
+                } label: {
+                    Label(tr("Invitations and requests", "Invitasjoner og forespørsler"), systemImage: "tray.full")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text((pending + invites.count).formatted()).bold()
+                }
+                .tint(CommunityReferenceStyle.darkGold)
+                .padding(14).communityReferenceCard()
+            } else if pending > 0 {
+                pendingActions(count: pending)
+            } else if !invites.isEmpty {
+                tournamentRequests(invites)
+            }
+            CommunityFriendRail(friends: friends, isActive: isActive, refreshed: lastBackgroundRefreshAt)
+            liveLobbyLinks
             if !upcoming.isEmpty { sharedWorkoutsSection(upcoming) }
             communityShortcuts(wide: wide)
             if wide && !friends.isEmpty {
                 HStack(alignment: .top, spacing: 22) {
                     VStack(alignment: .leading, spacing: 20) {
-                        if !friends.isEmpty { CommunityFriendActivity(friends: friends) }
+                        if !friends.isEmpty { CommunityFriendActivity(friends: friends, isActive: isActive, refreshed: lastBackgroundRefreshAt) }
                         competitionSection
                     }.frame(maxWidth: .infinity)
                     VStack(alignment: .leading, spacing: 20) {
-                        if let next { gatheringSection(next) }
-                        myClubsSection(clubs, friends: friends)
+                        nextGatheringCard
+                        myClubsSection
                         if !friends.isEmpty { CommunityComparison(friends: friends, isActive: isActive) }
                     }.frame(maxWidth: .infinity)
                 }
             } else {
-                if let next { gatheringSection(next) }
+                nextGatheringCard
                 competitionSection
-                if !friends.isEmpty { CommunityFriendActivity(friends: friends) }
-                myClubsSection(clubs, friends: friends)
+                if !friends.isEmpty { CommunityFriendActivity(friends: friends, isActive: isActive, refreshed: lastBackgroundRefreshAt) }
+                myClubsSection
                 if !friends.isEmpty { CommunityComparison(friends: friends, isActive: isActive) }
             }
         }
         .accessibilityIdentifier("athlth-community-overview")
+        .sheet(item: $selectedWorkout) { selected in
+            if session.signedIn, social.currentUserID == session.profile.userID,
+               let current = social.workoutInvites.first(where: {
+                   $0.id == selected.id && $0.participant.userID == session.profile.userID &&
+                   $0.participant.state == .accepted && !$0.session.lobbyClosed
+               }) {
+                WorkoutInviteLaunchSheet(invite: current)
+            } else {
+                Text(tr("Workout no longer available", "Økten er ikke lenger tilgjengelig"))
+            }
+        }
     }
 
     private func communityShortcuts(wide: Bool) -> some View {
@@ -372,7 +397,14 @@ struct ATHLTHCommunityV5View: View {
             HStack {
                 editorialHeading(tr("Explore", "Utforsk"))
                 Spacer()
-                NavigationLink { TrainTogetherMarketplaceView(initialCreationMode: .physical) } label: {
+                Menu {
+                    NavigationLink { TrainTogetherMarketplaceView(initialCreationMode: .physical) } label: {
+                        Label(tr("In person", "Fysisk sammen"), systemImage: "person.2")
+                    }
+                    NavigationLink { TrainTogetherMarketplaceView(initialCreationMode: .remote) } label: {
+                        Label(tr("In different places", "Hver for seg"), systemImage: "globe")
+                    }
+                } label: {
                     Label(tr("Plan a workout", "Planlegg økt"), systemImage: "plus")
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 14).padding(.vertical, 9)
@@ -502,6 +534,45 @@ struct ATHLTHCommunityV5View: View {
             }.count
     }
 
+    private var liveLobbies: [SocialWorkoutSessionRecord] {
+        let owner = session.profile.userID
+        guard session.signedIn, social.currentUserID == owner else { return [] }
+        let eligible = Set(social.workoutParticipants.filter {
+            $0.userID == owner && ($0.state == .accepted || $0.state == .creator)
+                && $0.workoutFinishedAt == nil && !$0.isTraining
+        }.map(\.sessionID))
+        return social.workoutSessions.filter {
+            $0.status == .active && $0.resolvedWorkoutPhase == .active &&
+            $0.endedAt == nil && eligible.contains($0.id)
+        }
+    }
+
+    @State private var selectedWorkout: SocialWorkoutInviteDisplay?
+
+    @ViewBuilder
+    private func lobbyLink<LabelContent: View>(_ workout: SocialWorkoutSessionRecord,
+                                                @ViewBuilder label: () -> LabelContent) -> some View {
+        if workout.creatorID != session.profile.userID,
+           let invite = social.workoutInvites.first(where: {
+               $0.session.id == workout.id && $0.participant.userID == session.profile.userID &&
+               $0.participant.state == .accepted
+           }) {
+            Button { selectedWorkout = invite } label: { label() }
+        } else {
+            NavigationLink { TrainTogetherCreatorLobbyView(sessionID: workout.id) } label: { label() }
+        }
+    }
+
+    private var liveLobbyLinks: some View {
+        ForEach(liveLobbies) { workout in
+            lobbyLink(workout) {
+                overviewRow(workout.title, detail: tr("In progress · Open lobby", "Pågår nå · Åpne lobby"),
+                            symbol: "waveform.path.ecg")
+                    .padding(12).communityReferenceCard()
+            }.buttonStyle(.plain)
+        }
+    }
+
     private var upcomingSharedWorkouts: [SocialWorkoutSessionRecord] {
         guard session.signedIn, social.currentUserID == session.profile.userID else { return [] }
         let owner = session.profile.userID
@@ -556,9 +627,7 @@ struct ATHLTHCommunityV5View: View {
         return VStack(alignment: .leading, spacing: 10) {
             editorialHeading(tr("Upcoming shared workouts", "Kommende fellesøkter"))
             ForEach(workouts) { workout in
-                NavigationLink {
-                    TrainTogetherCreatorLobbyView(sessionID: workout.id)
-                } label: {
+                lobbyLink(workout) {
                     if workout.id == workouts.first?.id {
                         CommunityUpcomingWorkoutCard(workout: workout, participants: grouped[workout.id] ?? [])
                     } else if let date = scheduledDate(workout) {
@@ -609,6 +678,31 @@ struct ATHLTHCommunityV5View: View {
         }
     }
 
+    private func duelDetail(_ challenge: ATHLTHChallenge) -> String {
+        let fallback = tr("Duel", "Duell") + " · " + challenge.sport.title
+        let board = challenges.leaderboard(for: challenge.id)
+        guard board.count >= 2, board.allSatisfy({ $0.score != nil }),
+              let mine = board.first(where: { $0.participant.userID == session.profile.userID }),
+              let rank = mine.rank, let value = mine.score else { return fallback }
+        let rule = challenge.rules.scoring
+        let unit: String
+        switch rule {
+        case .fastestDistance, .fastestRoute, .heartRateZoneTime: unit = "s"
+        case .mostDistance, .farthestInTime: unit = "m"
+        case .heaviestWeight, .exerciseVolume, .workoutVolume: unit = "kg"
+        case .mostReps: unit = "reps"
+        }
+        func display(_ number: Double) -> String {
+            number.formatted(.number.precision(.fractionLength(0...2))) + " " + unit
+        }
+        var label = "#\(rank) · " + display(value)
+        if let gap = CommunityOverviewPolicy.nextGap(score: value, others: board.compactMap(\.score),
+                                                      lowerWins: rule.prefersLowerScore) {
+            label += " · " + display(gap) + tr(" behind", " bak")
+        }
+        return label
+    }
+
     @ViewBuilder
     private var competitionSection: some View {
         let tournaments = activeTournaments
@@ -620,11 +714,17 @@ struct ATHLTHCommunityV5View: View {
                     NavigationLink {
                         ATHLTHTournamentLiveDetailView(tournament: tournament)
                     } label: {
-                        overviewRow(tournament.title,
-                                    detail: tournament.displayFormatTitle + " · " +
-                                        (tournament.status == "inviting" ? tr("Inviting", "Invitasjonsfase") : tr("Active", "Pågår")),
-                                    symbol: tournament.displayFormatSymbol)
-                            .padding(14).communityReferenceCard()
+                        VStack(alignment: .leading, spacing: 6) {
+                            overviewRow(tournament.title,
+                                        detail: tournament.displayFormatTitle + " · " +
+                                            (tournament.status == "inviting" ? tr("Inviting", "Invitasjonsfase") : tr("Active", "Pågår")),
+                                        symbol: tournament.displayFormatSymbol)
+                            if tournament.status != "inviting", !tournament.isDuel, !tournament.singleEventMode,
+                               tournamentSnapshot?.members.contains(tournament.id) == true {
+                                CommunityTournamentScore(tournamentID: tournament.id, owner: session.profile.userID,
+                                                         active: isActive && scenePhase == .active, refreshed: lastBackgroundRefreshAt)
+                            }
+                        }.padding(14).communityReferenceCard()
                     }.buttonStyle(.plain)
                 }
                 ForEach(Array(duels.prefix(3))) { challenge in
@@ -632,7 +732,7 @@ struct ATHLTHCommunityV5View: View {
                         ChallengeDetailView(challengeID: challenge.id)
                     } label: {
                         overviewRow(challenge.title,
-                                    detail: tr("Duel", "Duell") + " · " + challenge.sport.title,
+                                    detail: duelDetail(challenge),
                                     symbol: "flag.checkered")
                             .padding(14).communityReferenceCard()
                     }.buttonStyle(.plain)
@@ -692,9 +792,10 @@ struct ATHLTHCommunityV5View: View {
     }
 
     @ViewBuilder
-    private func myClubsSection(_ memberships: [CommunityGroupRecord], friends: [SocialProfileCard]) -> some View {
-        let clubs = memberships.isEmpty ? suggestedClubs(friends) : memberships
-        if !clubs.isEmpty {
+    private var myClubsSection: some View {
+        let memberships = session.signedIn ? groups.joinedGroups : []
+        let clubs = memberships.isEmpty ? suggestedClubs(accountFriends) : memberships
+        if session.signedIn {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     editorialHeading(memberships.isEmpty ? tr("Discover clubs", "Oppdag klubber") : tr("My clubs", "Mine klubber"))
@@ -707,6 +808,13 @@ struct ATHLTHCommunityV5View: View {
                         .frame(minHeight: 44)
                     }.buttonStyle(.plain)
                 }
+                NavigationLink {
+                    ATHLTHClubsHubView(showsNavigationBack: true, startInDiscovery: true, nearby: true)
+                } label: {
+                    Label(tr("Find clubs nearby", "Finn klubber i nærheten"), systemImage: "location")
+                        .font(.subheadline.weight(.medium)).foregroundStyle(CommunityReferenceStyle.darkGold)
+                        .frame(minHeight: 44)
+                }.buttonStyle(.plain)
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(spacing: 9) {
                         ForEach(clubs) { club in
@@ -717,7 +825,7 @@ struct ATHLTHCommunityV5View: View {
                                         ATHLTHArtworkImage(reference: club.headerImageURL ?? club.imageURL,
                                                            fallbackAssetName: "CommunityClubsHero", maxPixelSize: 400)
                                             .athlthBoundedFill()
-                                        .frame(width: 158, height: 86)
+                                        .frame(width: 146, height: 62)
                                             .clipped().clipShape(RoundedRectangle(cornerRadius: 10))
                                         Text(club.name).font(.caption.weight(.semibold))
                                             .foregroundStyle(CommunityReferenceStyle.ink).lineLimit(1)
@@ -725,7 +833,7 @@ struct ATHLTHCommunityV5View: View {
                                             Text(club.locationName).font(.caption2)
                                                 .foregroundStyle(CommunityReferenceStyle.muted).lineLimit(1)
                                         }
-                                }.padding(8).frame(width: 174, alignment: .leading)
+                                }.padding(8).frame(width: 162, alignment: .leading)
                                         .communityReferenceCard()
                                 }.buttonStyle(.plain)
                             }
@@ -736,14 +844,24 @@ struct ATHLTHCommunityV5View: View {
     }
 
     @ViewBuilder
-    private func gatheringSection(_ event: CommunityGroupEventRecord) -> some View {
-        if let club = groups.group(for: event.groupID) {
+    private var nextGatheringCard: some View {
+        if let event = upcomingGathering, let club = groups.group(for: event.groupID) {
             VStack(alignment: .leading, spacing: 10) {
                 editorialHeading(tr("Next club event", "Neste klubbsamling"))
                 NavigationLink {
                     CommunityGroupEventDetailView(group: club, event: event)
                 } label: {
-                    HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if event.imageURL != nil {
+                            ATHLTHArtworkImage(reference: event.imageURL, fallbackAssetName: "GoalAdventure", maxPixelSize: 840)
+                                .athlthBoundedFill()
+                                .frame(height: 61)
+                                .frame(maxWidth: .infinity)
+                                .clipped()
+                                .clipShape(RoundedRectangle(cornerRadius: 13))
+                                .accessibilityHidden(true)
+                        }
+                        HStack(spacing: 12) {
                         VStack(spacing: 2) {
                             Text(event.startsAt, format: .dateTime.day())
                                 .font(.system(.title, design: .serif).weight(.semibold))
@@ -765,6 +883,7 @@ struct ATHLTHCommunityV5View: View {
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").font(.caption.bold()).accessibilityHidden(true)
+                        }
                     }
                     .foregroundStyle(CommunityReferenceStyle.ink)
                     .multilineTextAlignment(.leading).padding(14).communityReferenceCard()
@@ -812,6 +931,38 @@ struct ATHLTHCommunityV5View: View {
     }
 }
 
+private struct CommunityTournamentScore: View {
+    let tournamentID: UUID
+    let owner: UUID
+    let active: Bool
+    let refreshed: Date?
+    @State private var score: (owner: UUID, tournament: UUID, rank: Int, points: Int, gap: Int?)?
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            if let score, score.owner == owner, score.tournament == tournamentID {
+                let points = ATHLTHLocalization.choose(english: "points", norwegian: "poeng")
+                let behind = ATHLTHLocalization.choose(english: "behind", norwegian: "bak")
+                let gap = score.gap.map { " · \($0) \(points) \(behind)" } ?? ""
+                Text("#\(score.rank) · \(score.points) \(points)" + gap)
+                    .font(.subheadline.weight(.semibold)).monospacedDigit()
+                    .foregroundStyle(CommunityReferenceStyle.darkGold)
+            }
+        }
+        .task(id: "\(owner)-\(tournamentID)-\(active)-\(refreshed?.timeIntervalSince1970 ?? 0)") {
+            guard active, refreshed != nil else { return }
+            guard let rows = try? await ATHLTHTournamentCloudService().standings(for: tournamentID),
+                  !Task.isCancelled, let mine = rows.first(where: { $0.userID == owner }), mine.played > 0 else {
+                if !Task.isCancelled { score = nil }
+                return
+            }
+            let gap = rows.filter { $0.groupIndex == mine.groupIndex && $0.points > mine.points }
+                .map { $0.points - mine.points }.min()
+            score = (owner, tournamentID, mine.rank, mine.points, gap)
+        }
+    }
+}
+
 private struct CommunityComparison: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var health: HealthKitManager
@@ -831,6 +982,17 @@ private struct CommunityFriendActivity: View {
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var session: AppSessionStore
     let friends: [SocialProfileCard]
+    let isActive: Bool
+    let refreshed: Date?
+    @Environment(\.scenePhase) private var phase
+    private struct WeekKey: Equatable {
+        let owner: UUID
+        let friends: Set<UUID>
+        let start: Date
+        let refresh: Date?
+        let active: Bool
+    }
+    @State private var summary: (key: WeekKey, rows: [SupabaseSocialService.SharedWorkoutDate])?
 
     var body: some View {
         if session.signedIn, session.profile.userID == social.currentUserID {
@@ -838,12 +1000,29 @@ private struct CommunityFriendActivity: View {
             let now = Date()
             let start = Calendar.current.dateInterval(of: .weekOfYear, for: now)?.start ?? now
             let visible = social.feed.filter { ids.contains($0.actor.userID) }
-            let week = visible.filter { $0.activity.kind == "workout" && (start...now).contains($0.activity.createdAt) }
+            let key = WeekKey(owner: session.profile.userID, friends: ids, start: start,
+                              refresh: refreshed, active: isActive && phase == .active)
             let recent = CommunityOverviewPolicy.recent(visible, date: { $0.activity.createdAt },
                 session: { $0.activity.kind == "workout" ? $0.activity.workoutSessionID : nil })
             VStack(alignment: .leading, spacing: 16) {
-                if !week.isEmpty { sharedWeekSection(week, start: start, now: now) }
+                if let summary, summary.key.owner == key.owner, summary.key.start == start,
+                   summary.key.friends == ids, !summary.rows.isEmpty {
+                    sharedWeekSection(summary.rows, start: start, now: now)
+                }
                 activitySection(recent)
+            }
+            .task(id: key) {
+                guard key.active, !ids.isEmpty, refreshed != nil else { return }
+                if let summary, summary.key == key { return }
+                do {
+                    let rows = try await SupabaseSocialService().sharedWorkoutDates(
+                        owner: key.owner, friends: ids, since: start, through: now)
+                    guard !Task.isCancelled, session.signedIn, session.profile.userID == key.owner,
+                          social.currentUserID == key.owner else { return }
+                    summary = (key, rows)
+                } catch {
+                    if !Task.isCancelled { summary = nil }
+                }
             }
         }
     }
@@ -852,12 +1031,12 @@ private struct CommunityFriendActivity: View {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
 
-    private func sharedWeekSection(_ items: [SocialFeedItem], start: Date, now: Date) -> some View {
+    private func sharedWeekSection(_ items: [SupabaseSocialService.SharedWorkoutDate], start: Date, now: Date) -> some View {
         let calendar = Calendar.current
-        let counts = CommunityOverviewPolicy.dailyCounts(items.map { $0.activity.createdAt },
+        let counts = CommunityOverviewPolicy.dailyCounts(items.map(\.createdAt),
                                                           start: start, now: now, calendar: calendar)
         let peak = max(counts.max() ?? 0, 1)
-        let people = Set(items.map { $0.actor.userID }).count
+        let people = Set(items.map(\.actorID)).count
         return VStack(alignment: .leading, spacing: 14) {
             Text(tr("Together this week", "Sammen denne uken"))
                 .font(.system(.title2, design: .serif).weight(.medium)).accessibilityAddTraits(.isHeader)
@@ -939,6 +1118,14 @@ private struct CommunityFriendActivity: View {
 }
 
 enum CommunityOverviewPolicy {
+    static func friendRank(score: Double, others: [Double]) -> Int {
+        1 + others.filter { $0 > score }.count
+    }
+
+    static func nextGap(score: Double, others: [Double], lowerWins: Bool) -> Double? {
+        others.map { lowerWins ? score - $0 : $0 - score }.filter { $0 > 0 }.min()
+    }
+
     static func dailyCounts(_ dates: [Date], start: Date, now: Date, calendar: Calendar) -> [Int] {
         var counts = Array(repeating: 0, count: 7)
         for date in dates where date >= start && date <= now {
@@ -971,14 +1158,20 @@ enum CommunityOverviewPolicy {
 
 private struct CommunityFriendRail: View {
     @EnvironmentObject private var realtime: ATHLTHRealtimeSocialStore
+    @EnvironmentObject private var session: AppSessionStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
     let friends: [SocialProfileCard]
+    let isActive: Bool
+    let refreshed: Date?
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
 
     var body: some View {
-        let active = Set(friends.filter { realtime.isTrainingNow($0.userID) }.map(\.userID))
+        let owner = session.profile.userID
+        let active = Set(friends.filter { realtime.currentUserID == owner && realtime.isTrainingNow($0.userID) }.map(\.userID))
         let ordered = friends.filter { active.contains($0.userID) } + friends.filter { !active.contains($0.userID) }
         VStack(alignment: .leading, spacing: 6) {
             HStack {
@@ -1024,8 +1217,18 @@ private struct CommunityFriendRail: View {
                                 ATHLTHSocialStatusAvatar(profile: friend, size: 54).frame(width: 58, height: 58)
                                 Text(friend.resolvedName).font(.caption.weight(.medium)).lineLimit(1)
                                 if training {
-                                    Text(tr("Training", "Trener nå")).font(.caption2.bold())
-                                        .foregroundStyle(CommunityReferenceStyle.darkGold)
+                                    if let live = realtime.sharedLiveWorkout(for: friend.userID, viewer: owner) {
+                                        Text(live.title.isEmpty ? live.activity : live.title)
+                                            .font(.caption2.bold()).lineLimit(2)
+                                        if live.status == "paused" {
+                                            Text(tr("Paused", "Pause")).font(.caption2)
+                                        } else {
+                                            Text(live.startedAt, style: .relative).font(.caption2).monospacedDigit()
+                                        }
+                                    } else {
+                                        Text(tr("Training", "Trener nå")).font(.caption2.bold())
+                                            .foregroundStyle(CommunityReferenceStyle.darkGold)
+                                    }
                                 }
                             }
                             .frame(width: 76)
@@ -1033,7 +1236,15 @@ private struct CommunityFriendRail: View {
                         }
                     }
                 }.padding(.vertical, 3)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: active)
             }.scrollIndicators(.hidden)
+            .task(id: "\(owner)-\(isActive && phase == .active)-\(friends.isEmpty)-\(refreshed?.timeIntervalSince1970 ?? 0)") {
+                guard isActive, phase == .active, session.signedIn, !friends.isEmpty else { return }
+                await realtime.refreshTrainingNowUsers()
+                guard !Task.isCancelled, session.profile.userID == owner,
+                      friends.contains(where: { realtime.isTrainingNow($0.userID) }) else { return }
+                await realtime.refreshVisibleLiveSessions()
+            }
         }
         .foregroundStyle(CommunityReferenceStyle.ink)
         .buttonStyle(.plain)
@@ -1061,6 +1272,17 @@ private struct CommunityUpcomingWorkoutCard: View {
                     if let date = workout.invitePayload?.workout.scheduledStart ?? workout.coordinatedStartAt {
                         Text(date, format: .dateTime.weekday(.abbreviated).day().month().hour().minute())
                             .font(.subheadline).foregroundStyle(CommunityReferenceStyle.muted)
+                        TimelineView(.periodic(from: .now, by: 60)) { tick in
+                            if date > tick.date {
+                                HStack(spacing: 4) {
+                                    Text(ATHLTHLocalization.choose(english: "Starts in", norwegian: "Starter om"))
+                                    Text(date, style: .relative)
+                                }
+                            } else {
+                                Text(ATHLTHLocalization.choose(english: "Scheduled now", norwegian: "Planlagt nå"))
+                            }
+                        }
+                        .font(.caption.bold()).foregroundStyle(CommunityReferenceStyle.darkGold)
                     }
                 }
                 Spacer(minLength: 0)
@@ -1070,18 +1292,25 @@ private struct CommunityUpcomingWorkoutCard: View {
                     .accessibilityHidden(true)
             }
             if !participants.isEmpty {
+                let confirmed = participants.filter { $0.state == .accepted || $0.state == .creator }
+                if !confirmed.isEmpty {
+                    HStack(spacing: 10) {
+                        HStack(spacing: -8) {
+                            ForEach(Array(confirmed.prefix(4))) { participant in
+                                if let profile = social.profile(for: participant.userID) {
+                                    SocialAvatar(profile: profile, size: 30)
+                                        .overlay { Circle().strokeBorder(.white, lineWidth: 1.5) }
+                                }
+                            }
+                        }.accessibilityHidden(true)
+                        Text(ATHLTHLocalization.choose(english: "\(confirmed.count) confirmed", norwegian: "\(confirmed.count) bekreftet"))
+                            .font(.subheadline.weight(.semibold))
+                    }
+                }
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(participants) { participant in
                             VStack(spacing: 4) {
-                                if let profile = social.profile(for: participant.userID) {
-                                    SocialAvatar(profile: profile, size: 38)
-                                } else {
-                                    Image(systemName: "person.crop.circle.fill")
-                                        .font(.system(size: 38))
-                                        .foregroundStyle(CommunityReferenceStyle.gold)
-                                        .accessibilityHidden(true)
-                                }
                                 Text(participant.displayNameSnapshot)
                                     .font(.caption.weight(.medium)).lineLimit(1)
                                     .foregroundStyle(CommunityReferenceStyle.ink)
@@ -1136,7 +1365,11 @@ private struct CommunityUpcomingWorkoutCard: View {
 struct ATHLTHClubsHubView: View {
     var showsNavigationBack = false
 
-    init(showsNavigationBack: Bool = false, startInDiscovery: Bool = false) {
+    let nearby: Bool
+    @State private var requestedNearby = false
+
+    init(showsNavigationBack: Bool = false, startInDiscovery: Bool = false, nearby: Bool = false) {
+        self.nearby = nearby
         self.showsNavigationBack = showsNavigationBack
         _discovery = State(initialValue: startInDiscovery)
     }
@@ -1303,6 +1536,11 @@ struct ATHLTHClubsHubView: View {
         .task(id: session.profile.userID) {
             reloadPreferences()
             await groups.refresh(force: false)
+            guard !Task.isCancelled else { return }
+            if nearby && !requestedNearby && session.signedIn {
+                requestedNearby = true
+                await locateNearbyClubs()
+            }
             guard !Task.isCancelled else { return }
             await groups.refreshRecentChatActivity()
             await groups.refreshHomeUpcomingEvents()

@@ -4,6 +4,13 @@ import UIKit
 
 /// Clubs is a standalone sidebar destination, not a Community tab.
 final class ATHLTHCommunityV5NavigationTests: XCTestCase {
+    func testFriendsShareRankAndGapUsesNearestBetterResult() {
+        XCTAssertEqual(CommunityOverviewPolicy.friendRank(score: 8, others: [8, 9, 3]), 2)
+        XCTAssertEqual(CommunityOverviewPolicy.nextGap(score: 8, others: [12, 9, 8, 3], lowerWins: false), 1)
+        XCTAssertEqual(CommunityOverviewPolicy.nextGap(score: 8, others: [7, 5, 9], lowerWins: true), 1)
+        XCTAssertNil(CommunityOverviewPolicy.nextGap(score: 8, others: [8, 3], lowerWins: false))
+    }
+
     func testCommunityWeekUsesLocalDaysAcrossDaylightSavingTime() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Oslo"))

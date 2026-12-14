@@ -669,6 +669,18 @@ final class OfficialWeeklyChallengeStore: ObservableObject {
             .map(\.userID)
     }
 
+    func friendStanding(for challengeID: UUID, friends: Set<UUID>) -> (rank: Int, total: Int)? {
+        guard let owner = client.auth.currentUser?.id, refreshOwner == owner,
+              let me = currentParticipant(for: challengeID) else { return nil }
+        let peers = participants.filter {
+            $0.challengeID == challengeID && $0.userID != owner && friends.contains($0.userID)
+        }
+        guard !peers.isEmpty else { return nil }
+        let rank = CommunityOverviewPolicy.friendRank(score: me.completionValue ?? 0,
+                                                        others: peers.map { $0.completionValue ?? 0 })
+        return (rank, peers.count + 1)
+    }
+
     func rank(for challengeID: UUID) -> Int? {
         guard let userID = client.auth.currentUser?.id else { return nil }
 
@@ -2032,6 +2044,27 @@ struct CommunityWeeklyChallengeHero: View {
                     Text(ATHLTHLocalization.choose(english: "Target: ", norwegian: "Mål: ") + challenge.kind.targetText(challenge.targetValue))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white)
+                }
+                if embeddedInTopHero {
+                    let ids = Set(store.participantIDs(for: challenge.id))
+                    let friends = profiles.filter { ids.contains($0.userID) }
+                    if !friends.isEmpty {
+                        let names = friends.prefix(3).map(\.resolvedName).joined(separator: ", ")
+                        let more = friends.count > 3 ? " +\(friends.count - 3)" : ""
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(ATHLTHLocalization.choose(english: "Friends participating", norwegian: "Venner som deltar"))
+                                .font(.caption.weight(.medium))
+                            Text(names + more).font(.subheadline.bold()).lineLimit(2)
+                            if challenge.isActive,
+                               let standing = store.friendStanding(for: challenge.id, friends: Set(friends.map(\.userID))) {
+                                Label(ATHLTHLocalization.choose(english: "Rank \(standing.rank) of \(standing.total) among friends",
+                                                               norwegian: "\(standing.rank). plass av \(standing.total) i vennegjengen"),
+                                      systemImage: "medal")
+                                    .font(.caption.weight(.semibold))
+                            }
+                        }
+                        .foregroundStyle(.white)
+                    }
                 }
                 Spacer(minLength: 2)
                 HStack(spacing: 8) {

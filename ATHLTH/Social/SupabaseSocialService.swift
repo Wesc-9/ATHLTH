@@ -648,6 +648,49 @@ final class SupabaseSocialService: Sendable {
         )
     }
 
+    struct SharedWorkoutDate: Decodable {
+        let id: UUID
+        let actorID: UUID
+        let createdAt: Date
+        enum CodingKeys: String, CodingKey {
+            case id
+            case actorID = "actor_id"
+            case createdAt = "created_at"
+        }
+    }
+
+    // Fetch only the columns needed for the graph, within the signed-in user's RLS scope.
+    func sharedWorkoutDates(owner: UUID, friends: Set<UUID>, since: Date, through: Date) async throws -> [SharedWorkoutDate] {
+        let ids = friends.map(\.uuidString).sorted()
+        var result: [SharedWorkoutDate] = []
+        var seen = Set<UUID>()
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        for offset in stride(from: 0, to: ids.count, by: 50) {
+            let batch = Array(ids.dropFirst(offset).prefix(50))
+            var lower = 0
+            while true {
+                guard currentUserID == owner, !Task.isCancelled else { throw CancellationError() }
+                let rows: [SharedWorkoutDate] = try await client.from("social_activities")
+                    .select("id,actor_id,created_at")
+                    .eq("kind", value: "workout")
+                    .in("actor_id", values: batch)
+                    .in("visibility", values: ["friends", "public"])
+                    .gte("created_at", value: formatter.string(from: since))
+                    .lte("created_at", value: formatter.string(from: through))
+                    .order("created_at", ascending: true)
+                    .order("id", ascending: true)
+                    .range(from: lower, to: lower + 199)
+                    .execute().value
+                guard currentUserID == owner, !Task.isCancelled else { throw CancellationError() }
+                result.append(contentsOf: rows.filter { friends.contains($0.actorID) && seen.insert($0.id).inserted })
+                if rows.count < 200 { break }
+                lower += rows.count
+            }
+        }
+        return result
+    }
+
     func loadFeed(limit: Int = 60) async throws -> [SocialFeedItem] {
         let activities: [SocialActivityRecord] = try await client
             .from("social_activities")

@@ -539,6 +539,11 @@ final class ATHLTHRealtimeSocialStore: ObservableObject {
         onlineUserIDs.contains(userID)
     }
 
+    func sharedLiveWorkout(for friend: UUID, viewer: UUID) -> ATHLTHLiveWorkoutSession? {
+        guard ownsRead(viewer), trainingNowUserIDs.contains(friend) else { return nil }
+        return visibleLiveSessions.first { $0.ownerID == friend && $0.isActive && $0.endedAt == nil }
+    }
+
     func isTrainingNow(_ userID: UUID) -> Bool {
         trainingNowUserIDs.contains(userID)
     }
