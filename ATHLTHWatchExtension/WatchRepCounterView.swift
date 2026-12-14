@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreMotion
+import AVFoundation
 import WatchKit
 
 /// The detector is serialized off the UI thread. Its lock also protects
@@ -199,6 +200,8 @@ private final class WatchRepCounter: ObservableObject {
 
 /// Watch-specific opt-in. The AirPods pilot has a separate switch on iPhone.
 enum WatchMotionPreferences {
+    static let headAnswersKey = "athlth.watch.motion.headAnswers.v1"
+    static let headCalibrationKey = "athlth.watch.motion.headCalibration.v1"
     static let handsFreeKey = "athlth.watch.motion.handsFree.v1"
     static let enabledKey = "athlth.watch.motion.enabled.v1"
     static let automaticKey = "athlth.watch.motion.automatic.v1"
@@ -214,12 +217,14 @@ struct WatchMotionSettingsView: View {
     @AppStorage(WatchMotionPreferences.enabledKey) private var enabled = false
     @AppStorage(WatchMotionPreferences.automaticKey) private var automatic = false
     @AppStorage(WatchMotionPreferences.handsFreeKey) private var handsFree = false
+    @AppStorage(WatchMotionPreferences.headAnswersKey) private var headAnswers = false
     @AppStorage(WatchMotionPreferences.experimentalProfilesKey) private var experimentalProfiles = false
     @AppStorage(WatchMotionPreferences.autoReviewKey) private var autoReview = false
     @AppStorage(WatchMotionPreferences.backgroundCountingKey) private var backgroundCounting = false
     @AppStorage(WatchMotionPreferences.headphoneContextKey) private var headphoneContext = false
     @AppStorage(WatchMotionPreferences.preparationKey) private var preparation = 3
     @AppStorage(WatchMotionPreferences.voiceKey) private var voice = ATHLTHRepMotionVoiceLevel.minimal.rawValue
+    @State private var showingHeadCalibration = false
 
     private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
 
@@ -231,6 +236,13 @@ struct WatchMotionSettingsView: View {
                     .disabled(!enabled)
                 if enabled {
                     Toggle(tr("Hands-free flow · beta", "Berøringsfri flyt · beta"), isOn: $handsFree)
+                    Toggle(tr("AirPods answers · beta", "AirPods-svar · beta"), isOn: $headAnswers)
+                    if headAnswers {
+                        Button(tr("Calibrate head gestures", "Kalibrer hodebevegelser")) { showingHeadCalibration = true }
+                            .sheet(isPresented: $showingHeadCalibration) { WatchHeadCalibrationView() }
+                        Text(tr("Nod acknowledges count. Double tap still saves.", "Nikk godkjenner antall. Dobbeltrykk lagrer fortsatt."))
+                            .font(.caption2).foregroundStyle(WatchTheme.muted)
+                    }
                 }
                 if enabled && (automatic || handsFree) {
                     Toggle(tr("Suggest review · beta", "Foreslå kontroll · beta"), isOn: $autoReview)
@@ -277,6 +289,7 @@ struct WatchMotionStartSetButton<Label: View>: View {
     @AppStorage(WatchMotionPreferences.enabledKey) private var enabled = false
     @AppStorage(WatchMotionPreferences.automaticKey) private var automatic = false
     @AppStorage(WatchMotionPreferences.handsFreeKey) private var handsFree = false
+    @AppStorage(WatchMotionPreferences.headAnswersKey) private var headAnswers = false
     @AppStorage(WatchMotionPreferences.experimentalProfilesKey) private var experimentalProfiles = false
     let snapshot: WatchStrengthSessionSnapshot
     @ViewBuilder var label: Label
@@ -364,6 +377,7 @@ private struct WatchMotionSetSheet: View {
     @AppStorage(WatchMotionPreferences.enabledKey) private var enabled = false
     @AppStorage(WatchMotionPreferences.automaticKey) private var automatic = false
     @AppStorage(WatchMotionPreferences.handsFreeKey) private var handsFree = false
+    @AppStorage(WatchMotionPreferences.headAnswersKey) private var headAnswers = false
     @AppStorage(WatchMotionPreferences.experimentalProfilesKey) private var experimentalProfiles = false
     @StateObject private var counter = WatchRepCounter()
     let original: WatchStrengthSessionSnapshot
@@ -394,6 +408,8 @@ private struct WatchMotionSetSheet: View {
     @State private var reviewOpenedAt: TimeInterval?
     @State private var gestureReady = false
     @State private var reviewCuePending = false
+    @State private var headAcknowledged = false
+    @State private var headListening = false
 
     init(original: WatchStrengthSessionSnapshot, beginsCounting: Bool) {
         self.original = original
@@ -509,23 +525,16 @@ private struct WatchMotionSetSheet: View {
                         Text(tr("Uncertain motion estimate. Try manual counting next set.", "Usikkert bevegelsesestimat. Prøv manuell telling neste sett."))
                             .font(.caption2).foregroundStyle(WatchTheme.muted)
                     }
+                    if headListening {
+                        Text(tr("Hold still, then answer", "Hold hodet i ro, svar deretter"))
+                            .font(.caption2).foregroundStyle(WatchTheme.muted)
+                    } else if headAcknowledged {
+                        Label(tr("Count acknowledged", "Antall godkjent"), systemImage: "checkmark")
+                            .font(.caption2).foregroundStyle(WatchTheme.accent)
+                    }
                     if canContinue && reps < 100 {
-                        Button(tr("Continue set", "Fortsett sett")) {
-                            guard sameSet, scenePhase == .active, !submissionInProgress else { return }
-                            workout.cancelMotionSpeech()
-                            reviewing = false
-                            gestureReady = false
-                            reviewOpenedAt = nil
-                            reviewCuePending = false
-                            canContinue = false
-                            useCalibration = false
-                            if autoMode && automatic && !countWasCorrected && !counter.unavailable {
-                                counter.resume(headphones: headphoneContext)
-                            } else {
-                                autoMode = false
-                                counter.stop()
-                            }
-                        }.disabled(!sameSet || submissionInProgress)
+                        Button(tr("Continue set", "Fortsett sett")) { continueSet() }
+                            .disabled(!sameSet || submissionInProgress)
                     }
                     if calibrationCandidate != nil {
                         Toggle(tr("Learn from this set", "Lær av dette settet"), isOn: $useCalibration)
@@ -624,6 +633,9 @@ private struct WatchMotionSetSheet: View {
             guard !Task.isCancelled, reviewing, reviewOpenedAt == opened else { return }
             gestureReady = ATHLTHRepMotionFlowPolicy.gestureCanConfirm(
                 reviewOpenedAt: opened, now: ProcessInfo.processInfo.systemUptime)
+            if headAnswers && voiceLevel != .off && scenePhase == .active {
+                await runHeadReview(opened: opened)
+            }
         }
         .onChange(of: counter.count) { _, count in
             if autoMode { announceRep(count) }
@@ -635,9 +647,17 @@ private struct WatchMotionSetSheet: View {
             }
         }
         .onChange(of: reps) { _, _ in
-            if reviewing { useCalibration = false }
+            if reviewing {
+                useCalibration = false
+                headAcknowledged = false
+                workout.cancelMotionHeadQuestion()
+            }
+        }
+        .onChange(of: headAnswers) { _, enabled in
+            if !enabled { workout.cancelMotionHeadQuestion() }
         }
         .onChange(of: voice) { _, _ in
+            workout.cancelMotionHeadQuestion()
             workout.cancelMotionSpeech()
             if voiceLevel == .off { reviewCuePending = false }
         }
@@ -646,6 +666,7 @@ private struct WatchMotionSetSheet: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
+                workout.cancelMotionHeadQuestion()
                 if preparing && !(backgroundCounting && autoMode) { cancelPreparation() }
                 else if !preparing && !reviewing && autoMode && (!backgroundCounting || !sameSet) {
                     openReview(allowContinue: true)
@@ -682,6 +703,7 @@ private struct WatchMotionSetSheet: View {
         .onDisappear {
             preparationCancelled = true
             counter.stop()
+            workout.cancelMotionHeadQuestion()
             workout.cancelMotionSpeech()
         }
     }
@@ -751,7 +773,65 @@ private struct WatchMotionSetSheet: View {
 
     private func armReviewGesture() {
         gestureReady = false
+        headAcknowledged = false
         reviewOpenedAt = ProcessInfo.processInfo.systemUptime
+    }
+
+    private func continueSet() {
+        guard sameSet, scenePhase == .active, !submissionInProgress, canContinue, reps < 100 else { return }
+        workout.cancelMotionHeadQuestion()
+        workout.cancelMotionSpeech()
+        reviewing = false
+        gestureReady = false
+        reviewOpenedAt = nil
+        reviewCuePending = false
+        headAcknowledged = false
+        canContinue = false
+        useCalibration = false
+        if autoMode && automatic && !countWasCorrected && !counter.unavailable {
+            counter.resume(headphones: headphoneContext)
+        } else {
+            autoMode = false
+            counter.stop()
+        }
+    }
+
+    @MainActor private func runHeadReview(opened: TimeInterval) async {
+        let count = reps
+        guard let owner = workout.motionHeadOwnerID,
+              let route = WatchHeadGestureSampler.routeUID,
+              let calibration = WatchHeadGestureSampler.calibration(owner: owner, route: route),
+              let prompt = workout.speakMotionHeadQuestion(count, mayResume: canContinue && count < 100) else {
+            if sameSet && reviewing { workout.speakMotionReview(count) }
+            return
+        }
+        defer { workout.cancelMotionHeadQuestion(prompt); headListening = false }
+        func valid() -> Bool {
+            !Task.isCancelled && headAnswers && voiceLevel != .off && sameSet &&
+                reviewing && !submissionInProgress && reviewOpenedAt == opened &&
+                reps == count && scenePhase == .active && workout.motionHeadOwnerID == owner &&
+                WatchHeadGestureSampler.routeUID == route
+        }
+        let deadline = ProcessInfo.processInfo.systemUptime + 12
+        while valid() && ProcessInfo.processInfo.systemUptime < deadline {
+            if workout.motionHeadQuestionFinished(prompt) { break }
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+        }
+        guard valid(), workout.motionHeadQuestionFinished(prompt) else { return }
+        headListening = true
+        let result = await WatchHeadGestureSampler.listen(window: calibration.responseWindow()) {
+            valid() && workout.motionHeadQuestionFinished(prompt)
+        }
+        guard let result, valid() else { return }
+        switch ATHLTHHeadReviewPolicy.action(answer: result.answer, sameSet: sameSet,
+                sameCount: reps == count, promptFinished: workout.motionHeadQuestionFinished(prompt),
+                calibrated: true, mayResume: canContinue && count < 100) {
+        case .acknowledge:
+            headAcknowledged = true
+            WKInterfaceDevice.current().play(.success)
+        case .resume: continueSet()
+        case .ignore: break
+        }
     }
 
     private func openReview(allowContinue: Bool = false) {
@@ -764,6 +844,7 @@ private struct WatchMotionSetSheet: View {
         workout.cancelMotionSpeech()
         WKInterfaceDevice.current().play(.notification)
         if voiceLevel != .off && sameSet {
+            if scenePhase == .active && headAnswers { return }
             if scenePhase == .active { workout.speakMotionReview(reps) }
             else { reviewCuePending = true }
         }
@@ -775,6 +856,7 @@ private struct WatchMotionSetSheet: View {
         submissionInProgress = true
         submissionFailed = false
         let candidate = useCalibration ? calibrationCandidate : nil
+        workout.cancelMotionHeadQuestion()
         workout.cancelMotionSpeech()
         let evidence = autoMode && !counter.unavailable
             ? ATHLTHRepMotionEvidence.make(summary: counter.summary, detected: counter.count,
@@ -790,5 +872,109 @@ private struct WatchMotionSetSheet: View {
             dismiss()
         }
         else { submissionFailed = true; submissionInProgress = false }
+    }
+}
+
+
+@MainActor
+private enum WatchHeadGestureSampler {
+    static var routeUID: String? {
+        AVAudioSession.sharedInstance().currentRoute.outputs.first {
+            $0.portType == .bluetoothA2DP || $0.portType == .bluetoothHFP || $0.portType == .bluetoothLE
+        }?.uid
+    }
+
+    static func calibration(owner: UUID, route: String) -> ATHLTHMotionCalibration? {
+        guard let data = UserDefaults.standard.data(forKey: WatchMotionPreferences.headCalibrationKey),
+              let value = try? JSONDecoder().decode(ATHLTHMotionCalibration.self, from: data),
+              value.owner == owner.uuidString, value.routeUID == route, value.ready else { return nil }
+        return value
+    }
+
+    static func listen(window: ATHLTHMotionResponseWindow,
+                       valid: @MainActor () -> Bool) async -> ATHLTHMotionGesture? {
+        guard valid() else { return nil }
+        let motion = CMHeadphoneMotionManager()
+        guard motion.isDeviceMotionAvailable,
+              CMHeadphoneMotionManager.authorizationStatus() != .denied,
+              CMHeadphoneMotionManager.authorizationStatus() != .restricted else { return nil }
+        motion.startDeviceMotionUpdates()
+        defer { motion.stopDeviceMotionUpdates() }
+        var detector = window
+        var previousTimestamp: Double?
+        let deadline = ProcessInfo.processInfo.systemUptime + 6
+        while !Task.isCancelled && valid() && ProcessInfo.processInfo.systemUptime < deadline {
+            do { try await Task.sleep(for: .milliseconds(80)) } catch { return nil }
+            guard valid(), let sample = motion.deviceMotion else { continue }
+            guard previousTimestamp != sample.timestamp else { continue }
+            previousTimestamp = sample.timestamp
+            let a = sample.userAcceleration
+            if let answer = detector.ingest(timestamp: sample.timestamp, pitch: sample.attitude.pitch,
+                yaw: sample.attitude.yaw, acceleration: (a.x*a.x + a.y*a.y + a.z*a.z).squareRoot()) {
+                return valid() ? answer : nil
+            }
+            if detector.rejected { return nil }
+        }
+        return nil
+    }
+}
+
+private struct WatchHeadCalibrationView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var request: ATHLTHMotionAnswer?
+    @State private var status = ""
+    @State private var saved: ATHLTHMotionCalibration?
+    private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 8) {
+                Text(tr("Connect AirPods. Hold still for one second, then perform the chosen gesture.",
+                        "Koble til AirPods. Hold hodet i ro i ett sekund, og gjør deretter valgt gest.")).font(.caption2)
+                Button(tr("Calibrate nod", "Kalibrer nikk")) { request = .yes }.disabled(request != nil)
+                Button(tr("Calibrate shake", "Kalibrer hoderisting")) { request = .no }.disabled(request != nil)
+                if saved?.ready == true {
+                    Label(tr("Ready", "Klar"), systemImage: "checkmark.circle").foregroundStyle(WatchTheme.accent)
+                }
+                if !status.isEmpty { Text(status).font(.caption2) }
+                Button(tr("Reset", "Nullstill"), role: .destructive) {
+                    UserDefaults.standard.removeObject(forKey: WatchMotionPreferences.headCalibrationKey)
+                    saved = nil
+                }.disabled(request != nil)
+            }.padding(4)
+        }
+        .navigationTitle(tr("Head gestures", "Hodebevegelser"))
+        .task(id: request) {
+            guard let expected = request else { return }
+            defer { request = nil }
+            guard scenePhase == .active, WatchWorkoutManager.shared.state == .idle,
+                  let owner = WatchRouteStore.shared.companionAccountID,
+                  let route = WatchHeadGestureSampler.routeUID else {
+                status = tr("Connect AirPods outside an active workout.", "Koble til AirPods utenfor en aktiv økt.")
+                return
+            }
+            status = tr("Hold still, then gesture", "Hold hodet i ro, gjør deretter gesten")
+            let result = await WatchHeadGestureSampler.listen(
+                window: ATHLTHMotionResponseWindow(pitchThreshold: 0.25, yawThreshold: 0.25)) {
+                    scenePhase == .active && WatchWorkoutManager.shared.state == .idle &&
+                    WatchRouteStore.shared.companionAccountID == owner && WatchHeadGestureSampler.routeUID == route
+                }
+            guard let result, result.answer == expected, (0.25...1.3).contains(result.peak),
+                  !Task.isCancelled, scenePhase == .active,
+                  WatchRouteStore.shared.companionAccountID == owner, WatchHeadGestureSampler.routeUID == route else {
+                status = tr("No reliable response. Try again.", "Ingen sikker respons. Prøv igjen.")
+                return
+            }
+            let stored = UserDefaults.standard.data(forKey: WatchMotionPreferences.headCalibrationKey)
+                .flatMap { try? JSONDecoder().decode(ATHLTHMotionCalibration.self, from: $0) }
+            var value = stored.flatMap { $0.owner == owner.uuidString && $0.routeUID == route ? $0 : nil }
+                ?? ATHLTHMotionCalibration(owner: owner.uuidString, routeUID: route)
+            if expected == .yes { value.nodPeak = result.peak } else { value.shakePeak = result.peak }
+            if let data = try? JSONEncoder().encode(value) {
+                UserDefaults.standard.set(data, forKey: WatchMotionPreferences.headCalibrationKey)
+                saved = value
+                status = tr("Gesture saved", "Gest lagret")
+            }
+        }
     }
 }
