@@ -11,21 +11,27 @@ struct ATHLTHCommunityActionCenterView: View {
     @EnvironmentObject private var session: AppSessionStore
 
     private var messages: Int {
-        messaging.unreadCount + messaging.messageRequestCount
+        guard session.signedIn, messaging.currentUserID == session.profile.userID else { return 0 }
+        return messaging.unreadCount + messaging.messageRequestCount
     }
 
     private var socialRequests: Int {
-        social.incomingRequests.count + social.workoutInvites.filter {
+        guard session.signedIn, social.currentUserID == session.profile.userID else { return 0 }
+        return social.incomingRequests.count + social.workoutInvites.filter {
             $0.participant.state == .invited
         }.count
     }
 
     private var challengeInvites: Int {
-        challenges.incomingInvitations(for: session.profile.userID).count
+        guard session.signedIn else { return 0 }
+        return challenges.incomingInvitations(for: session.profile.userID).count
     }
 
     private var clubInvites: Int {
-        groups.ownInvites.count
+        guard session.signedIn else { return 0 }
+        return groups.ownInvites.filter {
+            $0.userID == session.profile.userID && $0.status == "pending"
+        }.count
     }
 
     private var total: Int {
@@ -122,7 +128,7 @@ struct ATHLTHCommunityActionCenterView: View {
                 .buttonStyle(.plain)
 
                 NavigationLink {
-                    CommunityGroupsView()
+                    ATHLTHClubsHubView(showsNavigationBack: true)
                 } label: {
                     actionRow(
                         title: ATHLTHLocalization.choose(

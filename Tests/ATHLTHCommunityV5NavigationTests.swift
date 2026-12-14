@@ -4,6 +4,17 @@ import UIKit
 
 /// Clubs is a standalone sidebar destination, not a Community tab.
 final class ATHLTHCommunityV5NavigationTests: XCTestCase {
+    func testOverviewKeepsLatestSharedWorkoutAndDistinctPosts() {
+        let session = UUID()
+        let items: [(time: Double, id: UUID?)] = [
+            (8, nil), (6, session), (4, nil), (9, session), (7, nil), (5, session)
+        ]
+        let recent = CommunityOverviewPolicy.recent(
+            items, date: { Date(timeIntervalSince1970: $0.time) }, session: { $0.id }
+        )
+        XCTAssertEqual(recent.map { $0.time }, [9, 8, 7])
+    }
+
     func testCommunityHasOnlyOverview() {
         XCTAssertEqual(ATHLTHCommunityMainTab.allCases,
                        [.overview])

@@ -10,7 +10,7 @@ struct CommunityFriendsVsFriendsCard: View {
     let currentDisplayName: String
     let currentAvatarURL: URL?
     let friends: [SocialProfileCard]
-    let feed: [SocialFeedItem]
+    var feed: [SocialFeedItem] = []
     let ownWorkouts: [WorkoutSummary]
     var isActive = true
 
@@ -21,31 +21,28 @@ struct CommunityFriendsVsFriendsCard: View {
         let rows: [SocialActivityRecord]
     }
 
-    private let mineTint = Color(red: 0.20, green: 0.62, blue: 0.44)
-    private let theirTint = Color(red: 0.24, green: 0.48, blue: 0.88)
+    private var mineTint: Color { ATHLTHInsightsStyle.accent }
+    private let theirTint = Color(red: 0.25, green: 0.33, blue: 0.45)
     private let ink = Color(red: 0.11, green: 0.12, blue: 0.16)
 
     private var eligibleFriends: [SocialProfileCard] {
         friends.filter { social.isMutualFollow($0.userID) && !social.isMuted($0.userID) }
     }
 
-    private var opponent: SocialProfileCard? {
+    private func opponent(in candidates: [SocialProfileCard]) -> SocialProfileCard? {
         // Stable ordering avoids switching rivals when reactions or new feed
         // posts arrive. The detail destination still offers every mutual friend.
-        eligibleFriends.sorted {
+        candidates.min {
             let comparison = $0.resolvedName.localizedStandardCompare($1.resolvedName)
             return comparison == .orderedSame
                 ? $0.userID.uuidString < $1.userID.uuidString
                 : comparison == .orderedAscending
-        }.first
-    }
-
-    private var taskKey: String {
-        "\(currentUserID)|\(opponent?.userID.uuidString ?? "")|\(isActive && scenePhase == .active)"
+        }
     }
 
     var body: some View {
-        if let friend = opponent {
+        let candidates = eligibleFriends
+        if let friend = opponent(in: candidates) {
             let threshold = Calendar.current.date(byAdding: .day, value: -7, to: .now) ?? .distantPast
             let own = ownWorkouts.filter { $0.startDate >= threshold && $0.startDate <= .now }
             let mine = CommunityMatchupVisualPolicy.totalPoints(
@@ -87,7 +84,7 @@ struct CommunityFriendsVsFriendsCard: View {
                             currentUserID: currentUserID,
                             currentDisplayName: currentDisplayName,
                             currentAvatarURL: currentAvatarURL,
-                            friends: eligibleFriends,
+                            friends: candidates,
                             initialFriendID: friend.userID
                         )
                     } label: {
@@ -127,7 +124,7 @@ struct CommunityFriendsVsFriendsCard: View {
             .background(.white, in: RoundedRectangle(cornerRadius: 21))
             .overlay { RoundedRectangle(cornerRadius: 21).strokeBorder(Color.black.opacity(0.06), lineWidth: 0.7).allowsHitTesting(false) }
             .accessibilityIdentifier("athlth-community-friends-matchup")
-            .task(id: taskKey) {
+            .task(id: "\(currentUserID)|\(friend.userID)|\(isActive && scenePhase == .active)") {
                 guard isActive, scenePhase == .active else { return }
                 while !Task.isCancelled {
                     let rows = await social.loadVisibleActivitiesForMatchup(friend.userID, ownerID: currentUserID)

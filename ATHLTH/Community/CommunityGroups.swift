@@ -2090,6 +2090,9 @@ final class CommunityGroupStore: ObservableObject {
 
     private let client: SupabaseClient
     private var lastRefreshAt: Date?
+    private var lastClubRefreshOwner: UUID?
+    private var activeClubRefresh: (owner: UUID, token: UUID)?
+    private var homeEventMemberships = Set<UUID>()
     private var lastHomeEventsRefreshAt: Date?
     private var lastRecentChatRefreshAt: Date?
     private var recentChatActivityUserID: UUID?
@@ -2118,7 +2121,8 @@ final class CommunityGroupStore: ObservableObject {
     }
 
     var joinedGroups: [CommunityGroupRecord] {
-        groups.filter { joinedGroupIDs.contains($0.id) }
+        let ids = joinedGroupIDs
+        return groups.filter { ids.contains($0.id) }
     }
 
     func isMember(of group: CommunityGroupRecord) -> Bool {
@@ -2579,6 +2583,10 @@ final class CommunityGroupStore: ObservableObject {
 
     func refresh(force: Bool = false) async {
         guard let userID = currentUserID else {
+            activeClubRefresh = nil
+            isLoading = false
+            lastRefreshAt = nil
+            lastClubRefreshOwner = nil
             groups = []
             recentChatActivityByGroup = [:]
             recentChatActivityUserID = nil
@@ -2592,16 +2600,22 @@ final class CommunityGroupStore: ObservableObject {
             return
         }
 
-        if !force,
+        if !force, lastClubRefreshOwner == userID,
            let lastRefreshAt,
            Date().timeIntervalSince(lastRefreshAt) < 180 {
             return
         }
 
-        guard !isLoading else { return }
-
+        guard activeClubRefresh?.owner != userID else { return }
+        let token = UUID()
+        activeClubRefresh = (userID, token)
         isLoading = true
-        defer { isLoading = false }
+        defer {
+            if activeClubRefresh?.token == token {
+                activeClubRefresh = nil
+                isLoading = false
+            }
+        }
 
         do {
             async let groupsQuery: [CommunityGroupRecord] = client
@@ -2739,6 +2753,8 @@ final class CommunityGroupStore: ObservableObject {
                     .value
             }
 
+            guard !Task.isCancelled, currentUserID == userID,
+                  activeClubRefresh?.token == token else { return }
             groups = loadedGroups
             let stillJoined = Set(loadedMemberships.map(\.groupID))
             recentChatActivityByGroup = recentChatActivityByGroup.filter {
@@ -2750,6 +2766,7 @@ final class CommunityGroupStore: ObservableObject {
             unreadClubGroupIDs.formIntersection(stillJoined)
             canLoadMoreGroups =
                 discoveryGroups.count >= groupFetchLimit
+            lastClubRefreshOwner = userID
             lastRefreshAt = Date()
             ownMemberships = loadedMemberships
             communityActivity = loadedActivity
@@ -2774,7 +2791,8 @@ final class CommunityGroupStore: ObservableObject {
             // disappears or a new refresh supersedes the current one.
             return
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, currentUserID == userID,
+                  activeClubRefresh?.token == token else { return }
             errorMessage = error.localizedDescription
         }
     }
@@ -2846,15 +2864,17 @@ final class CommunityGroupStore: ObservableObject {
             homeUpcomingEvents = []
             lastHomeEventsRefreshAt = nil
         }
-        if !force,
+        let joined = joinedGroupIDs
+        if !force, homeEventMemberships == joined,
            let lastHomeEventsRefreshAt,
            Date().timeIntervalSince(lastHomeEventsRefreshAt) < 120 {
             return
         }
-        let groupIDs = Array(joinedGroupIDs)
+        let groupIDs = Array(joined)
         guard !groupIDs.isEmpty else {
             homeUpcomingEvents = []
             homeUpcomingEventsLoadFailed = false
+            homeEventMemberships = joined
             lastHomeEventsRefreshAt = Date()
             return
         }
@@ -2868,17 +2888,18 @@ final class CommunityGroupStore: ObservableObject {
                 .order("starts_at", ascending: true)
                 .limit(24)
                 .execute().value
-            guard !Task.isCancelled, currentUserID == userID else { return }
+            guard !Task.isCancelled, currentUserID == userID, joinedGroupIDs == joined else { return }
             homeUpcomingEvents = rows
-                .filter { joinedGroupIDs.contains($0.groupID) }
+                .filter { joined.contains($0.groupID) }
                 .filter { !["cancelled", "draft", "completed"]
                     .contains($0.status.lowercased()) }
             homeUpcomingEventsLoadFailed = false
+            homeEventMemberships = joined
             lastHomeEventsRefreshAt = Date()
         } catch is CancellationError {
             return
         } catch {
-            guard currentUserID == userID else { return }
+            guard !Task.isCancelled, currentUserID == userID, joinedGroupIDs == joined else { return }
             // Preserve the previously verified summary when offline.
             homeUpcomingEventsLoadFailed = true
         }
