@@ -917,9 +917,7 @@ struct WatchActiveWorkoutView: View {
                         snapshot.setEffortStartedAt == nil &&
                         !snapshot.isResting &&
                         !snapshot.currentExerciseComplete {
-                        Button {
-                            workoutManager.startStrengthSet()
-                        } label: {
+                        WatchMotionStartSetButton(snapshot: snapshot) {
                             Label(
                                 ATHLTHLocalization.choose(
                                     english: "Start set",
@@ -2033,9 +2031,7 @@ struct WatchActiveWorkoutView: View {
                     snapshot.setEffortStartedAt == nil &&
                     !snapshot.isResting &&
                     !snapshot.currentExerciseComplete {
-                    Button {
-                        workoutManager.startStrengthSet()
-                    } label: {
+                    WatchMotionStartSetButton(snapshot: snapshot) {
                         Label(
                             ATHLTHLocalization.choose(
                                 english: "Start set",

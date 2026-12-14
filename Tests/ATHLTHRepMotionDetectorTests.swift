@@ -57,3 +57,37 @@ final class ATHLTHRepMotionCountPolicyTests: XCTestCase {
             current: ATHLTHRepMotionSetKey(workoutID: id, exerciseIndex: 1, setIndex: 2, effortStartedAt: started.addingTimeInterval(1))))
     }
 }
+
+
+final class ATHLTHRepMotionPreparationTests: XCTestCase {
+    func testPreparationPreferenceAndDeadline() {
+        XCTAssertEqual(ATHLTHRepMotionPreparation.duration(0), 3)
+        XCTAssertEqual(ATHLTHRepMotionPreparation.duration(5), 5)
+        XCTAssertEqual(ATHLTHRepMotionPreparation.duration(10), 10)
+        XCTAssertEqual(ATHLTHRepMotionPreparation.remaining(deadline: 105, now: 100), 5)
+        XCTAssertEqual(ATHLTHRepMotionPreparation.remaining(deadline: 105, now: 104.9), 1)
+        XCTAssertEqual(ATHLTHRepMotionPreparation.remaining(deadline: 105, now: 105), 0)
+    }
+
+    func testOnlyExplicitSupportedNamesEnableAutomaticProfile() {
+        XCTAssertEqual(ATHLTHRepMotionProfile.forExercise("Bicepscurl"), .curl)
+        XCTAssertEqual(ATHLTHRepMotionProfile.forExercise("Dumbbell lateral raise"), .lateralRaise)
+        XCTAssertNil(ATHLTHRepMotionProfile.forExercise("Benkpress"))
+        XCTAssertNil(ATHLTHRepMotionProfile.forExercise("Knebøy"))
+        XCTAssertNil(ATHLTHRepMotionProfile.forExercise("Custom curl variation"))
+        XCTAssertNil(ATHLTHRepMotionProfile.forExercise(nil))
+    }
+
+    func testDetectorResetKeepsProfileAndDropsPartialCycle() {
+        var detector = ATHLTHRepMotionDetector(profile: .curl)
+        for tick in 0...20 {
+            detector.ingest(timestamp: Double(tick) * 0.05, x: 1, y: 0, z: 0)
+        }
+        detector.reset()
+        XCTAssertEqual(detector.profile, .curl)
+        for tick in 21...40 {
+            detector.ingest(timestamp: Double(tick) * 0.05, x: -1, y: 0, z: 0)
+        }
+        XCTAssertEqual(detector.count, 0)
+    }
+}

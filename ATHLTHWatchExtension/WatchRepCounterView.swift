@@ -13,10 +13,10 @@ private final class WatchRepCounter: ObservableObject {
     private var detector = ATHLTHRepMotionDetector()
     private var generation = UUID()
 
-    func start() {
+    func start(profile: ATHLTHRepMotionProfile) {
         stop()
         count = 0
-        detector.reset()
+        detector = ATHLTHRepMotionDetector(profile: profile)
         unavailable = !motion.isDeviceMotionAvailable
         guard !unavailable else { return }
         let id = UUID()
@@ -56,11 +56,13 @@ private final class WatchRepCounter: ObservableObject {
 enum WatchMotionPreferences {
     static let enabledKey = "athlth.watch.motion.enabled.v1"
     static let automaticKey = "athlth.watch.motion.automatic.v1"
+    static let preparationKey = "athlth.watch.motion.preparation.v1"
 }
 
 struct WatchMotionSettingsView: View {
     @AppStorage(WatchMotionPreferences.enabledKey) private var enabled = false
     @AppStorage(WatchMotionPreferences.automaticKey) private var automatic = false
+    @AppStorage(WatchMotionPreferences.preparationKey) private var preparation = 3
 
     private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
 
@@ -70,8 +72,15 @@ struct WatchMotionSettingsView: View {
                 Toggle("ATHLTH Motion", isOn: $enabled)
                 Toggle(tr("Automatic reps", "Automatisk repetisjonstelling"), isOn: $automatic)
                     .disabled(!enabled)
+                if enabled && automatic {
+                    Picker(tr("Preparation", "Klargjøring"), selection: $preparation) {
+                        ForEach([3, 5, 10], id: \.self) { seconds in
+                            Text("\(seconds) s").tag(seconds)
+                        }
+                    }
+                }
                 Text(automatic
-                     ? tr("The wrist sensor estimates reps during an explicitly opened count. Double tap stops counting for review.", "Håndleddssensoren anslår reps når telling åpnes. Dobbeltrykk stopper tellingen for kontroll.")
+                     ? tr("Supported exercises count after preparation. Double tap stops counting for review. Other exercises use manual counting.", "Støttede øvelser telles etter nedtelling. Dobbeltrykk stopper tellingen for kontroll. Andre øvelser bruker manuell telling.")
                      : tr("In the count screen, double tap adds one rep. Review the count before saving the set.", "I tellevisningen gir dobbeltrykk én rep. Kontroller antallet før du lagrer settet."))
                     .font(.caption2).foregroundStyle(WatchTheme.muted)
                 Text(tr("Experimental · Watch only. Counts are never saved automatically.", "Eksperimentelt · kun Watch. Antall lagres aldri automatisk."))
@@ -80,6 +89,32 @@ struct WatchMotionSettingsView: View {
             .padding(.horizontal, 6)
         }
         .navigationTitle("Motion")
+    }
+}
+
+/// Route both strength layouts through the same preparation flow. Only
+/// supported, opted-in automatic sets defer the existing start command.
+struct WatchMotionStartSetButton<Label: View>: View {
+    @EnvironmentObject private var workout: WatchWorkoutManager
+    @AppStorage(WatchMotionPreferences.enabledKey) private var enabled = false
+    @AppStorage(WatchMotionPreferences.automaticKey) private var automatic = false
+    let snapshot: WatchStrengthSessionSnapshot
+    @ViewBuilder var label: Label
+    @State private var showing = false
+
+    var body: some View {
+        Button {
+            if enabled && automatic && snapshot.motionRepProfile != nil {
+                guard workout.state == .running, !workout.strengthActionPending else { return }
+                showing = true
+            } else {
+                workout.startStrengthSet()
+            }
+        } label: { label }
+        .sheet(isPresented: $showing) {
+            WatchMotionSetSheet(original: snapshot, beginsCounting: true)
+                .environmentObject(workout)
+        }
     }
 }
 
@@ -148,6 +183,11 @@ private struct WatchMotionSetSheet: View {
     @StateObject private var counter = WatchRepCounter()
     let original: WatchStrengthSessionSnapshot
     let beginsCounting: Bool
+    @AppStorage(WatchMotionPreferences.preparationKey) private var preparation = 3
+    @State private var expectedSet: ATHLTHRepMotionSetKey?
+    @State private var preparing = false
+    @State private var preparationRemaining = 0
+    @State private var preparationCancelled = false
     @State private var reviewing: Bool
     @State private var reps: Int
     @State private var autoMode = false
@@ -158,16 +198,29 @@ private struct WatchMotionSetSheet: View {
     init(original: WatchStrengthSessionSnapshot, beginsCounting: Bool) {
         self.original = original
         self.beginsCounting = beginsCounting
+        _expectedSet = State(initialValue: original.motionRepSetKey)
         _reviewing = State(initialValue: !beginsCounting)
         _reps = State(initialValue: beginsCounting ? 0 : min(100, max(0, original.draftReps)))
     }
 
     private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
 
-    private var sameSet: Bool {
+    private var sameSlot: Bool {
         guard enabled, workout.state == .running, !workout.strengthActionPending,
-              let expected = original.motionRepSetKey else { return false }
-        return workout.strengthSession?.motionRepSetKey == expected
+              let current = workout.strengthSession, current.motionRepSetSupported else { return false }
+        return current.workoutID == original.workoutID &&
+            current.exerciseIndex == original.exerciseIndex && current.setIndex == original.setIndex
+    }
+
+    private var sameSet: Bool {
+        guard sameSlot, let expectedSet else { return false }
+        return workout.strengthSession?.motionRepSetKey == expectedSet
+    }
+
+    private var validContext: Bool {
+        if expectedSet != nil { return sameSet }
+        return sameSlot && beginsCounting && original.setEffortStartedAt == nil &&
+            workout.strengthSession?.setEffortStartedAt == nil
     }
 
     private var displayedReps: Int { autoMode && !reviewing ? counter.count : reps }
@@ -177,6 +230,18 @@ private struct WatchMotionSetSheet: View {
             VStack(spacing: 7) {
                 Text(original.exerciseName ?? tr("Strength", "Styrke"))
                     .font(.caption.weight(.semibold)).lineLimit(2)
+                if preparing {
+                    Text(tr("Get ready", "Gjør deg klar"))
+                        .font(.caption.weight(.semibold))
+                    Text(String(preparationRemaining))
+                        .font(.system(size: 48, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .accessibilityIdentifier("watch-motion-countdown")
+                    Text(tr("Counting starts at the next vibration.", "Tellingen starter ved neste startvibrasjon."))
+                        .font(.caption2).foregroundStyle(WatchTheme.muted)
+                        .multilineTextAlignment(.center)
+                    Button(tr("Cancel", "Avbryt"), role: .cancel) { cancelPreparation() }
+                } else {
                 Text(reviewing ? tr("Review reps", "Kontroller reps") :
                      autoMode ? tr("Estimated reps · beta", "Estimerte reps · beta") : tr("Count reps", "Tell reps"))
                     .font(.caption2).foregroundStyle(WatchTheme.muted)
@@ -238,23 +303,76 @@ private struct WatchMotionSetSheet: View {
                          : tr("Double tap adds one rep.", "Dobbeltrykk gir én rep."))
                     .font(.caption2).foregroundStyle(WatchTheme.muted)
                 Button(tr("Cancel", "Avbryt"), role: .cancel) { dismiss() }
+                }
             }
             .padding(.horizontal, 4)
         }
-        .onAppear {
+        .task {
             guard !initialized else { return }
             initialized = true
-            guard sameSet else { dismiss(); return }
-            if beginsCounting && automatic && scenePhase == .active {
-                autoMode = true
-                counter.start()
+            guard validContext else { dismiss(); return }
+            if beginsCounting && automatic, let profile = original.motionRepProfile,
+               scenePhase == .active {
+                await prepareAndStart(profile: profile)
+            } else if !sameSet {
+                dismiss()
             }
         }
-        .onChange(of: sameSet) { _, valid in if !valid { counter.stop(); dismiss() } }
-        .onChange(of: scenePhase) { _, phase in
-            if phase != .active && !reviewing { openReview() }
+        .onChange(of: validContext) { _, valid in
+            if !valid { cancelPreparation() }
         }
-        .onDisappear { counter.stop() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active {
+                if preparing { cancelPreparation() }
+                else if !reviewing { openReview() }
+            }
+        }
+        .onChange(of: automatic) { _, value in
+            if !value && preparing { cancelPreparation() }
+        }
+        .onDisappear {
+            preparationCancelled = true
+            counter.stop()
+        }
+    }
+
+    private func cancelPreparation() {
+        preparationCancelled = true
+        counter.stop()
+        dismiss()
+    }
+
+    @MainActor private func prepareAndStart(profile: ATHLTHRepMotionProfile) async {
+        preparing = true
+        autoMode = true
+        let duration = ATHLTHRepMotionPreparation.duration(preparation)
+        let deadline = ProcessInfo.processInfo.systemUptime + Double(duration)
+        preparationRemaining = duration
+        // Nothing starts, and no motion updates are requested, during preparation.
+        while true {
+            guard !Task.isCancelled, !preparationCancelled, validContext,
+                  scenePhase == .active, automatic else { cancelPreparation(); return }
+            let remaining = ATHLTHRepMotionPreparation.remaining(
+                deadline: deadline, now: ProcessInfo.processInfo.systemUptime)
+            if remaining == 0 { break }
+            if preparationRemaining != remaining { preparationRemaining = remaining }
+            do { try await Task.sleep(for: .milliseconds(50)) }
+            catch { cancelPreparation(); return }
+        }
+        if expectedSet == nil {
+            workout.startStrengthSet()
+            guard let key = workout.strengthSession?.motionRepSetKey else {
+                cancelPreparation(); return
+            }
+            expectedSet = key
+        }
+        guard sameSet, !Task.isCancelled, !preparationCancelled, scenePhase == .active else {
+            cancelPreparation(); return
+        }
+        counter.start(profile: profile)
+        preparing = false
+        preparationRemaining = 0
+        if !counter.unavailable { WKInterfaceDevice.current().play(.start) }
     }
 
     private func openReview() {
@@ -265,7 +383,7 @@ private struct WatchMotionSetSheet: View {
 
     private func confirm() {
         guard sameSet, scenePhase == .active, reviewing, !submissionInProgress,
-              let expected = original.motionRepSetKey else { return }
+              let expected = expectedSet else { return }
         submissionInProgress = true
         submissionFailed = false
         let accepted = workout.completeMotionStrengthSet(reps: reps, expected: expected)

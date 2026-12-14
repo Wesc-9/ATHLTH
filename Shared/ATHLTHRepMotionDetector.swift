@@ -1,9 +1,54 @@
 import Foundation
 
+/// Initial heuristic profiles, not validated exercise recognition. Match
+/// exact localized names only; unknown or unsupported movements use manual
+/// input rather than inventing a count.
+enum ATHLTHRepMotionProfile: String, Equatable {
+    case generic, curl, lateralRaise
+
+    static func forExercise(_ name: String?) -> Self? {
+        guard let name else { return nil }
+        let key = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        switch key {
+        case "bicepscurl", "biceps curl", "bicep curl", "dumbbell curl", "dumbbell biceps curl",
+             "bicepscurl med manualer", "bicepscurl med hantler", "hammercurl", "hammer curl",
+             "hammer curl med manualer", "hammercurl med manualer":
+            return .curl
+        case "sidehev", "sidehev med manualer", "sidehev med hantler", "lateral raise", "dumbbell lateral raise":
+            return .lateralRaise
+        default:
+            return nil
+        }
+    }
+
+    var minimumExcursion: Double {
+        switch self {
+        case .generic: return 0.60
+        case .curl: return 0.65
+        case .lateralRaise: return 0.55
+        }
+    }
+    var minimumReturn: Double { self == .lateralRaise ? 0.45 : 0.55 }
+    var minimumCycleSeconds: Double { self == .generic ? 0.7 : 0.9 }
+}
+
+enum ATHLTHRepMotionPreparation {
+    static func duration(_ preference: Int) -> Int {
+        [3, 5, 10].contains(preference) ? preference : 3
+    }
+
+    static func remaining(deadline: TimeInterval, now: TimeInterval) -> Int {
+        guard deadline.isFinite, now.isFinite else { return 0 }
+        return Int(ceil(min(10, max(0, deadline - now))))
+    }
+}
+
 /// Conservative experimental wrist-rotation cycle detector. This is NOT
 /// exercise recognition or a trained model. Reject incomplete cycles,
 /// gaps, noise and very fast reversals. Only proposes a draft count.
 struct ATHLTHRepMotionDetector {
+    let profile: ATHLTHRepMotionProfile
     private(set) var count = 0
     private var lastTimestamp: Double?
     private var axis: Int?
@@ -13,7 +58,9 @@ struct ATHLTHRepMotionDetector {
     private var cycleStart: Double?
     private var returning = false
 
-    mutating func reset() { self = Self() }
+    init(profile: ATHLTHRepMotionProfile = .generic) { self.profile = profile }
+
+    mutating func reset() { self = Self(profile: profile) }
 
     private mutating func resetCycle() {
         axis = nil; direction = 0; outward = 0; inward = 0
@@ -45,15 +92,15 @@ struct ATHLTHRepMotionDetector {
         if !returning {
             if signed > 0.15 { outward += signed * dt }
             else if signed < -0.25 {
-                guard outward >= 0.6 else { resetCycle(); return count }
+                guard outward >= profile.minimumExcursion else { resetCycle(); return count }
                 returning = true
                 inward = -signed * dt
             }
         } else {
             if signed < -0.15 { inward += -signed * dt }
             else if signed > 0.35 { resetCycle(); return count }
-            if inward >= max(0.55, outward * 0.8) {
-                if timestamp - cycleStart >= 0.7 && count < 100 { count += 1 }
+            if inward >= max(profile.minimumReturn, outward * 0.8) {
+                if timestamp - cycleStart >= profile.minimumCycleSeconds && count < 100 { count += 1 }
                 resetCycle()
             }
         }
@@ -76,6 +123,11 @@ extension WatchStrengthSessionSnapshot {
         hasExercisePrescription && exerciseName != nil &&
         targetKindRaw == "reps" && inputMode != .iPhone &&
         isEmbeddedRunningInterval != true && !isResting && !currentExerciseComplete
+    }
+
+    var motionRepProfile: ATHLTHRepMotionProfile? {
+        guard motionRepSetSupported else { return nil }
+        return ATHLTHRepMotionProfile.forExercise(exerciseName)
     }
 
     var motionRepSetKey: ATHLTHRepMotionSetKey? {
