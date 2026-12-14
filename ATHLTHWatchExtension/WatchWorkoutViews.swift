@@ -168,6 +168,7 @@ struct WatchActiveWorkoutView: View {
     }
     @Environment(\.isLuminanceReduced)
     private var isLuminanceReduced
+    @AppStorage(WatchMotionPreferences.enabledKey) private var strengthMotionEnabled = false
     @State private var selectedNonRunningPage = 0
     @State private var showingStrengthSetOptions = false
     @State private var showingStrengthSkipConfirmation = false
@@ -958,7 +959,9 @@ struct WatchActiveWorkoutView: View {
                                             "Synkroniserer…"
                                     )
                                 : (
-                                    snapshot.isEmbeddedRunningInterval == true
+                                    strengthMotionEnabled && snapshot.motionRepSetSupported
+                                        ? ATHLTHLocalization.choose(english: "Review set", norwegian: "Kontroller sett")
+                                        : snapshot.isEmbeddedRunningInterval == true
                                         ? ATHLTHLocalization.choose(
                                             english: "Finish running phase",
                                             norwegian: "Avslutt løpedel"
@@ -2067,7 +2070,9 @@ struct WatchActiveWorkoutView: View {
                                 norwegian: "Synkroniserer…"
                             )
                             : (
-                                snapshot.isEmbeddedRunningInterval == true
+                                strengthMotionEnabled && snapshot.motionRepSetSupported
+                                    ? ATHLTHLocalization.choose(english: "Review set", norwegian: "Kontroller sett")
+                                    : snapshot.isEmbeddedRunningInterval == true
                                     ? ATHLTHLocalization.choose(
                                         english: "Finish running phase",
                                         norwegian: "Avslutt løpedel"

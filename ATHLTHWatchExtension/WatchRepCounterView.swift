@@ -264,7 +264,8 @@ private struct WatchMotionSetSheet: View {
     }
 
     private func confirm() {
-        guard sameSet, reviewing, !submissionInProgress, let expected = original.motionRepSetKey else { return }
+        guard sameSet, scenePhase == .active, reviewing, !submissionInProgress,
+              let expected = original.motionRepSetKey else { return }
         submissionInProgress = true
         submissionFailed = false
         let accepted = workout.completeMotionStrengthSet(reps: reps, expected: expected)

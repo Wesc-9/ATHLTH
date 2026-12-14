@@ -468,6 +468,16 @@ struct ATHLTHMotionPilotView: View {
                         .accessibilityIdentifier("athlth-motion-enabled")
                 }
             }
+            ATHLTHSettingsGroup(title: tr("Strength training · Apple Watch", "Styrketrening · Apple Watch")) {
+                PremiumSettingsCard {
+                    PremiumSettingsRow(
+                        icon: "applewatch",
+                        iconTint: ATHLTHTheme.accentDeep,
+                        title: tr("Repetition counting", "Repetisjonstelling"),
+                        subtitle: tr("On your Watch: More → ATHLTH Motion. Enable manual double tap or automatic wrist estimates there. The Watch switch is independent of AirPods.", "På klokken: Mer → ATHLTH Motion. Aktiver manuell dobbeltrykktelling eller automatiske håndleddsestimater der. Watch-bryteren er uavhengig av AirPods.")
+                    ) { EmptyView() }
+                }
+            }
             ATHLTHSettingsGroup(title: tr("Personal calibration", "Personlig kalibrering")) {
                 PremiumSettingsCard {
                     VStack(alignment: .leading, spacing: 12) {

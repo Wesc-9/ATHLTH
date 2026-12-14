@@ -86,7 +86,7 @@ extension WatchStrengthSessionSnapshot {
 }
 
 enum ATHLTHRepMotionCountPolicy {
-    static func increment(_ count: Int) -> Int { min(100, max(0, count) + 1) }
+    static func increment(_ count: Int) -> Int { min(99, max(0, count)) + 1 }
     static func decrement(_ count: Int) -> Int { max(0, min(100, count) - 1) }
     static func canConfirm(_ count: Int, expected: ATHLTHRepMotionSetKey,
                            current: ATHLTHRepMotionSetKey?) -> Bool {
