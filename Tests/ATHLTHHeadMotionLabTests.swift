@@ -84,3 +84,22 @@ final class ATHLTHMotionResponseWindowTests: XCTestCase {
         XCTAssertEqual(profile.responseWindow().yawThreshold, 0.39, accuracy: 0.0001)
     }
 }
+
+extension ATHLTHMotionResponseWindowTests {
+    func testHeadReviewCannotActOnStaleOrUnspokenQuestion() {
+        XCTAssertEqual(ATHLTHHeadReviewPolicy.action(answer: .yes, sameSet: true, sameCount: true,
+            promptFinished: true, calibrated: true, mayResume: true), .acknowledge)
+        XCTAssertEqual(ATHLTHHeadReviewPolicy.action(answer: .no, sameSet: true, sameCount: true,
+            promptFinished: true, calibrated: true, mayResume: true), .resume)
+        XCTAssertEqual(ATHLTHHeadReviewPolicy.action(answer: .no, sameSet: true, sameCount: true,
+            promptFinished: true, calibrated: true, mayResume: false), .ignore)
+        XCTAssertEqual(ATHLTHHeadReviewPolicy.action(answer: .yes, sameSet: false, sameCount: true,
+            promptFinished: true, calibrated: true, mayResume: true), .ignore)
+        XCTAssertEqual(ATHLTHHeadReviewPolicy.action(answer: .yes, sameSet: true, sameCount: false,
+            promptFinished: true, calibrated: true, mayResume: true), .ignore)
+        XCTAssertEqual(ATHLTHHeadReviewPolicy.action(answer: .yes, sameSet: true, sameCount: true,
+            promptFinished: false, calibrated: true, mayResume: true), .ignore)
+        XCTAssertEqual(ATHLTHHeadReviewPolicy.action(answer: .yes, sameSet: true, sameCount: true,
+            promptFinished: true, calibrated: false, mayResume: true), .ignore)
+    }
+}
