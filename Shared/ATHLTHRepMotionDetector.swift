@@ -429,6 +429,36 @@ extension WatchStrengthSessionSnapshot {
     }
 }
 
+/// Only an explicit athlete action can start an effort or confirm a set.
+/// Idle and target events may request review, but never complete the set.
+enum ATHLTHRepMotionFlowPolicy {
+    static let gestureReviewDelay: TimeInterval = 0.8
+    static let sensorSilenceLimit: TimeInterval = 3
+
+    static func mayOpenCounting(supported: Bool, hasProfile: Bool,
+                                automatic: Bool, handsFree: Bool) -> Bool {
+        supported && (handsFree || (automatic && hasProfile))
+    }
+
+    static func manualTargetReview(count: Int, target: Int, alreadySuggested: Bool,
+                                   handsFree: Bool, autoReview: Bool) -> Bool {
+        handsFree && autoReview && !alreadySuggested &&
+            (1...100).contains(target) && count == target
+    }
+
+    static func gestureCanConfirm(reviewOpenedAt: TimeInterval?, now: TimeInterval) -> Bool {
+        guard let reviewOpenedAt, reviewOpenedAt.isFinite, now.isFinite else { return false }
+        return now - reviewOpenedAt >= gestureReviewDelay
+    }
+
+    static func sensorIsSilent(lastSampleAt: TimeInterval?, startedAt: TimeInterval,
+                               now: TimeInterval) -> Bool {
+        let anchor = lastSampleAt ?? startedAt
+        guard anchor.isFinite, now.isFinite else { return true }
+        return now - anchor >= sensorSilenceLimit
+    }
+}
+
 enum ATHLTHRepMotionCountPolicy {
     static func increment(_ count: Int) -> Int { min(99, max(0, count)) + 1 }
     static func decrement(_ count: Int) -> Int { max(0, min(100, count) - 1) }

@@ -665,6 +665,8 @@ struct WatchActiveWorkoutView: View {
                         .tint(
                             WatchTheme.liveAction
                         )
+                        .handGestureShortcut(.primaryAction, isEnabled: strengthMotionEnabled &&
+                            !workoutManager.strengthActionPending && workoutManager.state == .running)
                         .disabled(
                             workoutManager
                                 .strengthActionPending
@@ -1846,6 +1848,8 @@ struct WatchActiveWorkoutView: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(WatchTheme.green)
+                        .handGestureShortcut(.primaryAction, isEnabled: strengthMotionEnabled &&
+                            !workoutManager.strengthActionPending && workoutManager.state == .running)
                         .disabled(workoutManager.strengthActionPending)
                     } else {
                         Text(

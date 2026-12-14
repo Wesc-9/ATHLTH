@@ -9058,6 +9058,17 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         if before != audioCoachActivationGeneration { motionCueGeneration = audioCoachActivationGeneration }
     }
 
+    func speakMotionReview(_ count: Int) {
+        guard state == .running, audioCoachConfiguration.enabled, !coachSpeechPaused,
+              !speechSynthesizer.isSpeaking, audioCoachActivationTask == nil else { return }
+        let before = audioCoachActivationGeneration
+        speak(coachPhrase(english: "\(count) reps. Confirm set.",
+                          norwegian: "\(count) repetisjoner. Bekreft sett."),
+              priority: .routineCoach, forceLocal: true, rememberForReplay: false,
+              deadline: Date().addingTimeInterval(1.5))
+        if before != audioCoachActivationGeneration { motionCueGeneration = audioCoachActivationGeneration }
+    }
+
     func speakMotionTempoDeviation() {
         guard state == .running, audioCoachConfiguration.enabled, !coachSpeechPaused,
               !speechSynthesizer.isSpeaking, audioCoachActivationTask == nil else { return }

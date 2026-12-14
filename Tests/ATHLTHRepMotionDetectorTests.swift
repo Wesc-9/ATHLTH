@@ -283,3 +283,33 @@ extension ATHLTHRepMotionDetectorTests {
         XCTAssertFalse(stable.suggestsManualCount)
     }
 }
+
+
+extension ATHLTHRepMotionDetectorTests {
+    func testHandsFreeManualEntryNeverRequiresASensor() {
+        XCTAssertTrue(ATHLTHRepMotionFlowPolicy.mayOpenCounting(supported: true, hasProfile: false, automatic: false, handsFree: true))
+        XCTAssertTrue(ATHLTHRepMotionFlowPolicy.mayOpenCounting(supported: true, hasProfile: true, automatic: true, handsFree: false))
+        XCTAssertFalse(ATHLTHRepMotionFlowPolicy.mayOpenCounting(supported: false, hasProfile: true, automatic: true, handsFree: true))
+        XCTAssertFalse(ATHLTHRepMotionFlowPolicy.mayOpenCounting(supported: true, hasProfile: false, automatic: true, handsFree: false))
+    }
+
+    func testManualTargetOnlySuggestsReviewOnce() {
+        XCTAssertTrue(ATHLTHRepMotionFlowPolicy.manualTargetReview(count: 10, target: 10, alreadySuggested: false, handsFree: true, autoReview: true))
+        XCTAssertFalse(ATHLTHRepMotionFlowPolicy.manualTargetReview(count: 10, target: 10, alreadySuggested: true, handsFree: true, autoReview: true))
+        XCTAssertFalse(ATHLTHRepMotionFlowPolicy.manualTargetReview(count: 0, target: 0, alreadySuggested: false, handsFree: true, autoReview: true))
+        XCTAssertFalse(ATHLTHRepMotionFlowPolicy.manualTargetReview(count: 10, target: 10, alreadySuggested: false, handsFree: false, autoReview: true))
+    }
+
+    func testReviewGestureMustBeSeparateFromOpeningGesture() {
+        XCTAssertFalse(ATHLTHRepMotionFlowPolicy.gestureCanConfirm(reviewOpenedAt: nil, now: 10))
+        XCTAssertFalse(ATHLTHRepMotionFlowPolicy.gestureCanConfirm(reviewOpenedAt: 10, now: 10.5))
+        XCTAssertTrue(ATHLTHRepMotionFlowPolicy.gestureCanConfirm(reviewOpenedAt: 10, now: 11))
+    }
+
+    func testSensorSilenceIsNotASetEnd() {
+        XCTAssertFalse(ATHLTHRepMotionFlowPolicy.sensorIsSilent(lastSampleAt: nil, startedAt: 10, now: 12))
+        XCTAssertTrue(ATHLTHRepMotionFlowPolicy.sensorIsSilent(lastSampleAt: nil, startedAt: 10, now: 13))
+        XCTAssertFalse(ATHLTHRepMotionFlowPolicy.sensorIsSilent(lastSampleAt: 12.8, startedAt: 10, now: 13))
+        XCTAssertTrue(ATHLTHRepMotionFlowPolicy.sensorIsSilent(lastSampleAt: 12.8, startedAt: 10, now: 16))
+    }
+}
