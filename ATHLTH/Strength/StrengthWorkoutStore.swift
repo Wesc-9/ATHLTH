@@ -2118,6 +2118,7 @@ final class StrengthWorkoutStore: ObservableObject {
         set.watchMaximumHeartRateBPM = nil
         set.actualSetElapsedSeconds = nil
         set.actualRestAfterSeconds = nil
+        set.motionEvidence = nil
         set.effortSegments = nil
         set.rpe = nil
         set.rir = nil
@@ -2145,6 +2146,7 @@ final class StrengthWorkoutStore: ObservableObject {
         result.plannedResistanceLevel = nil
         result.plannedNote = nil
         result.plannedTempo = nil
+        result.motionEvidence = nil
         result.loadKind = replacement.defaultStrengthLoadKind
         result.recordsWeight = replacement.defaultStrengthLoadKind == .weightKilograms
         return result
@@ -3423,7 +3425,8 @@ final class StrengthWorkoutStore: ObservableObject {
                         draftWarmUp,
                     restSeconds:
                         draftRestSeconds,
-                    completedAt: command.sentAt
+                    completedAt: command.sentAt,
+                    motionEvidence: command.motionEvidence
                 )
 
             case .completeSetWithoutDetails:
@@ -4538,7 +4541,8 @@ final class StrengthWorkoutStore: ObservableObject {
         rir: Double? = nil,
         isWarmUp: Bool? = nil,
         restSeconds: Int? = nil,
-        completedAt: Date = Date()
+        completedAt: Date = Date(),
+        motionEvidence: ATHLTHRepMotionEvidence? = nil
     ) {
         guard
             var workout = activeWorkout,
@@ -4564,6 +4568,8 @@ final class StrengthWorkoutStore: ObservableObject {
             set.resolvedTargetKind == .reps
                 ? reps.map { max($0, 0) }
                 : nil
+        set.motionEvidence = set.resolvedTargetKind == .reps
+            ? motionEvidence?.validated(against: set.completedReps) : nil
         set.completedDurationSeconds =
             set.resolvedTargetKind == .time
                 ? durationSeconds.map {
@@ -5108,6 +5114,8 @@ final class StrengthWorkoutStore: ObservableObject {
             }
 
         set.effortSegments = cleaned
+        // Edited results cannot retain evidence tied to the original effort.
+        set.motionEvidence = nil
         let reps =
             cleaned
                 .compactMap { $0.reps }

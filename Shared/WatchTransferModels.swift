@@ -2199,6 +2199,8 @@ struct WatchStrengthCommand: Codable, Hashable {
     /// Optional for older queued WatchConnectivity payloads; missing does
     /// not grant authority to bootstrap a workout under another account.
     var accountOwnerID: UUID? = nil
+    // Optional, confirmed-set evidence. No raw sensor stream is transferred.
+    var motionEvidence: ATHLTHRepMotionEvidence? = nil
 }
 
 /// Recorder-owned event history survives until the full workout result is

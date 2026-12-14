@@ -181,3 +181,34 @@ extension ATHLTHRepMotionPersonalizationTests {
         XCTAssertLessThan(merged.excursion, 0.72)
     }
 }
+
+
+extension ATHLTHRepMotionDetectorTests {
+    func testMotionEvidenceRoundTripAndRejectMismatchedResult() throws {
+        let cycle = ATHLTHRepMotionCycle(elapsed: 2, outwardActive: 0.8, returnActive: 1, excursion: 0.9)
+        var summary = ATHLTHRepMotionCycleSummary()
+        summary.record(cycle: cycle)
+        let evidence = try XCTUnwrap(ATHLTHRepMotionEvidence.make(summary: summary, detected: 1, confirmed: 1, uninterrupted: true))
+        XCTAssertEqual(evidence.averageSeconds, 2)
+        XCTAssertEqual(evidence.activeSeconds ?? 0, 1.8, accuracy: 0.001)
+        XCTAssertNil(evidence.validated(against: 2))
+        XCTAssertEqual(try JSONDecoder().decode(ATHLTHRepMotionEvidence.self, from: JSONEncoder().encode(evidence)), evidence)
+        let corrected = ATHLTHRepMotionEvidence.make(summary: summary, detected: 1, confirmed: 2, uninterrupted: true)
+        XCTAssertEqual(corrected?.correction, 1)
+        XCTAssertNil(corrected?.cycles)
+        XCTAssertNil(corrected?.averageSeconds)
+        let bad = ATHLTHRepMotionEvidence(detectedReps: 1, confirmedReps: 1,
+            cycles: [.init(elapsed: 1, outwardActive: 2, returnActive: 1, excursion: 1)])
+        XCTAssertNil(bad.validated(against: 1))
+    }
+
+    func testMotionSlowerRepsRequiresEnoughEvidence() {
+        let fast = ATHLTHRepMotionCycle(elapsed: 2, outwardActive: 0.8, returnActive: 0.8, excursion: 1)
+        let slow = ATHLTHRepMotionCycle(elapsed: 3, outwardActive: 1.2, returnActive: 1.2, excursion: 1)
+        let few = ATHLTHRepMotionEvidence(detectedReps: 2, confirmedReps: 2, cycles: [fast, slow])
+        XCTAssertNil(few.finalRepsSlower)
+        let many = ATHLTHRepMotionEvidence(detectedReps: 6, confirmedReps: 6,
+            cycles: Array(repeating: fast, count: 3) + Array(repeating: slow, count: 3))
+        XCTAssertEqual(many.finalRepsSlower, true)
+    }
+}

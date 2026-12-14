@@ -521,6 +521,13 @@ struct StrengthSetLog: Identifiable, Codable, Hashable {
     // Actual time from set completion until the athlete explicitly continues.
     // Optional keeps older workout history fully decodable.
     var actualRestAfterSeconds: TimeInterval? = nil
+    /// Optional Motion estimates attached only to a confirmed repetition set.
+    var motionEvidence: ATHLTHRepMotionEvidence? = nil
+
+    var verifiedMotionEvidence: ATHLTHRepMotionEvidence? {
+        guard isCompleted, resolvedTargetKind == .reps else { return nil }
+        return motionEvidence?.validated(against: completedReps)
+    }
 
     var resolvedLoadKind: StrengthExerciseLoadKind {
         loadKind ??

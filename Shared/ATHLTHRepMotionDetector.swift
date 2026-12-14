@@ -66,13 +66,61 @@ enum ATHLTHRepMotionVoiceLevel: String, CaseIterable, Identifiable {
 
 /// The detector observes wrist rotation, not muscle tension or load.
 /// Outward/return are sensor phases, not guaranteed concentric/eccentric phases.
-struct ATHLTHRepMotionCycle: Equatable {
+struct ATHLTHRepMotionCycle: Codable, Hashable {
     let elapsed: Double
     let outwardActive: Double
     let returnActive: Double
     let excursion: Double
 
     var activeSeconds: Double { outwardActive + returnActive }
+}
+
+/// Compact evidence for a single explicitly confirmed set. Never a source
+/// of official repetitions, volume, HealthKit records or competition scores.
+struct ATHLTHRepMotionEvidence: Codable, Hashable {
+    let detectedReps: Int
+    let confirmedReps: Int
+    let cycles: [ATHLTHRepMotionCycle]?
+
+    static func make(summary: ATHLTHRepMotionCycleSummary, detected: Int,
+                     confirmed: Int, uninterrupted: Bool) -> Self? {
+        guard summary.count == detected else { return nil }
+        return Self(detectedReps: detected, confirmedReps: confirmed,
+                    cycles: summary.timings(confirmed: confirmed, uninterrupted: uninterrupted))
+            .validated(against: confirmed)
+    }
+
+    func validated(against reps: Int?) -> Self? {
+        guard let reps, reps == confirmedReps, (0...100).contains(reps),
+              (0...100).contains(detectedReps) else { return nil }
+        guard let cycles else { return self }
+        guard reps > 0, detectedReps == reps, cycles.count == reps,
+              cycles.allSatisfy({ cycle in
+                  cycle.elapsed.isFinite && (0.5...10.25).contains(cycle.elapsed) &&
+                  cycle.outwardActive.isFinite && cycle.outwardActive > 0 &&
+                  cycle.returnActive.isFinite && cycle.returnActive > 0 &&
+                  cycle.activeSeconds <= cycle.elapsed + 0.001 &&
+                  cycle.excursion.isFinite && cycle.excursion > 0 && cycle.excursion <= 120
+              }) else { return nil }
+        return self
+    }
+
+    var correction: Int { confirmedReps - detectedReps }
+    var averageSeconds: Double? {
+        guard let cycles, !cycles.isEmpty else { return nil }
+        return cycles.reduce(0) { $0 + $1.elapsed } / Double(cycles.count)
+    }
+    var activeSeconds: Double? { cycles.map { $0.reduce(0) { $0 + $1.activeSeconds } } }
+
+    /// Descriptive timing change, not a diagnosis of fatigue. A minimum of
+    /// six complete observed reps is required, with nonoverlapping windows.
+    var finalRepsSlower: Bool? {
+        guard let cycles, cycles.count >= 6 else { return nil }
+        let first = cycles.prefix(3).reduce(0) { $0 + $1.elapsed } / 3
+        let last = cycles.suffix(3).reduce(0) { $0 + $1.elapsed } / 3
+        guard first > 0 else { return nil }
+        return last >= first * 1.25 && last - first >= 0.3
+    }
 }
 
 /// Aggregate only complete detected cycles, never retain raw sensor samples.

@@ -87,6 +87,10 @@ struct HomeActivityStrengthDetailView: View {
                 workoutHeroCard
 
                 overviewCard
+                if let local = editableStrengthWorkout {
+                    let evidence = local.exercises.flatMap { $0.sets.compactMap(\.verifiedMotionEvidence) }
+                    if !evidence.isEmpty { motionReviewCard(evidence) }
+                }
 
                 // Reuse the existing private location/check-in flow.
                 ATHLTHWorkoutLocationSection(
@@ -197,6 +201,53 @@ struct HomeActivityStrengthDetailView: View {
                 aiInsight = nil
             }
         }
+    }
+
+    private func motionReviewCard(_ evidence: [ATHLTHRepMotionEvidence]) -> some View {
+        let cycles = evidence.flatMap { $0.cycles ?? [] }
+        let confirmed = evidence.reduce(0) { $0 + $1.confirmedReps }
+        let detected = evidence.reduce(0) { $0 + $1.detectedReps }
+        let corrections = evidence.reduce(0) { $0 + abs($1.correction) }
+        let slowerSets = evidence.filter { $0.finalRepsSlower == true }.count
+        return VStack(alignment: .leading, spacing: 12) {
+            Label("ATHLTH Motion", systemImage: "waveform.path")
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(ATHLTHTheme.primaryText)
+            HStack {
+                Text("\(confirmed) " + ATHLTHLocalization.choose(english: "confirmed", norwegian: "bekreftet"))
+                Spacer()
+                Text("\(detected) " + ATHLTHLocalization.choose(english: "detected", norwegian: "automatisk foreslått"))
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(ATHLTHTheme.primaryText)
+            if !cycles.isEmpty {
+                let average = cycles.reduce(0) { $0 + $1.elapsed } / Double(cycles.count)
+                let active = cycles.reduce(0) { $0 + $1.activeSeconds }
+                HStack {
+                    Text(String(format: "%.1f s/rep", average)).monospacedDigit()
+                    Spacer()
+                    Text(String(format: "%.1f s", active)).monospacedDigit()
+                }
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(ATHLTHTheme.accentDeep)
+                Text(ATHLTHLocalization.choose(
+                    english: "Average tempo · estimated active movement. \(cycles.count) timed reps; not measured muscle tension.",
+                    norwegian: "Snittempo · estimert aktiv bevegelse. \(cycles.count) tidsregistrerte reps; ikke målt muskelspenning."))
+                    .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+            }
+            if corrections > 0 {
+                Text(ATHLTHLocalization.choose(english: "\(corrections) rep count adjustments", norwegian: "\(corrections) korrigerte reps"))
+                    .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+            }
+            if slowerSets > 0 {
+                Text(ATHLTHLocalization.choose(
+                    english: "Later reps were slower in \(slowerSets) sets. This may reflect tempo choice, technique or fatigue.",
+                    norwegian: "Senere reps var langsommere i \(slowerSets) sett. Kan skyldes valgt tempo, teknikk eller tretthet."))
+                    .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+            }
+        }
+        .padding(16)
+        .background(ATHLTHTheme.accentSoft.opacity(0.35), in: RoundedRectangle(cornerRadius: 18))
     }
 
     private var overviewCard: some View {

@@ -511,7 +511,11 @@ private struct WatchMotionSetSheet: View {
         submissionFailed = false
         let candidate = useCalibration ? calibrationCandidate : nil
         workout.cancelMotionSpeech()
-        let accepted = workout.completeMotionStrengthSet(reps: reps, expected: expected)
+        let evidence = autoMode && !counter.unavailable
+            ? ATHLTHRepMotionEvidence.make(summary: counter.summary, detected: counter.count,
+                  confirmed: reps, uninterrupted: counter.uninterrupted && !countWasCorrected)
+            : nil
+        let accepted = workout.completeMotionStrengthSet(reps: reps, expected: expected, evidence: evidence)
         if accepted {
             if let candidate, let key = calibrationKey,
                let data = try? JSONEncoder().encode(activeCalibration?.incorporating(candidate, profile: original.motionRepProfile ?? .generic) ?? candidate) {

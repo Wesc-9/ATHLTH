@@ -2938,11 +2938,13 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         _ = completeStrengthSet(confirmedMotionReps: nil, expectedMotionSet: nil)
     }
 
-    func completeMotionStrengthSet(reps: Int, expected: ATHLTHRepMotionSetKey) -> Bool {
-        completeStrengthSet(confirmedMotionReps: reps, expectedMotionSet: expected)
+    func completeMotionStrengthSet(reps: Int, expected: ATHLTHRepMotionSetKey,
+                                   evidence: ATHLTHRepMotionEvidence? = nil) -> Bool {
+        completeStrengthSet(confirmedMotionReps: reps, expectedMotionSet: expected, motionEvidence: evidence)
     }
 
-    private func completeStrengthSet(confirmedMotionReps: Int?, expectedMotionSet: ATHLTHRepMotionSetKey?) -> Bool {
+    private func completeStrengthSet(confirmedMotionReps: Int?, expectedMotionSet: ATHLTHRepMotionSetKey?,
+                                     motionEvidence: ATHLTHRepMotionEvidence? = nil) -> Bool {
         guard !strengthActionPending, var snapshot = strengthSession else { return false }
         if let reps = confirmedMotionReps {
             guard state == .running, let expectedMotionSet,
@@ -3029,7 +3031,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                     exerciseIndex:
                         snapshot.exerciseIndex,
                     setIndex:
-                        snapshot.setIndex
+                        snapshot.setIndex,
+                    motionEvidence: confirmedMotionReps.flatMap { motionEvidence?.validated(against: $0) }
                 )
             )
 
