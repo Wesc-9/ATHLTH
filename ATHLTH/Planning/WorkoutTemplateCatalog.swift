@@ -7368,16 +7368,21 @@ struct WorkoutTemplateBuilderView: View {
     private var overviewCoachActions: some View {
         if session.signedIn {
             HStack(spacing: 9) {
-                coachActionTile(tr("Build with Coach", "Bygg med Coach"), symbol: "sparkles", primary: true) {
-                    openWorkbenchCoach()
+                if blocks.isEmpty {
+                    coachActionTile(tr("Build with Coach", "Bygg med Coach"), symbol: "sparkles", primary: true) {
+                        openWorkbenchCoach()
+                    }
+                    .accessibilityIdentifier("athlth-studio-universal-coach")
+                } else {
+                    coachActionTile(tr("Build with Coach", "Bygg med Coach"), symbol: "sparkles", primary: false) {
+                        openWorkbenchCoach()
+                    }
+                    .accessibilityIdentifier("athlth-studio-universal-coach")
+                    coachActionTile(tr("Improve with Coach", "Forbedre med Coach"), symbol: "checkmark.seal", primary: true) {
+                        showingWorkoutReviewCoach = true
+                    }
+                    .accessibilityIdentifier("athlth-studio-review-coach")
                 }
-                .accessibilityIdentifier("athlth-studio-universal-coach")
-                coachActionTile(tr("Improve with Coach", "Forbedre med Coach"), symbol: "checkmark.seal", primary: false) {
-                    showingWorkoutReviewCoach = true
-                }
-                .disabled(blocks.isEmpty)
-                .opacity(blocks.isEmpty ? 0.45 : 1)
-                .accessibilityIdentifier("athlth-studio-review-coach")
             }
         }
     }
@@ -7600,7 +7605,10 @@ struct WorkoutTemplateBuilderView: View {
             .sheet(isPresented: $showingWorkoutReviewCoach) {
                 ATHLTHStudioWorkoutReviewCoach(source: blocks, kind: resolvedWorkoutKind, plannedDay: plannedDate,
                     usesPersonalEvidence: !editorDestination.isShared,
-                    alternatives: compatibleAlternatives, replacement: compatibleReplacement) { original, revised in
+                    requestedMinutes: manualDurationMinutes,
+                    alternatives: compatibleAlternatives,
+                    equipmentAlternatives: { replacementOptions(for: $0, sameEquipment: false) },
+                    replacement: compatibleReplacement) { original, revised in
                     guard blocks == original, blocks.map(\.editorDragID) == original.map(\.editorDragID), session.signedIn else { return false }
                     let previous = blocks
                     blocks = revised
@@ -8784,7 +8792,6 @@ struct WorkoutTemplateBuilderView: View {
                         persistWorkoutDraft()
                     }
                     .accessibilityIdentifier("athlth-basic-cardio")
-                    basicRouteAction(inline: true)
                     basicAddAction(title: tr("Strength training", "Styrketrening"),
                         detail: tr("Train without a fixed program", "Tren uten fast program"),
                         symbol: "dumbbell", emphasized: false) {
@@ -8792,17 +8799,6 @@ struct WorkoutTemplateBuilderView: View {
                         persistWorkoutDraft()
                     }
                     .accessibilityIdentifier("athlth-basic-add-free-strength")
-                }
-                if ATHLTHStudioContentPolicy.usesActivityActions(initialActivity) {
-                    basicAddAction(title: tr("Format", "Format"),
-                        detail: tr("Intervals, circuits and more", "Intervall, sirkel m.m."),
-                        symbol: "square.stack.3d.up", emphasized: false) {
-                        selectedPhase = .main
-                        addingOtherRunningContent = false
-                        blockPickerPage = .formats
-                        showingBlockPicker = true
-                    }
-                    .accessibilityIdentifier("athlth-basic-add-training-forms")
                 }
                 if initialActivity == .running && !isBasicFreeRunningSelected {
                     basicAddAction(
@@ -8889,7 +8885,18 @@ struct WorkoutTemplateBuilderView: View {
                 }
                 .accessibilityIdentifier("athlth-basic-add-workout")
 
-                if initialActivity != nil && basicRouteEligible && !basicShowsGearInsteadOfRoute {
+                if ATHLTHStudioContentPolicy.usesActivityActions(initialActivity) {
+                    basicAddAction(title: tr("Format", "Format"),
+                        detail: tr("Intervals, circuits and more", "Intervall, sirkel m.m."),
+                        symbol: "square.stack.3d.up", emphasized: false) {
+                        selectedPhase = .main
+                        addingOtherRunningContent = false
+                        blockPickerPage = .formats
+                        showingBlockPicker = true
+                    }
+                    .accessibilityIdentifier("athlth-basic-add-training-forms")
+                }
+                if initialActivity == nil || (basicRouteEligible && !basicShowsGearInsteadOfRoute) {
                     basicRouteAction(inline: true)
                 }
 
@@ -13834,7 +13841,9 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
     let kind: WorkoutKind
     let plannedDay: Date?
     let usesPersonalEvidence: Bool
+    let requestedMinutes: Int?
     let alternatives: (WorkoutTemplateBlock) -> [ExerciseLibraryEntry]
+    let equipmentAlternatives: (WorkoutTemplateBlock) -> [ExerciseLibraryEntry]
     let replacement: (WorkoutTemplateBlock, ExerciseLibraryEntry) -> WorkoutTemplateBlock
     let onApply: ([WorkoutTemplateBlock], [WorkoutTemplateBlock]) -> Bool
     @State private var timeLimit = 45
@@ -13843,9 +13852,44 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
     @State private var keepWarmup = false
     @State private var keepCooldown = false
     @State private var keepSets = false
+    @State private var reviewFocus: ReviewFocus = .general
+    @State private var availableEquipment: Set<String> = []
+    @State private var equipmentChoices: [String] = []
     @State private var analyzed = false
     @State private var proposals: [Proposal] = []
     @State private var notice: String?
+    private enum ReviewFocus: String, CaseIterable, Identifiable {
+        case general, warmup, time, equipment
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .general: return "Helhetlig gjennomgang"
+            case .warmup: return "Foreslå oppvarming"
+            case .time: return "Tilpass varighet"
+            case .equipment: return "Tilpass utstyr"
+            }
+        }
+    }
+
+    private var needsWarmup: Bool {
+        !source.contains { $0.resolvedPhase == .warmup }
+    }
+    private var canAdaptEquipment: Bool {
+        source.contains { StudioTimeBudget.ordinaryStrength($0) && $0.resolvedPhase == .main }
+    }
+    private func equipment(for block: WorkoutTemplateBlock) -> Set<String>? {
+        guard let snapshot = block.exerciseSnapshot ??
+            ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises)?.exercise.snapshot else { return nil }
+        let keys = Set(snapshot.equipment.map(ATHLTHExerciseReferenceResolver.key))
+        return keys.isEmpty ? nil : keys
+    }
+    private func prepareEquipmentChoices() {
+        guard equipmentChoices.isEmpty else { return }
+        equipmentChoices = Array(Set(exerciseLibrary.selectableExercises.flatMap {
+            $0.exercise.equipment
+        })).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
     private struct Proposal: Identifiable {
         var id = UUID()
         let title: String
@@ -13935,7 +13979,7 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
                     revised: nil))
             }
         }
-        if !source.contains(where: { $0.resolvedPhase == .warmup }) {
+        if needsWarmup {
             let warmed = ATHLTHUniversalCoachPolicy.explicitSingleWorkoutWarmup(source, kind: kind, maximumMinutes: timeLimit)
             result.append(Proposal(title: "Oppvarming", reason: warmed == nil ? "Vurder oppvarming. Kan ikke legge den til innen valgt tid uten å endre andre mål." : "Legger til rolig forberedelse i eksisterende treningsmotor innen tidsrammen.", revised: warmed == source ? nil : warmed))
         }
@@ -13990,6 +14034,36 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
             result.append(Proposal(title: "Alternativ: " + source[index].title, reason: "Forslag: " + entry.canonicalName + ". Samme utstyr, bevegelsesmønster og overlappende primærmuskler. Sett og repetisjoner beholdes; vekt må velges på nytt.", revised: revised))
             break
         }
+        if reviewFocus == .equipment {
+            let allowed = Set(availableEquipment.map(ATHLTHExerciseReferenceResolver.key))
+            var revised = source
+            var changed: [String] = []
+            var unresolved: [String] = []
+            for index in source.indices where StudioTimeBudget.ordinaryStrength(source[index]) && source[index].resolvedPhase == .main {
+                guard let required = equipment(for: source[index]) else {
+                    unresolved.append(source[index].title)
+                    continue
+                }
+                if required.isSubset(of: allowed) { continue }
+                let candidates = equipmentAlternatives(source[index]).filter {
+                    let keys = Set($0.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key))
+                    return !keys.isEmpty && keys.isSubset(of: allowed)
+                }
+                guard let candidate = candidates.first else {
+                    unresolved.append(source[index].title)
+                    continue
+                }
+                revised[index] = replacement(source[index], candidate)
+                changed.append(source[index].title + " → " + candidate.canonicalName)
+            }
+            var reason = changed.isEmpty ? "Ingen sikre utstyrsbytter funnet." : changed.joined(separator: "\n")
+            if !unresolved.isEmpty {
+                reason += "\nMå vurderes manuelt: " + unresolved.joined(separator: ", ")
+            }
+            reason += "\nBevegelsesmønster, sett og repetisjoner beholdes. Velg belastning på nytt."
+            result.insert(Proposal(title: "Tilpass utstyr", reason: reason,
+                revised: changed.isEmpty ? nil : revised), at: 0)
+        }
         if !goal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let options = result.map { $0.title + " " + $0.reason }
             let order = try? await ATHLTHIntelligenceEngine.localPlanningOrder(
@@ -14007,6 +14081,17 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
         if !CoachHistoryPermission.isEnabled(userID: owner) {
             result.removeAll { ["Personlig tempoestimat", "Historisk styrkebelastning", "Muskelrestitusjon"].contains($0.title) }
         }
+        // Explicit focus wins over general AI ordering.
+        let preferred: String? = switch reviewFocus {
+        case .general: nil
+        case .warmup: "Oppvarming"
+        case .time: result.first(where: { $0.title == "Varighet" || $0.title.contains("Tid") || $0.title.contains("tid") })?.title
+        case .equipment: "Tilpass utstyr"
+        }
+        if let preferred, let index = result.firstIndex(where: { $0.title == preferred }) {
+            let first = result.remove(at: index)
+            result.insert(first, at: 0)
+        }
         proposals = result
         analyzed = true
         request = nil
@@ -14019,6 +14104,27 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
                         Label("Fellesøkt – forslag basert på økten, ikke personlig helsehistorikk.", systemImage: "person.2")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
+                    Picker("Hva vil du forbedre?", selection: $reviewFocus) {
+                        Text(ReviewFocus.general.title).tag(ReviewFocus.general)
+                        if needsWarmup { Text(ReviewFocus.warmup.title).tag(ReviewFocus.warmup) }
+                        Text(ReviewFocus.time.title).tag(ReviewFocus.time)
+                        if canAdaptEquipment { Text(ReviewFocus.equipment.title).tag(ReviewFocus.equipment) }
+                    }
+                    if reviewFocus == .equipment {
+                        DisclosureGroup("Tilgjengelig treningsutstyr (\(availableEquipment.count))") {
+                            ForEach(equipmentChoices, id: \.self) { item in
+                                Toggle(item, isOn: Binding(
+                                    get: { availableEquipment.contains(item) },
+                                    set: { enabled in
+                                        if enabled { availableEquipment.insert(item) }
+                                        else { availableEquipment.remove(item) }
+                                    }
+                                ))
+                            }
+                        }
+                        Text("Velg utstyret du faktisk har tilgjengelig. My Gear brukes ikke som apparatliste.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     TextField("Jeg har 35 minutter. Behold alle dragene.", text: $goal, axis: .vertical)
                     LabeledContent("Nåværende varighet", value: duration(source))
                     Stepper("Tidsgrense \(timeLimit) min", value: $timeLimit, in: 5...180)
@@ -14029,7 +14135,7 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
                         Toggle("Alle styrkesett", isOn: $keepSets)
                     }
                     Button("Analyser økten") { request = UUID() }
-                        .disabled(request != nil).tint(ATHLTHTrainDesign.bronze)
+                        .disabled(request != nil || (reviewFocus == .equipment && availableEquipment.isEmpty)).tint(ATHLTHTrainDesign.bronze)
                     if request != nil { ProgressView() }
                 }
                 if analyzed {
@@ -14058,8 +14164,14 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
                 if let notice { Text(notice).foregroundStyle(.secondary) }
             }.navigationTitle("Forbedre økten").navigationBarTitleDisplayMode(.inline)
                 .onAppear {
-                    if !analyzed, let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: source) {
-                        timeLimit = min(180, max(5, Int(ceil(seconds / 300)) * 5))
+                    if !analyzed {
+                        if let requestedMinutes {
+                            timeLimit = min(180, max(5, requestedMinutes))
+                            if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: source),
+                               seconds > Double(timeLimit * 60) { reviewFocus = .time }
+                        } else if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: source) {
+                            timeLimit = min(180, max(5, Int(ceil(seconds / 300)) * 5))
+                        }
                     }
                 }
                 .onChange(of: goal) { _, text in
@@ -14075,6 +14187,11 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
                         if lower.contains("sett") || lower.contains("sets") { keepSets = true }
                     }
                 }
+                .onChange(of: reviewFocus) { _, focus in
+                    invalidate()
+                    if focus == .equipment { prepareEquipmentChoices() }
+                }
+                .onChange(of: availableEquipment) { _, _ in invalidate() }
                 .onChange(of: timeLimit) { _, _ in invalidate() }
                 .onChange(of: keepWarmup) { _, _ in invalidate() }
                 .onChange(of: keepCooldown) { _, _ in invalidate() }
