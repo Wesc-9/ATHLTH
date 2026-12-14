@@ -42,6 +42,37 @@ struct ATHLTHCompoundExercise: Identifiable {
 
     var isRunning: Bool { !isWalking && [.intervals, .threshold, .hills, .fartlek, .running].contains(category) }
 
+    /// Display guidance only; never changes the exercise prescription or
+    /// the athlete's training level. Unspecified pace/duration is adaptive.
+    enum LibraryDifficulty: Equatable {
+        case adaptive, intermediateToAdvanced, advanced
+    }
+
+    var libraryDifficulty: LibraryDifficulty {
+        if isPersonal || isWalking { return .adaptive }
+        let name = title.lowercased()
+        if familyID == "athlth:running:interval:4x4" ||
+            category == .hills || name.contains("hill") ||
+            name.contains("motbakke") || name.contains("sprint") {
+            return .advanced
+        }
+        switch category {
+        case .intervals, .threshold, .fartlek: return .intermediateToAdvanced
+        default: return .adaptive
+        }
+    }
+
+    var libraryDifficultyTitle: String {
+        switch libraryDifficulty {
+        case .adaptive:
+            return ATHLTHLocalization.choose(english: "Adaptable level", norwegian: "Tilpasses nivå")
+        case .intermediateToAdvanced:
+            return ATHLTHLocalization.choose(english: "Intermediate–advanced", norwegian: "Viderekommen–avansert")
+        case .advanced:
+            return ATHLTHLocalization.choose(english: "Advanced", norwegian: "Avansert")
+        }
+    }
+
     var detail: String {
         let main = blocks.filter { $0.kind == .run && !$0.isActiveRecovery }
         let rests = blocks.filter(\.isRestOrActiveRecovery)

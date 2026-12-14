@@ -14,6 +14,24 @@ final class ATHLTHCompoundExerciseCatalogTests: XCTestCase {
         XCTAssertTrue(ATHLTHCompoundArtwork.previewRoles(in: []).isEmpty)
     }
 
+    func testCompoundLibraryDifficultyIsGuidanceWithoutChangingRecipe() {
+        let blocks = ATHLTHRunningExercisePreset.fourByFour.blocks(in: .main)
+        func item(_ category: ATHLTHCompoundExercise.Category, personal: Bool = false,
+                  family: String = "test") -> ATHLTHCompoundExercise {
+            ATHLTHCompoundExercise(id: "test", title: "Test", category: category,
+                blocks: blocks, sourceIDs: [], isPersonal: personal,
+                familyID: family, protocolID: "test")
+        }
+        let hard = item(.intervals, family: "athlth:running:interval:4x4")
+        XCTAssertEqual(hard.libraryDifficulty, .advanced)
+        XCTAssertEqual(item(.threshold).libraryDifficulty, .intermediateToAdvanced)
+        XCTAssertEqual(item(.running).libraryDifficulty, .adaptive)
+        XCTAssertEqual(item(.intervals, personal: true).libraryDifficulty, .adaptive)
+        XCTAssertFalse(hard.libraryDifficultyTitle.isEmpty)
+        XCTAssertFalse(hard.detail.isEmpty)
+        XCTAssertEqual(hard.blocks, blocks)
+    }
+
     func testDownhillLibraryExerciseUsesSameCompactIntervalGroupWithoutChangingTargets() throws {
         var effort = WorkoutTemplateBlock(sequence: 1, kind: .run, title: "Downhill",
             exerciseSlug: nil, distanceMeters: 250, repetitions: nil, durationSeconds: nil,

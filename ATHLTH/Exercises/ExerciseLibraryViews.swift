@@ -686,28 +686,59 @@ struct ExerciseLibraryView: View {
             } label: {
                 if displayMode == .grid {
                     VStack(alignment: .leading, spacing: 7) {
-                        ATHLTHCompoundArtwork(blocks: item.blocks, symbol: activity.symbol, size: 48, singlePreview: true)
+                        ATHLTHCompoundArtwork(blocks: item.blocks, symbol: activity.symbol,
+                            size: onSelectCompound == nil ? 64 : 72, singlePreview: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.bottom, 3)
                         Text(ATHLTHLibraryName.exerciseCard(item.title, grid: true))
-                            .font(.subheadline.weight(.semibold)).lineLimit(2)
+                            .font(onSelectCompound == nil ? .subheadline.weight(.semibold) : .system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                            .lineLimit(2)
                             .minimumScaleFactor(0.87)
                             .accessibilityLabel(item.title)
+                            .multilineTextAlignment(.leading)
                         Text(item.category.title)
-                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(1)
+                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            .lineLimit(1)
+                        Text(item.detail)
+                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(item.libraryDifficultyTitle)
+                            .font(.caption2).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 137, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, minHeight: onSelectCompound == nil ? 137 : 157, alignment: .topLeading)
                 } else {
                     HStack(spacing: 13) {
-                        ATHLTHCompoundArtwork(blocks: item.blocks, symbol: activity.symbol, size: 48, singlePreview: true)
+                        ATHLTHCompoundArtwork(blocks: item.blocks, symbol: activity.symbol,
+                            size: isWorkoutPicker ? 48 : 68, singlePreview: true)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(item.title).font(.subheadline.weight(.semibold))
+                            Text(ATHLTHLibraryName.exerciseCard(item.title, grid: false))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(2)
+                                .accessibilityLabel(item.title)
                             Text(activity.title + " · " + item.category.title)
-                                .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            Text(item.detail).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                .font(.caption).foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            Text(item.detail)
+                                .font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(item.libraryDifficultyTitle)
+                                .font(.caption2).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        Spacer(minLength: 0)
+                        Spacer(minLength: 4)
+                        if !isWorkoutPicker {
+                            Image(systemName: "chevron.right")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        } else {
+                            Color.clear.frame(width: 70, height: 1)
+                        }
                     }
-                    .padding(.trailing, onSelectCompound == nil ? 34 : 70)
+                    .athlthExerciseLibraryRowChrome(isWorkoutPicker: isWorkoutPicker)
                 }
             }
             .buttonStyle(.plain)
@@ -718,11 +749,17 @@ struct ExerciseLibraryView: View {
             }
         }
         .foregroundStyle(ATHLTHPlanDesign.ink)
-        .padding(12)
-        .background(ATHLTHTheme.card, in: RoundedRectangle(cornerRadius: 20))
+        .padding(displayMode == .grid ? 12 : 0)
+        .background {
+            if displayMode == .grid {
+                RoundedRectangle(cornerRadius: 20).fill(ATHLTHTheme.card)
+            }
+        }
         .overlay {
-            RoundedRectangle(cornerRadius: 20)
-                .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8)
+            if displayMode == .grid {
+                RoundedRectangle(cornerRadius: 20)
+                    .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8)
+            }
         }
         .overlay(alignment: .topTrailing) {
             if let onSelectCompound {
@@ -2291,6 +2328,13 @@ struct ExerciseLibraryView: View {
             .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             .lineLimit(1)
 
+            if let difficulty = entry.difficulty {
+                Text(library.localizedDifficultyTitle(difficulty))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             if let attribution = entry.exercise.sharedAttributionText {
                 Text(attribution)
                     .font(.system(size: 9, weight: .regular))
@@ -2401,6 +2445,14 @@ struct ExerciseLibraryView: View {
                 Color.clear.frame(width: 70, height: 1)
             }
         }
+        .athlthExerciseLibraryRowChrome(isWorkoutPicker: isWorkoutPicker)
+    }
+}
+
+/// The same list-card surface for individual and compound exercises.
+extension View {
+    func athlthExerciseLibraryRowChrome(isWorkoutPicker: Bool) -> some View {
+        self
         .padding(12)
         .background(
             LinearGradient(

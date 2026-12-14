@@ -140,25 +140,32 @@ struct ATHLTHCompoundExerciseLibraryView: View {
                                     onSelect: onSelect
                                 )
                             } label: {
-                                HStack(spacing: 12) {
-                                    ATHLTHCompoundArtwork(blocks: item.blocks, symbol: item.category == .strength ? "dumbbell" : "figure.run", size: 40, singlePreview: true)
+                                HStack(spacing: 13) {
+                                    ATHLTHCompoundArtwork(blocks: item.blocks, symbol: item.category == .strength ? "dumbbell" : (item.isWalking ? "figure.walk" : "figure.run"), size: 68, singlePreview: true)
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(item.title)
                                             .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(ATHLTHPlanDesign.ink)
-                                            .multilineTextAlignment(.leading)
-                                        Text(item.category.title + " · " + item.detail)
-                                            .font(.caption)
-                                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                            .foregroundStyle(.primary)
                                             .lineLimit(2)
+                                            .multilineTextAlignment(.leading)
+                                        Text(item.category.title)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                        Text(item.detail)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        Text(item.libraryDifficultyTitle)
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                            .fixedSize(horizontal: false, vertical: true)
                                     }
-                                    Spacer(minLength: 0)
+                                    Spacer(minLength: 4)
                                     Image(systemName: "chevron.right")
                                         .font(.caption)
-                                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                        .foregroundStyle(.tertiary)
                                 }
-                                .padding(13)
-                                .athlthPlanCard(radius: 17)
+                                .athlthExerciseLibraryRowChrome(isWorkoutPicker: onSelect != nil)
                             }
                             .buttonStyle(.plain)
                             .contextMenu {
@@ -834,16 +841,12 @@ struct ATHLTHCompoundExerciseDetailView: View {
     }
 
     private var runningDifficulty: String {
-        let no = ATHLTHLocalization.isNorwegian
-        let name = exercise.title.lowercased()
-        let hard = exercise.familyID == "athlth:running:interval:4x4" ||
-            exercise.category == .hills || name.contains("hill") ||
-            name.contains("motbakke") || name.contains("sprint")
-        if hard { return no ? "Veiledende nivå: krevende" : "Suggested level: challenging" }
-        if exercise.category == .running {
-            return no ? "Nivå: avhenger av fart og varighet" : "Level: depends on pace and duration"
+        switch exercise.libraryDifficulty {
+        case .adaptive:
+            return ATHLTHLocalization.choose(english: "Level: depends on pace and duration", norwegian: "Nivå: avhenger av fart og varighet")
+        case .intermediateToAdvanced, .advanced:
+            return ATHLTHLocalization.choose(english: "Suggested level: ", norwegian: "Veiledende nivå: ") + exercise.libraryDifficultyTitle
         }
-        return no ? "Veiledende nivå: middels til krevende" : "Suggested level: intermediate to challenging"
     }
 
     private var runningPrescription: String {
