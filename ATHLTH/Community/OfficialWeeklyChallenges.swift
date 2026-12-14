@@ -1977,23 +1977,31 @@ struct CommunityWeeklyChallengeHero: View {
         return ATHLTHLocalization.choose(english: "Moderate", norwegian: "Middels")
     }
 
+    @ViewBuilder
+    private var challengeBadge: some View {
+        Label(ATHLTHLocalization.choose(english: "WEEKLY CHALLENGE", norwegian: "UKENS CHALLENGE"), systemImage: "trophy.fill")
+            .font(.caption2.bold()).tracking(0.7)
+            .foregroundStyle(ATHLTHTrainDesign.bronze)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(ATHLTHTrainDesign.paleGold, in: Capsule())
+        Text(difficultyTitle)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.white.opacity(0.94))
+    }
+
     var body: some View {
         NavigationLink {
             OfficialWeeklyChallengeDetailView(challengeID: challenge.id)
         } label: {
             VStack(alignment: .leading, spacing: 7) {
-                Label(ATHLTHLocalization.choose(english: "WEEKLY CHALLENGE", norwegian: "UKENS CHALLENGE"), systemImage: "trophy.fill")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                    .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(ATHLTHTrainDesign.paleGold, in: Capsule())
-                Text(difficultyTitle)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.9))
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { challengeBadge }
+                    VStack(alignment: .leading, spacing: 6) { challengeBadge }
+                }
                 Text(OfficialWeeklyNorwegianCopy.title(challenge.title))
-                    .font(.title3.weight(.bold))
+                    .font(.system(.title, design: .serif).weight(.semibold))
                     .foregroundStyle(.white)
-                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(OfficialWeeklyNorwegianCopy.subtitle(challenge.subtitle))
                     .font(.subheadline)
                     .foregroundStyle(.white.opacity(0.94))
@@ -2007,7 +2015,9 @@ struct CommunityWeeklyChallengeHero: View {
                         HStack {
                             Text(ATHLTHLocalization.choose(english: "Your progress", norwegian: "Din fremgang"))
                             Spacer()
-                            Text(fraction.formatted(.percent.precision(.fractionLength(0))))
+                            Text(fraction >= 1
+                                 ? ATHLTHLocalization.choose(english: "Goal reached", norwegian: "Mål nådd")
+                                 : min(fraction, 0.99).formatted(.percent.precision(.fractionLength(0))))
                                 .monospacedDigit()
                         }
                         .font(.caption.weight(.semibold))

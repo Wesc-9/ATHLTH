@@ -4,6 +4,18 @@ import UIKit
 
 /// Clubs is a standalone sidebar destination, not a Community tab.
 final class ATHLTHCommunityV5NavigationTests: XCTestCase {
+    func testCommunityWeekUsesLocalDaysAcrossDaylightSavingTime() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Oslo"))
+        let start = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 3, day: 29)))
+        let tomorrow = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: start))
+        let counts = CommunityOverviewPolicy.dailyCounts(
+            [start.addingTimeInterval(-1), start, tomorrow.addingTimeInterval(-1), tomorrow,
+             tomorrow.addingTimeInterval(1)], start: start, now: tomorrow, calendar: calendar
+        )
+        XCTAssertEqual(counts, [2, 1, 0, 0, 0, 0, 0])
+    }
+
     func testOverviewKeepsLatestSharedWorkoutAndDistinctPosts() {
         let session = UUID()
         let items: [(time: Double, id: UUID?)] = [
@@ -51,6 +63,12 @@ final class ATHLTHCommunityV5NavigationTests: XCTestCase {
         XCTAssertTrue(CommunityInterest.all.matchesClub(club))
         XCTAssertTrue(CommunityInterest.running.matchesClub(club))
         XCTAssertFalse(CommunityInterest.strength.matchesClub(club))
+    }
+
+    func testCommunityExploreArtworkIsAvailable() {
+        for name in ["ATHLTHTrackTeam", "ATHLTHTrackRace", "CommunityClubsHero", "GoalAdventure"] {
+            XCTAssertNotNil(UIImage(named: name), "Missing Community artwork \(name)")
+        }
     }
 
     func testCommunityOverviewHeroAsset() throws {
