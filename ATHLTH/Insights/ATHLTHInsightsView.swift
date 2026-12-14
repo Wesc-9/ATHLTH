@@ -453,7 +453,7 @@ struct ATHLTHInsightsView: View {
                 trainingLoad: recoverySnapshot.trainingLoad,
                 trainingDays: trainingDays, reports: reports
             )
-            if let motionInsight { motionInsightCard(motionInsight) }
+            if session.signedIn, let motionInsight { motionInsightCard(motionInsight) }
             recoveryHistoryCard
         }
     }

@@ -154,8 +154,19 @@ struct ATHLTHRepMotionEvidence: Codable, Hashable {
         return cycles.reduce(0) { $0 + $1.elapsed } / Double(cycles.count)
     }
     var activeSeconds: Double? { cycles.map { $0.reduce(0) { $0 + $1.activeSeconds } } }
+    // Internal consistency heuristic, not a measured accuracy probability.
+    // Never present it as a user-facing quality score.
+    var internalConsistency: Double? {
+        guard let cycles, cycles.count >= 3,
+              let low = cycles.map(\.excursion).min(),
+              let high = cycles.map(\.excursion).max(),
+              low.isFinite, high.isFinite, low > 0, high > 0 else { return nil }
+        return min(1, low / high)
+    }
+
     var suggestsManualCount: Bool {
-        abs(correction) >= 2 && Double(abs(correction)) >= Double(max(1, confirmedReps)) * 0.20
+        (abs(correction) >= 2 && Double(abs(correction)) >= Double(max(1, confirmedReps)) * 0.20)
+            || (internalConsistency.map { $0 < 0.45 } ?? false)
     }
 
     /// Descriptive timing change, not a diagnosis of fatigue. A minimum of

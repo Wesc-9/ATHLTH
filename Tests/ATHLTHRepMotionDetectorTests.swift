@@ -268,3 +268,18 @@ extension ATHLTHRepMotionPersonalizationTests {
         XCTAssertFalse(ATHLTHRepMotionTempoTarget.significantlyDifferent(Array(repeating: cycle, count: 3), target: 2))
     }
 }
+
+
+extension ATHLTHRepMotionDetectorTests {
+    func testInternalConsistencyNeverInventedForInsufficientEvidence() {
+        let regular = ATHLTHRepMotionCycle(elapsed: 2, outwardActive: 0.8, returnActive: 0.8, excursion: 1)
+        let small = ATHLTHRepMotionCycle(elapsed: 2, outwardActive: 0.8, returnActive: 0.8, excursion: 0.3)
+        let few = ATHLTHRepMotionEvidence(detectedReps: 2, confirmedReps: 2, cycles: [regular, small])
+        XCTAssertNil(few.internalConsistency)
+        XCTAssertFalse(few.suggestsManualCount)
+        let variable = ATHLTHRepMotionEvidence(detectedReps: 3, confirmedReps: 3, cycles: [regular, small, regular])
+        XCTAssertTrue(variable.suggestsManualCount)
+        let stable = ATHLTHRepMotionEvidence(detectedReps: 3, confirmedReps: 3, cycles: [regular, regular, regular])
+        XCTAssertFalse(stable.suggestsManualCount)
+    }
+}

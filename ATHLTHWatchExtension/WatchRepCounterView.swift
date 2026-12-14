@@ -458,9 +458,11 @@ private struct WatchMotionSetSheet: View {
                         Text(tr("Wrist estimate, not muscle tension.", "Håndleddsestimat, ikke muskelspenning."))
                             .font(.caption2).foregroundStyle(WatchTheme.muted)
                     }
-                    if autoMode, abs(reps - counter.count) >= 2,
-                       Double(abs(reps - counter.count)) >= Double(max(1, reps)) * 0.20 {
-                        Text(tr("Large count difference. Try manual counting next set.", "Stort telleavvik. Prøv manuell telling neste sett."))
+                    if autoMode, ATHLTHRepMotionEvidence.make(
+                        summary: counter.summary, detected: counter.count, confirmed: reps,
+                        uninterrupted: counter.uninterrupted && !countWasCorrected
+                    )?.suggestsManualCount == true {
+                        Text(tr("Uncertain motion estimate. Try manual counting next set.", "Usikkert bevegelsesestimat. Prøv manuell telling neste sett."))
                             .font(.caption2).foregroundStyle(WatchTheme.muted)
                     }
                     if canContinue {

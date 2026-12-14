@@ -87,7 +87,7 @@ struct HomeActivityStrengthDetailView: View {
                 workoutHeroCard
 
                 overviewCard
-                if let local = editableStrengthWorkout {
+                if session.signedIn, let local = editableStrengthWorkout {
                     let evidence = local.exercises.flatMap { $0.sets.compactMap(\.verifiedMotionEvidence) }
                     if !evidence.isEmpty { motionReviewCard(evidence) }
                 }
@@ -1110,6 +1110,18 @@ struct HomeActivityStrengthDetailView: View {
                 )
             }
 
+            if session.signedIn, editableStrengthWorkout != nil {
+                let evidence = completedSets.compactMap(\.verifiedMotionEvidence)
+                let cycles = evidence.flatMap { $0.cycles ?? [] }
+                if !cycles.isEmpty {
+                    let active = cycles.reduce(0) { $0 + $1.activeSeconds }
+                    Text(String(format: "%.1f s", active) + " · " +
+                         ATHLTHLocalization.choose(english: "estimated active movement", norwegian: "estimert aktiv bevegelse"))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHTheme.mutedText)
+                }
+            }
+
             if completedSets.isEmpty {
                 Text(
                     ATHLTHLocalization.choose(
@@ -1202,6 +1214,16 @@ struct HomeActivityStrengthDetailView: View {
                                             .primaryText
                                     )
                                     .lineLimit(2)
+
+                                    if session.signedIn, editableStrengthWorkout != nil,
+                                       let motion = set.verifiedMotionEvidence,
+                                       let tempo = motion.averageSeconds,
+                                       let active = motion.activeSeconds {
+                                        Text(String(format: "%.1f s/rep · %.1f s", tempo, active) +
+                                             " · " + ATHLTHLocalization.choose(english: "estimated movement", norwegian: "estimert bevegelse"))
+                                            .font(.caption2)
+                                            .foregroundStyle(ATHLTHTheme.mutedText)
+                                    }
 
                                     if let rest =
                                             set
