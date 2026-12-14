@@ -234,6 +234,12 @@ struct ATHLTHMotionResponseWindow {
     private(set) var rejected = false
     private(set) var answer: ATHLTHMotionGesture?
 
+    var isArmed: Bool {
+        guard let startedAt else { return false }
+        return !rejected && answer == nil && neutralSamples >= 5 &&
+            lastTimestamp - startedAt >= 0.7
+    }
+
     init(pitchThreshold: Double = 0.32, yawThreshold: Double = 0.32) {
         self.pitchThreshold = pitchThreshold
         self.yawThreshold = yawThreshold
@@ -254,6 +260,7 @@ struct ATHLTHMotionResponseWindow {
         }
         lastTimestamp = timestamp
         guard let reference, let startedAt else {
+            guard acceleration <= 0.45 else { rejected = true; return nil }
             self.reference = (pitch, yaw)
             self.startedAt = timestamp
             neutralSamples = 1
@@ -532,7 +539,7 @@ struct ATHLTHMotionPilotView: View {
         if selectedMode == .question {
             guard calibration?.ready == true else { return }
             status = tr("Coach is speaking", "Coach snakker")
-            speaker.speak(tr("Can you hear me? Answer with your head after this question.", "Hører du meg? Svar med hodet etter dette spørsmålet."), norwegian: ATHLTHLocalization.isNorwegian)
+            speaker.speak(tr("Can you hear me? Wait one second, then nod for yes or shake your head for no.", "Hører du meg? Vent ett sekund, og nikk for ja eller rist på hodet for nei."), norwegian: ATHLTHLocalization.isNorwegian)
             for _ in 0..<150 {
                 if speaker.state != .speaking { break }
                 do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
@@ -547,7 +554,8 @@ struct ATHLTHMotionPilotView: View {
         var detector = selectedMode == .question
             ? (calibration?.responseWindow() ?? ATHLTHMotionResponseWindow())
             : ATHLTHMotionResponseWindow(pitchThreshold: 0.25, yawThreshold: 0.25)
-        status = tr("Hold neutral briefly, then make the gesture", "Hold hodet nøytralt et øyeblikk, gjør deretter gesten")
+        status = tr("Hold your head still", "Hold hodet i ro")
+        var displayedReady = false
         let deadline = ProcessInfo.processInfo.systemUptime + 6
         while ProcessInfo.processInfo.systemUptime < deadline {
             do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
@@ -579,6 +587,12 @@ struct ATHLTHMotionPilotView: View {
                 return
             }
             if detector.rejected { break }
+            if detector.isArmed && !displayedReady {
+                displayedReady = true
+                status = selectedMode == .nod ? tr("Nod now", "Nikk nå")
+                    : selectedMode == .shake ? tr("Shake your head now", "Rist på hodet nå")
+                    : tr("Answer now · yes or no", "Svar nå · ja eller nei")
+            }
         }
         status = tr("No reliable gesture; try again while still", "Ingen sikker gest registrert; prøv igjen i ro")
     }

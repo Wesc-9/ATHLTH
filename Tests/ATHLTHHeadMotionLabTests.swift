@@ -66,6 +66,15 @@ final class ATHLTHMotionResponseWindowTests: XCTestCase {
         XCTAssertTrue(moving.rejected)
     }
 
+    func testStillnessNeverProducesAnAnswerAndWindowExpires() {
+        var detector = ATHLTHMotionResponseWindow()
+        for tick in 0...61 {
+            XCTAssertNil(detector.ingest(timestamp: Double(tick) * 0.1, pitch: 0, yaw: 0, acceleration: 0.02))
+        }
+        XCTAssertTrue(detector.rejected)
+        XCTAssertNil(detector.answer)
+    }
+
     func testCalibrationRequiresBothGestures() {
         var profile = ATHLTHMotionCalibration(owner: "local", routeUID: "route", nodPeak: 0.4)
         XCTAssertFalse(profile.ready)
