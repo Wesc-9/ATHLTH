@@ -982,6 +982,90 @@ settingsSection("Membership") {
 
 }
 
+private struct ATHLTHMotionTestPanel: View {
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var strength: StrengthWorkoutStore
+
+    private struct Row: Identifiable {
+        let id: UUID
+        let name: String
+        let number: Int
+        let data: ATHLTHRepMotionEvidence
+    }
+
+    private struct Sample: Identifiable {
+        let id: UUID
+        let date: Date
+        let rows: [Row]
+    }
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    private var samples: [Sample] {
+        var result: [Sample] = []
+        for workout in strength.workoutHistory.sorted(by: { $0.startedAt > $1.startedAt }) {
+            guard let end = workout.endedAt else { continue }
+            var rows: [Row] = []
+            for exercise in workout.exercises {
+                for set in exercise.sets {
+                    guard let data = set.verifiedMotionEvidence else { continue }
+                    rows.append(Row(id: set.id, name: exercise.exercise.name, number: set.setNumber, data: data))
+                }
+            }
+            if !rows.isEmpty { result.append(Sample(id: workout.id, date: end, rows: rows)) }
+            if result.count == 10 { break }
+        }
+        return result
+    }
+
+    var body: some View {
+        Group {
+            if session.signedIn && !session.previewModeEnabled && session.currentRole.canAccessControlCenter {
+                let recent = samples
+                List {
+                    Section {
+                        Text(tr("Detected → confirmed · change. Confirmed counts are your own entries. Only saved sets with Motion data are shown.",
+                                "Registrert → bekreftet · endring. Bekreftet antall er det du selv har godkjent. Bare lagrede sett med Motion-data vises."))
+                            .font(.footnote).foregroundStyle(.secondary)
+                        if recent.isEmpty {
+                            Text(tr("No completed Motion workouts yet.", "Ingen fullførte Motion-økter ennå."))
+                        }
+                    }
+                    ForEach(recent) { sample in
+                        Section {
+                            let corrected = sample.rows.filter { $0.data.correction != 0 }.count
+                            let interrupted = sample.rows.filter { $0.data.sensorInterrupted == true }.count
+                            Text("\(sample.rows.count) " + tr("sets", "sett") +
+                                " · \(corrected) " + tr("adjusted", "justert") +
+                                " · \(interrupted) " + tr("with sensor loss", "med sensoravbrudd"))
+                                .font(.footnote).foregroundStyle(.secondary)
+                            ForEach(sample.rows) { row in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(row.name + " · " + tr("Set", "Sett") + " \(row.number)")
+                                        .font(.headline)
+                                    let change = row.data.correction
+                                    Text("\(row.data.detectedReps) → \(row.data.confirmedReps)  ·  " +
+                                         (change > 0 ? "+" : "") + String(change))
+                                        .monospacedDigit()
+                                    if row.data.sensorInterrupted == true {
+                                        Label(tr("Sensor interrupted", "Sensor avbrutt"), systemImage: "exclamationmark.triangle")
+                                            .font(.caption)
+                                    }
+                                }
+                            }
+                        } header: {
+                            Text(sample.date.formatted(date: .abbreviated, time: .shortened))
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("ATHLTH Motion")
+    }
+}
+
 private struct ATHLTHSettingsDeveloperPage: View {
     @EnvironmentObject private var session: AppSessionStore
     @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
@@ -1024,6 +1108,17 @@ private struct ATHLTHSettingsDeveloperPage: View {
     private var developerSettingsSections: some View {
         // Experimental appearance is an admin tool, not a general setting.
         if canManageAppearance {
+            NavigationLink {
+                ATHLTHMotionTestPanel()
+            } label: {
+                PremiumSettingsRow(icon: "waveform.path", title: "ATHLTH Motion",
+                    subtitle: ATHLTHLocalization.choose(english: "Test panel · reps and interruptions",
+                                                        norwegian: "Testpanel · reps og avbrudd")) {
+                    Image(systemName: "chevron.right")
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-motion-test-panel")
             appearanceThemeCard
                 .accessibilityIdentifier("athlth-developer-appearance")
         }

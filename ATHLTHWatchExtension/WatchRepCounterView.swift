@@ -214,6 +214,7 @@ enum WatchMotionPreferences {
 }
 
 struct WatchMotionSettingsView: View {
+    @State private var experimentsExpanded = false
     @AppStorage(WatchMotionPreferences.enabledKey) private var enabled = false
     @AppStorage(WatchMotionPreferences.automaticKey) private var automatic = false
     @AppStorage(WatchMotionPreferences.handsFreeKey) private var handsFree = false
@@ -253,14 +254,26 @@ struct WatchMotionSettingsView: View {
                     }
                 }
                 if enabled && automatic {
-                    DisclosureGroup(tr("Sensor experiments", "Sensoreksperimenter")) {
+                    Toggle(tr("Wrist down · beta", "Senket håndledd · beta"), isOn: $backgroundCounting)
+                    Text(backgroundCounting
+                        ? tr("Counting continues with the wrist down. Raise to review.",
+                             "Tellingen fortsetter med senket håndledd. Løft for kontroll.")
+                        : tr("Counting pauses when the screen becomes inactive.",
+                             "Tellingen settes på pause når skjermen blir inaktiv."))
+                        .font(.caption2).foregroundStyle(WatchTheme.muted)
+                    Button {
+                        experimentsExpanded.toggle()
+                    } label: {
+                        Label(tr("Sensor experiments", "Sensoreksperimenter"),
+                              systemImage: experimentsExpanded ? "chevron.up" : "chevron.down")
+                    }
+                    if experimentsExpanded {
                         Toggle(tr("More exercise profiles", "Flere øvelsesprofiler"), isOn: $experimentalProfiles)
                         if experimentalProfiles {
                             Text(tr("Includes rows. The Watch can only measure movement of the wrist wearing it.",
                                     "Inkluderer roing. Klokken måler kun bevegelsen til håndleddet den sitter på."))
                                 .font(.caption2).foregroundStyle(WatchTheme.muted)
                         }
-                        Toggle(tr("Wrist down", "Senket håndledd"), isOn: $backgroundCounting)
                         Toggle(tr("AirPods context", "AirPods-kontekst"), isOn: $headphoneContext)
                     }
                 }
@@ -287,6 +300,24 @@ struct WatchMotionSettingsView: View {
     }
 }
 
+/// Lives above the timer/start controls and the reduced-luminance layout.
+@MainActor
+final class WatchMotionPresentation: ObservableObject {
+    struct Request: Identifiable {
+        let id = UUID()
+        let snapshot: WatchStrengthSessionSnapshot
+        let starts: Bool
+    }
+    @Published var request: Request?
+    var draft: ATHLTHMotionDraft?
+
+    func present(_ snapshot: WatchStrengthSessionSnapshot, starts: Bool) {
+        guard request == nil else { return }
+        if draft?.matches(snapshot.motionRepSetKey) != true { draft = nil }
+        request = Request(snapshot: snapshot, starts: starts)
+    }
+}
+
 /// Route both strength layouts through the same preparation flow. Only
 /// supported, opted-in automatic sets defer the existing start command.
 struct WatchMotionStartSetButton<Label: View>: View {
@@ -298,7 +329,7 @@ struct WatchMotionStartSetButton<Label: View>: View {
     @AppStorage(WatchMotionPreferences.experimentalProfilesKey) private var experimentalProfiles = false
     let snapshot: WatchStrengthSessionSnapshot
     @ViewBuilder var label: Label
-    @State private var showing = false
+    @EnvironmentObject private var presentation: WatchMotionPresentation
 
     var body: some View {
         Button {
@@ -307,15 +338,11 @@ struct WatchMotionStartSetButton<Label: View>: View {
                 hasProfile: snapshot.motionRepProfile(allowExperimental: experimentalProfiles) != nil,
                 automatic: automatic, handsFree: handsFree) {
                 guard workout.state == .running, !workout.strengthActionPending else { return }
-                showing = true
+                presentation.present(snapshot, starts: true)
             } else {
                 workout.startStrengthSet()
             }
         } label: { label }
-        .sheet(isPresented: $showing) {
-            WatchMotionSetSheet(original: snapshot, beginsCounting: true)
-                .environmentObject(workout)
-        }
     }
 }
 
@@ -324,20 +351,16 @@ struct WatchRepCounterButton: View {
     @EnvironmentObject private var workout: WatchWorkoutManager
     @AppStorage(WatchMotionPreferences.enabledKey) private var enabled = false
     let snapshot: WatchStrengthSessionSnapshot
-    @State private var showing = false
+    @EnvironmentObject private var presentation: WatchMotionPresentation
 
     var body: some View {
         if enabled, snapshot.motionRepSetKey != nil {
-            Button { showing = true } label: {
+            Button { presentation.present(snapshot, starts: true) } label: {
                 Label(ATHLTHLocalization.choose(english: "Count reps", norwegian: "Tell reps"), systemImage: "waveform.path")
                     .font(.system(size: 10, weight: .semibold))
             }
             .buttonStyle(.bordered)
             .disabled(workout.state != .running || workout.strengthActionPending)
-            .sheet(isPresented: $showing) {
-                WatchMotionSetSheet(original: snapshot, beginsCounting: true)
-                    .environmentObject(workout)
-            }
         }
     }
 }
@@ -350,7 +373,7 @@ struct WatchMotionCompleteSetButton<Label: View>: View {
     @AppStorage(WatchMotionPreferences.enabledKey) private var enabled = false
     let snapshot: WatchStrengthSessionSnapshot
     @ViewBuilder var label: Label
-    @State private var showing = false
+    @EnvironmentObject private var presentation: WatchMotionPresentation
 
     private var usesReview: Bool { enabled && snapshot.motionRepSetSupported }
 
@@ -358,7 +381,7 @@ struct WatchMotionCompleteSetButton<Label: View>: View {
         Button {
             if usesReview {
                 guard workout.state == .running, snapshot.motionRepSetKey != nil else { return }
-                showing = true
+                presentation.present(snapshot, starts: false)
             } else {
                 workout.completeStrengthSet()
             }
@@ -368,14 +391,15 @@ struct WatchMotionCompleteSetButton<Label: View>: View {
             !snapshot.currentExerciseComplete && !workout.strengthActionPending)
         .disabled(workout.strengthActionPending ||
                   (usesReview && (snapshot.motionRepSetKey == nil || workout.state != .running)))
-        .sheet(isPresented: $showing) {
-            WatchMotionSetSheet(original: snapshot, beginsCounting: false)
-                .environmentObject(workout)
-        }
     }
 }
 
-private struct WatchMotionSetSheet: View {
+struct WatchMotionSetSheet: View {
+    @EnvironmentObject private var presentation: WatchMotionPresentation
+    @State private var restored = false
+    @State private var detectedBeforeManual: Int?
+    @State private var sensorInterrupted = false
+    @State private var discardDraft = false
     @EnvironmentObject private var workout: WatchWorkoutManager
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -497,6 +521,16 @@ private struct WatchMotionSetSheet: View {
                         .font(.caption2).foregroundStyle(WatchTheme.muted)
                 }
                 if reviewing {
+                    if restored {
+                        Text(tr("Recovered count. Check before saving or continue manually.",
+                                "Antall hentet fra utkast. Kontroller eller fortsett manuelt."))
+                            .font(.caption2)
+                    }
+                    if reps == 0 {
+                        Text(tr("Add at least one rep or skip the set from the workout.",
+                                "Legg til minst én rep eller hopp over settet fra økten."))
+                            .font(.caption2)
+                    }
                     HStack {
                         Button { countWasCorrected = true; reps = ATHLTHRepMotionCountPolicy.decrement(reps) } label: { Image(systemName: "minus") }
                             .disabled(reps == 0)
@@ -556,8 +590,8 @@ private struct WatchMotionSetSheet: View {
                     }
                     Button(tr("Confirm set", "Bekreft sett")) { confirm() }
                         .buttonStyle(.borderedProminent)
-                        .handGestureShortcut(.primaryAction, isEnabled: sameSet && gestureReady && !submissionInProgress && scenePhase == .active)
-                        .disabled(!sameSet || submissionInProgress)
+                        .handGestureShortcut(.primaryAction, isEnabled: reps > 0 && sameSet && gestureReady && !submissionInProgress && scenePhase == .active)
+                        .disabled(reps == 0 || !sameSet || submissionInProgress)
                         .accessibilityIdentifier("watch-motion-confirm-set")
                     if submissionFailed {
                         Text(tr("Set not saved. Check workout status and retry.", "Settet ble ikke lagret. Sjekk øktstatus og prøv igjen."))
@@ -618,7 +652,11 @@ private struct WatchMotionSetSheet: View {
                          ? tr("Keep this view open. Double tap to review.", "Hold visningen åpen. Dobbeltrykk for kontroll.")
                          : tr("Double tap adds one rep.", "Dobbeltrykk gir én rep."))
                     .font(.caption2).foregroundStyle(WatchTheme.muted)
-                Button(tr("Cancel", "Avbryt"), role: .cancel) { dismiss() }
+                Button(tr("Cancel", "Avbryt"), role: .cancel) {
+                    discardDraft = true
+                    presentation.draft = nil
+                    dismiss()
+                }
                 }
             }
             .padding(.horizontal, 4)
@@ -627,6 +665,16 @@ private struct WatchMotionSetSheet: View {
             guard !initialized else { return }
             initialized = true
             guard validContext else { dismiss(); return }
+            if let draft = presentation.draft, draft.matches(expectedSet), sameSet {
+                reps = draft.reps
+                detectedBeforeManual = draft.detected
+                sensorInterrupted = draft.interrupted
+                restored = true
+                reviewing = true
+                canContinue = true
+                armReviewGesture()
+                return
+            }
             if beginsCounting && scenePhase == .active {
                 let profile = automatic ? original.motionRepProfile(allowExperimental: experimentalProfiles) : nil
                 if profile != nil || handsFree {
@@ -655,7 +703,7 @@ private struct WatchMotionSetSheet: View {
             if autoMode && count >= 100 && !reviewing { openReview() }
         }
         .onChange(of: counter.suggestsReview) { _, suggested in
-            if suggested && autoReview && autoMode && !reviewing && sameSet && (scenePhase == .active || backgroundCounting) {
+            if suggested && autoReview && autoMode && !reviewing && sameSet && scenePhase == .active {
                 openReview(allowContinue: true)
             }
         }
@@ -675,7 +723,10 @@ private struct WatchMotionSetSheet: View {
             if voiceLevel == .off { reviewCuePending = false }
         }
         .onChange(of: validContext) { _, valid in
-            if !valid { cancelPreparation() }
+            if !valid {
+                preserveDraft()
+                cancelPreparation()
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
@@ -684,18 +735,22 @@ private struct WatchMotionSetSheet: View {
                 else if !preparing && !reviewing && autoMode && (!backgroundCounting || !sameSet) {
                     openReview(allowContinue: true)
                 }
+            } else if autoMode && autoReview && !reviewing && sameSet && counter.suggestsReview {
+                openReview(allowContinue: true)
             } else if reviewing && reviewCuePending && sameSet {
                 reviewCuePending = false
-                if voiceLevel != .off { workout.speakMotionReview(reps) }
+                if headAnswers && voiceLevel != .off && !headListening { armReviewGesture() }
+                else if voiceLevel != .off { workout.speakMotionReview(reps) }
             }
         }
         .onChange(of: counter.unavailable) { _, unavailable in
+            if unavailable && autoMode { sensorInterrupted = true }
             if unavailable && autoMode && !preparing && !reviewing && sameSet {
                 openReview(allowContinue: true)
             }
         }
         .onChange(of: backgroundCounting) { _, value in
-            if !value && scenePhase != .active && !reviewing && !preparing { openReview() }
+            if !value && scenePhase != .active && autoMode && !reviewing && !preparing { openReview(allowContinue: true) }
         }
         .onChange(of: headphoneContext) { _, value in
             if !value && autoMode && !reviewing && !preparing { openReview() }
@@ -714,11 +769,22 @@ private struct WatchMotionSetSheet: View {
             else if !value && autoMode && !reviewing { openReview() }
         }
         .onDisappear {
+            preserveDraft()
             preparationCancelled = true
             counter.stop()
             workout.cancelMotionHeadQuestion()
             workout.cancelMotionSpeech()
         }
+    }
+
+    private func preserveDraft() {
+        guard initialized, !preparing, !discardDraft, enabled,
+              let expectedSet, workout.strengthSession?.motionRepSetKey == expectedSet,
+              workout.state == .running || workout.state == .paused else { return }
+        counter.stop()
+        presentation.draft = ATHLTHMotionDraft(key: expectedSet, reps: displayedReps,
+            detected: autoMode ? counter.count : detectedBeforeManual,
+            interrupted: sensorInterrupted || counter.unavailable)
     }
 
     private func cancelPreparation() {
@@ -775,6 +841,8 @@ private struct WatchMotionSetSheet: View {
         if let profile {
             counter.start(profile: profile, calibration: activeCalibration, headphones: headphoneContext)
             if counter.unavailable {
+                sensorInterrupted = true
+                detectedBeforeManual = 0
                 autoMode = false
                 reps = 0
             }
@@ -804,6 +872,7 @@ private struct WatchMotionSetSheet: View {
         if autoMode && automatic && !countWasCorrected && !counter.unavailable {
             counter.resume(headphones: headphoneContext)
         } else {
+            if autoMode && counter.unavailable { detectedBeforeManual = counter.count }
             autoMode = false
             counter.stop()
         }
@@ -864,20 +933,31 @@ private struct WatchMotionSetSheet: View {
     }
 
     private func confirm() {
-        guard sameSet, scenePhase == .active, reviewing, !submissionInProgress,
+        guard reps > 0, sameSet, scenePhase == .active, reviewing, !submissionInProgress,
               let expected = expectedSet else { return }
         submissionInProgress = true
         submissionFailed = false
         let candidate = useCalibration ? calibrationCandidate : nil
         workout.cancelMotionHeadQuestion()
         workout.cancelMotionSpeech()
-        let evidence = autoMode && !counter.unavailable
-            ? ATHLTHRepMotionEvidence.make(summary: counter.summary, detected: counter.count,
-                  confirmed: reps, uninterrupted: counter.uninterrupted && !countWasCorrected,
-                  captureWrist: Int(WKInterfaceDevice.current().wristLocation.rawValue))
-            : nil
+        let evidence: ATHLTHRepMotionEvidence?
+        if sensorInterrupted || counter.unavailable || restored {
+            let detected = autoMode ? counter.count : detectedBeforeManual
+            evidence = detected.map {
+                ATHLTHRepMotionEvidence(detectedReps: $0, confirmedReps: reps, cycles: nil,
+                    sensorInterrupted: sensorInterrupted || counter.unavailable)
+            }
+        } else if autoMode {
+            evidence = ATHLTHRepMotionEvidence.make(summary: counter.summary, detected: counter.count,
+                confirmed: reps, uninterrupted: counter.uninterrupted && !countWasCorrected,
+                captureWrist: Int(WKInterfaceDevice.current().wristLocation.rawValue))
+        } else {
+            evidence = nil
+        }
         let accepted = workout.completeMotionStrengthSet(reps: reps, expected: expected, evidence: evidence)
         if accepted {
+            discardDraft = true
+            presentation.draft = nil
             if let candidate, let key = calibrationKey,
                let data = try? JSONEncoder().encode(activeCalibration?.incorporating(candidate, profile: original.motionRepProfile(allowExperimental: experimentalProfiles) ?? .generic) ?? candidate) {
                 UserDefaults.standard.set(data, forKey: key)

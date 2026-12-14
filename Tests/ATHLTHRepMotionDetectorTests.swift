@@ -2,6 +2,19 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHRepMotionDetectorTests: XCTestCase {
+    func testInterruptedCountKeepsCorrectionWithoutTiming() throws {
+        let sample = ATHLTHRepMotionEvidence(detectedReps: 6, confirmedReps: 8,
+                                              cycles: nil, sensorInterrupted: true)
+        let encoded = try JSONEncoder().encode(sample)
+        let restored = try JSONDecoder().decode(ATHLTHRepMotionEvidence.self, from: encoded)
+        XCTAssertEqual(restored.validated(against: 8)?.correction, 2)
+        XCTAssertEqual(restored.sensorInterrupted, true)
+        XCTAssertNil(restored.averageSeconds)
+        XCTAssertNil(restored.validated(against: 6))
+        let old = Data(#"{"detectedReps":6,"confirmedReps":8}"#.utf8)
+        XCTAssertNil(try JSONDecoder().decode(ATHLTHRepMotionEvidence.self, from: old).sensorInterrupted)
+    }
+
     func testCompleteSlowRotationCyclesCountButNoiseDoesNot() {
         var detector = ATHLTHRepMotionDetector()
         var t = 0.0
@@ -48,6 +61,14 @@ final class ATHLTHRepMotionCountPolicyTests: XCTestCase {
         let id = UUID()
         let started = Date(timeIntervalSince1970: 100)
         let expected = ATHLTHRepMotionSetKey(workoutID: id, exerciseIndex: 1, setIndex: 2, effortStartedAt: started)
+        let draft = ATHLTHMotionDraft(key: expected, reps: 8, detected: 7, interrupted: true)
+        XCTAssertTrue(draft.matches(expected))
+        XCTAssertFalse(draft.matches(nil))
+        XCTAssertFalse(draft.matches(ATHLTHRepMotionSetKey(workoutID: id, exerciseIndex: 1,
+            setIndex: 2, effortStartedAt: started.addingTimeInterval(1))))
+        XCTAssertFalse(ATHLTHRepMotionCountPolicy.canConfirm(0, expected: expected, current: expected))
+        XCTAssertTrue(ATHLTHRepMotionCountPolicy.canConfirm(1, expected: expected, current: expected))
+        XCTAssertTrue(ATHLTHRepMotionCountPolicy.canConfirm(100, expected: expected, current: expected))
         XCTAssertTrue(ATHLTHRepMotionCountPolicy.canConfirm(12, expected: expected, current: expected))
         XCTAssertFalse(ATHLTHRepMotionCountPolicy.canConfirm(101, expected: expected, current: expected))
         XCTAssertFalse(ATHLTHRepMotionCountPolicy.canConfirm(12, expected: expected, current: nil))

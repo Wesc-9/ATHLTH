@@ -144,6 +144,7 @@ struct ATHLTHRepMotionEvidence: Codable, Hashable {
     let confirmedReps: Int
     let cycles: [ATHLTHRepMotionCycle]?
     var captureWrist: Int? = nil
+    var sensorInterrupted: Bool? = nil
 
     static func make(summary: ATHLTHRepMotionCycleSummary, detected: Int,
                      confirmed: Int, uninterrupted: Bool, captureWrist: Int? = nil) -> Self? {
@@ -498,12 +499,25 @@ enum ATHLTHRepMotionFlowPolicy {
     }
 }
 
+/// Transient only. A restarted effort, another set or a different account's
+/// workout must never inherit the previous count.
+struct ATHLTHMotionDraft {
+    let key: ATHLTHRepMotionSetKey
+    let reps: Int
+    let detected: Int?
+    let interrupted: Bool
+
+    func matches(_ current: ATHLTHRepMotionSetKey?) -> Bool {
+        current == key && (0...100).contains(reps)
+    }
+}
+
 enum ATHLTHRepMotionCountPolicy {
     static func increment(_ count: Int) -> Int { min(99, max(0, count)) + 1 }
     static func decrement(_ count: Int) -> Int { max(0, min(100, count) - 1) }
     static func canConfirm(_ count: Int, expected: ATHLTHRepMotionSetKey,
                            current: ATHLTHRepMotionSetKey?) -> Bool {
-        (0...100).contains(count) && expected == current
+        (1...100).contains(count) && expected == current
     }
 }
 

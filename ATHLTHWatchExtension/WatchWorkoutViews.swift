@@ -169,6 +169,7 @@ struct WatchActiveWorkoutView: View {
     @Environment(\.isLuminanceReduced)
     private var isLuminanceReduced
     @AppStorage(WatchMotionPreferences.enabledKey) private var strengthMotionEnabled = false
+    @StateObject private var motionPresentation = WatchMotionPresentation()
     @State private var selectedNonRunningPage = 0
     @State private var showingStrengthSetOptions = false
     @State private var showingStrengthSkipConfirmation = false
@@ -248,6 +249,12 @@ struct WatchActiveWorkoutView: View {
                 }
                 .tabViewStyle(.verticalPage)
             }
+        }
+        .environmentObject(motionPresentation)
+        .sheet(item: $motionPresentation.request) { request in
+            WatchMotionSetSheet(original: request.snapshot, beginsCounting: request.starts)
+                .environmentObject(workoutManager)
+                .environmentObject(motionPresentation)
         }
         .background(
             Group {
