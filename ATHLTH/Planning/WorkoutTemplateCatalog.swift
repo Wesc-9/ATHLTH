@@ -13878,9 +13878,8 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
         source.contains { StudioTimeBudget.ordinaryStrength($0) && $0.resolvedPhase == .main }
     }
     private func equipment(for block: WorkoutTemplateBlock) -> Set<String>? {
-        guard let snapshot = block.exerciseSnapshot ??
-            ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises)?.exercise.snapshot else { return nil }
-        let keys = Set(snapshot.equipment.map(ATHLTHExerciseReferenceResolver.key))
+        guard let entry = ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises) else { return nil }
+        let keys = Set(entry.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key))
         return keys.isEmpty ? nil : keys
     }
     private func prepareEquipmentChoices() {
@@ -13999,12 +13998,15 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
                 result.append(Proposal(title: "Øvelsesrekkefølge", reason: "Foreslår kjente hovedbevegelser før støtteøvelser. Behold opprinnelig rekkefølge hvis den er viktig for målet.", revised: renumber(revised)))
             }
         }
+        let durationProposalTitle: String
         if let elapsed = ATHLTHWorkoutDurationEstimator.previewSeconds(for: source) {
             let budget = StudioTimeBudget(source: source, timeLimit: timeLimit, keepWarmup: keepWarmup,
                                           keepCooldown: keepCooldown, keepSets: keepSets)
             let fit = budget.fitTime(elapsed)
+            durationProposalTitle = fit.title
             result.insert(Proposal(title: fit.title, reason: fit.reason, revised: fit.revised), at: 0)
         } else {
+            durationProposalTitle = "Varighet"
             result.insert(Proposal(title: "Varighet", reason: "Sett et tidsmål for åpne deløkter for å beregne total tid.", revised: nil), at: 0)
         }
         let restPreview = StudioTimeBudget.restAdjusted(source, minimum: 60)
@@ -14085,7 +14087,7 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
         let preferred: String? = switch reviewFocus {
         case .general: nil
         case .warmup: "Oppvarming"
-        case .time: result.first(where: { $0.title == "Varighet" || $0.title.contains("Tid") || $0.title.contains("tid") })?.title
+        case .time: durationProposalTitle
         case .equipment: "Tilpass utstyr"
         }
         if let preferred, let index = result.firstIndex(where: { $0.title == preferred }) {
