@@ -212,3 +212,36 @@ extension ATHLTHRepMotionDetectorTests {
         XCTAssertEqual(many.finalRepsSlower, true)
     }
 }
+
+
+extension ATHLTHRepMotionDetectorTests {
+    func testSupplementaryMovementOnlyDelaysIdleReview() {
+        var detector = ATHLTHRepMotionDetector()
+        var time = 0.0
+        detector.ingest(timestamp: time, x: 0, y: 0, z: 0)
+        for rate in Array(repeating: 1.0, count: 20) + Array(repeating: -1.0, count: 20) {
+            time += 0.05
+            detector.ingest(timestamp: time, x: rate, y: 0, z: 0)
+        }
+        for _ in 0..<200 {
+            time += 0.05
+            detector.ingest(timestamp: time, x: 0, y: 0, z: 0, supplementalMotion: true)
+        }
+        XCTAssertEqual(detector.count, 1)
+        XCTAssertFalse(detector.suggestsReview)
+        for _ in 0..<180 {
+            time += 0.05
+            detector.ingest(timestamp: time, x: 0, y: 0, z: 0)
+        }
+        XCTAssertTrue(detector.suggestsReview)
+    }
+
+    func testHeadContextExpiresAndCannotRequireHeadphones() {
+        XCTAssertFalse(ATHLTHRepMotionContext.freshHeadMovement(movingAt: nil, receivedAt: 2))
+        XCTAssertTrue(ATHLTHRepMotionContext.freshHeadMovement(movingAt: 1.8, receivedAt: 2))
+        XCTAssertFalse(ATHLTHRepMotionContext.freshHeadMovement(movingAt: 1, receivedAt: 2))
+        XCTAssertFalse(ATHLTHRepMotionContext.freshHeadMovement(movingAt: 3, receivedAt: 2))
+        XCTAssertTrue(ATHLTHRepMotionContext.isMoving(acceleration: 0.2, rotation: 0))
+        XCTAssertFalse(ATHLTHRepMotionContext.isMoving(acceleration: 0.01, rotation: 0.02))
+    }
+}

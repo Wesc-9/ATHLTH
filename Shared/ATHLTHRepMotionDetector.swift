@@ -203,6 +203,21 @@ enum ATHLTHRepMotionPreparation {
     }
 }
 
+/// Supplemental motion only inhibits an idle review. It cannot create
+/// repetitions. Head data is aged on the receiving device's monotonic clock,
+/// so no cross-device clock alignment or connectivity is assumed.
+enum ATHLTHRepMotionContext {
+    static func isMoving(acceleration: Double, rotation: Double) -> Bool {
+        (acceleration.isFinite && acceleration >= 0.18) ||
+        (rotation.isFinite && rotation >= 0.35)
+    }
+
+    static func freshHeadMovement(movingAt: Double?, receivedAt: Double) -> Bool {
+        guard let movingAt, movingAt.isFinite, receivedAt.isFinite else { return false }
+        return (0...0.5).contains(receivedAt - movingAt)
+    }
+}
+
 /// Conservative experimental wrist-rotation cycle detector. This is NOT
 /// exercise recognition or a trained model. Reject incomplete cycles,
 /// gaps, noise and very fast reversals. Only proposes a draft count.
@@ -249,7 +264,7 @@ struct ATHLTHRepMotionDetector {
     }
 
     @discardableResult
-    mutating func ingest(timestamp: Double, x: Double, y: Double, z: Double) -> Int {
+    mutating func ingest(timestamp: Double, x: Double, y: Double, z: Double, supplementalMotion: Bool = false) -> Int {
         guard timestamp.isFinite, x.isFinite, y.isFinite, z.isFinite else {
             interrupt(); return count
         }
@@ -260,7 +275,7 @@ struct ATHLTHRepMotionDetector {
         guard dt > 0, dt <= 0.25 else { interrupt(); return count }
         let rates = [x, y, z]
         guard rates.allSatisfy({ abs($0) <= 12 }) else { interrupt(); return count }
-        if count > 0 && rates.allSatisfy({ abs($0) <= 0.15 }) {
+        if count > 0 && !supplementalMotion && rates.allSatisfy({ abs($0) <= 0.15 }) {
             if quietSince == nil { quietSince = timestamp }
             if let quietSince, timestamp - quietSince >= reviewQuietSeconds {
                 suggestsReview = true
