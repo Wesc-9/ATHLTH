@@ -208,3 +208,378 @@ struct ATHLTHHeadphoneMotionLabView: View {
         runID = nil
     }
 }
+
+
+// MARK: - ATHLTH Motion (local, experimental)
+
+enum ATHLTHMotionAnswer: String, Codable, Equatable {
+    case yes, no
+}
+
+struct ATHLTHMotionGesture: Equatable {
+    let answer: ATHLTHMotionAnswer
+    let peak: Double
+}
+
+/// Each window has a neutral reference, a deliberate single-axis excursion
+/// and a return to neutral. No answer is inferred from missing data.
+struct ATHLTHMotionResponseWindow {
+    var pitchThreshold = 0.32
+    var yawThreshold = 0.32
+    private var reference: (pitch: Double, yaw: Double)?
+    private var startedAt: Double?
+    private var lastTimestamp = -Double.infinity
+    private var neutralSamples = 0
+    private var excursion: (answer: ATHLTHMotionAnswer, time: Double, peak: Double)?
+    private(set) var rejected = false
+    private(set) var answer: ATHLTHMotionGesture?
+
+    init(pitchThreshold: Double = 0.32, yawThreshold: Double = 0.32) {
+        self.pitchThreshold = pitchThreshold
+        self.yawThreshold = yawThreshold
+    }
+
+    static func angle(_ value: Double) -> Double {
+        atan2(sin(value), cos(value))
+    }
+
+    mutating func ingest(timestamp: Double, pitch: Double, yaw: Double,
+                         acceleration: Double) -> ATHLTHMotionGesture? {
+        guard !rejected, answer == nil, timestamp.isFinite, pitch.isFinite,
+              yaw.isFinite, acceleration.isFinite, acceleration >= 0,
+              timestamp > lastTimestamp else { return nil }
+        if lastTimestamp.isFinite && timestamp - lastTimestamp > 0.5 {
+            rejected = true
+            return nil
+        }
+        lastTimestamp = timestamp
+        guard let reference, let startedAt else {
+            self.reference = (pitch, yaw)
+            self.startedAt = timestamp
+            neutralSamples = 1
+            return nil
+        }
+        let p = abs(Self.angle(pitch - reference.pitch))
+        let y = abs(Self.angle(yaw - reference.yaw))
+        guard timestamp - startedAt <= 6, acceleration <= 0.45 else {
+            rejected = true
+            return nil
+        }
+        if timestamp - startedAt < 0.7 {
+            guard p < 0.12, y < 0.12 else {
+                rejected = true
+                return nil
+            }
+            neutralSamples += 1
+            return nil
+        }
+        guard neutralSamples >= 5 else { rejected = true; return nil }
+        if let current = excursion {
+            let primary = current.answer == .yes ? p : y
+            let other = current.answer == .yes ? y : p
+            let threshold = current.answer == .yes ? pitchThreshold : yawThreshold
+            let otherThreshold = current.answer == .yes ? yawThreshold : pitchThreshold
+            let elapsed = timestamp - current.time
+            guard elapsed <= 1.5, other < otherThreshold * 0.8 else {
+                rejected = true
+                return nil
+            }
+            let peak = max(primary, current.peak)
+            if primary < threshold * 0.38 && other < otherThreshold * 0.38 {
+                guard elapsed >= 0.15 else { rejected = true; return nil }
+                let detected = ATHLTHMotionGesture(answer: current.answer, peak: peak)
+                answer = detected
+                return detected
+            }
+            excursion = (current.answer, current.time, peak)
+        } else if p >= pitchThreshold || y >= yawThreshold {
+            if p >= pitchThreshold && y < yawThreshold * 0.65 {
+                excursion = (.yes, timestamp, p)
+            } else if y >= yawThreshold && p < pitchThreshold * 0.65 {
+                excursion = (.no, timestamp, y)
+            } else {
+                rejected = true
+            }
+        }
+        return nil
+    }
+}
+
+struct ATHLTHMotionCalibration: Codable, Equatable {
+    var owner: String
+    var routeUID: String
+    var nodPeak: Double? = nil
+    var shakePeak: Double? = nil
+
+    var ready: Bool {
+        guard let nodPeak, let shakePeak else { return false }
+        return (0.25...1.3).contains(nodPeak) && (0.25...1.3).contains(shakePeak)
+    }
+
+    func responseWindow() -> ATHLTHMotionResponseWindow {
+        ATHLTHMotionResponseWindow(
+            pitchThreshold: min(0.55, max(0.20, (nodPeak ?? 0.5) * 0.65)),
+            yawThreshold: min(0.55, max(0.20, (shakePeak ?? 0.5) * 0.65))
+        )
+    }
+}
+
+/// Only opens the response window after confirmed speech completion.
+/// An interruption or failed audio handoff never arms gesture recognition.
+@MainActor
+private final class ATHLTHMotionPromptSpeaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+    enum State: Equatable { case idle, speaking, finished, failed }
+    @Published private(set) var state: State = .idle
+    private let synth = AVSpeechSynthesizer()
+    private let owner = "motion-lab-" + UUID().uuidString
+    private var utterance: AVSpeechUtterance?
+
+    override init() {
+        super.init()
+        synth.delegate = self
+    }
+
+    func speak(_ text: String, norwegian: Bool) {
+        stop()
+        do {
+            try ATHLTHSpokenAudioSession.activate(duckOtherAudio: false, owner: owner)
+        } catch {
+            state = .failed
+            return
+        }
+        let message = AVSpeechUtterance(string: text)
+        message.voice = AVSpeechSynthesisVoice(language: norwegian ? "nb-NO" : "en-US")
+        utterance = message
+        state = .speaking
+        synth.speak(message)
+    }
+
+    func stop() {
+        utterance = nil
+        synth.stopSpeaking(at: .immediate)
+        ATHLTHSpokenAudioSession.deactivate(owner: owner)
+        state = .idle
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
+                                       didFinish utterance: AVSpeechUtterance) {
+        complete(ObjectIdentifier(utterance), succeeded: true)
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
+                                       didCancel utterance: AVSpeechUtterance) {
+        complete(ObjectIdentifier(utterance), succeeded: false)
+    }
+
+    private nonisolated func complete(_ id: ObjectIdentifier, succeeded: Bool) {
+        Task { @MainActor [weak self] in
+            guard let self, let utterance = self.utterance,
+                  ObjectIdentifier(utterance) == id else { return }
+            self.utterance = nil
+            ATHLTHSpokenAudioSession.deactivate(owner: self.owner)
+            self.state = succeeded ? .finished : .failed
+        }
+    }
+}
+
+struct ATHLTHMotionPilotView: View {
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var phoneWorkout: IPhoneWorkoutStore
+    @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("athlth.airpods.recognizedAudioRoute") private var recognizedUID = ""
+    @AppStorage("athlth.motion.calibration.v1") private var storedCalibration = Data()
+    @StateObject private var speaker = ATHLTHMotionPromptSpeaker()
+    @State private var route = ATHLTHAirPodsRoute.current()
+    @State private var runID: UUID?
+    @State private var mode: Mode = .nod
+    @State private var status = ""
+    @State private var answer: ATHLTHMotionAnswer?
+    @State private var remaining = 0
+
+    private enum Mode: Equatable { case nod, shake, question }
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    private var calibration: ATHLTHMotionCalibration? {
+        guard let value = try? JSONDecoder().decode(ATHLTHMotionCalibration.self, from: storedCalibration),
+              value.owner == session.profile.userID.uuidString,
+              value.routeUID == route.uid else { return nil }
+        return value
+    }
+
+    private var eligible: Bool {
+        session.signedIn && !session.previewModeEnabled && session.currentRole.canAccessControlCenter &&
+        scenePhase == .active && phoneWorkout.active == nil && !watchConnection.hasActiveWatchWorkout &&
+        !ATHLTHWorkoutRecordingArbiter.hasPendingLaunch &&
+        route.isRecognized(rememberedUID: recognizedUID)
+    }
+
+    var body: some View {
+        ATHLTHSettingsScreen(title: "ATHLTH Motion",
+            subtitle: tr("Experimental · local only", "Eksperimentelt · kun lokalt")) {
+            ATHLTHSettingsGroup(title: tr("Personal calibration", "Personlig kalibrering")) {
+                PremiumSettingsCard {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(tr("Sit or stand still somewhere safe. Keep your head neutral until prompted, then make one comfortable nod or turn and return to neutral.", "Sitt eller stå stille på et trygt sted. Hold hodet nøytralt til du får beskjed, gjør ett rolig nikk eller en sidebevegelse og gå tilbake til nøytral stilling."))
+                            .font(.footnote).foregroundStyle(ATHLTHTheme.mutedText)
+                        calibrationButton(.nod, title: tr("Calibrate nod · Yes", "Kalibrer nikk · Ja"), ready: calibration?.nodPeak != nil)
+                        calibrationButton(.shake, title: tr("Calibrate head shake · No", "Kalibrer hoderisting · Nei"), ready: calibration?.shakePeak != nil)
+                        Button(tr("Reset calibration", "Nullstill kalibrering"), role: .destructive) {
+                            storedCalibration = Data()
+                            answer = nil
+                            status = ""
+                        }
+                        .disabled(runID != nil || calibration == nil)
+                    }.padding(14)
+                }
+            }
+            ATHLTHSettingsGroup(title: tr("Audio Coach response test", "Svar til Audio Coach")) {
+                PremiumSettingsCard {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(tr("Coach asks a local test question. Nod for yes or shake your head for no only during the six-second response window. No workout is changed.", "Coach stiller et lokalt testspørsmål. Nikk for ja eller rist på hodet for nei kun i svarvinduet på seks sekunder. Ingen økt endres."))
+                            .font(.footnote).foregroundStyle(ATHLTHTheme.mutedText)
+                        Button(tr("Test spoken question", "Test talt spørsmål")) { start(.question) }
+                            .disabled(!eligible || runID != nil || calibration?.ready != true)
+                        if let answer {
+                            Label(answer == .yes ? tr("Yes recognized", "Ja registrert") : tr("No recognized", "Nei registrert"),
+                                  systemImage: answer == .yes ? "checkmark.circle" : "minus.circle")
+                                .font(.headline)
+                        }
+                        if runID != nil {
+                            if remaining > 0 {
+                                ProgressView(value: Double(remaining), total: 6)
+                            }
+                            Button(tr("Cancel test", "Avbryt test"), role: .cancel) { cancel() }
+                        }
+                        if !status.isEmpty { Text(status).font(.footnote) }
+                        if !eligible && runID == nil {
+                            Text(tr("Requires recognized AirPods, admin access and no active workout.", "Krever gjenkjente AirPods, administratortilgang og ingen aktiv økt."))
+                                .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+                        }
+                    }.padding(14)
+                }
+            }
+            Text(tr("Only calibration thresholds are stored on this device, tied to your account and audio route. No raw sensor readings are retained or uploaded. This is not validated gait or fatigue analysis.", "Kun kalibreringsterskler lagres på enheten, knyttet til kontoen og lydutgangen. Ingen rå sensormålinger lagres eller lastes opp. Dette er ikke validert løps- eller utmattelsesanalyse."))
+                .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+        }
+        .task(id: runID) {
+            guard let id = runID else { return }
+            await run(id)
+        }
+        .onDisappear { cancel() }
+        .onChange(of: eligible) { _, value in if !value { cancel() } }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
+            let next = ATHLTHAirPodsRoute.current()
+            if next != route { cancel(); route = next; answer = nil }
+        }
+        .onAppear { route = ATHLTHAirPodsRoute.current() }
+        .onChange(of: session.profile.userID) { _, _ in cancel(); answer = nil; status = "" }
+    }
+
+    private func calibrationButton(_ value: Mode, title: String, ready: Bool) -> some View {
+        Button { start(value) } label: {
+            HStack {
+                Text(title)
+                Spacer()
+                Image(systemName: ready ? "checkmark.circle.fill" : "circle")
+            }
+        }
+        .disabled(!eligible || runID != nil)
+    }
+
+    private func start(_ value: Mode) {
+        guard eligible, runID == nil else { return }
+        mode = value
+        answer = nil
+        status = ""
+        remaining = 0
+        runID = UUID()
+    }
+
+    private func cancel() {
+        guard runID != nil else { return }
+        runID = nil
+        speaker.stop()
+        remaining = 0
+        status = tr("Test stopped", "Test stoppet")
+    }
+
+    @MainActor private func run(_ id: UUID) async {
+        let selectedMode = mode
+        let initialRoute = route
+        let owner = session.profile.userID.uuidString
+        let motion = CMHeadphoneMotionManager()
+        func valid() -> Bool {
+            !Task.isCancelled && runID == id && eligible &&
+            session.profile.userID.uuidString == owner && ATHLTHAirPodsRoute.current() == initialRoute
+        }
+        defer {
+            motion.stopDeviceMotionUpdates()
+            if runID == id {
+                speaker.stop()
+                remaining = 0
+                runID = nil
+            }
+        }
+        guard valid(), motion.isDeviceMotionAvailable,
+              CMHeadphoneMotionManager.authorizationStatus() != .denied,
+              CMHeadphoneMotionManager.authorizationStatus() != .restricted else {
+            status = tr("Motion unavailable or permission denied", "Bevegelsessensor utilgjengelig eller tillatelse avslått")
+            return
+        }
+        if selectedMode == .question {
+            guard calibration?.ready == true else { return }
+            status = tr("Coach is speaking", "Coach snakker")
+            speaker.speak(tr("Can you hear me? Answer with your head after this question.", "Hører du meg? Svar med hodet etter dette spørsmålet."), norwegian: ATHLTHLocalization.isNorwegian)
+            for _ in 0..<150 {
+                if speaker.state != .speaking { break }
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                guard valid() else { return }
+            }
+            guard speaker.state == .finished else {
+                status = tr("Speech did not finish; no response recorded", "Talen ble ikke fullført; ingen respons registrert")
+                return
+            }
+        }
+        motion.startDeviceMotionUpdates()
+        var detector = selectedMode == .question
+            ? (calibration?.responseWindow() ?? ATHLTHMotionResponseWindow())
+            : ATHLTHMotionResponseWindow(pitchThreshold: 0.25, yawThreshold: 0.25)
+        status = tr("Hold neutral briefly, then make the gesture", "Hold hodet nøytralt et øyeblikk, gjør deretter gesten")
+        let deadline = ProcessInfo.processInfo.systemUptime + 6
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+            guard valid() else { return }
+            let left = max(0, Int(ceil(deadline - ProcessInfo.processInfo.systemUptime)))
+            if remaining != left { remaining = left }
+            guard let sample = motion.deviceMotion else { continue }
+            let acceleration = sample.userAcceleration
+            if let result = detector.ingest(timestamp: sample.timestamp, pitch: sample.attitude.pitch,
+                yaw: sample.attitude.yaw, acceleration: sqrt(acceleration.x*acceleration.x + acceleration.y*acceleration.y + acceleration.z*acceleration.z)) {
+                if selectedMode == .question {
+                    answer = result.answer
+                    status = tr("Local response registered", "Lokalt svar registrert")
+                } else {
+                    let expected: ATHLTHMotionAnswer = selectedMode == .nod ? .yes : .no
+                    guard result.answer == expected, (0.25...1.3).contains(result.peak),
+                          let uid = initialRoute.uid else {
+                        status = tr("Gesture did not match; try again", "Gesten samsvarte ikke; prøv igjen")
+                        return
+                    }
+                    var value = calibration ?? ATHLTHMotionCalibration(owner: owner, routeUID: uid)
+                    if expected == .yes { value.nodPeak = result.peak }
+                    else { value.shakePeak = result.peak }
+                    if let encoded = try? JSONEncoder().encode(value) {
+                        storedCalibration = encoded
+                        status = tr("Calibration saved locally", "Kalibrering lagret lokalt")
+                    }
+                }
+                return
+            }
+            if detector.rejected { break }
+        }
+        status = tr("No reliable gesture; try again while still", "Ingen sikker gest registrert; prøv igjen i ro")
+    }
+}

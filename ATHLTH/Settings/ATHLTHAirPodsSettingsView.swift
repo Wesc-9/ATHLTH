@@ -111,6 +111,17 @@ struct ATHLTHAirPodsSettingsView: View {
                 ATHLTHSettingsGroup(title: tr("Sensor lab · admin", "Sensorlab · admin")) {
                     PremiumSettingsCard {
                         NavigationLink {
+                            ATHLTHMotionPilotView()
+                        } label: {
+                            PremiumSettingsRow(icon: "gyroscope", iconTint: ATHLTHTheme.accentDeep,
+                                title: "ATHLTH Motion",
+                                subtitle: tr("Personal calibration and local Audio Coach response test", "Personlig kalibrering og lokal svartest for Audio Coach")) {
+                                Image(systemName: "chevron.right").foregroundStyle(ATHLTHTheme.mutedText)
+                            }
+                        }.buttonStyle(.plain)
+                        .disabled(motionTestID != nil)
+                        SettingsDivider()
+                        NavigationLink {
                             ATHLTHHeadphoneMotionLabView()
                         } label: {
                             PremiumSettingsRow(icon: "waveform.path", iconTint: ATHLTHTheme.accentDeep,
