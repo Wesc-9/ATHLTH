@@ -865,7 +865,7 @@ final class ExerciseLibraryStore: ObservableObject {
 
     /// Collapse technical muscle and body-part names into the simple library
     /// filters. This is presentation/search mapping, not a metadata rewrite.
-    static func canonicalMuscleFilter(_ raw: String) -> String {
+    nonisolated static func canonicalMuscleFilter(_ raw: String) -> String {
         let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "_", with: " ")
             .replacingOccurrences(of: "-", with: " ")

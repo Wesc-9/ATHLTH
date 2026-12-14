@@ -30,6 +30,28 @@ final class ATHLTHWorkoutDiscoveryFilterTests: XCTestCase {
         XCTAssertEqual(entries.filter(filter.matches).count, entries.count)
     }
 
+    func testSharedExerciseMuscleGroupsUseCanonicalAnatomy() {
+        XCTAssertTrue(ATHLTHWorkoutDiscoveryFilter.matchesMuscles(
+            tags: ["quadriceps"], blocks: [], chosen: ["Legs"]
+        ))
+        XCTAssertTrue(ATHLTHWorkoutDiscoveryFilter.matchesMuscles(
+            tags: ["hamstrings"], blocks: [], chosen: ["Legs"]
+        ))
+        XCTAssertTrue(ATHLTHWorkoutDiscoveryFilter.matchesMuscles(
+            tags: ["gastrocnemius"], blocks: [], chosen: ["Calves"]
+        ))
+        XCTAssertFalse(ATHLTHWorkoutDiscoveryFilter.matchesMuscles(
+            tags: ["calves"], blocks: [], chosen: ["Legs"]
+        ))
+        XCTAssertTrue(ATHLTHWorkoutDiscoveryFilter.matchesMuscles(
+            tags: [], blocks: [], chosen: ["Chest"],
+            resolvedMuscles: ["pectoralis major"]
+        ))
+        XCTAssertFalse(ATHLTHWorkoutDiscoveryFilter.matchesMuscles(
+            tags: ["strength"], blocks: [], chosen: ["Biceps"]
+        ))
+    }
+
     func testMuscleChoicesCombineWithOrSemantics() {
         let selected: Set<String> = ["chest", "back"]
         XCTAssertTrue(ATHLTHWorkoutDiscoveryFilter.matchesMuscles(

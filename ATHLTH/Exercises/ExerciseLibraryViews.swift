@@ -84,6 +84,41 @@ enum ATHLTHExerciseMuscleFilterPresentation {
     }
 }
 
+/// Shared visual label for exercise and workout muscle filters.
+struct ATHLTHExerciseMuscleFilterLabel: View {
+    let title: String
+    let value: String
+    let selected: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if value == "All" {
+                Image(systemName: "square.grid.2x2")
+                    .font(.system(size: 12, weight: .medium))
+            } else if let muscle = ExerciseMuscleGroup(rawValue: value) {
+                ATHLTHMuscleGroupIcon(
+                    group: muscle, size: ATHLTHLibraryFilterLayout.muscleIconSize,
+                    tint: ATHLTHPlanDesign.accentInk
+                )
+                .frame(width: ATHLTHLibraryFilterLayout.muscleIconSize, height: ATHLTHLibraryFilterLayout.muscleIconSize)
+                .accessibilityHidden(true)
+            } else {
+                Image(systemName:
+                    ATHLTHExerciseMuscleFilterPresentation.icon(for: value)
+                )
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(
+                    ATHLTHPlanDesign.accentInk
+                )
+                .frame(width: ATHLTHLibraryFilterLayout.muscleIconSize, height: ATHLTHLibraryFilterLayout.muscleIconSize)
+            }
+            Text(title)
+                .font(.caption.weight(selected ? .semibold : .medium))
+        }
+        .athlthLibraryFilterChrome(selected: selected)
+    }
+}
+
 // Free strength starts a timing session, rather than describing an exercise.
 // The normal catalog must never duplicate its single add-exercise shortcut.
 enum ATHLTHFreeStrengthLibraryPresentation {
@@ -2109,31 +2144,7 @@ struct ExerciseLibraryView: View {
         return Button {
             selectedBodyPart = selected ? "All" : value
         } label: {
-            HStack(spacing: 6) {
-                if value == "All" {
-                    Image(systemName: "square.grid.2x2")
-                        .font(.system(size: 12, weight: .medium))
-                } else if let muscle = ExerciseMuscleGroup(rawValue: value) {
-                    ATHLTHMuscleGroupIcon(
-                        group: muscle, size: ATHLTHLibraryFilterLayout.muscleIconSize,
-                        tint: ATHLTHPlanDesign.accentInk
-                    )
-                    .frame(width: ATHLTHLibraryFilterLayout.muscleIconSize, height: ATHLTHLibraryFilterLayout.muscleIconSize)
-                    .accessibilityHidden(true)
-                } else {
-                    Image(systemName:
-                        ATHLTHExerciseMuscleFilterPresentation.icon(for: value)
-                    )
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(
-                        ATHLTHPlanDesign.accentInk
-                    )
-                    .frame(width: ATHLTHLibraryFilterLayout.muscleIconSize, height: ATHLTHLibraryFilterLayout.muscleIconSize)
-                }
-                Text(title)
-                    .font(.caption.weight(selected ? .semibold : .medium))
-            }
-            .athlthLibraryFilterChrome(selected: selected)
+            ATHLTHExerciseMuscleFilterLabel(title: title, value: value, selected: selected)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? [.isSelected] : [])

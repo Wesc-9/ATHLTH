@@ -41,6 +41,10 @@ struct ATHLTHWorkoutDiscoveryFilter {
     var strengthStyle: WorkoutBlockGroupKind? = nil
 
     func matches(_ entry: WorkoutTemplateCatalogEntry) -> Bool {
+        matches(entry, resolvedMuscles: [])
+    }
+
+    func matches(_ entry: WorkoutTemplateCatalogEntry, resolvedMuscles: [String]) -> Bool {
         if let strengthStyle,
            !entry.blocks.contains(where: { $0.groupKind == strengthStyle }) {
             return false
@@ -55,7 +59,8 @@ struct ATHLTHWorkoutDiscoveryFilter {
         ) { return false }
         if !muscleGroups.isEmpty &&
             !Self.matchesMuscles(
-                tags: entry.tags, blocks: entry.blocks, chosen: muscleGroups
+                tags: entry.tags, blocks: entry.blocks, chosen: muscleGroups,
+                resolvedMuscles: resolvedMuscles
             ) {
             return false
         }
@@ -69,7 +74,8 @@ struct ATHLTHWorkoutDiscoveryFilter {
 
     func matches(
         _ workout: PlannedSession,
-        catalogEntry: WorkoutTemplateCatalogEntry? = nil
+        catalogEntry: WorkoutTemplateCatalogEntry? = nil,
+        resolvedMuscles: [String] = []
     ) -> Bool {
         if let strengthStyle,
            !workout.resolvedWorkoutBlocks.contains(where: {
@@ -93,7 +99,7 @@ struct ATHLTHWorkoutDiscoveryFilter {
             !Self.matchesMuscles(
                 tags: catalogEntry?.tags ?? [],
                 blocks: workout.resolvedWorkoutBlocks,
-                chosen: muscleGroups
+                chosen: muscleGroups, resolvedMuscles: resolvedMuscles
             ) {
             return false
         }
@@ -130,15 +136,37 @@ struct ATHLTHWorkoutDiscoveryFilter {
     static func matchesMuscles(
         tags: [String],
         blocks: [WorkoutTemplateBlock],
-        chosen: Set<String>
+        chosen: Set<String>,
+        resolvedMuscles: [String] = []
     ) -> Bool {
         guard !chosen.isEmpty else { return true }
-        let tokens = Set((tags + blocks.flatMap {
+        let tokens = Set((tags + resolvedMuscles + blocks.flatMap {
             ($0.exerciseSnapshot?.primaryMuscles ?? []) +
             ($0.exerciseSnapshot?.secondaryMuscles ?? [])
         }).map(normalize))
+        let canonical = Set(tokens.map { token in
+            ExerciseLibraryStore.canonicalMuscleFilter(anatomicalTag(token))
+        })
         return chosen.contains { selected in
-            aliases(for: selected).contains(where: tokens.contains)
+            let group = ExerciseLibraryStore.canonicalMuscleFilter(anatomicalTag(normalize(selected)))
+            // Capitalized values are the shared exercise-library filter IDs.
+            // Legacy lower-case filters retain their historical broad aliases.
+            if selected == group { return canonical.contains(group) }
+            return canonical.contains(group) || aliases(for: normalize(selected)).contains(where: tokens.contains)
+        }
+    }
+
+    private static func anatomicalTag(_ token: String) -> String {
+        switch token {
+        case "bryst", "pectorals": return "chest"
+        case "rygg": return "back"
+        case "skuldre", "delts": return "shoulders"
+        case "mage", "kjerne", "mage og kjerne": return "core"
+        case "sete", "setemuskler": return "glutes"
+        case "legger": return "calves"
+        case "bein", "lår", "forside lår", "bakside lår", "lower body", "underkropp": return "legs"
+        case "underarmer": return "forearms"
+        default: return token
         }
     }
 

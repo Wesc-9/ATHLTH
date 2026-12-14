@@ -1334,6 +1334,7 @@ struct WorkoutTemplateLibraryView: View {
     @EnvironmentObject private var favorites: LibraryFavoritesStore
     @EnvironmentObject private var recents: LibraryRecentsStore
     @EnvironmentObject private var runningLibrary: RunningWorkoutLibraryStore
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
 
     /// Keeps legacy running templates available through the unified workout library.
     var onStartRunning: ((RunningWorkoutTemplate) -> Void)? = nil
@@ -1382,6 +1383,7 @@ struct WorkoutTemplateLibraryView: View {
     /// UI controls reuse the identical source entries without re-sorting.
     private struct CatalogResultsKey: Hashable {
         let contentRevision: Int
+        let exerciseCatalogRevision: Int
         let query: String
         let category: String
         let focus: String
@@ -1728,13 +1730,24 @@ struct WorkoutTemplateLibraryView: View {
 
     private let strengthLevels = ["all", "Beginner", "Intermediate", "Advanced", "Expert"]
 
-    /// These are anatomical filters, not an additional strength library.
-    /// The matching rules use published tags and embedded exercise muscles.
-    private let strengthMuscleChoices = [
-        "chest", "back", "shoulders", "arms", "legs", "glutes",
-        "core", "fullbody", "biceps", "triceps", "quads",
-        "hamstrings", "calves"
-    ]
+    /// Use exactly the same localized anatomical groups as the exercise library.
+    private var strengthMuscleChoices: [String] {
+        ATHLTHExerciseMuscleFilterPresentation.sorted(
+            exerciseLibrary.bodyParts, title: exerciseLibrary.localizedBodyPartTitle
+        )
+    }
+
+    /// Only resolve missing exercise metadata when a muscle filter is active.
+    /// The library memoizes exact references per catalog revision.
+    private func resolvedFilterMuscles(in blocks: [WorkoutTemplateBlock]) -> [String] {
+        guard !selectedStrengthMuscles.isEmpty else { return [] }
+        return blocks.flatMap { block -> [String] in
+            guard block.kind == .exercise,
+                  block.exerciseSnapshot?.primaryMuscles.isEmpty != false,
+                  let entry = exerciseLibrary.entryForWorkoutArtwork(block) else { return [] }
+            return [entry.bodyPart].compactMap { $0 } + entry.exercise.primaryMuscles + entry.exercise.secondaryMuscles
+        }
+    }
 
     private func toggleStrengthMuscle(_ muscle: String) {
         if selectedStrengthMuscles.contains(muscle) {
@@ -1798,20 +1811,6 @@ struct WorkoutTemplateLibraryView: View {
         return Array(Set(names)).sorted {
             $0.compare($1, options: [.caseInsensitive, .numeric],
                        locale: ATHLTHExerciseAlphabet.locale) == .orderedAscending
-        }
-    }
-
-    private func strengthMuscleIcon(_ muscle: String) -> String {
-        switch muscle {
-        case "chest": return "figure.strengthtraining.traditional"
-        case "back": return "figure.rower"
-        case "shoulders": return "figure.boxing"
-        case "arms", "biceps", "triceps": return "dumbbell.fill"
-        case "legs", "quads", "hamstrings", "calves": return "figure.run"
-        case "glutes": return "figure.stairs"
-        case "core": return "figure.core.training"
-        case "fullbody": return "figure.mixed.cardio"
-        default: return "square.grid.2x2"
         }
     }
 
@@ -1970,6 +1969,7 @@ struct WorkoutTemplateLibraryView: View {
         guard !effectiveMineOnly else { return [] }
         let key = CatalogResultsKey(
             contentRevision: catalog.contentRevision,
+            exerciseCatalogRevision: selectedStrengthMuscles.isEmpty ? 0 : exerciseLibrary.catalogRevision,
             query: committedQuery,
             category: selectedCategory,
             focus: selectedMuscleFocus,
@@ -2018,7 +2018,7 @@ struct WorkoutTemplateLibraryView: View {
                     )
                   )
             else { return false }
-            return filter.matches(entry)
+            return filter.matches(entry, resolvedMuscles: resolvedFilterMuscles(in: entry.blocks))
         }
         let result = discoverySorted(matching, title: { $0.title }) {
             $0.estimatedDurationMinutes.map(Double.init)
@@ -2062,7 +2062,8 @@ struct WorkoutTemplateLibraryView: View {
             guard matchesCategory, activityScope.includes(workout) else { return false }
             let source = workout.workoutTemplateID.flatMap { originals[$0] } ??
                 workout.sharedSourceSessionID.flatMap { originals[$0] }
-            guard filter.matches(workout, catalogEntry: source),
+            guard filter.matches(workout, catalogEntry: source,
+                                 resolvedMuscles: resolvedFilterMuscles(in: workout.resolvedWorkoutBlocks)),
                   !isStrengthScope ||
                     selectedWorkoutLevel == "all" ||
                     (source.map(levelMatches) ?? false)
@@ -2986,7 +2987,10 @@ struct WorkoutTemplateLibraryView: View {
             Button {
                 toggleStrengthMuscle(muscle)
             } label: {
-                filterChip(focusName(muscle), systemImage: strengthMuscleIcon(muscle), selected: selected)
+                ATHLTHExerciseMuscleFilterLabel(
+                    title: exerciseLibrary.localizedBodyPartTitle(muscle),
+                    value: muscle, selected: selected
+                )
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(selected ? [.isSelected] : [])
