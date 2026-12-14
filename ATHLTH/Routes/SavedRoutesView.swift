@@ -854,10 +854,21 @@ struct SavedRoutesView: View {
         .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
     }
 
+    private func savedAddButton(_ route: TrainingRoute, compact: Bool = false) -> some View {
+        Button {
+            detailSelection?(route)
+        } label: {
+            ATHLTHRoutePickerAddLabel(compact: compact)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tr("Add \(route.title) to workout", "Legg til \(route.title) i økten"))
+        .accessibilityIdentifier("athlth-route-picker-add-" + route.id.uuidString)
+    }
+
     private func compactRouteRow(_ entry: PositionedSavedRoute) -> some View {
         let route = entry.route
         return HStack(spacing: 12) {
-            ATHLTHStudioLibraryDetailLink(id: route.id.uuidString) {
+            ATHLTHRouteLibraryDetailLink(id: route.id.uuidString, isPicker: onSelect != nil) {
                 RouteDetailView(route: route, onSelect: detailSelection)
             } label: {
                 HStack(spacing: 12) {
@@ -882,17 +893,22 @@ struct SavedRoutesView: View {
                         }
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    if onSelect == nil {
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
                 }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .simultaneousGesture(TapGesture().onEnded {
                 markRecent(route)
             })
 
-            if onSelect == nil {
+            if onSelect != nil {
+                savedAddButton(route)
+            } else {
                 Button {
                     markRecent(route)
                     routeToQuickTrain = route
@@ -990,7 +1006,7 @@ struct SavedRoutesView: View {
     private func compactSavedRouteTile(_ entry: PositionedSavedRoute) -> some View {
         let route = entry.route
         return VStack(alignment: .leading, spacing: 7) {
-            ATHLTHStudioLibraryDetailLink(id: route.id.uuidString) {
+            ATHLTHRouteLibraryDetailLink(id: route.id.uuidString, isPicker: onSelect != nil) {
                 RouteDetailView(route: route, onSelect: detailSelection)
             } label: {
                 VStack(alignment: .leading, spacing: 7) {
@@ -1031,6 +1047,7 @@ struct SavedRoutesView: View {
                         .lineLimit(1)
                 }
             }
+            if onSelect != nil { savedAddButton(route, compact: true) }
         }
         .padding(10)
         .background(.white, in: RoundedRectangle(cornerRadius: 17))
@@ -1068,6 +1085,9 @@ struct SavedRoutesView: View {
             .accessibilityLabel(tr("Explore map for \(route.title)", "Utforsk kart for \(route.title)"))
 
             HStack(alignment: .top, spacing: 10) {
+                ATHLTHRouteLibraryDetailLink(id: route.id.uuidString, isPicker: onSelect != nil) {
+                    RouteDetailView(route: route, onSelect: detailSelection)
+                } label: {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(route.title)
                         .font(.system(size: 18, weight: .semibold))
@@ -1080,6 +1100,10 @@ struct SavedRoutesView: View {
                             .lineLimit(2)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
                 Spacer(minLength: 4)
                 if onSelect == nil {
                     LibraryFavoriteButton(
@@ -1132,7 +1156,7 @@ struct SavedRoutesView: View {
             )
 
             HStack(spacing: 12) {
-                ATHLTHStudioLibraryDetailLink(id: route.id.uuidString) {
+                ATHLTHRouteLibraryDetailLink(id: route.id.uuidString, isPicker: onSelect != nil) {
                     RouteDetailView(route: route, onSelect: detailSelection)
                 } label: {
                     Label(tr("Details", "Detaljer"), systemImage: "arrow.up.right")
@@ -1156,6 +1180,8 @@ struct SavedRoutesView: View {
                             .background(ATHLTHTheme.accentDeep, in: RoundedRectangle(cornerRadius: 13))
                     }
                     .buttonStyle(.plain)
+                } else {
+                    savedAddButton(route, compact: true)
                 }
             }
         }

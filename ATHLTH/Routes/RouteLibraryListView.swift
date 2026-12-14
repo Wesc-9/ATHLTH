@@ -167,6 +167,8 @@ struct RouteLibraryListView: View {
     @State private var hydratedRoutes: [UUID: TrainingRoute] = [:]
     @State private var hydratedTrailMetadata: [UUID: PublicTrailRecord] = [:]
     @State private var loadingDetails: Set<UUID> = []
+    @State private var addingRouteID: UUID?
+    @State private var routeSelectionError: String?
     @State private var showingMapRoute: TrainingRoute?
     @State private var routeToQuickTrain: TrainingRoute?
     @State private var preferredColumns = 0
@@ -304,6 +306,11 @@ struct RouteLibraryListView: View {
     }
 
     private var databaseBrowseView: some View {
+        let visibleEntries = entries
+        let alphabet = ATHLTHLibraryAlphabetLookup(
+            items: visibleEntries, id: { $0.id }, title: { $0.title }
+        )
+        return ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 databaseHeader
@@ -379,15 +386,18 @@ struct RouteLibraryListView: View {
                         ),
                         spacing: 10
                     ) {
-                        ForEach(entries) { entry in
-                            switch viewMode {
-                            case .cards:
-                                databaseCompactTile(entry)
-                            case .largeCards:
-                                databasePremiumCard(entry)
-                            case .list, .map:
-                                databaseCompactRow(entry)
+                        ForEach(visibleEntries) { entry in
+                            Group {
+                                switch viewMode {
+                                case .cards:
+                                    databaseCompactTile(entry)
+                                case .largeCards:
+                                    databasePremiumCard(entry)
+                                case .list, .map:
+                                    databaseCompactRow(entry)
+                                }
                             }
+                            .id(entry.id)
                         }
                     }
                 }
@@ -416,7 +426,8 @@ struct RouteLibraryListView: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.leading, 16)
+            .padding(.trailing, alphabet.targets.isEmpty ? 16 : 40)
             .padding(.top, 14)
             .padding(.bottom, 76)
             .frame(maxWidth: .infinity)
@@ -428,6 +439,15 @@ struct RouteLibraryListView: View {
             )
         }
         .athlthScrollPhaseProbe(.routes)
+        .overlay(alignment: .trailing) {
+            if !alphabet.targets.isEmpty {
+                ATHLTHExerciseAlphabetIndex(targets: alphabet.targets) { target in
+                    proxy.scrollTo(target, anchor: .top)
+                }
+                .padding(.trailing, 6)
+            }
+        }
+        }
         .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea())
         .tint(ATHLTHTheme.accentDeep)
         .navigationTitle(tr("Routes", "Ruter"))
@@ -506,6 +526,13 @@ struct RouteLibraryListView: View {
         .onDisappear {
             locationStore.stop()
             RouteMapSnapshotCache.setScrolling(false, owner: snapshotScrollID)
+        }
+        .alert(tr("Could not add route", "Kunne ikke legge til ruten"),
+               isPresented: Binding(get: { routeSelectionError != nil },
+                                    set: { if !$0 { routeSelectionError = nil } })) {
+            Button(tr("OK", "OK"), role: .cancel) { routeSelectionError = nil }
+        } message: {
+            Text(routeSelectionError ?? "")
         }
         .sheet(isPresented: $showingCustomLength) { publicCustomLengthSheet }
         .sheet(item: $routeToQuickTrain) { route in
@@ -889,9 +916,47 @@ struct RouteLibraryListView: View {
         }
     }
 
+    /// A deliberate add action; simply opening a detail never saves the route.
+    private func addPublicRoute(_ entry: RouteLibraryEntry) async {
+        guard onSelect != nil, addingRouteID == nil else { return }
+        let owner = session.profile.userID
+        let key = catalogKey
+        addingRouteID = entry.id
+        defer { addingRouteID = nil }
+        // Reuse the visible thumbnail's in-flight request, if present.
+        for _ in 0..<50 {
+            guard loadingDetails.contains(entry.id) else { break }
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+        }
+        guard owner == session.profile.userID, key == catalogKey,
+              selectedCollection == .athlth, !Task.isCancelled else { return }
+        if hydratedRoutes[entry.id] == nil { await loadRouteDetail(entry.id) }
+        guard owner == session.profile.userID, key == catalogKey,
+              selectedCollection == .athlth, !Task.isCancelled else { return }
+        guard let route = hydratedRoutes[entry.id], route.coordinates.count >= 2 else {
+            routeSelectionError = tr("The route could not be loaded. Try again or open its details.",
+                                     "Ruten kunne ikke hentes. Prøv igjen eller åpne detaljene.")
+            return
+        }
+        markRecent(entry)
+        selectPublicRoute(route)
+    }
+
+    private func publicAddButton(_ entry: RouteLibraryEntry, compact: Bool = false) -> some View {
+        Button {
+            Task { await addPublicRoute(entry) }
+        } label: {
+            ATHLTHRoutePickerAddLabel(compact: compact, loading: addingRouteID == entry.id)
+        }
+        .buttonStyle(.plain)
+        .disabled(addingRouteID != nil)
+        .accessibilityLabel(tr("Add \(entry.title) to workout", "Legg til \(entry.title) i økten"))
+        .accessibilityIdentifier("athlth-route-picker-add-" + entry.id.uuidString)
+    }
+
     private func databaseCompactTile(_ entry: RouteLibraryEntry) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            ATHLTHStudioLibraryDetailLink(id: entry.id.uuidString) {
+            ATHLTHRouteLibraryDetailLink(id: entry.id.uuidString, isPicker: onSelect != nil) {
                 RouteLibraryDetailLoader(
                     routeID: entry.id,
                     sourceType: entry.sourceType ?? "community",
@@ -938,6 +1003,7 @@ struct RouteLibraryListView: View {
                     )
                 }
             }
+            if onSelect != nil { publicAddButton(entry, compact: true) }
         }
         .padding(10)
         .background(.white, in: RoundedRectangle(cornerRadius: 17))
@@ -995,7 +1061,7 @@ struct RouteLibraryListView: View {
             .task(id: entry.id) { await loadRouteDetail(entry.id) }
 
             HStack(alignment: .top, spacing: 10) {
-                ATHLTHStudioLibraryDetailLink(id: entry.id.uuidString) {
+                ATHLTHRouteLibraryDetailLink(id: entry.id.uuidString, isPicker: onSelect != nil) {
                     RouteLibraryDetailLoader(
                         routeID: entry.id,
                         sourceType: entry.sourceType ?? "community",
@@ -1081,7 +1147,7 @@ struct RouteLibraryListView: View {
             )
 
             HStack(spacing: 12) {
-                ATHLTHStudioLibraryDetailLink(id: entry.id.uuidString) {
+                ATHLTHRouteLibraryDetailLink(id: entry.id.uuidString, isPicker: onSelect != nil) {
                     RouteLibraryDetailLoader(
                         routeID: entry.id,
                         sourceType: entry.sourceType ?? "community",
@@ -1113,6 +1179,8 @@ struct RouteLibraryListView: View {
                     .buttonStyle(.plain)
                     .disabled(hydratedRoutes[entry.id] == nil)
                     .opacity(hydratedRoutes[entry.id] == nil ? 0.45 : 1)
+                } else {
+                    publicAddButton(entry, compact: true)
                 }
             }
         }
@@ -1126,7 +1194,7 @@ struct RouteLibraryListView: View {
 
     private func databaseCompactRow(_ entry: RouteLibraryEntry) -> some View {
         HStack(spacing: 10) {
-            ATHLTHStudioLibraryDetailLink(id: entry.id.uuidString) {
+            ATHLTHRouteLibraryDetailLink(id: entry.id.uuidString, isPicker: onSelect != nil) {
                 RouteLibraryDetailLoader(
                     routeID: entry.id,
                     sourceType: entry.sourceType ?? "community",
@@ -1158,12 +1226,17 @@ struct RouteLibraryListView: View {
                             .lineLimit(1)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    if onSelect == nil {
+                        Image(systemName: "chevron.right")
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
                 }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if onSelect == nil {
+            if onSelect != nil {
+                publicAddButton(entry)
+            } else {
                 LibraryFavoriteButton(
                     kind: .route, itemID: entry.id.uuidString,
                     title: entry.title,
@@ -1489,4 +1562,65 @@ struct RouteCatalogSearchParameters: Encodable {
     let p_friends_only: Bool
     let p_min_length: Double
     let p_max_length: Double
+}
+
+
+/// A route selected from the workout sheet must navigate inside that sheet.
+struct ATHLTHRouteLibraryDetailLink<Destination: View, Label: View>: View {
+    let id: String
+    let isPicker: Bool
+    @ViewBuilder let destination: () -> Destination
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        if isPicker {
+            NavigationLink(destination: destination, label: label)
+        } else {
+            ATHLTHStudioLibraryDetailLink(id: id) { destination() } label: { label() }
+        }
+    }
+}
+
+/// Same independent add affordance as the exercise picker.
+struct ATHLTHRoutePickerAddLabel: View {
+    var compact = false
+    var loading = false
+
+    private var title: String {
+        ATHLTHLocalization.choose(english: "Add", norwegian: "Legg til")
+    }
+
+    var body: some View {
+        Group {
+            if compact {
+                HStack(spacing: 4) {
+                    symbol
+                    Text(title).font(.caption.weight(.semibold))
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+            } else {
+                VStack(spacing: 3) {
+                    symbol
+                    Text(title).font(.system(size: 10, weight: .semibold))
+                }
+                .frame(width: 62, height: 53)
+            }
+        }
+        .foregroundStyle(ATHLTHTheme.accentDeep)
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14)
+                .strokeBorder(ATHLTHTheme.accent.opacity(0.20), lineWidth: 0.8)
+                .allowsHitTesting(false)
+        }
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private var symbol: some View {
+        if loading {
+            ProgressView().controlSize(.small)
+        } else {
+            Image(systemName: "plus").font(.system(size: 16, weight: .semibold))
+        }
+    }
 }
