@@ -26,6 +26,8 @@ struct ATHLTHWatchNavigationIntent: AppIntent {
         if let defaults = UserDefaults(suiteName: ATHLTHWatchFaceFormSnapshot.suite) {
             defaults.set(["target": target.rawValue, "date": Date().timeIntervalSince1970],
                          forKey: "athlth.watch.navigation.pending.v1")
+            // Wake an already visible Watch home, including repeated identical targets.
+            defaults.set(UUID().uuidString, forKey: "athlth.watch.navigation.signal.v1")
         }
         return .result()
     }

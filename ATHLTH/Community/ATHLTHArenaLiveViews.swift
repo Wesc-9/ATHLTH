@@ -523,7 +523,8 @@ struct ATHLTHArenaOnlineSection: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await refresh() } }
         }
-        .task(id: session.profile.userID) {
+        .task(id: scenePhase == .active ? session.profile.userID : nil) {
+            guard scenePhase == .active else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
                 if Task.isCancelled { break }
@@ -2861,6 +2862,9 @@ private struct ATHLTHArenaLinkedLiveDuelsSection: View {
             }
             .task(id: series.id) {
                 await refresh()
+            }
+            .task(id: scenePhase == .active ? series.id : nil) {
+                guard scenePhase == .active else { return }
                 // Refresh only while the active duel screen is visible.
                 // Avoid an always-on realtime connection for past results.
                 while !Task.isCancelled && series.status == "active" {
@@ -4008,7 +4012,8 @@ struct ATHLTHArenaOnlineDetailView: View {
         .task(id: series.id) {
             await listenForSeriesChanges()
         }
-        .task(id: series.id) {
+        .task(id: scenePhase == .active ? series.id : nil) {
+            guard scenePhase == .active else { return }
             while !Task.isCancelled {
                 do {
                     try await Task.sleep(nanoseconds: 30_000_000_000)
@@ -5827,6 +5832,9 @@ private struct ATHLTHArenaRelaySection: View {
         }
         .task(id: series.id) {
             await refresh()
+        }
+        .task(id: scenePhase == .active ? series.id : nil) {
+            guard scenePhase == .active else { return }
             // Refresh the active relay while visible, without a persistent
             // listener or polling in the background. No automatic baton.
             while !Task.isCancelled && series.status == "active" {

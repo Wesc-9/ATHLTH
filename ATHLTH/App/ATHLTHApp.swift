@@ -1427,6 +1427,13 @@ struct AppRootView: View {
     @EnvironmentObject private var communityGroups: CommunityGroupStore
     @EnvironmentObject private var spotifyPlayback: SpotifyPlaybackStore
     @EnvironmentObject private var homeAssistant: HomeAssistantConnectionStore
+
+    private var onlinePresenceAccount: UUID? {
+        guard ATHLTHDeviceRole.isIPhone, scenePhase == .active, appSession.signedIn,
+              homeAssistant.shareOnlineStatus, homeAssistant.isConnected else { return nil }
+        return appSession.profile.userID
+    }
+
     @EnvironmentObject private var trophies: TrophyStore
     @EnvironmentObject private var profileRecords: ATHLTHProfileRecordSyncStore
     @EnvironmentObject private var deviceRelay: WorkoutDeviceRelayStore
@@ -2651,7 +2658,8 @@ struct AppRootView: View {
                 }
             }
 
-            if appSession.signedIn,
+            // The account task publishes foreground presence immediately.
+            if phase != .active, appSession.signedIn,
                ATHLTHDeviceRole.isIPhone {
                 Task {
                     await homeAssistant.sendOnlinePresence(
@@ -2724,25 +2732,12 @@ struct AppRootView: View {
                 await syncHomeAssistantSnapshot()
             }
         }
-        .task(id: scenePhase) {
-            guard ATHLTHDeviceRole.isIPhone,
-                  scenePhase == .active else { return }
-
-            // Keep the optional Home Assistant online indicator fresh while
-            // the app is foregrounded. iOS cancels the loop in background.
-            while !Task.isCancelled {
-                if appSession.signedIn,
-                   homeAssistant.isConnected,
-                   homeAssistant.shareOnlineStatus {
-                    await homeAssistant.sendOnlinePresence(
-                        appIsActive: true
-                    )
-                }
-                do {
-                    try await Task.sleep(for: .seconds(90))
-                } catch {
-                    break
-                }
+        .task(id: onlinePresenceAccount) {
+            guard let account = onlinePresenceAccount else { return }
+            while !Task.isCancelled, onlinePresenceAccount == account {
+                await homeAssistant.sendOnlinePresence(appIsActive: true)
+                do { try await Task.sleep(for: .seconds(90)) }
+                catch { return }
             }
         }
         // Listen to changes for this authenticated account while foregrounded.
@@ -2824,7 +2819,9 @@ struct AppRootView: View {
                 do { try await Task.sleep(for: .seconds(60)) } catch { break }
             }
         }
-        .onChange(of: homeAssistant.shareOnlineStatus) { _, _ in
+        .onChange(of: homeAssistant.shareOnlineStatus) { _, enabled in
+            // Disabling must still clear the previously shared state.
+            guard !enabled || scenePhase != .active else { return }
             guard appSession.signedIn,
                   ATHLTHDeviceRole.isIPhone else { return }
             Task {

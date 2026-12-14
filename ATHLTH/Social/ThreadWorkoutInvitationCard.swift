@@ -1009,7 +1009,8 @@ struct PlannedWorkoutLobbyView: View {
             }
         }
         .refreshable { await refresh(); await sharedDraft.refresh(sourceWorkoutID, quiet: true) }
-        .task(id: lobbySession?.id) {
+        .task(id: scenePhase == .active ? lobbySession?.id : nil) {
+            guard scenePhase == .active else { return }
             guard let id = lobbySession?.id else { return }
             while !Task.isCancelled {
                 guard lobbySession?.resolvedWorkoutPhase != .completed,
@@ -1781,6 +1782,7 @@ struct PlannedWorkoutLobbyView: View {
 
 /// Fixed planned recipe using the existing multi-participant session.
 struct PlannedGroupWorkoutLobbyView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var session: AppSessionStore
     let workout: PlannedSession
@@ -1856,7 +1858,8 @@ struct PlannedGroupWorkoutLobbyView: View {
         .navigationTitle("Fellesøkt")
         .sheet(item: $guestInvite) { WorkoutInviteLaunchSheet(invite: $0) }
         .refreshable { await refresh() }
-        .task(id: roomID) {
+        .task(id: scenePhase == .active ? roomID : nil) {
+            guard scenePhase == .active else { return }
             while !Task.isCancelled {
                 await refresh()
                 do { try await Task.sleep(for: .seconds(8)) } catch { return }

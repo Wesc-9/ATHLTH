@@ -1817,7 +1817,8 @@ struct ATHLTHiPadStudioRootView: View {
                     }
                 }
             }
-            .task(id: session.profile.userID) {
+            .task(id: scenePhase == .active ? session.profile.userID : nil) {
+                guard scenePhase == .active else { return }
                 let account = session.profile.userID
                 while !Task.isCancelled && session.profile.userID == account {
                     await registeredPhone.refresh(for: account)

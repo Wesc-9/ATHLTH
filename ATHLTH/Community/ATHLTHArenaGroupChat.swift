@@ -124,7 +124,8 @@ struct ATHLTHArenaGroupChatView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: series.id) { await reload() }
         .task(id: series.id) { await listenForMessages() }
-        .task(id: series.id) {
+        .task(id: scenePhase == .active ? series.id : nil) {
+            guard scenePhase == .active else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 45_000_000_000)
                 if Task.isCancelled { break }

@@ -3,6 +3,7 @@ import SwiftUI
 /// Tournament conversations share their real tournament ID and existing
 /// authenticated lobby messages. Nothing creates a second chat room.
 struct ATHLTHTournamentInboxSection: View {
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var session: AppSessionStore
 
     let filterKey: String
@@ -76,7 +77,8 @@ struct ATHLTHTournamentInboxSection: View {
                 Text(error).font(.caption).foregroundStyle(.secondary)
             }
         }
-        .task(id: "\(session.profile.userID)|\(filterKey)") {
+        .task(id: scenePhase == .active ? "\(session.profile.userID)|\(filterKey)" : nil) {
+            guard scenePhase == .active else { return }
             onVisibleCountChanged(visible.count)
             guard filterKey == "all" || filterKey == "groups" else { return }
             await reload()

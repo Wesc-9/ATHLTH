@@ -535,6 +535,7 @@ struct CommunityEventSocialSection:
 }
 
 struct CommunityEventChatView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var session:
         AppSessionStore
 
@@ -627,10 +628,9 @@ struct CommunityEventChatView: View {
                 )
             }
         }
-        .task {
-            await chat.refresh(
-                showLoading: true
-            )
+        .task(id: scenePhase == .active) {
+            guard scenePhase == .active else { return }
+            await chat.refresh(showLoading: chat.messages.isEmpty)
 
             while !Task.isCancelled {
                 do {

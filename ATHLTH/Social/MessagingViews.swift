@@ -72,6 +72,7 @@ private enum MessageInboxFilter: String, CaseIterable, Identifiable {
 }
 
 struct MessageInboxView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var messaging: MessagingStore
     @EnvironmentObject private var groups: CommunityGroupStore
     @EnvironmentObject private var social: SocialStore
@@ -308,7 +309,8 @@ struct MessageInboxView: View {
             if next == .groups { clubSectionExpanded = true }
             else if next == .all { clubSectionExpanded = false }
         }
-        .task {
+        .task(id: scenePhase == .active) {
+            guard scenePhase == .active else { return }
             // Poll only while Inbox is on screen; do not treat club
             // invitations as direct messages.
             while !Task.isCancelled {

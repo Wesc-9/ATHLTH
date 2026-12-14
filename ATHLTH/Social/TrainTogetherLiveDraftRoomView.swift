@@ -521,6 +521,13 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
 /// Shared room: the normal workout header, editor and read-only outline;
 /// server revisions remain authoritative for both participants.
 struct TrainTogetherLiveDraftRoomView: View {
+
+    private var liveRefreshSessionID: UUID? {
+        guard scenePhase == .active,
+              [.overview, .workout, .participants].contains(selectedTab),
+              matchingSession?.resolvedWorkoutPhase == .active else { return nil }
+        return matchingSession?.id
+    }
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var social: SocialStore
@@ -1154,8 +1161,8 @@ struct TrainTogetherLiveDraftRoomView: View {
             if selectedTab == .history || selectedTab == .recap || selectedTab == .workout { await refreshRoomData() }
             if selectedTab == .approvals || selectedTab == .recap { await refreshPace() }
         }
-        .task(id: matchingSession?.id) {
-            guard let id = matchingSession?.id else { return }
+        .task(id: liveRefreshSessionID) {
+            guard let id = liveRefreshSessionID else { return }
             while !Task.isCancelled {
                 if scenePhase == .active, [.overview, .workout, .participants].contains(selectedTab),
                    matchingSession?.resolvedWorkoutPhase == .active {

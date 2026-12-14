@@ -286,6 +286,7 @@ final class TrainTogetherCircleStore: ObservableObject {
 /// Shown only for host/approved athletes; backend policies also enforce access.
 /// Chat is available before training. Recap and gallery open after scheduled start.
 struct TrainTogetherCircleView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var marketplace: TrainTogetherMarketplaceStore
@@ -315,7 +316,8 @@ struct TrainTogetherCircleView: View {
                 recapCard
             }
         }
-        .task(id: post.id) {
+        .task(id: scenePhase == .active ? post.id : nil) {
+            guard scenePhase == .active else { return }
             // Refresh only while a participant has the detail view open.
             // No background tracking, polling from Home, or notification spam.
             while !Task.isCancelled {

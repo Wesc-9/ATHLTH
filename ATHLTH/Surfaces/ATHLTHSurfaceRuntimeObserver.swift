@@ -26,6 +26,9 @@ struct ATHLTHSurfaceRuntimeObserver: View {
             .accessibilityHidden(true)
             .task {
                 syncCurrentWorkoutSurfaces()
+            }
+            .task(id: phoneWorkout.active != nil || strengthWorkout.activeWorkout != nil) {
+                guard phoneWorkout.active != nil || strengthWorkout.activeWorkout != nil else { return }
                 // iPhone-only treadmill/indoor interval steps do not move
                 // GPS, so a distance/route-point observer cannot update the
                 // Home/Lock Screen widget. Refresh the lightweight snapshot

@@ -40,6 +40,29 @@ def white_text_on_black_contrast(alpha: float) -> float:
 
 def main() -> int:
     failures: list[str] = []
+    home = (ROOT / "ATHLTHWatchExtension/WatchHomeView.swift").read_text()
+    handler = home.split("struct ATHLTHWatchNavigationHandler:", 1)[-1].split("\n}", 1)[0]
+    intent = (ROOT / "Shared/ATHLTHWatchNavigationIntent.swift").read_text()
+    signal = '"athlth.watch.navigation.signal.v1"'
+    check(
+        signal in handler and signal in intent
+        and "onChange(of: navigationSignal)" in handler
+        and "onChange(of: scenePhase, initial: true)" in handler
+        and "Task.sleep" not in handler
+        and "defaults.removeObject(forKey: key)" in handler
+        and "timeIntervalSince1970 - date) < 15" in handler,
+        "Watch navigation consumes fresh shortcuts on activation or signal without polling",
+        failures,
+    )
+    surfaces = (ROOT / "ATHLTH/Surfaces/ATHLTHSurfaceRuntimeObserver.swift").read_text()
+    active = "phoneWorkout.active != nil || strengthWorkout.activeWorkout != nil"
+    check(
+        f".task(id: {active})" in surfaces
+        and f"guard {active} else {{ return }}" in surfaces
+        and surfaces.index(f"guard {active}") < surfaces.find("Task.sleep(for: .seconds(5))"),
+        "Phone surface timer requires an active recording and keeps its five-second cadence",
+        failures,
+    )
     aod = AOD.read_text(encoding="utf8")
     run = RUN.read_text(encoding="utf8")
     watch = WATCH.read_text(encoding="utf8")

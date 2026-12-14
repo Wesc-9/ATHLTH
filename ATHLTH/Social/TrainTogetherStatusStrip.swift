@@ -231,13 +231,16 @@ struct TrainTogetherStatusStrip: View {
             }
             .padding(16)
             .athlthTrainTogetherCard(radius: 22, subtle: true)
-            .task(id: sessionID) {
+            .onChange(of: sessionID, initial: true) { _, _ in
                 sharedSourceID = nil
                 chatLookupComplete = false
                 sharedRoomWithdrawn = false
                 incomingCollaboration = 0
                 activeClock = nil
                 clockFetchedAt = nil
+            }
+            .task(id: scenePhase == .active ? sessionID : nil) {
+                guard scenePhase == .active else { return }
                 var collaborationCycle = 0
                 while !Task.isCancelled {
                     if scenePhase == .active {
@@ -1310,7 +1313,8 @@ struct SocialWorkoutCompanionSheet:
                 }
             }
         }
-        .task(id: sessionID) {
+        .task(id: scenePhase == .active ? sessionID : nil) {
+            guard scenePhase == .active else { return }
             while !Task.isCancelled {
                 if scenePhase == .active {
                     await companion.refresh(sessionID: sessionID, includeChat: !progressOnly)
@@ -3094,7 +3098,8 @@ struct SharedWorkoutActionPanel: View {
             if let error { Text(error).font(.caption).foregroundStyle(.secondary) }
             if !loaded && error == nil { ProgressView() }
         }
-        .task(id: context.sourceID.uuidString + (context.sessionID?.uuidString ?? "") + context.userID.uuidString) {
+        .task(id: scenePhase == .active ? context.sourceID.uuidString + (context.sessionID?.uuidString ?? "") + context.userID.uuidString : nil) {
+            guard scenePhase == .active else { return }
             var cycle = 0
             while !Task.isCancelled {
                 if scenePhase == .active {
