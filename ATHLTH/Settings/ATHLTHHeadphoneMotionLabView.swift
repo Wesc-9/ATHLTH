@@ -396,6 +396,7 @@ struct ATHLTHMotionPilotView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("athlth.airpods.recognizedAudioRoute") private var recognizedUID = ""
     @AppStorage("athlth.motion.calibration.v1") private var storedCalibration = Data()
+    @AppStorage("athlth.motion.enabledOwner.v1") private var enabledOwner = ""
     @StateObject private var speaker = ATHLTHMotionPromptSpeaker()
     @State private var route = ATHLTHAirPodsRoute.current()
     @State private var runID: UUID?
@@ -416,8 +417,31 @@ struct ATHLTHMotionPilotView: View {
         return value
     }
 
+    private var canEnableMotion: Bool {
+        session.signedIn && !session.previewModeEnabled && session.currentRole.canAccessControlCenter
+    }
+
+    private var motionEnabled: Bool {
+        canEnableMotion && enabledOwner == session.profile.userID.uuidString
+    }
+
+    private var motionEnabledBinding: Binding<Bool> {
+        Binding(get: { motionEnabled }, set: { enabled in
+            guard canEnableMotion else { return }
+            if enabled {
+                enabledOwner = session.profile.userID.uuidString
+                status = ""
+            } else {
+                enabledOwner = ""
+                cancel()
+                answer = nil
+                status = ""
+            }
+        })
+    }
+
     private var eligible: Bool {
-        session.signedIn && !session.previewModeEnabled && session.currentRole.canAccessControlCenter &&
+        motionEnabled &&
         scenePhase == .active && phoneWorkout.active == nil && !watchConnection.hasActiveWatchWorkout &&
         !ATHLTHWorkoutRecordingArbiter.hasPendingLaunch &&
         route.isRecognized(rememberedUID: recognizedUID)
@@ -426,6 +450,24 @@ struct ATHLTHMotionPilotView: View {
     var body: some View {
         ATHLTHSettingsScreen(title: "ATHLTH Motion",
             subtitle: tr("Experimental · local only", "Eksperimentelt · kun lokalt")) {
+            PremiumSettingsCard {
+                PremiumSettingsRow(
+                    icon: "gyroscope",
+                    iconTint: ATHLTHTheme.accentDeep,
+                    iconBackground: ATHLTHTheme.premiumGoldSoft,
+                    title: "ATHLTH Motion",
+                    subtitle: motionEnabled
+                        ? tr("Enabled · sensors only during tests", "På · sensorer kun under tester")
+                        : tr("Disabled · calibration retained", "Av · kalibrering beholdes")
+                ) {
+                    Toggle("ATHLTH Motion", isOn: motionEnabledBinding)
+                        .labelsHidden()
+                        .tint(ATHLTHTheme.accentDeep)
+                        .disabled(!canEnableMotion)
+                        .accessibilityLabel("ATHLTH Motion")
+                        .accessibilityIdentifier("athlth-motion-enabled")
+                }
+            }
             ATHLTHSettingsGroup(title: tr("Personal calibration", "Personlig kalibrering")) {
                 PremiumSettingsCard {
                     VStack(alignment: .leading, spacing: 12) {
@@ -462,7 +504,9 @@ struct ATHLTHMotionPilotView: View {
                         }
                         if !status.isEmpty { Text(status).font(.footnote) }
                         if !eligible && runID == nil {
-                            Text(tr("Requires recognized AirPods, admin access and no active workout.", "Krever gjenkjente AirPods, administratortilgang og ingen aktiv økt."))
+                            Text(motionEnabled
+                                 ? tr("Requires recognized AirPods, admin access and no active workout.", "Krever gjenkjente AirPods, administratortilgang og ingen aktiv økt.")
+                                 : tr("Turn on ATHLTH Motion above to use calibration and response tests.", "Slå på ATHLTH Motion øverst for å bruke kalibrering og svartester."))
                                 .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
                         }
                     }.padding(14)
@@ -477,6 +521,9 @@ struct ATHLTHMotionPilotView: View {
         }
         .onDisappear { cancel() }
         .onChange(of: eligible) { _, value in if !value { cancel() } }
+        .onChange(of: motionEnabled) { _, enabled in
+            if !enabled { cancel(); answer = nil; status = "" }
+        }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
             let next = ATHLTHAirPodsRoute.current()
             if next != route { cancel(); route = next; answer = nil }
