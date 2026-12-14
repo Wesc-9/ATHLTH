@@ -3049,6 +3049,13 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             applyOptimisticStrengthCompletion(
                 snapshot
             )
+            // An offline confirmed Motion set will not receive an immediate
+            // companion snapshot. Reuse the established Coach transition
+            // rather than creating a second rest or voice engine.
+            if confirmedMotionReps != nil, !strengthCompanionReachable,
+               let current = strengthSession {
+                handleStrengthCoachTransition(from: snapshot, to: current)
+            }
         }
         return sent
     }
@@ -3328,6 +3335,12 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             applyOptimisticNextStrengthExercise(
                 snapshot
             )
+            if !strengthCompanionReachable,
+               UserDefaults.standard.bool(forKey: WatchMotionPreferences.enabledKey),
+               UserDefaults.standard.bool(forKey: WatchMotionPreferences.handsFreeKey),
+               let current = strengthSession, current.exerciseIndex != snapshot.exerciseIndex {
+                handleStrengthCoachTransition(from: snapshot, to: current)
+            }
         }
     }
 

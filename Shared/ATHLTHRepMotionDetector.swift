@@ -309,7 +309,9 @@ struct ATHLTHRepMotionDetector {
     private var quietSince: Double?
     private(set) var suggestsReview = false
     private(set) var uninterrupted = true
-    private let reviewQuietSeconds: Double = 8
+    private var reviewQuietSeconds: Double {
+        ATHLTHRepMotionFlowPolicy.reviewQuietSeconds(typicalRepSeconds: calibration?.typicalSeconds)
+    }
 
     /// Preserve completed reps across a review/continue transition but do
     /// not bridge a partial rep or claim uninterrupted timing.
@@ -346,7 +348,20 @@ struct ATHLTHRepMotionDetector {
         guard dt > 0, dt <= 0.25 else { interrupt(); return count }
         let rates = [x, y, z]
         guard rates.allSatisfy({ abs($0) <= 12 }) else { interrupt(); return count }
-        if count > 0 && !supplementalMotion && rates.allSatisfy({ abs($0) <= 0.15 }) {
+        if let cycleStart, timestamp - cycleStart > 10 {
+            // A substantial incomplete excursion cannot be timed as a
+            // completed repetition. Start a fresh idle observation window.
+            if outward >= (calibration?.threshold(for: profile) ?? profile.minimumExcursion) || returning {
+                uninterrupted = false
+                quietSince = nil
+                suggestsReview = false
+            }
+            resetCycle()
+        }
+        let substantialPartialCycle = returning ||
+            outward >= (calibration?.threshold(for: profile) ?? profile.minimumExcursion)
+        if count > 0 && !substantialPartialCycle && !supplementalMotion &&
+            rates.allSatisfy({ abs($0) <= 0.15 }) {
             if quietSince == nil { quietSince = timestamp }
             if let quietSince, timestamp - quietSince >= reviewQuietSeconds {
                 suggestsReview = true
@@ -355,7 +370,6 @@ struct ATHLTHRepMotionDetector {
             quietSince = nil
             suggestsReview = false
         }
-        if let cycleStart, timestamp - cycleStart > 10 { resetCycle() }
         if axis == nil {
             guard let dominant = rates.indices.max(by: { abs(rates[$0]) < abs(rates[$1]) }),
                   abs(rates[dominant]) >= 0.45 else { return count }
@@ -434,6 +448,11 @@ extension WatchStrengthSessionSnapshot {
 enum ATHLTHRepMotionFlowPolicy {
     static let gestureReviewDelay: TimeInterval = 0.8
     static let sensorSilenceLimit: TimeInterval = 3
+
+    static func reviewQuietSeconds(typicalRepSeconds: Double?) -> Double {
+        guard let typicalRepSeconds, typicalRepSeconds.isFinite, typicalRepSeconds > 0 else { return 8 }
+        return min(15, max(8, typicalRepSeconds * 2))
+    }
 
     static func mayOpenCounting(supported: Bool, hasProfile: Bool,
                                 automatic: Bool, handsFree: Bool) -> Bool {

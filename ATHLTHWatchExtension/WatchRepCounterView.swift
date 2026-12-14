@@ -484,6 +484,11 @@ private struct WatchMotionSetSheet: View {
                             .disabled(reps == 100)
                             .accessibilityLabel(tr("Add rep", "Legg til rep"))
                     }
+                    if autoMode && counter.unavailable {
+                        Text(tr("Sensor interrupted. Check the count or continue manually.",
+                                "Sensor avbrutt. Kontroller antallet eller fortsett manuelt."))
+                            .font(.caption2).foregroundStyle(WatchTheme.muted)
+                    }
                     if let current = workout.strengthSession {
                         Text(String(format: "%.1f kg", current.draftWeightKilograms))
                             .font(.caption2).foregroundStyle(WatchTheme.muted)
@@ -504,7 +509,7 @@ private struct WatchMotionSetSheet: View {
                         Text(tr("Uncertain motion estimate. Try manual counting next set.", "Usikkert bevegelsesestimat. Prøv manuell telling neste sett."))
                             .font(.caption2).foregroundStyle(WatchTheme.muted)
                     }
-                    if canContinue {
+                    if canContinue && reps < 100 {
                         Button(tr("Continue set", "Fortsett sett")) {
                             guard sameSet, scenePhase == .active, !submissionInProgress else { return }
                             workout.cancelMotionSpeech()
@@ -567,7 +572,10 @@ private struct WatchMotionSetSheet: View {
                         reps = ATHLTHRepMotionCountPolicy.increment(reps)
                         WKInterfaceDevice.current().play(.click)
                         announceRep(reps)
-                        if ATHLTHRepMotionFlowPolicy.manualTargetReview(
+                        if reps == 100 {
+                            manualTargetSuggested = true
+                            openReview()
+                        } else if ATHLTHRepMotionFlowPolicy.manualTargetReview(
                             count: reps, target: original.draftReps,
                             alreadySuggested: manualTargetSuggested, handsFree: handsFree,
                             autoReview: autoReview) {
@@ -639,7 +647,7 @@ private struct WatchMotionSetSheet: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
                 if preparing && !(backgroundCounting && autoMode) { cancelPreparation() }
-                else if !preparing && !reviewing && (!backgroundCounting || !autoMode || !sameSet) {
+                else if !preparing && !reviewing && autoMode && (!backgroundCounting || !sameSet) {
                     openReview(allowContinue: true)
                 }
             } else if reviewing && reviewCuePending && sameSet {

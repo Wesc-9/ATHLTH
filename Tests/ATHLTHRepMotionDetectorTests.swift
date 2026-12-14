@@ -313,3 +313,45 @@ extension ATHLTHRepMotionDetectorTests {
         XCTAssertTrue(ATHLTHRepMotionFlowPolicy.sensorIsSilent(lastSampleAt: 12.8, startedAt: 10, now: 16))
     }
 }
+
+
+extension ATHLTHRepMotionDetectorTests {
+    func testQuietReviewAdaptsConservativelyToPersonalTempo() {
+        XCTAssertEqual(ATHLTHRepMotionFlowPolicy.reviewQuietSeconds(typicalRepSeconds: nil), 8)
+        XCTAssertEqual(ATHLTHRepMotionFlowPolicy.reviewQuietSeconds(typicalRepSeconds: 2), 8)
+        XCTAssertEqual(ATHLTHRepMotionFlowPolicy.reviewQuietSeconds(typicalRepSeconds: 6), 12)
+        XCTAssertEqual(ATHLTHRepMotionFlowPolicy.reviewQuietSeconds(typicalRepSeconds: 100), 15)
+        XCTAssertEqual(ATHLTHRepMotionFlowPolicy.reviewQuietSeconds(typicalRepSeconds: .nan), 8)
+    }
+
+    func testSubstantialPartialRepPreventsPrematureIdleReview() {
+        var detector = ATHLTHRepMotionDetector(profile: .curl)
+        var time = 0.0
+        detector.ingest(timestamp: time, x: 0, y: 0, z: 0)
+        for rate in Array(repeating: 1.0, count: 20) +
+                    Array(repeating: -1.0, count: 16) +
+                    Array(repeating: 0.0, count: 3) {
+            time += 0.05
+            detector.ingest(timestamp: time, x: rate, y: 0, z: 0)
+        }
+        XCTAssertEqual(detector.count, 1)
+        for _ in 0..<20 {
+            time += 0.05
+            detector.ingest(timestamp: time, x: 1, y: 0, z: 0)
+        }
+        for _ in 0..<170 {
+            time += 0.05
+            detector.ingest(timestamp: time, x: 0, y: 0, z: 0)
+        }
+        XCTAssertFalse(detector.suggestsReview)
+        XCTAssertEqual(detector.count, 1)
+        // Timeout discards the partial cycle; a new quiet window is needed.
+        for _ in 0..<240 {
+            time += 0.05
+            detector.ingest(timestamp: time, x: 0, y: 0, z: 0)
+        }
+        XCTAssertTrue(detector.suggestsReview)
+        XCTAssertFalse(detector.uninterrupted)
+        XCTAssertEqual(detector.count, 1)
+    }
+}
