@@ -12,6 +12,8 @@ struct ATHLTHWorkoutCatalogTile: View, Equatable {
     let includePreview: Bool
     let history: ATHLTHLibraryWorkoutHistory.Summary?
     var blockCountOverride: Int? = nil
+    var artworkSceneOverride: ATHLTHPlanWorkoutArtwork.TrainingScene? = nil
+    var subtitleOverride: String? = nil
 
     private var blockCount: Int { blockCountOverride ?? entry.blocks.count }
 
@@ -24,22 +26,27 @@ struct ATHLTHWorkoutCatalogTile: View, Equatable {
             lhs.includePreview == rhs.includePreview &&
             lhs.history == rhs.history &&
             lhs.blockCountOverride == rhs.blockCountOverride &&
+            lhs.artworkSceneOverride == rhs.artworkSceneOverride &&
+            lhs.subtitleOverride == rhs.subtitleOverride &&
+            lhs.entry.difficulty == rhs.entry.difficulty &&
             lhs.entry.title == rhs.entry.title &&
             lhs.entry.summary == rhs.entry.summary &&
             lhs.entry.category == rhs.entry.category &&
             lhs.entry.estimatedDurationMinutes == rhs.entry.estimatedDurationMinutes
     }
 
+    private var artworkScene: ATHLTHPlanWorkoutArtwork.TrainingScene {
+        artworkSceneOverride ?? ATHLTHPlanWorkoutArtwork.scene(for: entry)
+    }
+
+    private var categoryLabel: String {
+        subtitleOverride ?? entry.localizedCategoryTitle
+    }
+
     var body: some View {
         if compact {
         VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: entry.systemImage)
-                .font(.system(size: 20, weight: .medium))
-                .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                .frame(width: 44, height: 44)
-                .background(ATHLTHTheme.accentSoft,
-                            in: RoundedRectangle(cornerRadius: 13))
-                .accessibilityHidden(true)
+            ATHLTHWorkoutLibraryArtwork(scene: artworkScene, symbol: entry.systemImage, grid: true)
 
             Text(ATHLTHLibraryName.workoutCard(entry.title, grid: true))
                 .font(.subheadline.weight(.semibold))
@@ -49,7 +56,7 @@ struct ATHLTHWorkoutCatalogTile: View, Equatable {
                 .foregroundStyle(ATHLTHPlanDesign.ink)
                 .accessibilityLabel(entry.title)
 
-            Text(entry.categoryTitle)
+            Text(categoryLabel)
                 .font(.caption)
                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 .lineLimit(1)
@@ -71,36 +78,26 @@ struct ATHLTHWorkoutCatalogTile: View, Equatable {
             .lineLimit(1)
             .minimumScaleFactor(0.8)
         }
-        .padding(13)
-        .frame(maxWidth: .infinity, minHeight: 170, alignment: .topLeading)
-        .background(Color.white.opacity(0.92),
-                    in: RoundedRectangle(cornerRadius: 20))
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: 198, alignment: .topLeading)
+        .background(ATHLTHTheme.card, in: RoundedRectangle(cornerRadius: 20))
         .overlay {
             RoundedRectangle(cornerRadius: 20)
-                .strokeBorder(Color.white.opacity(0.96), lineWidth: 0.8)
+                .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8)
         }
         } else {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: entry.systemImage)
-                .font(.system(size: 21, weight: .semibold))
-                .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                .frame(width: 50, height: 50)
-                .background(
-                    ATHLTHPlanDesign.accentInk.opacity(0.10),
-                    in: RoundedRectangle(
-                        cornerRadius: 16,
-                        style: .continuous
-                    )
-                )
+        HStack(alignment: .center, spacing: 13) {
+            ATHLTHWorkoutLibraryArtwork(scene: artworkScene, symbol: entry.systemImage, grid: false)
 
             VStack(alignment: .leading, spacing: 5) {
-                Text(entry.categoryTitle.uppercased())
+                Text(categoryLabel.uppercased())
                     .font(.system(size: 9, weight: .bold))
                     .tracking(1.4)
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
 
-                Text(ATHLTHLibraryName.workoutCard(entry.title, grid: false))
-                    .font(.headline)
+                Text(ATHLTHLibraryName.conciseWorkoutName(entry.title))
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(3)
                     .foregroundStyle(
                         ATHLTHTheme.primaryText
                     )
@@ -147,26 +144,13 @@ struct ATHLTHWorkoutCatalogTile: View, Equatable {
                 }
             }
 
-            Spacer(minLength: 34)
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
         }
-        .padding(16)
-        .background(
-            Color.white.opacity(0.86),
-            in: RoundedRectangle(
-                cornerRadius: 22,
-                style: .continuous
-            )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: 22,
-                style: .continuous
-            )
-            .stroke(
-                Color.white.opacity(0.94),
-                lineWidth: 0.8
-            )
-        }
+        .padding(.trailing, 23)
+        .athlthExerciseLibraryRowChrome(isWorkoutPicker: false)
         }
     }
 }

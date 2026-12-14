@@ -3241,7 +3241,11 @@ struct WorkoutTemplateLibraryView: View {
                 ATHLTHWorkoutCatalogTile(
                     entry: entry, catalogRevision: catalog.contentRevision,
                     compact: displayMode == .grid, includePreview: false, history: nil,
-                    blockCountOverride: workout.workoutBlocks?.count
+                    blockCountOverride: workout.workoutBlocks?.count,
+                    artworkSceneOverride: ATHLTHPlanWorkoutArtwork.libraryScene(
+                        category: entry.category, title: workout.title,
+                        blocks: workout.workoutBlocks ?? []
+                    )
                 )
             }
             .buttonStyle(.plain)
@@ -3346,145 +3350,24 @@ struct WorkoutTemplateLibraryView: View {
         .equatable()
     }
 
-    @ViewBuilder
     private func runningTile(_ workout: RunningWorkoutTemplate) -> some View {
-        if displayMode == .grid {
-            workoutGridCard(
-                title: workout.title,
-                subtitle: workout.type.title,
-                symbol: workout.type.systemImage,
-                blockCount: workout.blocks.count,
-                estimatedMinutes: workout.estimatedDurationSeconds.map {
-                    Int(($0 / 60).rounded(.up))
-                }
-            )
-        } else {
-            runningWorkoutCard(workout)
-        }
-    }
-
-    /// Compact tile shared by saved, running and curated workouts.
-    /// Detailed exercises and targets belong to the preview, not the grid.
-    private func workoutGridCard(
-        title: String, subtitle: String, symbol: String,
-        blockCount: Int, estimatedMinutes: Int? = nil
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: symbol)
-                .font(.system(size: 20, weight: .medium))
-                .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                .frame(width: 44, height: 44)
-                .background(
-                    ATHLTHTheme.accentSoft,
-                    in: RoundedRectangle(cornerRadius: 13)
-                )
-                .accessibilityHidden(true)
-
-            Text(ATHLTHLibraryName.workoutCard(title, grid: true))
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(2)
-                .truncationMode(.tail)
-                .multilineTextAlignment(.leading)
-                .foregroundStyle(ATHLTHPlanDesign.ink)
-                .accessibilityLabel(title)
-
-            Text(subtitle)
-                .font(.caption)
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                .lineLimit(1)
-
-            Spacer(minLength: 0)
-
-            HStack(spacing: 9) {
-                if let minutes = estimatedMinutes, minutes > 0 {
-                    Label("~\(minutes) min", systemImage: "clock")
-                }
-                if blockCount > 0 {
-                    Label(
-                        ATHLTHLocalization.choose(
-                            english: "\(blockCount) parts",
-                            norwegian: "\(blockCount) deler"
-                        ),
-                        systemImage: "square.stack"
-                    )
-                }
-            }
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-        }
-        .padding(13)
-        .frame(maxWidth: .infinity, minHeight: 170, alignment: .topLeading)
-        .background(
-            Color.white.opacity(0.92),
-            in: RoundedRectangle(cornerRadius: 20)
+        let entry = WorkoutTemplateCatalogEntry(
+            id: workout.id, slug: "running-" + workout.id.uuidString,
+            title: workout.title, summary: workout.summary,
+            category: "running", difficulty: "",
+            estimatedDurationMinutes: workout.estimatedDurationSeconds.map {
+                Int(($0 / 60).rounded(.up))
+            },
+            tags: [workout.type.rawValue], sourceLabel: nil, sourceURL: nil,
+            blocks: [], sortOrder: 0
         )
-        .overlay {
-            RoundedRectangle(cornerRadius: 20)
-                .strokeBorder(Color.white.opacity(0.96), lineWidth: 0.8)
-        }
-    }
-
-    private func runningWorkoutCard(_ workout: RunningWorkoutTemplate) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: workout.type.systemImage)
-                .font(.system(size: 21, weight: .semibold))
-                .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                .frame(width: 50, height: 50)
-                .background(
-                    ATHLTHPlanDesign.accent.opacity(0.10),
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                )
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text(workout.type.title.uppercased())
-                    .font(.system(size: 9, weight: .bold))
-                    .tracking(1.4)
-                    .foregroundStyle(ATHLTHTheme.vitality)
-
-                Text(ATHLTHLibraryName.workoutCard(workout.title, grid: false))
-                    .font(.headline)
-                    .foregroundStyle(ATHLTHTheme.primaryText)
-                    .accessibilityLabel(workout.title)
-                    .multilineTextAlignment(.leading)
-
-                Text(workout.summary)
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHTheme.mutedText)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-
-                HStack(spacing: 9) {
-                    Label("\(workout.blocks.count) blocks", systemImage: "list.number")
-                    if let seconds = workout.estimatedDurationSeconds {
-                        Label(
-                            "~\(Int((seconds / 60).rounded(.up))) min",
-                            systemImage: "clock"
-                        )
-                    }
-                }
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(ATHLTHTheme.mutedText)
-                .padding(.top, 2)
-
-                if let last = runningHistoryIndex[workout.id] {
-                    ATHLTHLastWorkoutHistoryLabel(summary: last)
-                        .padding(.top, 4)
-                }
-            }
-
-            Spacer(minLength: 34)
-        }
-        .padding(16)
-        .background(
-            Color.white.opacity(0.86),
-            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+        return ATHLTHWorkoutCatalogTile(
+            entry: entry, catalogRevision: catalog.contentRevision,
+            compact: displayMode == .grid, includePreview: false,
+            history: runningHistoryIndex[workout.id],
+            blockCountOverride: workout.blocks.count,
+            subtitleOverride: workout.type.title
         )
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(Color.white.opacity(0.94), lineWidth: 0.8)
-        }
     }
 
     private func filterChip(
@@ -4784,15 +4667,10 @@ struct MyWorkoutTemplatesView: View {
         _ workout: PlannedSession
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: workout.isStructuredWorkout
-                ? "rectangle.stack.fill" : workout.kind.systemImage)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                .frame(width: 38, height: 38)
-                .background(
-                    ATHLTHPlanDesign.selectedSurface,
-                    in: RoundedRectangle(cornerRadius: 11)
-                )
+            ATHLTHWorkoutLibraryArtwork(
+                scene: ATHLTHPlanWorkoutArtwork.libraryScene(category: workout.workoutCategory ?? workout.kind.rawValue, title: workout.title, blocks: workout.resolvedWorkoutBlocks),
+                symbol: workout.kind.systemImage, grid: true
+            )
             Text(workout.title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(ATHLTHPlanDesign.ink)
@@ -4850,21 +4728,9 @@ struct MyWorkoutTemplatesView: View {
             } else {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {
-                Image(
-                    systemName:
-                        workout.isStructuredWorkout
-                            ? "rectangle.stack.fill"
-                            : workout.kind.systemImage
-                )
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(ATHLTHTheme.accentDeep)
-                .frame(width: 44, height: 44)
-                .background(
-                    ATHLTHTheme.accentSoft,
-                    in: RoundedRectangle(
-                        cornerRadius: 14,
-                        style: .continuous
-                    )
+                ATHLTHWorkoutLibraryArtwork(
+                    scene: ATHLTHPlanWorkoutArtwork.libraryScene(category: workout.workoutCategory ?? workout.kind.rawValue, title: workout.title, blocks: workout.resolvedWorkoutBlocks),
+                    symbol: workout.kind.systemImage, grid: false
                 )
 
                 VStack(alignment: .leading, spacing: 3) {
@@ -4931,8 +4797,7 @@ struct MyWorkoutTemplatesView: View {
                 }
             }
         }
-        .padding(16)
-        .athlthPlanCard(radius: 21)
+        .athlthExerciseLibraryRowChrome(isWorkoutPicker: false)
             }
         }
     }

@@ -59,6 +59,18 @@ final class ATHLTHPlanWorkoutArtworkTests: XCTestCase {
                        .stadiumRace)
     }
 
+    func testWorkoutLibraryUsesSameLocalCoverPalette() {
+        XCTAssertEqual(ATHLTHPlanWorkoutArtwork.libraryScene(category: "strength", title: "5/3/1"), .strength)
+        XCTAssertEqual(ATHLTHPlanWorkoutArtwork.libraryScene(category: "running", title: "20/10-intervaller"), .stadiumIntervals)
+        XCTAssertEqual(ATHLTHPlanWorkoutArtwork.libraryScene(category: "running", title: "Langtur"), .trailEndurance)
+        XCTAssertEqual(ATHLTHPlanWorkoutArtwork.libraryScene(category: "walking", title: "Evening"), .walking)
+        XCTAssertEqual(ATHLTHPlanWorkoutArtwork.libraryScene(category: "cycling", title: "Indoor"), .cycling)
+        for entry in ATHLTHCuratedStrengthWorkouts.entries {
+            XCTAssertEqual(ATHLTHPlanWorkoutArtwork.scene(for: entry), .strength)
+            XCTAssertNotNil(UIImage(named: ATHLTHPlanWorkoutArtwork.asset(for: ATHLTHPlanWorkoutArtwork.scene(for: entry))))
+        }
+    }
+
     func testAllCuratedPlanCoversAreBundledAndWorkOffline() {
         let entries = ATHLTHCuratedTrainingPlans.entries +
                       TrainingPlanCatalogEntry.fallbackCatalog
