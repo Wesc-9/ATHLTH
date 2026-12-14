@@ -255,6 +255,11 @@ struct WatchMotionSettingsView: View {
                 if enabled && automatic {
                     DisclosureGroup(tr("Sensor experiments", "Sensoreksperimenter")) {
                         Toggle(tr("More exercise profiles", "Flere øvelsesprofiler"), isOn: $experimentalProfiles)
+                        if experimentalProfiles {
+                            Text(tr("Includes rows. The Watch can only measure movement of the wrist wearing it.",
+                                    "Inkluderer roing. Klokken måler kun bevegelsen til håndleddet den sitter på."))
+                                .font(.caption2).foregroundStyle(WatchTheme.muted)
+                        }
                         Toggle(tr("Wrist down", "Senket håndledd"), isOn: $backgroundCounting)
                         Toggle(tr("AirPods context", "AirPods-kontekst"), isOn: $headphoneContext)
                     }
@@ -562,12 +567,20 @@ private struct WatchMotionSetSheet: View {
                     if counter.unavailable {
                         Text(tr("Sensor unavailable. Review or count manually.", "Sensor utilgjengelig. Kontroller eller tell manuelt."))
                             .font(.caption2)
-                        Button(tr("Manual count", "Tell manuelt")) {
-                            counter.stop()
-                            reps = counter.count
-                            autoMode = false
-                        }
                     }
+                    if original.motionRepProfile(allowExperimental: experimentalProfiles) == .row {
+                        Text(tr("Rows need wrist rotation. For one-arm rows, only the Watch arm is measured.",
+                                "Roing krever håndleddsrotasjon. Ved enarmsroing måles bare armen med klokken."))
+                            .font(.caption2).foregroundStyle(WatchTheme.muted)
+                    }
+                    Button(tr("Manual count", "Tell manuelt")) {
+                        guard sameSet, !reviewing else { return }
+                        counter.stop()
+                        reps = counter.count
+                        autoMode = false
+                        useCalibration = false
+                        workout.cancelMotionSpeech()
+                    }.disabled(!sameSet)
                     Button(tr("Review set", "Kontroller sett")) { openReview() }
                         .buttonStyle(.borderedProminent)
                         .handGestureShortcut(.primaryAction, isEnabled: sameSet)

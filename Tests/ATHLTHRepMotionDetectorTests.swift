@@ -355,3 +355,51 @@ extension ATHLTHRepMotionDetectorTests {
         XCTAssertEqual(detector.count, 1)
     }
 }
+
+
+extension ATHLTHRepMotionDetectorTests {
+    func testRowCatalogProfilesAreOptInAndDoNotIncludeRowErg() {
+        let identifiers = [
+            "70ef2690-1baf-af2b-97d7-ed98d540e04c",
+            "c520bc7f-27c3-093b-aed1-6b8ba7e68e97",
+            "3bf0279e-0efd-07fd-ce41-b4670036d5b5",
+            "e8f37b6a-c075-8755-62e3-9cca654c43d1",
+            "508aff72-5864-f68d-6998-800fd2b5d3fe",
+            "6dd5b273-2f82-ffb0-d7b1-2fb0a8f34ea3"
+        ]
+        for id in identifiers {
+            XCTAssertNil(ATHLTHRepMotionProfile.forLibraryExercise(UUID(uuidString: id)))
+            XCTAssertEqual(ATHLTHRepMotionProfile.forLibraryExercise(UUID(uuidString: id), experimental: true), .row)
+        }
+        XCTAssertNil(ATHLTHRepMotionProfile.forLibraryExercise(
+            UUID(uuidString: "C2000000-0000-0000-0000-000000000005"), experimental: true))
+        XCTAssertNil(ATHLTHRepMotionProfile.forExercise("Rowing"))
+    }
+
+    func testRowRequiresCompleteControlledRotationAndRejectsShortReversals() {
+        var detector = ATHLTHRepMotionDetector(profile: .row)
+        var time = 0.0
+        detector.ingest(timestamp: time, x: 0, y: 0, z: 0)
+        func samples(_ values: [Double]) {
+            for rate in values {
+                time += 0.05
+                detector.ingest(timestamp: time, x: 0, y: rate, z: 0)
+            }
+        }
+        // Synthetic, lower-excursion row-like rotation, not a physical validation.
+        samples(Array(repeating: 0.6, count: 20))
+        XCTAssertEqual(detector.count, 0)
+        samples(Array(repeating: -0.6, count: 20))
+        XCTAssertEqual(detector.count, 1)
+        samples(Array(repeating: 0.0, count: 6))
+        // A fast wrist flick is not a complete controlled row.
+        samples(Array(repeating: 3.0, count: 4) + Array(repeating: -3.0, count: 4))
+        XCTAssertEqual(detector.count, 1)
+        // Purely translational movement cannot be counted from angular rate.
+        for _ in 0..<40 {
+            time += 0.05
+            detector.ingest(timestamp: time, x: 0, y: 0, z: 0, supplementalMotion: true)
+        }
+        XCTAssertEqual(detector.count, 1)
+    }
+}

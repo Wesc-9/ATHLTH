@@ -3,7 +3,7 @@ import Foundation
 /// Initial heuristic profiles, not validated exercise recognition. Live
 /// selection uses audited catalog identifiers; unknown movements stay manual.
 enum ATHLTHRepMotionProfile: String, Equatable {
-    case generic, curl, lateralRaise, triceps
+    case generic, curl, lateralRaise, triceps, row
 
     static func forExercise(_ name: String?) -> Self? {
         guard let name else { return nil }
@@ -39,6 +39,13 @@ enum ATHLTHRepMotionProfile: String, Equatable {
              "66a9b30b-af57-aceb-851e-ffa8fb07133c", // overhead-triceps-extension
              "0207a806-45ee-e75b-aaed-a864d7e475ed": // skullcrusher
             return experimental ? .triceps : nil
+        case "70ef2690-1baf-af2b-97d7-ed98d540e04c", // seated-cable-row
+             "c520bc7f-27c3-093b-aed1-6b8ba7e68e97", // barbell-row
+             "3bf0279e-0efd-07fd-ce41-b4670036d5b5", // one-arm-dumbbell-row
+             "e8f37b6a-c075-8755-62e3-9cca654c43d1", // chest-supported-row
+             "508aff72-5864-f68d-6998-800fd2b5d3fe", // dumbbell-row
+             "6dd5b273-2f82-ffb0-d7b1-2fb0a8f34ea3": // seal-row
+            return experimental ? .row : nil
         default: return nil
         }
     }
@@ -49,10 +56,23 @@ enum ATHLTHRepMotionProfile: String, Equatable {
         case .curl: return 0.65
         case .lateralRaise: return 0.55
         case .triceps: return 0.70
+        case .row: return 0.48
         }
     }
-    var minimumReturn: Double { self == .lateralRaise ? 0.45 : 0.55 }
-    var minimumCycleSeconds: Double { self == .generic ? 0.7 : 0.9 }
+    var minimumReturn: Double {
+        switch self {
+        case .row: return 0.40
+        case .lateralRaise: return 0.45
+        default: return 0.55
+        }
+    }
+    var minimumCycleSeconds: Double {
+        switch self {
+        case .generic: return 0.7
+        case .row: return 1.15
+        default: return 0.9
+        }
+    }
 }
 
 /// Existing four-phase tempo prescription (eccentric, pause, concentric,
