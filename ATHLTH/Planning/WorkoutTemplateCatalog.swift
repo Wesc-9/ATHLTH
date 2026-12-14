@@ -7019,33 +7019,36 @@ struct WorkoutTemplateBuilderView: View {
         }
     }
 
+    @ViewBuilder
     private var workbenchHistoryBar: some View {
-        HStack(spacing: 5) {
-            Button {
-                // Flush the latest edit even if SwiftUI has not yet delivered
-                // the onChange callback (e.g. a fast tap after editing).
-                workbenchHistory.record(workbenchRecipe)
-                if let recipe = workbenchHistory.undo() { restoreWorkbenchRecipe(recipe) }
-            } label: {
-                Label(tr("Undo", "Angre"), systemImage: "arrow.uturn.backward")
-                    .labelStyle(.iconOnly)
-                    .font(.subheadline.weight(.semibold)).frame(width: 44, height: 44)
+        if workbenchHistory.hasAvailableAction {
+            HStack(spacing: 5) {
+                Button {
+                    // Flush the latest edit even if SwiftUI has not yet delivered
+                    // the onChange callback (e.g. a fast tap after editing).
+                    workbenchHistory.record(workbenchRecipe)
+                    if let recipe = workbenchHistory.undo() { restoreWorkbenchRecipe(recipe) }
+                } label: {
+                    Label(tr("Undo", "Angre"), systemImage: "arrow.uturn.backward")
+                        .labelStyle(.iconOnly)
+                        .font(.subheadline.weight(.semibold)).frame(width: 44, height: 44)
+                }
+                .disabled(reorderInProgress || !workbenchHistory.canUndo)
+                .accessibilityIdentifier("athlth-ipad-workbench-undo")
+                Button {
+                    workbenchHistory.record(workbenchRecipe)
+                    if let recipe = workbenchHistory.redo() { restoreWorkbenchRecipe(recipe) }
+                } label: {
+                    Label(tr("Redo", "Gjør om"), systemImage: "arrow.uturn.forward")
+                        .labelStyle(.iconOnly)
+                        .font(.subheadline.weight(.semibold)).frame(width: 44, height: 44)
+                }
+                .disabled(reorderInProgress || !workbenchHistory.canRedo)
+                .accessibilityIdentifier("athlth-ipad-workbench-redo")
             }
-            .disabled(reorderInProgress || !workbenchHistory.canUndo)
-            .accessibilityIdentifier("athlth-ipad-workbench-undo")
-            Button {
-                workbenchHistory.record(workbenchRecipe)
-                if let recipe = workbenchHistory.redo() { restoreWorkbenchRecipe(recipe) }
-            } label: {
-                Label(tr("Redo", "Gjør om"), systemImage: "arrow.uturn.forward")
-                    .labelStyle(.iconOnly)
-                    .font(.subheadline.weight(.semibold)).frame(width: 44, height: 44)
-            }
-            .disabled(reorderInProgress || !workbenchHistory.canRedo)
-            .accessibilityIdentifier("athlth-ipad-workbench-redo")
+            .buttonStyle(.borderless)
+            .tint(studioAccent)
         }
-        .buttonStyle(.borderless)
-        .tint(studioAccent)
     }
 
     private func restoreWorkbenchRecipe(_ recipe: ATHLTHWorkoutWorkbenchHistory.Recipe) {
@@ -7653,7 +7656,7 @@ struct WorkoutTemplateBuilderView: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 if studioFullscreenEditing {
                     HStack(spacing: 2) {
-                        if studioAdvanced && studioPanelCount > 1 {
+                        if studioAdvanced && studioPanelCount > 1 && workbenchHistory.hasAvailableAction {
                             workbenchHistoryBar
                         } else {
                             Label(studioAdvanced ? tr("Workout builder", "Øktbygger") : tr("Workout overview", "Øktoversikt"),
@@ -8765,7 +8768,7 @@ struct WorkoutTemplateBuilderView: View {
     private var simplePlannedWorkoutComposer: some View {
         VStack(alignment: .leading, spacing: 13) {
             if studioPanelCount == 1 { studioPlanHeader }
-            if blocks.isEmpty { workbenchHistoryBar }
+            if blocks.isEmpty && workbenchHistory.hasAvailableAction { workbenchHistoryBar }
 
             // The selected exercise is the primary content, not an option
             // buried beneath the activity and library add actions.
@@ -13477,6 +13480,7 @@ struct ATHLTHWorkoutWorkbenchHistory {
     private var next: [Recipe] = []
     var canUndo: Bool { !previous.isEmpty }
     var canRedo: Bool { !next.isEmpty }
+    var hasAvailableAction: Bool { canUndo || canRedo }
 
     func matchesCurrent(_ recipe: Recipe) -> Bool { current == recipe }
 
