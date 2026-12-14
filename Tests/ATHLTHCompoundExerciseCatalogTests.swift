@@ -32,6 +32,54 @@ final class ATHLTHCompoundExerciseCatalogTests: XCTestCase {
         XCTAssertEqual(hard.blocks, blocks)
     }
 
+    func testTwentyTwentyVariantsUseActualEffortsAndSetRecoveryWithoutChangingIdentity() {
+        func recipe(_ sets: Int, _ reps: Int, pause: Double, id: String, personal: Bool = false) -> ATHLTHCompoundExercise {
+            var blocks: [WorkoutTemplateBlock] = []
+            for set in 0..<sets {
+                for rep in 0..<reps {
+                    blocks.append(WorkoutTemplateBlock(sequence: blocks.count + 1, kind: .run,
+                        title: "Effort", exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+                        durationSeconds: 20, targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .main))
+                    if rep < reps - 1 || set < sets - 1 {
+                        blocks.append(WorkoutTemplateBlock(sequence: blocks.count + 1, kind: .rest,
+                            title: "Recovery", exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+                            durationSeconds: rep == reps - 1 ? pause : 20,
+                            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .recovery))
+                    }
+                }
+            }
+            return ATHLTHCompoundExercise(id: id, title: "20/20-intervaller", category: .intervals,
+                blocks: blocks, sourceIDs: [UUID()], isPersonal: personal,
+                familyID: id, protocolID: id)
+        }
+        let short = recipe(1, 10, pause: 180, id: "short")
+        let long = recipe(3, 15, pause: 180, id: "long")
+        let alternate = recipe(3, 15, pause: 120, id: "alternate")
+        let personal = recipe(1, 12, pause: 180, id: "private", personal: true)
+        let items = [short, long, alternate, personal]
+        let named = ATHLTHCompoundExerciseCatalog.namingTwentyTwentyVariants(items)
+        XCTAssertEqual(Set(named.map(\.title)).count, items.count)
+        XCTAssertTrue(named[0].title.contains("10"))
+        XCTAssertTrue(named[1].title.contains("3 × 15"))
+        XCTAssertTrue(named[1].title.contains("3 min"))
+        XCTAssertTrue(named[2].title.contains("2 min"))
+        XCTAssertEqual(named[3].title, personal.title)
+        for (original, renamed) in zip(items, named) {
+            XCTAssertEqual(original.id, renamed.id)
+            XCTAssertEqual(original.protocolID, renamed.protocolID)
+            XCTAssertEqual(original.familyID, renamed.familyID)
+            XCTAssertEqual(original.sourceIDs, renamed.sourceIDs)
+            XCTAssertEqual(original.blocks, renamed.blocks)
+        }
+    }
+
+    func testBundledTwentyTwentyRecipesHaveDistinctNames() {
+        let entries = ATHLTHCompoundExerciseCatalog.bundled.filter { $0.title.contains("20/20") }
+        XCTAssertFalse(entries.isEmpty)
+        XCTAssertEqual(Set(entries.map(\.title)).count, entries.count)
+        XCTAssertTrue(entries.contains { $0.title.contains("3 × 15") && $0.title.contains("3 min") })
+    }
+
     func testDownhillLibraryExerciseUsesSameCompactIntervalGroupWithoutChangingTargets() throws {
         var effort = WorkoutTemplateBlock(sequence: 1, kind: .run, title: "Downhill",
             exerciseSlug: nil, distanceMeters: 250, repetitions: nil, durationSeconds: nil,

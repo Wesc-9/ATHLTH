@@ -257,6 +257,107 @@ enum ATHLTHCompoundExerciseCatalog {
         )
     }
 
+    /// A public recipe's name is presentation only. Different 20/20
+    /// protocols retain their existing identity, source IDs and PR history.
+    private static func isTwentyTwenty(_ item: ATHLTHCompoundExercise) -> Bool {
+        !item.isPersonal && item.title.range(
+            of: #"(?<![0-9])20\s*[/–-]\s*20(?![0-9])"#,
+            options: .regularExpression
+        ) != nil
+    }
+
+    private static func twentyTwentyDuration(_ seconds: Double) -> String {
+        let rounded = Int(seconds.rounded())
+        if rounded >= 60 && rounded.isMultiple(of: 60) {
+            return "\(rounded / 60) min"
+        }
+        return ATHLTHLocalization.choose(english: "\(rounded) sec", norwegian: "\(rounded) sek")
+    }
+
+    private static func twentyTwentyName(_ item: ATHLTHCompoundExercise) -> String {
+        let blocks = item.blocks.expandedForExecution()
+        let efforts = blocks.filter { $0.kind == .run && !$0.isRestOrActiveRecovery }
+        guard !efforts.isEmpty else { return item.title }
+        var groups: [Int] = []
+        var current = 0
+        var betweenSets: [Double] = []
+        for block in blocks {
+            if block.kind == .run && !block.isRestOrActiveRecovery {
+                current += 1
+            } else if block.isRestOrActiveRecovery,
+                      let seconds = block.durationSeconds, seconds.isFinite,
+                      seconds > 20, current > 0 {
+                groups.append(current)
+                current = 0
+                betweenSets.append(seconds)
+            }
+        }
+        // A final recovery is not a break between two series.
+        if current > 0 {
+            groups.append(current)
+        } else if !betweenSets.isEmpty {
+            betweenSets.removeLast()
+        }
+        let count: String
+        if groups.count > 1, let first = groups.first,
+           groups.allSatisfy({ $0 == first }) {
+            count = "\(groups.count) × \(first)"
+        } else if groups.count > 1 {
+            count = groups.map(String.init).joined(separator: "+")
+        } else {
+            count = "\(efforts.count)"
+        }
+        let unit = ATHLTHLocalization.choose(english: " efforts", norwegian: " drag")
+        var title = item.title + " · " + count + unit
+        let seriesPauses = Set(betweenSets)
+        if seriesPauses.count == 1, let seconds = seriesPauses.first {
+            title += " (" + twentyTwentyDuration(seconds) +
+                ATHLTHLocalization.choose(english: " set recovery)", norwegian: " seriepause)")
+        } else if seriesPauses.count > 1 {
+            title += ATHLTHLocalization.choose(english: " (varied set recovery)", norwegian: " (varierende seriepause)")
+        }
+        return title
+    }
+
+    static func namingTwentyTwentyVariants(_ items: [ATHLTHCompoundExercise]) -> [ATHLTHCompoundExercise] {
+        let proposed = items.map { isTwentyTwenty($0) ? twentyTwentyName($0) : $0.title }
+        let indices = items.indices.filter { isTwentyTwenty(items[$0]) }
+        let groups = Dictionary(grouping: indices, by: { proposed[$0].lowercased() })
+        return items.indices.map { index in
+            let item = items[index]
+            guard isTwentyTwenty(item) else { return item }
+            var title = proposed[index]
+            if let collisions = groups[title.lowercased()], collisions.count > 1 {
+                // Prefer actual recovery mode/location before a stable
+                // variant number for otherwise identical display names.
+                let blocks = item.blocks.expandedForExecution()
+                let rests = blocks.filter(\.isRestOrActiveRecovery)
+                let mode: String
+                if !rests.isEmpty && rests.allSatisfy({ !$0.isActiveRecovery }) {
+                    mode = ATHLTHLocalization.choose(english: "passive recovery", norwegian: "stillestående pause")
+                } else if !rests.isEmpty && rests.allSatisfy({ $0.isActiveRecovery && $0.cardioActivity == .walking }) {
+                    mode = ATHLTHLocalization.choose(english: "walk recovery", norwegian: "gåpause")
+                } else if !rests.isEmpty && rests.allSatisfy({ $0.isActiveRecovery && $0.cardioActivity != .walking }) {
+                    mode = ATHLTHLocalization.choose(english: "jog recovery", norwegian: "joggepause")
+                } else {
+                    mode = ATHLTHLocalization.choose(english: "mixed recovery", norwegian: "blandet pause")
+                }
+                title += " · " + mode
+                // Stable order, independent of catalog load or locale sorting.
+                let ordered = collisions.sorted { items[$0].id < items[$1].id }
+                if let rank = ordered.firstIndex(of: index) {
+                    title += " · " + ATHLTHLocalization.choose(english: "Variant", norwegian: "Variant") + " \(rank + 1)"
+                }
+            }
+            return ATHLTHCompoundExercise(
+                id: item.id, title: title, category: item.category,
+                blocks: item.blocks, sourceIDs: item.sourceIDs,
+                isPersonal: item.isPersonal, familyID: item.familyID,
+                protocolID: item.protocolID, studioMetadata: item.studioMetadata
+            )
+        }
+    }
+
     static let bundled: [ATHLTHCompoundExercise] = {
         let runs = RunningWorkoutLibraryStore.builtInTemplates
         let workouts = WorkoutTemplateCatalogEntry.bundledCatalog
@@ -345,7 +446,7 @@ enum ATHLTHCompoundExerciseCatalog {
                 unique.append(item)
             }
         }
-        return unique.sorted {
+        return namingTwentyTwentyVariants(unique).sorted {
             if $0.category.rawValue != $1.category.rawValue {
                 return $0.category.rawValue < $1.category.rawValue
             }
