@@ -91,3 +91,31 @@ final class ATHLTHRepMotionPreparationTests: XCTestCase {
         XCTAssertEqual(detector.count, 0)
     }
 }
+
+
+final class ATHLTHRepMotionPersonalizationTests: XCTestCase {
+    func testVoiceFrequency() {
+        XCTAssertTrue(ATHLTHRepMotionVoiceLevel.minimal.announcesCountdown(3))
+        XCTAssertFalse(ATHLTHRepMotionVoiceLevel.minimal.announcesCountdown(5))
+        XCTAssertFalse(ATHLTHRepMotionVoiceLevel.off.announcesCountdown(1))
+        XCTAssertFalse(ATHLTHRepMotionVoiceLevel.minimal.announcesRep(5, target: 12))
+        XCTAssertTrue(ATHLTHRepMotionVoiceLevel.milestones.announcesRep(5, target: 12))
+        XCTAssertTrue(ATHLTHRepMotionVoiceLevel.milestones.announcesRep(12, target: 12))
+        XCTAssertFalse(ATHLTHRepMotionVoiceLevel.milestones.announcesRep(6, target: 12))
+        XCTAssertTrue(ATHLTHRepMotionVoiceLevel.everyRep.announcesRep(2, target: 12))
+    }
+
+    func testCalibrationRequiresConfirmedMatchingConsistentCycles() {
+        var summary = ATHLTHRepMotionCycleSummary()
+        summary.record(excursion: 0.9)
+        summary.record(excursion: 0.95)
+        XCTAssertNil(summary.calibration(profile: .curl, confirmed: 2))
+        summary.record(excursion: 1.0)
+        XCTAssertNil(summary.calibration(profile: .curl, confirmed: 4))
+        let value = summary.calibration(profile: .curl, confirmed: 3)
+        XCTAssertNotNil(value)
+        XCTAssertEqual(value?.threshold(for: .lateralRaise), ATHLTHRepMotionProfile.lateralRaise.minimumExcursion)
+        summary.record(excursion: 2.0)
+        XCTAssertNil(summary.calibration(profile: .curl, confirmed: 4))
+    }
+}

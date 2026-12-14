@@ -13,10 +13,12 @@ private final class WatchRepCounter: ObservableObject {
     private var detector = ATHLTHRepMotionDetector()
     private var generation = UUID()
 
-    func start(profile: ATHLTHRepMotionProfile) {
+    var summary: ATHLTHRepMotionCycleSummary { detector.summary }
+
+    func start(profile: ATHLTHRepMotionProfile, calibration: ATHLTHRepMotionCalibration?) {
         stop()
         count = 0
-        detector = ATHLTHRepMotionDetector(profile: profile)
+        detector = ATHLTHRepMotionDetector(profile: profile, calibration: calibration)
         unavailable = !motion.isDeviceMotionAvailable
         guard !unavailable else { return }
         let id = UUID()
@@ -57,12 +59,14 @@ enum WatchMotionPreferences {
     static let enabledKey = "athlth.watch.motion.enabled.v1"
     static let automaticKey = "athlth.watch.motion.automatic.v1"
     static let preparationKey = "athlth.watch.motion.preparation.v1"
+    static let voiceKey = "athlth.watch.motion.voice.v1"
 }
 
 struct WatchMotionSettingsView: View {
     @AppStorage(WatchMotionPreferences.enabledKey) private var enabled = false
     @AppStorage(WatchMotionPreferences.automaticKey) private var automatic = false
     @AppStorage(WatchMotionPreferences.preparationKey) private var preparation = 3
+    @AppStorage(WatchMotionPreferences.voiceKey) private var voice = ATHLTHRepMotionVoiceLevel.minimal.rawValue
 
     private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
 
@@ -78,6 +82,16 @@ struct WatchMotionSettingsView: View {
                             Text("\(seconds) s").tag(seconds)
                         }
                     }
+                }
+                if enabled {
+                    Picker(tr("Motion voice", "Motion-stemme"), selection: $voice) {
+                        Text(tr("Off", "Av")).tag(ATHLTHRepMotionVoiceLevel.off.rawValue)
+                        Text(tr("Minimal", "Minimal")).tag(ATHLTHRepMotionVoiceLevel.minimal.rawValue)
+                        Text(tr("Milestones", "Milepæler")).tag(ATHLTHRepMotionVoiceLevel.milestones.rawValue)
+                        Text(tr("Every rep", "Hver rep")).tag(ATHLTHRepMotionVoiceLevel.everyRep.rawValue)
+                    }
+                    Text(tr("Minimal: last three seconds and count at review. Requires Audio Coach. Other Coach settings are unchanged.", "Minimal: de siste tre sekundene og antall ved kontroll. Krever Audio Coach. Øvrige Coach-innstillinger er uendret."))
+                        .font(.caption2).foregroundStyle(WatchTheme.muted)
                 }
                 Text(automatic
                      ? tr("Supported exercises count after preparation. Double tap stops counting for review. Other exercises use manual counting.", "Støttede øvelser telles etter nedtelling. Dobbeltrykk stopper tellingen for kontroll. Andre øvelser bruker manuell telling.")
@@ -184,6 +198,11 @@ private struct WatchMotionSetSheet: View {
     let original: WatchStrengthSessionSnapshot
     let beginsCounting: Bool
     @AppStorage(WatchMotionPreferences.preparationKey) private var preparation = 3
+    @AppStorage(WatchMotionPreferences.voiceKey) private var voice = ATHLTHRepMotionVoiceLevel.minimal.rawValue
+    @State private var countdownIdentity = UUID()
+    @State private var useCalibration = false
+    @State private var calibrationKey: String?
+    @State private var activeCalibration: ATHLTHRepMotionCalibration?
     @State private var expectedSet: ATHLTHRepMotionSetKey?
     @State private var preparing = false
     @State private var preparationRemaining = 0
@@ -225,6 +244,18 @@ private struct WatchMotionSetSheet: View {
     }
 
     private var displayedReps: Int { autoMode && !reviewing ? counter.count : reps }
+    private var voiceLevel: ATHLTHRepMotionVoiceLevel { ATHLTHRepMotionVoiceLevel(rawValue: voice) ?? .minimal }
+    private var calibrationCandidate: ATHLTHRepMotionCalibration? {
+        guard autoMode, reviewing, !counter.unavailable, calibrationKey != nil,
+              let profile = original.motionRepProfile else { return nil }
+        return counter.summary.calibration(profile: profile, confirmed: reps)
+    }
+
+    private func announceRep(_ count: Int) {
+        guard sameSet, !preparing, !reviewing, scenePhase == .active,
+              voiceLevel.announcesRep(count, target: original.draftReps) else { return }
+        workout.speakMotionReps(count)
+    }
 
     var body: some View {
         ScrollView {
@@ -262,6 +293,19 @@ private struct WatchMotionSetSheet: View {
                         Text(String(format: "%.1f kg", current.draftWeightKilograms))
                             .font(.caption2).foregroundStyle(WatchTheme.muted)
                     }
+                    if calibrationCandidate != nil {
+                        Toggle(tr("Learn from this set", "Lær av dette settet"), isOn: $useCalibration)
+                            .font(.caption2)
+                        Text(tr("Enable only if the suggested count was correct.", "Aktiver kun hvis det foreslåtte antallet var riktig."))
+                            .font(.caption2).foregroundStyle(WatchTheme.muted)
+                    }
+                    if activeCalibration != nil, let key = calibrationKey {
+                        Button(tr("Reset exercise calibration", "Nullstill øvelseskalibrering")) {
+                            UserDefaults.standard.removeObject(forKey: key)
+                            activeCalibration = nil
+                            useCalibration = false
+                        }.font(.caption2)
+                    }
                     Button(tr("Confirm set", "Bekreft sett")) { confirm() }
                         .buttonStyle(.borderedProminent)
                         .handGestureShortcut(.primaryAction, isEnabled: sameSet && !submissionInProgress)
@@ -293,6 +337,7 @@ private struct WatchMotionSetSheet: View {
                     Button {
                         reps = ATHLTHRepMotionCountPolicy.increment(reps)
                         WKInterfaceDevice.current().play(.click)
+                        announceRep(reps)
                     } label: { Label("+1", systemImage: "plus.circle") }
                         .buttonStyle(.borderedProminent)
                         .handGestureShortcut(.primaryAction, isEnabled: sameSet && reps < 100)
@@ -323,6 +368,13 @@ private struct WatchMotionSetSheet: View {
                 dismiss()
             }
         }
+        .onChange(of: counter.count) { _, count in
+            if autoMode { announceRep(count) }
+        }
+        .onChange(of: reps) { _, _ in
+            if reviewing { useCalibration = false }
+        }
+        .onChange(of: voice) { _, _ in workout.cancelMotionSpeech() }
         .onChange(of: validContext) { _, valid in
             if !valid { cancelPreparation() }
         }
@@ -339,12 +391,14 @@ private struct WatchMotionSetSheet: View {
         .onDisappear {
             preparationCancelled = true
             counter.stop()
+            workout.cancelMotionSpeech()
         }
     }
 
     private func cancelPreparation() {
         preparationCancelled = true
         counter.stop()
+        workout.cancelMotionSpeech()
         dismiss()
     }
 
@@ -354,6 +408,11 @@ private struct WatchMotionSetSheet: View {
         let duration = ATHLTHRepMotionPreparation.duration(preparation)
         let deadline = ProcessInfo.processInfo.systemUptime + Double(duration)
         preparationRemaining = duration
+        var lastSpoken: Int? = nil
+        calibrationKey = workout.motionCalibrationKey(for: original)
+        if let key = calibrationKey, let data = UserDefaults.standard.data(forKey: key) {
+            activeCalibration = try? JSONDecoder().decode(ATHLTHRepMotionCalibration.self, from: data)
+        }
         // Nothing starts, and no motion updates are requested, during preparation.
         while true {
             guard !Task.isCancelled, !preparationCancelled, validContext,
@@ -362,9 +421,15 @@ private struct WatchMotionSetSheet: View {
                 deadline: deadline, now: ProcessInfo.processInfo.systemUptime)
             if remaining == 0 { break }
             if preparationRemaining != remaining { preparationRemaining = remaining }
+            if voiceLevel.announcesCountdown(remaining), lastSpoken != remaining {
+                lastSpoken = remaining
+                workout.speakMotionCountdown(remaining, identity: countdownIdentity,
+                    deadline: Date().addingTimeInterval(0.85))
+            }
             do { try await Task.sleep(for: .milliseconds(50)) }
             catch { cancelPreparation(); return }
         }
+        workout.cancelMotionSpeech()
         if expectedSet == nil {
             workout.startStrengthSet()
             guard let key = workout.strengthSession?.motionRepSetKey else {
@@ -375,7 +440,7 @@ private struct WatchMotionSetSheet: View {
         guard sameSet, !Task.isCancelled, !preparationCancelled, scenePhase == .active else {
             cancelPreparation(); return
         }
-        counter.start(profile: profile)
+        counter.start(profile: profile, calibration: activeCalibration)
         if counter.unavailable {
             autoMode = false
             reps = 0
@@ -389,6 +454,8 @@ private struct WatchMotionSetSheet: View {
         if autoMode { reps = counter.count }
         counter.stop()
         reviewing = true
+        workout.cancelMotionSpeech()
+        if voiceLevel != .off && sameSet && scenePhase == .active { workout.speakMotionReps(reps) }
     }
 
     private func confirm() {
@@ -396,8 +463,16 @@ private struct WatchMotionSetSheet: View {
               let expected = expectedSet else { return }
         submissionInProgress = true
         submissionFailed = false
+        let candidate = useCalibration ? calibrationCandidate : nil
+        workout.cancelMotionSpeech()
         let accepted = workout.completeMotionStrengthSet(reps: reps, expected: expected)
-        if accepted { dismiss() }
+        if accepted {
+            if let candidate, let key = calibrationKey,
+               let data = try? JSONEncoder().encode(candidate) {
+                UserDefaults.standard.set(data, forKey: key)
+            }
+            dismiss()
+        }
         else { submissionFailed = true; submissionInProgress = false }
     }
 }

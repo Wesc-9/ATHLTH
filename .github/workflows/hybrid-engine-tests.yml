@@ -449,6 +449,7 @@ jobs:
             -only-testing:ATHLTHTests/ATHLTHRepMotionCountPolicyTests \
             -only-testing:ATHLTHTests/ATHLTHRepMotionDetectorTests \
             -only-testing:ATHLTHTests/ATHLTHRepMotionPreparationTests \
+            -only-testing:ATHLTHTests/ATHLTHRepMotionPersonalizationTests \
             -only-testing:ATHLTHTests/ATHLTHHeadMotionLabTests \
             -only-testing:ATHLTHTests/ATHLTHSpotifyIntervalCuePolicyTests \
             -only-testing:ATHLTHTests/ATHLTHSpotifySmartMusicTests \

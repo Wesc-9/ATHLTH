@@ -33,6 +33,60 @@ enum ATHLTHRepMotionProfile: String, Equatable {
     var minimumCycleSeconds: Double { self == .generic ? 0.7 : 0.9 }
 }
 
+/// Motion-specific voice frequency, independent of the regular Coach prompts.
+enum ATHLTHRepMotionVoiceLevel: String, CaseIterable, Identifiable {
+    case off, minimal, milestones, everyRep
+    var id: String { rawValue }
+
+    func announcesCountdown(_ remaining: Int) -> Bool {
+        self != .off && (1...3).contains(remaining)
+    }
+
+    func announcesRep(_ count: Int, target: Int) -> Bool {
+        guard count > 0 else { return false }
+        switch self {
+        case .off, .minimal: return false
+        case .milestones: return count % 5 == 0 || (target > 0 && count == target)
+        case .everyRep: return true
+        }
+    }
+}
+
+/// Aggregate only complete detected cycles, never retain raw sensor samples.
+struct ATHLTHRepMotionCycleSummary {
+    private(set) var count = 0
+    private(set) var smallest = Double.infinity
+    private(set) var largest = 0.0
+
+    mutating func record(excursion: Double) {
+        guard excursion.isFinite, excursion > 0 else { return }
+        count += 1
+        smallest = min(smallest, excursion)
+        largest = max(largest, excursion)
+    }
+
+    func calibration(profile: ATHLTHRepMotionProfile, confirmed: Int) -> ATHLTHRepMotionCalibration? {
+        guard count >= 3, confirmed == count, smallest >= 0.35,
+              largest <= 3.5, largest <= smallest * 1.8 else { return nil }
+        return ATHLTHRepMotionCalibration(
+            profile: profile.rawValue,
+            excursion: min(profile.minimumExcursion * 1.35,
+                           max(profile.minimumExcursion * 0.85, smallest * 0.70)))
+    }
+}
+
+struct ATHLTHRepMotionCalibration: Codable, Equatable {
+    let profile: String
+    let excursion: Double
+
+    func threshold(for profile: ATHLTHRepMotionProfile) -> Double {
+        guard self.profile == profile.rawValue, excursion.isFinite else {
+            return profile.minimumExcursion
+        }
+        return min(profile.minimumExcursion * 1.35, max(profile.minimumExcursion * 0.85, excursion))
+    }
+}
+
 enum ATHLTHRepMotionPreparation {
     static func duration(_ preference: Int) -> Int {
         [3, 5, 10].contains(preference) ? preference : 3
@@ -49,6 +103,8 @@ enum ATHLTHRepMotionPreparation {
 /// gaps, noise and very fast reversals. Only proposes a draft count.
 struct ATHLTHRepMotionDetector {
     let profile: ATHLTHRepMotionProfile
+    let calibration: ATHLTHRepMotionCalibration?
+    private(set) var summary = ATHLTHRepMotionCycleSummary()
     private(set) var count = 0
     private var lastTimestamp: Double?
     private var axis: Int?
@@ -58,9 +114,12 @@ struct ATHLTHRepMotionDetector {
     private var cycleStart: Double?
     private var returning = false
 
-    init(profile: ATHLTHRepMotionProfile = .generic) { self.profile = profile }
+    init(profile: ATHLTHRepMotionProfile = .generic, calibration: ATHLTHRepMotionCalibration? = nil) {
+        self.profile = profile
+        self.calibration = calibration
+    }
 
-    mutating func reset() { self = Self(profile: profile) }
+    mutating func reset() { self = Self(profile: profile, calibration: calibration) }
 
     private mutating func resetCycle() {
         axis = nil; direction = 0; outward = 0; inward = 0
@@ -92,7 +151,7 @@ struct ATHLTHRepMotionDetector {
         if !returning {
             if signed > 0.15 { outward += signed * dt }
             else if signed < -0.25 {
-                guard outward >= profile.minimumExcursion else { resetCycle(); return count }
+                guard outward >= (calibration?.threshold(for: profile) ?? profile.minimumExcursion) else { resetCycle(); return count }
                 returning = true
                 inward = -signed * dt
             }
@@ -100,7 +159,10 @@ struct ATHLTHRepMotionDetector {
             if signed < -0.15 { inward += -signed * dt }
             else if signed > 0.35 { resetCycle(); return count }
             if inward >= max(profile.minimumReturn, outward * 0.8) {
-                if timestamp - cycleStart >= profile.minimumCycleSeconds && count < 100 { count += 1 }
+                if timestamp - cycleStart >= profile.minimumCycleSeconds && count < 100 {
+                    count += 1
+                    summary.record(excursion: outward)
+                }
                 resetCycle()
             }
         }

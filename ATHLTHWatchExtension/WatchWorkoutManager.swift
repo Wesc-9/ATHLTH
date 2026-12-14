@@ -282,6 +282,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         Task<Void, Never>?
     private var countdownPriorityEndsAt: Date?
     private var countdownNumberKey: String?
+    private var motionCueGeneration: UUID?
     private var lastTimedSetCountdownFollowupKey: String?
     private var lastTimedGroupCountdownFollowupKey: String?
     /// Watch rest haptics are independent from speech and work with Coach off.
@@ -9034,6 +9035,61 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     /// Cancel routine announcements and replace stale numbers rather than
     /// queuing them. Always prefer the local synthesized voice for one-second
     /// deadlines; remote services cannot promise this cadence.
+    /// Reuse the normal voice, route and priority pipeline. The number is
+    /// disposable: a delayed Bluetooth activation must never play it later.
+    func speakMotionCountdown(_ number: Int, identity: UUID, deadline: Date) {
+        guard state == .running, audioCoachConfiguration.enabled, !coachSpeechPaused else { return }
+        let before = audioCoachActivationGeneration
+        speakCriticalCountdown(number, deadline: deadline, identity: "motion:" + identity.uuidString,
+                               captureOnWatch: true)
+        if before != audioCoachActivationGeneration { motionCueGeneration = audioCoachActivationGeneration }
+    }
+
+    func speakMotionReps(_ count: Int) {
+        guard state == .running, audioCoachConfiguration.enabled, !coachSpeechPaused,
+              !speechSynthesizer.isSpeaking, audioCoachActivationTask == nil else { return }
+        let before = audioCoachActivationGeneration
+        speak(coachPhrase(english: "\(count) reps", norwegian: "\(count) repetisjoner"),
+              priority: .routineCoach, forceLocal: true, rememberForReplay: false,
+              deadline: Date().addingTimeInterval(1.5))
+        if before != audioCoachActivationGeneration { motionCueGeneration = audioCoachActivationGeneration }
+    }
+
+    func cancelMotionSpeech() {
+        if countdownNumberKey?.hasPrefix("motion:") == true {
+            countdownNumberKey = nil
+            countdownPriorityEndsAt = nil
+        }
+        guard let generation = motionCueGeneration else { return }
+        motionCueGeneration = nil
+        guard generation == audioCoachActivationGeneration else { return }
+        // Do not touch a different cue that superseded Motion.
+        guard audioCoachActivationTask != nil || pendingWatchCoachReplay?.generation == generation else { return }
+        audioCoachActivationGeneration = UUID()
+        audioCoachActivationTask?.cancel()
+        audioCoachActivationTask = nil
+        audioCoachSpeechWatchdog?.cancel()
+        audioCoachSpeechWatchdog = nil
+        pendingWatchCoachReplay = nil
+        pendingLocalCoachEvent = nil
+        speechSynthesizer.stopSpeaking(at: .immediate)
+        guidancePriorityGate.voiceDidFinish()
+        deactivateAudioCoachAudioSession()
+    }
+
+    /// Account-scoped, exercise-specific storage; no calibration for an
+    /// unowned workout. Use the stable library ID when available.
+    func motionCalibrationKey(for snapshot: WatchStrengthSessionSnapshot) -> String? {
+        guard let owner = workoutOwnerID,
+              owner == WatchRouteStore.shared.companionAccountID,
+              let profile = snapshot.motionRepProfile, let name = snapshot.exerciseName else { return nil }
+        let exercise = snapshot.exerciseQueue?.first(where: { $0.index == snapshot.exerciseIndex })
+        let identity = exercise?.libraryExerciseID?.uuidString ??
+            name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+                .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return "athlth.watch.motion.calibration.v1.\(owner.uuidString).\(profile.rawValue).\(identity)"
+    }
+
     private func speakCriticalCountdown(
         _ number: Int,
         deadline: Date,
