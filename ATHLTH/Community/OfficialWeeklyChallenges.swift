@@ -435,17 +435,42 @@ private struct OfficialWeeklyChallengeCompletionUpdate: Encodable {
     }
 }
 
+/// List availability is separate from participant and schedule maintenance.
+enum OfficialWeeklyChallengeReadState: Equatable {
+    case idle, loading, loaded, failed
+
+    var message: String {
+        switch self {
+        case .idle, .loading:
+            return ATHLTHLocalization.choose(english: "Checking for this week's challenge…", norwegian: "Sjekker ukens utfordring…")
+        case .loaded:
+            return ATHLTHLocalization.choose(english: "The next official challenge appears here when published.", norwegian: "Neste offisielle utfordring vises her når den er publisert.")
+        case .failed:
+            return ATHLTHLocalization.choose(english: "Couldn't load this week's challenge.", norwegian: "Kunne ikke hente ukens utfordring.")
+        }
+    }
+
+    static func shouldReuseList(lastRefresh: Date?, now: Date, force: Bool) -> Bool {
+        guard !force, let lastRefresh else { return false }
+        let age = now.timeIntervalSince(lastRefresh)
+        return age >= 0 && age < 180
+    }
+}
+
 @MainActor
 final class OfficialWeeklyChallengeStore: ObservableObject {
     @Published private(set) var challenges: [OfficialWeeklyChallenge] = []
     @Published private(set) var participants: [OfficialWeeklyChallengeParticipant] = []
     @Published private(set) var isLoading = false
+    @Published private(set) var readState: OfficialWeeklyChallengeReadState = .idle
     @Published private(set) var isGeneratingAI = false
     @Published private(set) var isGeneratingCover = false
     @Published var errorMessage: String?
 
     private let client: SupabaseClient
     private var lastRefreshAt: Date?
+    private var refreshOwner: UUID?
+    private var refreshGeneration = UUID()
 
     init(client: SupabaseClient = SupabaseEnvironment.client) {
         self.client = client
@@ -474,70 +499,100 @@ final class OfficialWeeklyChallengeStore: ObservableObject {
         force: Bool = false,
         ensureYearAheadSchedule: Bool = true
     ) async {
-        guard client.auth.currentUser != nil else {
+        let owner = client.auth.currentUser?.id
+        if refreshOwner != owner {
+            refreshOwner = owner
+            refreshGeneration = UUID()
+            lastRefreshAt = nil
+            isLoading = false
             challenges = []
             participants = []
+            readState = .idle
+            errorMessage = nil
+        }
+
+        guard let owner else {
             await OfficialWeeklyChallengeReminderScheduler.reconcile(
-                challenge: nil,
-                joined: false,
-                completed: true
+                challenge: nil, joined: false, completed: true
             )
             return
         }
 
-        if !force,
-           let lastRefreshAt,
-           Date().timeIntervalSince(lastRefreshAt) < 180,
-           !challenges.isEmpty {
-            return
-        }
+        if OfficialWeeklyChallengeReadState.shouldReuseList(
+            lastRefresh: lastRefreshAt, now: Date(), force: force
+        ) { return }
 
         guard !isLoading else { return }
-
+        let generation = UUID()
+        refreshGeneration = generation
         isLoading = true
-        defer { isLoading = false }
+        if challenges.isEmpty { readState = .loading }
+        defer {
+            if refreshGeneration == generation {
+                isLoading = false
+                if readState == .loading { readState = .idle }
+            }
+        }
 
-        if ensureYearAheadSchedule {
-            await maintainYearAheadSchedule()
+        func isCurrent() -> Bool {
+            !Task.isCancelled && refreshGeneration == generation &&
+                client.auth.currentUser?.id == owner
         }
 
         do {
-            async let challengeQuery: [OfficialWeeklyChallenge] = client
+            // The published challenge list is the first network result the
+            // hero needs. Never wait for all participant rows or a 52-week RPC.
+            let loaded: [OfficialWeeklyChallenge] = try await client
                 .from("official_weekly_challenges")
                 .select()
                 .order("starts_at", ascending: true)
                 .execute()
                 .value
+            guard isCurrent() else { return }
+            challenges = loaded
+            readState = .loaded
+            errorMessage = nil
+        } catch {
+            guard isCurrent() else { return }
+            readState = .failed
+            errorMessage = error.localizedDescription
+            return
+        }
 
-            async let participantQuery: [OfficialWeeklyChallengeParticipant] = client
-                .from("official_weekly_challenge_participants")
-                .select()
-                .execute()
-                .value
+        // Keep maintenance and participant loading independent of first paint.
+        // A newly generated challenge can appear after the initial read.
+        async let participantQuery: [OfficialWeeklyChallengeParticipant] = client
+            .from("official_weekly_challenge_participants")
+            .select()
+            .execute()
+            .value
 
-            let loadedChallenges = try await challengeQuery
-            let loadedParticipants = try await participantQuery
+        if ensureYearAheadSchedule {
+            await maintainYearAheadSchedule()
+            guard isCurrent() else { return }
+            do {
+                let updated: [OfficialWeeklyChallenge] = try await client
+                    .from("official_weekly_challenges")
+                    .select()
+                    .order("starts_at", ascending: true)
+                    .execute()
+                    .value
+                guard isCurrent() else { return }
+                challenges = updated
+            } catch {
+                guard isCurrent() else { return }
+                // Keep the usable first result if the follow-up read fails.
+            }
+        }
 
-            guard !Task.isCancelled else { return }
-
-            // Participation is automatic for the current (or next) challenge.
-            // Enrolment happens once per user; no opt-in button is required.
-            var resolvedParticipants = loadedParticipants
+        do {
+            var resolvedParticipants = try await participantQuery
+            guard isCurrent() else { return }
+            let visibleChallenge = activeChallenge ?? upcomingChallenges.first
             var autoEnrollmentError: String?
-            let visibleChallenge = loadedChallenges
-                .filter { $0.isActive }
-                .sorted { $0.startsAt < $1.startsAt }
-                .first
-                ?? loadedChallenges
-                    .filter { $0.isUpcoming }
-                    .sorted { $0.startsAt < $1.startsAt }
-                    .first
-
-            if let userID = client.auth.currentUser?.id,
-               let visibleChallenge,
+            if let visibleChallenge,
                !resolvedParticipants.contains(where: {
-                   $0.challengeID == visibleChallenge.id &&
-                   $0.userID == userID
+                   $0.challengeID == visibleChallenge.id && $0.userID == owner
                }) {
                 do {
                     let enrolled: OfficialWeeklyChallengeParticipant = try await client
@@ -545,7 +600,7 @@ final class OfficialWeeklyChallengeStore: ObservableObject {
                         .upsert(
                             OfficialWeeklyChallengeParticipantWrite(
                                 challengeID: visibleChallenge.id,
-                                userID: userID,
+                                userID: owner,
                                 joinedAt: Date()
                             )
                         )
@@ -558,26 +613,19 @@ final class OfficialWeeklyChallengeStore: ObservableObject {
                     autoEnrollmentError = error.localizedDescription
                 }
             }
-
-            guard !Task.isCancelled else { return }
-            challenges = loadedChallenges
+            guard isCurrent() else { return }
             participants = resolvedParticipants
             lastRefreshAt = Date()
             errorMessage = autoEnrollmentError
-
-            // Reconcile one ending reminder against the user's actual weekly
-            // completion row. Repeated refreshes reuse the same identifier.
             let active = activeChallenge
             let ownEntry = active.flatMap { currentParticipant(for: $0.id) }
             await OfficialWeeklyChallengeReminderScheduler.reconcile(
-                challenge: active,
-                joined: ownEntry != nil,
+                challenge: active, joined: ownEntry != nil,
                 completed: ownEntry?.completedAt != nil
             )
-        } catch is CancellationError {
-            return
         } catch {
-            guard !Task.isCancelled else { return }
+            guard isCurrent() else { return }
+            // A participant failure must not hide a successfully loaded hero.
             errorMessage = error.localizedDescription
         }
     }

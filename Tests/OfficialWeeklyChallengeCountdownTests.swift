@@ -25,6 +25,24 @@ final class OfficialWeeklyChallengeCountdownTests: XCTestCase {
         )
     }
 
+    func testWeeklyChallengeReadStatesSeparateEmptyAndFailure() {
+        XCTAssertNotEqual(OfficialWeeklyChallengeReadState.loading.message,
+                          OfficialWeeklyChallengeReadState.loaded.message)
+        XCTAssertNotEqual(OfficialWeeklyChallengeReadState.failed.message,
+                          OfficialWeeklyChallengeReadState.loaded.message)
+    }
+
+    func testSuccessfulEmptyListCanBeReusedButManualRefreshBypassesCache() {
+        XCTAssertTrue(OfficialWeeklyChallengeReadState.shouldReuseList(
+            lastRefresh: now.addingTimeInterval(-30), now: now, force: false))
+        XCTAssertFalse(OfficialWeeklyChallengeReadState.shouldReuseList(
+            lastRefresh: now.addingTimeInterval(-30), now: now, force: true))
+        XCTAssertFalse(OfficialWeeklyChallengeReadState.shouldReuseList(
+            lastRefresh: nil, now: now, force: false))
+        XCTAssertFalse(OfficialWeeklyChallengeReadState.shouldReuseList(
+            lastRefresh: now.addingTimeInterval(-180), now: now, force: false))
+    }
+
     func testCountdownShowsDaysThenHours() {
         XCTAssertEqual(
             OfficialWeeklyChallengeCountdown.remaining(

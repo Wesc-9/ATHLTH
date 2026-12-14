@@ -431,20 +431,26 @@ struct ATHLTHCommunityV5View: View {
                 )
                 .accessibilityIdentifier("athlth-community-weekly-challenge")
             } else {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(tr("The next official challenge appears here when published.",
-                            "Neste offisielle utfordring vises her når den er publisert."))
+                HStack(spacing: 12) {
+                    Text(weekly.readState.message)
                         .font(.subheadline).foregroundStyle(CommunityReferenceStyle.muted)
-                    if weekly.isLoading {
-                        ProgressView().tint(CommunityReferenceStyle.darkGold)
-                    } else {
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if !weekly.isLoading {
                         Button {
                             Task { await weekly.refresh(force: true) }
                         } label: {
-                            creamButton(tr("Refresh", "Oppdater"), symbol: "arrow.clockwise")
-                        }.buttonStyle(.plain)
+                            Image(systemName: "arrow.clockwise")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(CommunityReferenceStyle.darkGold)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(tr("Refresh weekly challenge", "Oppdater ukens utfordring"))
                     }
-                }.padding(14).communityReferenceCard()
+                }
+                .padding(14)
+                .communityReferenceCard()
             }
         }
     }
