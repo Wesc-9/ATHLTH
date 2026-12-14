@@ -108,13 +108,7 @@ struct ATHLTHRouteBrowseCriteria: Equatable {
             }
         }
         if let direction {
-            let documented: ATHLTHRouteDetailsPolicy.Shape?
-            switch metadata?.routeShape?.lowercased() {
-            case "loop", "circuit": documented = .loop
-            case "out-and-back", "out_and_back", "return": documented = .outAndBack
-            case "point-to-point", "point_to_point", "linear": documented = .pointToPoint
-            default: documented = nil
-            }
+            let documented = RouteCardPresentation.documentedShape(metadata?.routeShape)
             if let documented {
                 guard documented == direction.shape else { return false }
             } else {
@@ -501,18 +495,14 @@ struct SavedRoutesView: View {
         )
     }
 
-    private func durationText(kilometers: Double, paceMinutes: Double) -> String {
-        let minutes = max(1, Int((kilometers * paceMinutes).rounded()))
-        if minutes >= 60 {
-            let hours = minutes / 60
-            let remainder = minutes % 60
-            return remainder == 0 ? "\(hours) t" : "\(hours) t \(remainder) min"
-        }
-        return "\(minutes) min"
+    private func trailMetadata(_ route: TrainingRoute) -> PublicTrailRecord? {
+        remoteFavoriteMetadata[route.id] ?? route.sharedSourceRouteID.flatMap { remoteFavoriteMetadata[$0] }
     }
 
     var body: some View {
         let routes = visibleRoutes
+        let walk = viewMode == .largeCards ? walkPaceMinutes : 0
+        let run = viewMode == .largeCards ? runPaceMinutes : 0
         let alphabet = ATHLTHLibraryAlphabetLookup(
             items: routes,
             id: { $0.route.id }, title: { $0.route.title }
@@ -556,7 +546,7 @@ struct SavedRoutesView: View {
                             case .cards:
                                 compactSavedRouteTile(entry)
                             case .largeCards:
-                                routeCard(entry)
+                                    routeCard(entry, walk: walk, run: run)
                             case .list, .map:
                                 compactRouteRow(entry)
                             }
@@ -867,36 +857,22 @@ struct SavedRoutesView: View {
 
     private func compactRouteRow(_ entry: PositionedSavedRoute) -> some View {
         let route = entry.route
-        return HStack(spacing: 12) {
+        let narrow = dynamicTypeSize.isAccessibilitySize || libraryViewWidth < 355
+        let layout = narrow ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 11))
+        return HStack(spacing: 6) {
             ATHLTHRouteLibraryDetailLink(id: route.id.uuidString, isPicker: onSelect != nil) {
                 RouteDetailView(route: route, onSelect: detailSelection)
             } label: {
-                HStack(spacing: 12) {
-                    RouteMapSnapshotThumbnail(route: route, height: 82)
-                        .frame(width: 104, height: 82)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                layout {
+                    RouteMapSnapshotThumbnail(route: route, height: 104, allowsLiveSnapshot: !routeCardsScrolling)
+                        .frame(width: narrow ? nil : 108, height: 104)
+                        .clipShape(RoundedRectangle(cornerRadius: 15))
                         .accessibilityHidden(true)
-
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(route.title)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(ATHLTHPlanDesign.ink)
-                            .lineLimit(2)
-                        Text(String(format: "%.1f km", route.distanceKilometers))
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        if let start = route.startName, !start.isEmpty {
-                            Text(start)
-                                .font(.caption2)
-                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                .lineLimit(1)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                    if onSelect == nil {
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    VStack(alignment: .leading, spacing: 6) {
+                        RouteCardHeading(title: route.title, start: route.startName, finish: route.endName)
+                        RouteCardNumbers(km: route.distanceKilometers, gain: route.elevationGainMeters)
+                        RouteCardTerrain(route: route, metadata: trailMetadata(route),
+                                         fallback: visibilityLabel(route.visibility))
                     }
                 }
                 .contentShape(Rectangle())
@@ -909,27 +885,27 @@ struct SavedRoutesView: View {
             if onSelect != nil {
                 savedAddButton(route)
             } else {
-                Button {
-                    markRecent(route)
-                    routeToQuickTrain = route
-                } label: {
-                    Image(systemName: "figure.run.circle.fill")
-                        .font(.system(size: 21, weight: .semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .frame(width: 36, height: 42)
+                VStack(spacing: 3) {
+                    LibraryFavoriteButton(
+                        kind: .route, itemID: favoriteItemID(route), title: route.title,
+                        subtitle: RouteCardPresentation.distance(route.distanceKilometers), icon: "map.fill"
+                    )
+                    Button {
+                        markRecent(route)
+                        routeToQuickTrain = route
+                    } label: {
+                        Image(systemName: "figure.run")
+                            .font(.headline).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .frame(width: 36, height: 36)
+                            .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(tr("Start workout", "Start økt"))
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(tr("Start workout", "Start økt"))
-                LibraryFavoriteButton(
-                    kind: .route, itemID: favoriteItemID(route),
-                    title: route.title,
-                    subtitle: String(format: "%.1f km", route.distanceKilometers),
-                    icon: "map.fill"
-                )
             }
         }
-        .padding(11)
-        .athlthPlanCard()
+        .routeLibrarySurface()
     }
 
     private var overviewMap: some View {
@@ -1010,27 +986,23 @@ struct SavedRoutesView: View {
                 RouteDetailView(route: route, onSelect: detailSelection)
             } label: {
                 VStack(alignment: .leading, spacing: 7) {
-                    RouteMapSnapshotThumbnail(
-                        route: route,
-                        height: 106,
-                        allowsLiveSnapshot: !routeCardsScrolling
-                    )
+                    RouteMapSnapshotThumbnail(route: route, height: 122, allowsLiveSnapshot: !routeCardsScrolling)
                         .frame(maxWidth: .infinity)
-                        .clipShape(RoundedRectangle(cornerRadius: 11))
+                        .clipShape(RoundedRectangle(cornerRadius: 15))
+                        .accessibilityHidden(true)
                     Text(route.title)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.system(.subheadline, design: .serif).weight(.semibold))
                         .foregroundStyle(ATHLTHPlanDesign.ink)
-                        .lineLimit(2)
+                        .lineLimit(2, reservesSpace: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(String(format: "%.1f km", route.distanceKilometers))
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                }
+                    RouteCardNumbers(km: route.distanceKilometers, gain: route.elevationGainMeters)
+                }.contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .simultaneousGesture(TapGesture().onEnded { markRecent(route) })
 
-            HStack {
+            HStack(spacing: 6) {
+                RouteCardTerrain(route: route, metadata: trailMetadata(route), fallback: visibilityLabel(route.visibility))
                 if onSelect == nil {
                     LibraryFavoriteButton(
                         kind: .route, itemID: favoriteItemID(route),
@@ -1039,47 +1011,21 @@ struct SavedRoutesView: View {
                         icon: "map.fill"
                     )
                 }
-                Spacer(minLength: 0)
-                if let climb = route.elevationGainMeters {
-                    Text("\(Int(climb.rounded())) hm")
-                        .font(.caption2)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        .lineLimit(1)
-                }
             }
             if onSelect != nil { savedAddButton(route, compact: true) }
         }
-        .padding(10)
-        .background(.white, in: RoundedRectangle(cornerRadius: 17))
-        .overlay {
-            RoundedRectangle(cornerRadius: 17)
-                .strokeBorder(ATHLTHPlanDesign.outline.opacity(0.70), lineWidth: 0.8)
-        }
+        .routeLibrarySurface()
     }
 
-    private func routeCard(_ entry: PositionedSavedRoute) -> some View {
+    private func routeCard(_ entry: PositionedSavedRoute, walk: Double, run: Double) -> some View {
         let route = entry.route
         return VStack(alignment: .leading, spacing: 11) {
             Button {
                 markRecent(route)
                 previewRoute = route
             } label: {
-                ZStack(alignment: .bottomTrailing) {
-                    RouteMapSnapshotThumbnail(
-                        route: route,
-                        height: 190,
-                        allowsLiveSnapshot: !routeCardsScrolling
-                    )
-                        .frame(maxWidth: .infinity)
-                        .clipShape(RoundedRectangle(cornerRadius: 15))
-                    Label(tr("Explore", "Utforsk"), systemImage: "arrow.up.left.and.arrow.down.right")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(.regularMaterial, in: Capsule())
-                        .padding(10)
-                }
+                RouteCardMapHeader(route: route, scrolling: routeCardsScrolling,
+                                   proximity: entry.startDistanceKilometers)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(tr("Explore map for \(route.title)", "Utforsk kart for \(route.title)"))
@@ -1088,23 +1034,9 @@ struct SavedRoutesView: View {
                 ATHLTHRouteLibraryDetailLink(id: route.id.uuidString, isPicker: onSelect != nil) {
                     RouteDetailView(route: route, onSelect: detailSelection)
                 } label: {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(route.title)
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let start = route.startName, !start.isEmpty {
-                        Text([start, route.endName].compactMap { $0 }.joined(separator: " → "))
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            .lineLimit(2)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+                    RouteCardHeading(title: route.title, start: route.startName, finish: route.endName, large: true)
                 }
                 .buttonStyle(.plain)
-                Spacer(minLength: 4)
                 if onSelect == nil {
                     LibraryFavoriteButton(
                         kind: .route, itemID: favoriteItemID(route),
@@ -1122,38 +1054,28 @@ struct SavedRoutesView: View {
                         Image(systemName: "ellipsis")
                             .font(.headline)
                             .foregroundStyle(ATHLTHPlanDesign.ink)
-                            .frame(width: 36, height: 36)
+                            .frame(width: 44, height: 44)
                             .background(ATHLTHPlanDesign.warmSurface, in: Circle())
                     }
                 }
             }
 
-            HStack(spacing: 7) {
-                Label(visibilityLabel(route.visibility), systemImage: visibilityIcon(route.visibility))
-                if let proximity = entry.startDistanceKilometers {
-                    Label(String(format: "%.1f km %@", proximity, tr("to start", "til start")),
-                          systemImage: "location")
+            VStack(alignment: .leading, spacing: 7) {
+                RouteCardTerrain(route: route, metadata: trailMetadata(route),
+                                 fallback: visibilityLabel(route.visibility), expanded: true)
+                HStack(spacing: 10) {
+                    Label(visibilityLabel(route.visibility), systemImage: visibilityIcon(route.visibility))
+                    Spacer(minLength: 0)
+                    if let climb = RouteCardPresentation.climb(route.elevationGainMeters) {
+                        Label(climb, systemImage: "mountain.2").monospacedDigit()
+                    }
                 }
-                if let climb = route.elevationGainMeters {
-                    Label("\(Int(climb.rounded())) hm", systemImage: "mountain.2")
-                }
+                .font(.caption.weight(.medium))
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-
-            ATHLTHRouteMetricRibbon(
-                kilometers: route.distanceKilometers,
-                estimatedWalk: durationText(
-                    kilometers: route.distanceKilometers,
-                    paceMinutes: walkPaceMinutes
-                ),
-                estimatedRun: durationText(
-                    kilometers: route.distanceKilometers,
-                    paceMinutes: runPaceMinutes
-                )
-            )
+            ATHLTHRouteMetricRibbon(kilometers: route.distanceKilometers,
+                estimatedWalk: RouteCardPresentation.duration(route.distanceKilometers, pace: walk),
+                estimatedRun: RouteCardPresentation.duration(route.distanceKilometers, pace: run))
 
             HStack(spacing: 12) {
                 ATHLTHRouteLibraryDetailLink(id: route.id.uuidString, isPicker: onSelect != nil) {
@@ -1177,7 +1099,7 @@ struct SavedRoutesView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity, minHeight: 46)
-                            .background(ATHLTHTheme.accentDeep, in: RoundedRectangle(cornerRadius: 13))
+                    .background(ATHLTHPlanDesign.ink, in: RoundedRectangle(cornerRadius: 13))
                     }
                     .buttonStyle(.plain)
                 } else {
@@ -1185,12 +1107,7 @@ struct SavedRoutesView: View {
                 }
             }
         }
-        .padding(12)
-        .background(.white, in: RoundedRectangle(cornerRadius: 20))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20)
-                .strokeBorder(ATHLTHPlanDesign.outline.opacity(0.70), lineWidth: 0.8)
-        }
+        .routeLibrarySurface(inset: 12)
     }
 
     private var filteredEmptyState: some View {

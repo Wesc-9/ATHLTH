@@ -613,7 +613,7 @@ struct RouteMapSnapshotThumbnail: View {
             ATHLTHPlanDesign.selectedSurface
             if points.count >= 2 {
                 Canvas { context, size in
-                    let inset: CGFloat = 20
+                let inset: CGFloat = min(20, min(size.width, size.height) * 0.14)
                     let availableWidth = max(1, size.width - inset * 2)
                     let availableHeight = max(1, size.height - inset * 2)
                     let pathPoints = points.map { point in
@@ -656,19 +656,6 @@ struct RouteMapSnapshotThumbnail: View {
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            Label(
-                ATHLTHLocalization.choose(
-                    english: "Route preview · offline",
-                    norwegian: "Rutevisning · uten nett"
-                ),
-                systemImage: "point.topleft.down.to.point.bottomright.curvepath"
-            )
-            .font(.system(size: 10, weight: .medium))
-            .foregroundStyle(ATHLTHPlanDesign.ink)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(.regularMaterial, in: Capsule())
-            .padding(9)
         }
     }
 

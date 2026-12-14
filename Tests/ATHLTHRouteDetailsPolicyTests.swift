@@ -5,6 +5,30 @@ import XCTest
 
 @MainActor
 final class ATHLTHRouteDetailsPolicyTests: XCTestCase {
+    func testLibraryMetricsHandleShortRoutesAndMissingElevation() {
+        XCTAssertEqual(RouteCardPresentation.distance(0.35), "350 m")
+        XCTAssertEqual(RouteCardPresentation.distance(.nan), "–")
+        XCTAssertEqual(RouteCardPresentation.climb(0), "0 hm")
+        XCTAssertNil(RouteCardPresentation.climb(nil))
+        XCTAssertNil(RouteCardPresentation.climb(-10))
+        XCTAssertNil(RouteCardPresentation.climb(.infinity))
+        XCTAssertEqual(RouteCardPresentation.duration(5, pace: 6), "30 min")
+        XCTAssertEqual(RouteCardPresentation.duration(.infinity, pace: 6), "–")
+    }
+
+    func testLibraryCardShowsSinglePlaceOnlyOnce() {
+        XCTAssertEqual(RouteCardPresentation.endpoints(start: "Lade", finish: "Lade"), "Lade")
+        XCTAssertEqual(RouteCardPresentation.endpoints(start: "Lade", finish: nil), "Lade")
+        XCTAssertNil(RouteCardPresentation.endpoints(start: "Min posisjon", finish: nil))
+    }
+
+    func testLibraryRouteShapesMatchFilterMetadata() {
+        XCTAssertEqual(RouteCardPresentation.documentedShape("CIRCUIT"), .loop)
+        XCTAssertEqual(RouteCardPresentation.documentedShape("out_and_back"), .outAndBack)
+        XCTAssertEqual(RouteCardPresentation.documentedShape("linear"), .pointToPoint)
+        XCTAssertNil(RouteCardPresentation.documentedShape("unknown"))
+    }
+
     private func route(
         coordinates: [RouteCoordinate],
         routeSource: String? = nil
