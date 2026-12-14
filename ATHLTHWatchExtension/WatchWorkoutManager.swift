@@ -9058,6 +9058,16 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         if before != audioCoachActivationGeneration { motionCueGeneration = audioCoachActivationGeneration }
     }
 
+    func speakMotionTempoDeviation() {
+        guard state == .running, audioCoachConfiguration.enabled, !coachSpeechPaused,
+              !speechSynthesizer.isSpeaking, audioCoachActivationTask == nil else { return }
+        let before = audioCoachActivationGeneration
+        speak(coachPhrase(english: "Check your tempo", norwegian: "Sjekk repetisjonstempoet"),
+              priority: .routineCoach, forceLocal: true, rememberForReplay: false,
+              deadline: Date().addingTimeInterval(1.5))
+        if before != audioCoachActivationGeneration { motionCueGeneration = audioCoachActivationGeneration }
+    }
+
     func cancelMotionSpeech() {
         if countdownNumberKey?.hasPrefix("motion:") == true {
             countdownNumberKey = nil
@@ -9082,11 +9092,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
     /// Account-scoped, exercise-specific storage; no calibration for an
     /// unowned workout. Use the stable library ID when available.
-    func motionCalibrationKey(for snapshot: WatchStrengthSessionSnapshot) -> String? {
+    func motionCalibrationKey(for snapshot: WatchStrengthSessionSnapshot, profile: ATHLTHRepMotionProfile) -> String? {
         guard let owner = workoutOwnerID,
               owner == WatchRouteStore.shared.companionAccountID,
-              let profile = snapshot.motionRepProfile,
-              let identity = snapshot.exerciseQueue?.first(where: { $0.index == snapshot.exerciseIndex })?.libraryExerciseID else { return nil }
+              let identity = snapshot.exerciseQueue?.first(where: { $0.index == snapshot.exerciseIndex })?.libraryExerciseID,
+              ATHLTHRepMotionProfile.forLibraryExercise(identity, experimental: true) == profile else { return nil }
         let wrist = WKInterfaceDevice.current().wristLocation.rawValue
         return "athlth.watch.motion.calibration.v2.\(owner.uuidString).\(profile.rawValue).\(identity.uuidString).\(wrist)"
     }

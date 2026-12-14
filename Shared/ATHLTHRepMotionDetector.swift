@@ -3,7 +3,7 @@ import Foundation
 /// Initial heuristic profiles, not validated exercise recognition. Live
 /// selection uses audited catalog identifiers; unknown movements stay manual.
 enum ATHLTHRepMotionProfile: String, Equatable {
-    case generic, curl, lateralRaise
+    case generic, curl, lateralRaise, triceps
 
     static func forExercise(_ name: String?) -> Self? {
         guard let name else { return nil }
@@ -22,7 +22,7 @@ enum ATHLTHRepMotionProfile: String, Equatable {
     }
 
     /// IDs derived from the immutable athlth-native: catalog slugs.
-    static func forLibraryExercise(_ id: UUID?) -> Self? {
+    static func forLibraryExercise(_ id: UUID?, experimental: Bool = false) -> Self? {
         switch id?.uuidString.lowercased() {
         case "eb73c410-e1a7-98dc-36b4-594464a34407", // dumbbell-curl
              "86bcfff3-e067-186b-d563-b35c79a87e93": // hammer-curl
@@ -30,6 +30,15 @@ enum ATHLTHRepMotionProfile: String, Equatable {
         case "e171cb0d-00a2-2eba-435e-aa2b88343d16", // lateral-raise
              "a928c504-6547-3ade-9fbb-0f170bbd8ed4": // lateral-raise-unspecified
             return .lateralRaise
+        case "59a21997-20bf-a6a6-4fcd-c613fd011747", // barbell-curl
+             "a9079335-37b9-3a7e-c0ec-e205322771c7", // cable-curl
+             "7d133a14-cae8-4356-5c15-eb7a8fe14378", // incline-db-curl
+             "09c315a2-9480-c423-3ef3-f8c3989bea76": // bayesian-curl
+            return experimental ? .curl : nil
+        case "2cffdc33-b93e-7c24-10ae-81d47a8ed59f", // triceps-pushdown
+             "66a9b30b-af57-aceb-851e-ffa8fb07133c", // overhead-triceps-extension
+             "0207a806-45ee-e75b-aaed-a864d7e475ed": // skullcrusher
+            return experimental ? .triceps : nil
         default: return nil
         }
     }
@@ -39,10 +48,43 @@ enum ATHLTHRepMotionProfile: String, Equatable {
         case .generic: return 0.60
         case .curl: return 0.65
         case .lateralRaise: return 0.55
+        case .triceps: return 0.70
         }
     }
     var minimumReturn: Double { self == .lateralRaise ? 0.45 : 0.55 }
     var minimumCycleSeconds: Double { self == .generic ? 0.7 : 0.9 }
+}
+
+/// Existing four-phase tempo prescription (eccentric, pause, concentric,
+/// pause). Only unambiguous numeric targets without programmed holds are
+/// eligible for automatic cadence cues: wrist rotation cannot verify holds.
+enum ATHLTHRepMotionTempoTarget {
+    static func seconds(_ raw: String?) -> Double? {
+        guard let raw else { return nil }
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let tokens: [String]
+        if text.contains("-") {
+            tokens = text.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
+        } else if text.count == 4 {
+            tokens = text.map(String.init)
+        } else { return nil }
+        guard tokens.count == 4, tokens.allSatisfy({ $0.count == 1 }),
+              tokens.allSatisfy({ $0.first?.isASCII == true }),
+              let eccentric = Int(tokens[0]), let bottom = Int(tokens[1]),
+              let concentric = Int(tokens[2]), let top = Int(tokens[3]),
+              eccentric > 0, concentric > 0, bottom == 0, top == 0,
+              (2...8).contains(eccentric + concentric) else { return nil }
+        return Double(eccentric + concentric)
+    }
+
+    static func significantlyDifferent(_ cycles: [ATHLTHRepMotionCycle], target: Double) -> Bool {
+        guard cycles.count >= 3, target.isFinite, target > 0 else { return false }
+        let recent = cycles.suffix(3)
+        // All three complete cycles must differ in the same direction.
+        let margin = max(0.6, target * 0.30)
+        return recent.allSatisfy { $0.elapsed >= target + margin } ||
+            recent.allSatisfy { $0.elapsed <= target - margin }
+    }
 }
 
 /// Motion-specific voice frequency, independent of the regular Coach prompts.
@@ -81,12 +123,13 @@ struct ATHLTHRepMotionEvidence: Codable, Hashable {
     let detectedReps: Int
     let confirmedReps: Int
     let cycles: [ATHLTHRepMotionCycle]?
+    var captureWrist: Int? = nil
 
     static func make(summary: ATHLTHRepMotionCycleSummary, detected: Int,
-                     confirmed: Int, uninterrupted: Bool) -> Self? {
+                     confirmed: Int, uninterrupted: Bool, captureWrist: Int? = nil) -> Self? {
         guard summary.count == detected else { return nil }
         return Self(detectedReps: detected, confirmedReps: confirmed,
-                    cycles: summary.timings(confirmed: confirmed, uninterrupted: uninterrupted))
+                    cycles: summary.timings(confirmed: confirmed, uninterrupted: uninterrupted), captureWrist: captureWrist)
             .validated(against: confirmed)
     }
 
@@ -111,6 +154,9 @@ struct ATHLTHRepMotionEvidence: Codable, Hashable {
         return cycles.reduce(0) { $0 + $1.elapsed } / Double(cycles.count)
     }
     var activeSeconds: Double? { cycles.map { $0.reduce(0) { $0 + $1.activeSeconds } } }
+    var suggestsManualCount: Bool {
+        abs(correction) >= 2 && Double(abs(correction)) >= Double(max(1, confirmedReps)) * 0.20
+    }
 
     /// Descriptive timing change, not a diagnosis of fatigue. A minimum of
     /// six complete observed reps is required, with nonoverlapping windows.
@@ -162,7 +208,10 @@ struct ATHLTHRepMotionCycleSummary {
         return ATHLTHRepMotionCalibration(
             profile: profile.rawValue,
             excursion: min(profile.minimumExcursion * 1.35,
-                           max(profile.minimumExcursion * 0.85, smallest * 0.70)))
+                           max(profile.minimumExcursion * 0.85, smallest * 0.70)),
+            confirmedSets: 1,
+            typicalSeconds: cycles.count == count ? cycles.reduce(0) { $0 + $1.elapsed } / Double(count) : nil,
+            typicalExcursion: cycles.count == count ? cycles.reduce(0) { $0 + $1.excursion } / Double(count) : nil)
     }
 }
 
@@ -171,6 +220,8 @@ struct ATHLTHRepMotionCalibration: Codable, Equatable {
     let excursion: Double
     // Optional for previously stored V1 calibrations.
     var confirmedSets: Int? = nil
+    var typicalSeconds: Double? = nil
+    var typicalExcursion: Double? = nil
 
     func incorporating(_ candidate: Self, profile: ATHLTHRepMotionProfile) -> Self {
         guard self.profile == profile.rawValue, candidate.profile == self.profile else { return candidate }
@@ -181,7 +232,16 @@ struct ATHLTHRepMotionCalibration: Codable, Equatable {
         let bounded = min(previous * 1.10, max(previous * 0.90, next))
         return Self(profile: self.profile,
                     excursion: previous + (bounded - previous) / Double(prior + 1),
-                    confirmedSets: min(20, prior + 1))
+                    confirmedSets: min(20, prior + 1),
+                    typicalSeconds: Self.merge(typicalSeconds, candidate.typicalSeconds, prior: prior),
+                    typicalExcursion: Self.merge(typicalExcursion, candidate.typicalExcursion, prior: prior))
+    }
+
+    private static func merge(_ old: Double?, _ new: Double?, prior: Int) -> Double? {
+        guard let new, new.isFinite, new > 0 else { return old }
+        guard let old, old.isFinite, old > 0 else { return new }
+        let bounded = min(old * 1.2, max(old * 0.8, new))
+        return old + (bounded - old) / Double(prior + 1)
     }
 
     func threshold(for profile: ATHLTHRepMotionProfile) -> Double {
@@ -336,10 +396,19 @@ extension WatchStrengthSessionSnapshot {
         isEmbeddedRunningInterval != true && !isResting && !currentExerciseComplete
     }
 
-    var motionRepProfile: ATHLTHRepMotionProfile? {
+    var motionRepProfile: ATHLTHRepMotionProfile? { motionRepProfile(allowExperimental: false) }
+
+    func motionRepProfile(allowExperimental: Bool) -> ATHLTHRepMotionProfile? {
         guard motionRepSetSupported else { return nil }
         return ATHLTHRepMotionProfile.forLibraryExercise(
-            exerciseQueue?.first(where: { $0.index == exerciseIndex })?.libraryExerciseID)
+            exerciseQueue?.first(where: { $0.index == exerciseIndex })?.libraryExerciseID,
+            experimental: allowExperimental)
+    }
+
+    var motionRepPlanTempo: String? {
+        guard let plans = exerciseQueue?.first(where: { $0.index == exerciseIndex })?.setPlans,
+              plans.indices.contains(setIndex) else { return nil }
+        return plans[setIndex].plannedTempo
     }
 
     var motionRepSetKey: ATHLTHRepMotionSetKey? {

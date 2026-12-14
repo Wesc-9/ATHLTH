@@ -1776,6 +1776,7 @@ struct WatchStrengthSetPlan: Codable, Hashable {
     var hybridTargetHeartRateZone: Int? = nil
     var hybridTargetPaceSecondsPerKilometer: Double? = nil
     var hybridTargetDistanceMeters: Double? = nil
+    var plannedTempo: String? = nil
 }
 
 struct WatchStrengthExerciseSummary: Codable, Hashable {

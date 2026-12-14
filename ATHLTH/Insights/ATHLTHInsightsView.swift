@@ -41,6 +41,7 @@ struct ATHLTHInsightsView: View {
     @State private var reports: [ATHLTHPeriodReport] = []
     @State private var trainingDays: [ATHLTHInsightsTrainingDay] = []
     @State private var muscleSummary: ATHLTHInsightsMuscleSummary = .empty
+    @State private var motionInsight: ATHLTHMotionHistoryInsight?
     @State private var muscleRecoveryStatuses: [MuscleRecoveryStatus] = []
     @State private var muscleRecoveryRequest = UUID()
     @State private var muscleRecoveryTask: Task<Void, Never>?
@@ -175,6 +176,7 @@ struct ATHLTHInsightsView: View {
                 reports = []
                 trainingDays = []
                 muscleSummary = .empty
+                motionInsight = nil
                 muscleRecoveryStatuses = []
                 recoverySignalsTask?.cancel()
                 recoverySignalsTask = nil
@@ -360,6 +362,7 @@ struct ATHLTHInsightsView: View {
         let signpost = ATHLTHPerformance.begin("InsightsMuscleDerivedData")
         defer { ATHLTHPerformance.end("InsightsMuscleDerivedData", id: signpost) }
         muscleSummary = ATHLTHInsightsMuscleSummary.make(from: history, at: now)
+        motionInsight = session.signedIn ? ATHLTHMotionHistoryInsight.make(history: history) : nil
     }
 
     private var muscleRecoveryCard: some View {
@@ -450,7 +453,41 @@ struct ATHLTHInsightsView: View {
                 trainingLoad: recoverySnapshot.trainingLoad,
                 trainingDays: trainingDays, reports: reports
             )
+            if let motionInsight { motionInsightCard(motionInsight) }
             recoveryHistoryCard
+        }
+    }
+
+    private func motionInsightCard(_ insight: ATHLTHMotionHistoryInsight) -> some View {
+        insightsPaper {
+            Label("ATHLTH Motion", systemImage: "waveform.path")
+                .font(.headline)
+                .foregroundStyle(ATHLTHInsightsStyle.ink)
+            Text(insight.exerciseName + " · " + tr("\(insight.reps) confirmed reps", "\(insight.reps) bekreftede reps"))
+                .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            HStack {
+                Text(String(format: "%.1f s/rep", insight.currentAverage)).font(.title2.weight(.semibold))
+                Spacer()
+                if let previous = insight.previousAverage {
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text(String(format: "%.1f s/rep", previous)).font(.subheadline.weight(.semibold))
+                        Text(tr("Previous comparable set", "Forrige sammenlignbare sett")).font(.caption2)
+                    }
+                }
+            }.foregroundStyle(ATHLTHInsightsStyle.ink)
+            Text(String(format: tr("%.1f s estimated active movement", "%.1f s estimert aktiv bevegelse"), insight.activeSeconds))
+                .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            if insight.slowerFinalReps {
+                Text(tr("Later reps were slower. Tempo choice, technique and fatigue can all contribute.",
+                        "Senere reps var langsommere. Valgt tempo, teknikk og tretthet kan alle spille inn."))
+                    .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            }
+            if let rpe = insight.rpe {
+                Text(String(format: "RPE %.1f", rpe)).font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            }
+            if let rir = insight.rir {
+                Text(String(format: "RIR %.1f", rir)).font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            }
         }
     }
 

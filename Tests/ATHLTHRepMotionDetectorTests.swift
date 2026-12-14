@@ -245,3 +245,26 @@ extension ATHLTHRepMotionDetectorTests {
         XCTAssertFalse(ATHLTHRepMotionContext.isMoving(acceleration: 0.01, rotation: 0.02))
     }
 }
+
+
+extension ATHLTHRepMotionPersonalizationTests {
+    func testExperimentalProfilesAreExplicitlyOptIn() {
+        let triceps = UUID(uuidString: "2cffdc33-b93e-7c24-10ae-81d47a8ed59f")
+        XCTAssertNil(ATHLTHRepMotionProfile.forLibraryExercise(triceps))
+        XCTAssertEqual(ATHLTHRepMotionProfile.forLibraryExercise(triceps, experimental: true), .triceps)
+        let legPress = UUID(uuidString: "7566bf9e-e97b-cfbe-efc0-2a534d35075f")
+        XCTAssertNil(ATHLTHRepMotionProfile.forLibraryExercise(legPress, experimental: true))
+    }
+
+    func testTempoOnlyAcceptsExplicitNumericNoHoldTargets() {
+        XCTAssertEqual(ATHLTHRepMotionTempoTarget.seconds("3-0-2-0"), 5)
+        XCTAssertEqual(ATHLTHRepMotionTempoTarget.seconds("2020"), 4)
+        XCTAssertNil(ATHLTHRepMotionTempoTarget.seconds("3-1-2-0"))
+        XCTAssertNil(ATHLTHRepMotionTempoTarget.seconds("3-0-X-0"))
+        XCTAssertNil(ATHLTHRepMotionTempoTarget.seconds("slow"))
+        let cycle = ATHLTHRepMotionCycle(elapsed: 2, outwardActive: 0.8, returnActive: 0.8, excursion: 1)
+        XCTAssertTrue(ATHLTHRepMotionTempoTarget.significantlyDifferent(Array(repeating: cycle, count: 3), target: 4))
+        XCTAssertFalse(ATHLTHRepMotionTempoTarget.significantlyDifferent([cycle, cycle], target: 4))
+        XCTAssertFalse(ATHLTHRepMotionTempoTarget.significantlyDifferent(Array(repeating: cycle, count: 3), target: 2))
+    }
+}

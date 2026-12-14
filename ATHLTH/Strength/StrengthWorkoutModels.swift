@@ -1205,3 +1205,54 @@ struct StrengthActiveSummaryProjection {
         return seconds.isFinite ? max(seconds, 0) : 0
     }
 }
+
+
+/// Private, descriptive insight derived from completed, validated Motion
+/// sets. Comparison requires the same library identity, load, reps, tempo
+/// prescription and captured wrist; it is not a fatigue diagnosis.
+struct ATHLTHMotionHistoryInsight: Equatable {
+    let exerciseName: String
+    let reps: Int
+    let currentAverage: Double
+    let previousAverage: Double?
+    let activeSeconds: Double
+    let slowerFinalReps: Bool
+    let rpe: Double?
+    let rir: Double?
+
+    static func make(history: [StrengthWorkoutLog]) -> Self? {
+        let recent = history.filter { $0.endedAt != nil }
+            .sorted { $0.startedAt > $1.startedAt }.prefix(60)
+        for workout in recent {
+            for exercise in workout.exercises.reversed() {
+                guard let identity = exercise.exercise.libraryExerciseID else { continue }
+                for set in exercise.sets.reversed() where set.isWarmUp != true {
+                    guard let evidence = set.verifiedMotionEvidence,
+                          let average = evidence.averageSeconds, let active = evidence.activeSeconds else { continue }
+                    var previous: Double?
+                    if let wrist = evidence.captureWrist {
+                        priorLoop: for prior in recent where prior.startedAt < workout.startedAt {
+                            for previousExercise in prior.exercises where previousExercise.exercise.libraryExerciseID == identity {
+                                for previousSet in previousExercise.sets.reversed() where previousSet.isWarmUp != true {
+                                    guard previousSet.completedWeightKilograms == set.completedWeightKilograms,
+                                          previousSet.completedResistanceLevel == set.completedResistanceLevel,
+                                          previousSet.completedReps == set.completedReps,
+                                          previousSet.plannedTempo == set.plannedTempo,
+                                          let old = previousSet.verifiedMotionEvidence, old.captureWrist == wrist,
+                                          let oldAverage = old.averageSeconds else { continue }
+                                    previous = oldAverage
+                                    break priorLoop
+                                }
+                            }
+                        }
+                    }
+                    return Self(exerciseName: exercise.exercise.name, reps: evidence.confirmedReps,
+                                currentAverage: average, previousAverage: previous, activeSeconds: active,
+                                slowerFinalReps: evidence.finalRepsSlower == true,
+                                rpe: set.rpe, rir: set.rir)
+                }
+            }
+        }
+        return nil
+    }
+}

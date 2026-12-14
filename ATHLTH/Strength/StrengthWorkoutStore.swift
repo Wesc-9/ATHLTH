@@ -2928,7 +2928,8 @@ final class StrengthWorkoutStore: ObservableObject {
                                         hybridTargetPaceSecondsPerKilometer:
                                             set.hybridTargetPaceSecondsPerKilometer,
                                         hybridTargetDistanceMeters:
-                                            set.hybridTargetDistanceMeters
+                                            set.hybridTargetDistanceMeters,
+                                        plannedTempo: set.plannedTempo
                                     )
                                 },
                             isCompleted:
@@ -3162,6 +3163,7 @@ final class StrengthWorkoutStore: ObservableObject {
                                     completedAt: nil,
                                     restSeconds:
                                         plan.restSeconds,
+                                    plannedTempo: plan.plannedTempo,
                                     isWarmUp:
                                         plan.isWarmUp,
                                     targetKind:
