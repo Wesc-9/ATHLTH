@@ -1245,6 +1245,19 @@ private struct CommunityFriendRail: View {
                       friends.contains(where: { realtime.isTrainingNow($0.userID) }) else { return }
                 await realtime.refreshVisibleLiveSessions()
             }
+            if !friends.isEmpty {
+                NavigationLink { TrainTogetherMarketplaceView(openFriendsOnly: true) } label: {
+                    HStack {
+                        Label(tr("Open workouts with friends", "Åpne venneøkter"), systemImage: "person.2.badge.plus")
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption).accessibilityHidden(true)
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .foregroundStyle(CommunityReferenceStyle.darkGold)
+            }
         }
         .foregroundStyle(CommunityReferenceStyle.ink)
         .buttonStyle(.plain)

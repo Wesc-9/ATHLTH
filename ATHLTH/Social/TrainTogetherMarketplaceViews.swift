@@ -10,8 +10,11 @@ struct TrainTogetherMarketplaceView:
     // planner directly, rather than maintaining a second creation form.
     let initialCreationMode: SocialWorkoutParticipationMode?
 
-    init(initialCreationMode: SocialWorkoutParticipationMode? = nil) {
+    @State private var openFriendsOnly: Bool
+
+    init(initialCreationMode: SocialWorkoutParticipationMode? = nil, openFriendsOnly: Bool = false) {
         self.initialCreationMode = initialCreationMode
+        _openFriendsOnly = State(initialValue: openFriendsOnly)
     }
 
     @EnvironmentObject private var session:
@@ -72,13 +75,13 @@ struct TrainTogetherMarketplaceView:
 
                 // This is the same accepted/pending session model as Inbox.
                 // A workout is not recreated when opened from here.
-                if !social.workoutInvites.isEmpty {
+                if !openFriendsOnly && !social.workoutInvites.isEmpty {
                     ATHLTHWorkoutInvitationSection(searchText: searchText)
                 }
 
                 filterBar
 
-                if !ownUpcomingPosts.isEmpty {
+                if !openFriendsOnly && !ownUpcomingPosts.isEmpty {
                     sectionHeader(
                         ATHLTHLocalization.choose(
                             english:
@@ -112,7 +115,7 @@ struct TrainTogetherMarketplaceView:
                     }
                 }
 
-                if !pastJoinedPosts.isEmpty {
+                if !openFriendsOnly && !pastJoinedPosts.isEmpty {
                     sectionHeader(
                         ATHLTHLocalization.choose(
                             english: "Previously planned together",
@@ -161,21 +164,19 @@ struct TrainTogetherMarketplaceView:
                     }
                 }
 
-                sectionHeader(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "Find a workout",
-                        norwegian:
-                            "Finn en økt"
-                    ),
-                    subtitle:
-                        ATHLTHLocalization.choose(
-                            english:
-                                "Ask to join when something fits you.",
-                            norwegian:
-                                "Spør om å bli med når du finner noe som passer."
-                        )
-                )
+                if openFriendsOnly {
+                    sectionHeader(
+                        ATHLTHLocalization.choose(english: "Open workouts with friends", norwegian: "Åpne venneøkter"),
+                        subtitle: ATHLTHLocalization.choose(english: "Upcoming workouts with a free spot and direct sign-up.",
+                                                             norwegian: "Kommende økter med ledig plass og direkte påmelding.")
+                    )
+                } else {
+                    sectionHeader(
+                        ATHLTHLocalization.choose(english: "Find a workout", norwegian: "Finn en økt"),
+                        subtitle: ATHLTHLocalization.choose(english: "Ask to join when something fits you.",
+                                                             norwegian: "Spør om å bli med når du finner noe som passer.")
+                    )
+                }
 
                 if marketplace.isLoading && visiblePosts.isEmpty {
                     ProgressView(
@@ -430,6 +431,13 @@ struct TrainTogetherMarketplaceView:
 
     private var filterBar: some View {
         VStack(spacing: 12) {
+            if openFriendsOnly || !social.mutualFollows.isEmpty {
+                Toggle(ATHLTHLocalization.choose(english: "Open workouts with friends", norwegian: "Åpne venneøkter"),
+                       isOn: $openFriendsOnly)
+                    .font(.subheadline.weight(.medium))
+                    .tint(ATHLTHTheme.accentDeep)
+                    .accessibilityIdentifier("athlth-community-open-friends")
+            }
             // The primary tabs describe HOW people train together.
             // A short first tab keeps both longer Norwegian labels
             // readable on narrow iPhones without horizontal scrolling.
@@ -1006,6 +1014,8 @@ struct TrainTogetherMarketplaceView:
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let now = Date()
         let owner = session.profile.userID
+        let friendIDs: Set<UUID> = openFriendsOnly && session.signedIn && social.currentUserID == owner
+            ? Set(social.mutualFollows.filter { !social.isMuted($0.userID) }.map(\.userID)) : []
         let matching = marketplace.posts
             .filter { post in
                 guard
@@ -1021,6 +1031,12 @@ struct TrainTogetherMarketplaceView:
                     return false
                 }
 
+                if openFriendsOnly {
+                    guard friendIDs.contains(post.creatorID), post.status == .open,
+                          post.spotsLeft > 0, post.resolvedJoinPolicy == .open else { return false }
+                    if let request = marketplace.request(for: post.id, userID: owner),
+                       request.state == .accepted || request.state == .pending { return false }
+                }
                 if !modeFilter.includes(
                     post.resolvedParticipationMode
                 ) {
