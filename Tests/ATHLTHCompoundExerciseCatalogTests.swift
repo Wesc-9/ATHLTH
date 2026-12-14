@@ -32,6 +32,32 @@ final class ATHLTHCompoundExerciseCatalogTests: XCTestCase {
         XCTAssertEqual(hard.blocks, blocks)
     }
 
+    func testTwentyTenPresetUsesEightTwentySecondEffortsAndTenSecondWalkingRecoveries() throws {
+        let blocks = ATHLTHRunningExercisePreset.twentyTen.blocks(in: .main)
+        let efforts = blocks.filter { !$0.isRestOrActiveRecovery }
+        let rests = blocks.filter(\.isRestOrActiveRecovery)
+        XCTAssertEqual(efforts.count, 8)
+        XCTAssertEqual(rests.count, 8)
+        XCTAssertTrue(efforts.allSatisfy {
+            $0.kind == .run && $0.cardioActivity == .running && $0.durationSeconds == 20
+        })
+        XCTAssertTrue(rests.allSatisfy {
+            $0.isActiveRecovery && $0.cardioActivity == .walking && $0.durationSeconds == 10
+        })
+        let id = try XCTUnwrap(blocks.first?.groupID)
+        let summary = try XCTUnwrap(ATHLTHIntervalRecipeEditing.summary(for: id, in: blocks))
+        XCTAssertEqual(summary.rounds, 8)
+        XCTAssertEqual(summary.exactSeconds, 240)
+        let catalog = ATHLTHCompoundExerciseCatalog.build(running: [], workoutCatalog: [], saved: [])
+        let entry = try XCTUnwrap(catalog.first { $0.title == ATHLTHRunningExercisePreset.twentyTen.title })
+        XCTAssertEqual(entry.category, .intervals)
+        XCTAssertFalse(entry.isPersonal)
+        XCTAssertTrue(entry.isRunning)
+        XCTAssertEqual(entry.blocksForReuse().expandedForExecution().count, 16)
+        XCTAssertEqual(ATHLTHCompoundExerciseCatalog.protocolSignature(entry.blocks),
+                       ATHLTHCompoundExerciseCatalog.protocolSignature(blocks))
+    }
+
     func testTwentyTwentyVariantsUseActualEffortsAndSetRecoveryWithoutChangingIdentity() {
         func recipe(_ sets: Int, _ reps: Int, pause: Double, id: String, personal: Bool = false) -> ATHLTHCompoundExercise {
             var blocks: [WorkoutTemplateBlock] = []

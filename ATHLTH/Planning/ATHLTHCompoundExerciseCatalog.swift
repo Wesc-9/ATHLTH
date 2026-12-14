@@ -394,7 +394,7 @@ enum ATHLTHCompoundExerciseCatalog {
                 (ATHLTHRunningExercisePreset.allCases.firstIndex(of: preset) ?? 0) + 1
             ))!
             let category: ATHLTHCompoundExercise.Category? =
-                preset == .fourByFour || preset == .thirtyThirty ||
+                preset == .fourByFour || preset == .thirtyThirty || preset == .twentyTen ||
                 preset == .fortyFiveFifteen || preset == .fiveByThree ||
                 preset == .sixByFourHundred || preset == .fiveByOneKilometer ||
                 preset == .shortIntervals ? .intervals : nil

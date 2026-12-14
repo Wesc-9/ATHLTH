@@ -8,6 +8,8 @@ enum ATHLTHRunningExercisePreset: String, CaseIterable, Identifiable {
     case sixByFourHundred, fiveByOneKilometer, shortIntervals, fartlek
     case sixMinuteTest, cooperTest, oneKilometerTest, fiveKilometerTest
     case tenKilometerTest, longRun, recoveryRun, cooldown
+    // Append new cases: existing catalog source IDs depend on allCases order.
+    case twentyTen
 
     var id: String { rawValue }
 
@@ -23,6 +25,7 @@ enum ATHLTHRunningExercisePreset: String, CaseIterable, Identifiable {
         case .hills: return tr("Hill repeats · 8 × 45 sec", "Bakkedrag · 8 × 45 sek")
         case .fourByFour: return tr("Intervals · 4 × 4 min", "Intervaller · 4 × 4 min")
         case .thirtyThirty: return tr("30/30 · 20 repeats", "30/30 · 20 drag")
+        case .twentyTen: return tr("20/10 intervals · 8 efforts", "20/10-intervaller · 8 drag")
         case .fortyFiveFifteen: return tr("45/15 · 15 repeats", "45/15 · 15 drag")
         case .fiveByThree: return tr("Intervals · 5 × 3 min", "Intervaller · 5 × 3 min")
         case .sixByFourHundred: return tr("Intervals · 6 × 400 m", "Intervaller · 6 × 400 m")
@@ -55,6 +58,7 @@ enum ATHLTHRunningExercisePreset: String, CaseIterable, Identifiable {
         case .hills: return tr("8 hill efforts, jog back down", "8 bakkedrag med rolig jogg ned")
         case .fourByFour: return tr("4 × 4 min · 3 min easy recovery", "4 × 4 min · 3 min rolig pause")
         case .thirtyThirty: return tr("20 × 30 sec fast / 30 sec easy", "20 × 30 sek raskt / 30 sek rolig")
+        case .twentyTen: return tr("8 × 20 sec fast / 10 sec walking", "8 × 20 sek raskt / 10 sek gåpause")
         case .fortyFiveFifteen: return tr("15 × 45 sec fast / 15 sec easy", "15 × 45 sek raskt / 15 sek rolig")
         case .fiveByThree: return tr("5 × 3 min · 90 sec recovery", "5 × 3 min · 90 sek pause")
         case .sixByFourHundred: return tr("6 × 400 m · 90 sec recovery", "6 × 400 m · 90 sek pause")
@@ -130,6 +134,10 @@ enum ATHLTHRunningExercisePreset: String, CaseIterable, Identifiable {
         case .thirtyThirty:
             return Self.intervals(work: 30, recovery: 30,
                                   rounds: 20, effort: 8, phase: phase,
+                                  activeRecovery: true)
+        case .twentyTen:
+            return Self.intervals(work: 20, recovery: 10,
+                                  rounds: 8, effort: 8, phase: phase,
                                   activeRecovery: true)
         case .fortyFiveFifteen:
             return Self.intervals(work: 45, recovery: 15,
