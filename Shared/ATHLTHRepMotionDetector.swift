@@ -60,3 +60,36 @@ struct ATHLTHRepMotionDetector {
         return count
     }
 }
+
+
+/// A count is tied to exactly one started effort, not merely an exercise name.
+/// Shared by the Watch UI and the final command guard.
+struct ATHLTHRepMotionSetKey: Equatable {
+    let workoutID: UUID
+    let exerciseIndex: Int
+    let setIndex: Int
+    let effortStartedAt: Date
+}
+
+extension WatchStrengthSessionSnapshot {
+    var motionRepSetSupported: Bool {
+        hasExercisePrescription && exerciseName != nil &&
+        targetKindRaw == "reps" && inputMode != .iPhone &&
+        isEmbeddedRunningInterval != true && !isResting && !currentExerciseComplete
+    }
+
+    var motionRepSetKey: ATHLTHRepMotionSetKey? {
+        guard motionRepSetSupported, let setEffortStartedAt else { return nil }
+        return ATHLTHRepMotionSetKey(workoutID: workoutID, exerciseIndex: exerciseIndex,
+                                    setIndex: setIndex, effortStartedAt: setEffortStartedAt)
+    }
+}
+
+enum ATHLTHRepMotionCountPolicy {
+    static func increment(_ count: Int) -> Int { min(100, max(0, count) + 1) }
+    static func decrement(_ count: Int) -> Int { max(0, min(100, count) - 1) }
+    static func canConfirm(_ count: Int, expected: ATHLTHRepMotionSetKey,
+                           current: ATHLTHRepMotionSetKey?) -> Bool {
+        (0...100).contains(count) && expected == current
+    }
+}

@@ -34,3 +34,26 @@ final class ATHLTHRepMotionDetectorTests: XCTestCase {
         XCTAssertEqual(detector.count, 0)
     }
 }
+
+
+final class ATHLTHRepMotionCountPolicyTests: XCTestCase {
+    func testManualCountingBounds() {
+        XCTAssertEqual(ATHLTHRepMotionCountPolicy.increment(0), 1)
+        XCTAssertEqual(ATHLTHRepMotionCountPolicy.increment(100), 100)
+        XCTAssertEqual(ATHLTHRepMotionCountPolicy.decrement(0), 0)
+        XCTAssertEqual(ATHLTHRepMotionCountPolicy.decrement(8), 7)
+    }
+
+    func testConfirmationCannotCrossSetsOrRestartedEfforts() {
+        let id = UUID()
+        let started = Date(timeIntervalSince1970: 100)
+        let expected = ATHLTHRepMotionSetKey(workoutID: id, exerciseIndex: 1, setIndex: 2, effortStartedAt: started)
+        XCTAssertTrue(ATHLTHRepMotionCountPolicy.canConfirm(12, expected: expected, current: expected))
+        XCTAssertFalse(ATHLTHRepMotionCountPolicy.canConfirm(101, expected: expected, current: expected))
+        XCTAssertFalse(ATHLTHRepMotionCountPolicy.canConfirm(12, expected: expected, current: nil))
+        XCTAssertFalse(ATHLTHRepMotionCountPolicy.canConfirm(12, expected: expected,
+            current: ATHLTHRepMotionSetKey(workoutID: id, exerciseIndex: 1, setIndex: 3, effortStartedAt: started)))
+        XCTAssertFalse(ATHLTHRepMotionCountPolicy.canConfirm(12, expected: expected,
+            current: ATHLTHRepMotionSetKey(workoutID: id, exerciseIndex: 1, setIndex: 2, effortStartedAt: started.addingTimeInterval(1))))
+    }
+}

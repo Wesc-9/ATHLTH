@@ -446,6 +446,8 @@ jobs:
             -only-testing:ATHLTHTests/AudioCoachVoiceRoutingTests \
             -only-testing:ATHLTHTests/ATHLTHAudioCoachSmartPromptsTests \
             -only-testing:ATHLTHTests/ATHLTHMotionResponseWindowTests \
+            -only-testing:ATHLTHTests/ATHLTHRepMotionCountPolicyTests \
+            -only-testing:ATHLTHTests/ATHLTHRepMotionDetectorTests \
             -only-testing:ATHLTHTests/ATHLTHHeadMotionLabTests \
             -only-testing:ATHLTHTests/ATHLTHSpotifyIntervalCuePolicyTests \
             -only-testing:ATHLTHTests/ATHLTHSpotifySmartMusicTests \

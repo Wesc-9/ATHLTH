@@ -2934,11 +2934,22 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     }
 
     func completeStrengthSet() {
-        guard !strengthActionPending,
-              let snapshot =
-                strengthSession
-        else {
-            return
+        _ = completeStrengthSet(confirmedMotionReps: nil, expectedMotionSet: nil)
+    }
+
+    func completeMotionStrengthSet(reps: Int, expected: ATHLTHRepMotionSetKey) -> Bool {
+        completeStrengthSet(confirmedMotionReps: reps, expectedMotionSet: expected)
+    }
+
+    private func completeStrengthSet(confirmedMotionReps: Int?, expectedMotionSet: ATHLTHRepMotionSetKey?) -> Bool {
+        guard !strengthActionPending, var snapshot = strengthSession else { return false }
+        if let reps = confirmedMotionReps {
+            guard state == .running, let expectedMotionSet,
+                  ATHLTHRepMotionCountPolicy.canConfirm(reps, expected: expectedMotionSet,
+                    current: snapshot.motionRepSetKey) else { return false }
+            // Put the confirmed count directly into the existing durable complete
+            // command. No independent draft message can race the completion.
+            snapshot.draftReps = reps
         }
 
         if snapshot.requiresCompanionExecutionOrder == true && !strengthCompanionReachable {
@@ -2946,7 +2957,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 english: "Reconnect to iPhone to continue the custom workout order.",
                 norwegian: "Koble til iPhone for å fortsette med den tilpassede øvelsesrekkefølgen."
             )
-            return
+            return false
         }
         let completedAt = Date()
         guard ATHLTHStrengthModeClockPolicy.permitsCompletion(
@@ -2960,7 +2971,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         ) else {
             // Keep the pending set available for an explicit skip; do not
             // optimistically claim it was performed outside the clock window.
-            return
+            return false
         }
         let freeRun = snapshot.isEmbeddedRunningInterval == true && snapshot.embeddedRunningPhaseKind == "free"
         var freeDuration: Int?
@@ -2969,7 +2980,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             guard state == .running || state == .paused,
                   let anchor = hybridDistanceAnchor, anchor.isFreePart == true,
                   anchor.matches(snapshot), let duration = anchor.activeDurationSeconds(workoutActiveSeconds: elapsedTime),
-                  duration > 0 else { return }
+                  duration > 0 else { return false }
             freeDuration = duration
             freeDistance = anchor.measuredProgress(totalMeters: distanceMeters).flatMap { $0 > 0 ? $0 : nil }
         }
@@ -3024,7 +3035,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         if sent && snapshot.requiresCompanionExecutionOrder == true {
             publish { self.strengthActionPending = true }
             requestStrengthSnapshot()
-            return
+            return true
         }
         if sent {
             // Watch is the local source of truth for interaction. Advance
@@ -3035,6 +3046,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 snapshot
             )
         }
+        return sent
     }
 
     /// Omit only the current pending set. The durable command is replayed on

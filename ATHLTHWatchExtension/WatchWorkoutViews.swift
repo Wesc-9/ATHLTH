@@ -946,10 +946,7 @@ struct WatchActiveWorkoutView: View {
                         }
                     }
 
-                    Button {
-                        workoutManager
-                            .completeStrengthSet()
-                    } label: {
+                    WatchMotionCompleteSetButton(snapshot: snapshot) {
                         Label(
                             workoutManager
                                 .strengthActionPending
@@ -1008,10 +1005,7 @@ struct WatchActiveWorkoutView: View {
                     .tint(
                         WatchTheme.liveAction
                     )
-                    .handGestureShortcut(.primaryAction, isEnabled:
-                        snapshot.setEffortStartedAt != nil &&
-                        !snapshot.isResting && !snapshot.currentExerciseComplete &&
-                        !workoutManager.strengthActionPending)
+
                     .disabled(
                         workoutManager
                             .strengthActionPending
@@ -2065,9 +2059,7 @@ struct WatchActiveWorkoutView: View {
                     }
                 }
 
-                Button {
-                    workoutManager.completeStrengthSet()
-                } label: {
+                WatchMotionCompleteSetButton(snapshot: snapshot) {
                     Label(
                         workoutManager.strengthActionPending
                             ? ATHLTHLocalization.choose(
@@ -2102,10 +2094,7 @@ struct WatchActiveWorkoutView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(WatchTheme.green)
-                .handGestureShortcut(.primaryAction, isEnabled:
-                    snapshot.setEffortStartedAt != nil &&
-                    !snapshot.isResting && !snapshot.currentExerciseComplete &&
-                    !workoutManager.strengthActionPending)
+
                 .disabled(workoutManager.strengthActionPending)
 
                 WatchStrengthCrownControl(

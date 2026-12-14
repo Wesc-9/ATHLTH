@@ -1,7 +1,7 @@
 import SwiftUI
 
 private enum WatchShortcutDestination: Hashable {
-    case routes, ghostRace, favoriteWorkouts, favoriteRoutes, sent, planned, recommendation, dailyForm, connection, walking, running, other, more
+    case routes, ghostRace, favoriteWorkouts, favoriteRoutes, sent, planned, recommendation, dailyForm, connection, walking, running, other, more, motion
 }
 
 struct WatchHomeView: View {
@@ -107,6 +107,7 @@ struct WatchHomeView: View {
                 case .walking: activityPage(.walking)
                 case .running: activityPage(.running)
                 case .more: morePage
+                case .motion: WatchMotionSettingsView()
                 }
             }
         }
@@ -322,6 +323,7 @@ struct WatchHomeView: View {
                          count: sent.isEmpty ? nil : sent.count)
             moreShortcut(.favoriteRoutes, icon: "map", title: tr("Favorite routes", "Favorittruter"))
             moreShortcut(.recommendation, icon: "bolt.fill", title: tr("Recommended", "Anbefalt økt"))
+            moreShortcut(.motion, icon: "gyroscope", title: "ATHLTH Motion")
         }
     }
 
