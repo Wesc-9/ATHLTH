@@ -2903,7 +2903,9 @@ final class AIProgramService {
                 var ordered = scored.sorted {
                     $0.score == $1.score ? $0.entry.canonicalName < $1.entry.canonicalName : $0.score > $1.score
                 }.map(\.entry)
-                if composeSingleWorkout {
+                if composeSingleWorkout || profile == profiles.first {
+                    // One bounded movement-ranking pass for a multi-week plan,
+                    // then deterministic coverage and progression across profiles.
                     // Give the same private model actual exercise candidates,
                     // not only completed workouts. Keep a diverse bounded
                     // shortlist and retain the rest for deterministic coverage.
@@ -2936,7 +2938,7 @@ final class AIProgramService {
                     }
                     if let ranking = try await ATHLTHIntelligenceEngine.localPlanningOrder(
                         options: options, context: ATHLTHUniversalCoachPolicy.rankingContext +
-                            "\nRank individual movements for this session; favor target muscles, relevant familiar exercises and complementary movement patterns. Goal: " +
+                            "\nRank individual movements for the requested training goal. Prefer foundational compound exercises and complementary movements, avoid redundant exercises, use the athlete's experience and available equipment, and retain comparable movements for progression across weeks. Goal: " +
                             trainingGoal + " " + sessionGoal + "\nSelected muscles: " + selectedMuscleGroups.sorted().joined(separator: ", ")) {
                         let preferred = ranking.filter { shortlist.indices.contains($0) }.map { shortlist[$0] }
                         let ids = Set(preferred.map(\.id))
@@ -3054,8 +3056,11 @@ final class AIProgramService {
                     let conventional = composeSingleWorkout
                         ? ATHLTHUniversalCoachPolicy.uniformStrengthBlocks(exercises)
                         : ATHLTHUnifiedWorkout.editorBlocks(from: workout)
-                    let prepared = ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation(
-                        conventional, minutes: minutes)
+                    let fitted = !composeSingleWorkout && minutes >= 45 && !request.aiChoosesDuration
+                        ? ATHLTHUniversalCoachPolicy.fitLongStrengthSession(conventional, minutes: minutes, fullBody: profile == .fullBody)
+                        : []
+                    let prepared = fitted.isEmpty ? ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation(
+                        conventional, minutes: minutes) : fitted
                     let estimated = ATHLTHWorkoutDurationEstimator.previewSeconds(for: prepared).map { Int(ceil($0 / 60)) } ?? minutes
                     ATHLTHUnifiedWorkout.apply(blocks: prepared,
                         title: workout.title, routeID: nil, estimatedMinutes: estimated, to: &workout)
@@ -3671,6 +3676,7 @@ final class AIProgramService {
                         defaultActivity: workout.kind == .walking ? .walking : .running) {
                         workout.durationMinutes = Int(ceil(seconds / 60))
                     }
+                    var durationReason: String?
                     if !request.aiChoosesDuration, let actual = workout.durationMinutes,
                        actual < minutes - max(5, minutes / 6) {
                         let explanation: String
@@ -3688,9 +3694,9 @@ final class AIProgramService {
                                 english: "Shorter than requested: the compatible executable recipe did not fill the target duration. Review before approval.",
                                 norwegian: "Kortere enn ønsket: den kompatible, gjennomførbare økten fyller ikke ønsket varighet. Se over før godkjenning.")
                         }
-                        workout.notes = (workout.notes ?? "") + "\n" +
-                            ATHLTHLocalization.choose(english: "Requested \(minutes) min · estimated \(actual) min. ",
+                        durationReason = ATHLTHLocalization.choose(english: "Requested \(minutes) min · estimated \(actual) min. ",
                                 norwegian: "Ønsket \(minutes) min · estimert \(actual) min. ") + explanation
+                        workout.notes = (workout.notes ?? "") + "\n" + (durationReason ?? "")
                     }
                     if [.running, .walking].contains(workout.kind) {
                         weekEnduranceCount[selectedMode, default: 0] += 1
@@ -3709,6 +3715,7 @@ final class AIProgramService {
                     var reasons = [composedIDs.contains(source.id)
                         ? ATHLTHLocalization.choose(english: "Composed from eligible library exercises or activities.", norwegian: "Satt sammen av aktuelle øvelser eller aktiviteter fra biblioteket.")
                         : ATHLTHLocalization.choose(english: "Selected an existing compatible library recipe.", norwegian: "Valgt blant kompatible treningsøkter i biblioteket.")]
+                    if let durationReason { reasons.insert(durationReason, at: 0) }
                     if preferLighter && !lighter.isEmpty && lighter.count < eligibleIndices.count {
                         reasons.append(ATHLTHLocalization.choose(
                             english: recoveryStart ? "A lighter session fits your recovery start." : "A lighter session separates demanding training days.",
