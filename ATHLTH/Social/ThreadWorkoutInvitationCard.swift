@@ -79,11 +79,7 @@ struct ThreadWorkoutInvitationCard: View {
                 ? ATHLTHLocalization.choose(english: "Awaiting reply", norwegian: "Venter på svar")
                 : ATHLTHLocalization.choose(english: "Invitation received", norwegian: "Venter på ditt svar")
         case .accepted:
-            return workout.allowInviteeExercises == true
-                ? ATHLTHLocalization.choose(
-                    english: "Building workout together",
-                    norwegian: "Bygger økt sammen")
-                : ATHLTHLocalization.choose(english: "Accepted", norwegian: "Godtatt")
+            return ATHLTHLocalization.choose(english: "Invitation accepted", norwegian: "Invitasjonen er godtatt")
         case .declined:
             return ATHLTHLocalization.choose(english: "Declined", norwegian: "Avslått")
         case .cancelled:
@@ -105,8 +101,11 @@ struct ThreadWorkoutInvitationCard: View {
                 showingDetails = true
             } label: {
                 HStack(alignment: .center, spacing: 11) {
-                    SocialAvatar(profile: friend, size: 52)
-                        .accessibilityLabel(friend.resolvedName)
+                    Image(systemName: workout.kind.systemImage)
+                        .font(.title3.weight(.medium))
+                        .foregroundStyle(ATHLTHTheme.accentDeep)
+                        .frame(width: 44, height: 44)
+                        .background(ATHLTHTheme.accentSoft, in: RoundedRectangle(cornerRadius: 12))
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(workout.title)
@@ -127,7 +126,7 @@ struct ThreadWorkoutInvitationCard: View {
             }
             .buttonStyle(.plain)
 
-            if state == .cancelled {
+            if state == .cancelled || state == .declined {
                 // Deliberately just a title, red state and a quiet date for history.
                 if let start = workout.scheduledStart {
                     Text(start.formatted(date: .abbreviated, time: .shortened))
@@ -135,8 +134,7 @@ struct ThreadWorkoutInvitationCard: View {
                         .foregroundStyle(ATHLTHTheme.mutedText)
                 }
             } else {
-                ATHLTHInvitePreviewLine(workout: workout)
-
+                Divider().overlay(ATHLTHTheme.border)
                 VStack(alignment: .leading, spacing: 6) {
                     Label(workout.trainTogetherMode == .sameWorkout
                           ? ATHLTHLocalization.choose(english: "Same time, different locations", norwegian: "Samme tid, hvert vårt sted")
@@ -174,6 +172,13 @@ struct ThreadWorkoutInvitationCard: View {
                     .disabled(isResponding)
                 }
 
+                if state == .accepted {
+                    Button { showingDetails = true } label: {
+                        Label(ATHLTHLocalization.choose(english: "Open training room", norwegian: "Åpne treningsrom"), systemImage: "arrow.right.circle")
+                            .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
+                    }.buttonStyle(.borderedProminent).tint(ATHLTHTheme.accentDeep)
+                }
+
                 if state.canRespond && !isMine {
                     HStack {
                         Button(ATHLTHLocalization.choose(english: "View workout", norwegian: "Se økt")) {
@@ -195,9 +200,9 @@ struct ThreadWorkoutInvitationCard: View {
                 }
             }
         }
-        .padding(18)
-        .frame(maxWidth: 310, alignment: .leading)
-        .athlthTrainTogetherCard(radius: 24)
+        .padding(state == .cancelled || state == .declined ? 12 : 14)
+        .frame(maxWidth: 320, alignment: .leading)
+        .athlthTrainTogetherCard(radius: 18)
         .confirmationDialog(
             ATHLTHLocalization.choose(english: "Withdraw invitation?", norwegian: "Trekke tilbake invitasjonen?"),
             isPresented: $confirmingWithdrawal, titleVisibility: .visible

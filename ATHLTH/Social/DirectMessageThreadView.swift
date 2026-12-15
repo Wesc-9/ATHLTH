@@ -46,6 +46,7 @@ struct DirectMessageThreadView: View {
     @State private var respondingToProposalID: UUID?
     @State private var challengeDetailsDestination: ThreadChallengeDetailsDestination?
     @State private var showingFriendProfile = false
+    @State private var pinnedWorkout: ThreadPinnedWorkout?
     @State private var cancellingChallengeID: UUID?
     @State private var cancellationError: String?
     @State private var undoSendError: String?
@@ -66,6 +67,8 @@ struct DirectMessageThreadView: View {
                         maxWidth: .infinity
                     )
                     .zIndex(0)
+
+                if let next = nextSharedWorkout { nextWorkoutBar(next) }
 
                 Group {
                     if let conversationID {
@@ -118,18 +121,8 @@ struct DirectMessageThreadView: View {
                     maxWidth: .infinity,
                     maxHeight: .infinity
                 )
-                .athlthConversationPanelChrome()
-                .padding(
-                    .horizontal,
-                    6
-                )
-                // The white conversation sheet intentionally overlaps
-                // the lower part of the hero image, matching the rest
-                // of ATHLTH's pinned-card visual language.
-                .padding(
-                    .top,
-                    -52
-                )
+                .background(ATHLTHPlanDesign.canvas)
+                .padding(.top, 0)
                 .zIndex(2)
             }
         }
@@ -273,6 +266,14 @@ struct DirectMessageThreadView: View {
         } message: {
             Text(plannedInviteError ?? "")
         }
+        .sheet(item: $pinnedWorkout) { item in
+            NavigationStack {
+                TrainTogetherLiveDraftRoomView(sourceWorkoutID: item.id, fallbackWorkout: item.workout,
+                    showsClose: true,
+                    invitationResponse: item.canRespond ? { respondToPlannedInvite(item.invitation, accept: true) } : nil,
+                    invitationDecline: item.canRespond ? { respondToPlannedInvite(item.invitation, accept: false) } : nil)
+            }.presentationDetents([.large])
+        }
         .sheet(isPresented: $showingFriendProfile) {
             NavigationStack {
                 FriendProfileView(userID: friend.userID)
@@ -359,6 +360,53 @@ struct DirectMessageThreadView: View {
         }
     }
 
+    private var nextSharedWorkout: ThreadPinnedWorkout? {
+        guard let conversationID, currentConversation?.requestStatus == .accepted else { return nil }
+        let messages = messaging.messages(in: conversationID)
+        return renderMemo.pinned(messages: messages, owner: session.profile.userID, friend: friend.userID) {
+            let grouped = Dictionary(grouping: messages, by: \.sourceObjectID)
+            return messages.compactMap { invitation -> ThreadPinnedWorkout? in
+                guard invitation.deletedAt == nil, invitation.attachmentKind == .workout,
+                      invitation.shareVersion == 2, let id = invitation.sourceObjectID,
+                      let original = invitation.decodeSnapshot(PlannedSession.self),
+                      original.trainTogetherMode != nil,
+                      Set([invitation.senderID, invitation.recipientID]) == Set([session.profile.userID, friend.userID])
+                      else { return nil }
+                let related = grouped[id] ?? []
+                let response = plannedInviteResponse(for: invitation, in: related)
+                let lifecycle = latestWorkoutLifecycle(for: invitation, in: related)
+                guard lifecycle?.kind != .cancelled, response?.decision != .declined else { return nil }
+                let workout = latestSharedWorkout(for: invitation, in: related) ?? original
+                guard let date = workout.scheduledStart, date > Date() else { return nil }
+                return ThreadPinnedWorkout(id: id, workout: workout, invitation: invitation,
+                    canRespond: invitation.senderID == friend.userID && response == nil)
+            }.min { ($0.workout.scheduledStart ?? .distantFuture) < ($1.workout.scheduledStart ?? .distantFuture) }
+        }
+    }
+
+    private func nextWorkoutBar(_ item: ThreadPinnedWorkout) -> some View {
+        Button { pinnedWorkout = item } label: {
+            HStack(spacing: 12) {
+                Image(systemName: item.workout.kind.systemImage)
+                    .font(.body.weight(.semibold)).foregroundStyle(ATHLTHTheme.accentDeep)
+                    .frame(width: 36, height: 36)
+                    .background(ATHLTHTheme.accentSoft, in: RoundedRectangle(cornerRadius: 10))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(ATHLTHLocalization.choose(english: "Next shared workout", norwegian: "Neste fellesøkt"))
+                        .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(item.workout.title + " · " + (item.workout.scheduledStart?.formatted(date: .abbreviated, time: .shortened) ?? ""))
+                        .font(.subheadline.weight(.medium)).foregroundStyle(ATHLTHTheme.primaryText).lineLimit(2)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTheme.mutedText)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(ATHLTHPlanDesign.surface)
+        }.buttonStyle(.plain)
+        .accessibilityIdentifier("athlth-thread-next-workout")
+    }
+
     private var threadHero: some View {
         ATHLTHConversationHero(
             title:
@@ -366,6 +414,7 @@ struct DirectMessageThreadView: View {
             subtitle:
                 threadStatusText,
             backgroundAsset: ATHLTHConversationArtwork.directMessageHeader,
+            heroHeight: 132,
             onBack: {
                 dismiss()
             },
@@ -575,7 +624,7 @@ struct DirectMessageThreadView: View {
 
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 10) {
+                LazyVStack(spacing: 6) {
                     if canLoadOlder {
                         Button {
                             loadOlderThreadPage(conversationID, anchor: timeline.first?.id,
@@ -619,7 +668,15 @@ struct DirectMessageThreadView: View {
                         )
                     }
 
-                    ForEach(timeline) { item in
+                    ForEach(Array(timeline.enumerated()), id: \.element.id) { index, item in
+                        if index == 0 || !Calendar.current.isDate(timeline[index - 1].createdAt, inSameDayAs: item.createdAt) {
+                            HStack(spacing: 10) {
+                                Rectangle().fill(ATHLTHTheme.border).frame(height: 1)
+                                Text(item.createdAt.formatted(date: .abbreviated, time: .omitted))
+                                    .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                                Rectangle().fill(ATHLTHTheme.border).frame(height: 1)
+                            }.padding(.vertical, 8)
+                        }
                         switch item {
                         case .message(let message):
                             let details = renderMemo.details(for: message) {
@@ -637,6 +694,7 @@ struct DirectMessageThreadView: View {
                                 : nil
                             MessageBubble(
                                 message: message,
+                                endsMessageGroup: index + 1 == timeline.count || !timeline[index + 1].continuesTextGroup(after: message),
                                 renderMemo: renderMemo,
                                 linkedChallenge: challengeID.flatMap { renderMemo.challenge(id: $0) },
                                 friend: friend,
@@ -1157,7 +1215,7 @@ struct DirectMessageThreadView: View {
         challengeInvitations: [(challenge: ATHLTHChallenge, invitedAt: Date)]
     ) -> [ThreadTimelineItem] {
         (
-            messages.map { ThreadTimelineItem.message($0) } +
+            ATHLTHDirectMessagePresentationPolicy.visibleMessages(messages).map { ThreadTimelineItem.message($0) } +
             lifecycleEvents.map { ThreadTimelineItem.challengeEvent($0) } +
             challengeInvitations.map {
                 ThreadTimelineItem.challengeInvite($0.challenge, $0.invitedAt)
@@ -2789,8 +2847,10 @@ struct DirectMessageThreadView: View {
             .filter {
                 $0.attachmentKind == .workout &&
                 $0.shareVersion == 3 &&
+                $0.deletedAt == nil &&
                 $0.sourceObjectID == sourceID &&
-                $0.senderID == responderID
+                $0.senderID == responderID && $0.recipientID == invitation.senderID &&
+                $0.conversationID == invitation.conversationID
             }
             .sorted { $0.createdAt > $1.createdAt }
             .compactMap {
@@ -2910,19 +2970,11 @@ struct DirectMessageThreadView: View {
                     sourceOwnerID: invitation.senderID,
                     shareVersion: 3
                 )
-                let body = accept
-                    ? ATHLTHLocalization.choose(
-                        english: "I will join the planned workout.",
-                        norwegian: "Jeg blir med på den planlagte økten."
-                    )
-                    : ATHLTHLocalization.choose(
-                        english: "I cannot join this workout.",
-                        norwegian: "Jeg kan ikke bli med på denne økten."
-                    )
+                // The structured response carries the decision and notification metadata.
                 guard await messaging.send(
                     to: friend.userID,
                     conversationID: conversationID,
-                    body: body,
+                    body: nil,
                     attachment: shared
                 ) else {
                     plannedInviteError = messaging.errorMessage ??
@@ -3078,7 +3130,31 @@ private struct ThreadMessageDetails {
     let challengeChangeResponse: ChallengeChangeProposalResponse?
 }
 
+private struct ThreadPinnedWorkout: Identifiable {
+    let id: UUID
+    let workout: PlannedSession
+    let invitation: DirectMessageRecord
+    let canRespond: Bool
+}
+
 private final class ThreadRenderMemo {
+    private var pinnedMessages: [DirectMessageRecord] = []
+    private var pinnedOwner: UUID?
+    private var pinnedFriend: UUID?
+    private var pinnedValue: ThreadPinnedWorkout?
+
+    func pinned(messages: [DirectMessageRecord], owner: UUID, friend: UUID,
+                build: () -> ThreadPinnedWorkout?) -> ThreadPinnedWorkout? {
+        if pinnedOwner != owner || pinnedFriend != friend || pinnedMessages != messages ||
+            (pinnedValue?.workout.scheduledStart.map { $0 <= Date() } ?? false) {
+            pinnedMessages = messages
+            pinnedOwner = owner
+            pinnedFriend = friend
+            pinnedValue = build()
+        }
+        return pinnedValue
+    }
+
     private var conversation: UUID?
     private var owner: UUID?
     private var friend: UUID?
@@ -3202,6 +3278,11 @@ private enum ThreadTimelineItem: Identifiable {
             return "challenge-event:" +
                 event.id
         }
+    }
+
+    func continuesTextGroup(after message: DirectMessageRecord) -> Bool {
+        guard case .message(let next) = self else { return false }
+        return ATHLTHDirectMessagePresentationPolicy.groups(message, next)
     }
 
     var createdAt: Date {
@@ -3661,6 +3742,7 @@ private struct ThreadChallengeTimelineRow: View {
 
 private struct MessageBubble: View {
     let message: DirectMessageRecord
+    let endsMessageGroup: Bool
     let renderMemo: ThreadRenderMemo
     let linkedChallenge: ATHLTHChallenge?
     let friend: SocialProfileCard
@@ -3887,7 +3969,8 @@ private struct MessageBubble: View {
     var body: some View {
         HStack(alignment: .bottom, spacing: 8) {
             if !isMine {
-                senderAvatar(friend)
+                if endsMessageGroup { senderAvatar(friend) }
+                else { Color.clear.frame(width: 32, height: 1).accessibilityHidden(true) }
             } else {
                 Spacer(minLength: 48)
             }
@@ -4188,7 +4271,7 @@ private struct MessageBubble: View {
                     .padding(13)
                     .frame(maxWidth: 300, alignment: .leading)
                     .background(
-                        Color.white,
+                        ATHLTHPlanDesign.surface,
                         in: RoundedRectangle(cornerRadius: 18, style: .continuous)
                     )
                     .overlay {
@@ -4201,7 +4284,7 @@ private struct MessageBubble: View {
                 // Keep the message body for push previews, but never duplicate
                 // a long invitation as a second chat bubble (also for history).
                 if let body = message.body,
-                   !body.isEmpty && !isPlannedInvitation && !isStructuredWorkoutStatus {
+                   !body.isEmpty && !isPlannedInvitation && !isPlannedInviteResponse && !isStructuredWorkoutStatus {
                     Text(body)
                         .font(.body)
                         .foregroundStyle(
@@ -4220,7 +4303,7 @@ private struct MessageBubble: View {
                             11
                         )
                         .background(
-                            isMine ? ATHLTHPlanDesign.outgoingMessage : Color.white,
+                            isMine ? ATHLTHPlanDesign.outgoingMessage : ATHLTHPlanDesign.surface,
                             in: RoundedRectangle(cornerRadius: 20, style: .continuous)
                         )
                         .overlay {
@@ -4239,6 +4322,7 @@ private struct MessageBubble: View {
 
                 }
 
+                if endsMessageGroup {
                 HStack(spacing: 4) {
                     Text(message.createdAt.formatted(date: .omitted, time: .shortened))
                     if isMine {
@@ -4250,7 +4334,8 @@ private struct MessageBubble: View {
                     }
                 }
                 .font(.caption2)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
+                }
             }
 
             if !isMine {

@@ -118,3 +118,32 @@ final class ATHLTHDirectMessageDeliveryTests: XCTestCase {
         XCTAssertNotEqual(message().id, message().id)
     }
 }
+
+
+final class ATHLTHDirectMessagePresentationTests: XCTestCase {
+    private func row(sender: UUID, recipient: UUID, thread: UUID, at: Date,
+                     kind: String? = nil, version: Int = 1, source: UUID? = nil,
+                     payload: String? = nil) -> DirectMessageRecord {
+        DirectMessageRecord(id: UUID(), conversationID: thread, senderID: sender, recipientID: recipient,
+            body: kind == nil ? "Hei" : nil, attachmentKindRaw: kind, attachmentTitle: nil,
+            attachmentSubtitle: nil, attachmentPayload: payload, shareVersion: version,
+            sourceObjectID: source, sourceOwnerID: nil, createdAt: at, readAt: nil, deletedAt: nil)
+    }
+
+    func testTextGroupsNeverCrossSenderOrTimeWindow() {
+        let a = UUID(), b = UUID(), thread = UUID(), now = Date()
+        let first = row(sender: a, recipient: b, thread: thread, at: now)
+        XCTAssertTrue(ATHLTHDirectMessagePresentationPolicy.groups(first, row(sender: a, recipient: b, thread: thread, at: now.addingTimeInterval(30))))
+        XCTAssertFalse(ATHLTHDirectMessagePresentationPolicy.groups(first, row(sender: b, recipient: a, thread: thread, at: now.addingTimeInterval(30))))
+        XCTAssertFalse(ATHLTHDirectMessagePresentationPolicy.groups(first, row(sender: a, recipient: b, thread: thread, at: now.addingTimeInterval(181))))
+        XCTAssertFalse(ATHLTHDirectMessagePresentationPolicy.groups(first, row(sender: a, recipient: b, thread: thread, at: now, kind: "workout")))
+    }
+
+    func testOrphanInvitationResponseRemainsVisible() throws {
+        let a = UUID(), b = UUID(), source = UUID(), thread = UUID(), now = Date()
+        let data = try JSONEncoder().encode(PlannedWorkoutInviteResponse(sourceWorkoutID: source, decision: .accepted))
+        let response = row(sender: b, recipient: a, thread: thread, at: now, kind: "workout", version: 3,
+            source: source, payload: String(decoding: data, as: UTF8.self))
+        XCTAssertEqual(ATHLTHDirectMessagePresentationPolicy.visibleMessages([response]), [response])
+    }
+}

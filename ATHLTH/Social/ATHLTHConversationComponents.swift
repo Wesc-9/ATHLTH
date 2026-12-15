@@ -90,12 +90,13 @@ struct ATHLTHConversationHero<
     private let avatar: Avatar
     private let trailing: Trailing
 
-    private let heroHeight: CGFloat = 252
+    private let heroHeight: CGFloat
 
     init(
         title: String,
         subtitle: String,
         backgroundAsset: String? = nil,
+        heroHeight: CGFloat = 252,
         onBack: @escaping () -> Void,
         onProfileTap: (() -> Void)? = nil,
         @ViewBuilder avatar: () -> Avatar,
@@ -104,6 +105,7 @@ struct ATHLTHConversationHero<
         self.title = title
         self.subtitle = subtitle
         self.backgroundAsset = backgroundAsset
+        self.heroHeight = heroHeight
         self.onBack = onBack
         self.onProfileTap = onProfileTap
         self.avatar = avatar()

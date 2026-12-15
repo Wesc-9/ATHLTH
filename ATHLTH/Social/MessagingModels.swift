@@ -397,3 +397,34 @@ enum ATHLTHDirectMessageRefreshPolicy {
         return UUID(uuidString: recipient) == owner && UUID(uuidString: entity) == conversation
     }
 }
+
+
+enum ATHLTHDirectMessagePresentationPolicy {
+    static func visibleMessages(_ messages: [DirectMessageRecord]) -> [DirectMessageRecord] {
+        let originals = Dictionary(grouping: messages.filter {
+            $0.deletedAt == nil && $0.attachmentKind == .workout && $0.shareVersion == 2 &&
+            $0.sourceObjectID != nil && $0.decodeSnapshot(PlannedSession.self) != nil
+        }, by: { $0.sourceObjectID })
+        return messages.filter { event in
+            guard event.deletedAt == nil, event.attachmentKind == .workout,
+                  event.shareVersion == 3, let source = event.sourceObjectID,
+                  let response = event.decodeSnapshot(PlannedWorkoutInviteResponse.self),
+                  response.sourceWorkoutID == source else { return true }
+            // Keep an orphan response visible until its original invitation is
+            // loaded. Never collapse another sender's or conversation's event.
+            return !(originals[source] ?? []).contains {
+                $0.conversationID == event.conversationID &&
+                $0.senderID == event.recipientID && $0.recipientID == event.senderID &&
+                $0.createdAt <= event.createdAt
+            }
+        }
+    }
+
+    static func groups(_ first: DirectMessageRecord, _ second: DirectMessageRecord) -> Bool {
+        first.senderID == second.senderID && first.conversationID == second.conversationID &&
+        first.attachmentKindRaw == nil && second.attachmentKindRaw == nil &&
+        first.deletedAt == nil && second.deletedAt == nil &&
+        Calendar.current.isDate(first.createdAt, inSameDayAs: second.createdAt) &&
+        (0...180).contains(second.createdAt.timeIntervalSince(first.createdAt))
+    }
+}
