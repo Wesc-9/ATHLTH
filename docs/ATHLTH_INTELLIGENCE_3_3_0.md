@@ -39,3 +39,9 @@ Broader cloud-assisted chat, plan generation and adaptation, route selection and
 - Device-wide Apple provider switches and process-local request counters are visible in the administrator center. Counters measure responses, errors, cancellations, deadlines and last elapsed duration, not validation outcomes or third-party and Vision requests. No personal data is logged.
 - Optional local rankings skip Low Power Mode. Boolean alternatives and negations in history search are rejected rather than silently interpreted as conjunctions.
 - Full SDK compilation and real-device verification remain required.
+
+## Follow-up: use the actual private analysis snapshots
+- The Coach service previously accepted local strength/running/plan snapshots without using them in its answer. Consent-scoped review now renders actual recorded data and marks 1RM as estimated, user-reported runs as such, missing metrics as missing, and planned sessions as planned. No model call is needed to reproduce these facts.
+- Workout insight displays additional recorded strength and heart-rate metrics and bounded calculated pace; cache identity includes language and hashes its signature. Cancellation and account changes prevent stale results from being written. Signed-out insights are not cached.
+- Goal review does not render missing body measurements as 0% progress. Strength summaries honor the selected window. History retains finished local sessions when their linked HealthKit summary is absent and avoids repeated linear lookup.
+- PCC controls show an exhausted quota before requesting another model comparison; local generation remains available. No upload or signing change.

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Supabase
 
@@ -27,15 +28,14 @@ final class WorkoutInsightAIService {
         workoutID: UUID,
         context: WorkoutAIInsightContext
     ) async throws -> WorkoutAIInsight {
-        let signature =
-            "private-v1:" + Self.signature(for: context)
-        let userScope =
-            client.auth.currentUser?.id.uuidString ??
-            "signed-out"
+        let owner = client.auth.currentUser?.id
+        let norwegian = ATHLTHLocalization.isNorwegian
+        let signature = "private-v2:" + (norwegian ? "nb:" : "en:") + Self.signature(for: context)
+        let userScope = owner?.uuidString ?? "signed-out"
         let key =
             "athlth.workoutInsight.\(userScope).\(workoutID.uuidString)"
 
-        if let data = defaults.data(
+        if owner != nil, let data = defaults.data(
             forKey: key
         ),
         let cached =
@@ -48,7 +48,9 @@ final class WorkoutInsightAIService {
         }
 
         let response = try await ATHLTHPrivateHealthInsights.workout(
-            context, norwegian: ATHLTHLocalization.isNorwegian)
+            context, norwegian: norwegian)
+        try Task.checkCancellation()
+        guard client.auth.currentUser?.id == owner else { throw CancellationError() }
 
         let entry =
             WorkoutAIInsightCacheEntry(
@@ -56,7 +58,7 @@ final class WorkoutInsightAIService {
                 insight: response
             )
 
-        if let data =
+        if owner != nil, let data =
             try? JSONEncoder().encode(entry) {
             defaults.set(
                 data,
@@ -167,9 +169,8 @@ final class WorkoutInsightAIService {
             )
         }
 
-        return parts.joined(
-            separator: "|"
-        )
+        let data = Data(parts.joined(separator: "|").utf8)
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
     private static func rounded(

@@ -52,15 +52,23 @@ enum ATHLTHCoachLocalGoalReview {
             return tr("You have no active goals. Create a goal in ATHLTH to track it.",
                       "Du har ingen aktive mål. Opprett et mål i ATHLTH for å følge utviklingen.")
         }
+        var validProfile = profile
+        validProfile.measurements = profile.measurements.filter {
+            $0.date <= now && $0.value.isFinite && $0.metric.range.contains($0.value)
+        }
         var lines = [tr("Your active goals · \(active.count)", "Dine aktive mål · \(active.count)")]
         for goal in active.prefix(8) {
             var row = goal.title
             // Only display evidence-based progress where a known mechanism
             // exists. Zero milestones alone is not evidence of zero progress.
-            if goal.bodyMeasurementGoal != nil {
-                let progress = ATHLTHGoalProgressPolicy.progress(for: goal, profile: profile)
-                if progress.isFinite {
-                    row += " · \(Int((min(1, max(0, progress)) * 100).rounded()))%"
+            if let config = goal.bodyMeasurementGoal {
+                if validProfile.readings(for: config.metric).contains(where: { $0.date >= goal.startDate }) {
+                    let progress = ATHLTHGoalProgressPolicy.progress(for: goal, profile: validProfile)
+                    if progress.isFinite {
+                        row += " · \(Int((min(1, max(0, progress)) * 100).rounded()))%"
+                    }
+                } else {
+                    row += " · " + tr("No recorded measurement yet", "Ingen registrert måling ennå")
                 }
             } else if !goal.milestones.isEmpty {
                 row += " · \(goal.completedMilestones)/\(goal.milestones.count) " + tr("milestones", "delmål")

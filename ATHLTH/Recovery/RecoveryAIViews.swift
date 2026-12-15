@@ -2754,13 +2754,21 @@ struct RecoveryCoachView: View {
     @MainActor
     private func coachReadRecords() async throws -> [ATHLTHCoachReadRecord] {
         let owner = session.profile.userID
-        let linked = strengthWorkout.workoutHistory
-        let local = linked.filter { $0.isFinished && $0.healthMetrics.healthKitWorkoutUUID == nil }
-            .map(SocialPublishableWorkout.init)
+        let linked = strengthWorkout.workoutHistory.filter { $0.isFinished }
         let summaries = health.hasRequestedAuthorization ? try await health.workoutHistory() : []
+        try Task.checkCancellation()
         guard session.signedIn, session.profile.userID == owner else { throw CancellationError() }
+        let importedIDs = Set(summaries.map(\.id))
+        // A local completed session is still evidence if its linked HealthKit
+        // record is not returned. Avoid repeatedly scanning the local history.
+        let local = linked.filter { item in
+            item.healthMetrics.healthKitWorkoutUUID.map { !importedIDs.contains($0) } ?? true
+        }.map(SocialPublishableWorkout.init)
+        let linkedByHealthID = Dictionary(linked.compactMap { item in
+            item.healthMetrics.healthKitWorkoutUUID.map { ($0, item) }
+        }, uniquingKeysWith: { first, _ in first })
         let imported = summaries.map { summary -> SocialPublishableWorkout in
-            if let item = linked.first(where: { $0.healthMetrics.healthKitWorkoutUUID == summary.id }) {
+            if let item = linkedByHealthID[summary.id] {
                 return SocialPublishableWorkout(strengthWorkout: item)
             }
             return SocialPublishableWorkout(summary: summary)

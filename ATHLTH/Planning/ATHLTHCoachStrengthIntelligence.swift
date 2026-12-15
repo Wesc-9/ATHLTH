@@ -26,13 +26,13 @@ enum ATHLTHCoachStrengthIntelligence {
         var summary: String {
             guard hasEvidence else {
                 return ATHLTHLocalization.choose(
-                    english: "No completed strength workouts found in the past eight weeks.",
-                    norwegian: "Ingen fullførte styrkeøkter funnet de siste åtte ukene."
+                    english: "No completed strength workouts found in the past \(windowDays) days.",
+                    norwegian: "Ingen fullførte styrkeøkter funnet de siste \(windowDays) dagene."
                 )
             }
             let base = ATHLTHLocalization.choose(
-                english: "\(completedStrengthSessions) strength sessions in eight weeks, \(strengthSessionsLastSevenDays) in the last seven days, \(completedWorkingSets) completed working sets.",
-                norwegian: "\(completedStrengthSessions) styrkeøkter på åtte uker, \(strengthSessionsLastSevenDays) siste syv dager, \(completedWorkingSets) fullførte arbeidssett."
+                english: "\(completedStrengthSessions) strength sessions in \(windowDays) days, \(strengthSessionsLastSevenDays) within the last seven days of that window, \(completedWorkingSets) completed weight-based working sets.",
+                norwegian: "\(completedStrengthSessions) styrkeøkter på \(windowDays) dager, \(strengthSessionsLastSevenDays) innenfor de siste syv dagene av perioden, \(completedWorkingSets) fullførte vektbaserte arbeidssett."
             )
             guard let notable = exerciseSignals.first else { return base }
             let trendText: String

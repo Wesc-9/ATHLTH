@@ -48,7 +48,12 @@ enum ATHLTHPrivateHealthInsights {
 
     static func workout(_ context: WorkoutAIInsightContext, norwegian: Bool) async throws -> WorkoutAIInsight {
         let duration = ATHLTHWorkoutSummaryEngine.durationText(context.durationSeconds)
-        var observations = [tr(norwegian, "Recorded duration: ", "Registrert varighet: ") + duration + "."]
+        var observations: [String] = []
+        if context.durationSeconds.isFinite, context.durationSeconds > 0 {
+            observations.append(tr(norwegian, "Recorded duration: ", "Registrert varighet: ") + duration + ".")
+        } else {
+            observations.append(tr(norwegian, "Recorded duration is unavailable.", "Registrert varighet er ikke tilgjengelig."))
+        }
         if let meters = context.distanceMeters, meters.isFinite, meters > 0 {
             observations.append(tr(norwegian, "Distance: ", "Distanse: ") + ATHLTHWorkoutSummaryEngine.distanceText(meters) + ".")
         }
@@ -58,7 +63,25 @@ enum ATHLTHPrivateHealthInsights {
         if let sets = context.strengthTotalSets, sets > 0 {
             observations.append(tr(norwegian, "Completed sets: ", "Fullførte sett: ") + String(sets) + ".")
         }
-        let strength = context.activity.lowercased().contains("strength")
+        if let peak = context.maxHeartRateBPM, peak.isFinite, (20...250).contains(peak) {
+            observations.append(tr(norwegian, "Recorded maximum heart rate: ", "Registrert makspuls i økten: ") + ATHLTHWorkoutSummaryEngine.pulseText(peak) + ".")
+        }
+        if let reps = context.strengthTotalReps, reps > 0 {
+            observations.append(tr(norwegian, "Completed repetitions: ", "Fullførte repetisjoner: ") + String(reps) + ".")
+        }
+        if let volume = context.strengthTotalVolumeKilograms, volume.isFinite, volume > 0 {
+            observations.append(tr(norwegian, "Recorded weight volume: ", "Registrert vektvolum: ") + volume.formatted(.number.precision(.fractionLength(0...1))) + " kg.")
+        }
+        let activity = context.activity.lowercased()
+        if (activity.contains("running") || activity.contains("walking") || activity.contains("løp") || activity.contains("gå")),
+           let meters = context.distanceMeters, meters.isFinite, meters >= 100,
+           context.durationSeconds.isFinite, context.durationSeconds > 0 {
+            let pace = context.durationSeconds * 1000 / meters
+            if pace.isFinite, (120...1800).contains(pace) {
+                observations.append(tr(norwegian, "Calculated average pace: ", "Beregnet gjennomsnittstempo: ") + ATHLTHWorkoutSummaryEngine.paceText(pace) + ".")
+            }
+        }
+        let strength = activity.contains("strength") || activity.contains("styrke")
         let summary = observations.joined(separator: " ")
         let selected = try await ATHLTHIntelligenceEngine.privateWording(feature: .workoutInsight,
             options: [summary, observations.reversed().joined(separator: " ")])
@@ -73,6 +96,129 @@ enum ATHLTHPrivateHealthInsights {
             ]
         ]
         return try JSONDecoder().decode(WorkoutAIInsight.self, from: JSONSerialization.data(withJSONObject: payload))
+    }
+
+    /// Render only the consented snapshots. No model is needed to reproduce
+    /// measured facts, and nil means a data class was not selected.
+    static func trainingReview(recovery: RecoveryAIContext?,
+        strength: ATHLTHCoachStrengthIntelligence.Snapshot?,
+        running: ATHLTHCoachRunningIntelligence.Snapshot?,
+        training: ATHLTHCoachTrainingContext.Snapshot?,
+        norwegian: Bool) -> String {
+        func text(_ en: String, _ no: String) -> String { tr(norwegian, en, no) }
+        var sections: [String] = []
+        if let strength {
+            var rows = [text("Strength · last \(strength.windowDays) days",
+                             "Styrke · siste \(strength.windowDays) dager")]
+            if strength.hasEvidence {
+                rows.append(text("\(strength.completedStrengthSessions) completed sessions · \(strength.completedWorkingSets) recorded weight-based working sets",
+                                 "\(strength.completedStrengthSessions) fullførte økter · \(strength.completedWorkingSets) registrerte vektbaserte arbeidssett"))
+                if strength.recordedVolumeKg.isFinite, strength.recordedVolumeKg > 0 {
+                    rows.append(text("Recorded external-load volume: ", "Registrert vektvolum: ") +
+                        strength.recordedVolumeKg.formatted(.number.precision(.fractionLength(0...1))) + " kg")
+                }
+                for signal in strength.exerciseSignals.prefix(3) {
+                    var parts = [signal.exercise, text("\(signal.completedSessions) sessions", "\(signal.completedSessions) økter")]
+                    if let load = signal.mostRecentWorkingWeightKg, load.isFinite, load > 0 {
+                        parts.append(text("recent load ", "siste registrerte vekt ") + load.formatted(.number.precision(.fractionLength(0...1))) + " kg")
+                    }
+                    if let estimate = signal.bestEstimatedOneRepMaxKg, estimate.isFinite, estimate > 0 {
+                        parts.append(text("estimated best 1RM ", "estimert beste 1RM ") + estimate.formatted(.number.precision(.fractionLength(0...1))) + " kg")
+                    }
+                    switch signal.trend {
+                    case "improving": parts.append(text("estimated strength improvement", "estimert styrkefremgang"))
+                    case "plateau": parts.append(text("no clear estimated increase", "ingen tydelig estimert økning"))
+                    default: parts.append(text("more comparable sessions needed", "trenger flere sammenlignbare økter"))
+                    }
+                    rows.append(parts.joined(separator: " · "))
+                    if signal.recommendation == "review_small_increase" {
+                        rows.append(text("Consider a small load increase only after reviewing the plan and recovery.",
+                                         "Vurder en liten vektøkning først etter gjennomgang av planen og restitusjonen."))
+                    }
+                }
+            } else {
+                rows.append(text("No completed strength sessions found in this window.",
+                                 "Ingen fullførte styrkeøkter funnet i denne perioden."))
+            }
+            sections.append(rows.joined(separator: "\n"))
+        }
+        if let running {
+            var rows = [text("Running · last \(running.windowDays) days", "Løping · siste \(running.windowDays) dager"),
+                        text("\(running.completedRuns) runs in ATHLTH running history",
+                             "\(running.completedRuns) løpeøkter i ATHLTHs løpshistorikk")]
+            for run in running.recentRuns.prefix(3) {
+                var parts = [run.title, text("\(run.daysAgo) days ago", "for \(run.daysAgo) dager siden"),
+                             run.wasUserReported ? text("user-reported", "selvrapportert") : text("recorded", "registrert")]
+                if (1...1440).contains(run.durationMinutes) {
+                    parts.append(text("\(run.durationMinutes) active min", "\(run.durationMinutes) aktive min"))
+                }
+                if let pace = run.averageWorkPaceSecondsPerKilometer, (120...1800).contains(pace) {
+                    parts.append(text("work pace ", "dragtempo ") + String(format: "%d:%02d min/km", pace / 60, pace % 60))
+                }
+                rows.append(parts.joined(separator: " · "))
+            }
+            if running.completedRuns > 1 {
+                rows.append(text("Pace alone does not establish fitness change; compare terrain, intensity and comparable sessions.",
+                                 "Tempo alene viser ikke formendring; sammenlign underlag, intensitet og tilsvarende økter."))
+            }
+            sections.append(rows.joined(separator: "\n"))
+        }
+        if let recovery {
+            var rows = [text("Recovery signals", "Restitusjonssignaler")]
+            if let score = recovery.recoveryScore, (0...100).contains(score) {
+                rows.append(text("ATHLTH calculated readiness: \(score)/100 (estimate, not a diagnosis).",
+                                 "ATHLTHs beregnede formscore: \(score)/100 (estimat, ikke en diagnose)."))
+            }
+            if let sleep = recovery.sleepSeconds, sleep.isFinite, (1...172800).contains(sleep) {
+                rows.append(text("Recorded sleep: ", "Registrert søvn: ") + ATHLTHWorkoutSummaryEngine.durationText(sleep))
+            }
+            if let hrv = recovery.hrvMilliseconds, hrv.isFinite, (1...1000).contains(hrv) {
+                rows.append("HRV: " + hrv.formatted(.number.precision(.fractionLength(0))) + " ms")
+            }
+            if let pulse = recovery.restingHeartRate, pulse.isFinite, (20...250).contains(pulse) {
+                rows.append(text("Recorded resting heart rate: ", "Registrert hvilepuls: ") + ATHLTHWorkoutSummaryEngine.pulseText(pulse))
+            }
+            if rows.count == 1 {
+                rows.append(text("No valid recovery measurements in the supplied snapshot.",
+                                 "Ingen gyldige restitusjonsmålinger i tilgjengelig grunnlag."))
+            }
+            rows.append(text("Use how you feel and recent load as well; the available data cannot determine medical readiness.",
+                             "Ta også hensyn til dagsform og nylig belastning; tallene kan ikke avgjøre medisinsk treningsklarhet."))
+            sections.append(rows.joined(separator: "\n"))
+        }
+        if let training {
+            var rows: [String] = []
+            if let title = training.planTitle {
+                rows.append(text("Active plan: ", "Aktiv plan: ") + title)
+                if training.upcoming.isEmpty {
+                    rows.append(text("No upcoming sessions in the supplied plan snapshot.",
+                                     "Ingen kommende økter i tilgjengelig planoversikt."))
+                }
+                for session in training.upcoming.prefix(3) {
+                    var label = session.title
+                    if let date = ISO8601DateFormatter().date(from: session.date) {
+                        label += " · " + date.formatted(date: .abbreviated, time: .omitted)
+                    }
+                    if let minutes = session.durationMinutes, minutes > 0 {
+                        label += " · " + text("\(minutes) planned min", "\(minutes) planlagte min")
+                    }
+                    rows.append(label)
+                }
+            }
+            if !training.goalTitles.isEmpty {
+                rows.append(text("Selected active goals: ", "Valgte aktive mål: ") + training.goalTitles.prefix(4).joined(separator: ", "))
+            }
+            if rows.isEmpty {
+                rows.append(text("No plan or goals in the supplied snapshot.", "Ingen plan eller mål i tilgjengelig grunnlag."))
+            }
+            sections.append(rows.joined(separator: "\n"))
+        }
+        if sections.isEmpty {
+            return text("No selected training evidence is available for this question.", "Ingen valgt treningsinformasjon er tilgjengelig for dette spørsmålet.")
+        }
+        sections.append(text("Only the supplied records are included. Missing data does not mean poor performance. No plan or workout has been changed.",
+                             "Kun tilgjengelige registreringer er med. Manglende data betyr ikke dårlig prestasjon. Ingen plan eller økt er endret."))
+        return sections.joined(separator: "\n\n")
     }
 
     static func coach(question: String, context: RecoveryAIContext?, norwegian: Bool,

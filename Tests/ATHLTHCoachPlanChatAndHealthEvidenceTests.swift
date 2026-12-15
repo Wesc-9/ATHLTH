@@ -100,4 +100,38 @@ final class ATHLTHCoachPlanChatAndHealthEvidenceTests: XCTestCase {
         XCTAssertNil(oldRestored.planReviewPlanID)
         XCTAssertNil(oldRestored.planReviewPlanVersion)
     }
+    @MainActor
+    func testPrivateReviewUsesSelectedEvidenceAndActualPeriod() {
+        let strength = ATHLTHCoachStrengthIntelligence.Snapshot(windowDays: 14,
+            completedStrengthSessions: 2, strengthSessionsLastSevenDays: 1,
+            completedWorkingSets: 6, recordedVolumeKg: 0, exerciseSignals: [
+                .init(exercise: "Press", completedSessions: 2, mostRecentWorkingWeightKg: 30,
+                      bestEstimatedOneRepMaxKg: 40, trend: "improving", recommendation: "hold_and_collect_evidence", evidence: "")
+            ])
+        let running = ATHLTHCoachRunningIntelligence.Snapshot(windowDays: 14,
+            completedRuns: 1, runsLastSevenDays: 1, recentRuns: [
+                .init(title: "Morning run", daysAgo: 2, durationMinutes: 0,
+                      averageWorkPaceSecondsPerKilometer: nil, wasUserReported: true)
+            ])
+        let answer = ATHLTHPrivateHealthInsights.trainingReview(recovery: nil,
+            strength: strength, running: running, training: nil, norwegian: false)
+        XCTAssertTrue(answer.contains("last 14 days"))
+        XCTAssertTrue(answer.contains("2 completed sessions"))
+        XCTAssertTrue(answer.contains("estimated best 1RM"))
+        XCTAssertTrue(answer.contains("user-reported"))
+        XCTAssertFalse(answer.contains("0 active min"))
+        XCTAssertFalse(answer.contains("Recovery signals"))
+        XCTAssertFalse(answer.contains("Active plan"))
+        XCTAssertFalse(answer.contains("Recorded external-load volume"))
+        XCTAssertFalse(answer.contains("work pace"))
+    }
+
+    @MainActor
+    func testPrivateReviewDoesNotInventMissingRecords() {
+        let text = ATHLTHPrivateHealthInsights.trainingReview(recovery: nil,
+            strength: nil, running: nil, training: nil, norwegian: true)
+        XCTAssertTrue(text.contains("Ingen valgt treningsinformasjon"))
+        XCTAssertFalse(text.contains("0%"))
+    }
+
 }

@@ -922,7 +922,8 @@ final class RecoveryAIService {
         // health access; it is never treated as consent for a new transfer.
         guard let owner = client.auth.currentUser?.id,
               let consent = RecoveryCoachConsentPreferences.load(userID: owner),
-              !shareHealthData || consent.healthSharingAllowed else {
+              !shareHealthData || (consent.healthSharingAllowed &&
+                RecoveryCoachHealthSharingPreferences.effectiveMode(userID: owner) != .off) else {
             throw RecoveryInsightAIConsentError.notAuthorized
         }
         // Only user-authored questions, never previous assistant replies
@@ -931,13 +932,26 @@ final class RecoveryAIService {
         let recentQuestions = shareHealthData ? [] : history.suffix(8)
             .filter { $0.role == .user && $0.text.count <= 1000 }
             .suffix(3).map { String($0.text.prefix(350)) }
-        let reply = try await ATHLTHPrivateHealthInsights.coach(
-            question: question, context: shareHealthData ? context : nil,
-            norwegian: ATHLTHCoachMessageLanguage.responseCode(for: question) != "en",
-            recentQuestions: recentQuestions)
+        let norwegian = ATHLTHCoachMessageLanguage.responseCode(for: question) != "en"
+        let reply: RecoveryCoachReply
+        if shareHealthData {
+            // These snapshots are already calculated locally. Do not discard
+            // them or ask a model to invent interpretations or measurements.
+            let answer = ATHLTHPrivateHealthInsights.trainingReview(
+                recovery: context == .withoutHealthData ? nil : context,
+                strength: coachStrengthContext, running: coachRunningContext,
+                training: coachTrainingContext, norwegian: norwegian)
+            reply = RecoveryCoachReply(answer: answer, quickQuestions: [], proposal: nil)
+        } else {
+            reply = try await ATHLTHPrivateHealthInsights.coach(
+                question: question, context: nil, norwegian: norwegian,
+                recentQuestions: recentQuestions)
+        }
+        try Task.checkCancellation()
         guard client.auth.currentUser?.id == owner,
               let current = RecoveryCoachConsentPreferences.load(userID: owner),
-              !shareHealthData || current.healthSharingAllowed else {
+              !shareHealthData || (current.healthSharingAllowed &&
+                RecoveryCoachHealthSharingPreferences.effectiveMode(userID: owner) != .off) else {
             throw RecoveryInsightAIConsentError.notAuthorized
         }
         return reply

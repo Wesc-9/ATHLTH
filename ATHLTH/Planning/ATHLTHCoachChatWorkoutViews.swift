@@ -239,6 +239,7 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
                     Label(workoutText("Compare with Apple PCC", "Sammenlign med Apple PCC"), systemImage: "cloud")
                         .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity)
                 }.buttonStyle(.bordered).tint(ATHLTHTrainDesign.bronze)
+                .disabled(ATHLTHIntelligenceEngine.cloudQuotaStatus == .limitReached)
                 .confirmationDialog(workoutText("Use Apple Private Cloud Compute?", "Bruke Apple Private Cloud Compute?"),
                     isPresented: $confirmingCloud, titleVisibility: .visible) {
                     Button(workoutText("Compare workout options", "Sammenlign øktalternativer")) {
@@ -248,6 +249,10 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
                 } message: {
                     Text(workoutText("Apple receives your selected goal, duration, experience and official exercise names for this request. No health history, private exercises or chat messages are sent. This draft does not use history-based personalization.",
                         "Apple mottar valgt mål, varighet, erfaring og offisielle øvelsesnavn for denne forespørselen. Ingen helsehistorikk, private øvelser eller chatmeldinger sendes. Dette utkastet bruker ikke historikkbasert tilpasning."))
+                }
+                if ATHLTHIntelligenceEngine.cloudQuotaStatus == .limitReached {
+                    Text(workoutText("PCC daily limit reached. You can still build locally.", "PCC-dagskvoten er brukt opp. Du kan fortsatt bygge økten lokalt."))
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
         }.padding(14).background(.white, in: RoundedRectangle(cornerRadius: 18))

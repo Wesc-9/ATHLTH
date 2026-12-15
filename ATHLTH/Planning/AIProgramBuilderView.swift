@@ -1729,7 +1729,7 @@ struct AIProgramBuilderView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(ATHLTHTrainDesign.bronze)
-            .disabled(!canGenerate || isGenerating)
+            .disabled(!canGenerate || isGenerating || ATHLTHIntelligenceEngine.cloudQuotaStatus == .limitReached)
             .accessibilityIdentifier(isSingleWorkout ? "athlth-coach-compact-generate-pcc" : "athlth-coach-plan-generate-pcc")
             .confirmationDialog(ATHLTHLocalization.choose(
                 english: "Use Apple Private Cloud Compute?", norwegian: "Bruke Apple Private Cloud Compute?"),
@@ -1743,6 +1743,11 @@ struct AIProgramBuilderView: View {
                 Text(ATHLTHLocalization.choose(
                     english: "Apple can receive the chosen duration, activity categories, workout structure and official exercise names in eligible options for this request. No notes, routes, dates, health data or training history are sent. If unavailable, Coach uses local planning.",
                     norwegian: "Apple kan motta valgt varighet, aktivitetstyper, øktstruktur og offisielle øvelsesnavn i aktuelle alternativer for denne forespørselen. Ingen notater, ruter, datoer, helsedata eller treningshistorikk sendes. Ved behov bruker Coach lokal planlegging."))
+            }
+            if ATHLTHIntelligenceEngine.cloudQuotaStatus == .limitReached {
+                Text(ATHLTHLocalization.choose(english: "PCC daily limit reached. Local planning is still available.",
+                                               norwegian: "PCC-dagskvoten er brukt opp. Lokal planlegging er fortsatt tilgjengelig."))
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
     }
