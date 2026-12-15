@@ -1,4 +1,5 @@
 import SwiftUI
+import Supabase
 
 enum AdminAccountStatus: String, Codable, Hashable {
     case active
@@ -492,6 +493,13 @@ struct AdminCenterView: View {
                 }
 
                 AdminSectionCard(title: "Marketplace", icon: "bag.fill") {
+                    NavigationLink {
+                        ATHLTHMarketplaceModerationView()
+                    } label: {
+                        adminNavigationRow(title: "Content moderation", subtitle: "Reports and hidden publications", icon: "flag")
+                    }
+                    .buttonStyle(.plain)
+                    Divider()
                     NavigationLink {
                         AdminMarketplaceView()
                     } label: {
@@ -1082,5 +1090,104 @@ private struct AdminAuditLogView: View {
         }
         .navigationTitle("Audit Log")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+
+/// Moderation access is checked again by database RLS. Reports contain
+/// listing metadata only, never private training history.
+private struct ATHLTHMarketplaceModerationView: View {
+    @EnvironmentObject private var session: AppSessionStore
+    @State private var reports: [Report] = []
+    @State private var moderation: [Moderation] = []
+    @State private var busy = false
+    @State private var error: String?
+    private struct Report: Decodable, Identifiable {
+        let id: UUID
+        let source_type: String
+        let item_id: UUID
+        let title: String
+        let reason: String
+        let status: String
+    }
+    private struct Moderation: Decodable {
+        let source_type: String
+        let item_id: UUID
+        let hidden: Bool
+    }
+    private struct Decision: Encodable {
+        let source_type: String
+        let item_id: UUID
+        let hidden: Bool
+        let moderator_id: UUID
+        let updated_at: Date
+    }
+    private struct Resolution: Encodable { let status: String }
+    var body: some View {
+        List {
+            if let error { Text(error).foregroundStyle(.secondary) }
+            if reports.isEmpty && !busy {
+                ContentUnavailableView("No reports", systemImage: "flag")
+            }
+            ForEach(reports) { report in
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(report.title).font(.headline)
+                    Text(report.source_type + " · " + report.reason + " · " + report.status)
+                        .font(.caption).foregroundStyle(.secondary)
+                    let hidden = moderation.contains { $0.source_type == report.source_type && $0.item_id == report.item_id && $0.hidden }
+                    HStack {
+                        Button(hidden ? "Restore" : "Hide content", role: hidden ? nil : .destructive) {
+                            Task { await decide(report, hidden: !hidden) }
+                        }
+                        .buttonStyle(.bordered)
+                        if report.status == "open" {
+                            Button("Resolve") { Task { await resolve(report) } }
+                                .buttonStyle(.bordered)
+                        }
+                    }
+                }
+            }
+            if busy { ProgressView() }
+        }
+        .disabled(busy)
+        .navigationTitle("Marketplace reports")
+        .task(id: session.profile.userID) { await load() }
+        .refreshable { await load() }
+    }
+    @MainActor private func load() async {
+        guard session.currentRole.canAccessControlCenter else { reports = []; moderation = []; return }
+        let owner = session.profile.userID
+        busy = true
+        defer { busy = false }
+        do {
+            let items: [Report] = try await SupabaseEnvironment.client.from("athlth_marketplace_reports")
+                .select("id,source_type,item_id,title,reason,status").order("created_at", ascending: false).limit(100).execute().value
+            let states: [Moderation] = try await SupabaseEnvironment.client.from("athlth_marketplace_moderation")
+                .select("source_type,item_id,hidden").limit(1000).execute().value
+            guard owner == session.profile.userID, !Task.isCancelled else { return }
+            reports = items; moderation = states; error = nil
+        } catch { if owner == session.profile.userID { self.error = error.localizedDescription } }
+    }
+    @MainActor private func decide(_ report: Report, hidden: Bool) async {
+        guard !busy, session.currentRole.canAccessControlCenter else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            try await SupabaseEnvironment.client.from("athlth_marketplace_moderation")
+                .upsert(Decision(source_type: report.source_type, item_id: report.item_id,
+                    hidden: hidden, moderator_id: session.profile.userID, updated_at: Date()),
+                    onConflict: "source_type,item_id").execute()
+            await load()
+        } catch { self.error = error.localizedDescription }
+    }
+    @MainActor private func resolve(_ report: Report) async {
+        guard !busy, session.currentRole.canAccessControlCenter else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            try await SupabaseEnvironment.client.from("athlth_marketplace_reports")
+                .update(Resolution(status: "resolved")).eq("id", value: report.id.uuidString).execute()
+            await load()
+        } catch { self.error = error.localizedDescription }
     }
 }

@@ -1233,6 +1233,7 @@ struct RouteLibraryDetailLoader: View {
     var marketplaceRatingAction: (() -> Void)? = nil
     var onMarketplaceDownload: (() -> Void)? = nil
     var marketplaceCreator: String? = nil
+    var marketplaceExtraActions: AnyView? = nil
     @State private var route: TrainingRoute?
     @State private var errorMessage: String?
 
@@ -1241,7 +1242,7 @@ struct RouteLibraryDetailLoader: View {
             if let route {
                 RouteDetailView(route: route, ghostCompetitionSetup: ghostCompetitionSetup, onSelect: onSelect,
                     marketplaceRatingAction: marketplaceRatingAction, onMarketplaceDownload: onMarketplaceDownload,
-                    marketplaceCreator: marketplaceCreator)
+                    marketplaceCreator: marketplaceCreator, marketplaceExtraActions: marketplaceExtraActions)
             } else if let errorMessage {
                 ContentUnavailableView {
                     Label("Route unavailable", systemImage: "map")

@@ -94,6 +94,7 @@ struct RouteDetailView: View {
     var marketplaceRatingAction: (() -> Void)? = nil
     var onMarketplaceDownload: (() -> Void)? = nil
     var marketplaceCreator: String? = nil
+    var marketplaceExtraActions: AnyView? = nil
 
     @State private var coverSelection: PhotosPickerItem?
     @State private var coverError: String?
@@ -442,6 +443,7 @@ struct RouteDetailView: View {
                     Menu {
                         Button(ATHLTHLocalization.choose(english: "Rate", norwegian: "Gi vurdering"),
                                systemImage: "star", action: marketplaceRatingAction)
+                        if let marketplaceExtraActions { marketplaceExtraActions }
                         Button {
                             if downloaded.has(currentRoute) {
                                 if !showingOfflineMap && cachedOfflinePreview == nil { refreshOfflinePreview() }

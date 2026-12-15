@@ -893,6 +893,9 @@ private struct ATHLTHMarketplaceDetailView: View {
     let item: ATHLTHMarketplaceListing
     @EnvironmentObject private var social: SocialStore
     @State private var accessRevoked = false
+    @State private var showingCreator = false
+    @State private var showingReport = false
+    @State private var reported = false
     @State private var exercise: ATHLTHMarketplaceExercise?
     @State private var plan: TrainingPlan?
     @State private var workout: PlannedSession?
@@ -915,7 +918,8 @@ private struct ATHLTHMarketplaceDetailView: View {
                 RouteLibraryDetailLoader(routeID: item.itemID, sourceType: "community",
                     marketplaceRatingAction: canInteract ? { showingRating = true } : nil,
                     onMarketplaceDownload: canInteract ? { Task { await recordInteraction(download: true) } } : nil,
-                    marketplaceCreator: item.creatorUsername)
+                    marketplaceCreator: item.creatorUsername,
+                    marketplaceExtraActions: AnyView(extraActions))
                     .id(session.profile.userID)
             } else if loadedOwner != session.profile.userID {
                 ProgressView()
@@ -933,7 +937,8 @@ private struct ATHLTHMarketplaceDetailView: View {
                     originalCreatorUsername: exercise.creatorUsername, originalExerciseID: exercise.id,
                     marketplaceRatingAction: canInteract ? { showingRating = true } : nil,
                     marketplaceCanImport: canInteract ? { await verifyExerciseAccess() } : nil,
-                    onMarketplaceImport: canInteract ? { Task { await recordInteraction(download: true) } } : nil)
+                    onMarketplaceImport: canInteract ? { Task { await recordInteraction(download: true) } } : nil,
+                    marketplaceExtraActions: AnyView(extraActions))
             } else if let plan {
                 ATHLTHReusablePlanLibraryPreview(plan: plan, onSchedule: nil)
                     .safeAreaInset(edge: .top, spacing: 0) { creatorLabel }
@@ -960,6 +965,7 @@ private struct ATHLTHMarketplaceDetailView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button(tr("Rate", "Gi vurdering"), systemImage: "star") { showingRating = true }
+                        extraActions
                     } label: { Image(systemName: "ellipsis.circle") }
                     .accessibilityLabel(tr("Marketplace actions", "Markedsplasshandlinger"))
                 }
@@ -968,7 +974,21 @@ private struct ATHLTHMarketplaceDetailView: View {
         .onReceive(NotificationCenter.default.publisher(for: .athlthMarketplaceBlockDidChange)) { notification in
             if notification.object as? UUID == item.ownerID {
                 accessRevoked = true; exercise = nil; plan = nil; workout = nil; showingRating = false
+                showingCreator = false; showingReport = false
             }
+        }
+        .sheet(isPresented: $showingCreator) {
+            NavigationStack {
+                ATHLTHUnifiedMarketplaceView(creatorID: item.ownerID, creatorName: item.creatorUsername)
+            }
+        }
+        .confirmationDialog(tr("Report content", "Rapporter innhold"), isPresented: $showingReport, titleVisibility: .visible) {
+            Button(tr("Unsafe training advice", "Farlig treningsinnhold")) { Task { await report("unsafe") } }
+            Button(tr("Inappropriate content", "Upassende innhold")) { Task { await report("inappropriate") } }
+            Button(tr("Incorrect information", "Feilaktig informasjon")) { Task { await report("incorrect") } }
+            Button(tr("Copyright", "Opphavsrett")) { Task { await report("copyright") } }
+            Button(tr("Other", "Annet")) { Task { await report("other") } }
+            Button(tr("Cancel", "Avbryt"), role: .cancel) {}
         }
         .sheet(isPresented: $showingRating) {
             VStack(spacing: 22) {
@@ -1009,6 +1029,48 @@ private struct ATHLTHMarketplaceDetailView: View {
     }
 
     private var canInteract: Bool { session.signedIn && !accessRevoked && item.ownerID != session.profile.userID && !social.blockedUsers.contains { $0.profile.userID == item.ownerID } }
+
+    @ViewBuilder
+    private var extraActions: some View {
+        Button(tr("Creator's content", "Se skaperens innhold"), systemImage: "person.crop.circle") {
+            showingCreator = true
+        }
+        if item.visibility == "public" {
+            ShareLink(item: item.title + " · ATHLTH" + (item.creatorUsername.isEmpty ? "" : " @" + item.creatorUsername))
+        }
+        if canInteract {
+            Button(tr("Report content", "Rapporter innhold"), systemImage: "flag") { showingReport = true }
+                .disabled(reported)
+        }
+    }
+
+    private struct ReportWrite: Encodable {
+        let source_type: String
+        let item_id: UUID
+        let reporter_id: UUID
+        let title: String
+        let reason: String
+    }
+
+    @MainActor
+    private func report(_ reason: String) async {
+        guard canInteract, !reported else { return }
+        let owner = session.profile.userID
+        do {
+            try await SupabaseEnvironment.client.from("athlth_marketplace_reports")
+                .insert(ReportWrite(source_type: item.sourceType, item_id: item.itemID,
+                    reporter_id: owner, title: String(item.title.prefix(160)), reason: reason))
+                .execute()
+            guard owner == session.profile.userID else { return }
+            reported = true
+            interactionError = tr("Report submitted.", "Rapporten er sendt.")
+        } catch {
+            if owner == session.profile.userID {
+                interactionError = tr("Could not submit report. You may already have reported this item.",
+                                      "Kunne ikke sende rapporten. Du kan allerede ha rapportert innholdet.")
+            }
+        }
+    }
 
     private struct OwnRating: Decodable { let rating: Int? }
 
@@ -1115,7 +1177,8 @@ private struct ATHLTHMarketplaceDetailView: View {
     @ViewBuilder
     private var creatorLabel: some View {
         if !item.creatorUsername.isEmpty {
-            Text(tr("Created by @", "Laget av @") + item.creatorUsername)
+            Button(tr("Created by @", "Laget av @") + item.creatorUsername) { showingCreator = true }
+                .buttonStyle(.plain)
                 .font(.caption)
                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 .padding(.horizontal, 16)

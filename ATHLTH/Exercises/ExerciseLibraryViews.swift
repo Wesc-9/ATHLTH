@@ -2562,6 +2562,7 @@ struct ExerciseDetailView: View {
     var workoutEditor: AnyView? = nil
     var onClose: (() -> Void)? = nil
     var marketplaceRatingAction: (() -> Void)? = nil
+    var marketplaceExtraActions: AnyView? = nil
 
     @State private var showingDelete = false
     @State private var showingEdit = false
@@ -3049,6 +3050,7 @@ struct ExerciseDetailView: View {
                     Menu {
                         Button(ATHLTHLocalization.choose(english: "Rate", norwegian: "Gi vurdering"),
                                systemImage: "star", action: marketplaceRatingAction)
+                        if let marketplaceExtraActions { marketplaceExtraActions }
                     } label: { Image(systemName: "ellipsis.circle") }
                 }
             } else {

@@ -19,6 +19,7 @@ struct ATHLTHLinkedExerciseDetailView: View {
     var marketplaceRatingAction: (() -> Void)? = nil
     var marketplaceCanImport: (() async -> Bool)? = nil
     var onMarketplaceImport: (() -> Void)? = nil
+    var marketplaceExtraActions: AnyView? = nil
 
     @State private var imported = false
     @State private var importing = false
@@ -224,7 +225,8 @@ struct ATHLTHLinkedExerciseDetailView: View {
                     onSelect: nil,
                     workoutEditor: workoutEditor,
                     onClose: { dismiss() },
-                    marketplaceRatingAction: marketplaceRatingAction
+                    marketplaceRatingAction: marketplaceRatingAction,
+                    marketplaceExtraActions: marketplaceExtraActions
                 )
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
