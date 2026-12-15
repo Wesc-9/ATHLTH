@@ -2219,34 +2219,16 @@ struct DirectMessageThreadView: View {
         else { return }
 
         respondingToChallengeID = current.id
-        challengeStore.setParticipantState(
-            challengeID: current.id,
-            participantID: participant.id,
-            state: accept ? .accepted : .declined
-        )
-
-        guard let updated = challengeStore.challenge(id: current.id) else {
-            respondingToChallengeID = nil
-            return
-        }
-
         Task {
-            let synced = await social.syncChallenge(updated)
-            if synced {
-                await social.markChallengeInviteRead(challengeID: current.id)
-            } else {
-                challengeStore.setParticipantState(
-                    challengeID: current.id,
-                    participantID: participant.id,
-                    state: .invited
-                )
-                plannedInviteError = social.errorMessage ??
-                    ATHLTHLocalization.choose(
-                        english: "Please try again.",
-                        norwegian: "Prøv igjen."
-                    )
+            defer { respondingToChallengeID = nil }
+            do {
+                try await social.respondToChallengeInvitation(challengeID: current.id,
+                    participantID: participant.id, accept: accept, challengeStore: challengeStore)
+            } catch is CancellationError {
+                return
+            } catch {
+                plannedInviteError = error.localizedDescription
             }
-            respondingToChallengeID = nil
         }
     }
 
