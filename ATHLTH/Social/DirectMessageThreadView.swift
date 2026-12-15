@@ -2915,141 +2915,17 @@ struct DirectMessageThreadView: View {
         accept: Bool
     ) {
         guard invitation.senderID == friend.userID,
-              invitation.attachmentKind == .workout,
-              invitation.shareVersion == 2,
-              respondingToPlannedInviteID == nil,
-              let conversationID,
-              let originalWorkout = invitation.decodeSnapshot(PlannedSession.self),
-              let sourceID = invitation.sourceObjectID
-        else { return }
-
-        let lifecycle = latestWorkoutLifecycle(
-            for: invitation, in: messaging.messages(in: conversationID)
-        )
-        guard lifecycle?.kind != .cancelled else {
-            plannedInviteError = ATHLTHLocalization.choose(
-                english: "The organizer cancelled this workout.",
-                norwegian: "Arrangøren har avlyst denne økten."
-            )
-            return
-        }
-        let workout = latestSharedWorkout(
-            for: invitation, in: messaging.messages(in: conversationID)
-        ) ?? originalWorkout
-        let currentMessages = messaging.messages(in: conversationID)
-        guard plannedInviteResponse(for: invitation, in: currentMessages) == nil,
-              PlannedWorkoutInvitationPresentationState.resolve(
-                start: workout.scheduledStart,
-                decision: nil,
-                organizerCancelled: lifecycle?.kind == .cancelled
-              ).canRespond else {
-            plannedInviteError = ATHLTHLocalization.choose(
-                english: "This invitation has ended. Ask for a new invitation.",
-                norwegian: "Invitasjonen er avlyst eller allerede besvart. Be om en ny invitasjon."
-            )
-            return
-        }
+              invitation.recipientID == session.profile.userID,
+              invitation.conversationID == conversationID,
+              respondingToPlannedInviteID == nil else { return }
         respondingToPlannedInviteID = invitation.id
+        plannedInviteError = nil
         Task {
             defer { respondingToPlannedInviteID = nil }
             do {
-                let fresh = try await SupabaseMessagingService()
-                    .loadPlannedWorkoutInvitationMessages(sourceWorkoutID: sourceID)
-                guard PlannedWorkoutWithdrawalPolicy.cancellation(
-                    in: fresh, sourceID: sourceID, organizerID: invitation.senderID,
-                    recipientID: invitation.recipientID
-                ) == nil, plannedInviteResponse(for: invitation, in: fresh) == nil else {
-                    await messaging.refreshConversation(conversationID)
-                    plannedInviteError = ATHLTHLocalization.choose(
-                        english: "This invitation is no longer open.",
-                        norwegian: "Invitasjonen er ikke lenger åpen.")
-                    return
-                }
-                // Date counterproposals are server-owned, not historical chat snapshots.
-                // Never accept an outdated invitation while its date is being negotiated.
-                var agreedWorkout = workout
-                if accept {
-                    let live = TrainTogetherLiveDraftStore()
-                    await live.refresh(sourceID)
-                    if let error = live.errorMessage {
-                        plannedInviteError = error
-                        return
-                    }
-                    if live.draft?.proposedStart != nil {
-                        plannedInviteError = "Avklar det nye datoforslaget i fellesøkten før du godtar invitasjonen."
-                        return
-                    }
-                    if let current = live.workout {
-                        agreedWorkout = current
-                    }
-                }
-                let decision: PlannedWorkoutInviteDecision = accept
-                    ? .accepted : .declined
-                let response = PlannedWorkoutInviteResponse(
-                    sourceWorkoutID: sourceID,
-                    decision: decision
-                )
-                let shared = try MessageShareDraft(
-                    kind: .workout,
-                    title: agreedWorkout.title,
-                    subtitle: accept
-                        ? ATHLTHLocalization.choose(
-                            english: "Invitation accepted", norwegian: "Invitasjonen er godtatt"
-                        )
-                        : ATHLTHLocalization.choose(
-                            english: "Invitation declined", norwegian: "Invitasjonen er avslått"
-                        ),
-                    snapshot: response,
-                    sourceObjectID: sourceID,
-                    sourceOwnerID: invitation.senderID,
-                    shareVersion: 3
-                )
-                // The structured response carries the decision and notification metadata.
-                guard await messaging.send(
-                    to: friend.userID,
-                    conversationID: conversationID,
-                    body: nil,
-                    attachment: shared
-                ) else {
-                    plannedInviteError = messaging.errorMessage ??
-                        ATHLTHLocalization.choose(
-                            english: "Could not send a response.",
-                            norwegian: "Kunne ikke sende svar."
-                        )
-                    return
-                }
-
-                let confirmed = try await SupabaseMessagingService()
-                    .loadPlannedWorkoutInvitationMessages(sourceWorkoutID: sourceID)
-                if PlannedWorkoutWithdrawalPolicy.cancellation(
-                    in: confirmed, sourceID: sourceID, organizerID: invitation.senderID,
-                    recipientID: invitation.recipientID
-                ) != nil {
-                    session.syncSharedWorkoutLifecycles(from: confirmed)
-                    await messaging.refreshConversation(conversationID)
-                    plannedInviteError = ATHLTHLocalization.choose(
-                        english: "The invitation was withdrawn.",
-                        norwegian: "Invitasjonen ble trukket tilbake.")
-                    return
-                }
-                if accept {
-                    var copy = agreedWorkout
-                    copy.gearIDs = []
-                    copy.spotifyPlaylist = nil
-                    copy.spotifyAutoplayOnStart = false
-                    copy.sharedSourceOwnerID = invitation.senderID
-                    copy.sharedSourceSessionID = sourceID
-                    if copy.scheduledStart != nil {
-                        session.addStandalonePlannedSession(copy)
-                    } else {
-                        session.saveSharedWorkout(
-                            copy,
-                            sourceOwnerID: invitation.senderID,
-                            sourceSessionID: sourceID
-                        )
-                    }
-                }
-                await messaging.refreshConversation(conversationID)
+                try await messaging.respondToPlannedInvitation(invitation, accept: accept, session: session)
+            } catch is CancellationError {
+                return
             } catch {
                 plannedInviteError = error.localizedDescription
             }
