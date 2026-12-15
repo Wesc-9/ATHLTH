@@ -20,6 +20,11 @@ final class ATHLTHRouteDetailsPolicyTests: XCTestCase {
         XCTAssertEqual(RouteCardPresentation.endpoints(start: "Lade", finish: "Lade"), "Lade")
         XCTAssertEqual(RouteCardPresentation.endpoints(start: "Lade", finish: nil), "Lade")
         XCTAssertNil(RouteCardPresentation.endpoints(start: "Min posisjon", finish: nil))
+        XCTAssertNil(RouteCardPresentation.endpoints(start: "Lade", finish: "Lade", title: " lade "))
+        XCTAssertEqual(RouteCardPresentation.endpoints(start: "Lade", finish: nil, title: "Kveldstur"), "Lade")
+        let defaults = RouteCardPaces(workouts: [])
+        XCTAssertEqual(defaults.walk, 12)
+        XCTAssertEqual(defaults.run, 6)
     }
 
     func testLibraryRouteShapesMatchFilterMetadata() {

@@ -155,7 +155,6 @@ struct RouteLibraryListView: View {
     @AppStorage("athlth.routes.picker.maxLength.v1") private var maxLength = 20.0
     @State private var publicFilter: PublicRouteBrowseFilter = .all
     // Retained only for the legacy, non-rendered mine helpers below.
-    @State private var favoritesOnly = false
     @AppStorage("athlth.routes.picker.runPace.v1")
     private var manualRunSecondsPerKm = 0
     @State private var loading = false
@@ -212,65 +211,12 @@ struct RouteLibraryListView: View {
     }
 
     private var entries: [RouteLibraryEntry] {
-        if selectedCollection == .athlth {
-            return catalog.filter { entry in
-                if let length = criteria.length, !length.matches(entry.distanceKilometers) { return false }
-                guard criteria.needsGeometry else { return true }
-                guard let route = hydratedRoutes[entry.id] else { return false }
-                return criteria.matches(route, metadata: hydratedTrailMetadata[entry.id])
-            }
-        }
-
-        let values = session.savedRoutes.map(RouteLibraryEntry.init(route:))
-        let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return values.filter { entry in
-            let matchesSearch = search.isEmpty ||
-                [entry.title, entry.startName ?? "", entry.endName ?? ""]
-                    .contains { $0.localizedCaseInsensitiveContains(search) }
-            let length = entry.distanceKilometers
-            let matchesLength: Bool
-            switch lengthFilter {
-            case 1: matchesLength = length < 5
-            case 2: matchesLength = length >= 5 && length < 10
-            case 3: matchesLength = length >= 10 && length < 21.1
-            case 4: matchesLength = length >= 21.1
-            default: matchesLength = true
-            }
-            let favoriteMatches =
-                !favoritesOnly ||
-                favorites.isFavorite(
-                    .route,
-                    itemID: entry.id.uuidString
-                )
-            return matchesSearch &&
-                matchesLength &&
-                favoriteMatches
-        }.sorted { left, right in
-            func ascending(_ a: Double?, _ b: Double?, descending: Bool = false) -> Bool {
-                switch (a, b) {
-                case let (a?, b?) where a != b: return descending ? a > b : a < b
-                case (_?, nil): return true
-                case (nil, _?): return false
-                default: return left.id.uuidString < right.id.uuidString
-                }
-            }
-            switch sort {
-            case .newest:
-                if left.createdAt != right.createdAt { return left.createdAt > right.createdAt }
-            case .nearest:
-                if locationStore.location != nil {
-                    return ascending(left.distance(from: locationStore.location), right.distance(from: locationStore.location))
-                }
-            case .shortest: return ascending(left.distanceKilometers, right.distanceKilometers)
-            case .longest: return ascending(left.distanceKilometers, right.distanceKilometers, descending: true)
-            case .leastClimbing: return ascending(left.elevationGainMeters, right.elevationGainMeters)
-            case .mostClimbing: return ascending(left.elevationGainMeters, right.elevationGainMeters, descending: true)
-            case .name: break
-            }
-            let comparison = left.title.localizedStandardCompare(right.title)
-            return comparison == .orderedSame
-                ? left.id.uuidString < right.id.uuidString
-                : comparison == .orderedAscending
+        guard criteria.isActive else { return catalog }
+        return catalog.filter { entry in
+            if let length = criteria.length, !length.matches(entry.distanceKilometers) { return false }
+            guard criteria.needsGeometry else { return true }
+            guard let route = hydratedRoutes[entry.id] else { return false }
+            return criteria.matches(route, metadata: hydratedTrailMetadata[entry.id])
         }
     }
 
@@ -282,9 +228,9 @@ struct RouteLibraryListView: View {
             case .athlth:
                 databaseBrowseView
             case .mine:
-                SavedRoutesView(onSelect: onSelect, showsFavoritesFilter: false)
+                SavedRoutesView(onSelect: onSelect, showsFavoritesFilter: false, quickStartActivity: quickStartActivity)
             case .favorites:
-                SavedRoutesView(onSelect: onSelect, showsFavoritesFilter: false, favoritesOnly: true)
+                SavedRoutesView(onSelect: onSelect, showsFavoritesFilter: false, favoritesOnly: true, quickStartActivity: quickStartActivity)
             }
         }
         .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea())
@@ -307,15 +253,16 @@ struct RouteLibraryListView: View {
 
     private var databaseBrowseView: some View {
         let visibleEntries = entries
-        let walk = viewMode == .largeCards ? walkPaceMinutes : 0
-        let run = viewMode == .largeCards ? runPaceMinutes : 0
+        let paces = viewMode == .largeCards ? cardPaces : nil
+        let walk = paces?.walk ?? 12
+        let run = manualRunSecondsPerKm > 0 ? Double(manualRunSecondsPerKm) / 60 : (paces?.run ?? 6)
         let alphabet = ATHLTHLibraryAlphabetLookup(
             items: visibleEntries, id: { $0.id }, title: { $0.title }
         )
         return ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
-                databaseHeader
+                databaseHeader(count: visibleEntries.count)
                 databaseFilters
 
                 if sort == .nearest && locationStore.location == nil {
@@ -343,10 +290,10 @@ struct RouteLibraryListView: View {
                 }
 
 
-                if (loading && catalog.isEmpty) || (filteringGeometry && entries.isEmpty) {
+                if (loading && catalog.isEmpty) || (filteringGeometry && visibleEntries.isEmpty) {
                     ProgressView(tr("Loading routes…", "Henter ruter …"))
                         .frame(maxWidth: .infinity, minHeight: 120)
-                } else if entries.isEmpty && errorMessage == nil {
+                } else if visibleEntries.isEmpty && errorMessage == nil {
                     ContentUnavailableView(
                         tr("No matching routes", "Ingen ruter matcher"),
                         systemImage: "map",
@@ -373,7 +320,7 @@ struct RouteLibraryListView: View {
                     }
                 } else {
                     if viewMode == .map {
-                        databaseMap
+                        databaseMap(visibleEntries)
                     }
 
                     LazyVGrid(
@@ -504,26 +451,20 @@ struct RouteLibraryListView: View {
             if sort == .nearest { locationStore.start() }
             await loadCatalog()
         }
-        .task(id: criteria.key + "|" + catalog.map { $0.id.uuidString }.joined(separator: ",")) {
+        .task(id: criteria.needsGeometry
+              ? criteria.key + "|" + catalog.map { $0.id.uuidString }.joined(separator: ",")
+              : "") {
             await hydrateFilteredCatalog()
         }
         .onChange(of: sort) { _, value in
             if value == .nearest { locationStore.refresh() }
         }
         .task(id: viewMode == .map
-              ? catalogKey + "|map|" + entries.prefix(20)
+              ? catalogKey + "|map|" + visibleEntries.prefix(20)
                   .map { $0.id.uuidString }.joined(separator: ",")
                   + "|filter:\(publicFilter.rawValue)"
               : "") {
             if viewMode == .map { await loadMapRouteGeometry() }
-        }
-        // All browse layouts now display route maps, so switching between
-        // list / compact / premium must not evict already loaded GPS previews.
-        .onChange(of: publicFilter) { _, _ in
-            // Favorites filter is local; server sorting and pagination persist.
-            if viewMode == .map {
-                Task { await loadMapRouteGeometry() }
-            }
         }
         .onDisappear {
             locationStore.stop()
@@ -549,9 +490,9 @@ struct RouteLibraryListView: View {
         }
     }
 
-    private var databaseHeader: some View {
+    private func databaseHeader(count: Int) -> some View {
         HStack(spacing: 10) {
-            Text(tr("\(entries.count) routes", "\(entries.count) ruter"))
+            Text(tr("\(count) routes", "\(count) ruter"))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(ATHLTHPlanDesign.ink)
                 .lineLimit(1)
@@ -650,7 +591,9 @@ struct RouteLibraryListView: View {
                 friendsOnly: Binding(
                     get: { publicFilter == .friends },
                     set: { publicFilter = $0 ? .friends : .all }
-                )
+                ),
+                rangeOption: $lengthFilter, rangeTitle: catalogLengthLabel(lengthFilter),
+                editRange: { showingCustomLength = true }
             )
                 .padding(.trailing, -16)
         }
@@ -667,36 +610,22 @@ struct RouteLibraryListView: View {
                 }
             }
         }
-        Menu(tr("Route length", "Rutelengde")) {
-            ForEach(0..<6, id: \.self) { option in
+        if viewMode == .largeCards {
+            Menu(tr("Pace for run estimates", "Løpetempo for tidsanslag")) {
                 Button {
-                    lengthFilter = lengthFilter == option ? 0 : option
+                    manualRunSecondsPerKm = 0
                 } label: {
-                    Label(catalogLengthLabel(option), systemImage: lengthFilter == option ? "checkmark" : "ruler")
+                    Label(tr("Automatic / my workouts", "Automatisk / mine økter"), systemImage: manualRunSecondsPerKm == 0 ? "checkmark" : "figure.run")
                 }
-            }
-            Button {
-                if lengthFilter == 6 { lengthFilter = 0 }
-                else { showingCustomLength = true }
-            } label: {
-                Label(tr("Custom range", "Egendefinert lengde"), systemImage: lengthFilter == 6 ? "checkmark" : "slider.horizontal.3")
-            }
-        }
-        Menu(tr("Estimated running pace", "Estimert løpetempo")) {
-            Button {
-                manualRunSecondsPerKm = 0
-            } label: {
-                Label(tr("Automatic / my workouts", "Automatisk / mine økter"), systemImage: manualRunSecondsPerKm == 0 ? "checkmark" : "figure.run")
-            }
-            ForEach([300, 360, 420, 480], id: \.self) { seconds in
-                Button {
-                    manualRunSecondsPerKm = manualRunSecondsPerKm == seconds ? 0 : seconds
-                } label: {
-                    Label("\(seconds / 60):00 min/km", systemImage: manualRunSecondsPerKm == seconds ? "checkmark" : "figure.run")
+                ForEach([300, 360, 420, 480], id: \.self) { seconds in
+                    Button {
+                        manualRunSecondsPerKm = manualRunSecondsPerKm == seconds ? 0 : seconds
+                    } label: {
+                        Label("\(seconds / 60):00 min/km", systemImage: manualRunSecondsPerKm == seconds ? "checkmark" : "figure.run")
+                    }
                 }
             }
         }
-        Text(tr("Route times are estimates", "Rutetider er estimater"))
         if lengthFilter != 0 || sort != .nearest || publicFilter != .all || criteria.isActive {
             Button {
                 publicFilter = .all
@@ -734,78 +663,20 @@ struct RouteLibraryListView: View {
     }
 
     private var publicCustomLengthSheet: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 20) {
-                Text(tr("Route length", "Rutelengde"))
-                    .font(.system(size: 25, weight: .semibold, design: .serif))
-                Text(tr("Choose the range of distances you want to see.",
-                        "Velg lengdeintervallet for rutene du vil se."))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(tr("From \(Int(minLength)) km", "Fra \(Int(minLength)) km"))
-                    Slider(value: $minLength, in: 0...100, step: 1)
-                        .tint(ATHLTHTheme.accentDeep)
-                        .onChange(of: minLength) { _, value in
-                            if value > maxLength { maxLength = value }
-                        }
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(tr("To \(Int(maxLength)) km", "Til \(Int(maxLength)) km"))
-                    Slider(value: $maxLength, in: 0...100, step: 1)
-                        .tint(ATHLTHTheme.accentDeep)
-                        .onChange(of: maxLength) { _, value in
-                            if value < minLength { minLength = value }
-                        }
-                }
-                Spacer()
-                Button(tr("Show routes", "Vis ruter")) {
-                    if maxLength < minLength { maxLength = minLength }
-                    lengthFilter = 6
-                    showingCustomLength = false
-                }
-                .font(.headline)
-                .frame(maxWidth: .infinity, minHeight: 52)
-                .foregroundStyle(.white)
-                .background(ATHLTHPlanDesign.ink,
-                            in: RoundedRectangle(cornerRadius: 15))
-            }
-            .padding(22)
-            .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea())
-            .navigationTitle(tr("Filter", "Filter"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(tr("Done", "Ferdig")) {
-                        if maxLength < minLength { maxLength = minLength }
-                        lengthFilter = 6
-                        showingCustomLength = false
-                    }
-                }
-            }
+        RouteLengthSheet(lower: minLength, upper: maxLength) { lower, upper in
+            minLength = lower
+            maxLength = upper
+            criteria.length = nil
+            lengthFilter = 6
         }
-        .presentationDetents([.medium, .large])
     }
 
-    private func recentPace(for activity: WorkoutActivity, fallback: Double) -> Double {
-        let paces = health.workouts
-            .filter { $0.activity == activity && ($0.distanceMeters ?? 0) >= 1_000 }
-            .sorted { $0.startDate > $1.startDate }
-            .prefix(10)
-            .compactMap { $0.paceMinutesPerKilometer }
-            .filter { pace in
-                activity == .running ? (pace >= 3 && pace <= 12) : (pace >= 8 && pace <= 22)
-            }
-            .sorted()
-        return paces.count >= 3 ? paces[paces.count / 2] : fallback
+    @State private var paceMemo = ATHLTHProjectionMemo<[WorkoutSummary], RouteCardPaces>()
+    private var cardPaces: RouteCardPaces {
+        let workouts = health.workouts
+        return paceMemo.value(for: workouts) { RouteCardPaces(workouts: workouts) }
     }
 
-    private var walkPaceMinutes: Double { recentPace(for: .walking, fallback: 12) }
-    private var runPaceMinutes: Double {
-        manualRunSecondsPerKm > 0
-            ? Double(manualRunSecondsPerKm) / 60
-            : recentPace(for: .running, fallback: 6)
-    }
 
 
     private func publicStartDistance(for route: TrainingRoute) -> Double? {
@@ -821,7 +692,7 @@ struct RouteLibraryListView: View {
         if let friend = social.mutualFollows.first(where: { $0.userID == entry.ownerID }) {
             return friend.resolvedName
         }
-        return tr("Public", "Offentlig")
+        return entry.isFriendsOnly ? catalogSourceTitle(entry) : tr("Public", "Offentlig")
     }
 
     /// Compact image-first route tile for 2/3-column iPhone grids and
@@ -873,7 +744,11 @@ struct RouteLibraryListView: View {
         .frame(maxWidth: .infinity)
         .frame(height: height)
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .task(id: entry.id) {
+        .task(id: routeCardsScrolling ? nil : entry.id) {
+            guard !routeCardsScrolling, hydratedRoutes[entry.id] == nil else { return }
+            // Ignore transient cells during a flick; explicit selections load immediately.
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            guard !Task.isCancelled else { return }
             await loadRouteDetail(entry.id)
         }
         .accessibilityLabel(tr(
@@ -1014,6 +889,8 @@ struct RouteLibraryListView: View {
                     RouteCardHeading(title: entry.title, start: entry.startName, finish: entry.endName, large: true)
                 }
                 .buttonStyle(.plain)
+                .accessibilityHint(tr("Open route details", "Åpne rutedetaljer"))
+                .simultaneousGesture(TapGesture().onEnded { markRecent(entry) })
 
                 if onSelect == nil {
                     LibraryFavoriteButton(
@@ -1023,22 +900,6 @@ struct RouteLibraryListView: View {
                         subtitle: String(format: "%.1f km", entry.distanceKilometers),
                         icon: "map.fill"
                     )
-                    Menu {
-                        if hydratedRoutes[entry.id] != nil {
-                            NavigationLink {
-                                ChallengeCreationView(preselectedRouteID: entry.id)
-                            } label: {
-                                Label(tr("Create challenge", "Opprett utfordring"),
-                                      systemImage: "trophy.fill")
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.headline)
-                            .foregroundStyle(ATHLTHPlanDesign.ink)
-                            .frame(width: 44, height: 44)
-                            .background(ATHLTHPlanDesign.warmSurface, in: Circle())
-                    }
                 }
             }
 
@@ -1062,29 +923,24 @@ struct RouteLibraryListView: View {
                 estimatedRun: RouteCardPresentation.duration(entry.distanceKilometers, pace: run))
 
             HStack(spacing: 12) {
-                ATHLTHRouteLibraryDetailLink(id: entry.id.uuidString, isPicker: onSelect != nil) {
-                    RouteLibraryDetailLoader(
-                        routeID: entry.id,
-                        sourceType: entry.sourceType ?? "community",
-                        ghostCompetitionSetup: ghostCompetitionSetup,
-                        onSelect: detailSelection(for: entry)
-                    )
-                } label: {
-                    Label(tr("Details", "Detaljer"), systemImage: "arrow.up.right")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .simultaneousGesture(TapGesture().onEnded {
-                    markRecent(entry)
-                })
                 if onSelect == nil {
+                    NavigationLink {
+                        ChallengeCreationView(preselectedRouteID: entry.id)
+                    } label: {
+                        Label(tr("Challenge", "Utfordre"), systemImage: "trophy")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                            .background(ATHLTHPlanDesign.warmSurface, in: RoundedRectangle(cornerRadius: 13))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(hydratedRoutes[entry.id] == nil)
                     Button {
                         guard let route = hydratedRoutes[entry.id] else { return }
                         markRecent(entry)
                         routeToQuickTrain = route
                     } label: {
-                        Label(tr("Start workout", "Start økt"), systemImage: "figure.run")
+                        Label(tr("Start workout", "Start økt"), systemImage: quickStartActivity == .walking ? "figure.walk" : "figure.run")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity, minHeight: 46)
@@ -1144,7 +1000,7 @@ struct RouteLibraryListView: View {
         .routeLibrarySurface()
     }
 
-    private var databaseMap: some View {
+    private func databaseMap(_ entries: [RouteLibraryEntry]) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             let routes = entries.prefix(20).compactMap { hydratedRoutes[$0.id] }
             if routes.isEmpty {

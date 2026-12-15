@@ -436,7 +436,6 @@ struct RouteDetailView: View {
                     AnyView(privacyCard)
                 }
 
-                AnyView(attemptDirectionCard)
                 AnyView(performanceCard)
                 AnyView(leaderboardCard)
                 AnyView(attemptsCard)
@@ -1084,9 +1083,13 @@ struct RouteDetailView: View {
                         Group {
                             if showingOfflineMap && downloaded.has(currentRoute) {
                                 if let image = offlineRouteSnapshot {
-                                    Image(uiImage: image)
-                                        .resizable()
-                                        .scaledToFill()
+                                    GeometryReader { bounds in
+                                        Image(uiImage: image)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(width: bounds.size.width, height: bounds.size.height)
+                                            .clipped()
+                                    }
                                 } else {
                                     RouteMapSnapshotThumbnail(
                                         route: directedRoute,
@@ -2238,44 +2241,42 @@ struct RouteDetailView: View {
         }
     }
 
-    private var attemptDirectionCard: some View {
-        ATHLTHCard {
-            VStack(alignment: .leading, spacing: 10) {
+    private var directionMenu: some View {
+        let reversed = selectedAttemptDirection == .reverse
+        let title = ATHLTHLocalization.choose(english: "Route direction", norwegian: "Ruteretning")
+        return Menu {
+            Picker(title, selection: $selectedAttemptDirection) {
+                Text(ATHLTHLocalization.choose(english: "Original", norwegian: "Normal"))
+                    .tag(ATHLTHRouteAttemptDirection.forward)
+                Text(ATHLTHLocalization.choose(english: "Reverse", norwegian: "Motsatt"))
+                    .tag(ATHLTHRouteAttemptDirection.reverse)
+            }
+            Text(ATHLTHLocalization.choose(
+                english: "Direction applies to the workout and GPS-verified rankings.",
+                norwegian: "Retningen gjelder økten og GPS-bekreftede resultater."
+            ))
+            if !historicalAttemptsWithoutDirection.isEmpty {
                 Text(ATHLTHLocalization.choose(
-                    english: "Results by direction", norwegian: "Resultater etter retning"
+                    english: "Older attempts without a verified direction are excluded.",
+                    norwegian: "Eldre forsøk uten bekreftet retning teller ikke på ledertavlen."
                 ))
-                .font(.headline)
-                Picker(
-                    ATHLTHLocalization.choose(english: "Direction", norwegian: "Retning"),
-                    selection: $selectedAttemptDirection
-                ) {
-                    Text(ATHLTHLocalization.choose(
-                        english: "Original", norwegian: "Normal"
-                    )).tag(ATHLTHRouteAttemptDirection.forward)
-                    Text(ATHLTHLocalization.choose(
-                        english: "Reverse", norwegian: "Motsatt"
-                    )).tag(ATHLTHRouteAttemptDirection.reverse)
-                }
-                .pickerStyle(.segmented)
-                Text(ATHLTHLocalization.choose(
-                    english: "Only GPS-verified attempts in this direction count towards these rankings.",
-                    norwegian: "Kun GPS-bekreftede forsøk i valgt retning teller på disse ledertavlene."
-                ))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                if !historicalAttemptsWithoutDirection.isEmpty {
-                    Label(
-                        ATHLTHLocalization.choose(
-                            english: "\(historicalAttemptsWithoutDirection.count) older attempts have unverified direction and are excluded from rankings.",
-                            norwegian: "\(historicalAttemptsWithoutDirection.count) eldre forsøk har ubekreftet retning og teller ikke på ledertavlen."
-                        ),
-                        systemImage: "info.circle"
-                    )
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.left.arrow.right")
+                if reversed {
+                    Text(ATHLTHLocalization.choose(english: "Reverse", norwegian: "Motsatt"))
                 }
             }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(reversed ? ATHLTHPlanDesign.accentInk : ATHLTHPlanDesign.secondaryInk)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
+        .accessibilityLabel(title)
+        .accessibilityValue(reversed
+            ? ATHLTHLocalization.choose(english: "Reverse", norwegian: "Motsatt")
+            : ATHLTHLocalization.choose(english: "Original", norwegian: "Normal"))
     }
 
     private var performanceCard: some View {
@@ -2297,7 +2298,7 @@ struct RouteDetailView: View {
                     }
 
                     Spacer()
-
+                    directionMenu
                     if isSyncingAttempts {
                         ProgressView()
                             .controlSize(.small)

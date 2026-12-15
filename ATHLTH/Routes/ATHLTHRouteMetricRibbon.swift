@@ -1,10 +1,15 @@
 import SwiftUI
 
 enum RouteCardPresentation {
-    static func endpoints(start: String?, finish: String?) -> String? {
+    static func endpoints(start: String?, finish: String?, title: String? = nil) -> String? {
         let from = ATHLTHRouteEndpointAddressPresentation.usableStoredName(start)
         let to = ATHLTHRouteEndpointAddressPresentation.usableStoredName(finish)
-        return ATHLTHRouteHeroPresentation.endpointSubtitle(start: from, finish: to) ?? from ?? to
+        let place = ATHLTHRouteHeroPresentation.endpointSubtitle(start: from, finish: to) ?? from ?? to
+        if let title, let place,
+           place.localizedCaseInsensitiveCompare(title.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame {
+            return nil
+        }
+        return place
     }
 
     static func distance(_ km: Double) -> String {
@@ -89,15 +94,19 @@ struct RouteCardTerrain: View {
         let detail = [shape?.label, ground].compactMap { $0 }.joined(separator: " · ")
         let symbol = shape == .loop ? "arrow.triangle.2.circlepath" :
             (shape == .outAndBack ? "arrow.left.arrow.right" : "point.topleft.down.to.point.bottomright.curvepath")
-        HStack(spacing: 5) {
-            Image(systemName: symbol).accessibilityHidden(true)
-            Text(detail.isEmpty ? fallback : detail)
-                .lineLimit(expanded ? 2 : 1)
-                .minimumScaleFactor(0.85)
+        if !expanded || !detail.isEmpty {
+            HStack(spacing: 5) {
+                if shape != nil || !detail.isEmpty {
+                    Image(systemName: shape == nil ? "road.lanes" : symbol).accessibilityHidden(true)
+                }
+                Text(detail.isEmpty ? fallback : detail)
+                    .lineLimit(expanded ? 2 : 1)
+                    .minimumScaleFactor(0.85)
+            }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .font(.caption.weight(.medium))
-        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -113,12 +122,21 @@ struct RouteCardHeading: View {
                 .foregroundStyle(ATHLTHPlanDesign.ink)
                 .lineLimit(large ? nil : 2)
                 .fixedSize(horizontal: false, vertical: true)
-            if let place = RouteCardPresentation.endpoints(start: start, finish: finish) {
+            if let place = RouteCardPresentation.endpoints(start: start, finish: finish, title: title) {
                 Text(place).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     .lineLimit(large ? 2 : 1)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.trailing, large ? 20 : 0)
+        .frame(maxWidth: .infinity, minHeight: large ? 44 : nil, alignment: .leading)
+        .overlay(alignment: .trailing) {
+            if large {
+                Image(systemName: "chevron.forward")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .accessibilityHidden(true)
+            }
+        }
         .contentShape(Rectangle())
     }
 }
