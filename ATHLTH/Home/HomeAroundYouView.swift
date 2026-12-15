@@ -1223,6 +1223,11 @@ struct AroundYouExploreView: View {
             lastMapRefreshAccountID = accountID
             lastMapRefreshAt = Date()
         }
+        .task(id: "route-repair-\(isActive)-\(session.profile.userID)-\(session.signedIn)") {
+            guard isActive, session.signedIn, !session.previewModeEnabled,
+                  ATHLTHNetworkAvailability.permitsNetworkAttempt else { return }
+            await routeDiscovery.reconcileMissingPublications(session.savedRoutes, ownerID: session.profile.userID)
+        }
         .task(id: "\(isActive)-\(publicWorkoutLookupKey)") {
             guard isActive else { return }
             await resolvePublicWorkoutAreas()
