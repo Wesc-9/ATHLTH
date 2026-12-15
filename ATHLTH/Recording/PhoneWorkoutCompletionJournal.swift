@@ -46,6 +46,20 @@ enum PhoneWorkoutCompletionJournal {
         return workout
     }
 
+    /// A failed history transaction can leave a valid completion for a still-active workout.
+    /// Never let discarding that workout erase another session's recovery record.
+    static func removeIfMatching(workoutID: UUID, userID: UUID) throws {
+        let target = try url(userID: userID)
+        do {
+            let data = try Data(contentsOf: target)
+            let receipt = try JSONDecoder().decode(PhoneWorkout.self, from: data)
+            guard receipt.id == workoutID else { return }
+            try FileManager.default.removeItem(at: target)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            return
+        }
+    }
+
     static func remove(userID: UUID) {
         if let target = try? url(userID: userID) { try? FileManager.default.removeItem(at: target) }
     }

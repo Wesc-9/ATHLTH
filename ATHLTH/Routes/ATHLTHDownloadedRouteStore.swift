@@ -54,7 +54,8 @@ final class ATHLTHDownloadedRouteStore: ObservableObject {
         }
     }
 
-    func download(_ route: TrainingRoute, for userID: UUID) async -> Bool {
+    func download(_ route: TrainingRoute, for userID: UUID,
+                  beforeCommit: (@MainActor () async -> Bool)? = nil) async -> Bool {
         load(userID: userID)
         guard downloadingRouteID == nil, route.coordinates.count >= 2 else {
             return false
@@ -76,25 +77,23 @@ final class ATHLTHDownloadedRouteStore: ObservableObject {
             )
             defer { try? FileManager.default.removeItem(at: temporary) }
 
+            let size = CGSize(width: 900, height: 520)
+            let identity = RouteMapSnapshotIdentity.key(route: route, size: size, scale: 1)
+            let image = await RouteMapSnapshotCache.image(for: route, size: size, requestID: identity)
+            guard !Task.isCancelled, accountID == userID else { return false }
+            if let beforeCommit, !(await beforeCommit()) { return false }
+            guard !Task.isCancelled, accountID == userID else { return false }
             let data = try JSONEncoder().encode(route)
             try data.write(
                 to: temporary.appendingPathComponent("route.json"),
                 options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
             )
-
-            let size = CGSize(width: 900, height: 520)
-            let identity = RouteMapSnapshotIdentity.key(
-                route: route, size: size, scale: 1
-            )
-            if let image = await RouteMapSnapshotCache.image(
-                for: route, size: size, requestID: identity
-            ), let png = image.pngData() {
+            if let png = image?.pngData() {
                 try png.write(
                     to: temporary.appendingPathComponent("preview.png"),
                     options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
                 )
             }
-            guard !Task.isCancelled else { return false }
             if FileManager.default.fileExists(atPath: destination.path) {
                 // Write the replacement first, preserving the previous
                 // complete download until the new version is ready.

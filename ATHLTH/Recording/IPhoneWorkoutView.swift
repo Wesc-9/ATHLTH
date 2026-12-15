@@ -2072,7 +2072,7 @@ struct IPhoneWorkoutView: View {
                         onDiscard: social.recordingWorkoutSessionID == nil && ghostRace.reference == nil ? {
                             guard !recorder.saving, recorder.active?.id == active.id,
                                   social.recordingWorkoutSessionID == nil, ghostRace.reference == nil else { return }
-                            recorder.discardActiveWorkout()
+                            guard recorder.discardActiveWorkout() else { return }
                             confirmFinish = false
                             Task { await realtime.leaveCurrentLiveWorkout() }
                         } : nil

@@ -21,7 +21,7 @@ insert into public.profile_follows(follower_id,following_id) values
  ('21550000-0000-4000-8000-000000000002','21550000-0000-4000-8000-000000000001');
 
 -- Approve disposable fixtures before exercising the visibility policies.
-update public.athlth_marketplace_review_versions set status='approved', reviewer_id='21550000-0000-0000-0000-000000000002', reviewed_at=now() where source_type='publication' and item_id in ('21550000-0000-0000-0000-000000000011','21550000-0000-0000-0000-000000000012');
+update public.athlth_marketplace_review_versions set status='approved', reviewer_id='21550000-0000-4000-8000-000000000002', reviewed_at=now() where source_type='publication' and item_id in ('21550000-0000-4000-8000-000000000011','21550000-0000-4000-8000-000000000012');
 
 do $$ begin
  if has_function_privilege('anon','public.search_athlth_library_marketplace(text,text,text,integer)','execute')
@@ -67,5 +67,33 @@ do $$ begin
  or exists(select 1 from public.athlth_library_publications where id='21550000-0000-4000-8000-000000000012')
  then raise exception 'Revoked friendship retains recovery access'; end if;
 end $$;
+reset role;
+-- The filter follows the imported exercise revision, independently of ratings.
+set local request.jwt.claim.sub='21550000-0000-4000-8000-000000000001';
+update public.profiles set username='athlthfixture2155' where id=auth.uid();
+insert into public.exercise_marketplace(id,creator_id,creator_username,exercise_name,visibility)
+values ('21550000-0000-4000-8000-000000000041',auth.uid(),'athlthfixture2155','ZZ exercise version fixture','public');
+update public.exercise_marketplace set exercise_name='ZZ exercise version fixture two'
+ where id='21550000-0000-4000-8000-000000000041';
+update public.athlth_marketplace_review_versions set status='approved',
+ reviewer_id='21550000-0000-4000-8000-000000000002', reviewed_at=now()
+ where source_type='exercise' and item_id='21550000-0000-4000-8000-000000000041';
+set local role authenticated;
+set local request.jwt.claim.sub='21550000-0000-4000-8000-000000000002';
+do $
+declare exercise_id uuid := '21550000-0000-4000-8000-000000000041';
+begin
+ perform public.record_athlth_marketplace_interaction_v2('exercise',exercise_id,null,true,1);
+ perform public.record_athlth_marketplace_interaction_v2('exercise',exercise_id,4,false,null);
+ if not exists(select 1 from public.search_athlth_library_marketplace_v6(
+     p_kind=>'exercise',p_updates=>true,p_item=>exercise_id) where has_update and review_version=2)
+ then raise exception 'Approved update missing after rating'; end if;
+ perform public.record_athlth_marketplace_interaction_v2('exercise',exercise_id,null,true,2);
+ if exists(select 1 from public.search_athlth_library_marketplace_v6(p_updates=>true,p_item=>exercise_id))
+ then raise exception 'Latest version still has update'; end if;
+ perform public.record_athlth_marketplace_interaction_v2('exercise',exercise_id,null,true,1);
+ if not exists(select 1 from public.search_athlth_library_marketplace_v6(p_updates=>true,p_item=>exercise_id))
+ then raise exception 'Older version did not restore the update'; end if;
+end $;
 reset role;
 rollback;

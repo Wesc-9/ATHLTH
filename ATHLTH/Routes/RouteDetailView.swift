@@ -93,10 +93,11 @@ struct RouteDetailView: View {
     var onSelect: ((TrainingRoute) -> Void)? = nil
     var marketplaceRatingAction: (() -> Void)? = nil
     var onMarketplaceDownload: (() -> Void)? = nil
-    var marketplaceCreator: String? = nil
+    var marketplaceAccessCheck: (@MainActor () async -> Bool)? = nil
     var marketplaceExtraActions: AnyView? = nil
 
     @State private var coverSelection: PhotosPickerItem?
+    @State private var savingRouteCopy = false
     @State private var coverError: String?
     @State private var coverBusy = false
     @State private var terrainValues: [Double]?
@@ -446,29 +447,16 @@ struct RouteDetailView: View {
                                    systemImage: "star", action: marketplaceRatingAction)
                         }
                         if let marketplaceExtraActions { marketplaceExtraActions }
-                        Button {
-                            if downloaded.has(currentRoute) {
-                                if !showingOfflineMap && cachedOfflinePreview == nil { refreshOfflinePreview() }
-                                showingOfflineMap.toggle()
-                            } else {
-                                Task { await downloadRouteToDevice() }
-                            }
-                        } label: {
-                            Label(ATHLTHLocalization.choose(english: "Offline map", norwegian: "Offlinekart"),
-                                  systemImage: "arrow.down.to.line")
+                        Button(action: handleOfflineMap) {
+                            Label(offlineActionTitle, systemImage: "arrow.down.to.line")
                         }
+                        .disabled(routeWriteBusy)
+                        removeOfflineAction
                     } label: { Image(systemName: "ellipsis.circle") }
                 }
             } else {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    if downloaded.has(currentRoute) {
-                        if !showingOfflineMap && cachedOfflinePreview == nil { refreshOfflinePreview() }
-                        showingOfflineMap.toggle()
-                    } else {
-                        Task { await downloadRouteToDevice() }
-                    }
-                } label: {
+                Button(action: handleOfflineMap) {
                     if downloaded.downloadingRouteID != nil {
                         ProgressView()
                     } else {
@@ -476,33 +464,13 @@ struct RouteDetailView: View {
                               ? "checkmark.circle.fill" : "arrow.down.to.line")
                     }
                 }
-                .disabled(downloaded.downloadingRouteID != nil)
-                .accessibilityLabel(downloaded.has(currentRoute)
-                    ? ATHLTHLocalization.choose(
-                        english: showingOfflineMap ? "Show normal map" : "Show offline map",
-                        norwegian: showingOfflineMap ? "Vis vanlig kart" : "Vis offlinekart"
-                    )
-                    : ATHLTHLocalization.choose(
-                        english: "Download route", norwegian: "Last ned rute"
-                    ))
+                .disabled(routeWriteBusy)
+                .accessibilityLabel(offlineActionTitle)
                 .accessibilityHint(ATHLTHLocalization.choose(
                     english: "Save the route and map preview for use without coverage.",
                     norwegian: "Lagrer GPS-sporet og kartvisningen for bruk uten dekning."
                 ))
-                .contextMenu {
-                    if downloaded.has(currentRoute) {
-                        Button(role: .destructive) {
-                            downloaded.remove(currentRoute)
-                            cachedOfflinePreview = nil
-                            showingOfflineMap = false
-                        } label: {
-                            Label(ATHLTHLocalization.choose(
-                                english: "Remove offline download",
-                                norwegian: "Fjern nedlastingen"
-                            ), systemImage: "trash")
-                        }
-                    }
-                }
+                .contextMenu { removeOfflineAction }
             }
             if onSelect == nil && isOwner {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -542,12 +510,6 @@ struct RouteDetailView: View {
 
     var body: some View {
         routePrimaryContent
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if let marketplaceCreator, !marketplaceCreator.isEmpty {
-                Text(ATHLTHLocalization.choose(english: "Created by @", norwegian: "Laget av @") + marketplaceCreator)
-                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            }
-        }
         .tint(ATHLTHTheme.accentDeep)
         .task(id: currentRoute.id) {
             downloaded.load(userID: session.profile.userID)
@@ -1004,18 +966,49 @@ struct RouteDetailView: View {
         )
     }
 
-    private func downloadRouteToDevice() async {
-        guard await downloaded.download(
-            currentRoute,
-            for: session.profile.userID
-        ) else { return }
+    private var routeWriteBusy: Bool {
+        savingRouteCopy || downloaded.downloadingRouteID != nil
+    }
+
+    private var offlineActionTitle: String {
+        guard downloaded.has(currentRoute) else { return tr("Download route", "Last ned rute") }
+        return showingOfflineMap ? tr("Show regular map", "Vis vanlig kart") : tr("Show offline map", "Vis offlinekart")
+    }
+
+    private func handleOfflineMap() {
+        if downloaded.has(currentRoute) {
+            if !showingOfflineMap && cachedOfflinePreview == nil { refreshOfflinePreview() }
+            showingOfflineMap.toggle()
+        } else {
+            Task { await downloadRouteToDevice() }
+        }
+    }
+
+    @ViewBuilder private var removeOfflineAction: some View {
+        if downloaded.has(currentRoute) {
+            Button(role: .destructive) {
+                downloaded.remove(currentRoute)
+                cachedOfflinePreview = nil
+                showingOfflineMap = false
+            } label: {
+                Label(tr("Remove download", "Fjern nedlasting"), systemImage: "trash")
+            }
+        }
+    }
+
+    @MainActor private func downloadRouteToDevice() async {
+        guard !routeWriteBusy else { return }
+        let owner = session.profile.userID
+        let candidate = currentRoute
+        guard await downloaded.download(candidate, for: owner, beforeCommit: marketplaceAccessCheck),
+              owner == session.profile.userID, candidate.id == currentRoute.id, !Task.isCancelled else { return }
         // For remote routes, a private saved copy also makes the GPS track
         // available from My Routes after relaunching without internet.
         if !isOwner && savedCopy == nil {
             session.saveSharedRoute(
-                currentRoute,
-                sourceOwnerID: currentRoute.ownerID,
-                sourceRouteID: currentRoute.id
+                candidate,
+                sourceOwnerID: candidate.ownerID,
+                sourceRouteID: candidate.id
             )
         }
         refreshOfflinePreview()
@@ -2077,6 +2070,20 @@ struct RouteDetailView: View {
         }
     }
 
+    @MainActor private func saveRouteCopy() async {
+        guard !routeWriteBusy, savedCopy == nil else { return }
+        let owner = session.profile.userID
+        let candidate = currentRoute
+        savingRouteCopy = true
+        defer { savingRouteCopy = false }
+        if let marketplaceAccessCheck, !(await marketplaceAccessCheck()) { return }
+        guard !Task.isCancelled, owner == session.profile.userID,
+              candidate.id == currentRoute.id, savedCopy == nil else { return }
+        session.saveSharedRoute(candidate, sourceOwnerID: candidate.ownerID, sourceRouteID: candidate.id)
+        onMarketplaceDownload?()
+        watchMessage = tr("Route saved to My Routes.", "Ruten er lagret under Mine ruter.")
+    }
+
     private var saveRouteButton: some View {
         Button {
             if let savedCopy {
@@ -2088,18 +2095,7 @@ struct RouteDetailView: View {
                     norwegian: "Ruten er fjernet fra Mine ruter."
                 )
             } else {
-                session.saveSharedRoute(
-                    currentRoute,
-                    sourceOwnerID:
-                        currentRoute.ownerID,
-                    sourceRouteID:
-                        currentRoute.id
-                )
-                onMarketplaceDownload?()
-                watchMessage = ATHLTHLocalization.choose(
-                    english: "Route saved to My Routes.",
-                    norwegian: "Ruten er lagret under Mine ruter."
-                )
+                Task { await saveRouteCopy() }
             }
         } label: {
             Label(
@@ -2108,8 +2104,8 @@ struct RouteDetailView: View {
                         english: "Save route", norwegian: "Lagre rute"
                     )
                     : ATHLTHLocalization.choose(
-                        english: "Saved · Remove",
-                        norwegian: "Lagret · Fjern"
+                        english: "Remove from My Routes",
+                        norwegian: "Fjern fra Mine ruter"
                     ),
                 systemImage:
                     savedCopy == nil
@@ -2119,6 +2115,7 @@ struct RouteDetailView: View {
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderless)
+        .disabled(routeWriteBusy)
         .tint(ATHLTHTheme.accentDeep)
         .frame(minHeight: 44)
     }

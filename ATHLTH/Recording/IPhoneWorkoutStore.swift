@@ -1383,11 +1383,18 @@ final class IPhoneWorkoutStore:
         showingWorkout = false
     }
 
-    func discardActiveWorkout() {
-        guard !saving, active != nil else {
-            return
+    @discardableResult
+    func discardActiveWorkout() -> Bool {
+        guard !saving, let current = active, let owner = accountID else { return false }
+        do {
+            try PhoneWorkoutCompletionJournal.removeIfMatching(workoutID: current.id, userID: owner)
+        } catch {
+            message = ATHLTHLocalization.choose(
+                english: "Could not discard the workout. It is still open. Try again.",
+                norwegian: "Kunne ikke forkaste økten. Den er fortsatt åpen. Prøv igjen."
+            )
+            return false
         }
-
         pause()
         stopNativeCapture()
         manager.stopUpdatingLocation()
@@ -1408,6 +1415,7 @@ final class IPhoneWorkoutStore:
             norwegian: "Uferdig økt forkastet."
         )
         persistActiveCheckpoint(force: true)
+        return true
     }
 
     /// Live overrides affect only the current iPhone workout.

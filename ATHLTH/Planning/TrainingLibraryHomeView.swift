@@ -545,7 +545,6 @@ struct ATHLTHMarketplaceMessageReferenceView: View {
     let reference: ATHLTHMarketplaceMessageReference
     @State private var listing: ATHLTHMarketplaceListing?
     @State private var loaded = false
-    private struct Params: Encodable { let p_item: UUID; let p_source: String }
     var body: some View {
         Group {
             if let listing, !social.isMarketplaceCreatorBlocked(listing.ownerID) {
@@ -562,13 +561,18 @@ struct ATHLTHMarketplaceMessageReferenceView: View {
             guard session.signedIn else { loaded = true; return }
             do {
                 let rows: [ATHLTHMarketplaceListing] = try await SupabaseEnvironment.client
-                    .rpc("search_athlth_library_marketplace_v6", params: Params(p_item: reference.itemID, p_source: reference.sourceType)).execute().value
+                    .rpc("search_athlth_library_marketplace_v6", params: ATHLTHMarketplaceLookup(p_item: reference.itemID, p_source: reference.sourceType)).execute().value
                 guard !Task.isCancelled, owner == session.profile.userID else { return }
                 listing = rows.first
             } catch { }
             if owner == session.profile.userID && !Task.isCancelled { loaded = true }
         }
     }
+}
+
+private struct ATHLTHMarketplaceLookup: Encodable {
+    let p_item: UUID
+    let p_source: String
 }
 
 private struct ATHLTHMarketplaceSearchParams: Encodable {
@@ -588,6 +592,8 @@ private struct ATHLTHMarketplaceSearchParams: Encodable {
     let p_level: String
     let p_duration: String
     let p_updates: Bool
+    var p_item: UUID? = nil
+    var p_source: String = ""
 }
 
 struct ATHLTHUnifiedMarketplaceView: View {
@@ -622,6 +628,7 @@ struct ATHLTHUnifiedMarketplaceView: View {
     @State private var revision = 0
     @State private var nextOffset = 0
     @State private var seenVersions: [String: Int] = [:]
+    @State private var refreshTokens: [String: UUID] = [:]
     @State private var showingBlockConfirmation = false
 
     init(exerciseOnly: Bool = false, creatorID: UUID? = nil, creatorName: String? = nil) {
@@ -752,7 +759,8 @@ struct ATHLTHUnifiedMarketplaceView: View {
         }
         .onChange(of: mode) { _, value in value.save(userID: session.profile.userID) }
         .task(id: key) {
-            guard session.signedIn else { return }
+            guard session.signedIn else { listings = []; loadedKey = nil; return }
+            guard loadedKey != key else { return }
             await load(reset: true)
         }
         .onChange(of: session.profile.userID) { _, _ in showingPublications = false }
@@ -938,11 +946,69 @@ struct ATHLTHUnifiedMarketplaceView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .refreshable { await load(reset: true) }
-        .onReceive(NotificationCenter.default.publisher(for: .athlthMarketplaceInteractionDidChange)) { _ in
-            revision += 1
+        .onReceive(NotificationCenter.default.publisher(for: .athlthMarketplaceInteractionDidChange)) { note in
+            guard note.object as? UUID == session.profile.userID,
+                  let id = note.userInfo?["listingID"] as? String,
+                  let item = listings.first(where: { $0.id == id }) else { return }
+            if let favorite = note.userInfo?["favorite"] as? Bool {
+                if favoritesOnly && !favorite { removeListing(id) }
+                return
+            }
+            Task { await refreshListing(item) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .athlthMarketplaceBlockDidChange)) { _ in
             listings = []; loadedKey = nil; revision += 1
+        }
+    }
+
+    private func searchParams(offset: Int) -> ATHLTHMarketplaceSearchParams {
+        ATHLTHMarketplaceSearchParams(p_kind: kind.rawValue, p_scope: scope.rawValue,
+            p_query: String(query.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200)), p_offset: offset,
+            p_activity: activity, p_muscle: muscle?.rawValue ?? "", p_sort: sort.rawValue,
+            p_creator: creatorID, p_length: routeCriteria.length?.rawValue ?? "",
+            p_surface: routeCriteria.surface?.rawValue ?? "", p_shape: routeCriteria.direction?.rawValue ?? "",
+            p_favorites: favoritesOnly, p_goal: goal?.rawValue ?? "", p_level: level?.rawValue ?? "",
+            p_duration: duration?.rawValue ?? "", p_updates: updatesOnly)
+    }
+
+    private func removeListing(_ id: String) {
+        guard let index = listings.firstIndex(where: { $0.id == id }) else { return }
+        listings.remove(at: index)
+        nextOffset = max(0, nextOffset - 1)
+    }
+
+    // Preserve the loaded pages and scroll anchor. Recheck the affected row
+    // against the same filters, including "Updates", after the server write.
+    @MainActor private func refreshListing(_ item: ATHLTHMarketplaceListing) async {
+        let generation = requestID
+        let scopeKey = key
+        let token = UUID()
+        refreshTokens[item.id] = token
+        defer { if refreshTokens[item.id] == token { refreshTokens[item.id] = nil } }
+        var params = searchParams(offset: 0)
+        params.p_item = item.itemID
+        params.p_source = item.sourceType
+        do {
+            let rows: [ATHLTHMarketplaceListing] = try await SupabaseEnvironment.client
+                .rpc("search_athlth_library_marketplace_v6", params: params).execute().value
+            guard !Task.isCancelled, key == scopeKey, loadedKey == scopeKey,
+                  requestID == generation, refreshTokens[item.id] == token,
+                  let index = listings.firstIndex(where: { $0.id == item.id }) else { return }
+            guard let row = rows.first, row.id == item.id else { removeListing(item.id); return }
+            listings[index] = row
+            if sort == .downloads {
+                listings.sort { $0.downloadCount > $1.downloadCount }
+            } else if sort == .rating {
+                listings.sort {
+                    let left = $0.averageRating ?? 0
+                    let right = $1.averageRating ?? 0
+                    return left == right ? $0.ratingCount > $1.ratingCount : left > right
+                }
+            }
+        } catch {
+            if !Task.isCancelled && key == scopeKey && requestID == generation {
+                error = tr("Pull to refresh the list.", "Dra ned for å oppdatere listen.")
+            }
         }
     }
 
@@ -962,13 +1028,7 @@ struct ATHLTHUnifiedMarketplaceView: View {
         loading = true
         error = nil
         let offset = reset ? 0 : nextOffset
-        let params = ATHLTHMarketplaceSearchParams(p_kind: kind.rawValue, p_scope: scope.rawValue,
-            p_query: String(query.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200)), p_offset: offset,
-            p_activity: activity, p_muscle: muscle?.rawValue ?? "", p_sort: sort.rawValue,
-            p_creator: creatorID, p_length: routeCriteria.length?.rawValue ?? "",
-            p_surface: routeCriteria.surface?.rawValue ?? "", p_shape: routeCriteria.direction?.rawValue ?? "",
-            p_favorites: favoritesOnly, p_goal: goal?.rawValue ?? "", p_level: level?.rawValue ?? "",
-            p_duration: duration?.rawValue ?? "", p_updates: updatesOnly)
+        let params = searchParams(offset: offset)
         defer { if requestID == token { loading = false } }
         do {
             if reset { try await Task.sleep(for: .milliseconds(200)) }
@@ -1044,7 +1104,7 @@ private struct ATHLTHMarketplaceTile: View {
                     Text("v\(item.reviewVersion)")
                     if unseenExerciseVersion {
                         Circle().fill(Color.yellow).frame(width: 7, height: 7)
-                            .accessibilityLabel("Ny versjon")
+                            .accessibilityLabel(ATHLTHLocalization.choose(english: "New version", norwegian: "Ny versjon"))
                     }
                 }
             }
@@ -1053,7 +1113,7 @@ private struct ATHLTHMarketplaceTile: View {
                 Text(item.summary).font(.caption2)
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(2)
             }
-            if item.hasUpdate {
+            if item.hasUpdate && !(item.kind == .exercise && unseenExerciseVersion) {
                 Label(ATHLTHLocalization.choose(english: "Update available", norwegian: "Ny versjon tilgjengelig"),
                       systemImage: "arrow.triangle.2.circlepath")
                     .font(.caption2.weight(.semibold))
@@ -1121,6 +1181,8 @@ private struct ATHLTHMarketplaceDetailView: View {
     @State private var showingVersions = false
     @State private var exerciseVersions: [ExerciseVersionRow] = []
     @State private var versionLoading = false
+    @State private var moreVersions = false
+    @State private var selectedRevision: Int?
     @State private var versionError: String?
     @State private var showingReport = false
     @State private var reported = false
@@ -1150,7 +1212,7 @@ private struct ATHLTHMarketplaceDetailView: View {
                 RouteLibraryDetailLoader(routeID: item.itemID, sourceType: "community",
                     marketplaceRatingAction: canInteract ? { showingRating = true } : nil,
                     onMarketplaceDownload: canInteract ? { Task { await recordInteraction(download: true) } } : nil,
-                    marketplaceCreator: nil,
+                    marketplaceAccessCheck: { await verifyRouteAccess() },
                     marketplaceExtraActions: AnyView(extraActions))
                     .id(session.profile.userID)
                     .safeAreaInset(edge: .top, spacing: 0) { creatorLabel }
@@ -1170,7 +1232,10 @@ private struct ATHLTHMarketplaceDetailView: View {
                     originalCreatorUsername: exercise.creatorUsername, originalExerciseID: exercise.id,
                     marketplaceRatingAction: canInteract ? { showingRating = true } : nil,
                     marketplaceCanImport: canInteract ? { await verifyExerciseAccess() } : nil,
-                    onMarketplaceImport: canInteract ? { Task { await recordInteraction(download: true) } } : nil,
+                    onMarketplaceImport: canInteract ? {
+                        let revision = exercise.reviewVersion ?? item.reviewVersion
+                        Task { await recordInteraction(download: true, exerciseRevision: revision) }
+                    } : nil,
                     marketplaceExtraActions: AnyView(extraActions),
                     marketplaceVersion: exercise.reviewVersion ?? item.reviewVersion)
                     .id(exercise.reviewVersion ?? item.reviewVersion)
@@ -1231,12 +1296,10 @@ private struct ATHLTHMarketplaceDetailView: View {
         .sheet(isPresented: $showingVersions) {
             NavigationStack {
                 List {
-                    if versionLoading { ProgressView() }
                     if let versionError { Text(versionError).foregroundStyle(.secondary) }
                     ForEach(exerciseVersions) { row in
                         Button {
-                            exercise = row.content
-                            showingVersions = false
+                            selectedRevision = row.revision
                         } label: {
                             HStack {
                                 Text("v\(row.revision)").font(.headline)
@@ -1244,15 +1307,30 @@ private struct ATHLTHMarketplaceDetailView: View {
                                     Text(tr("Latest", "Nyeste")).font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                if row.revision == exercise?.reviewVersion { Image(systemName: "checkmark") }
+                                if row.revision == selectedRevision {
+                                    ProgressView()
+                                } else if row.revision == exercise?.reviewVersion {
+                                    Image(systemName: "checkmark")
+                                }
                             }
                         }
+                        .disabled(selectedRevision != nil || versionLoading)
+                    }
+                    if versionLoading {
+                        ProgressView()
+                    } else if moreVersions || (exerciseVersions.isEmpty && versionError != nil) {
+                        Button(tr("Show more", "Vis flere")) { Task { await loadVersions(reset: false) } }
+                            .disabled(selectedRevision != nil)
                     }
                 }
                 .navigationTitle(tr("Versions", "Versjoner"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Close", "Lukk")) { showingVersions = false } } }
-                .task { await loadVersions() }
+                .task { await loadVersions(reset: true) }
+                .task(id: selectedRevision) {
+                    if let selectedRevision { await selectVersion(selectedRevision) }
+                }
+                .onDisappear { selectedRevision = nil }
             }
         }
         .sheet(isPresented: $showingCreator) {
@@ -1279,7 +1357,7 @@ private struct ATHLTHMarketplaceDetailView: View {
                             Image(systemName: value <= rating ? "star.fill" : "star")
                                 .font(.title2)
                                 .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                .frame(minWidth: 42, minHeight: 44)
+                                .frame(minWidth: 44, minHeight: 44)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("\(value)/5")
@@ -1373,7 +1451,8 @@ private struct ATHLTHMarketplaceDetailView: View {
             }
             guard owner == session.profile.userID else { return }
             favorited.toggle()
-            NotificationCenter.default.post(name: .athlthMarketplaceInteractionDidChange, object: owner)
+            NotificationCenter.default.post(name: .athlthMarketplaceInteractionDidChange, object: owner,
+                userInfo: ["listingID": item.id, "favorite": favorited])
         } catch { if owner == session.profile.userID { interactionError = error.localizedDescription } }
     }
 
@@ -1424,22 +1503,73 @@ private struct ATHLTHMarketplaceDetailView: View {
 
     private struct ExerciseVersionRow: Decodable, Identifiable {
         let revision: Int
-        let content: ATHLTHMarketplaceExercise
         var id: Int { revision }
     }
 
-    @MainActor private func loadVersions() async {
+    private struct VersionContent: Decodable { let content: ATHLTHMarketplaceExercise }
+
+    @MainActor private func loadVersions(reset: Bool) async {
         let owner = session.profile.userID
-        exerciseVersions = []; versionError = nil; versionLoading = true
+        guard !versionLoading else { return }
+        if reset { exerciseVersions = []; moreVersions = false }
+        versionError = nil
+        versionLoading = true
         defer { versionLoading = false }
         do {
-            let rows: [ExerciseVersionRow] = try await SupabaseEnvironment.client
-                .from("athlth_marketplace_review_versions").select("revision,content")
+            var query = SupabaseEnvironment.client.from("athlth_marketplace_review_versions")
+                .select("revision").eq("source_type", value: "exercise")
+                .eq("item_id", value: item.itemID.uuidString).eq("status", value: "approved")
+            if let last = exerciseVersions.last { query = query.lt("revision", value: last.revision) }
+            let rows: [ExerciseVersionRow] = try await query.order("revision", ascending: false)
+                .limit(26).execute().value
+            guard !Task.isCancelled, session.profile.userID == owner, !accessRevoked, showingVersions else { return }
+            moreVersions = rows.count > 25
+            exerciseVersions.append(contentsOf: rows.prefix(25))
+        } catch {
+            if !Task.isCancelled { versionError = tr("Could not load versions.", "Kunne ikke laste versjoner.") }
+        }
+    }
+
+    @MainActor private func selectVersion(_ revision: Int) async {
+        let owner = session.profile.userID
+        defer { if selectedRevision == revision { selectedRevision = nil } }
+        do {
+            let row: VersionContent = try await SupabaseEnvironment.client
+                .from("athlth_marketplace_review_versions").select("content")
                 .eq("source_type", value: "exercise").eq("item_id", value: item.itemID.uuidString)
-                .eq("status", value: "approved").order("revision", ascending: false).limit(100).execute().value
-            guard !Task.isCancelled, session.profile.userID == owner, !accessRevoked else { return }
-            exerciseVersions = rows
-        } catch { versionError = tr("Could not load versions.", "Kunne ikke laste versjoner.") }
+                .eq("revision", value: revision).eq("status", value: "approved").single().execute().value
+            guard !Task.isCancelled, session.signedIn, session.profile.userID == owner,
+                  !accessRevoked, !social.isMarketplaceCreatorBlocked(item.ownerID), showingVersions,
+                  row.content.id == item.itemID, row.content.reviewVersion == revision else { return }
+            exercise = row.content
+            showingVersions = false
+        } catch {
+            if !Task.isCancelled { versionError = tr("Version unavailable.", "Versjonen er ikke tilgjengelig.") }
+        }
+    }
+
+    @MainActor private func verifyRouteAccess() async -> Bool {
+        let account = session.profile.userID
+        guard session.signedIn, !accessRevoked, !social.isMarketplaceCreatorBlocked(item.ownerID) else { return false }
+        do {
+            let rows: [ATHLTHMarketplaceListing] = try await SupabaseEnvironment.client
+                .rpc("search_athlth_library_marketplace_v6",
+                     params: ATHLTHMarketplaceLookup(p_item: item.itemID, p_source: item.sourceType)).execute().value
+            guard !Task.isCancelled, session.signedIn, session.profile.userID == account,
+                  !accessRevoked, !social.isMarketplaceCreatorBlocked(item.ownerID) else { return false }
+            guard let latest = rows.first, latest.id == item.id, latest.ownerID == item.ownerID,
+                  latest.reviewVersion == item.reviewVersion else {
+                accessRevoked = true
+                return false
+            }
+            return true
+        } catch {
+            if !Task.isCancelled && session.profile.userID == account {
+                interactionError = tr("Could not check route access. Try again.",
+                                      "Kunne ikke bekrefte tilgang til ruten. Prøv igjen.")
+            }
+            return false
+        }
     }
 
     @MainActor
@@ -1449,11 +1579,12 @@ private struct ATHLTHMarketplaceDetailView: View {
         do {
             guard let selected = exercise else { return false }
             let _: ExerciseVersionRow = try await SupabaseEnvironment.client
-                .from("athlth_marketplace_review_versions").select("revision,content")
+                .from("athlth_marketplace_review_versions").select("revision")
                 .eq("source_type", value: "exercise").eq("item_id", value: item.itemID.uuidString)
                 .eq("revision", value: selected.reviewVersion ?? item.reviewVersion)
                 .eq("status", value: "approved").single().execute().value
-            return !Task.isCancelled && canInteract && session.profile.userID == owner
+            return !Task.isCancelled && canInteract && session.profile.userID == owner &&
+                selected.id == exercise?.id && selected.reviewVersion == exercise?.reviewVersion
         } catch {
             interactionError = tr("Content is no longer available.", "Innholdet er ikke lenger tilgjengelig.")
             return false
@@ -1462,7 +1593,7 @@ private struct ATHLTHMarketplaceDetailView: View {
 
     @discardableResult
     @MainActor
-    private func recordInteraction(rating: Int? = nil, download: Bool = false) async -> Bool {
+    private func recordInteraction(rating: Int? = nil, download: Bool = false, exerciseRevision: Int? = nil) async -> Bool {
         guard canInteract, !saving else { return false }
         let owner = session.profile.userID
         saving = true
@@ -1470,9 +1601,10 @@ private struct ATHLTHMarketplaceDetailView: View {
         do {
             try await SupabaseEnvironment.client.rpc("record_athlth_marketplace_interaction_v2",
                 params: ATHLTHMarketplaceInteractionParams(p_source: item.sourceType, p_id: item.itemID,
-                    p_rating: rating, p_download: download, p_revision: download ? publicationRevision : nil)).execute()
+                    p_rating: rating, p_download: download, p_revision: download ? (exerciseRevision ?? publicationRevision) : nil)).execute()
             guard session.profile.userID == owner else { return false }
-            NotificationCenter.default.post(name: .athlthMarketplaceInteractionDidChange, object: owner)
+            NotificationCenter.default.post(name: .athlthMarketplaceInteractionDidChange, object: owner,
+                userInfo: ["listingID": item.id])
             return true
         } catch {
             if session.profile.userID == owner {
@@ -4023,13 +4155,16 @@ struct TrainingPlanLibraryView: View {
                 )
             } label: {
                 VStack(alignment: .leading, spacing: 7) {
-                    Image(categoryArtwork(entry))
-                        .resizable()
-                        .scaledToFill()
-                        .frame(height: 72)
-                        .frame(maxWidth: .infinity)
-                        .clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: 13))
+                    GeometryReader { bounds in
+                        Image(categoryArtwork(entry))
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: bounds.size.width, height: bounds.size.height)
+                            .clipped()
+                    }
+                    .frame(height: 72)
+                    .clipShape(RoundedRectangle(cornerRadius: 13))
+                    .accessibilityHidden(true)
                     Text(entry.title)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(ink)

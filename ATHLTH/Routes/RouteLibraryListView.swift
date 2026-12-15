@@ -1232,7 +1232,7 @@ struct RouteLibraryDetailLoader: View {
     var onSelect: ((TrainingRoute) -> Void)? = nil
     var marketplaceRatingAction: (() -> Void)? = nil
     var onMarketplaceDownload: (() -> Void)? = nil
-    var marketplaceCreator: String? = nil
+    var marketplaceAccessCheck: (@MainActor () async -> Bool)? = nil
     var marketplaceExtraActions: AnyView? = nil
     @State private var route: TrainingRoute?
     @State private var errorMessage: String?
@@ -1242,17 +1242,17 @@ struct RouteLibraryDetailLoader: View {
             if let route {
                 RouteDetailView(route: route, ghostCompetitionSetup: ghostCompetitionSetup, onSelect: onSelect,
                     marketplaceRatingAction: marketplaceRatingAction, onMarketplaceDownload: onMarketplaceDownload,
-                    marketplaceCreator: marketplaceCreator, marketplaceExtraActions: marketplaceExtraActions)
+                    marketplaceAccessCheck: marketplaceAccessCheck, marketplaceExtraActions: marketplaceExtraActions)
             } else if let errorMessage {
                 ContentUnavailableView {
-                    Label("Route unavailable", systemImage: "map")
+                    Label(ATHLTHLocalization.choose(english: "Route unavailable", norwegian: "Ruten er ikke tilgjengelig"), systemImage: "map")
                 } description: {
                     Text(errorMessage)
                 } actions: {
-                    Button("Retry") { Task { await load() } }
+                    Button(ATHLTHLocalization.choose(english: "Retry", norwegian: "Prøv igjen")) { Task { await load() } }
                 }
             } else {
-                ProgressView("Loading route…")
+                ProgressView(ATHLTHLocalization.choose(english: "Loading route…", norwegian: "Henter rute …"))
             }
         }
         .task(id: routeID.uuidString + "|" + sourceType) { await load() }

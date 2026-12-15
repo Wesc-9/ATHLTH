@@ -14,6 +14,20 @@ final class ATHLTHPhoneCompletionJournalTests: XCTestCase {
         return result
     }
 
+    func testDiscardAfterHistoryWriteFailureRemovesOnlyTheMatchingReceipt() throws {
+        let account = UUID()
+        defer { PhoneWorkoutCompletionJournal.remove(userID: account) }
+        let now = Date()
+        let receipt = workout(start: now.addingTimeInterval(-75), end: now)
+        try PhoneWorkoutCompletionJournal.removeIfMatching(workoutID: receipt.id, userID: account)
+        try PhoneWorkoutCompletionJournal.save(receipt, userID: account)
+        try PhoneWorkoutCompletionJournal.removeIfMatching(workoutID: UUID(), userID: account)
+        XCTAssertEqual(PhoneWorkoutCompletionJournal.read(userID: account)?.id, receipt.id)
+        try PhoneWorkoutCompletionJournal.removeIfMatching(workoutID: receipt.id, userID: account)
+        XCTAssertNil(PhoneWorkoutCompletionJournal.read(userID: account))
+        try PhoneWorkoutCompletionJournal.removeIfMatching(workoutID: receipt.id, userID: account)
+    }
+
     func testOlderCompletionCannotOverwriteNewerReceipt() throws {
         let account = UUID()
         defer { PhoneWorkoutCompletionJournal.remove(userID: account) }
