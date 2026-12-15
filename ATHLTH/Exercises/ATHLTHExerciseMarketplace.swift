@@ -81,6 +81,7 @@ private struct ATHLTHMarketplaceExerciseWrite: Encodable {
     let primaryMuscles: [String]
     let secondaryMuscles: [String]
     let equipment: [String]
+    let visibility: String
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -90,13 +91,14 @@ private struct ATHLTHMarketplaceExerciseWrite: Encodable {
         case instructions
         case primaryMuscles = "primary_muscles"
         case secondaryMuscles = "secondary_muscles"
-        case equipment
+        case equipment, visibility
     }
 }
 
 @MainActor
 final class ATHLTHExerciseMarketplaceStore: ObservableObject {
     @Published private(set) var listings: [ATHLTHMarketplaceExercise] = []
+    @Published private var publicationStatus: [UUID: Bool] = [:]
     @Published private(set) var isLoading = false
     @Published private(set) var isWorking = false
     @Published private(set) var hasLoaded = false
@@ -105,7 +107,7 @@ final class ATHLTHExerciseMarketplaceStore: ObservableObject {
     private let client = SupabaseEnvironment.client
 
     func isPublished(_ id: UUID) -> Bool {
-        listings.contains(where: { $0.id == id })
+        publicationStatus[id] ?? listings.contains(where: { $0.id == id })
     }
 
     func refresh() async {
@@ -144,6 +146,7 @@ final class ATHLTHExerciseMarketplaceStore: ObservableObject {
                 .execute()
                 .value
             errorMessage = nil
+            publicationStatus[id] = !entries.isEmpty
             return !entries.isEmpty
         } catch {
             errorMessage = error.localizedDescription
@@ -163,13 +166,13 @@ final class ATHLTHExerciseMarketplaceStore: ObservableObject {
         guard !isWorking else { return false }
         guard ATHLTHPersonalExerciseSharing.isEligible(
             entry, ownerID: ownerID
-        ), entry.exercise.resolvedVisibility == .publicListing,
+        ), entry.exercise.resolvedVisibility.shareable,
            entry.exercise.sharedSourceExerciseID == nil,
            entry.exercise.originalCreatorID == nil ||
                 entry.exercise.originalCreatorID == ownerID else {
             errorMessage = ATHLTHLocalization.choose(
-                english: "Only the original creator can publish an exercise marked Public.",
-                norwegian: "Bare den opprinnelige skaperen kan publisere en øvelse merket Offentlig."
+                english: "Only the original creator can publish a shared exercise.",
+                norwegian: "Bare den opprinnelige skaperen kan publisere en delt øvelse."
             )
             return false
         }
@@ -213,14 +216,16 @@ final class ATHLTHExerciseMarketplaceStore: ObservableObject {
             instructions: safe.instructions,
             primaryMuscles: safe.primaryMuscles,
             secondaryMuscles: safe.secondaryMuscles ?? [],
-            equipment: safe.equipment
+            equipment: safe.equipment,
+            visibility: entry.exercise.resolvedVisibility == .friends ? "friends" : "public"
         )
         isWorking = true
         defer { isWorking = false }
         do {
             try await client.from("exercise_marketplace")
-                .insert(payload)
+                .upsert(payload)
                 .execute()
+            publicationStatus[entry.id] = true
             await refresh()
             return true
         } catch {
@@ -240,6 +245,7 @@ final class ATHLTHExerciseMarketplaceStore: ObservableObject {
                 .eq("id", value: id.uuidString)
                 .eq("creator_id", value: ownerID.uuidString)
                 .execute()
+            publicationStatus[id] = false
             listings.removeAll { $0.id == id }
             errorMessage = nil
             return true

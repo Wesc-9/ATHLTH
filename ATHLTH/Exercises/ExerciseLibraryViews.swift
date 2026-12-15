@@ -2933,7 +2933,7 @@ struct ExerciseDetailView: View {
                    currentEntry.exercise.sharedSourceExerciseID == nil &&
                    (currentEntry.exercise.originalCreatorID == nil ||
                     currentEntry.exercise.originalCreatorID == session.profile.userID) &&
-                   (currentEntry.exercise.resolvedVisibility == .publicListing ||
+                   (currentEntry.exercise.resolvedVisibility.shareable ||
                     marketplace.isPublished(currentEntry.id)) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(ATHLTHLocalization.choose(
@@ -2963,8 +2963,7 @@ struct ExerciseDetailView: View {
                                     )
                                 }
                                 if success {
-                                    if currentEntry.exercise.resolvedVisibility ==
-                                        .publicListing &&
+                                    if currentEntry.exercise.resolvedVisibility.shareable &&
                                         !marketplace.isPublished(currentEntry.id) {
                                         var unpublished = currentEntry.exercise
                                         unpublished.visibility = .privateOnly
@@ -2985,8 +2984,8 @@ struct ExerciseDetailView: View {
                                         norwegian: "Fjern fra markedet"
                                     )
                                     : ATHLTHLocalization.choose(
-                                        english: "Publish publicly",
-                                        norwegian: "Publiser offentlig"
+                                        english: "Publish to marketplace",
+                                        norwegian: "Publiser på markedsplass"
                                     ),
                                 systemImage: marketplace.isPublished(currentEntry.id)
                                     ? "eye.slash" : "globe"
@@ -3155,7 +3154,7 @@ struct ExerciseDetailView: View {
         .task(id: currentEntry.id) {
             if currentEntry.source == .custom &&
                currentEntry.exercise.sharedSourceExerciseID == nil {
-                await marketplace.refresh()
+                _ = await marketplace.publicationExists(currentEntry.id)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .athlthTrainingDataDidChange)) { _ in
@@ -4079,8 +4078,8 @@ struct CustomExerciseEditorView: View {
             )
         case .friends:
             return ATHLTHLocalization.choose(
-                english: "Share directly with selected friends after saving. Not in the public catalog.",
-                norwegian: "Del direkte med utvalgte venner etter lagring. Ikke i offentlig bibliotek."
+                english: "Publish in the marketplace for mutual friends only. You can also share directly with selected friends.",
+                norwegian: "Publiser på markedsplassen for gjensidige venner. Du kan også dele direkte med utvalgte venner."
             )
         case .publicListing:
             return ATHLTHLocalization.choose(
@@ -4590,7 +4589,7 @@ struct CustomExerciseEditorView: View {
             // leaving the remotely visible copy behind. Private-only edits
             // without any previous sharing need no network request.
             if let oldRecord,
-               scopedVisibility != .publicListing,
+               scopedVisibility == .privateOnly,
                previouslyShareable {
                 guard let published = await marketplace.publicationExists(oldRecord.id) else {
                     studioError = marketplace.errorMessage ??
@@ -4670,7 +4669,7 @@ struct CustomExerciseEditorView: View {
                 )
             }
 
-            if scopedVisibility == .publicListing {
+            if scopedVisibility.shareable {
                 // Only the actual author's exercise metadata is published.
                 // Image files and locally imported videos never travel.
                 guard await marketplace.publish(
@@ -4680,7 +4679,7 @@ struct CustomExerciseEditorView: View {
                 ) else {
                     pendingPublicExerciseID = saved.id
                     if let oldRecord,
-                       oldRecord.exercise.resolvedVisibility == .publicListing {
+                       oldRecord.exercise.resolvedVisibility.shareable {
                         // An existing public listing is still live when its
                         // replacement upload fails. Restore its matching
                         // local metadata instead of falsely marking it private.
@@ -4710,9 +4709,7 @@ struct CustomExerciseEditorView: View {
             pendingPublicExerciseID = nil
 
             if scopedVisibility == .friends {
-                // Friends is explicit direct sharing, not an automatic post
-                // to every follower. Recipient controls remain in the
-                // existing privacy-aware messaging flow.
+                // Optional direct sharing remains a separate, recipient-scoped action.
                 do {
                     friendShareDraft = try ATHLTHShareDraftFactory.exercise(
                         saved,

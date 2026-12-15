@@ -85,6 +85,8 @@ enum ATHLTHShareDraftFactory {
         )
         copy.scheduledStart = nil
         copy.meetingPoint = nil
+        copy.plannedTrainingPlace = nil
+        copy.dailyAlternativeOriginal = nil
         copy.routeID = nil
         copy.invitedPartnerID = nil
         copy.trainTogetherMode = nil
