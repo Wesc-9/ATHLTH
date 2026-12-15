@@ -228,7 +228,7 @@ struct ATHLTHTrainPlanPremiumView: View {
     /// left the foreground. Saved-but-closed drafts remain in My Plans.
     /// This handles both cold launches and sheet loss on scene suspension.
     private func resumeInterruptedDraftIfNeeded() {
-        guard !showingCreation, !completedPlanPendingDisplay else { return }
+        guard !showingCreation, !showingAICreation, !completedPlanPendingDisplay else { return }
         guard let checkpoint = unfinishedPlanDrafts.first(where: {
             unfinishedDraftStore.wasEditing(
                 userID: session.profile.userID,
@@ -237,7 +237,7 @@ struct ATHLTHTrainPlanPremiumView: View {
         }) else { return }
         Task { @MainActor in
             await Task.yield()
-            guard !showingCreation,
+            guard !showingCreation, !showingAICreation,
                   unfinishedDraftStore.wasEditing(
                       userID: session.profile.userID,
                       draftID: checkpoint.draftID
@@ -1797,7 +1797,7 @@ struct ATHLTHTrainPlanPremiumView: View {
                 errorMessage: planDraftDeletionError
             )
         }
-        .sheet(isPresented: $showingCreation, onDismiss: {
+        .sheet(isPresented: $showingCreation.keepingPresentedWhenInactive(scenePhase), onDismiss: {
             if let planID = pendingCreatedPlanID {
                 focusedPlanID = planID
                 browsingMyPlans = false
@@ -1829,7 +1829,7 @@ struct ATHLTHTrainPlanPremiumView: View {
         }) {
             referenceMyPlansSheet
         }
-        .sheet(isPresented: $showingAICreation, onDismiss: {
+        .sheet(isPresented: $showingAICreation.keepingPresentedWhenInactive(scenePhase), onDismiss: {
             if let planID = pendingCreatedPlanID {
                 focusedPlanID = planID
                 browsingMyPlans = false
