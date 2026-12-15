@@ -80,6 +80,7 @@ on:
       - release/v3.2.3
       - release/v3.2.4
       - release/v3.3.0
+      - release/v3.3.1
     paths:
       - Tests/**
       - UITests/**
@@ -109,8 +110,6 @@ permissions:
 
 jobs:
   build-smoke-app:
-    # Only the authorized unchanged-source beta push yields runner capacity.
-    if: ${{ !(github.ref == 'refs/heads/release/v3.3.0' && github.event_name == 'push' && github.event.before == '88a0ff3e805bab825367d251a19aa282cf69aff8' && github.event.head_commit.message == 'Authorize build 166 priority TestFlight beta using verified unchanged application source') }}
     name: Build shared iPhone simulator app
     runs-on: xcode-27
     timeout-minutes: 180
@@ -168,7 +167,7 @@ jobs:
           # From 3.1.5 exercise the optimized app, not only Debug rendering.
           CONFIGURATION=Debug
           OPTIMIZATION=-Onone
-          if [ "$GITHUB_REF_NAME" = "release/v3.1.5" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.6" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.8" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.9" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.0" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.1" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.2" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.3" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.4" ] || [ "$GITHUB_REF_NAME" = "release/v3.3.0" ]; then
+          if [ "$GITHUB_REF_NAME" = "release/v3.1.5" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.6" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.8" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.9" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.0" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.1" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.2" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.3" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.4" ] || [ "$GITHUB_REF_NAME" = "release/v3.3.0" ] || [ "$GITHUB_REF_NAME" = "release/v3.3.1" ]; then
             CONFIGURATION=Release
             OPTIMIZATION=-O
           fi

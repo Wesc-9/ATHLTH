@@ -111,6 +111,7 @@ on:
       - release/v3.2.3
       - release/v3.2.4
       - release/v3.3.0
+      - release/v3.3.1
       - fix/v1.4.2-swift6-release
   pull_request:
     branches:
@@ -167,8 +168,6 @@ concurrency:
 
 jobs:
   build:
-    # Only the authorized unchanged-source beta push yields runner capacity.
-    if: ${{ !(github.ref == 'refs/heads/release/v3.3.0' && github.event_name == 'push' && github.event.before == '88a0ff3e805bab825367d251a19aa282cf69aff8' && github.event.head_commit.message == 'Authorize build 166 priority TestFlight beta using verified unchanged application source') }}
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
@@ -368,16 +367,7 @@ jobs:
             echo "::error::XCTest simulator did not boot after three attempts; tests were not run"
             exit 1
           fi
-          # One exact, user-authorized friends-beta push: retain every unit
-          # test and the separate smoke workflows; omit the duplicate full UI suite.
-          BETA_TEST_ARGS=()
-          if [ "$GITHUB_REF" = "refs/heads/release/v3.3.0" ] && [ "$GITHUB_EVENT_NAME" = "push" ] && \
-             python3 -c 'import json, os; e=json.load(open(os.environ["GITHUB_EVENT_PATH"])); assert e.get("before")=="eb2a030f562962bef63dcb1a0795b9dcbe32df1a" and e.get("head_commit",{}).get("message")=="Authorize targeted ATHLTH 3.3.0 build 166 friends beta after cardio reference fix"'; then
-            BETA_TEST_ARGS+=("-skip-testing:ATHLTHUITests")
-            echo "## Friends beta: full unit suite; separate smoke coverage; extended UI suite deferred" >> "$GITHUB_STEP_SUMMARY"
-          fi
           xcodebuild -project ATHLTH.xcodeproj -scheme ATHLTH \
-            "${BETA_TEST_ARGS[@]}" \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/ATHLTHSourcePackages" \
             -destination "platform=iOS Simulator,id=$DEVICE_ID" \
             -destination-timeout 120 \
