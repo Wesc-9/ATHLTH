@@ -941,9 +941,6 @@ struct DirectMessageThreadView: View {
             } action: { _, isNearBottom in
                 nearThreadBottom = isNearBottom
                 if isNearBottom { hasNewMessagesBelow = false }
-                if isNearBottom, restoredReadingPosition, let owner = draftOwner {
-                    messaging.setThreadReadingPosition(nil, count: visibleMessageCount, in: conversationID, owner: owner)
-                }
             }
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.contentSize.height > geometry.containerSize.height + 80 &&
@@ -970,13 +967,11 @@ struct DirectMessageThreadView: View {
                     }
                 }
             }
-            // The scroll binding is owned by a small modifier; changing the
-            // topmost row no longer invalidates the entire conversation view.
+            // Keep the anchor only while this thread is on screen. It
+            // preserves older history during live updates and pagination,
+            // but must never determine the position on the next opening.
             .modifier(ThreadReadingAnchorModifier { anchor in
                 threadScroll.anchor = anchor
-                guard restoredReadingPosition, let owner = draftOwner else { return }
-                messaging.setThreadReadingPosition(nearThreadBottom ? nil : anchor,
-                    count: visibleMessageCount, in: conversationID, owner: owner)
             })
             .onChange(of: messaging.composerPreviews[conversationID]?.id) { _, previewID in
                 if previewID != nil {
@@ -1006,17 +1001,20 @@ struct DirectMessageThreadView: View {
                 }
             }
             .task(id: conversationID) {
-                if let owner = draftOwner,
-                   let saved = messaging.threadReadingPosition(in: conversationID, owner: owner),
-                   let index = fullTimeline.firstIndex(where: { $0.id == saved.anchor }) {
-                    visibleMessageCount = max(saved.count, fullTimeline.count - index)
-                    await Task.yield()
-                    proxy.scrollTo(saved.anchor, anchor: .top)
-                    threadScroll.anchor = saved.anchor
-                } else {
-                    await Task.yield()
-                    proxy.scrollTo("thread-bottom", anchor: .bottom)
-                }
+                // Opening a conversation is a new reading session, not a
+                // continuation of the previous scroll through old history.
+                restoredReadingPosition = false
+                visibleMessageCount = ATHLTHDirectMessageDisplayPolicy.pageSize
+                threadScroll.anchor = nil
+                threadScroll.pendingOlderPage = false
+                threadScroll.isAtTop = false
+                threadScroll.isScrolling = false
+                nearThreadBottom = true
+                hasNewMessagesBelow = false
+                pendingOwnSendScroll = false
+                await Task.yield()
+                guard !Task.isCancelled, self.conversationID == conversationID else { return }
+                proxy.scrollTo("thread-bottom", anchor: .bottom)
                 restoredReadingPosition = true
             }
             .overlay(alignment: .bottomTrailing) {
