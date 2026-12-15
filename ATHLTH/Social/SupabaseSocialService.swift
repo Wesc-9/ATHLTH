@@ -1480,6 +1480,44 @@ final class SupabaseSocialService: Sendable {
             .execute()
     }
 
+    // Invitation responses are independent of workout/result synchronization.
+    // Confirm the exact participant row even if the write acknowledgement is lost.
+    func respondToChallengeInvitation(challengeID: UUID, participantID: UUID,
+                                      desired: ChallengeParticipantState) async throws -> ChallengeParticipantState {
+        guard let owner = currentUserID, desired == .accepted || desired == .declined else {
+            throw SocialServiceError.notAuthenticated
+        }
+        func readState() async throws -> ChallengeParticipantState {
+            let rows: [BackendChallengeParticipant] = try await client
+                .from("social_challenge_participants").select()
+                .eq("challenge_id", value: challengeID).eq("id", value: participantID)
+                .eq("user_id", value: owner).limit(1).execute().value
+            guard currentUserID == owner, !Task.isCancelled else { throw CancellationError() }
+            guard let row = rows.first, let state = ChallengeParticipantState(rawValue: row.state) else {
+                throw NSError(domain: "ATHLTH.Invitation", code: 1, userInfo: [
+                    NSLocalizedDescriptionKey: ATHLTHLocalization.choose(english: "Invitation unavailable.", norwegian: "Invitasjonen er utilgjengelig.")
+                ])
+            }
+            return state
+        }
+        let current = try await readState()
+        guard current == .invited else { return current }
+        do {
+            try await client.from("social_challenge_participants")
+                .update(["state": desired.rawValue])
+                .eq("challenge_id", value: challengeID).eq("id", value: participantID)
+                .eq("user_id", value: owner).eq("state", value: "invited").execute()
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            // A committed write may have lost its HTTP response.
+            let confirmed = try await readState()
+            if confirmed != .invited { return confirmed }
+            throw error
+        }
+        return try await readState()
+    }
+
     func syncChallenge(_ challenge: ATHLTHChallenge) async throws {
         guard let currentUserID else {
             throw SocialServiceError.notAuthenticated
@@ -1605,24 +1643,14 @@ final class SupabaseSocialService: Sendable {
         } else if let mine = challenge.participants.first(
             where: { $0.userID == currentUserID }
         ) {
-            // A guest may respond only once. Re-sending the same response
-            // on every refresh triggers Invalid challenge invitation transition.
-            let remote: [BackendChallengeParticipant] = try await client
-                .from("social_challenge_participants")
-                .select()
-                .eq("id", value: mine.id)
-                .limit(1)
-                .execute()
-                .value
-
-            if remote.first?.state == "invited" &&
-                (mine.state == .accepted || mine.state == .declined) {
-                try await client
-                    .from("social_challenge_participants")
-                    .update(["state": mine.state.rawValue])
-                    .eq("id", value: mine.id)
-                    .eq("state", value: "invited")
-                    .execute()
+            if mine.state == .accepted || mine.state == .declined {
+                let confirmed = try await respondToChallengeInvitation(
+                    challengeID: challenge.id, participantID: mine.id, desired: mine.state)
+                guard confirmed == mine.state else {
+                    throw NSError(domain: "ATHLTH.Invitation", code: 2, userInfo: [
+                        NSLocalizedDescriptionKey: ATHLTHLocalization.choose(english: "Invitation status changed. Refresh the competition.", norwegian: "Invitasjonsstatus er endret. Oppdater konkurransen.")
+                    ])
+                }
             }
         }
 
