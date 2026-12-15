@@ -1660,7 +1660,9 @@ final class ExerciseLibraryStore: ObservableObject {
         sharedByUsername: String? = nil,
         originalCreatorID: UUID? = nil,
         originalCreatorUsername: String? = nil,
-        originalExerciseID: UUID? = nil
+        originalExerciseID: UUID? = nil,
+        marketplaceVersion: Int? = nil,
+        replaceExistingVersion: Bool = false
     ) -> ExerciseLibraryEntry? {
         guard accountID == ownerID,
               let safe = ATHLTHExerciseReferenceResolver.safeImportedSnapshot(
@@ -1674,7 +1676,18 @@ final class ExerciseLibraryStore: ObservableObject {
                $0.exercise.ownerID == ownerID &&
                $0.exercise.originalCreatorID == originalCreatorID
            }) {
-            return existing
+            guard replaceExistingVersion, let marketplaceVersion else { return existing }
+            // Explicit replacement retains local UUID and recorded training history.
+            var updated = existing.exercise
+            updated.name = ATHLTHExerciseNamePolicy.collidesWithCatalog(safe.name, library: self) ? existing.exercise.name : safe.name
+            updated.instructions = safe.instructions
+            updated.primaryMuscles = safe.primaryMuscles
+            updated.secondaryMuscles = safe.secondaryMuscles ?? []
+            updated.equipment = safe.equipment
+            updated.activityCategory = safe.activityCategory ?? updated.activityCategory
+            updated.marketplaceVersion = marketplaceVersion
+            updateCustomExercise(updated)
+            return customExercises.first(where: { $0.id == updated.id })
         }
 
         // Different custom exercises may share the same display name.
@@ -1711,6 +1724,7 @@ final class ExerciseLibraryStore: ObservableObject {
         owned.sharedSourceExerciseID = originalExerciseID ?? sourceExerciseID
         owned.originalCreatorID = originalCreatorID
         owned.originalExerciseID = originalExerciseID ?? sourceExerciseID
+        owned.marketplaceVersion = marketplaceVersion
         let creator = originalCreatorUsername?
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .trimmingCharacters(in: CharacterSet(charactersIn: "@"))

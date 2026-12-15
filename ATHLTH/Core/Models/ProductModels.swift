@@ -433,6 +433,8 @@ struct Exercise: Identifiable, Codable, Hashable {
     var originalCreatorID: UUID? = nil
     var originalCreatorUsername: String? = nil
     var originalExerciseID: UUID? = nil
+    /// Explicitly imported community recipe revision; nil for legacy items.
+    var marketplaceVersion: Int? = nil
 
     /// Short, neutral provenance used in both grid and list cards.
     var sharedAttributionText: String? {

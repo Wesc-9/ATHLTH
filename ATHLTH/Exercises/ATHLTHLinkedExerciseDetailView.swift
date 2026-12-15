@@ -20,9 +20,11 @@ struct ATHLTHLinkedExerciseDetailView: View {
     var marketplaceCanImport: (() async -> Bool)? = nil
     var onMarketplaceImport: (() -> Void)? = nil
     var marketplaceExtraActions: AnyView? = nil
+    var marketplaceVersion: Int? = nil
 
     @State private var imported = false
     @State private var importing = false
+    @State private var confirmReplacement = false
 
     private var matched: ExerciseLibraryEntry? {
         if originalCreatorID != nil || originalExerciseID != nil {
@@ -56,7 +58,7 @@ struct ATHLTHLinkedExerciseDetailView: View {
     }
 
     private func displayEntry(matched: ExerciseLibraryEntry?) -> ExerciseLibraryEntry {
-        if let matched { return matched }
+        if let matched, marketplaceVersion == nil { return matched }
         let details = previewSnapshot
         var exercise = Exercise(
             // A preview is not a new library item. Keep the same identity
@@ -76,6 +78,7 @@ struct ATHLTHLinkedExerciseDetailView: View {
         exercise.originalCreatorID = originalCreatorID
         exercise.originalCreatorUsername = originalCreatorUsername
         exercise.originalExerciseID = originalExerciseID
+        exercise.marketplaceVersion = marketplaceVersion
         return ExerciseLibraryEntry(
             id: exercise.id,
             exercise: exercise,
@@ -189,6 +192,46 @@ struct ATHLTHLinkedExerciseDetailView: View {
         .padding(.horizontal, 15)
     }
 
+    private var canReplaceVersion: Bool {
+        guard let marketplaceVersion, let matched else { return false }
+        return matched.exercise.marketplaceVersion != marketplaceVersion && marketplaceCanImport != nil
+    }
+
+    private var importTitle: String {
+        if canReplaceVersion, let marketplaceVersion {
+            return ATHLTHLocalization.choose(english: "Use v\(marketplaceVersion) in My Exercises", norwegian: "Bruk v\(marketplaceVersion) i Mine øvelser")
+        }
+        return ATHLTHLocalization.choose(english: "Add to My Exercises", norwegian: "Legg til i Mine øvelser")
+    }
+
+    @ViewBuilder private var marketplaceActions: some View {
+        if marketplaceCanImport != nil {
+            Button(importTitle, systemImage: "square.and.arrow.down") { requestImport() }
+                .disabled(importing || imported || (matched != nil && !canReplaceVersion))
+        }
+        if let marketplaceExtraActions { marketplaceExtraActions }
+    }
+
+    private func requestImport() {
+        if canReplaceVersion { confirmReplacement = true }
+        else { Task { await performImport(replace: false) } }
+    }
+
+    @MainActor private func performImport(replace: Bool) async {
+        guard !importing, !imported else { return }
+        importing = true
+        defer { importing = false }
+        let owner = session.profile.userID
+        if let marketplaceCanImport, !(await marketplaceCanImport()) { return }
+        guard owner == session.profile.userID else { return }
+        let result = library.importSharedExercise(previewSnapshot, ownerID: owner,
+            sourceExerciseID: originalExerciseID ?? block.exerciseID,
+            sharedByUsername: sharedByUsername, originalCreatorID: originalCreatorID,
+            originalCreatorUsername: originalCreatorUsername, originalExerciseID: originalExerciseID,
+            marketplaceVersion: marketplaceVersion, replaceExistingVersion: replace)
+        if result != nil { imported = true; onMarketplaceImport?() }
+    }
+
     var body: some View {
         let matchedEntry = matched
         NavigationStack {
@@ -226,41 +269,23 @@ struct ATHLTHLinkedExerciseDetailView: View {
                     workoutEditor: workoutEditor,
                     onClose: { dismiss() },
                     marketplaceRatingAction: marketplaceRatingAction,
-                    marketplaceExtraActions: marketplaceExtraActions
+                    marketplaceExtraActions: marketplaceVersion == nil ? marketplaceExtraActions : AnyView(marketplaceActions)
                 )
             }
+            .confirmationDialog(ATHLTHLocalization.choose(english: "Replace exercise recipe?", norwegian: "Erstatte øvelsesinnholdet?"), isPresented: $confirmReplacement, titleVisibility: .visible) {
+                Button(ATHLTHLocalization.choose(english: "Use selected version", norwegian: "Bruk valgt versjon")) { Task { await performImport(replace: true) } }
+                Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt"), role: .cancel) {}
+            } message: { Text(ATHLTHLocalization.choose(english: "Your edited instructions will be replaced. Your recorded history and local exercise ID are kept.", norwegian: "Dine redigerte instruksjoner erstattes. Treningshistorikken og øvelsens lokale ID beholdes.")) }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if matchedEntry == nil {
+                if matchedEntry == nil || canReplaceVersion {
                     VStack(spacing: 7) {
-                        Button {
-                            Task {
-                            guard !importing else { return }
-                            importing = true
-                            defer { importing = false }
-                            if let marketplaceCanImport, !(await marketplaceCanImport()) { return }
-                            let result = library.importSharedExercise(
-                                previewSnapshot,
-                                ownerID: session.profile.userID,
-                                sourceExerciseID: originalExerciseID ?? block.exerciseID,
-                                sharedByUsername: sharedByUsername,
-                                originalCreatorID: originalCreatorID,
-                                originalCreatorUsername: originalCreatorUsername,
-                                originalExerciseID: originalExerciseID
-                            )
-                            if result != nil {
-                                imported = true
-                                onMarketplaceImport?()
-                            }
-                            }
-                        } label: {
+                        Button { requestImport() } label: {
                             Label(
                                 imported
                                     ? ATHLTHLocalization.choose(
                                         english: "In My Exercises",
                                         norwegian: "I Mine øvelser")
-                                    : ATHLTHLocalization.choose(
-                                        english: "Add to My Exercises",
-                                        norwegian: "Legg til i Mine øvelser"),
+                                    : importTitle,
                                 systemImage: imported
                                     ? "checkmark.circle.fill"
                                     : "square.and.arrow.down"
@@ -270,7 +295,7 @@ struct ATHLTHLinkedExerciseDetailView: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(ATHLTHTheme.accentDeep)
-                        .disabled(imported || importing)
+                        .disabled(imported || importing || (marketplaceVersion != nil && marketplaceCanImport == nil))
 
                         if block.exerciseSnapshot == nil {
                             Text(ATHLTHLocalization.choose(

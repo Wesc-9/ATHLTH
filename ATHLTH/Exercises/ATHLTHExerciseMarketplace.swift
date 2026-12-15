@@ -44,6 +44,7 @@ struct ATHLTHMarketplaceExercise: Codable, Identifiable, Hashable {
     let equipment: [String]
     let createdAt: Date
     var activityCategory: ATHLTHExerciseActivity? = nil
+    var reviewVersion: Int? = nil
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -56,6 +57,7 @@ struct ATHLTHMarketplaceExercise: Codable, Identifiable, Hashable {
         case equipment
         case createdAt = "created_at"
         case activityCategory = "activity_category"
+        case reviewVersion = "review_version"
     }
 
     var snapshot: ExerciseSnapshot {
