@@ -5,6 +5,7 @@ import SwiftUI
 /// proposal. An absolute majority is required, not a plurality.
 struct ATHLTHTournamentLobbyRulesView: View {
     @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
 
     let tournament: ATHLTHTournamentRemote
     let entries: [ATHLTHTournamentRemoteEntry]
@@ -93,20 +94,18 @@ struct ATHLTHTournamentLobbyRulesView: View {
                     ForEach(scoredCandidates.filter { $0.selectedPosition != nil }.sorted { ($0.selectedPosition ?? 0) < ($1.selectedPosition ?? 0) }) { item in
                         let metric = scoredMetrics[item.lookupID] ?? "repetitions"
                         let unit = metric == "duration" ? "m" : metric == "distance" || metric == "time" ? "sek" : "repetisjoner"
-                        HStack {
-                            Text(scoredNames[item.lookupID] ?? "Konkurranseøvelse")
-                            Spacer()
-                            if let goal = tournament.raceRules.goal(for: item.lookupID) {
-                                Text(goal.formatted() + " " + unit)
-                            }
-                            Text("\(tournament.raceRules.weight(for: item.lookupID))×")
-                        }.font(.caption)
-                        if let rule = tournament.raceRules.manualStrengthRule(libraryID: item.exerciseID) {
-                            Text(rule.manualRuleSummary).font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
-                            if let details = rule.executionRules, !details.isEmpty {
+                        let rule = tournament.raceRules.manualStrengthRule(libraryID: item.exerciseID)
+                        VStack(alignment: .leading, spacing: 5) {
+                            ATHLTHWorkoutMovementHeader(
+                                title: scoredNames[item.lookupID] ?? "Konkurranseøvelse",
+                                detail: rule?.manualRuleSummary ?? tournament.raceRules.goal(for: item.lookupID).map { $0.formatted() + " " + unit } ?? "",
+                                entry: item.exerciseID.flatMap { exerciseLibrary.entry(withID: $0) },
+                                symbol: item.exerciseID == nil ? "figure.mixed.cardio" : "dumbbell",
+                                status: "\(tournament.raceRules.weight(for: item.lookupID))×")
+                            if let details = rule?.executionRules, !details.isEmpty {
                                 Text(details).font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
                             }
-                        }
+                        }.padding(8).athlthWorkoutMovementSurface()
                     }
                 }
 

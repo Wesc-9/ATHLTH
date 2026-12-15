@@ -351,9 +351,7 @@ struct ATHLTHTournamentCompetitionRulesSection: View {
                         DisclosureGroup("Premier og utmerkelser", isExpanded: $expandedPrizes) {
                             VStack(alignment: .leading, spacing: 10) {
                                 entry("1. plass", text: $settings.agreement.firstPrize, hint: "Valgfritt")
-                                if !isDuel || !settings.agreement.secondPrize.isEmpty {
-                                    entry("2. plass", text: $settings.agreement.secondPrize, hint: "Valgfritt")
-                                }
+                                entry("2. plass", text: $settings.agreement.secondPrize, hint: "Valgfritt")
                                 if !isDuel || !settings.agreement.thirdPrize.isEmpty {
                                     entry("3. plass", text: $settings.agreement.thirdPrize, hint: "Valgfritt")
                                 }

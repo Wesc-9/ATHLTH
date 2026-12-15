@@ -413,6 +413,7 @@ struct ATHLTHWinnerBadge: View {
 private struct ATHLTHSharedEventProgressView: View {
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @EnvironmentObject private var phone: IPhoneWorkoutStore
     @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
     @EnvironmentObject private var settings: AppSettingsStore
@@ -424,6 +425,7 @@ private struct ATHLTHSharedEventProgressView: View {
     let names: [UUID: String]
     let onChanged: () async -> Void
     @State private var rows: [ATHLTHSharedEventExerciseRow] = []
+    @State private var movementIDs: [UUID: UUID] = [:]
     @State private var standings: [ATHLTHTournamentSingleEventResult] = []
     @State private var manualDistanceReviews: [ATHLTHManualDistanceReview] = []
     @State private var evidencePhoto: UIImage?
@@ -545,6 +547,15 @@ private struct ATHLTHSharedEventProgressView: View {
                 await reload()
             }
         }
+        .task(id: "\(tournament.id)-\(userID)-\(session.signedIn)") {
+            movementIDs = [:]
+            guard session.signedIn, session.profile.userID == userID else { return }
+            let candidates = try? await ATHLTHTournamentLobbyCloudService().candidates(tournamentID: tournament.id)
+            guard !Task.isCancelled, session.signedIn, session.profile.userID == userID else { return }
+            movementIDs = Dictionary((candidates ?? []).compactMap { item in
+                item.exerciseID.map { (item.id, $0) }
+            }, uniquingKeysWith: { first, _ in first })
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await reload() } }
         }
@@ -562,12 +573,12 @@ private struct ATHLTHSharedEventProgressView: View {
             }
         .onChange(of: session.profile.userID) { _, _ in
             ghostReview = nil; reporting = nil; rows = []; standings = []
-            manualDistanceReviews = []; evidencePhoto = nil; evidencePhotoRow = nil
+            manualDistanceReviews = []; evidencePhoto = nil; evidencePhotoRow = nil; movementIDs = [:]
         }
         .onChange(of: session.signedIn) { _, signedIn in
             if !signedIn {
                 ghostReview = nil; reporting = nil; rows = []; standings = []
-                manualDistanceReviews = []; evidencePhoto = nil; evidencePhotoRow = nil
+                manualDistanceReviews = []; evidencePhoto = nil; evidencePhotoRow = nil; movementIDs = [:]
             }
         }
         .fullScreenCover(item: $reporting) { item in
@@ -654,6 +665,7 @@ private struct ATHLTHSharedEventProgressView: View {
     private func exerciseCard(_ exercise: ATHLTHSharedEventExerciseRow) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             ATHLTHWorkoutMovementHeader(title: exercise.title, detail: exercise.instruction,
+                entry: movementIDs[exercise.candidateID].flatMap { exerciseLibrary.entry(withID: $0) },
                 symbol: ATHLTHTournamentActivity(rawValue: exercise.activity)?.symbol ?? "figure.mixed.cardio",
                 status: exercise.stateLabel)
             if exercise.activity == "strength" {
@@ -1469,7 +1481,7 @@ private struct ATHLTHCompetitionEvidenceImage: Transferable, Sendable {
                 ] as CFDictionary) else { continue }
                 for quality in [0.72, 0.5, 0.32, 0.15] {
                     let bytes = NSMutableData()
-                    guard let destination = CGImageDestinationCreateWithData(bytes, UTType.jpeg.identifier as CFString, 1, nil) else { continue }
+                    guard let destination = CGImageDestinationCreateWithData(bytes as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil) else { continue }
                     CGImageDestinationAddImage(destination, image,
                         [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
                     if CGImageDestinationFinalize(destination), bytes.length <= ATHLTHCompetitionManualDistancePolicy.maximumPhotoBytes {
