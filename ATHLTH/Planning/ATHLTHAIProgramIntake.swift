@@ -277,6 +277,10 @@ struct ATHLTHAIProgramIntake: Equatable {
     var targetExerciseName = ""
     var targetLiftKilograms: Int?
     var muscleGroups: Set<String> = []
+    // A specific muscle selection is a goal, not permission to fill the
+    // remaining training time with unrelated work.
+    var includesComplementaryTraining = false
+
     var experience: Experience?
     var durationWeeks: Int?
     var sessionsPerWeek: Int?
