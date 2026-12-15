@@ -198,6 +198,21 @@ private struct CommunityRouteWrite: Encodable {
     }
 }
 
+enum ATHLTHRoutePublicationStatus: Equatable {
+    case privateRoute, notUploaded, pending, approved, rejected, unavailable
+
+    var title: String {
+        switch self {
+        case .privateRoute: return ATHLTHLocalization.choose(english: "Private", norwegian: "Privat")
+        case .notUploaded: return ATHLTHLocalization.choose(english: "Saved locally · not published", norwegian: "Lagret lokalt · ikke publisert")
+        case .pending: return ATHLTHLocalization.choose(english: "Awaiting review", norwegian: "Venter på godkjenning")
+        case .approved: return ATHLTHLocalization.choose(english: "Approved for sharing", norwegian: "Godkjent for deling")
+        case .rejected: return ATHLTHLocalization.choose(english: "Not approved for sharing", norwegian: "Ikke godkjent for deling")
+        case .unavailable: return ATHLTHLocalization.choose(english: "Publication status unavailable", norwegian: "Publiseringsstatus utilgjengelig")
+        }
+    }
+}
+
 @MainActor
 final class SupabaseRouteDiscoveryService {
     private let client: SupabaseClient
@@ -363,13 +378,40 @@ final class SupabaseRouteDiscoveryService {
             .map { $0 }
     }
 
+    private struct PublicationRoute: Decodable {
+        let review_version: Int
+        let visibility: ProfileVisibility
+    }
+
+    private struct PublicationReview: Decodable {
+        let status: String
+    }
+
+    func publicationStatus(for route: TrainingRoute) async throws -> ATHLTHRoutePublicationStatus {
+        if route.visibility == .privateOnly { return .privateRoute }
+        let rows: [PublicationRoute] = try await client.from("community_routes")
+            .select("review_version,visibility").eq("id", value: route.id)
+            .eq("owner_id", value: route.ownerID).limit(1).execute().value
+        guard let row = rows.first, row.visibility == route.visibility else { return .notUploaded }
+        let reviews: [PublicationReview] = try await client.from("athlth_marketplace_review_versions")
+            .select("status").eq("source_type", value: "community_route")
+            .eq("item_id", value: route.id).eq("owner_id", value: route.ownerID)
+            .eq("revision", value: row.review_version).limit(1).execute().value
+        switch reviews.first?.status {
+        case "approved": return .approved
+        case "pending": return .pending
+        case "rejected": return .rejected
+        default: return .unavailable
+        }
+    }
+
     func publish(_ route: TrainingRoute) async throws {
         // Sanitize at the final outbound boundary. UI-only cropping would
         // still expose the original GPS trace through community_routes.
         guard let shared = ATHLTHRouteHomePrivacyPolicy.sharedVersion(of: route)
         else { throw ATHLTHRouteHomePrivacyError.insufficientSafeRoute }
         guard let center = shared.discoveryCenterCoordinate else {
-            return
+            throw ATHLTHRouteHomePrivacyError.insufficientSafeRoute
         }
 
         let payload = CommunityRouteWrite(
@@ -589,13 +631,30 @@ final class RouteDiscoveryStore: ObservableObject {
         searchResults = []
     }
 
-    func publish(_ route: TrainingRoute) async {
+    func publicationStatus(for route: TrainingRoute) async -> ATHLTHRoutePublicationStatus {
+        do { return try await service.publicationStatus(for: route) }
+        catch { return .unavailable }
+    }
+
+    func publishAndCheck(_ route: TrainingRoute) async -> ATHLTHRoutePublicationStatus {
         do {
-            try await service.publish(route)
+            do {
+                try await service.publish(route)
+            } catch let error as URLError where error.code == .timedOut || error.code == .networkConnectionLost {
+                try await Task.sleep(for: .seconds(1))
+                try await service.publish(route)
+            }
+            let status = try await service.publicationStatus(for: route)
             await refresh(force: true)
+            return status
         } catch {
             errorMessage = error.localizedDescription
+            return .unavailable
         }
+    }
+
+    func publish(_ route: TrainingRoute) async {
+        _ = await publishAndCheck(route)
     }
 
     func remove(routeID: UUID) async {
