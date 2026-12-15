@@ -1800,7 +1800,8 @@ struct FriendProfileView: View {
                                 ids: profile.trainingFocuses,
                                 fallback: profile.trainingFocus
                             ),
-                            bio: profile.card.bio
+                            bio: profile.card.bio,
+                            profileUserID: userID
                         )
 
                         Spacer(minLength: 0)

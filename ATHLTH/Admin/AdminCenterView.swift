@@ -494,6 +494,20 @@ struct AdminCenterView: View {
 
                 AdminSectionCard(title: "Marketplace", icon: "bag.fill") {
                     NavigationLink {
+                        ATHLTHMarketplaceReviewQueueView()
+                    } label: {
+                        adminNavigationRow(title: "Publiseringskontroll", subtitle: "Nye og endrede publiseringer", icon: "checklist")
+                    }
+                    .buttonStyle(.plain)
+                    Divider()
+                    NavigationLink {
+                        ATHLTHPTAdminReviewView()
+                    } label: {
+                        adminNavigationRow(title: "PT-søknader", subtitle: "Kontroller identitet og kvalifikasjon", icon: "person.badge.shield.checkmark")
+                    }
+                    .buttonStyle(.plain)
+                    Divider()
+                    NavigationLink {
                         ATHLTHMarketplaceModerationView()
                     } label: {
                         adminNavigationRow(title: "Content moderation", subtitle: "Reports and hidden publications", icon: "flag")
@@ -1188,6 +1202,247 @@ private struct ATHLTHMarketplaceModerationView: View {
             try await SupabaseEnvironment.client.from("athlth_marketplace_reports")
                 .update(Resolution(status: "resolved")).eq("id", value: report.id.uuidString).execute()
             await load()
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+
+/// A reviewer sees the exact immutable revision, not the mutable source.
+private struct ATHLTHMarketplaceReviewQueueView: View {
+    @EnvironmentObject private var session: AppSessionStore
+    @State private var rows: [Row] = []
+    @State private var error: String?
+    @State private var loading = false
+    private struct Row: Decodable, Identifiable {
+        let source_type: String
+        let item_id: UUID
+        let owner_id: UUID
+        let revision: Int
+        let status: String
+        let content_text: String
+        var id: String { "\(source_type)|\(item_id)|\(revision)" }
+        var title: String {
+            guard let data = content_text.data(using: .utf8),
+                  let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return source_type }
+            return object["exercise_name"] as? String ?? object["title"] as? String ?? source_type
+        }
+    }
+    var body: some View {
+        List {
+            if let error { Text(error).foregroundStyle(.secondary) }
+            if loading { ProgressView() }
+            if rows.isEmpty && !loading { ContentUnavailableView("Ingen publiseringer til kontroll", systemImage: "checklist") }
+            ForEach(rows) { row in
+                NavigationLink {
+                    ATHLTHMarketplaceReviewRevisionView(
+                        sourceType: row.source_type, itemID: row.item_id,
+                        ownerID: row.owner_id, revision: row.revision, title: row.title,
+                        contentText: row.content_text, onReviewed: { await load() })
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(row.title).font(.headline)
+                        Text("\(row.source_type) · v\(row.revision)").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Publiseringskontroll")
+        .task(id: session.profile.userID) { await load() }
+        .refreshable { await load() }
+    }
+    @MainActor private func load() async {
+        guard session.currentRole.canAccessControlCenter else { rows = []; return }
+        let owner = session.profile.userID
+        loading = true
+        defer { loading = false }
+        do {
+            let fetched: [Row] = try await SupabaseEnvironment.client.rpc("athlth_marketplace_review_queue").execute().value
+            guard owner == session.profile.userID, !Task.isCancelled else { return }
+            rows = fetched; error = nil
+        } catch { if owner == session.profile.userID { self.error = error.localizedDescription } }
+    }
+}
+private struct ATHLTHMarketplaceReviewRevisionView: View {
+    @EnvironmentObject private var session: AppSessionStore
+    @Environment(\.dismiss) private var dismiss
+    let sourceType: String
+    let itemID: UUID
+    let ownerID: UUID
+    let revision: Int
+    let title: String
+    let contentText: String
+    let onReviewed: @MainActor () async -> Void
+    @State private var textReviewed = false
+    @State private var safetyReviewed = false
+    @State private var rightsReviewed = false
+    @State private var busy = false
+    @State private var error: String?
+    private struct Decision: Encodable {
+        let status: String
+        let reviewer_id: UUID
+        let reviewed_at: Date
+    }
+    private var readableContent: String {
+        guard let data = contentText.data(using: .utf8),
+              var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return contentText }
+        if let payload = object["payload"] as? String, let bytes = payload.data(using: .utf8),
+           let decoded = try? JSONSerialization.jsonObject(with: bytes) { object["payload"] = decoded }
+        if let bytes = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
+           let output = String(data: bytes, encoding: .utf8) { return output }
+        return contentText
+    }
+    var body: some View {
+        Form {
+            Section("Versjon \(revision)") {
+                Text(title).font(.headline)
+                Text("Kontroller hele innholdet. Usikkert innhold skal ikke godkjennes. Ikke godkjenn egen publisering.")
+                    .font(.caption).foregroundStyle(.secondary)
+                DisclosureGroup("Vis hele publiseringsinnholdet") {
+                    Text(readableContent).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                }
+            }
+            Section("Kontrollpunkter") {
+                Toggle("Språk, seksualisering og trakassering kontrollert", isOn: $textReviewed)
+                Toggle("Treningssikkerhet og relevant innhold kontrollert", isOn: $safetyReviewed)
+                Toggle("Personvern og rettigheter kontrollert", isOn: $rightsReviewed)
+            }
+            if let error { Text(error).foregroundStyle(.secondary) }
+            Section {
+                Button("Godkjenn v\(revision)") { Task { await decide("approved") } }
+                    .disabled(!textReviewed || !safetyReviewed || !rightsReviewed)
+                Button("Avvis v\(revision)", role: .destructive) { Task { await decide("rejected") } }
+            }
+            .disabled(busy || ownerID == session.profile.userID)
+        }
+        .navigationTitle("Gjennomgå innhold")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+    @MainActor private func decide(_ status: String) async {
+        guard !busy, session.currentRole.canAccessControlCenter, ownerID != session.profile.userID else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            try await SupabaseEnvironment.client.from("athlth_marketplace_review_versions")
+                .update(Decision(status: status, reviewer_id: session.profile.userID, reviewed_at: Date()))
+                .eq("source_type", value: sourceType).eq("item_id", value: itemID.uuidString)
+                .eq("revision", value: revision).eq("status", value: "pending").execute()
+            await onReviewed()
+            dismiss()
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+/// Applications contain verification references rather than publicly shared
+/// identity documents. The badge is derived exclusively from reviewed rows.
+private struct ATHLTHPTAdminReviewView: View {
+    @EnvironmentObject private var session: AppSessionStore
+    @State private var rows: [ATHLTHPTApplicationRecord] = []
+    @State private var error: String?
+    @State private var loading = false
+    var body: some View {
+        List {
+            if let error { Text(error).foregroundStyle(.secondary) }
+            if loading { ProgressView() }
+            if rows.isEmpty && !loading { ContentUnavailableView("Ingen PT-søknader", systemImage: "person.badge.shield.checkmark") }
+            ForEach(rows) { row in
+                NavigationLink {
+                    ATHLTHPTAdminDecisionView(application: row, onReviewed: { await load() })
+                } label: {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(row.legal_name).font(.headline)
+                        Text(row.qualification + " · " + row.statusTitle).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .navigationTitle("PT-søknader")
+        .task(id: session.profile.userID) { await load() }
+        .refreshable { await load() }
+    }
+    @MainActor private func load() async {
+        guard session.currentRole.canAccessControlCenter else { rows = []; return }
+        let owner = session.profile.userID
+        loading = true
+        defer { loading = false }
+        do {
+            let items: [ATHLTHPTApplicationRecord] = try await SupabaseEnvironment.client.from("athlth_pt_applications")
+                .select().order("created_at", ascending: false).limit(100).execute().value
+            guard owner == session.profile.userID, !Task.isCancelled else { return }
+            rows = items; error = nil
+        } catch { if owner == session.profile.userID { self.error = error.localizedDescription } }
+    }
+}
+private struct ATHLTHPTAdminDecisionView: View {
+    @EnvironmentObject private var session: AppSessionStore
+    @Environment(\.dismiss) private var dismiss
+    let application: ATHLTHPTApplicationRecord
+    let onReviewed: @MainActor () async -> Void
+    @State private var identity = false
+    @State private var issuer = false
+    @State private var qualification = false
+    @State private var notes = ""
+    @State private var validUntil = Calendar.current.date(byAdding: .year, value: 1, to: Date()) ?? Date()
+    @State private var error: String?
+    @State private var busy = false
+    private struct Decision: Encodable {
+        let status: String
+        let identity_verified: Bool
+        let issuer_verified: Bool
+        let qualification_verified: Bool
+        let reviewer_id: UUID
+        let reviewer_notes: String
+        let reviewed_at: Date
+        let valid_until: String?
+    }
+    var body: some View {
+        Form {
+            Section("Søknad") {
+                LabeledContent("Navn", value: application.legal_name)
+                LabeledContent("Utsteder", value: application.issuer)
+                LabeledContent("Kvalifikasjon", value: application.qualification)
+                LabeledContent("Land", value: application.country)
+                LabeledContent("Utstedt", value: application.qualification_date)
+                Text(application.credential_reference).textSelection(.enabled)
+                Text(application.statusTitle).font(.caption)
+            }
+            Section("Uavhengig verifisering") {
+                Text("Søk selv opp utstederens offisielle kontaktinformasjon. Et skjermbilde, dokument eller en lenke fra søkeren er ikke i seg selv bevis.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Identitet samsvarer med kvalifikasjonen", isOn: $identity)
+                Toggle("Utsteder eller register har bekreftet ekthet", isOn: $issuer)
+                Toggle("Nivå, gyldighet og kvalifikasjon er kontrollert", isOn: $qualification)
+                TextField("Kontrollmetode og resultat (ikke ID-numre)", text: $notes, axis: .vertical)
+                    .lineLimit(3...6)
+                DatePicker("Verifisert frem til", selection: $validUntil, in: Date()..., displayedComponents: .date)
+            }
+            if let error { Text(error).foregroundStyle(.secondary) }
+            Section {
+                Button("Godkjenn som PT") { Task { await decide("approved") } }
+                    .disabled(!identity || !issuer || !qualification || notes.trimmingCharacters(in: .whitespacesAndNewlines).count < 10)
+                Button("Be om mer informasjon") { Task { await decide("needs_information") } }
+                Button("Avslå søknad", role: .destructive) { Task { await decide("rejected") } }
+                if application.status == "approved" {
+                    Button("Trekk tilbake PT-status", role: .destructive) { Task { await decide("revoked") } }
+                }
+            }
+            .disabled(busy || application.user_id == session.profile.userID)
+        }
+        .navigationTitle("Vurder PT-søknad")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+    @MainActor private func decide(_ status: String) async {
+        guard !busy, session.currentRole.canAccessControlCenter, application.user_id != session.profile.userID else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            try await SupabaseEnvironment.client.from("athlth_pt_applications")
+                .update(Decision(status: status, identity_verified: identity, issuer_verified: issuer,
+                    qualification_verified: qualification, reviewer_id: session.profile.userID,
+                    reviewer_notes: String(notes.prefix(2000)), reviewed_at: Date(),
+                    valid_until: status == "approved" ? ATHLTHPTDate.string(validUntil) : nil))
+                .eq("id", value: application.id.uuidString).execute()
+            await onReviewed()
+            dismiss()
         } catch { self.error = error.localizedDescription }
     }
 }

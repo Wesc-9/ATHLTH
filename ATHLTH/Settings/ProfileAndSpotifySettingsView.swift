@@ -78,6 +78,21 @@ struct ATHLTHEditProfileView: View {
                             .padding(.horizontal, 2)
 
                         trainingIdentityCard
+                        NavigationLink {
+                            ATHLTHPTApplicationView()
+                        } label: {
+                            ATHLTHCard {
+                                HStack(spacing: 13) {
+                                    Image(systemName: "person.badge.shield.checkmark").foregroundStyle(ATHLTHTheme.accentDeep)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text("Personlig trener").font(.subheadline.weight(.semibold))
+                                        Text("Søk om PT-status eller se søknaden din").font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }.buttonStyle(.plain)
                     }
 
 
