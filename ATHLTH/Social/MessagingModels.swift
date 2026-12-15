@@ -400,6 +400,15 @@ enum ATHLTHDirectMessageRefreshPolicy {
 
 
 enum ATHLTHDirectMessagePresentationPolicy {
+    static func canPinCompetition(_ challenge: ATHLTHChallenge, owner: UUID, friend: UUID, now: Date) -> Bool {
+        guard owner != friend, [.invited, .upcoming].contains(challenge.status),
+              challenge.rules.startsAt > now,
+              challenge.rules.endsAt.map({ $0 > challenge.rules.startsAt }) ?? true else { return false }
+        let eligible = challenge.participants.filter { $0.state == .accepted || $0.state == .creator || $0.state == .invited }
+        guard challenge.creatorID == owner || challenge.creatorID == friend else { return false }
+        let opponent = challenge.creatorID == owner ? friend : owner
+        return eligible.contains { $0.userID == opponent && ($0.state == .accepted || $0.state == .invited) }
+    }
     static func visibleMessages(_ messages: [DirectMessageRecord]) -> [DirectMessageRecord] {
         let originals = Dictionary(grouping: messages.filter {
             $0.deletedAt == nil && $0.attachmentKind == .workout && $0.shareVersion == 2 &&
@@ -424,6 +433,7 @@ enum ATHLTHDirectMessagePresentationPolicy {
         first.senderID == second.senderID && first.conversationID == second.conversationID &&
         first.attachmentKindRaw == nil && second.attachmentKindRaw == nil &&
         first.deletedAt == nil && second.deletedAt == nil &&
+        (first.readAt != nil) == (second.readAt != nil) &&
         Calendar.current.isDate(first.createdAt, inSameDayAs: second.createdAt) &&
         (0...180).contains(second.createdAt.timeIntervalSince(first.createdAt))
     }

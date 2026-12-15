@@ -69,7 +69,16 @@ struct DirectMessageThreadView: View {
                     )
                     .zIndex(0)
 
-                if let next = nextSharedWorkout { nextWorkoutBar(next) }
+                if let next = nextSharedWorkout {
+                    if let competition = nextSharedCompetition,
+                       competition.rules.startsAt < (next.workout.scheduledStart ?? .distantFuture) {
+                        nextCompetitionBar(competition)
+                    } else {
+                        nextWorkoutBar(next)
+                    }
+                } else if let competition = nextSharedCompetition {
+                    nextCompetitionBar(competition)
+                }
 
                 Group {
                     if let conversationID {
@@ -381,7 +390,8 @@ struct DirectMessageThreadView: View {
     }
 
     private var nextSharedWorkout: ThreadPinnedWorkout? {
-        guard let conversationID, currentConversation?.requestStatus == .accepted else { return nil }
+        guard let conversationID, currentConversation?.requestStatus == .accepted,
+              session.signedIn, !session.previewModeEnabled else { return nil }
         let messages = messaging.messages(in: conversationID)
         return renderMemo.pinned(messages: messages, rooms: social.workoutSessions, owner: session.profile.userID, friend: friend.userID) {
             let grouped = Dictionary(grouping: messages, by: \.sourceObjectID)
@@ -406,25 +416,49 @@ struct DirectMessageThreadView: View {
         }
     }
 
+    private var nextSharedCompetition: ATHLTHChallenge? {
+        guard conversationID != nil, currentConversation?.requestStatus == .accepted,
+              session.signedIn, !session.previewModeEnabled else { return nil }
+        return renderMemo.nextCompetition(challenges: challengeStore.visibleChallenges,
+            owner: session.profile.userID, friend: friend.userID)
+    }
+
+    private func nextCompetitionBar(_ challenge: ATHLTHChallenge) -> some View {
+        Button { openChallengeDetails(challenge.id) } label: {
+            pinnedActivityLabel(
+                icon: "trophy",
+                heading: ATHLTHLocalization.choose(english: "Next competition", norwegian: "Neste konkurranse"),
+                title: challenge.title + " · " + challenge.rules.startsAt.formatted(date: .abbreviated, time: .shortened)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("athlth-thread-next-competition")
+    }
+
+    private func pinnedActivityLabel(icon: String, heading: String, title: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.body.weight(.semibold)).foregroundStyle(ATHLTHTheme.accentDeep)
+                .frame(width: 36, height: 36)
+                .background(ATHLTHTheme.accentSoft, in: RoundedRectangle(cornerRadius: 10))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(heading).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                Text(title).font(.subheadline.weight(.medium))
+                    .foregroundStyle(ATHLTHTheme.primaryText).lineLimit(2)
+            }
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTheme.mutedText)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ATHLTHPlanDesign.surface)
+    }
+
     private func nextWorkoutBar(_ item: ThreadPinnedWorkout) -> some View {
         Button { pinnedWorkout = item } label: {
-            HStack(spacing: 12) {
-                Image(systemName: item.workout.kind.systemImage)
-                    .font(.body.weight(.semibold)).foregroundStyle(ATHLTHTheme.accentDeep)
-                    .frame(width: 36, height: 36)
-                    .background(ATHLTHTheme.accentSoft, in: RoundedRectangle(cornerRadius: 10))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(ATHLTHLocalization.choose(english: "Next shared workout", norwegian: "Neste fellesøkt"))
-                        .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                    Text(item.workout.title + " · " + (item.workout.scheduledStart?.formatted(date: .abbreviated, time: .shortened) ?? ""))
-                        .font(.subheadline.weight(.medium)).foregroundStyle(ATHLTHTheme.primaryText).lineLimit(2)
-                }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTheme.mutedText)
-            }
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(ATHLTHPlanDesign.surface)
+            pinnedActivityLabel(icon: item.workout.kind.systemImage,
+                heading: ATHLTHLocalization.choose(english: "Next shared workout", norwegian: "Neste fellesøkt"),
+                title: item.workout.title + " · " + (item.workout.scheduledStart?.formatted(date: .abbreviated, time: .shortened) ?? ""))
         }.buttonStyle(.plain)
         .accessibilityIdentifier("athlth-thread-next-workout")
     }
@@ -3173,6 +3207,27 @@ private struct ThreadPinnedWorkout: Identifiable {
 }
 
 private final class ThreadRenderMemo {
+    private var pinnedChallenges: [ATHLTHChallenge] = []
+    private var competitionOwner: UUID?
+    private var competitionFriend: UUID?
+    private var competitionValue: ATHLTHChallenge?
+
+    func nextCompetition(challenges: [ATHLTHChallenge], owner: UUID, friend: UUID) -> ATHLTHChallenge? {
+        let now = Date()
+        if competitionOwner != owner || competitionFriend != friend || pinnedChallenges != challenges ||
+            (competitionValue.map { $0.rules.startsAt <= now } ?? false) {
+            competitionOwner = owner
+            competitionFriend = friend
+            pinnedChallenges = challenges
+            competitionValue = challenges.filter {
+                ATHLTHDirectMessagePresentationPolicy.canPinCompetition($0, owner: owner, friend: friend, now: now)
+            }.min {
+                if $0.rules.startsAt == $1.rules.startsAt { return $0.id.uuidString < $1.id.uuidString }
+                return $0.rules.startsAt < $1.rules.startsAt
+            }
+        }
+        return competitionValue
+    }
     private var pinnedMessages: [DirectMessageRecord] = []
     private var pinnedRooms: [SocialWorkoutSessionRecord] = []
     private var pinnedOwner: UUID?
@@ -3918,16 +3973,10 @@ private struct MessageBubble: View {
                 : .waitingIncoming
 
         case .accepted:
-            return challenge.creatorID ==
-                currentUserID
-                ? .waitingOutgoing
-                : .accepted
+            return .accepted
 
         case .declined:
-            return challenge.creatorID ==
-                currentUserID
-                ? .waitingOutgoing
-                : .declined
+            return .declined
 
         case .withdrawn:
             return .withdrawn
