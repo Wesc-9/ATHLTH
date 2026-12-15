@@ -2,6 +2,14 @@ import Foundation
 import Network
 import SwiftUI
 
+/// A path hint, not proof of server availability. Until NWPathMonitor has
+/// reported its first result, keep the existing startup behaviour.
+@MainActor
+enum ATHLTHNetworkAvailability {
+    static var connected: Bool?
+    static var permitsNetworkAttempt: Bool { connected != false }
+}
+
 /// Automatically protects ordinary saved plans without an "offline pack"
 /// button. Original plans, workouts and routes remain in AppSessionStore's
 /// account-local journal. This cache only adds optional static map previews
@@ -121,6 +129,7 @@ final class ATHLTHAutomaticOfflineLibraryStore: ObservableObject {
                 let reconnected = connected && !self.isOnline
                 let mediaChanged = self.isUnmeteredOnline != unmetered
                 self.isOnline = connected
+                ATHLTHNetworkAvailability.connected = connected
                 self.isUnmeteredOnline = unmetered
                 if mediaChanged && unmetered { self.schedule() }
                 if reconnected {

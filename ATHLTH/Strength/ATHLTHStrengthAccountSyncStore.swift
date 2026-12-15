@@ -157,7 +157,7 @@ final class ATHLTHStrengthAccountSyncStore: ObservableObject {
     }
 
     func sync(session: AppSessionStore, strength: StrengthWorkoutStore, force: Bool = false) async {
-        guard session.signedIn, !session.previewModeEnabled,
+        guard ATHLTHNetworkAvailability.permitsNetworkAttempt, session.signedIn, !session.previewModeEnabled,
               let owner = accountID,
               session.profile.userID == owner,
               client.auth.currentUser?.id == owner,

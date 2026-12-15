@@ -123,7 +123,7 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
     }
 
     func sync(session: AppSessionStore) async {
-        guard !isBusy, session.signedIn, !session.previewModeEnabled,
+        guard ATHLTHNetworkAvailability.permitsNetworkAttempt, !isBusy, session.signedIn, !session.previewModeEnabled,
               let userID = accountID, userID == session.profile.userID
         else { return }
 

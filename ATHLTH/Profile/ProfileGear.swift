@@ -770,7 +770,8 @@ final class ProfileGearStore: ObservableObject {
     }
 
     func refresh() async {
-        guard let userID = currentUserID, !isLoading, !offlineReadFailed else { return }
+        guard ATHLTHNetworkAvailability.permitsNetworkAttempt,
+              let userID = currentUserID, !isLoading, !offlineReadFailed else { return }
         let token = UUID()
         refreshToken = token
         isLoading = true

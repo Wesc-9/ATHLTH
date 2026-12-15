@@ -192,7 +192,7 @@ final class ATHLTHGoalAccountSyncStore: ObservableObject {
         session: AppSessionStore,
         goals: GoalStore
     ) async {
-        guard !isSyncing, session.signedIn, !session.previewModeEnabled,
+        guard ATHLTHNetworkAvailability.permitsNetworkAttempt, !isSyncing, session.signedIn, !session.previewModeEnabled,
               let userID = accountID, userID == session.profile.userID,
               goals.ownerAccountID == userID,
               client.auth.currentUser?.id == userID

@@ -100,7 +100,7 @@ final class ATHLTHAudioCoachAccountSyncStore: ObservableObject {
     }
 
     func sync(session: AppSessionStore, settings: AppSettingsStore) async {
-        guard session.signedIn, !session.previewModeEnabled,
+        guard ATHLTHNetworkAvailability.permitsNetworkAttempt, session.signedIn, !session.previewModeEnabled,
               let userID = accountID,
               userID == session.profile.userID,
               client.auth.currentUser?.id == userID,

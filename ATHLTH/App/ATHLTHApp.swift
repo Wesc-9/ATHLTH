@@ -529,6 +529,12 @@ private struct ATHLTHSceneRootView: View {
                     !appSession.previewModeEnabled
             }
             while maySync() {
+                guard ATHLTHNetworkAvailability.permitsNetworkAttempt else {
+                    // Local writes are independent of this cadence; the
+                    // existing reconnect notification wakes account sync.
+                    do { try await Task.sleep(for: .seconds(25)) } catch { return }
+                    continue
+                }
                 await accountService.syncWorkoutSetup(session: appSession, settings: settings)
                 guard maySync() else { return }
                 // One foreground cadence owns all low-priority account
