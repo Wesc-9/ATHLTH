@@ -400,6 +400,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
     var previewRoutes: [TrainingRoute] = []
     var showsPhaseLabels = false
     var showsCoachWeightSuggestions = false
+    var showsOverviewHeading = true
 
     private struct ExerciseSelection: Identifiable {
         let id = UUID()
@@ -433,10 +434,12 @@ struct ATHLTHWorkoutCompactOutlineView: View {
             return (first, section.phase)
         })
         VStack(alignment: .leading, spacing: 12) {
-            Text(tr("WORKOUT OVERVIEW", "ØKTOVERSIKT"))
-                .font(.caption2.weight(.semibold))
-                .tracking(1.1)
-                .foregroundStyle(muted)
+            if showsOverviewHeading {
+                Text(tr("WORKOUT OVERVIEW", "ØKTOVERSIKT"))
+                    .font(.caption2.weight(.semibold))
+                    .tracking(1.1)
+                    .foregroundStyle(muted)
+            }
 
             if items.isEmpty {
                 Text(tr("No detailed workout steps are available.",

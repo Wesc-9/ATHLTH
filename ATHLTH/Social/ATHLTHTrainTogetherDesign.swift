@@ -454,17 +454,18 @@ struct ATHLTHLobbyStatusCard: View {
     var detail: String? = nil
     var markers: [ATHLTHLobbyTrackMarker] = []
     var finishLabel: String? = nil
+    var compactSharedStyle = false
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
 
     var body: some View {
-        ATHLTHTrainTogetherSurface(spacing: 10) {
+        ATHLTHTrainTogetherSurface(spacing: compactSharedStyle ? 8 : 10) {
             HStack {
-                Text(phase.title).font(.headline)
+                Text(phase.title).font(compactSharedStyle ? .title3.weight(.semibold) : .headline)
                 Spacer()
-                Image(systemName: phase.symbol).font(.title2)
+                Image(systemName: phase.symbol).font(compactSharedStyle ? .body.weight(.medium) : .title2)
                     .foregroundStyle(phase == .cancelled ? Color.red : ATHLTHTrainTogetherDesign.accent)
             }
             if phase == .training && markers.count == 2 && markers.allSatisfy(\.accepted) {
@@ -753,11 +754,12 @@ struct ATHLTHLobbyMeetingMapCard: View {
 struct ATHLTHLobbyPage<Content: View>: View {
     var maxWidth: CGFloat = 720
     var pinnedViews: PinnedScrollableViews = []
+    var sectionSpacing: CGFloat = 16
     @ViewBuilder let content: Content
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16, pinnedViews: pinnedViews) {
+            LazyVStack(alignment: .leading, spacing: sectionSpacing, pinnedViews: pinnedViews) {
                 content
             }
             .padding(.horizontal, 16)
@@ -1037,6 +1039,7 @@ struct ATHLTHLobbyExerciseCard<Actions: View>: View {
     let routes: [TrainingRoute]
     var revision: Int? = nil
     var collapsible = false
+    var showsPhaseLabels = true
     @ViewBuilder let actions: Actions
     @State private var expanded = false
 
@@ -1059,7 +1062,7 @@ struct ATHLTHLobbyExerciseCard<Actions: View>: View {
 
     private var heading: some View {
         HStack {
-            Text(ATHLTHLocalization.choose(english: "Exercises", norwegian: "Øvelser"))
+            Text(ATHLTHLocalization.choose(english: "Workout", norwegian: "Treningsøkt"))
                 .font(.headline)
             Spacer()
             if let revision {
@@ -1080,7 +1083,9 @@ struct ATHLTHLobbyExerciseCard<Actions: View>: View {
             blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout),
             isRunning: workout.kind == .running || workout.kind == .walking,
             showsExerciseArtwork: true,
-            previewRoutes: routes
+            previewRoutes: routes,
+            showsPhaseLabels: showsPhaseLabels,
+            showsOverviewHeading: false
         )
     }
 }
