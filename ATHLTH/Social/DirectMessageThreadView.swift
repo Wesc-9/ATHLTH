@@ -10,6 +10,7 @@ struct DirectMessageThreadView: View {
     @EnvironmentObject private var challengeStore: ChallengeStore
     @EnvironmentObject private var notifications: ATHLTHNotificationStore
     @EnvironmentObject private var social: SocialStore
+    @EnvironmentObject private var realtimeSocial: ATHLTHRealtimeSocialStore
 
     let friend: SocialProfileCard
 
@@ -360,10 +361,29 @@ struct DirectMessageThreadView: View {
         }
     }
 
+    // Reuse server-authorized presence, never infer that an absent status
+    // means someone is offline or expose a non-mutual follower's activity.
+    private var friendPresence: Color? {
+        guard social.followerIDs.contains(friend.userID), social.followingIDs.contains(friend.userID),
+              currentConversation?.requestStatus == .accepted,
+              ATHLTHNetworkAvailability.permitsNetworkAttempt else { return nil }
+        if realtimeSocial.isTrainingNow(friend.userID) { return .orange }
+        if realtimeSocial.isOnline(friend.userID) { return .green }
+        return nil
+    }
+
+    private func sharedRoomPhase(for invitation: DirectMessageRecord) -> SocialWorkoutExecutionPhase? {
+        guard invitation.attachmentKind == .workout, invitation.shareVersion == 2,
+              let id = invitation.sourceObjectID else { return nil }
+        return social.workoutSessions.filter {
+            $0.invitePayload?.workout.id == id && $0.creatorID == invitation.senderID
+        }.max { $0.createdAt < $1.createdAt }?.resolvedWorkoutPhase
+    }
+
     private var nextSharedWorkout: ThreadPinnedWorkout? {
         guard let conversationID, currentConversation?.requestStatus == .accepted else { return nil }
         let messages = messaging.messages(in: conversationID)
-        return renderMemo.pinned(messages: messages, owner: session.profile.userID, friend: friend.userID) {
+        return renderMemo.pinned(messages: messages, rooms: social.workoutSessions, owner: session.profile.userID, friend: friend.userID) {
             let grouped = Dictionary(grouping: messages, by: \.sourceObjectID)
             return messages.compactMap { invitation -> ThreadPinnedWorkout? in
                 guard invitation.deletedAt == nil, invitation.attachmentKind == .workout,
@@ -375,7 +395,9 @@ struct DirectMessageThreadView: View {
                 let related = grouped[id] ?? []
                 let response = plannedInviteResponse(for: invitation, in: related)
                 let lifecycle = latestWorkoutLifecycle(for: invitation, in: related)
-                guard lifecycle?.kind != .cancelled, response?.decision != .declined else { return nil }
+                let phase = sharedRoomPhase(for: invitation)
+                guard lifecycle?.kind != .cancelled, response?.decision != .declined,
+                      phase != .completed, phase != .cancelled else { return nil }
                 let workout = latestSharedWorkout(for: invitation, in: related) ?? original
                 guard let date = workout.scheduledStart, date > Date() else { return nil }
                 return ThreadPinnedWorkout(id: id, workout: workout, invitation: invitation,
@@ -427,12 +449,8 @@ struct DirectMessageThreadView: View {
                 size: 44
             )
             .overlay {
-                Circle()
-                    .stroke(
-                        Color.white
-                            .opacity(0.86),
-                        lineWidth: 1.4
-                    )
+                Circle().stroke(friendPresence ?? Color.white.opacity(0.86),
+                                lineWidth: friendPresence == nil ? 1.4 : 2)
             }
         } trailing: {
             Menu {
@@ -577,11 +595,14 @@ struct DirectMessageThreadView: View {
             )
         }
 
+        if friendPresence != nil {
+            return realtimeSocial.isTrainingNow(friend.userID)
+                ? ATHLTHLocalization.choose(english: "Training now", norwegian: "Trener nå")
+                : ATHLTHLocalization.choose(english: "Online", norwegian: "Pålogget")
+        }
         return ATHLTHLocalization.choose(
-            english:
-                "ATHLTH conversation",
-            norwegian:
-                "ATHLTH-samtale"
+            english: "ATHLTH conversation",
+            norwegian: "ATHLTH-samtale"
         )
     }
 
@@ -695,6 +716,7 @@ struct DirectMessageThreadView: View {
                             MessageBubble(
                                 message: message,
                                 endsMessageGroup: index + 1 == timeline.count || !timeline[index + 1].continuesTextGroup(after: message),
+                                roomPhase: sharedRoomPhase(for: message),
                                 renderMemo: renderMemo,
                                 linkedChallenge: challengeID.flatMap { renderMemo.challenge(id: $0) },
                                 friend: friend,
@@ -746,6 +768,15 @@ struct DirectMessageThreadView: View {
                                     reviewChallengeChange(message, accept: accept)
                                 }
                             )
+                            .simultaneousGesture(DragGesture(minimumDistance: 28).onEnded { value in
+                                guard message.attachmentKindRaw == nil, message.deletedAt == nil,
+                                      currentConversation?.requestStatus == .accepted,
+                                      value.translation.width > 68,
+                                      abs(value.translation.height) < 22,
+                                      let body = message.body,
+                                      !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+                                replyWithQuote(body)
+                            })
                             .contextMenu {
                                 if message.deletedAt == nil,
                                    let body = message.body, !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -756,10 +787,7 @@ struct DirectMessageThreadView: View {
                                     }
                                     if currentConversation?.requestStatus == .accepted {
                                         Button {
-                                            let excerpt = String(body.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").prefix(140))
-                                            let quote = "«" + excerpt + "»\n\n"
-                                            text = quote + text
-                                            composerFocused = true
+                                            replyWithQuote(body)
                                         } label: {
                                             Label(ATHLTHLocalization.choose(english: "Reply with quote", norwegian: "Svar med sitat"), systemImage: "arrowshape.turn.up.left")
                                         }
@@ -1196,6 +1224,13 @@ struct DirectMessageThreadView: View {
             }) else { return nil }
             return (challenge: challenge, invitedAt: participant.invitedAt)
         }
+    }
+
+    private func replyWithQuote(_ body: String) {
+        let excerpt = String(body.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").prefix(140))
+        let quote = "«" + excerpt + "»\n\n"
+        if !text.hasPrefix(quote) { text = quote + text }
+        composerFocused = true
     }
 
     private func openChallengeDetails(_ id: UUID) {
@@ -3139,15 +3174,17 @@ private struct ThreadPinnedWorkout: Identifiable {
 
 private final class ThreadRenderMemo {
     private var pinnedMessages: [DirectMessageRecord] = []
+    private var pinnedRooms: [SocialWorkoutSessionRecord] = []
     private var pinnedOwner: UUID?
     private var pinnedFriend: UUID?
     private var pinnedValue: ThreadPinnedWorkout?
 
-    func pinned(messages: [DirectMessageRecord], owner: UUID, friend: UUID,
+    func pinned(messages: [DirectMessageRecord], rooms: [SocialWorkoutSessionRecord], owner: UUID, friend: UUID,
                 build: () -> ThreadPinnedWorkout?) -> ThreadPinnedWorkout? {
-        if pinnedOwner != owner || pinnedFriend != friend || pinnedMessages != messages ||
+        if pinnedOwner != owner || pinnedFriend != friend || pinnedMessages != messages || pinnedRooms != rooms ||
             (pinnedValue?.workout.scheduledStart.map { $0 <= Date() } ?? false) {
             pinnedMessages = messages
+            pinnedRooms = rooms
             pinnedOwner = owner
             pinnedFriend = friend
             pinnedValue = build()
@@ -3743,6 +3780,7 @@ private struct ThreadChallengeTimelineRow: View {
 private struct MessageBubble: View {
     let message: DirectMessageRecord
     let endsMessageGroup: Bool
+    let roomPhase: SocialWorkoutExecutionPhase?
     let renderMemo: ThreadRenderMemo
     let linkedChallenge: ATHLTHChallenge?
     let friend: SocialProfileCard
@@ -4083,6 +4121,7 @@ private struct MessageBubble: View {
                         workout: agreedWorkout ?? lifecycleUpdate?.updatedWorkout ?? workout,
                         response: inviteResponse,
                         lifecycleUpdate: lifecycleUpdate,
+                        roomPhase: roomPhase,
                         isMine: isMine,
                         isResponding: respondingToInvite,
                         friend: friend,

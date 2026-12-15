@@ -42,6 +42,7 @@ struct ThreadWorkoutInvitationCard: View {
     let workout: PlannedSession
     let response: PlannedWorkoutInviteResponse?
     let lifecycleUpdate: WorkoutInviteLifecycleUpdate?
+    var roomPhase: SocialWorkoutExecutionPhase? = nil
     let isMine: Bool
     let isResponding: Bool
     let friend: SocialProfileCard
@@ -59,7 +60,7 @@ struct ThreadWorkoutInvitationCard: View {
         PlannedWorkoutInvitationPresentationState.resolve(
             start: workout.scheduledStart,
             decision: response?.decision,
-            organizerCancelled: lifecycleUpdate?.kind == .cancelled
+            organizerCancelled: lifecycleUpdate?.kind == .cancelled || roomPhase == .cancelled
         )
     }
 
@@ -79,6 +80,8 @@ struct ThreadWorkoutInvitationCard: View {
                 ? ATHLTHLocalization.choose(english: "Awaiting reply", norwegian: "Venter på svar")
                 : ATHLTHLocalization.choose(english: "Invitation received", norwegian: "Venter på ditt svar")
         case .accepted:
+            if roomPhase == .completed { return ATHLTHLocalization.choose(english: "Workout completed", norwegian: "Økten er fullført") }
+            if roomPhase == .active { return ATHLTHLocalization.choose(english: "Workout in progress", norwegian: "Trening pågår") }
             return ATHLTHLocalization.choose(english: "Invitation accepted", norwegian: "Invitasjonen er godtatt")
         case .declined:
             return ATHLTHLocalization.choose(english: "Declined", norwegian: "Avslått")
@@ -174,7 +177,10 @@ struct ThreadWorkoutInvitationCard: View {
 
                 if state == .accepted {
                     Button { showingDetails = true } label: {
-                        Label(ATHLTHLocalization.choose(english: "Open training room", norwegian: "Åpne treningsrom"), systemImage: "arrow.right.circle")
+                        Label(roomPhase == .completed
+                              ? ATHLTHLocalization.choose(english: "View summary", norwegian: "Se sammendrag")
+                              : ATHLTHLocalization.choose(english: "Open training room", norwegian: "Åpne treningsrom"),
+                              systemImage: roomPhase == .completed ? "chart.bar" : "arrow.right.circle")
                             .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
                     }.buttonStyle(.borderedProminent).tint(ATHLTHTheme.accentDeep)
                 }
