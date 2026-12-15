@@ -3147,6 +3147,33 @@ final class SocialStore: ObservableObject {
     }
 
     @discardableResult
+    private var challengeInvitationResponsesInFlight: Set<UUID> = []
+
+    func respondToChallengeInvitation(challengeID: UUID, participantID: UUID,
+                                      accept: Bool, challengeStore: ChallengeStore) async throws {
+        guard let owner = service.currentUserID,
+              let challenge = challengeStore.challenge(id: challengeID),
+              challenge.participants.contains(where: { $0.id == participantID && $0.userID == owner }),
+              challengeInvitationResponsesInFlight.insert(participantID).inserted else { throw CancellationError() }
+        defer { challengeInvitationResponsesInFlight.remove(participantID) }
+        let desired: ChallengeParticipantState = accept ? .accepted : .declined
+        let confirmed = try await service.respondToChallengeInvitation(
+            challengeID: challengeID, participantID: participantID, desired: desired)
+        guard service.currentUserID == owner, !Task.isCancelled else { throw CancellationError() }
+        // Reconcile the actual server state, including a response on a
+        // different device. Never overwrite it with an optimistic rollback.
+        challengeStore.setParticipantState(challengeID: challengeID,
+                                            participantID: participantID, state: confirmed)
+        if confirmed != .invited {
+            await markChallengeInviteRead(challengeID: challengeID)
+        }
+        guard confirmed == desired else {
+            throw NSError(domain: "ATHLTH.Invitation", code: 2, userInfo: [
+                NSLocalizedDescriptionKey: ATHLTHLocalization.choose(english: "The invitation status has changed.", norwegian: "Invitasjonsstatus er endret.")
+            ])
+        }
+    }
+
     func syncChallenge(
         _ challenge: ATHLTHChallenge
     ) async -> Bool {
