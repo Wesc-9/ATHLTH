@@ -3189,12 +3189,16 @@ final class AIProgramService {
                             intent: intent, hasRecordedExperience: provenExperience,
                             compound: ATHLTHUniversalCoachPolicy.compoundStrengthMovement(entry), minutes: minutes)
                         let snapshot = entry.exercise.snapshot
-                        let progression = composeSingleWorkout && singleWorkoutSuggestWeights && !request.extraRecovery && !request.initialRecovery && singleWorkoutIntensity != .easy && singleWorkoutVariation != .varied
-                            ? ATHLTHCoachStrengthComparableHistory.nextRepetitionTarget(for: snapshot,
-                                history: strengthHistory, sets: prescription.sets, reps: prescription.reps,
-                                allowAdditionalRep: intent != .maximalStrength) : nil
                         let narrowGoal = hasSpecificMuscleGoal && targetMuscles.count == 1
                         let sets = narrowGoal ? min(prescription.sets, weeklyTarget >= 3 ? 2 : 3) : prescription.sets
+                        // For a multi-week plan, carry a verified starting
+                        // load only. Never forecast successful future sessions.
+                        let progression = (composeSingleWorkout || goalFocusedPlan) && singleWorkoutSuggestWeights &&
+                            !request.extraRecovery && !request.initialRecovery && singleWorkoutIntensity != .easy &&
+                            singleWorkoutVariation != .varied
+                            ? ATHLTHCoachStrengthComparableHistory.nextRepetitionTarget(for: snapshot,
+                                history: strengthHistory, sets: sets, reps: prescription.reps,
+                                allowAdditionalRep: composeSingleWorkout && intent != .maximalStrength) : nil
                         return PlannedExercise(id: UUID(), exerciseID: entry.id,
                             embeddedExercise: snapshot, sets: sets, reps: progression?.reps ?? prescription.reps,
                             targetWeightKilograms: progression?.weightKg, targetRPE: request.extraRecovery ? min(6, prescription.rpe) : prescription.rpe, restSeconds: prescription.restSeconds,
@@ -3608,6 +3612,16 @@ final class AIProgramService {
         }
         let libraryByID = Dictionary(library.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let candidateVolumes = selected.map { ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts: [$0]) }
+        let volumeTargets = hasSpecificMuscleGoal ? targetMuscles :
+            (selectedMuscleGroups.contains("Full body") ? Set(["Legs", "Glutes", "Chest", "Back", "Shoulders", "Arms", "Core"]) : [])
+        let directTargetSets = selected.map { workout in
+            Dictionary(uniqueKeysWithValues: volumeTargets.map { muscle in
+                (muscle, ATHLTHUniversalCoachPolicy.directGoalSets(workout.resolvedWorkoutBlocks, muscle: muscle))
+            })
+        }
+        // Soft planning reference only; actual dose depends on tolerance,
+        // prior training and available sessions. No automatic set escalation.
+        let weeklyVolumeReference = (request.coachStrengthContext?.completedStrengthSessions ?? 0) >= 8 ? 10 : 6
         let candidateAnchors = selected.map { workout -> Set<UUID> in
             guard workout.kind == .strength else { return [] }
             return Set(workout.resolvedWorkoutBlocks.compactMap { block -> UUID? in
@@ -3672,6 +3686,7 @@ final class AIProgramService {
             try await Task.sleep(nanoseconds: 1_000_000)
             let chosen = chosenByWeek[week]
             var weekVolume: [String: Int] = [:]
+            var weekDirectGoalSets: [String: Int] = [:]
             var weekSecondaryVolume: [String: Int] = [:]
             var weekEnduranceCount: [ATHLTHCoachMode: Int] = [:]
             var weekEnduranceMinutes: [ATHLTHCoachMode: Int] = [:]
@@ -3726,13 +3741,17 @@ final class AIProgramService {
                                 sum + min(pair.value, weekVolume[pair.key, default: 0])
                             }
                             let volumePenalty = min(30, directOverlap + secondaryOverlap)
+                            let goalDoseBonus = goalFocusedPlan && strengthIntent == .hypertrophy && !recoveryStart && phase != .lighter
+                                ? min(45, directTargetSets[index].reduce(0) { sum, pair in
+                                    sum + min(pair.value, max(0, weeklyVolumeReference - weekDirectGoalSets[pair.key, default: 0])) * 5
+                                }) : 0
                             let actualMinutes = workout.durationMinutes ?? minutes
                             let durationTarget = aerobicModes.contains(candidateModes[index])
                                 ? ATHLTHUniversalCoachPolicy.aerobicBudget(requested: minutes, evidence: aerobicEvidence[candidateModes[index]])
                                 : minutes
                             let durationPenalty = request.aiChoosesDuration || goalFocusedPlan ? 0 :
                                 max(0, durationTarget - actualMinutes - 5) * 5 + max(0, actualMinutes - durationTarget) * 3
-                            return durationPenalty + intensityPenalty + initialRecoveryPenalty + phasePenalty + adaptivePenalty + volumePenalty + index * 2 + runLoadPenalty[index] - continuity - goalBonuses[index] - familiarityBonuses[index] - favoriteBonuses[index] - muscleFocusBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
+                            return durationPenalty + intensityPenalty + initialRecoveryPenalty + phasePenalty + adaptivePenalty + volumePenalty - goalDoseBonus + index * 2 + runLoadPenalty[index] - continuity - goalBonuses[index] - familiarityBonuses[index] - favoriteBonuses[index] - muscleFocusBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
                                 title: workout.title, exerciseNames: candidateNames[index],
                                 at: datePosition, history: history)
                                 + ATHLTHCoachScheduleVariety.musclePenalty(candidateMuscles[index],
@@ -3903,6 +3922,11 @@ final class AIProgramService {
                         }
                     }
                     if workout.kind == .strength { currentStrengthAnchors[weekday] = candidateAnchors[index] }
+                    if workout.kind == .strength && goalFocusedPlan {
+                        for muscle in volumeTargets {
+                            weekDirectGoalSets[muscle, default: 0] += ATHLTHUniversalCoachPolicy.directGoalSets(workout.resolvedWorkoutBlocks, muscle: muscle)
+                        }
+                    }
                     let actualVolume = ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts: [workout])
                     for (muscle, sets) in actualVolume.setsByMuscle { weekVolume[muscle, default: 0] += sets }
                     for (muscle, sets) in actualVolume.secondarySetsByMuscle { weekSecondaryVolume[muscle, default: 0] += sets }
@@ -3910,6 +3934,17 @@ final class AIProgramService {
                         ? ATHLTHLocalization.choose(english: "Composed from eligible library exercises or activities.", norwegian: "Satt sammen av aktuelle øvelser eller aktiviteter fra biblioteket.")
                         : ATHLTHLocalization.choose(english: "Selected an existing compatible library recipe.", norwegian: "Valgt blant kompatible treningsøkter i biblioteket.")]
                     if let durationReason { reasons.insert(durationReason, at: 0) }
+                    if goalFocusedPlan, strengthIntent == .hypertrophy, workout.kind == .strength, !volumeTargets.isEmpty {
+                        let dose = volumeTargets.sorted().compactMap { muscle -> String? in
+                            let sets = ATHLTHUniversalCoachPolicy.directGoalSets(workout.resolvedWorkoutBlocks, muscle: muscle)
+                            return sets > 0 ? "\(muscle): \(sets)" : nil
+                        }
+                        if !dose.isEmpty {
+                            reasons.append(ATHLTHLocalization.choose(
+                                english: "Comparable direct working sets by target (not additive): ",
+                                norwegian: "Sammenlignbare direkte arbeidssett per mål (skal ikke summeres): ") + dose.joined(separator: " · "))
+                        }
+                    }
                     if preferLighter && !lighter.isEmpty && lighter.count < eligibleIndices.count {
                         reasons.append(ATHLTHLocalization.choose(
                             english: recoveryStart ? "A lighter session fits your recovery start." : "A lighter session separates demanding training days.",
