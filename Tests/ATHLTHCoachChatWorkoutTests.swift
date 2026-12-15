@@ -28,7 +28,8 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertEqual(intake.minutes, 60)
         XCTAssertEqual(intake.treadmillMinutes, 20)
         XCTAssertTrue(intake.isStrengthFocus)
-        XCTAssertNil(ATHLTHCoachChatWorkoutIntake.explicitHybridSplit("20 min løping og 60 min styrke"))
+        XCTAssertEqual(ATHLTHCoachChatWorkoutIntake.explicitHybridSplit("20 min løping og 60 min styrke")?.strength, 60)
+        XCTAssertNil(ATHLTHCoachChatWorkoutIntake.explicitHybridSplit("90 min løping og 100 min styrke"))
     }
 
     func testRegionalFocusKeepsTheParentMuscleAndRequestedDuration() throws {
@@ -132,6 +133,37 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertEqual(revised?.submitted, false)
     }
 
+    func testExtendedDurationIsAcceptedAcrossCoachIntakeAndRevision() throws {
+        let intake = ATHLTHCoachChatWorkoutIntake.prefilled(from: "Lag en 90 min styrkeøkt")
+        XCTAssertEqual(intake.minutes, 90)
+        XCTAssertEqual(intake.durationRange.upperBound, 180)
+        XCTAssertEqual(ATHLTHCoachChatWorkoutIntake.prefilled(from: "Lag en økt på 2 timer").minutes, 120)
+        XCTAssertEqual(ATHLTHCoachChatWorkoutIntake.durationFollowUp("180 min", previous: intake)?.minutes, 180)
+        XCTAssertNil(ATHLTHCoachChatWorkoutIntake.durationFollowUp("181 min", previous: intake))
+        let patch = ATHLTHCoachWorkoutIntentPatch(action: "revise", minutes: 120)
+        XCTAssertEqual(try XCTUnwrap(patch.resolve(source: "Gjør den til 120 min", baseline: .init(), previous: intake)).intake.minutes, 120)
+        var recovery = intake
+        recovery.focus = .recovery
+        XCTAssertEqual(recovery.durationRange.upperBound, 60)
+        XCTAssertEqual(ATHLTHCoachChatWorkoutIntake.maximumHybridRun(total: 180), 120)
+        XCTAssertEqual(ATHLTHCoachChatWorkoutIntake.maximumHybridRun(total: 20), 5)
+    }
+
+    @MainActor func testExtendedAerobicBudgetUsesRecordedEvidenceNotRequestedTimeAlone() throws {
+        var intake = ATHLTHCoachChatWorkoutIntake()
+        intake.focus = .running
+        intake.enduranceGoal = "easy"
+        intake.minutes = 120
+        let conservative = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: []).first)
+        XCTAssertEqual(conservative.requestedMinutes, 120)
+        XCTAssertEqual(conservative.workout.durationMinutes, 15)
+        var evidence = ATHLTHUniversalCoachPolicy.AerobicEvidence()
+        for _ in 0..<4 { evidence.record(minutes: 100, distanceMeters: nil) }
+        let longer = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: [], aerobicEvidence: [.running: evidence]).first)
+        XCTAssertEqual(longer.workout.durationMinutes, 100)
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: longer.workout.resolvedWorkoutBlocks), 6000)
+    }
+
     @MainActor func testLongStrengthSessionUsesRealAdditionalTimeWithoutFakingDuration() throws {
         let entries = (1...9).map { number -> ExerciseLibraryEntry in
             let exercise = Exercise(id: UUID(), origin: .publicCatalog, ownerID: nil,
@@ -154,6 +186,14 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertLessThanOrEqual(seconds, 3600)
         XCTAssertTrue(long.workout.resolvedWorkoutBlocks.contains { $0.resolvedPhase == .warmup })
         XCTAssertTrue(ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(long.workout, library: entries))
+        intake.minutes = 90
+        let extended = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries).first)
+        let extendedSeconds = try XCTUnwrap(ATHLTHWorkoutDurationEstimator.previewSeconds(for: extended.workout.resolvedWorkoutBlocks))
+        XCTAssertEqual(extended.requestedMinutes, 90)
+        XCTAssertEqual(extended.workout.durationMinutes, Int(ceil(extendedSeconds / 60)))
+        XCTAssertGreaterThanOrEqual(extendedSeconds, seconds)
+        XCTAssertLessThanOrEqual(extendedSeconds, 5400)
+        XCTAssertTrue(ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(extended.workout, library: entries))
     }
 
     @MainActor func testEmptyLibraryCannotInventStrengthExercises() {

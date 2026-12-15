@@ -7103,7 +7103,7 @@ struct WorkoutTemplateBuilderView: View {
         if initialActivity == .running || initialActivity == .walking || usesDirectTrainTogetherSetup {
             intake.place = studioBasicRunEnvironment == .outdoor ? .outdoors : .gym
         }
-        intake.minutes = min(60, max(15, ((resolvedDurationMinutes ?? 30) + 2) / 5 * 5))
+        intake.minutes = min(intake.durationRange.upperBound, max(intake.durationRange.lowerBound, ((resolvedDurationMinutes ?? 30) + 2) / 5 * 5))
         if editorDestination.isShared {
             intake.forTogether = true
             intake.ownOnly = false
@@ -7218,7 +7218,7 @@ struct WorkoutTemplateBuilderView: View {
         if combined {
             next.place = .gym
             next.minutes = max(20, next.minutes)
-            next.treadmillMinutes = max(5, min(next.minutes - 15, next.minutes / 10 * 5))
+            next.treadmillMinutes = max(5, min(ATHLTHCoachChatWorkoutIntake.maximumHybridRun(total: next.minutes), next.minutes / 10 * 5))
             next.method = .traditional
         }
         if usesDirectTrainTogetherSetup {
@@ -7226,7 +7226,7 @@ struct WorkoutTemplateBuilderView: View {
         } else if (focus == .running || focus == .walking) && workbenchCoachIntake.focus != focus {
             next.place = studioBasicRunEnvironment == .outdoor ? .outdoors : .gym
         }
-        next.minutes = max(focus == .recovery ? 5 : 15, next.minutes)
+        next.minutes = min(next.durationRange.upperBound, max(next.durationRange.lowerBound, next.minutes))
         workbenchCoachIntake = next
     }
 
@@ -7419,7 +7419,7 @@ struct WorkoutTemplateBuilderView: View {
     private func workbenchCoachSetMinutes(_ minutes: Int) {
         var next = workbenchCoachIntake
         next.minutes = minutes
-        if let run = next.treadmillMinutes { next.treadmillMinutes = max(5, min(run, minutes - 15)) }
+        if let run = next.treadmillMinutes { next.treadmillMinutes = max(5, min(run, ATHLTHCoachChatWorkoutIntake.maximumHybridRun(total: minutes))) }
         workbenchCoachIntake = next
     }
 
@@ -7475,16 +7475,17 @@ struct WorkoutTemplateBuilderView: View {
                 }
             }
         case .duration:
-            let minimum = workbenchCoachCombined ? 20 : workbenchCoachIntake.focus == .recovery ? 5 : 15
+            let minimum = workbenchCoachIntake.durationRange.lowerBound
+            let maximum = workbenchCoachIntake.durationRange.upperBound
             Text("\(workbenchCoachIntake.minutes) min")
                 .font(.system(.largeTitle, design: .rounded).weight(.semibold)).foregroundStyle(studioInk).monospacedDigit()
             Slider(value: Binding(get: { Double(workbenchCoachIntake.minutes) },
                                   set: { workbenchCoachSetMinutes(Int($0)) }),
-                   in: Double(minimum)...60, step: 5)
+                   in: Double(minimum)...Double(maximum), step: 5)
                 .tint(studioAccent)
                 .accessibilityLabel(tr("Workout duration", "Treningslengde"))
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 90))], spacing: 8) {
-                ForEach([5, 10, 15, 20, 30, 45, 60].filter { $0 >= minimum }, id: \.self) { minutes in
+                ForEach([5, 10, 15, 20, 30, 45, 60, 75, 90, 120, 150, 180].filter { (minimum...maximum).contains($0) }, id: \.self) { minutes in
                     workbenchCoachOption("\(minutes) min", selected: workbenchCoachIntake.minutes == minutes) {
                         workbenchCoachSetMinutes(minutes)
                     }
@@ -7497,13 +7498,13 @@ struct WorkoutTemplateBuilderView: View {
                     .font(.subheadline)
                 if workbenchCoachIntake.minutes > 20 {
                     Slider(value: Binding(get: { Double(running) }, set: { workbenchCoachIntake.treadmillMinutes = Int($0) }),
-                           in: 5...Double(workbenchCoachIntake.minutes - 15), step: 5)
+                           in: 5...Double(ATHLTHCoachChatWorkoutIntake.maximumHybridRun(total: workbenchCoachIntake.minutes)), step: 5)
                         .tint(studioAccent)
                         .accessibilityLabel(tr("Running minutes", "Minutter løping"))
                 }
             }
-            Text(tr("The current recipe engine supports up to 60 minutes. The actual estimate may be shorter.",
-                    "Dagens øktmotor støtter inntil 60 minutter. Estimert økt kan bli kortere."))
+            Text(tr("Coach fits the actual workout to your available time and training background. It may suggest a shorter session rather than add unnecessary load.",
+                    "Coach tilpasser økten til tilgjengelig tid og treningsgrunnlag. Den kan foreslå en kortere økt fremfor unødvendig belastning."))
                 .font(.caption).foregroundStyle(.secondary)
         case .place:
             ForEach([ATHLTHCoachChatPlanIntake.Place.gym, .home, .outdoors], id: \.self) { place in

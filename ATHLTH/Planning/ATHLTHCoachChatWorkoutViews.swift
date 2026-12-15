@@ -63,6 +63,8 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
                 updated.focus = focus
                 updated.muscleGroups = nil
                 updated.regionalFocus = nil
+                updated.treadmillMinutes = nil
+                updated.minutes = min(updated.durationRange.upperBound, max(updated.durationRange.lowerBound, updated.minutes))
                 onChange(updated)
             })) {
                 ForEach(ATHLTHCoachChatWorkoutIntake.Focus.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -200,7 +202,7 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
                     }.buttonStyle(.plain).foregroundStyle(ATHLTHTrainDesign.bronze)
                 }
             } else {
-                Stepper(workoutText("Duration", "Varighet") + ": \(intake.minutes) min", value: binding(\.minutes), in: (intake.focus == .recovery ? 5...60 : 15...60), step: 5)
+                Stepper(workoutText("Duration", "Varighet") + ": \(intake.minutes) min", value: binding(\.minutes), in: intake.durationRange, step: 5)
                 Stepper(workoutText("Alternatives", "Alternativer") + ": \(intake.alternatives)", value: binding(\.alternatives), in: 1...3)
             }
             Picker(workoutText("Place", "Treningssted"), selection: binding(\.place)) {
