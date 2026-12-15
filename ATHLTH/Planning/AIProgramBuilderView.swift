@@ -1925,6 +1925,13 @@ struct AIProgramBuilderView: View {
                         }
                     }
                     .tint(ATHLTHTrainDesign.bronze)
+                    if let primaryPlanOutcome {
+                        Text(ATHLTHLocalization.choose(english: "Secondary goals", norwegian: "Sekundærmål") + ": " +
+                             standaloneIntake.outcomes.filter { $0 != primaryPlanOutcome }.map(\.title).sorted().joined(separator: " · "))
+                            .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                        Text(ATHLTHLocalization.choose(english: "Coach prioritizes your main goal. Supporting goals must not displace it.", norwegian: "Coach prioriterer hovedmålet. Sekundærmål skal ikke fortrenge det."))
+                            .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                    }
                 }
 
                 if standaloneIntake.outcomes.contains(.stronger) {
@@ -2685,6 +2692,10 @@ struct AIProgramBuilderView: View {
             .tint(ATHLTHTrainDesign.bronze)
             .accessibilityIdentifier("athlth-coach-vary-weeks")
             }
+            if !isSingleWorkout && !standaloneIntake.outcomes.isEmpty {
+                preflightGoalCard
+                    .id("coach-goal-assessment")
+            }
             if !isSingleWorkout {
                 coachIntakeCard("chart.line.uptrend.xyaxis", ATHLTHLocalization.choose(
                     english: "Your training foundation", norwegian: "Ditt treningsgrunnlag")) {
@@ -2761,6 +2772,75 @@ struct AIProgramBuilderView: View {
         standaloneIntake.durationWeeks = max(1, min(52, (days + 7) / 7))
     }
 
+    private var effectiveGoal: ATHLTHCoachGoalStrategy.Goal? {
+        ATHLTHCoachGoalStrategy.goal(for: primaryPlanOutcome ??
+            (standaloneIntake.outcomes.count == 1 ? standaloneIntake.outcomes.first : nil))
+    }
+
+    private var recommendedGoalMix: [ATHLTHCoachMode: Int] {
+        ATHLTHCoachGoalStrategy.recommendedMix(standaloneIntake.sharedModeWeights, goal: effectiveGoal)
+    }
+
+    private var preflightGoalCard: some View {
+        let original = standaloneIntake.sharedModeWeights
+        let recommendation = recommendedGoalMix
+        let main = effectiveGoal
+        let days = standaloneIntake.sessionsPerWeek ?? 0
+        let auto = standaloneIntake.coachChoosesFrequency
+        return VStack(alignment: .leading, spacing: 10) {
+            Label(ATHLTHLocalization.choose(english: "Coach's assessment", norwegian: "Coach sin vurdering"), systemImage: "sparkles")
+                .font(.headline).foregroundStyle(ATHLTHTrainDesign.ink)
+            if let main {
+                Text(ATHLTHCoachGoalStrategy.principle(main))
+                    .font(.subheadline).foregroundStyle(ATHLTHTrainDesign.secondary)
+                if !original.isEmpty && !original.keys.contains(where: { ATHLTHCoachGoalStrategy.supports($0, goal: main) }) {
+                    Text(ATHLTHLocalization.choose(english: "Your selected activities do not directly match the main goal. Consider adding a relevant activity before generation.", norwegian: "Valgte treningsformer treffer ikke hovedmålet direkte. Vurder å legge til en relevant treningsform før planen lages."))
+                        .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                }
+                if [.hypertrophy, .strength].contains(main) && !auto && days == 1 {
+                    Text(ATHLTHLocalization.choose(english: "One day can still help. Consider two days to distribute working sets if your schedule and recovery allow.", norwegian: "Én dag kan fortsatt gi fremgang. Vurder to dager for å fordele arbeidssettene dersom hverdagen og restitusjonen tillater det."))
+                        .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                    if standaloneIntake.availableDays.count >= 2 {
+                        Button(ATHLTHLocalization.choose(english: "Use two training days", norwegian: "Velg to treningsdager")) {
+                            standaloneIntake.sessionsPerWeek = 2
+                        }.buttonStyle(.bordered).tint(ATHLTHTrainDesign.bronze)
+                    }
+                }
+                if [.hypertrophy, .strength].contains(main) && !standaloneIntake.coachChoosesDuration,
+                   let minutes = standaloneIntake.sessionDurationMinutes, minutes < 25 {
+                    Text(ATHLTHLocalization.choose(english: "A short time limit may constrain relevant working sets and rest. Consider 30 minutes if it suits you; shorter sessions are still valid.", norwegian: "En kort tidsramme kan begrense relevante arbeidssett og pauser. Vurder 30 minutter om det passer; kortere økter er fortsatt gyldige."))
+                        .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                    Button(ATHLTHLocalization.choose(english: "Set time limit to 30 min", norwegian: "Sett tidsramme til 30 min")) {
+                        standaloneIntake.sessionDurationMinutes = 30
+                    }.buttonStyle(.bordered).tint(ATHLTHTrainDesign.bronze)
+                }
+            } else {
+                Text(ATHLTHLocalization.choose(english: "Choose a main priority if you want Coach to emphasize one goal. Equal priority is also possible.", norwegian: "Velg et hovedmål dersom Coach skal prioritere ett mål. Like viktige mål er også mulig."))
+                    .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            }
+            if original != recommendation {
+                Divider()
+                Text(ATHLTHLocalization.choose(english: "Suggested activity balance", norwegian: "Anbefalt treningsbalanse"))
+                    .font(.subheadline.weight(.semibold))
+                ForEach(ATHLTHCoachMode.allCases.filter { original[$0] != nil }) { mode in
+                    HStack {
+                        Text(mode.title)
+                        Spacer()
+                        Text("\(original[mode, default: 0]) % → \(recommendation[mode, default: 0]) %").monospacedDigit()
+                    }.font(.caption)
+                }
+                Button(ATHLTHLocalization.choose(english: "Use suggested balance", norwegian: "Bruk anbefalt fordeling")) {
+                    standaloneIntake.modeWeights = recommendation
+                }.buttonStyle(.borderedProminent).tint(ATHLTHTrainDesign.bronze)
+            }
+            Text(ATHLTHLocalization.choose(english: "Optional recommendations. Keep your choices if they suit your life. Your plan is not changed automatically.", norwegian: "Valgfrie anbefalinger. Behold valgene dine hvis de passer hverdagen. Planen endres ikke automatisk."))
+                .font(.caption2).foregroundStyle(ATHLTHTrainDesign.secondary)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 20))
+    }
+
     // Suggestions reflect the actual draft, never silently change the
     // athlete's available days, time ceiling or activity mix.
     private func planGoalAdvice(_ draft: AIProgramDraft) -> [String] {
@@ -2773,6 +2853,7 @@ struct AIProgramBuilderView: View {
         let weeks = draft.weeks
         let workouts = weeks.flatMap(\.days).flatMap(\.sessions)
         var advice: [String] = []
+        if let goal = effectiveGoal { advice.append(ATHLTHCoachGoalStrategy.principle(goal)) }
         if let ceiling, !workouts.isEmpty {
             let known = workouts.compactMap(\.durationMinutes)
             if known.count == workouts.count && known.allSatisfy({ $0 <= ceiling }) {
@@ -5096,6 +5177,11 @@ struct AIProgramBuilderView: View {
                 composeSingleWorkout: isSingleWorkout,
                 selectedMuscleGroups: isStandaloneCoachJourney ? standaloneIntake.muscleGroups : [],
                 goalFocusedPlan: isStandaloneCoachJourney && !isSingleWorkout,
+                primaryGoalStrategy: isStandaloneCoachJourney && !isSingleWorkout ? effectiveGoal : nil,
+                secondaryGoalStrategies: isStandaloneCoachJourney && !isSingleWorkout
+                    ? standaloneIntake.outcomes.filter { $0 != primaryPlanOutcome }.sorted { $0.rawValue < $1.rawValue }
+                        .compactMap { ATHLTHCoachGoalStrategy.goal(for: $0) }.filter { $0 != effectiveGoal }
+                    : [],
                 includesComplementaryTraining: standaloneIntake.includesComplementaryTraining,
                 endurancePreference: isSingleWorkout ? endurancePreference : .automatic,
                 singleWorkoutIndoors: isStandaloneCoachJourney && !standaloneIntake.locations.isEmpty
@@ -5233,7 +5319,14 @@ struct AIProgramBuilderView: View {
 
     @MainActor
     private func applyPreview(_ draft: AIProgramDraft) {
-        guard session.signedIn, session.hasPaidAccess, draftValidationIssues(draft).isEmpty else {
+        let goalIssues = isStandaloneCoachJourney && !isSingleWorkout
+            ? ATHLTHCoachGoalStrategy.qualityIssues(draft,
+                ceiling: standaloneIntake.coachChoosesDuration ? nil : standaloneIntake.sessionDurationMinutes,
+                targets: standaloneIntake.muscleGroups.subtracting(["Full body"]),
+                exclusive: !standaloneIntake.includesComplementaryTraining && !standaloneIntake.muscleGroups.contains("Full body"),
+                primary: effectiveGoal, selected: Set(standaloneIntake.sharedModeWeights.keys))
+            : []
+        guard session.signedIn, session.hasPaidAccess, draftValidationIssues(draft).isEmpty, goalIssues.isEmpty else {
             errorMessage = ATHLTHLocalization.choose(
                 english: "Review the draft; it contains an invalid workout. Nothing has been saved.",
                 norwegian: "Kontroller utkastet. En økt er ugyldig. Ingenting er lagret."
