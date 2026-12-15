@@ -241,7 +241,7 @@ struct ATHLTHAIProgramIntake: Equatable {
     }
 
     var sharedModeWeights: [ATHLTHCoachMode: Int] {
-        if !modeWeights.isEmpty { return modeWeights }
+        if !modeWeights.isEmpty { return ATHLTHCoachModeAllocation.normalized(modeWeights) }
         var legacy: [ATHLTHCoachMode: Int] = [:]
         if trainingTypes.contains(.strength) { legacy[.strength] = 1 }
         if trainingTypes.contains(.running) { legacy[.running] = 1 }
