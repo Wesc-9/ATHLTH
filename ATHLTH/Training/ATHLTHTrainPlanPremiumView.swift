@@ -17,31 +17,14 @@ struct ATHLTHTrainPlanPremiumView: View {
     // Embedded plan previews without that owner remain read-only for launch.
     var onStartWorkout: ((UUID, PlannedSession) -> Void)? = nil
     @State private var focusedPlanID: UUID?
-    @State private var showingPlanTools = false
 
     @State private var selectedWeekIndex: Int?
-    @State private var selectedDetailSection: PlanDetailSection = .structure
-    @State private var showingEntirePlan = false
-    @State private var showingWorkoutLibrary = false
     @State private var showingCopyDay = false
     @State private var copyingSourceDayID: UUID?
     @State private var copyingSourceWorkoutID: UUID?
     @State private var copyTargetWeekIndex = 0
     @State private var copyTargetDayIDs: Set<UUID> = []
     @State private var copyFeedback: String?
-    private enum PlanDetailSection: String, CaseIterable, Identifiable {
-        case structure, details, route, coach, history
-        var id: Self { self }
-        var title: String {
-            switch self {
-            case .structure: return ATHLTHLocalization.choose(english: "Structure", norwegian: "Øktstruktur")
-            case .details: return ATHLTHLocalization.choose(english: "Details", norwegian: "Detaljer")
-            case .route: return ATHLTHLocalization.choose(english: "Route", norwegian: "Rute")
-            case .coach: return ATHLTHLocalization.choose(english: "Coach notes", norwegian: "Trenertips")
-            case .history: return ATHLTHLocalization.choose(english: "History", norwegian: "Historikk")
-            }
-        }
-    }
     @State private var showingCreation = false
     @State private var creationDraftID: UUID?
     @State private var creationResumesDraft = true
@@ -116,8 +99,6 @@ struct ATHLTHTrainPlanPremiumView: View {
     @State private var showPlanWeekOverview = true
     @State private var selectedDayID: UUID?
     @State private var selectedWorkoutID: UUID?
-    @State private var collapsedWorkoutCards: Set<UUID> = []
-    @State private var collapsedWorkoutPhases: Set<String> = []
     @State private var queuedLaunchPlanID: UUID?
     @State private var queuedLaunchWorkout: PlannedSession?
     @State private var deletingWorkout: PlannedSession?
@@ -134,7 +115,6 @@ struct ATHLTHTrainPlanPremiumView: View {
     @State private var trainingPlanPendingActivation: TrainingPlan?
     @State private var planManagementError: String?
 
-    @ScaledMetric(relativeTo: .body) private var metricWidth: CGFloat = 110
     private let graphite = ATHLTHTrainDesign.ink
     private let secondaryInk = ATHLTHTrainDesign.secondary
     private let warmGold = ATHLTHTrainDesign.bronze
@@ -195,11 +175,6 @@ struct ATHLTHTrainPlanPremiumView: View {
                 continuePlanDraftCard(checkpoint)
             }
 
-            if showingPlanTools {
-                studioEntryPoints
-                    .padding(12)
-                    .athlthTrainPaper()
-            }
         }
         .foregroundStyle(graphite)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -213,7 +188,6 @@ struct ATHLTHTrainPlanPremiumView: View {
             selectedWeekIndex = nil
             selectedDayID = nil
             selectedWorkoutID = nil
-            selectedDetailSection = .structure
         }
         .onChange(of: selectedWeekIndex) { _, _ in
             if let selectedDayID,
@@ -221,7 +195,6 @@ struct ATHLTHTrainPlanPremiumView: View {
                 self.selectedDayID = nil
             }
             selectedWorkoutID = nil
-            selectedDetailSection = .structure
         }
         .onChange(of: showingCreation) { _, showing in
             if !showing { refreshUnfinishedPlanDraft() }
@@ -261,95 +234,6 @@ struct ATHLTHTrainPlanPremiumView: View {
 
     private var completedPlanPendingDisplay: Bool {
         pendingCreatedPlanID != nil
-    }
-
-    private var studioEntryPoints: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 148, maximum: 370), spacing: 9)],
-                spacing: 9
-            ) {
-                Button {
-                    if let draft = unfinishedPlanDrafts.first {
-                        openDraft(draft)
-                    } else {
-                        beginNewPlanCreation()
-                    }
-                } label: {
-                    Label(
-                        unfinishedPlanDrafts.isEmpty
-                            ? tr("Build new plan", "Bygg ny plan")
-                            : tr("Continue draft", "Fortsett utkast"),
-                        systemImage: unfinishedPlanDrafts.isEmpty
-                            ? "plus" : "arrow.uturn.forward"
-                    )
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.80)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .foregroundStyle(.white)
-                    .background(graphite, in: RoundedRectangle(cornerRadius: 15))
-                }
-                Button {
-                    browsingMyPlans.toggle()
-                } label: {
-                    Label(
-                        browsingMyPlans
-                            ? tr("Show plan", "Se planen")
-                            : tr("My plans", "Mine planer"),
-                        systemImage: browsingMyPlans ? "calendar" : "square.stack"
-                    )
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.80)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .foregroundStyle(graphite)
-                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 15))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 15)
-                            .strokeBorder(line.opacity(0.8), lineWidth: 1)
-                    }
-                }
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    private func studioModeChoice(
-        title: String, subtitle: String, symbol: String,
-        selected: Bool, onSelect: @escaping () -> Void
-    ) -> some View {
-        Button(action: onSelect) {
-            HStack(alignment: .center, spacing: 10) {
-                Image(systemName: symbol)
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(warmGold)
-                    .frame(width: 33, height: 33)
-                    .background(soft, in: Circle())
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
-                        .font(ATHLTHTrainDesign.rowTitle)
-                        .foregroundStyle(graphite)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                    Text(subtitle)
-                        .font(.system(size: 10))
-                        .foregroundStyle(secondaryInk)
-                        .lineLimit(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(warmGold)
-            }
-            .padding(11)
-            .frame(maxWidth: .infinity, minHeight: 70)
-            .athlthTrainEditorialCard(compact: true, selected: selected)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var studioEmptyState: some View {
@@ -851,11 +735,28 @@ struct ATHLTHTrainPlanPremiumView: View {
     }
 
     private func programClosingCard(_ plan: TrainingPlan) -> some View {
-        let progress = session.trainingPlanProgress(plan, healthWorkouts: health.workouts, strengthHistory: strength.workoutHistory)
+        let report = ATHLTHPlanActualProgress.inspect(plan: plan, store: session,
+            healthWorkouts: health.workouts, strengthHistory: strength.workoutHistory)
         return VStack(alignment: .leading, spacing: 12) {
             Label(tr("Your program review", "Din programrapport"), systemImage: "flag.checkered")
                 .font(.headline).foregroundStyle(graphite)
-            programMetric("\(progress.completedSessions)/\(progress.totalSessions)", tr("Completed workouts", "Fullførte økter"))
+            HStack(alignment: .top) {
+                programMetric("\(report.totalCompleted)/\(report.totalPlanned)", tr("Completed", "Fullført"))
+                programMetric("\(report.totalRecorded)", tr("Recorded", "Registrert"))
+            }
+            HStack(alignment: .top) {
+                programMetric("\(report.totalManuallyMarked)", tr("Manually confirmed", "Manuelt bekreftet"))
+                programMetric("\(report.totalSkipped)", tr("Skipped", "Hoppet over"))
+            }
+            Divider()
+            Text(tr("Completed workouts by type", "Fullførte økter etter type")).font(.subheadline.weight(.medium))
+            HStack(alignment: .top) {
+                programMetric("\(report.strength.completed)/\(report.strength.planned)", tr("Strength", "Styrke"))
+                programMetric("\(report.running.completed)/\(report.running.planned)", tr("Running", "Løping"))
+                programMetric("\(report.other.completed)/\(report.other.planned)", tr("Other", "Øvrig"))
+            }
+            Text(tr("Completion is not the same as goal achievement. Review measured results separately.", "Gjennomføring er ikke det samme som måloppnåelse. Se dokumenterte resultater separat."))
+                .font(.caption2).foregroundStyle(secondaryInk)
             Text(tr("The scheduled period has ended. Review your recorded results and decide what comes next.", "Den planlagte perioden er avsluttet. Se over registrerte resultater og velg veien videre."))
                 .font(.caption).foregroundStyle(secondaryInk)
             Button { showingProgress = true } label: {
@@ -1971,7 +1872,6 @@ struct ATHLTHTrainPlanPremiumView: View {
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                         selectedDayID = day.id
                         selectedWorkoutID = nil
-                        selectedDetailSection = .structure
                     }
                 } label: {
                     VStack(spacing: 6) {
@@ -2119,33 +2019,6 @@ struct ATHLTHTrainPlanPremiumView: View {
             if let plan, let selectedWeek,
                let day = premiumSelectedDay(in: selectedWeek, plan: plan) {
                 referenceDayDetails(day, plan: plan)
-            }
-        }
-        .sheet(isPresented: $showingWorkoutLibrary) {
-            NavigationStack {
-                ScrollView {
-                    ATHLTHTrainLibraryPremiumView(
-                        onOpenPlan: { showingWorkoutLibrary = false },
-                        onOpenSelectedPlan: { planID in
-                            focusedPlanID = planID
-                            browsingMyPlans = false
-                            selectedWeekIndex = nil
-                            selectedDayID = nil
-                            selectedWorkoutID = nil
-                            showingWorkoutLibrary = false
-                        },
-                        startWithWorkouts: true
-                    )
-                    .padding(16)
-                }
-                .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea())
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(tr("Close", "Lukk")) {
-                            showingWorkoutLibrary = false
-                        }
-                    }
-                }
             }
         }
         .sheet(isPresented: $showingCopyDay) {
@@ -2417,15 +2290,6 @@ struct ATHLTHTrainPlanPremiumView: View {
         deletingPlanID = nil
         deletingDayID = nil
         deletingPlanVersion = nil
-    }
-
-    private func workoutDayID(_ workout: PlannedSession, plan: TrainingPlan) -> UUID? {
-        for week in plan.weeks {
-            for day in week.days where day.sessions.contains(where: { $0.id == workout.id }) {
-                return day.id
-            }
-        }
-        return nil
     }
 
     private func beginNewPlanCreation() {
@@ -2792,7 +2656,6 @@ struct ATHLTHTrainPlanPremiumView: View {
             selectedWeekIndex = index
             selectedDayID = nil
             selectedWorkoutID = nil
-            selectedDetailSection = .structure
         }
     }
 
