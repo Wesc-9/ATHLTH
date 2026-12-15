@@ -564,4 +564,27 @@ final class ATHLTHCoachPlanModernIntakeTests: XCTestCase {
         XCTAssertTrue(intake.includesComplementaryTraining)
         XCTAssertEqual(intake.muscleGroups, ["Biceps"])
     }
+
+    func testSuggestedGoalMixPreservesSelectedActivitiesAndExistingPreferences() {
+        typealias Policy = ATHLTHCoachGoalStrategy
+        let original: [ATHLTHCoachMode: Int] = [.strength: 30, .running: 50, .walking: 20]
+        let recommended = Policy.recommendedMix(original, goal: .hypertrophy)
+        XCTAssertEqual(Set(recommended.keys), Set(original.keys))
+        XCTAssertEqual(recommended.values.reduce(0, +), 100)
+        XCTAssertEqual(recommended[.strength], 65)
+        XCTAssertTrue(recommended.values.allSatisfy { $0 >= 5 && $0.isMultiple(of: 5) })
+        XCTAssertEqual(Policy.recommendedMix(recommended, goal: .hypertrophy), recommended)
+        XCTAssertEqual(Policy.recommendedMix(original, goal: nil), original)
+        XCTAssertEqual(Policy.recommendedMix([.running: 100], goal: .hypertrophy), [.running: 100])
+        XCTAssertFalse(Policy.supports(.running, goal: .hypertrophy))
+        XCTAssertTrue(Policy.supports(.running, goal: .endurance))
+        XCTAssertTrue(Policy.supports(.yoga, goal: .mobility))
+    }
+
+    func testGoalQualityGateRejectsMissingPrimaryActivity() {
+        let draft = AIProgramDraft(title: "Empty", summary: "", weeks: [])
+        XCTAssertTrue(ATHLTHCoachGoalStrategy.qualityIssues(draft, ceiling: nil, targets: [],
+            exclusive: false, primary: .hypertrophy, selected: [.strength, .running])
+            .contains("missing_primary_activity"))
+    }
 }
