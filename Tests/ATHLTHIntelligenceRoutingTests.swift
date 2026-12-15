@@ -35,6 +35,41 @@ final class ATHLTHIntelligenceRoutingTests: XCTestCase {
         }
     }
 
+    func testCloudBuilderRequiresOneExplicitNonPrivateStrengthRequest() {
+        for explicit in [false, true] {
+            for strength in [false, true] {
+                for privateContext in [false, true] {
+                    for available in [false, true] {
+                        XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.permitsCloudBuilderRanking(
+                            explicitRequest: explicit, singleStrength: strength,
+                            containsPrivateContext: privateContext, cloudAvailable: available),
+                            explicit && strength && !privateContext && available)
+                    }
+                }
+            }
+        }
+    }
+
+    func testSharedPlanningRankRejectsMalformedOrInventedChoices() {
+        let policy = ATHLTHIntelligenceRoutingPolicy.self
+        XCTAssertEqual(policy.validatedPlanningOrder(" 3, 1 ", count: 3), [2, 0])
+        for bad in ["", "0", "4", "1,1", "1,,2", "1,", ",1", "2. because", "1, x"] {
+            XCTAssertNil(policy.validatedPlanningOrder(bad, count: 3), bad)
+        }
+        XCTAssertNil(policy.validatedPlanningOrder("1", count: 0))
+        XCTAssertNil(policy.validatedPlanningOrder("1", count: 25))
+    }
+
+    func testCloudRankingCannotDisplaceUnsharedCandidates() {
+        let policy = ATHLTHIntelligenceRoutingPolicy.self
+        XCTAssertEqual(policy.mergingCloudOrder([2, 0], slots: [0, 2, 4], count: 6),
+                       [4, 1, 0, 3, 2, 5])
+        XCTAssertNil(policy.mergingCloudOrder([3], slots: [0, 2, 4], count: 6))
+        XCTAssertNil(policy.mergingCloudOrder([1, 1], slots: [0, 2, 4], count: 6))
+        XCTAssertNil(policy.mergingCloudOrder([0], slots: [2, 2], count: 6))
+        XCTAssertNil(policy.mergingCloudOrder([0], slots: [0, 6], count: 6))
+    }
+
     func testLocalDiagnosticNeverFallsBackToRemote() {
         for admin in [false, true] {
             for enabled in [false, true] {

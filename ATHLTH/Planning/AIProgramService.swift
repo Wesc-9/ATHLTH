@@ -2378,8 +2378,9 @@ final class AIProgramService {
         self.client = client
     }
 
-    /// No network provider is used for new client-side plans. The local model
-    /// ranks validated recipes; the deterministic scheduler owns every date.
+    /// Local by default. A separately confirmed, non-personalized single
+    /// strength workout may rank official recipes with PCC. The deterministic
+    /// scheduler and final draft validation always own the actual prescription.
     func generate(
         _ request: AIProgramRequest, library: [ExerciseLibraryEntry],
         savedWorkouts: [PlannedSession], focus: TrainingFocus,
@@ -2420,7 +2421,9 @@ final class AIProgramService {
         favoriteExerciseIDs: Set<UUID> = [],
         excludedExerciseIDs: Set<UUID> = [],
         strengthHistory: [StrengthWorkoutLog] = [],
-        recoveryMuscles: [RecoveryAIMuscleInput] = []
+        recoveryMuscles: [RecoveryAIMuscleInput] = [],
+        cloudRankingConsent: (() -> Bool)? = nil,
+        onRankingProvider: ((ATHLTHIntelligenceProvider) -> Void)? = nil
     ) async throws -> AIProgramDraft {
         guard (1...52).contains(request.weekCount),
               (1...7).contains(request.sessionsPerWeek),
@@ -3322,8 +3325,29 @@ final class AIProgramService {
             (request.extraRecovery ? "\nPrefer low-fatigue recipes and extra recovery." : "") +
             "\n" + ATHLTHUniversalCoachPolicy.rankingContext + " " +
             request.userNotes + "\nGoals: " + request.goals.map(\.title).joined(separator: "; ")
-        let ranked = try await ATHLTHIntelligenceEngine.localPlanningOrder(options: labels, context: context)
+        // Do not transmit the rich local context, even when PCC is chosen.
+        // Only the separately sanitized official candidate representation is eligible.
+        let privateContext = request.coachStrengthContext != nil ||
+            request.injurySafetyNotes?.isEmpty == false || request.excludedMovements?.isEmpty == false ||
+            !strengthHistory.isEmpty || !recoveryMuscles.isEmpty || !aerobicEvidence.isEmpty ||
+            !recentCompletedSessions.isEmpty || !recentCompletedMuscles.isEmpty ||
+            !verifiedDropSetLoads.isEmpty || !favoriteExerciseIDs.isEmpty || !excludedExerciseIDs.isEmpty
+        var ranked: [Int]?
+        var rankingProvider: ATHLTHIntelligenceProvider = .rules
+        if composeSingleWorkout, Set(distributed.keys) == Set([ATHLTHCoachMode.strength]),
+           cloudRankingConsent?() == true, !privateContext {
+            ranked = try await ATHLTHIntelligenceEngine.cloudBuilderRecipeOrder(
+                candidates, composedIDs: composedIDs, library: library,
+                requestedMinutes: minutes, explicitRequest: true, containsPrivateContext: privateContext)
+            if ranked != nil { rankingProvider = .appleCloud }
+        }
         try Task.checkCancellation()
+        if ranked == nil {
+            ranked = try await ATHLTHIntelligenceEngine.localPlanningOrder(options: labels, context: context)
+            if ranked != nil { rankingProvider = .appleLocal }
+        }
+        try Task.checkCancellation()
+        onRankingProvider?(rankingProvider)
         // A model may return only its first few preferences. Keep all
         // validated alternatives so the scheduler can avoid repetition.
         var seenRank = Set<Int>()
