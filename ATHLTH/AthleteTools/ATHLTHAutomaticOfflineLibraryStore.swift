@@ -211,14 +211,6 @@ final class ATHLTHAutomaticOfflineLibraryStore: ObservableObject {
         defer { ATHLTHPerformance.end("OfflineLibraryPreparation", id: signpost) }
         let plans = latestPlans
         let routes = latestRoutes
-        // The normal exercise renderer reads this same account-scoped
-        // image cache. No synthetic training plans or library entries.
-        if isUnmeteredOnline {
-            _ = await ATHLTHOptionalScrollWork.waitForQuiet()
-            if !Task.isCancelled, active, signedInAccountID == accountID, isUnmeteredOnline {
-                await prepareExerciseArtwork(owner: accountID, plans: plans)
-            }
-        }
         for plan in plans {
             guard !Task.isCancelled, active,
                   signedInAccountID == accountID else { return }
@@ -233,9 +225,19 @@ final class ATHLTHAutomaticOfflineLibraryStore: ObservableObject {
                     includeMedia: false
                 )
             }
+        }
+        // The normal exercise renderer reads this same account-scoped
+        // image cache. No synthetic training plans or library entries.
+        if isUnmeteredOnline {
+            _ = await ATHLTHOptionalScrollWork.waitForQuiet()
+            if !Task.isCancelled, active, signedInAccountID == accountID, isUnmeteredOnline {
+                await prepareExerciseArtwork(owner: accountID, plans: plans)
+            }
+        }
+        for plan in plans {
             guard !Task.isCancelled, active,
                   signedInAccountID == accountID,
-                  isUnmeteredOnline else { continue }
+                  isUnmeteredOnline else { return }
             let current = packs.packs.first { $0.id == plan.id }
             guard ATHLTHOfflineLibraryPreparationPolicy.needsMedia(
                 plan: plan, routes: routes, existing: current

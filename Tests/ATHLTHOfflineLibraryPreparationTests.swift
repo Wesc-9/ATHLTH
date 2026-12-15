@@ -248,4 +248,17 @@ final class ATHLTHOfflineLibraryPreparationTests: XCTestCase {
         XCTAssertEqual(ATHLTHOfflineLibraryPreparationPolicy.relatedRoutes(for: saved, from: [route]).map(\.id), [route.id])
     }
 
+
+    func testOfflineExerciseArtworkOnlyAcceptsStableHTTPSLocations() throws {
+        let publicURL = try XCTUnwrap(URL(string: "https://example.test/artwork/start.png"))
+        let alternate = try XCTUnwrap(URL(string: "https://example.test/artwork/end.png"))
+        XCTAssertTrue(ATHLTHOfflineExerciseArtworkPolicy.isEligible(publicURL))
+        XCTAssertFalse(ATHLTHOfflineExerciseArtworkPolicy.isEligible(try XCTUnwrap(URL(string: "http://example.test/start.png"))))
+        XCTAssertFalse(ATHLTHOfflineExerciseArtworkPolicy.isEligible(try XCTUnwrap(URL(string: "https://example.test/start.png?token=secret"))))
+        XCTAssertFalse(ATHLTHOfflineExerciseArtworkPolicy.isEligible(try XCTUnwrap(URL(string: "https://user:pass@example.test/start.png"))))
+        XCTAssertFalse(ATHLTHOfflineExerciseArtworkPolicy.isEligible(URL(fileURLWithPath: "/local.png")))
+        XCTAssertEqual(ATHLTHOfflineExerciseArtworkPolicy.key(publicURL).count, 64)
+        XCTAssertNotEqual(ATHLTHOfflineExerciseArtworkPolicy.key(publicURL), ATHLTHOfflineExerciseArtworkPolicy.key(alternate))
+    }
+
 }

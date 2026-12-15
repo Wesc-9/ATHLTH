@@ -98,7 +98,7 @@ actor ATHLTHOfflineExerciseArtworkCache {
                     kCGImageSourceCreateThumbnailWithTransform: true
                   ] as CFDictionary) else { return }
             let output = NSMutableData()
-            guard let encoder = CGImageDestinationCreateWithData(output, "public.png" as CFString, 1, nil) else { return }
+            guard let encoder = CGImageDestinationCreateWithData(output as CFMutableData, "public.png" as CFString, 1, nil) else { return }
             CGImageDestinationAddImage(encoder, image, nil)
             guard CGImageDestinationFinalize(encoder), output.length <= 2_000_000, !Task.isCancelled else { return }
             let root = try directory(owner)
@@ -356,10 +356,10 @@ struct ATHLTHStorageImage<Content: View>: View {
         do {
             if offlineExerciseArtwork, let owner = accountID,
                let local = await ATHLTHOfflineExerciseArtworkCache.shared.cachedURL(url, owner: owner) {
-                let data = try await Task.detached(priority: .utility) {
+                let data = try? await Task.detached(priority: .utility) {
                     try Data(contentsOf: local, options: .mappedIfSafe)
                 }.value
-                if let prepared = await ATHLTHStorageImageDecodeQueue.shared.decode(data, maxPixelSize: maxPixelSize ?? 768) {
+                if let data, let prepared = await ATHLTHStorageImageDecodeQueue.shared.decode(data, maxPixelSize: maxPixelSize ?? 768) {
                     guard !Task.isCancelled, requestID == requested else { return }
                     resolvedRequest = requested
                     sizedImage = prepared.image
