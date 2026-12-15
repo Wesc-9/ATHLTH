@@ -2067,7 +2067,15 @@ struct IPhoneWorkoutView: View {
                                 guard recorder.beginLiveExerciseTransition(workoutID: active.id,
                                     expectedStepIndex: active.structuredStepIndex ?? 0) else { return }
                                 confirmFinish = false
-                            } : nil
+                            } : nil,
+                        elapsedSeconds: active.elapsed(at: Date()),
+                        onDiscard: social.recordingWorkoutSessionID == nil && ghostRace.reference == nil ? {
+                            guard !recorder.saving, recorder.active?.id == active.id,
+                                  social.recordingWorkoutSessionID == nil, ghostRace.reference == nil else { return }
+                            recorder.discardActiveWorkout()
+                            confirmFinish = false
+                            Task { await realtime.leaveCurrentLiveWorkout() }
+                        } : nil
                     )
                 }
             }

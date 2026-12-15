@@ -20,7 +20,15 @@ struct ATHLTHWorkoutFinishSheet: View {
     var canFinish = true
     var simpleMode = false
     var onGoToSummary: (() -> Void)? = nil
+    var elapsedSeconds: TimeInterval? = nil
+    var onDiscard: (() -> Void)? = nil
+    @State private var confirmingDiscard = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var isShortWorkout: Bool {
+        guard let elapsedSeconds, elapsedSeconds.isFinite else { return false }
+        return elapsedSeconds >= 0 && elapsedSeconds < 5 * 60
+    }
 
     var body: some View {
         ScrollView {
@@ -138,6 +146,32 @@ struct ATHLTHWorkoutFinishSheet: View {
                     .accessibilityIdentifier("athlth-finish-open-active-summary")
                 }
 
+                if onDiscard != nil {
+                    if isShortWorkout {
+                        Button(role: .destructive) { confirmingDiscard = true } label: {
+                            Label(ATHLTHLocalization.choose(english: "Discard workout", norwegian: "Forkast økten"), systemImage: "trash")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color.red)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(saving)
+                        .accessibilityIdentifier("athlth-finish-discard-short")
+                    } else {
+                        Menu {
+                            Button(role: .destructive) { confirmingDiscard = true } label: {
+                                Label(ATHLTHLocalization.choose(english: "Discard workout", norwegian: "Forkast økten"), systemImage: "trash")
+                            }
+                        } label: {
+                            Label(ATHLTHLocalization.choose(english: "More options", norwegian: "Flere valg"), systemImage: "ellipsis.circle")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(ATHLTHTrainDesign.secondary)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .disabled(saving)
+                    }
+                }
+
                 Button(action: onContinue) {
                     Text(ATHLTHLocalization.choose(
                         english: "Keep training", norwegian: "Fortsett treningen"
@@ -154,7 +188,16 @@ struct ATHLTHWorkoutFinishSheet: View {
             .padding(.bottom, 8)
             .background(ATHLTHTrainDesign.canvas)
         }
-        .presentationDetents(simpleMode && dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+        .alert(ATHLTHLocalization.choose(english: "Discard workout?", norwegian: "Forkaste økten?"), isPresented: $confirmingDiscard) {
+            Button(ATHLTHLocalization.choose(english: "Discard workout", norwegian: "Forkast økten"), role: .destructive) {
+                guard !saving else { return }
+                onDiscard?()
+            }
+            Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt"), role: .cancel) {}
+        } message: {
+            Text(ATHLTHLocalization.choose(english: "This workout will not be saved.", norwegian: "Økten blir ikke lagret."))
+        }
+        .presentationDetents((simpleMode && dynamicTypeSize.isAccessibilitySize) || onDiscard != nil ? [.large] : [.medium, .large])
         .presentationDragIndicator(.visible)
     }
 

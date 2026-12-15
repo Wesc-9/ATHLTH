@@ -545,18 +545,7 @@ struct StructuredWorkoutSessionView: View {
                 Button(ATHLTHLocalization.choose(
                     english: "Discard workout", norwegian: "Forkast økten"
                 ), role: .destructive) {
-                    guard removeCheckpoint() else {
-                        persistenceErrorMessage = ATHLTHLocalization.choose(
-                            english: "Could not discard the protected workout. Try again.",
-                            norwegian: "Kunne ikke forkaste den beskyttede økten. Prøv igjen."
-                        )
-                        return
-                    }
-                    ATHLTHCrossDeviceWorkoutStore.shared.endStructuredSession(
-                        workoutID: workout.id
-                    )
-                    spotify.finishWorkoutStepSongs(workoutID: workout.id)
-                    dismiss()
+                    discardUnfinishedSession()
                 }
                 Button(ATHLTHLocalization.choose(
                     english: "Continue workout", norwegian: "Fortsett økten"
@@ -741,8 +730,25 @@ struct StructuredWorkoutSessionView: View {
             },
             onContinue: { showingFinishConfirmation = false },
             canFinish: !savedCompletion &&
-                (!completedBlockIDs.isEmpty || !amrapTimedOutGroups.isEmpty)
+                (!completedBlockIDs.isEmpty || !amrapTimedOutGroups.isEmpty),
+            elapsedSeconds: activeElapsed(at: Date()),
+            onDiscard: { discardUnfinishedSession() }
         )
+    }
+
+    private func discardUnfinishedSession() {
+        guard !savedCompletion else { return }
+        guard removeCheckpoint() else {
+            persistenceErrorMessage = ATHLTHLocalization.choose(
+                english: "Could not discard the protected workout. Try again.",
+                norwegian: "Kunne ikke forkaste den beskyttede økten. Prøv igjen."
+            )
+            return
+        }
+        showingFinishConfirmation = false
+        ATHLTHCrossDeviceWorkoutStore.shared.endStructuredSession(workoutID: workout.id)
+        spotify.finishWorkoutStepSongs(workoutID: workout.id)
+        dismiss()
     }
 
     private func startOrRestoreSession() {

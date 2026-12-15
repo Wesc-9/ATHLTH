@@ -2537,7 +2537,15 @@ struct ActiveStrengthWorkoutView: View {
                 onContinue: {
                     showingFinishConfirmation = false
                 },
-                simpleMode: usesSimplePresentation(workout)
+                simpleMode: usesSimplePresentation(workout),
+                elapsedSeconds: strength.elapsedSessionSeconds(for: workout),
+                onDiscard: workout.captureDevice == .iPhone && social.recordingWorkoutSessionID == nil ? {
+                    guard !finishInProgress, strength.activeWorkout?.id == workout.id,
+                          strength.activeWorkout?.captureDevice == .iPhone,
+                          social.recordingWorkoutSessionID == nil else { return }
+                    showingFinishConfirmation = false
+                    strength.discardActiveWorkout()
+                } : nil
             )
         }
     }

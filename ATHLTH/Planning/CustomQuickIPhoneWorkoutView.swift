@@ -31,6 +31,7 @@ struct CustomQuickIPhoneWorkoutView: View {
     @State private var effort = 0
     @State private var notes = ""
     @State private var showingDiscard = false
+    @State private var showingFinishOptions = false
     @State private var savedRecord: CustomQuickWorkoutRecord?
     @State private var editingName = false
     @State private var nameDraft = ""
@@ -114,6 +115,11 @@ struct CustomQuickIPhoneWorkoutView: View {
                         .padding(20)
                         .background(.ultraThinMaterial)
                 }
+            }
+            .confirmationDialog(tr("Finish workout?", "Avslutte økten?"), isPresented: $showingFinishOptions, titleVisibility: .visible) {
+                Button(tr("Finish and save", "Avslutt og lagre")) { save() }
+                Button(tr("Discard workout", "Forkast økten"), role: .destructive) { showingDiscard = true }
+                Button(tr("Keep workout", "Fortsett økten"), role: .cancel) {}
             }
             .alert(
                 tr("Close without saving?", "Lukke uten å lagre?"),
@@ -399,7 +405,7 @@ struct CustomQuickIPhoneWorkoutView: View {
                 subtitle: configuration.title,
                 primaryDisabled: manualCaptureID == nil,
                 secondaryDisabled: manualCaptureID == nil,
-                onPrimary: save,
+                onPrimary: { showingFinishOptions = true },
                 onSecondary: toggleTimedPause
             ) {
                 Label(
@@ -411,7 +417,7 @@ struct CustomQuickIPhoneWorkoutView: View {
                 .foregroundStyle(ATHLTHTrainDesign.secondary)
             }
         } else {
-        Button(action: save) {
+        Button(action: { if isTimed { showingFinishOptions = true } else { save() } }) {
             Label(
                 isTimed ? tr("Finish and save", "Avslutt og lagre")
                         : tr("Save manual workout", "Lagre manuell økt"),
