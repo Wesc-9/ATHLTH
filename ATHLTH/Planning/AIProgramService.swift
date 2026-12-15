@@ -1653,6 +1653,103 @@ enum ATHLTHCoachMode: String, CaseIterable, Identifiable {
 
 /// One reusable allocation policy for any number of selected training modes.
 /// Every selected mode has a positive share; rounding never loses a slot.
+// Shared goal strategy. These are transparent planning preferences, not
+// clinical thresholds or claims of an individually optimal prescription.
+enum ATHLTHCoachGoalStrategy {
+    enum Goal: String, CaseIterable {
+        case hypertrophy, strength, endurance, fitness, mobility, wellbeing, weightManagement
+    }
+
+    static func goal(for outcome: ATHLTHAIProgramIntake.Outcome?) -> Goal? {
+        switch outcome {
+        case .buildMuscle: return .hypertrophy
+        case .stronger: return .strength
+        case .endurance: return .endurance
+        case .betterFitness: return .fitness
+        case .mobility: return .mobility
+        case .wellbeing: return .wellbeing
+        case .weightManagement: return .weightManagement
+        case nil: return nil
+        }
+    }
+
+    static func supports(_ mode: ATHLTHCoachMode, goal: Goal) -> Bool {
+        switch goal {
+        case .hypertrophy, .strength: return [.strength, .circuit].contains(mode)
+        case .endurance: return [.running, .walking, .cycling, .rowing, .stairClimber].contains(mode)
+        case .mobility: return [.mobility, .yoga].contains(mode)
+        case .fitness, .weightManagement: return [.strength, .circuit, .running, .walking, .cycling, .rowing, .stairClimber, .functional, .sports, .hiit].contains(mode)
+        case .wellbeing: return [.walking, .mobility, .yoga, .meditation, .strength, .cycling, .running].contains(mode)
+        }
+    }
+
+    /// Advisory only. Preserve every selected activity and retain the user's
+    /// relative preferences within each group. Never add a new mode.
+    static func recommendedMix(_ input: [ATHLTHCoachMode: Int], goal: Goal?) -> [ATHLTHCoachMode: Int] {
+        let weights = ATHLTHCoachModeAllocation.normalized(input)
+        guard let goal, weights.count > 1 else { return weights }
+        let main = weights.filter { supports($0.key, goal: goal) }
+        let other = weights.filter { !supports($0.key, goal: goal) }
+        guard !main.isEmpty, !other.isEmpty else { return weights }
+        let current = main.values.reduce(0, +)
+        let target = min(100 - 5 * other.count, max(current, 65, 5 * main.count))
+        guard target > current else { return weights }
+        // Reserve one 5% unit per selected mode before proportional allocation.
+        func distribute(_ values: [ATHLTHCoachMode: Int], percent: Int) -> [ATHLTHCoachMode: Int] {
+            let extra = ATHLTHCoachModeAllocation.targets(weights: values, total: percent / 5 - values.count)
+            return values.mapValues { _ in 5 }.merging(extra.mapValues { $0 * 5 }, uniquingKeysWith: +)
+        }
+        return distribute(main, percent: target).merging(distribute(other, percent: 100 - target), uniquingKeysWith: +)
+    }
+
+    static func principle(_ goal: Goal) -> String {
+        func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
+        switch goal {
+        case .hypertrophy: return tr("Prioritize relevant, recoverable working sets and comparable progression, not session length.", "Prioriter relevante arbeidssett, restitusjon og sammenlignbar progresjon fremfor øktlengde.")
+        case .strength: return tr("Practise the target lift, prioritize quality sets and adequate rest. Increase load only with evidence.", "Prioriter måløvelsen, gode arbeidssett og tilstrekkelige pauser. Øk belastningen først når grunnlaget støtter det.")
+        case .endurance: return tr("Build consistent activity and easy volume around demonstrated exposure; add intensity selectively.", "Bygg kontinuitet og rolig mengde ut fra dokumentert kapasitet. Legg inn intensitet selektivt.")
+        case .fitness: return tr("Combine sustainable aerobic and strength work, separating demanding sessions when practical.", "Kombiner gjennomførbar utholdenhets- og styrketrening. Fordel krevende økter når det er praktisk.")
+        case .mobility: return tr("Prefer regular, comfortable movement through relevant ranges; do not force painful positions.", "Prioriter regelmessig, komfortabel bevegelse i relevante bevegelsesutslag. Ikke press inn i smerte.")
+        case .wellbeing: return tr("Prefer manageable, enjoyable activity with recovery; do not maximize fatigue.", "Prioriter overkommelig aktivitet du trives med, og restitusjon fremfor maksimal belastning.")
+        case .weightManagement: return tr("Prioritize sustainable activity and strength maintenance. Do not infer weight change from exercise alone.", "Prioriter varig aktivitet og vedlikehold av styrke. Ikke anslå vektendring ut fra trening alene.")
+        }
+    }
+
+    /// Hard constraints and explicit goal coverage. Soft dose, recovery
+    /// and progression concerns are surfaced separately as review advice.
+    static func qualityIssues(_ draft: AIProgramDraft, ceiling: Int?, targets: Set<String>,
+                              exclusive: Bool, primary: Goal?, selected: Set<ATHLTHCoachMode>) -> [String] {
+        let workouts = draft.weeks.flatMap(\.days).flatMap(\.sessions)
+        var issues: [String] = []
+        if let ceiling, workouts.contains(where: { item in
+            guard let workout = item.authoredWorkout,
+                  let estimate = ATHLTHWorkoutDurationEstimator.previewSeconds(for: workout.resolvedWorkoutBlocks,
+                    defaultActivity: workout.kind == .walking ? .walking : .running) else { return true }
+            return !estimate.isFinite || estimate > Double(ceiling * 60) ||
+                (item.durationMinutes ?? ceiling + 1) > ceiling
+        }) { issues.append("time_limit") }
+        let actual = workouts.compactMap(\.authoredWorkout)
+        if actual.count != workouts.count { issues.append("missing_native_workout") }
+        let strength = actual.filter { $0.kind == .strength }
+        if exclusive && !targets.isEmpty && strength.contains(where: {
+            !ATHLTHUniversalCoachPolicy.matchesExclusiveMuscleGoal($0.resolvedWorkoutBlocks, targets: targets)
+        }) { issues.append("unrelated_strength") }
+        if !targets.isEmpty && !strength.isEmpty {
+            let covered = strength.flatMap(\.resolvedWorkoutBlocks).filter { $0.kind == .exercise && $0.resolvedPhase == .main }
+                .reduce(into: Set<String>()) { result, block in
+                    let primary = ATHLTHExerciseReferenceResolver.key(block.exerciseSnapshot?.primaryMuscles.joined(separator: " ") ?? "")
+                    result.formUnion(ATHLTHUniversalCoachPolicy.selectedMuscleMatches(primary, groups: targets))
+                }
+            if !targets.isSubset(of: covered) { issues.append("missing_muscle_goal") }
+        }
+        if let primary, selected.contains(where: { supports($0, goal: primary) }),
+           !actual.contains(where: { supports(ATHLTHCoachMode.classify($0), goal: primary) }) {
+            issues.append("missing_primary_activity")
+        }
+        return issues
+    }
+}
+
 enum ATHLTHCoachModeAllocation {
     static func targets(weights: [ATHLTHCoachMode: Int], total: Int) -> [ATHLTHCoachMode: Int] {
         let positive = weights.filter { $0.value > 0 }
@@ -2465,6 +2562,8 @@ final class AIProgramService {
         composeSingleWorkout: Bool = false,
         selectedMuscleGroups: Set<String> = [],
         goalFocusedPlan: Bool = false,
+        primaryGoalStrategy: ATHLTHCoachGoalStrategy.Goal? = nil,
+        secondaryGoalStrategies: [ATHLTHCoachGoalStrategy.Goal] = [],
         includesComplementaryTraining: Bool = false,
         endurancePreference: ATHLTHUniversalCoachPolicy.EndurancePreference = .automatic,
         singleWorkoutIndoors: Bool? = nil,
@@ -3428,6 +3527,8 @@ final class AIProgramService {
             (goalFocusedPlan
                 ? "\nAvailable time ceiling: " + String(minutes) + " minutes. Prioritize the goal, effective recoverable training volume, specific movement selection, progression and adherence. Never add filler to use up the time. Respect equipment and restrictions."
                 : "\nPreferred duration: " + String(minutes) + " minutes including preparation, rest and cooldown. Rank suitable recipes near this duration first; never override safety, equipment, or recorded aerobic exposure. Prefer meaningful training over filler; balance progression and recovery.") +
+            (primaryGoalStrategy.map { "\nPrimary strategy: " + ATHLTHCoachGoalStrategy.principle($0) } ?? "") +
+            (secondaryGoalStrategies.isEmpty ? "" : "\nSecondary goals, subordinate to the primary goal: " + secondaryGoalStrategies.map { ATHLTHCoachGoalStrategy.principle($0) }.joined(separator: "; ")) +
             (request.extraRecovery ? "\nPrefer low-fatigue recipes and extra recovery." : "") +
             "\n" + ATHLTHUniversalCoachPolicy.rankingContext + " " +
             request.userNotes + "\nGoals: " + request.goals.map(\.title).joined(separator: "; ")
@@ -3883,6 +3984,13 @@ final class AIProgramService {
         guard ATHLTHPlanDraftValidator.issues(in: draft, expectedWeeks: request.weekCount,
             allowedDayIndexes: allowedDays, maximumSessionsPerWeek: request.sessionsPerWeek,
             requireFullWeeks: true, requireExecutableWorkouts: true).isEmpty else { throw AIProgramError.invalidProgram }
+        if goalFocusedPlan {
+            let issues = ATHLTHCoachGoalStrategy.qualityIssues(draft,
+                ceiling: request.aiChoosesDuration ? nil : minuteCeiling,
+                targets: hasSpecificMuscleGoal ? targetMuscles : [], exclusive: strictMuscleGoal,
+                primary: primaryGoalStrategy, selected: Set(distributed.keys))
+            guard issues.isEmpty else { throw AIProgramError.invalidProgram }
+        }
         return draft
     }
 
