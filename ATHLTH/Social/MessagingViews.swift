@@ -2765,11 +2765,11 @@ struct MessageSharePicker: View {
     }
 
     init(
-        allowedKinds: [MessageShareKind] = MessageShareKind.allCases,
+        allowedKinds: [MessageShareKind] = MessageShareKind.allCases.filter { $0 != .marketplace },
         onSelect: @escaping (MessageShareDraft) -> Void
     ) {
         self.allowedKinds = allowedKinds.isEmpty
-            ? MessageShareKind.allCases : allowedKinds
+            ? MessageShareKind.allCases.filter { $0 != .marketplace } : allowedKinds
         self.onSelect = onSelect
         _selectedKind = State(initialValue: self.allowedKinds[0])
     }
@@ -3230,6 +3230,9 @@ struct MessageSharePicker: View {
                     }
                 }
             }
+
+        case .marketplace:
+            ContentUnavailableView(ATHLTHLocalization.choose(english: "Share from Marketplace", norwegian: "Del fra markedsplassen"), systemImage: "storefront", description: Text(ATHLTHLocalization.choose(english: "Open a marketplace item and choose Share in messages.", norwegian: "Åpne et innholdskort på markedsplassen og velg Del i meldinger.")))
 
         case .runningWorkout:
             let workouts = favoritesOnly ? filteredRunningTemplates : shareableRunningTemplates

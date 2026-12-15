@@ -15,7 +15,13 @@ struct ATHLTHReceivedTrainingPreview: View {
 
     var body: some View {
         Group {
-            if message.attachmentKind == .exercise,
+            if message.attachmentKind == .marketplace,
+               let reference = message.decodeSnapshot(ATHLTHMarketplaceMessageReference.self) {
+                NavigationStack {
+                    ATHLTHMarketplaceMessageReferenceView(reference: reference)
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Close", "Lukk")) { dismiss() } } }
+                }
+            } else if message.attachmentKind == .exercise,
                let exercise = message.decodeSnapshot(ATHLTHSharedExerciseAttachment.self) {
                 ATHLTHLinkedExerciseDetailView(
                     block: exercise.previewBlock,

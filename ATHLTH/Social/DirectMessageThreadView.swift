@@ -2995,6 +2995,9 @@ struct DirectMessageThreadView: View {
                 savedFeedback = "\(workout.title) was saved to your workout library."
             }
 
+        case .marketplace:
+            // A live reference is resolved through current marketplace RLS, never saved from a stale message payload.
+            selectedPreviewAttachment = message
         case .exercise:
             // Recipients review/import an exercise in the library detail
             // screen. Never auto-import as a consequence of opening the inbox.
@@ -4162,7 +4165,7 @@ private struct MessageBubble: View {
                                         .font(.caption.weight(.semibold))
                                     }
                                     .buttonStyle(.bordered)
-                                    if attachmentKind != .exercise {
+                                    if attachmentKind != .exercise && attachmentKind != .marketplace {
                                         Button {
                                             onSaveAttachment()
                                         } label: {

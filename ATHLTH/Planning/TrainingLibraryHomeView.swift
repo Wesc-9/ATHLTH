@@ -532,6 +532,45 @@ private struct ATHLTHMarketplaceListing: Decodable, Identifiable {
     }
 }
 
+/// Only an opaque source ID is stored in a message. The recipient opens the
+/// current listing through authenticated marketplace access rules.
+struct ATHLTHMarketplaceMessageReference: Codable, Hashable {
+    let sourceType: String
+    let itemID: UUID
+}
+
+struct ATHLTHMarketplaceMessageReferenceView: View {
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var social: SocialStore
+    let reference: ATHLTHMarketplaceMessageReference
+    @State private var listing: ATHLTHMarketplaceListing?
+    @State private var loaded = false
+    private struct Params: Encodable { let p_item: UUID; let p_source: String }
+    var body: some View {
+        Group {
+            if let listing, !social.isMarketplaceCreatorBlocked(listing.ownerID) {
+                ATHLTHMarketplaceDetailView(item: listing)
+            } else if loaded {
+                ContentUnavailableView("Innholdet er ikke tilgjengelig", systemImage: "lock")
+            } else {
+                ProgressView()
+            }
+        }
+        .task(id: session.profile.userID) {
+            listing = nil; loaded = false
+            let owner = session.profile.userID
+            guard session.signedIn else { loaded = true; return }
+            do {
+                let rows: [ATHLTHMarketplaceListing] = try await SupabaseEnvironment.client
+                    .rpc("search_athlth_library_marketplace_v6", params: Params(p_item: reference.itemID, p_source: reference.sourceType)).execute().value
+                guard !Task.isCancelled, owner == session.profile.userID else { return }
+                listing = rows.first
+            } catch { }
+            if owner == session.profile.userID && !Task.isCancelled { loaded = true }
+        }
+    }
+}
+
 private struct ATHLTHMarketplaceSearchParams: Encodable {
     let p_kind: String
     let p_scope: String
@@ -1077,6 +1116,7 @@ private struct ATHLTHMarketplaceDetailView: View {
     @EnvironmentObject private var social: SocialStore
     @State private var accessRevoked = false
     @State private var showingCreator = false
+    @State private var messageDraft: MessageShareDraft?
     @State private var showingProfile = false
     @State private var showingVersions = false
     @State private var exerciseVersions: [ExerciseVersionRow] = []
@@ -1178,8 +1218,11 @@ private struct ATHLTHMarketplaceDetailView: View {
         .onReceive(NotificationCenter.default.publisher(for: .athlthMarketplaceBlockDidChange)) { notification in
             if notification.object as? UUID == item.ownerID {
                 accessRevoked = true; exercise = nil; plan = nil; workout = nil; showingRating = false
-                showingCreator = false; showingReport = false; showingProfile = false; showingVersions = false; exerciseVersions = []
+                showingCreator = false; showingReport = false; showingProfile = false; showingVersions = false; exerciseVersions = []; messageDraft = nil
             }
+        }
+        .sheet(item: Binding(get: { messageDraft.map { ShareDraftPresentation(draft: $0) } }, set: { if $0 == nil { messageDraft = nil } })) { item in
+            ATHLTHDirectShareSheet(draft: item.draft, mutualFollowsOnly: self.item.visibility == "friends")
         }
         .sheet(isPresented: $showingProfile) {
             NavigationStack { FriendProfileView(userID: item.ownerID) }
@@ -1272,8 +1315,15 @@ private struct ATHLTHMarketplaceDetailView: View {
         Button(tr("Creator's content", "Se skaperens innhold"), systemImage: "person.crop.circle") {
             showingCreator = true
         }
-        if item.visibility == "public" {
-            ShareLink(item: item.title + " · ATHLTH" + (item.creatorUsername.isEmpty ? "" : " @" + item.creatorUsername))
+        if session.signedIn && !accessRevoked {
+            Button(tr("Share in messages", "Del i meldinger"), systemImage: "paperplane") {
+                do {
+                    messageDraft = try MessageShareDraft(kind: .marketplace, title: item.title,
+                        snapshot: ATHLTHMarketplaceMessageReference(sourceType: item.sourceType, itemID: item.itemID),
+                        sourceObjectID: item.itemID, sourceOwnerID: item.ownerID,
+                        requiresMutualFollow: false)
+                } catch { interactionError = error.localizedDescription }
+            }
         }
         if canInteract {
             Button(favorited ? tr("Remove favorite", "Fjern fra favoritter") : tr("Add to favorites", "Legg til i favoritter"),
@@ -1284,6 +1334,10 @@ private struct ATHLTHMarketplaceDetailView: View {
         }
     }
 
+    private struct ShareDraftPresentation: Identifiable {
+        let draft: MessageShareDraft
+        var id: UUID { draft.sourceObjectID ?? UUID() }
+    }
     private struct FavoriteWrite: Codable {
         let user_id: UUID
         let source_type: String

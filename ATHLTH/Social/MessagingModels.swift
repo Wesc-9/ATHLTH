@@ -7,6 +7,7 @@ enum MessageShareKind: String, Codable, CaseIterable, Identifiable, Hashable {
     case runningWorkout = "running_workout"
     case route
     case challenge
+    case marketplace
 
     var id: String { rawValue }
 
@@ -18,6 +19,7 @@ enum MessageShareKind: String, Codable, CaseIterable, Identifiable, Hashable {
         case .runningWorkout: return "Running Workout"
         case .route: return "Route"
         case .challenge: return "Challenge"
+        case .marketplace: return "Marketplace"
         }
     }
 
@@ -35,6 +37,8 @@ enum MessageShareKind: String, Codable, CaseIterable, Identifiable, Hashable {
             return ATHLTHLocalization.choose(english: "Route", norwegian: "Rute")
         case .challenge:
             return ATHLTHLocalization.choose(english: "Challenge", norwegian: "Utfordring")
+        case .marketplace:
+            return ATHLTHLocalization.choose(english: "Marketplace", norwegian: "Markedsplass")
         }
     }
 
@@ -46,6 +50,7 @@ enum MessageShareKind: String, Codable, CaseIterable, Identifiable, Hashable {
         case .runningWorkout: return "figure.run"
         case .route: return "map.fill"
         case .challenge: return "bolt.fill"
+        case .marketplace: return "storefront"
         }
     }
 }
