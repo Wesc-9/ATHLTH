@@ -139,7 +139,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     @State private var weekDayEdits: [Int: ATHLTHPlanWeekDayEdit] = [:]
     // New advanced plans default to Dagsplan, matching the former method
     // selector. Restored drafts still keep their explicitly saved choice.
-    @State private var weekPlanningApproach: ATHLTHPlanWeekPlanningApproach? = .guided
+    @State private var weekPlanningApproach: ATHLTHPlanWeekPlanningApproach? = .quick
     @State private var advancedAddDestination: AdvancedAddDestination?
 
     private struct AdvancedAddDestination: Identifiable {
@@ -1233,7 +1233,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             }
             .padding(13)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(coachPlanScope == scope ? ATHLTHTrainDesign.paleGold.opacity(0.35) : .white,
+            .background(coachPlanScope == scope ? ATHLTHPlanDesign.selectedSurface : ATHLTHPlanDesign.surface,
                         in: RoundedRectangle(cornerRadius: 15))
             .overlay {
                 RoundedRectangle(cornerRadius: 15)
@@ -1497,7 +1497,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.white, in: RoundedRectangle(cornerRadius: 15))
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 15))
     }
 
     private var studioCoachConsentSheet: some View {
@@ -1563,7 +1563,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     }
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 15))
+                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 15))
                     if coachPlanScope == .entire {
                         Label(ATHLTHLocalization.choose(english: "Existing planned workouts may be replaced after approval.", norwegian: "Eksisterende planlagte økter kan erstattes etter godkjenning."),
                               systemImage: "exclamationmark.circle")
@@ -2053,7 +2053,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                         }
                         .padding(18)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.white.opacity(0.9),
+                        .background(ATHLTHPlanDesign.surface,
                                     in: RoundedRectangle(cornerRadius: 22))
                         .padding(.horizontal, 18)
                         .padding(.top, 14)
@@ -2518,7 +2518,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    .background(.white, in: RoundedRectangle(cornerRadius: 18))
+                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 18))
                     .clipShape(RoundedRectangle(cornerRadius: 18))
                     .overlay {
                         RoundedRectangle(cornerRadius: 18)
@@ -2660,13 +2660,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             switch method {
             case .dayByDay:
                 prefersAIPlanBuild = false
-                if weekPlanningApproach != .guided {
-                    // The two layouts edit the SAME dated plan. Returning to
-                    // daily planning must not discard the last day or week.
-                    weekPlanningApproach = .guided
-                    guidedDayCursor = min(guidedDayCursor, max(0, weekCount * 7 - 1))
-                    repeatWeekCount = max(1, repeatWeekCount)
-                }
+                weekPlanningApproach = .quick
             case .weekByWeek:
                 prefersAIPlanBuild = false
                 weekPlanningApproach = .quick
@@ -2819,7 +2813,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                         .foregroundStyle(sourceInk)
                         .padding(.horizontal, 15)
                         .frame(minHeight: 44)
-                        .background(Color.white.opacity(0.85), in: Capsule())
+                        .background(ATHLTHPlanDesign.surface, in: Capsule())
                         .overlay {
                             Capsule()
                                 .strokeBorder(Color.black.opacity(0.08), lineWidth: 0.8)
@@ -2870,7 +2864,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     .font(.subheadline)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 44)
-                    .background(.white, in: Capsule())
+                    .background(ATHLTHPlanDesign.surface, in: Capsule())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("athlth-plan-cancel")
@@ -2885,7 +2879,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 Image(systemName: "slider.horizontal.3")
                     .font(.subheadline.weight(.semibold))
                     .frame(width: 44, height: 44)
-                    .background(.white, in: Circle())
+                    .background(ATHLTHPlanDesign.surface, in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(ATHLTHLocalization.choose(english: "Plan settings and overview", norwegian: "Planinnstillinger og oversikt"))
@@ -4040,7 +4034,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     .frame(maxWidth: .infinity, minHeight: rowHeight,
                            alignment: .leading)
                     .foregroundStyle(ATHLTHTrainDesign.bronze)
-                    .background(guidedDayCursor == position ? ATHLTHTrainDesign.paleGold : .white, in: RoundedRectangle(cornerRadius: 14))
+                    .background(guidedDayCursor == position ? ATHLTHPlanDesign.selectedSurface : ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(guidedDayCursor == position ? .isSelected : [])
@@ -5305,7 +5299,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                                     }
                                     .padding(12)
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(.white, in: RoundedRectangle(cornerRadius: 14))
+                                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
                                 }
                             }
                             .padding(.bottom, 6)
@@ -5546,7 +5540,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             pendingStudioDay = WeekDayEditorSelection(id: day)
             editingWeekDay = nil
         } else {
-            selectedPlanWeekIndex = guidedCurrentWeek
+            if weekPlanningApproach == .guided { selectedPlanWeekIndex = guidedCurrentWeek }
             composingAdvancedDay = WeekDayEditorSelection(id: day)
         }
     }
@@ -5886,6 +5880,9 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             onEditWorkout: { day, workoutIndex in
                 editPreviewWorkout(day, index: workoutIndex)
             },
+            onSaveQuickWorkout: { day, choice, name, minutes in
+                saveInlineQuickWorkout(day: day, choice: choice, name: name, minutes: minutes)
+            },
             onEditBlock: { day, workoutIndex, blockIndex in
                 editPreviewWorkout(
                     day, index: workoutIndex, focusedBlockIndex: blockIndex
@@ -5974,8 +5971,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 edit?.isRestDay == false ||
                 edit?.kind != nil || edit?.title != nil ||
                 primary != nil || !extras.isEmpty
-            let isRest = edit?.isRestDay == true ||
-                (!planned && primary == nil && extras.isEmpty)
+            let isRest = edit?.isRestDay == true
             return ATHLTHAdvancedWeekBuilderView.Day(
                 weekday: weekday,
                 date: dateForWeekDay(weekday, weekIndex: week),
@@ -6011,6 +6007,34 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             }
         }
         saveResumableDraft()
+    }
+
+    // The quick form writes the same native workout blueprint as the full
+    // editor, and appends rather than replacing any existing workout.
+    private func saveInlineQuickWorkout(day: Int, choice: String, name: String, minutes: Int) -> Bool {
+        guard (1...7).contains(day), (0..<weekCount).contains(selectedPlanWeekIndex),
+              (5...180).contains(minutes), var block = guidedQuickBlock(for: choice) else { return false }
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if choice != "strength" { block.durationSeconds = Double(minutes * 60) }
+        let blueprint = ATHLTHPlanStructuredWorkoutBlueprint(
+            title: cleanName.isEmpty ? block.title : cleanName,
+            kind: workoutKind(for: [block]), durationMinutes: minutes, routeID: nil, blocks: [block])
+        guard blueprint.isValid else { return false }
+        let key = weekDayKey(day)
+        let existing = advancedWeekItems(for: selectedPlanWeekIndex).first { $0.weekday == day }?.workouts ?? []
+        var edit = weekDayEdits[key] ?? ATHLTHPlanWeekDayEdit()
+        let workouts = existing + [blueprint]
+        edit.detailedWorkout = workouts.first
+        edit.additionalDetailedWorkouts = Array(workouts.dropFirst())
+        edit.title = workouts.first?.title
+        edit.kind = workouts.first?.kind
+        edit.durationMinutes = workouts.first?.durationMinutes
+        edit.isRestDay = false
+        edit.removeAllWorkouts = false
+        edit.removeTemplateDetail = true
+        weekDayEdits[key] = edit
+        saveResumableDraft()
+        return true
     }
 
     private func addAdvancedWeekQuickContent(day: Int, choice: String) {
@@ -7346,11 +7370,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     .font(.headline)
                 TextField(ATHLTHLocalization.choose(english: "Description", norwegian: "Beskrivelse"), text: $planSummary, axis: .vertical)
                     .lineLimit(2...5)
-                Picker(ATHLTHLocalization.choose(english: "Level", norwegian: "Detaljnivå"), selection: $mode) {
-                    Text(ATHLTHLocalization.choose(english: "Simple", norwegian: "Enkel")).tag(TrainingPlanBuilderMode.basic)
-                    Text(ATHLTHLocalization.choose(english: "Advanced", norwegian: "Avansert")).tag(TrainingPlanBuilderMode.advanced)
-                }
-                .pickerStyle(.segmented)
                 Stepper(ATHLTHLocalization.format(english: "%d weeks", norwegian: "%d uker", weekCount), value: $weekCount, in: 1...52)
                 if !editingReusablePlan {
                     DatePicker(ATHLTHLocalization.choose(english: "Start date", norwegian: "Startdato"), selection: $startDate, displayedComponents: .date)
@@ -7570,7 +7589,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.white, in: RoundedRectangle(cornerRadius: 17))
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 17))
     }
 
     private func appendSummaryQuickWorkout(_ choice: String, day: Int, week: Int) {
@@ -7946,7 +7965,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                                 .foregroundStyle(ATHLTHTrainDesign.bronze)
                                 .padding(.horizontal, 16)
                                 .frame(minHeight: 48)
-                                .background(.white, in: RoundedRectangle(cornerRadius: 15))
+                                .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 15))
                         }
                         .buttonStyle(.plain)
                         .disabled(isGuidedAIFilling)
@@ -8192,9 +8211,9 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         sessionsPerWeek = selectedDays.count
         initialEditDays = edits
         weekDayEdits = edits
-        weekPlanningApproach = .guided
+        weekPlanningApproach = .quick
         firstGuidedWeekDecisionMade = true
-        reviewingGuidedDay = true
+        reviewingGuidedDay = false
         // Existing schedules open on today when it is inside the plan.
         // Reusable, future and ended plans start on their first date.
         let offset = calendar.dateComponents([.day], from: originalEditAnchor, to: today).day ?? 0
@@ -8323,7 +8342,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         // Legacy drafts without a stored layout use the default day view.
         // Existing dated edits and the saved weekly layout are kept.
         if mode == .advanced && weekPlanningApproach == nil {
-            weekPlanningApproach = .guided
+            weekPlanningApproach = .quick
         }
     }
 
@@ -8434,7 +8453,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     private func goForward() {
         if step == .basics && mode == .advanced {
             guidedTargetDays = selectedDays
-            if weekPlanningApproach == nil { weekPlanningApproach = .guided }
+            if weekPlanningApproach == nil { weekPlanningApproach = .quick }
             if prefersAIPlanBuild {
                 step = .week
                 startCoachRemaining(returnToReview: true)
