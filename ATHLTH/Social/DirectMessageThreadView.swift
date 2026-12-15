@@ -1,5 +1,6 @@
 import CoreLocation
 import SwiftUI
+import UIKit
 
 struct DirectMessageThreadView: View {
     @Environment(\.dismiss) private var dismiss
@@ -388,9 +389,7 @@ struct DirectMessageThreadView: View {
     private func sharedRoomPhase(for invitation: DirectMessageRecord) -> SocialWorkoutExecutionPhase? {
         guard invitation.attachmentKind == .workout, invitation.shareVersion == 2,
               let id = invitation.sourceObjectID else { return nil }
-        return social.workoutSessions.filter {
-            $0.invitePayload?.workout.id == id && $0.creatorID == invitation.senderID
-        }.max { $0.createdAt < $1.createdAt }?.resolvedWorkoutPhase
+        return renderMemo.roomPhase(source: id, creator: invitation.senderID, rooms: social.workoutSessions)
     }
 
     private var nextSharedWorkout: ThreadPinnedWorkout? {
@@ -817,15 +816,12 @@ struct DirectMessageThreadView: View {
                                     reviewChallengeChange(message, accept: accept)
                                 }
                             )
-                            .simultaneousGesture(DragGesture(minimumDistance: 28).onEnded { value in
-                                guard message.attachmentKindRaw == nil, message.deletedAt == nil,
-                                      currentConversation?.requestStatus == .accepted,
-                                      value.translation.width > 68,
-                                      abs(value.translation.height) < 22,
-                                      let body = message.body,
-                                      !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-                                beginReply(to: message)
-                            })
+                            .modifier(ThreadReplySwipeModifier(
+                                enabled: currentConversation?.requestStatus == .accepted &&
+                                    message.attachmentKindRaw == nil && message.deletedAt == nil &&
+                                    message.body?.isEmpty == false,
+                                onReply: { beginReply(to: message) }
+                            ))
                             .contextMenu {
                                 if message.deletedAt == nil,
                                    let body = message.body, !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -2236,7 +2232,7 @@ struct DirectMessageThreadView: View {
                 )
                 guard ownsThread() else { break }
 
-                guard scenePhase == .active else { continue }
+                guard scenePhase == .active, ATHLTHNetworkAvailability.permitsNetworkAttempt else { continue }
                 if ATHLTHDirectMessageRefreshPolicy.shouldPoll(
                     realtimeConnected: realtimeConnected,
                     elapsed: Date().timeIntervalSince(lastSafetyPoll)) {
@@ -2265,12 +2261,13 @@ struct DirectMessageThreadView: View {
             !Task.isCancelled && session.signedIn && !session.previewModeEnabled &&
                 session.profile.userID == owner && draftOwner == owner && conversationID == id
         }
-        guard ownsThread(), scenePhase == .active else { return }
+        guard ownsThread(), scenePhase == .active, ATHLTHNetworkAvailability.permitsNetworkAttempt else { return }
         let previous = messaging.messages(in: id)
         await messaging.refreshConversation(id, polling: true)
         guard ownsThread() else { return }
         let updated = messaging.messages(in: id)
-        if previous != updated {
+        // Plain text and read receipts cannot change personal training plans.
+        if ATHLTHDirectMessagePresentationPolicy.workoutEventsChanged(previous, updated) {
             session.syncApprovedSharedWorkouts(from: updated)
             session.syncSharedWorkoutLifecycles(from: updated)
         }
@@ -3219,6 +3216,61 @@ private struct ThreadChallengeDetailsDestination: Identifiable {
 
 /// Per-conversation, non-publishing render caches. These are bounded by
 /// the store's existing message window and discarded with the conversation.
+/// UIKit rejects vertical/diagonal pans before recognition. SwiftUI's
+/// DragGesture only checked direction at the end, after competing for scroll.
+private struct ThreadReplySwipeModifier: ViewModifier {
+    let enabled: Bool
+    let onReply: () -> Void
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if enabled {
+            content.gesture(ThreadHorizontalReplyPan(onReply: onReply))
+        } else {
+            content
+        }
+    }
+}
+
+private struct ThreadHorizontalReplyPan: UIGestureRecognizerRepresentable {
+    let onReply: () -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+            let velocity = pan.velocity(in: pan.view)
+            return ATHLTHDirectMessagePresentationPolicy.canBeginReplyPan(x: Double(velocity.x), y: Double(velocity.y))
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let scrollView = otherGestureRecognizer.view as? UIScrollView else { return false }
+            return otherGestureRecognizer === scrollView.panGestureRecognizer
+        }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let recognizer = UIPanGestureRecognizer()
+        recognizer.maximumNumberOfTouches = 1
+        recognizer.cancelsTouchesInView = false
+        recognizer.delaysTouchesBegan = false
+        recognizer.delaysTouchesEnded = false
+        recognizer.delegate = context.coordinator
+        return recognizer
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {}
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        // No @State or layout changes for intermediate finger movements.
+        guard recognizer.state == .ended else { return }
+        let translation = recognizer.translation(in: recognizer.view)
+        guard ATHLTHDirectMessagePresentationPolicy.shouldCommitReplyPan(x: Double(translation.x), y: Double(translation.y)) else { return }
+        onReply()
+    }
+}
+
 private final class ThreadScrollContext {
     var anchor: String?
     var isScrolling = false
@@ -3274,6 +3326,30 @@ private final class ThreadRenderMemo {
         }
         return competitionValue
     }
+    private struct RoomKey: Hashable {
+        let source: UUID
+        let creator: UUID
+    }
+    private var indexedRooms: [SocialWorkoutSessionRecord] = []
+    private var roomsBySource: [RoomKey: SocialWorkoutSessionRecord] = [:]
+
+    func prepareRoomIndex(_ rooms: [SocialWorkoutSessionRecord]) {
+        guard indexedRooms != rooms else { return }
+        indexedRooms = rooms
+        roomsBySource.removeAll(keepingCapacity: true)
+        for room in rooms {
+            guard let source = room.invitePayload?.workout.id else { continue }
+            let key = RoomKey(source: source, creator: room.creatorID)
+            if let prior = roomsBySource[key], prior.createdAt >= room.createdAt { continue }
+            roomsBySource[key] = room
+        }
+    }
+
+    func roomPhase(source: UUID, creator: UUID, rooms: [SocialWorkoutSessionRecord]) -> SocialWorkoutExecutionPhase? {
+        prepareRoomIndex(rooms)
+        return roomsBySource[RoomKey(source: source, creator: creator)]?.resolvedWorkoutPhase
+    }
+
     private var pinnedMessages: [DirectMessageRecord] = []
     private var pinnedRooms: [SocialWorkoutSessionRecord] = []
     private var pinnedOwner: UUID?
@@ -3338,9 +3414,16 @@ private final class ThreadRenderMemo {
                     workoutsBySource[source, default: []].append(workout)
                 }
             }
-            challengeMessages = messages.filter { $0.attachmentKind == .challenge }
+            let nextChallengeMessages = messages.filter { $0.attachmentKind == .challenge }
+            // A plain text message or receipt cannot invalidate the decoded
+            // training payloads of every existing card. Preserve unchanged
+            // snapshots, but discard removed or retracted messages.
+            decoded = decoded.filter { id, entry in
+                guard let current = messagesByID[id], current.deletedAt == nil else { return false }
+                return current.attachmentPayload == entry.payload
+            }
+            challengeMessages = nextChallengeMessages
             rowDetails.removeAll(keepingCapacity: true)
-            decoded.removeAll(keepingCapacity: true)
         }
         if challengeChanged {
             self.challenges = challenges

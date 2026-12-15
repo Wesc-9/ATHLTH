@@ -409,6 +409,40 @@ enum ATHLTHDirectMessageRefreshPolicy {
 
 
 enum ATHLTHDirectMessagePresentationPolicy {
+    static func canBeginReplyPan(x: Double, y: Double) -> Bool {
+        x.isFinite && y.isFinite && x > 0 && x > abs(y) * 2.2
+    }
+
+    static func shouldCommitReplyPan(x: Double, y: Double) -> Bool {
+        canBeginReplyPan(x: x, y: y) && x >= 68 && abs(y) <= 24
+    }
+
+    static func workoutEventsChanged(_ previous: [DirectMessageRecord], _ updated: [DirectMessageRecord]) -> Bool {
+        func signatures(_ messages: [DirectMessageRecord]) -> [WorkoutEventSignature] {
+            messages.compactMap { message in
+                guard message.attachmentKind == .workout, [2, 3, 5, 6].contains(message.shareVersion) else { return nil }
+                return WorkoutEventSignature(id: message.id, conversation: message.conversationID,
+                    sender: message.senderID, recipient: message.recipientID, source: message.sourceObjectID,
+                    sourceOwner: message.sourceOwnerID, version: message.shareVersion, createdAt: message.createdAt,
+                    deletedAt: message.deletedAt, payload: message.attachmentPayload)
+            }
+        }
+        return signatures(previous) != signatures(updated)
+    }
+
+    private struct WorkoutEventSignature: Equatable {
+        let id: UUID
+        let conversation: UUID
+        let sender: UUID
+        let recipient: UUID
+        let source: UUID?
+        let sourceOwner: UUID?
+        let version: Int
+        let createdAt: Date
+        let deletedAt: Date?
+        let payload: String?
+    }
+
     static func canReply(to original: DirectMessageRecord, conversation: UUID, owner: UUID, friend: UUID) -> Bool {
         original.conversationID == conversation && original.deletedAt == nil &&
             original.attachmentKindRaw == nil &&

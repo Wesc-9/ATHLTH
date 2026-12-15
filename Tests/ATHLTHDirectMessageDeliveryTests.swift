@@ -164,4 +164,28 @@ final class ATHLTHDirectMessagePresentationTests: XCTestCase {
         XCTAssertFalse(ATHLTHDirectMessagePresentationPolicy.groups(original, reply))
     }
 
+
+    func testReplyGestureRejectsVerticalDiagonalAndLeftPansBeforeRecognition() {
+        let policy = ATHLTHDirectMessagePresentationPolicy.self
+        XCTAssertFalse(policy.canBeginReplyPan(x: 0, y: 500))
+        XCTAssertFalse(policy.canBeginReplyPan(x: 120, y: 500))
+        XCTAssertFalse(policy.canBeginReplyPan(x: 120, y: 100))
+        XCTAssertFalse(policy.canBeginReplyPan(x: -300, y: 0))
+        XCTAssertFalse(policy.canBeginReplyPan(x: .infinity, y: 0))
+        XCTAssertTrue(policy.canBeginReplyPan(x: 300, y: 30))
+        XCTAssertFalse(policy.shouldCommitReplyPan(x: 50, y: 0))
+        XCTAssertFalse(policy.shouldCommitReplyPan(x: 90, y: 30))
+        XCTAssertTrue(policy.shouldCommitReplyPan(x: 90, y: 12))
+    }
+
+    func testPlainMessageDoesNotTriggerWorkoutReconciliation() {
+        let a = UUID(), b = UUID(), thread = UUID(), now = Date()
+        let first = row(sender: a, recipient: b, thread: thread, at: now)
+        let second = row(sender: b, recipient: a, thread: thread, at: now.addingTimeInterval(1))
+        let workout = row(sender: a, recipient: b, thread: thread, at: now, kind: "workout", version: 2)
+        XCTAssertFalse(ATHLTHDirectMessagePresentationPolicy.workoutEventsChanged([first, workout], [first, workout, second]))
+        XCTAssertTrue(ATHLTHDirectMessagePresentationPolicy.workoutEventsChanged([first], [first, workout]))
+        XCTAssertTrue(ATHLTHDirectMessagePresentationPolicy.workoutEventsChanged([first, workout], [first]))
+    }
+
 }
