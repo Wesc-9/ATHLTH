@@ -1103,6 +1103,12 @@ struct PlannedWorkoutLobbyView: View {
         .task(id: sourceWorkoutID) {
             await sharedDraft.watch(sourceWorkoutID)
         }
+        .onChange(of: messaging.plannedInvitationMessages[sourceWorkoutID]) { _, latest in
+            guard let latest else { return }
+            if messages != latest { messages = latest }
+            hasLoaded = true
+            loadError = nil
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 Task {
@@ -1774,9 +1780,8 @@ struct PlannedWorkoutLobbyView: View {
             hasLoaded = true
         }
         do {
-            let latest = try await service.loadPlannedWorkoutInvitationMessages(
-                sourceWorkoutID: sourceWorkoutID
-            )
+            let latest = try await messaging.refreshPlannedInvitation(sourceWorkoutID)
+            guard !Task.isCancelled else { return }
             // Do not invalidate the lobby when the status has not changed.
             if messages != latest { messages = latest }
             session.syncSharedWorkoutLifecycles(from: latest)
@@ -1841,7 +1846,17 @@ struct PlannedGroupWorkoutLobbyView: View {
                 if let error { Text(error).font(.caption).foregroundStyle(.red) }
                 if !loaded { ProgressView() }
                 if room?.status == .active, let mine {
-                    if mine.state == .creator {
+                    if mine.state == .invited, let room {
+                        Button {
+                            Task { await respondToGroupInvite(room: room, participant: mine, accept: true) }
+                        } label: {
+                            Label("Godta invitasjon", systemImage: "checkmark.circle")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }.buttonStyle(.borderedProminent).disabled(working)
+                        Button("Avslå", role: .destructive) {
+                            Task { await respondToGroupInvite(room: room, participant: mine, accept: false) }
+                        }.disabled(working)
+                    } else if mine.state == .creator {
                         Button {
                             guard !working else { return }
                             working = true
@@ -1877,6 +1892,22 @@ struct PlannedGroupWorkoutLobbyView: View {
             }
         }
     }
+    @MainActor private func respondToGroupInvite(room: SocialWorkoutSessionRecord,
+                                                 participant: SocialWorkoutParticipantRecord, accept: Bool) async {
+        guard !working, participant.userID == session.profile.userID,
+              participant.state == .invited, room.id == roomID else { return }
+        working = true
+        defer { working = false }
+        error = nil
+        let invite = SocialWorkoutInviteDisplay(session: room, participant: participant,
+                                                creator: social.profile(for: room.creatorID))
+        let success: Bool
+        if accept { success = await social.acceptWorkoutInvite(invite) }
+        else { success = await social.declineWorkoutInvite(invite) }
+        if success { await refresh() }
+        else { error = social.errorMessage ?? "Kunne ikke svare på invitasjonen." }
+    }
+
     private func refresh() async {
         do {
             try await social.refreshWorkoutLobby(sessionID: roomID, promoteToActive: false)
