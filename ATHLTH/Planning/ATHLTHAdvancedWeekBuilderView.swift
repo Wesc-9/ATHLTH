@@ -38,6 +38,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
     var onRedo: () -> Void = {}
     var onTransferWorkout: (Int, Int, Set<Int>, Bool) -> Bool = { _, _, _, _ in false }
     var onReviewWithCoach: () -> Void = {}
+    var onSaveWorkoutToLibrary: (Int, Int) -> Bool = { _, _ in false }
     let onEditBlock: (Int, Int, Int) -> Void
     let onAddExercise: (Int, Int, WorkoutPhaseKind) -> Void
     let onAddWorkout: (Int) -> Void
@@ -77,6 +78,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
     @State private var transferWeek = 0
     @State private var transferTargets: Set<Int> = []
     @State private var transferError = false
+    @State private var librarySaveMessage: String?
     @State private var showingMuscleVolume = false
     @State private var showingWeekReview = false
     @State private var showingStructure = false
@@ -165,6 +167,11 @@ struct ATHLTHAdvancedWeekBuilderView: View {
             }
             Button(tr("Cancel", "Avbryt"), role: .cancel) { pendingDeleteAction = nil }
         }
+        .alert(tr("Workout library", "Øktbibliotek"), isPresented: Binding(
+            get: { librarySaveMessage != nil }, set: { if !$0 { librarySaveMessage = nil } }
+        )) {
+            Button(tr("OK", "OK"), role: .cancel) { librarySaveMessage = nil }
+        } message: { Text(librarySaveMessage ?? "") }
         .sheet(item: $transfer.keepingPresentedItemWhenInactive(scenePhase)) { item in
             transferSheet(item)
         }
@@ -875,6 +882,13 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                     }
                     Button { openTransfer(day: day, index: index, title: workout.title, move: false) } label: {
                         Label(tr("Copy or repeat workout", "Kopier eller gjenta økt"), systemImage: "square.on.square")
+                    }
+                    Button {
+                        librarySaveMessage = onSaveWorkoutToLibrary(day, index)
+                            ? tr("Saved to your workout library.", "Lagret i øktbiblioteket ditt.")
+                            : tr("Could not save this workout.", "Kunne ikke lagre treningsøkten.")
+                    } label: {
+                        Label(tr("Save to library", "Lagre i bibliotek"), systemImage: "bookmark")
                     }
                     Button(role: .destructive) {
                         pendingDeleteAction = { onDeleteWorkout(day, index) }
