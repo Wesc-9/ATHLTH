@@ -3370,7 +3370,7 @@ struct ExerciseDetailView: View {
                 ATHLTHLocalExerciseThumbnailView(url: url, size: size, fallbackSymbol: "dumbbell.fill",
                     fitsImage: !(isMiddle || currentEntry.sourceIdentifier == "athlth-native-weighted-plank"))
             } else {
-                ATHLTHStorageImage(url: url) { phase in
+                ATHLTHStorageImage(url: url, offlineExerciseArtwork: true) { phase in
                     switch phase {
                     case .success(let image):
                         image.resizable().scaledToFit()
@@ -4853,7 +4853,8 @@ struct ExerciseArtwork: View, Equatable {
                     ATHLTHStorageImage(
                         url: url,
                         maxPixelSize: ATHLTHExerciseThumbnailSizing.pixels(
-                            points: size, scale: displayScale)
+                            points: size, scale: displayScale),
+                        offlineExerciseArtwork: true
                     ) { phase in
                         switch phase {
                         case .success(let image):

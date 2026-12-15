@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import ImageIO
 import Supabase
 import SwiftUI
@@ -42,6 +43,85 @@ enum ATHLTHStorageImageURL {
         return try await SupabaseEnvironment.client.storage
             .from("workout-media")
             .createSignedURL(path: path, expiresIn: 60)
+    }
+}
+
+// Only explicit exercise assets enter this bounded cache. Never persist
+// signed URLs, private workout media, or unrelated profile/feed images.
+enum ATHLTHOfflineExerciseArtworkPolicy {
+    static func isEligible(_ url: URL) -> Bool {
+        url.scheme == "https" && url.host != nil && url.user == nil && url.password == nil &&
+        url.query == nil && url.fragment == nil && ATHLTHStorageImageURL.privateWorkoutPath(url) == nil
+    }
+
+    static func key(_ url: URL) -> String {
+        SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+actor ATHLTHOfflineExerciseArtworkCache {
+    static let shared = ATHLTHOfflineExerciseArtworkCache()
+    private var inFlight = Set<String>()
+    private let byteBudget = 80 * 1024 * 1024
+
+    private func directory(_ owner: UUID) throws -> URL {
+        let root = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask,
+            appropriateFor: nil, create: true)
+        return root.appendingPathComponent("ATHLTHOfflineExerciseArtwork", isDirectory: true)
+            .appendingPathComponent(owner.uuidString, isDirectory: true)
+    }
+
+    func cachedURL(_ source: URL, owner: UUID) -> URL? {
+        guard ATHLTHOfflineExerciseArtworkPolicy.isEligible(source),
+              let root = try? directory(owner) else { return nil }
+        let file = root.appendingPathComponent(ATHLTHOfflineExerciseArtworkPolicy.key(source) + ".png")
+        return FileManager.default.fileExists(atPath: file.path) ? file : nil
+    }
+
+    func prepare(_ source: URL, owner: UUID) async {
+        guard ATHLTHOfflineExerciseArtworkPolicy.isEligible(source),
+              cachedURL(source, owner: owner) == nil else { return }
+        let key = owner.uuidString + "|" + ATHLTHOfflineExerciseArtworkPolicy.key(source)
+        guard inFlight.insert(key).inserted else { return }
+        defer { inFlight.remove(key) }
+        do {
+            let request = URLRequest(url: source, timeoutInterval: 15)
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard !Task.isCancelled,
+                  let response = response as? HTTPURLResponse, response.statusCode == 200,
+                  let finalURL = response.url, ATHLTHOfflineExerciseArtworkPolicy.isEligible(finalURL),
+                  data.count <= 5_000_000,
+                  let input = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+                  let image = CGImageSourceCreateThumbnailAtIndex(input, 0, [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceThumbnailMaxPixelSize: 768,
+                    kCGImageSourceCreateThumbnailWithTransform: true
+                  ] as CFDictionary) else { return }
+            let output = NSMutableData()
+            guard let encoder = CGImageDestinationCreateWithData(output, "public.png" as CFString, 1, nil) else { return }
+            CGImageDestinationAddImage(encoder, image, nil)
+            guard CGImageDestinationFinalize(encoder), output.length <= 2_000_000, !Task.isCancelled else { return }
+            let root = try directory(owner)
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true,
+                attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+            let file = root.appendingPathComponent(ATHLTHOfflineExerciseArtworkPolicy.key(source) + ".png")
+            try (output as Data).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            prune(root)
+        } catch { /* Optional artwork must never block training. */ }
+    }
+
+    private func prune(_ root: URL) {
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
+        guard let files = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: Array(keys)) else { return }
+        let entries = files.compactMap { file -> (URL, Int, Date)? in
+            guard file.pathExtension == "png", let values = try? file.resourceValues(forKeys: keys),
+                  let size = values.fileSize else { return nil }
+            return (file, size, values.contentModificationDate ?? .distantPast)
+        }.sorted { $0.2 < $1.2 }
+        var size = entries.reduce(0) { $0 + $1.1 }
+        for entry in entries where size > byteBudget {
+            if (try? FileManager.default.removeItem(at: entry.0)) != nil { size -= entry.1 }
+        }
     }
 }
 
@@ -155,6 +235,7 @@ struct ATHLTHStorageImage<Content: View>: View {
 
     let url: URL?
     let maxPixelSize: Int?
+    let offlineExerciseArtwork: Bool
     @ViewBuilder let content:
         (AsyncImagePhase) -> Content
 
@@ -172,17 +253,21 @@ struct ATHLTHStorageImage<Content: View>: View {
     init(
         url: URL?,
         maxPixelSize: Int? = nil,
+        offlineExerciseArtwork: Bool = false,
         @ViewBuilder content:
             @escaping (AsyncImagePhase) -> Content
     ) {
         self.url = url
         self.maxPixelSize = maxPixelSize
+        self.offlineExerciseArtwork = offlineExerciseArtwork
         self.content = content
     }
 
     var body: some View {
         Group {
-            if let maxPixelSize {
+            if resolvedRequest == requestID, let sizedImage {
+                content(.success(Image(uiImage: sizedImage)))
+            } else if let maxPixelSize {
                 sizedContent(
                     maxPixelSize:
                         maxPixelSize
@@ -269,6 +354,24 @@ struct ATHLTHStorageImage<Content: View>: View {
         }
 
         do {
+            if offlineExerciseArtwork, let owner = accountID,
+               let local = await ATHLTHOfflineExerciseArtworkCache.shared.cachedURL(url, owner: owner) {
+                let data = try await Task.detached(priority: .utility) {
+                    try Data(contentsOf: local, options: .mappedIfSafe)
+                }.value
+                if let prepared = await ATHLTHStorageImageDecodeQueue.shared.decode(data, maxPixelSize: maxPixelSize ?? 768) {
+                    guard !Task.isCancelled, requestID == requested else { return }
+                    resolvedRequest = requested
+                    sizedImage = prepared.image
+                    if canCache, let cacheKey, ATHLTHSizedStorageImageCache.shared.generation == cacheGeneration {
+                        ATHLTHSizedStorageImageCache.shared.store(prepared.image, for: cacheKey)
+                    }
+                    return
+                }
+            }
+            if !url.isFileURL && !ATHLTHNetworkAvailability.permitsNetworkAttempt {
+                throw URLError(.notConnectedToInternet)
+            }
             let resolved =
                 try await ATHLTHStorageImageURL
                     .resolve(url)

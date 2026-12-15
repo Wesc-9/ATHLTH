@@ -733,7 +733,8 @@ struct RouteMapSnapshotThumbnail: View {
                     image = prepared
                     imageRequestID = requestID
                 }
-                guard allowsLiveSnapshot, !Task.isCancelled else { return }
+                guard allowsLiveSnapshot, !Task.isCancelled,
+                      ATHLTHNetworkAvailability.permitsNetworkAttempt else { return }
                 let loaded = await RouteMapSnapshotCache.image(
                     for: route, size: size, requestID: requestID
                 )

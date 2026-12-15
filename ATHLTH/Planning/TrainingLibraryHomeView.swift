@@ -2739,6 +2739,8 @@ final class LibraryFavoritesStore: ObservableObject {
             loadPendingChanges(for: user.id)
         }
 
+        guard ATHLTHNetworkAvailability.permitsNetworkAttempt else { return }
+
         // Pending offline mutations must be retried on every library
         // refresh, even within the normal two-minute cache window.
         if !force,
@@ -2891,7 +2893,8 @@ final class LibraryFavoritesStore: ObservableObject {
             // Never dispatch an old account's queued write after switching
             // users; its desired state remains in that account's local queue.
             guard activeUserID == userID,
-                  client.auth.currentUser?.id == userID else { return }
+                  client.auth.currentUser?.id == userID,
+                  ATHLTHNetworkAvailability.permitsNetworkAttempt else { return }
             do {
                 try await sendChange(change, userID: userID)
                 acknowledgeChange(change, key: key, userID: userID)

@@ -337,6 +337,7 @@ private struct ATHLTHSceneRootView: View {
                 settings.restoreAccountWorkoutSetup(ownerID: appSession.profile.userID, preserveLegacy: appSession.onboardingCompleted)
             }
             RecoverySorenessStore.configureAccount(appSession.signedIn ? appSession.profile.userID : nil)
+            profileGear.switchAccount(appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil)
             ATHLTHMetricDeliveryObserver.install()
             applyResourcePolicyIfNeeded()
             installBackgroundRefreshHandlersIfNeeded()
@@ -390,7 +391,7 @@ private struct ATHLTHSceneRootView: View {
                 isForeground: newPhase == .active && appSession.signedIn
             )
             if newPhase == .active && appSession.signedIn {
-                Task { await gear.refreshForProfile() }
+                Task { await profileGear.refreshForProfile() }
                 // Both iPhone and iPad must durably checkpoint local edits
                 // before attempting to reconcile with the cloud after
                 // returning from an offline period.
@@ -453,7 +454,7 @@ private struct ATHLTHSceneRootView: View {
                 settings.restoreAccountWorkoutSetup(ownerID: appSession.profile.userID, preserveLegacy: appSession.onboardingCompleted)
             }
             RecoverySorenessStore.configureAccount(signedIn ? appSession.profile.userID : nil)
-            gear.switchAccount(signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil)
+            profileGear.switchAccount(signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil)
             scheduleAutomaticOfflinePreparation()
             if !signedIn {
                 // The signed-in AppRootView may disappear before its account
@@ -519,7 +520,8 @@ private struct ATHLTHSceneRootView: View {
             ATHLTHHealthProfileSyncStore.shared.switchAccount(
                 appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil
             )
-            gear.switchAccount(appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil)
+            profileGear.switchAccount(appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil)
+            await libraryFavorites.refresh()
             guard appSession.signedIn, scenePhase == .active,
                   !appSession.previewModeEnabled else { return }
             let owner = appSession.profile.userID
@@ -553,6 +555,9 @@ private struct ATHLTHSceneRootView: View {
                 do { try await Task.sleep(for: .seconds(25)) } catch { return }
             }
         }
+        .onChange(of: libraryFavorites.favorites) { _, _ in
+            scheduleAutomaticOfflinePreparation()
+        }
         .onReceive(NotificationCenter.default.publisher(
             for: .athlthTrainingDataDidChange
         )) { message in
@@ -576,7 +581,7 @@ private struct ATHLTHSceneRootView: View {
                 settings.restoreAccountWorkoutSetup(ownerID: appSession.profile.userID, preserveLegacy: appSession.onboardingCompleted)
             }
             RecoverySorenessStore.configureAccount(appSession.signedIn ? appSession.profile.userID : nil)
-            gear.switchAccount(appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil)
+            profileGear.switchAccount(appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil)
             notifications.switchAccount(
                 appSession.signedIn ? appSession.profile.userID : nil
             )
@@ -617,7 +622,8 @@ private struct ATHLTHSceneRootView: View {
             notifications.scheduleAccountSync()
             Task { await messaging.refreshPreferences() }
             let accountID = appSession.profile.userID
-            Task { await gear.refresh() }
+            Task { await profileGear.refresh() }
+            Task { await libraryFavorites.refresh() }
             Task {
                 await trainingBackups.backUp(userID: accountID)
             }
@@ -684,6 +690,9 @@ private struct ATHLTHSceneRootView: View {
             userID: appSession.signedIn ? appSession.profile.userID : nil,
             plans: appSession.signedIn ? appSession.trainingPlans : [],
             routes: appSession.signedIn ? appSession.savedRoutes : [],
+            workouts: appSession.signedIn ? appSession.savedWorkoutTemplates + appSession.standalonePlannedSessions : [],
+            favoriteExerciseIDs: appSession.signedIn ? libraryFavorites.cachedExerciseIDs(for: appSession.profile.userID) : [],
+            library: exerciseLibrary,
             isForeground: scenePhase == .active &&
                 !appSession.previewModeEnabled &&
                 ATHLTHSystemResourcePolicy.current.allowsOptionalPreparation

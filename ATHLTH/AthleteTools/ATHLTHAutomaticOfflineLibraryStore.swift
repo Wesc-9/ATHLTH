@@ -114,6 +114,10 @@ final class ATHLTHAutomaticOfflineLibraryStore: ObservableObject {
     private var signedInAccountID: UUID?
     private var latestPlans: [TrainingPlan] = []
     private var latestRoutes: [TrainingRoute] = []
+    private var latestWorkouts: [PlannedSession] = []
+    private var latestFavoriteExerciseIDs: [UUID] = []
+    private weak var exerciseLibrary: ExerciseLibraryStore?
+    private var lastArtworkAttempt: [URL: Date] = [:]
     private var active = false
     private var work: Task<Void, Never>?
     private var pendingPreparation = false
@@ -151,13 +155,15 @@ final class ATHLTHAutomaticOfflineLibraryStore: ObservableObject {
 
     func update(
         userID: UUID?, plans: [TrainingPlan], routes: [TrainingRoute],
-        isForeground: Bool
+        workouts: [PlannedSession] = [], favoriteExerciseIDs: [UUID] = [],
+        library: ExerciseLibraryStore? = nil, isForeground: Bool
     ) {
         if signedInAccountID != userID {
             work?.cancel()
             pendingPreparation = false
             signedInAccountID = userID
             lastMediaAttemptByPlan = [:]
+            lastArtworkAttempt = [:]
             if let userID {
                 packs.load(userID: userID)
             } else {
@@ -166,6 +172,9 @@ final class ATHLTHAutomaticOfflineLibraryStore: ObservableObject {
         }
         latestPlans = userID == nil ? [] : plans
         latestRoutes = userID == nil ? [] : routes
+        latestWorkouts = userID == nil ? [] : workouts
+        latestFavoriteExerciseIDs = userID == nil ? [] : favoriteExerciseIDs
+        exerciseLibrary = library
         active = userID != nil && isForeground
         if active {
             schedule()
@@ -202,6 +211,14 @@ final class ATHLTHAutomaticOfflineLibraryStore: ObservableObject {
         defer { ATHLTHPerformance.end("OfflineLibraryPreparation", id: signpost) }
         let plans = latestPlans
         let routes = latestRoutes
+        // The normal exercise renderer reads this same account-scoped
+        // image cache. No synthetic training plans or library entries.
+        if isUnmeteredOnline {
+            _ = await ATHLTHOptionalScrollWork.waitForQuiet()
+            if !Task.isCancelled, active, signedInAccountID == accountID, isUnmeteredOnline {
+                await prepareExerciseArtwork(owner: accountID, plans: plans)
+            }
+        }
         for plan in plans {
             guard !Task.isCancelled, active,
                   signedInAccountID == accountID else { return }
@@ -237,4 +254,41 @@ final class ATHLTHAutomaticOfflineLibraryStore: ObservableObject {
             )
         }
     }
+
+    private func prepareExerciseArtwork(owner: UUID, plans: [TrainingPlan]) async {
+        guard let library = exerciseLibrary else { return }
+        let sessions = latestWorkouts + plans.flatMap(\.weeks).flatMap(\.days).flatMap(\.sessions)
+        var urls: [URL] = []
+        func append(_ entry: ExerciseLibraryEntry?) {
+            guard let entry else { return }
+            urls.append(contentsOf: [entry.imageStartURL, entry.imagePeakURL, entry.exercise.imageURL].compactMap { $0 })
+        }
+        // Favorites and saved standalone sessions are considered first.
+        for id in latestFavoriteExerciseIDs { append(library.entry(withID: id)) }
+        for session in sessions {
+            for exercise in session.exercises {
+                urls.append(contentsOf: [exercise.embeddedExercise.imageURL].compactMap { $0 })
+                append(library.entry(withID: exercise.exerciseID))
+            }
+            for block in session.resolvedWorkoutBlocks where block.kind == .exercise {
+                append(library.entryForWorkoutArtwork(block))
+                if let image = block.exerciseSnapshot?.imageURL { urls.append(image) }
+            }
+        }
+        var seen = Set<URL>()
+        let candidates = urls.filter { ATHLTHOfflineExerciseArtworkPolicy.isEligible($0) && seen.insert($0).inserted }
+        var attempts = 0
+        for url in candidates {
+            guard active, signedInAccountID == owner, isUnmeteredOnline, !Task.isCancelled else { return }
+            if await ATHLTHOfflineExerciseArtworkCache.shared.cachedURL(url, owner: owner) != nil { continue }
+            guard ATHLTHOfflineLibraryPreparationPolicy.canRetryMedia(lastAttempt: lastArtworkAttempt[url], now: Date()) else { continue }
+            guard attempts < 24 else { break }
+            _ = await ATHLTHOptionalScrollWork.waitForQuiet()
+            guard active, signedInAccountID == owner, isUnmeteredOnline, !Task.isCancelled else { return }
+            attempts += 1
+            lastArtworkAttempt[url] = Date()
+            await ATHLTHOfflineExerciseArtworkCache.shared.prepare(url, owner: owner)
+        }
+    }
+
 }
