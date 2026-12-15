@@ -9,6 +9,8 @@ struct ATHLTHIntelligenceAdminPilotView: View {
     @State private var localMetrics = ATHLTHModelRequestMetrics()
     @State private var cloudMetrics = ATHLTHModelRequestMetrics()
     @AppStorage(ATHLTHIntelligenceRoutingPolicy.recommendationPilotKey) private var recommendationPilot = false
+    @State private var cloudNorwegian: Bool?
+    @State private var cloudEnglish: Bool?
     @State private var norwegian = true
     @State private var busy = false
     @State private var result: ATHLTHIntelligenceDiagnosticResult?
@@ -109,14 +111,28 @@ struct ATHLTHIntelligenceAdminPilotView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             .onAppear { refreshMetrics() }
+            .task(id: cloudEnabled) {
+                cloudNorwegian = nil
+                cloudEnglish = nil
+                guard cloudEnabled, ATHLTHIntelligenceEngine.isCloudAvailable else { return }
+                let no = await ATHLTHIntelligenceEngine.supportsCloudLanguage(norwegian: true)
+                let en = await ATHLTHIntelligenceEngine.supportsCloudLanguage(norwegian: false)
+                guard !Task.isCancelled else { return }
+                cloudNorwegian = no
+                cloudEnglish = en
+            }
             .onDisappear { task?.cancel(); task = nil; enabled = false; result = nil; busy = false }
         }
     }
 
     private func languagePair(cloud: Bool) -> String {
-        let no = cloud ? ATHLTHIntelligenceEngine.supportsCloudLanguage(norwegian: true) : ATHLTHIntelligenceEngine.supportsLocalLanguage(norwegian: true)
-        let en = cloud ? ATHLTHIntelligenceEngine.supportsCloudLanguage(norwegian: false) : ATHLTHIntelligenceEngine.supportsLocalLanguage(norwegian: false)
-        return (no ? tr("Yes", "Ja") : tr("No", "Nei")) + " / " + (en ? tr("Yes", "Ja") : tr("No", "Nei"))
+        let no: Bool? = cloud ? cloudNorwegian : ATHLTHIntelligenceEngine.supportsLocalLanguage(norwegian: true)
+        let en: Bool? = cloud ? cloudEnglish : ATHLTHIntelligenceEngine.supportsLocalLanguage(norwegian: false)
+        func label(_ supported: Bool?) -> String {
+            guard let supported else { return "—" }
+            return supported ? tr("Yes", "Ja") : tr("No", "Nei")
+        }
+        return label(no) + " / " + label(en)
     }
 
     @ViewBuilder private func metricsRows(_ metrics: ATHLTHModelRequestMetrics, title: String) -> some View {

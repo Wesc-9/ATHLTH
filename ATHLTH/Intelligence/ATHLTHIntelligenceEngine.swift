@@ -360,10 +360,10 @@ enum ATHLTHIntelligenceEngine {
         return false
     }
 
-    static func supportsCloudLanguage(norwegian: Bool) -> Bool {
+    static func supportsCloudLanguage(norwegian: Bool) async -> Bool {
         #if canImport(FoundationModels)
         if #available(iOS 27.0, *) {
-            return PrivateCloudComputeLanguageModel().supportsLocale(Locale(identifier: norwegian ? "nb_NO" : "en_US"))
+            return (try? await PrivateCloudComputeLanguageModel().supportsLocale(Locale(identifier: norwegian ? "nb_NO" : "en_US"))) ?? false
         }
         #endif
         return false
@@ -412,7 +412,7 @@ enum ATHLTHIntelligenceEngine {
     static func cloudWorkoutRecipeChoice(_ candidates: [ATHLTHCoachChatWorkoutDraft],
         intent: ATHLTHCoachChatWorkoutIntake, library: [ExerciseLibraryEntry],
         explicitCloudRequest: Bool, containsHistory: Bool) async throws -> Int? {
-        guard explicitCloudRequest, !containsHistory, isCloudAvailable, supportsCloudLanguage(norwegian: false),
+        guard explicitCloudRequest, !containsHistory, isCloudAvailable, await supportsCloudLanguage(norwegian: false),
               ATHLTHIntelligenceRoutingPolicy.supportsCloudWorkoutSelection(intent),
               (2...3).contains(candidates.count) else { return nil }
         var names: [UUID: String] = [:]
@@ -474,10 +474,12 @@ enum ATHLTHIntelligenceEngine {
         composedIDs: Set<UUID>, library: [ExerciseLibraryEntry],
         requestedMinutes: Int, explicitRequest: Bool,
         containsPrivateContext: Bool) async throws -> [Int]? {
+        guard explicitRequest, !containsPrivateContext, isCloudAvailable,
+              await supportsCloudLanguage(norwegian: false) else { return nil }
         guard ATHLTHIntelligenceRoutingPolicy.permitsCloudBuilderRanking(
             explicitRequest: explicitRequest, supportedPlanning: true,
             containsPrivateContext: containsPrivateContext,
-            cloudAvailable: isCloudAvailable && supportsCloudLanguage(norwegian: false)),
+            cloudAvailable: isCloudAvailable),
             (5...180).contains(requestedMinutes), (2...24).contains(candidates.count) else { return nil }
         var catalog: [UUID: String] = [:]
         for entry in library where entry.source == .athlthCatalog &&
@@ -555,7 +557,7 @@ enum ATHLTHIntelligenceEngine {
     /// Synthetic, explicitly requested diagnostic. Never sends account data.
     static func runCloudDiagnostic(enabled: Bool, isAdministrator: Bool,
         norwegian: Bool) async throws -> ATHLTHIntelligenceDiagnosticResult {
-        guard enabled, isAdministrator, isCloudAvailable, supportsCloudLanguage(norwegian: norwegian) else {
+        guard enabled, isAdministrator, isCloudAvailable, await supportsCloudLanguage(norwegian: norwegian) else {
             throw ATHLTHIntelligenceDiagnosticError.unavailable
         }
         #if canImport(FoundationModels)

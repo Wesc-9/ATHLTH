@@ -83,6 +83,7 @@ struct ATHLTHTournamentLiveDetailView: View {
     @State private var historyExpanded = false
     @State private var participantsExpanded = false
     @State private var launchingWarmup = false
+    @State private var warmupPreferenceRevision = 0
 
     private let cloud = ATHLTHTournamentCloudService()
 
@@ -176,6 +177,7 @@ struct ATHLTHTournamentLiveDetailView: View {
                         VStack(alignment: .leading, spacing: 16) {
                 if current.status == "inviting" {
                     if let plan = availableWarmup { preStartWarmupCard(plan) }
+                    else if canChoosePersonalWarmup { personalWarmupMenu }
                     invitationSection
                 }
                 if myEntry?.removedAt == nil,
@@ -775,7 +777,44 @@ struct ATHLTHTournamentLiveDetailView: View {
         return final.winnerID
     }
 
+    private var canChoosePersonalWarmup: Bool {
+        guard session.signedIn, let me = myEntry, current.raceRules.sharedWarmup == nil else { return false }
+        return ATHLTHCompetitionWarmupPlan.permitsStart(status: current.status,
+            response: me.response, removed: me.removedAt != nil, ready: me.isReady)
+    }
+
+    private var personalWarmupMenu: some View {
+        Menu {
+            ForEach([5, 10, 15, 20], id: \.self) { minutes in
+                Button("Gå · \(minutes) min") { choosePersonalWarmup(.walking, minutes: minutes) }
+                Button("Løping · \(minutes) min") { choosePersonalWarmup(.running, minutes: minutes) }
+            }
+            if availableWarmup != nil {
+                Button("Fjern oppvarming", role: .destructive) {
+                    guard canChoosePersonalWarmup else { return }
+                    ATHLTHCompetitionWarmupPlan.storePersonal(nil, owner: userID, competition: current.id)
+                    warmupPreferenceRevision += 1
+                }
+            }
+        } label: {
+            Label(availableWarmup == nil ? "Legg til egen oppvarming" : "Endre egen oppvarming", systemImage: "figure.walk")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHArenaV3Style.gold)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        }
+        .disabled(busy || launchingWarmup)
+    }
+
+    private func choosePersonalWarmup(_ activity: ATHLTHTournamentActivity, minutes: Int) {
+        guard canChoosePersonalWarmup, !busy, !launchingWarmup else { return }
+        let plan = ATHLTHCompetitionWarmupPlan(activity: activity, durationMinutes: minutes)
+        guard plan.isValid else { return }
+        ATHLTHCompetitionWarmupPlan.storePersonal(plan, owner: userID, competition: current.id)
+        warmupPreferenceRevision += 1
+    }
+
     private var availableWarmup: ATHLTHCompetitionWarmupPlan? {
+        _ = warmupPreferenceRevision
         guard session.signedIn, let me = myEntry,
               ATHLTHCompetitionWarmupPlan.permitsStart(status: current.status,
                   response: me.response, removed: me.removedAt != nil, ready: me.isReady) else { return nil }
@@ -795,6 +834,7 @@ struct ATHLTHTournamentLiveDetailView: View {
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
             }
             Text(plan.title).font(.subheadline.weight(.medium))
+            if canChoosePersonalWarmup { personalWarmupMenu }
             Text("Registreres som en vanlig treningsøkt, ikke som konkurranseresultat. Marker deg klar først etter at du er ferdig.")
                 .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
             if ATHLTHDeviceRole.isIPad {

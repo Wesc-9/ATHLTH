@@ -2108,7 +2108,7 @@ struct ATHLTHTournamentCreator: View {
                     }), in: 1...30)
                 .font(.subheadline)
                 Text(competitionSettings.warmupScope == .personal
-                    ? "Bare på denne enheten for din konto. Start i lobbyen på iPhone før du markerer deg klar."
+                    ? "Privat oppsett lagres på denne enheten. Velg eventuelt oppvarming på nytt i iPhone-lobbyen før du markerer deg klar."
                     : "Alle får samme valg i lobbyen. Hver deltaker starter sin egen oppvarming på iPhone før de markerer seg klar.")
                     .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
             }

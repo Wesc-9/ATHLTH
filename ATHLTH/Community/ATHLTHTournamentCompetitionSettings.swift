@@ -344,7 +344,8 @@ struct ATHLTHTournamentCompetitionSettings: Codable, Equatable {
             !Set(exerciseEnvironments.keys).isSubset(of: editorExerciseIDs) { return "Kontroller miljøkrav for valgte øvelser." }
         if !(1...30).contains(invitationDays) { return "Svarfristen må være mellom 1 og 30 dager." }
         if race.plannedMeasures.count + (selectedExerciseIDs?.count ?? 0) > 12 { return "Velg maksimalt 12 øvelser." }
-        if selectedExerciseIDs.map({ !(($0.count > 0 || !race.plannedMeasures.isEmpty) && Set($0).count == $0.count && coachExerciseIDs.isEmpty) }) == true { return "Kontroller øvelseslisten for tomme eller doble valg." }
+        if let selectedExerciseIDs, selectedExerciseIDs.isEmpty, race.plannedMeasures.isEmpty { return "Legg til minst én konkurranseøvelse." }
+        if selectedExerciseIDs.map({ Set($0).count != $0.count || !coachExerciseIDs.isEmpty }) == true { return "Fjern doble øvelser eller velg én øvelseskilde." }
         if !race.plannedMeasures.isEmpty && (race.discipline != .workout || !coachExerciseIDs.isEmpty) { return "Tilpassede øvelser krever en fast treningsøkt." }
         if coachExerciseIDs.count > 12 || Set(coachExerciseIDs).count != coachExerciseIDs.count { return "Kontroller Coach-øvelsene." }
         if !(1...unit.maximumCount).contains(every) { return "Velg et gyldig intervall mellom øvelsene." }
