@@ -4535,12 +4535,9 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     private func insertGuidedLibraryWorkout(
         _ workout: PlannedSession, day: Int, week: Int
     ) {
-        let blocks = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
-        let blueprint = ATHLTHPlanStructuredWorkoutBlueprint(
-            title: workout.title, kind: workoutKind(for: blocks),
-            durationMinutes: workout.durationMinutes ?? 45,
-            routeID: workout.routeID, blocks: blocks
-        )
+        // Preserve the complete existing workout, including its extras, using
+        // the same native snapshot bridge as editing an existing plan.
+        let blueprint = ATHLTHPlanStructuredWorkoutBlueprint.editingSnapshot(workout)
         guard blueprint.isValid else {
             creationError = ATHLTHLocalization.choose(
                 english: "This workout has no editable exercise or running steps.",
@@ -6021,18 +6018,10 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             kind: workoutKind(for: [block]), durationMinutes: minutes, routeID: nil, blocks: [block])
         guard blueprint.isValid else { return false }
         let key = weekDayKey(day)
-        let existing = advancedWeekItems(for: selectedPlanWeekIndex).first { $0.weekday == day }?.workouts ?? []
-        var edit = weekDayEdits[key] ?? ATHLTHPlanWeekDayEdit()
-        let workouts = existing + [blueprint]
-        edit.detailedWorkout = workouts.first
-        edit.additionalDetailedWorkouts = Array(workouts.dropFirst())
-        edit.title = workouts.first?.title
-        edit.kind = workouts.first?.kind
-        edit.durationMinutes = workouts.first?.durationMinutes
-        edit.isRestDay = false
-        edit.removeAllWorkouts = false
-        edit.removeTemplateDetail = true
-        weekDayEdits[key] = edit
+        previousGuidedEdits = weekDayEdits
+        writePlanWorkouts(planWorkouts(key: key) + [blueprint], key: key)
+        selectedDays.insert(day)
+        sessionsPerWeek = selectedDays.count
         saveResumableDraft()
         return true
     }
