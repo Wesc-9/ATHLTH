@@ -69,6 +69,30 @@ struct ATHLTHTrainPlanPremiumView: View {
     @State private var showingCoach = false
     @State private var showingRecoveryAdvice = false
     @State private var showingAIHelp = false
+    private enum WorkspacePerspective: String, CaseIterable, Identifiable {
+        case overview, schedule, development
+        var id: Self { self }
+        var title: String {
+            switch self {
+            case .overview: return ATHLTHLocalization.choose(english: "Overview", norwegian: "Oversikt")
+            case .schedule: return ATHLTHLocalization.choose(english: "Plan", norwegian: "Plan")
+            case .development: return ATHLTHLocalization.choose(english: "Progress", norwegian: "Utvikling")
+            }
+        }
+    }
+    @State private var workspacePerspective: WorkspacePerspective = .overview
+    private struct BlockDestination: Identifiable {
+        let id = UUID()
+        let planID: UUID
+        let weekCount: Int
+        let block: TrainingPlanBlock?
+        let startingWeek: Int
+    }
+    @State private var editingBlock: BlockDestination?
+    @State private var coachRequestNotes = ""
+    @State private var coachRequestWorkoutID: UUID?
+    @State private var coachRequestPlanID: UUID?
+    @State private var showingGoalReview = false
     @State private var showingAICreation = false
     @State private var pendingDayWorkoutEdit: WorkoutEditDestination?
     @State private var pendingPlanDetailsFromLibrary = false
@@ -525,60 +549,329 @@ struct ATHLTHTrainPlanPremiumView: View {
         // Reference-inspired Plan: a compact current plan, seven-day selector and
     // expanded selected day. All values come from persisted plan records.
     private func studioPlanWorkspace(_ plan: TrainingPlan) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             if let active = session.activePlan, active.id != plan.id {
-                referencePlanSummary(active, isActive: true)
+                Button {
+                    focusedPlanID = active.id
+                    selectedWeekIndex = nil
+                    selectedDayID = nil
+                    selectedWorkoutID = nil
+                    workspacePerspective = .overview
+                } label: {
+                    Label(tr("Return to active program", "Tilbake til aktivt program"), systemImage: "arrow.uturn.backward")
+                        .font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                }.buttonStyle(.plain).foregroundStyle(warmGold)
             }
-            referencePlanSummary(plan, isActive: session.activePlan?.id == plan.id)
-            if session.isTrainingPlanPaused(plan.id) ||
-               session.isTrainingPlanDeactivated(plan.id) {
-                HStack(spacing: 9) {
-                    Label(session.isTrainingPlanPaused(plan.id)
-                          ? tr("Paused plan", "Plan på pause")
-                          : tr("Deactivated plan", "Deaktivert plan"),
-                          systemImage: "pause.circle")
-                        .font(.subheadline.weight(.medium))
-                    Spacer(minLength: 0)
-                    Button {
-                        if session.resumeTrainingPlan(plan.id) {
-                            selectedWeekIndex = nil
+            programDashboard(plan)
+            if session.isTrainingPlanPaused(plan.id) || session.isTrainingPlanDeactivated(plan.id) {
+                HStack {
+                    Label(session.isTrainingPlanPaused(plan.id) ? tr("Paused plan", "Plan på pause") : tr("Deactivated plan", "Deaktivert plan"), systemImage: "pause.circle")
+                        .font(.subheadline)
+                    Spacer()
+                    Button(tr("Reactivate", "Reaktiver")) {
+                        if session.resumeTrainingPlan(plan.id) { selectedWeekIndex = nil }
+                    }.buttonStyle(.borderedProminent).tint(ATHLTHTheme.primaryAction)
+                }.padding(12).athlthTrainPaper()
+            }
+            Picker(tr("Program view", "Programvisning"), selection: $workspacePerspective) {
+                ForEach(WorkspacePerspective.allCases) { item in Text(item.title).tag(item) }
+            }.pickerStyle(.segmented)
+            switch workspacePerspective {
+            case .overview:
+                if programHasEnded(plan) {
+                    programClosingCard(plan)
+                } else if let next = nextProgramWorkout(plan) {
+                    nextWorkoutCard(next, plan: plan)
+                }
+                programPeriods(plan)
+                programGoalSummary(plan)
+            case .schedule:
+                if !plan.weeks.isEmpty {
+                    let index = min(max(selectedWeekIndex ?? currentWeekIndex(plan), 0), plan.weeks.count - 1)
+                    let week = plan.weeks[index]
+                    referenceWeekNavigator(plan, weekIndex: index)
+                    if showPlanWeekOverview {
+                        referenceFullWeekOverview(week, plan: plan)
+                    } else {
+                        premiumWeekDayStrip(week, plan: plan)
+                        if let day = premiumSelectedDay(in: week, plan: plan) {
+                            referenceDayWorkspace(day, plan: plan)
                         }
-                    } label: {
-                        Label(tr("Reactivate", "Reaktiver"),
-                              systemImage: "play.circle.fill")
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(warmGold)
-                }
-                .padding(11)
-                .athlthTrainPaper()
-            }
-            if !plan.weeks.isEmpty {
-                let index = min(max(selectedWeekIndex ?? currentWeekIndex(plan), 0),
-                                plan.weeks.count - 1)
-                let week = plan.weeks[index]
-                referenceWeekNavigator(plan, weekIndex: index)
-                if showPlanWeekOverview {
-                    referenceFullWeekOverview(week, plan: plan)
+                    referenceWeekPulse(plan, week: week)
                 } else {
-                    premiumWeekDayStrip(week, plan: plan)
-                    if let day = premiumSelectedDay(in: week, plan: plan) {
-                        referenceDayWorkspace(day, plan: plan)
-                    }
+                    Button { showingEditor = true } label: {
+                        Label(tr("Build your first week", "Bygg din første uke"), systemImage: "calendar.badge.plus")
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                    }.buttonStyle(ATHLTHTrainPrimaryButtonStyle())
                 }
-                referenceWeekPulse(plan, week: week)
-            } else {
-                Button { showingEditor = true } label: {
-                    Label(tr("Build your first week", "Bygg din første uke"),
-                          systemImage: "calendar.badge.plus")
-                        .frame(maxWidth: .infinity, minHeight: 52)
+            case .development:
+                programGoalSummary(plan)
+                if programHasEnded(plan) { programClosingCard(plan) }
+                if plan.weeks.indices.contains(currentWeekIndex(plan)) {
+                    let week = plan.weeks[currentWeekIndex(plan)]
+                    referenceWeekPulse(plan, week: week)
                 }
-                .buttonStyle(ATHLTHTrainPrimaryButtonStyle())
+                Button { showingProgress = true } label: {
+                    Label(tr("Recorded progress and training history", "Registrert fremgang og treningshistorikk"), systemImage: "chart.xyaxis.line")
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }.buttonStyle(.bordered).tint(warmGold)
+                Button { showingCoach = true } label: {
+                    Label(tr("Progression suggestions", "Progresjonsforslag"), systemImage: "arrow.up.right")
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }.buttonStyle(.bordered).tint(warmGold)
+                Button { openProgramCoach(plan, notes: "") } label: {
+                    Label(tr("Review changes with Coach", "Vurder endringer med Coach"), systemImage: "sparkles")
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }.buttonStyle(.bordered).tint(warmGold)
             }
+        }
+        .onChange(of: plan.id) { _, _ in
+            workspacePerspective = .overview
         }
     }
 
-    
+    private struct ProgramWorkout {
+        let week: Int
+        let day: TrainingPlanDay
+        let workout: PlannedSession
+        let date: Date
+    }
+
+    private func programHasEnded(_ plan: TrainingPlan) -> Bool {
+        guard let start = plan.startDate, !plan.weeks.isEmpty else { return false }
+        let calendar = Calendar.current
+        let end = plan.endDate ?? calendar.date(byAdding: .day, value: plan.weeks.count * 7 - 1, to: start) ?? start
+        return calendar.startOfDay(for: end) < calendar.startOfDay(for: Date())
+    }
+
+    private func nextProgramWorkout(_ plan: TrainingPlan) -> ProgramWorkout? {
+        guard let start = plan.startDate,
+              !session.isTrainingPlanPaused(plan.id), !session.isTrainingPlanDeactivated(plan.id) else { return nil }
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        for (weekIndex, week) in plan.weeks.enumerated() {
+            for day in week.days.sorted(by: { $0.dayIndex < $1.dayIndex }) {
+                guard let date = calendar.date(byAdding: .day, value: weekIndex * 7 + day.dayIndex - 1, to: calendar.startOfDay(for: start)),
+                      date >= today, plan.endDate.map({ date <= calendar.startOfDay(for: $0) }) ?? true else { continue }
+                for workout in day.sessions.sorted(by: { ($0.scheduledStart ?? date) < ($1.scheduledStart ?? date) }) {
+                    guard !workout.isExplicitRestDay, workout.cancelledAt == nil,
+                          !session.isPlanSessionSkipped(planID: plan.id, sessionID: workout.id),
+                          !isPremiumPlanWorkoutCompleted(workout, plan: plan) else { continue }
+                    return ProgramWorkout(week: weekIndex, day: day, workout: workout, date: workout.scheduledStart ?? date)
+                }
+            }
+        }
+        return nil
+    }
+
+    private func openProgramCoach(_ plan: TrainingPlan, notes: String, workoutID: UUID? = nil) {
+        coachRequestNotes = notes
+        coachRequestWorkoutID = workoutID
+        coachRequestPlanID = plan.id
+        showingAIHelp = true
+    }
+
+    private func programDashboard(_ plan: TrainingPlan) -> some View {
+        let progress = session.trainingPlanProgress(plan, healthWorkouts: health.workouts, strengthHistory: strength.workoutHistory)
+        let index = currentWeekIndex(plan)
+        let ended = programHasEnded(plan)
+        let linked = goalStore.goals.filter { $0.linkedTrainingPlanID == plan.id }
+            .sorted { $0.isPrimary != $1.isPrimary ? $0.isPrimary : $0.createdAt < $1.createdAt }
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(planLibraryStatus(plan).uppercased())
+                    .font(.caption2.weight(.semibold)).tracking(1.4).foregroundStyle(warmGold)
+                Spacer()
+                Menu {
+                    Button { editingPlan = plan } label: { Label(tr("Edit program", "Rediger program"), systemImage: "pencil") }
+                    Button { showingPlanDetails = true } label: { Label(tr("Full program", "Hele programmet"), systemImage: "list.bullet.rectangle") }
+                    Button { showingEditor = true } label: { Label(tr("Edit schedule", "Rediger planen"), systemImage: "calendar") }
+                } label: {
+                    Image(systemName: "ellipsis").frame(width: 44, height: 44)
+                }.buttonStyle(.plain).foregroundStyle(warmGold)
+            }
+            Text(plan.title).font(.system(.largeTitle, design: .serif).weight(.medium))
+                .foregroundStyle(graphite).fixedSize(horizontal: false, vertical: true)
+            if let goal = linked.first {
+                Label(goal.title, systemImage: "target").font(.subheadline).foregroundStyle(secondaryInk)
+            }
+            Text(ended ? tr("Program period ended", "Programperioden er avsluttet") :
+                tr("Week \(index + 1) of \(plan.weeks.count)", "Uke \(index + 1) av \(plan.weeks.count)"))
+                .font(.headline).foregroundStyle(graphite)
+            if !plan.weeks.isEmpty {
+                HStack(spacing: 3) {
+                    ForEach(plan.weeks.indices, id: \.self) { week in
+                        Capsule().fill(ended || week < index ? warmGold :
+                            week == index ? warmGold.opacity(0.55) : line)
+                            .frame(height: week == index && !ended ? 8 : 5)
+                    }
+                }.accessibilityHidden(true)
+            }
+            Divider()
+            HStack(alignment: .top, spacing: 12) {
+                programMetric("\(progress.completedSessions)/\(progress.totalSessions)", tr("Completed", "Gjennomført"))
+                programMetric("\(ended ? 0 : max(0, plan.weeks.count - index - 1))", tr("Weeks after this", "Uker etter denne"))
+            }
+        }
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 22))
+        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(line, lineWidth: 0.7).allowsHitTesting(false) }
+    }
+
+    private func programMetric(_ value: String, _ title: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(value).font(.title2.weight(.semibold).monospacedDigit()).foregroundStyle(graphite)
+            Text(title).font(.caption).foregroundStyle(secondaryInk)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func nextWorkoutCard(_ item: ProgramWorkout, plan: TrainingPlan) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(tr("NEXT WORKOUT", "NESTE ØKT")).font(.caption2.weight(.bold)).tracking(1.3).foregroundStyle(warmGold)
+            Button {
+                selectedWeekIndex = item.week
+                selectedDayID = item.day.id
+                selectedWorkoutID = item.workout.id
+                workspacePerspective = .schedule
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: item.workout.kind.systemImage).font(.title2).foregroundStyle(warmGold)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.workout.title).font(.headline).foregroundStyle(graphite)
+                        Text(item.date.formatted(.dateTime.weekday(.wide).day().month()) +
+                            (item.workout.durationMinutes.map { " · \($0) min" } ?? ""))
+                            .font(.caption).foregroundStyle(secondaryInk)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(secondaryInk)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }.buttonStyle(.plain)
+            if session.activePlan?.id == plan.id, Calendar.current.isDateInToday(item.date), let onStartWorkout {
+                Button {
+                    guard let freshPlan = session.trainingPlan(withID: plan.id),
+                          let fresh = freshPlan.weeks.flatMap(\.days).flatMap(\.sessions).first(where: { $0.id == item.workout.id }),
+                          fresh.cancelledAt == nil, !session.isPlanSessionSkipped(planID: plan.id, sessionID: fresh.id),
+                          !isPremiumPlanWorkoutCompleted(fresh, plan: freshPlan) else { return }
+                    onStartWorkout(plan.id, fresh)
+                } label: {
+                    Label(tr("Start workout", "Start økt"), systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 46)
+                }.buttonStyle(ATHLTHTrainPrimaryButtonStyle())
+            }
+            Divider()
+            Menu {
+                Button { openProgramCoach(plan, notes: tr("I have less time for this workout. Review a shorter duration without adding training elsewhere.", "Jeg har mindre tid til denne økten. Vurder kortere varighet uten å legge til trening andre steder."), workoutID: item.workout.id) } label: {
+                    Label(tr("I have less time", "Jeg har mindre tid"), systemImage: "clock")
+                }
+                Button { showingRecoveryAdvice = true } label: {
+                    Label(tr("I have low energy", "Jeg har lite overskudd"), systemImage: "battery.25percent")
+                }
+                Button {
+                    selectedWeekIndex = item.week
+                    beginMovingWorkout(item.workout, day: item.day, plan: plan)
+                } label: { Label(tr("Move workout", "Flytt økten"), systemImage: "calendar") }
+                Button {
+                    editingWorkout = WorkoutEditDestination(planID: plan.id, dayID: item.day.id, version: plan.version, workout: item.workout)
+                } label: { Label(tr("Different equipment — edit workout", "Annet utstyr – rediger økt"), systemImage: "dumbbell") }
+            } label: {
+                Label(tr("Plans changed?", "Har planene endret seg?"), systemImage: "slider.horizontal.3")
+                    .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }.foregroundStyle(warmGold)
+        }.padding(16).background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    private func programPeriods(_ plan: TrainingPlan) -> some View {
+        let blocks = (plan.trainingBlocks ?? []).sorted { $0.startWeek < $1.startWeek }
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(tr("Training journey", "Din treningsreise")).font(.headline)
+                Spacer()
+                if plan.ownerID == session.profile.userID && !plan.weeks.isEmpty {
+                    Button {
+                        editingBlock = BlockDestination(planID: plan.id, weekCount: plan.weeks.count, block: nil,
+                            startingWeek: currentWeekIndex(plan) + 1)
+                    } label: { Image(systemName: "plus").frame(width: 44, height: 44) }
+                    .buttonStyle(.plain).foregroundStyle(warmGold).accessibilityLabel(tr("Add training period", "Legg til treningsperiode"))
+                }
+            }
+            if blocks.isEmpty {
+                Text(tr("Optional periods give different weeks a purpose. Your existing workouts are unchanged.", "Valgfrie treningsperioder gir ukene en tydelig hensikt. Eksisterende økter endres ikke."))
+                    .font(.caption).foregroundStyle(secondaryInk)
+            }
+            ForEach(blocks) { block in
+                Button {
+                    editingBlock = BlockDestination(planID: plan.id, weekCount: plan.weeks.count, block: block, startingWeek: block.startWeek)
+                } label: {
+                    HStack(alignment: .top, spacing: 12) {
+                        Circle().fill(block.contains(week: currentWeekIndex(plan) + 1) && !programHasEnded(plan) ? warmGold : line)
+                            .frame(width: 10, height: 10).padding(.top, 5)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(block.title).font(.subheadline.weight(.semibold)).foregroundStyle(graphite)
+                            Text(tr("Weeks \(block.startWeek)–\(block.endWeek)", "Uke \(block.startWeek)–\(block.endWeek)"))
+                                .font(.caption).foregroundStyle(secondaryInk)
+                            if !block.goal.isEmpty { Text(block.goal).font(.caption).foregroundStyle(secondaryInk) }
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(secondaryInk)
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
+                }.buttonStyle(.plain).disabled(plan.ownerID != session.profile.userID)
+            }
+        }.padding(16).foregroundStyle(graphite)
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    private func programGoalSummary(_ plan: TrainingPlan) -> some View {
+        let goals = goalStore.goals.filter { $0.linkedTrainingPlanID == plan.id }
+            .sorted { $0.isPrimary != $1.isPrimary ? $0.isPrimary : $0.createdAt < $1.createdAt }
+        let completed = Set(plan.weeks.flatMap(\.days).flatMap(\.sessions).filter {
+            !$0.isExplicitRestDay && $0.cancelledAt == nil && isPremiumPlanWorkoutCompleted($0, plan: plan)
+        }.map(\.id))
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(tr("Your goals", "Dine mål")).font(.headline)
+            if goals.isEmpty {
+                Text(tr("Link a goal to follow actual progress, not just completed sessions.", "Knytt til et mål for å følge faktisk fremgang, ikke bare fullførte økter."))
+                    .font(.caption).foregroundStyle(secondaryInk)
+            }
+            ForEach(Array(goals.prefix(3))) { goal in
+                let evidence = ATHLTHTrainGoalEvidence.evaluate(goal: goal, plan: plan, strengthHistory: strength.workoutHistory, completedSessionIDs: completed)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(goal.title).font(.subheadline.weight(.medium))
+                    if let value = evidence.observed {
+                        HStack {
+                            programMetric(value.formatted(.number.precision(.fractionLength(0...1))) + " " + (evidence.unit ?? ""), tr("Recorded", "Registrert"))
+                            if let target = evidence.target {
+                                programMetric(target.formatted(.number.precision(.fractionLength(0...1))) + " " + (evidence.unit ?? ""), tr("Target", "Mål"))
+                            }
+                        }
+                    } else { Text(tr("Awaiting verified results", "Venter på dokumenterte resultater")).font(.caption).foregroundStyle(secondaryInk) }
+                    if let fraction = evidence.completionFraction { ProgressView(value: fraction).tint(warmGold) }
+                }
+            }
+            Button { showingGoals = true } label: {
+                Label(tr("Goals and evidence", "Mål og dokumentert fremgang"), systemImage: "target")
+                    .font(.subheadline.weight(.medium)).frame(minHeight: 44)
+            }.buttonStyle(.plain).foregroundStyle(warmGold)
+        }.padding(16).foregroundStyle(graphite)
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    private func programClosingCard(_ plan: TrainingPlan) -> some View {
+        let progress = session.trainingPlanProgress(plan, healthWorkouts: health.workouts, strengthHistory: strength.workoutHistory)
+        return VStack(alignment: .leading, spacing: 12) {
+            Label(tr("Your program review", "Din programrapport"), systemImage: "flag.checkered")
+                .font(.headline).foregroundStyle(graphite)
+            programMetric("\(progress.completedSessions)/\(progress.totalSessions)", tr("Completed workouts", "Fullførte økter"))
+            Text(tr("The scheduled period has ended. Review your recorded results and decide what comes next.", "Den planlagte perioden er avsluttet. Se over registrerte resultater og velg veien videre."))
+                .font(.caption).foregroundStyle(secondaryInk)
+            Button { showingProgress = true } label: {
+                Label(tr("Review results", "Se resultatene"), systemImage: "chart.xyaxis.line").frame(maxWidth: .infinity, minHeight: 44)
+            }.buttonStyle(.bordered).tint(warmGold)
+            Button { showingAICreation = true } label: {
+                Label(tr("Create next period with Coach", "Lag neste periode med Coach"), systemImage: "sparkles").frame(maxWidth: .infinity, minHeight: 44)
+            }.buttonStyle(.bordered).tint(warmGold)
+        }.padding(16).background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 20))
+    }
+
     /// Keep Plan navigation within the parent viewport on narrow iPhones.
     /// Long localizations use an icon-only My plans button automatically.
     private var referencePageIntro: some View {
@@ -2148,8 +2441,13 @@ struct ATHLTHTrainPlanPremiumView: View {
                 )
             }
         }
-        .sheet(isPresented: $showingAIHelp) {
-            CoachPlanAdaptationView()
+        .sheet(isPresented: $showingAIHelp.keepingPresentedWhenInactive(scenePhase)) {
+            CoachPlanAdaptationView(initialNotes: coachRequestNotes, planID: coachRequestPlanID ?? plan?.id,
+                workoutID: coachRequestWorkoutID)
+        }
+        .sheet(item: $editingBlock.keepingPresentedItemWhenInactive(scenePhase)) { item in
+            ATHLTHTrainBlockEditorView(planID: item.planID, weekCount: item.weekCount,
+                existingBlock: item.block, startingWeek: item.startingWeek)
         }
         .athlthStudioEditor(item: $editingWorkout, useFullScreen: studioFullscreenEditing) { destination in
             ATHLTHTrainWorkoutBuilderView(
