@@ -650,6 +650,13 @@ struct AIProgramBuilderView: View {
             requireExecutableWorkouts: true
         )
         if isSingleWorkout && draft.sessionCount != 1 { issues.append("single_workout_count") }
+        if isStandaloneCoachJourney && !isSingleWorkout {
+            issues += ATHLTHCoachGoalStrategy.qualityIssues(draft,
+                ceiling: standaloneIntake.coachChoosesDuration ? nil : standaloneIntake.sessionDurationMinutes,
+                targets: standaloneIntake.muscleGroups.subtracting(["Full body"]),
+                exclusive: !standaloneIntake.includesComplementaryTraining && !standaloneIntake.muscleGroups.contains("Full body"),
+                primary: effectiveGoal, selected: Set(standaloneIntake.sharedModeWeights.keys))
+        }
         if isStandaloneCoachJourney && !isSingleWorkout && planHasTargetDate {
             let calendar = Calendar.current
             let start = calendar.startOfDay(for: startDate)
@@ -2791,6 +2798,21 @@ struct AIProgramBuilderView: View {
             Label(ATHLTHLocalization.choose(english: "Coach's assessment", norwegian: "Coach sin vurdering"), systemImage: "sparkles")
                 .font(.headline).foregroundStyle(ATHLTHTrainDesign.ink)
             if let main {
+                if confirmsCurrentWeeklySessions && !auto && days > currentSessionsPerWeek + 1 {
+                    Text(ATHLTHLocalization.choose(
+                        english: "This is more frequent than your reported current routine. Consider a gradual start and review recovery before increasing.",
+                        norwegian: "Dette er hyppigere enn treningsrutinen du har oppgitt. Vurder en gradvis oppstart og restitusjonen før du øker."))
+                        .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                }
+                if [.hypertrophy, .strength].contains(main), !auto,
+                   original.keys.allSatisfy({ [.strength, .circuit].contains($0) }),
+                   let baseline = coachStrengthSnapshot, baseline.hasEvidence,
+                   days > baseline.strengthSessionsLastSevenDays + 1 {
+                    Text(ATHLTHLocalization.choose(
+                        english: "Recent recorded strength frequency is lower than this plan. History may be incomplete; assess readiness before increasing the number of sessions.",
+                        norwegian: "Nylig registrert styrkefrekvens er lavere enn i denne planen. Historikken kan være ufullstendig; vurder kapasitet før du øker antall økter."))
+                        .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                }
                 Text(ATHLTHCoachGoalStrategy.principle(main))
                     .font(.subheadline).foregroundStyle(ATHLTHTrainDesign.secondary)
                 if !original.isEmpty && !original.keys.contains(where: { ATHLTHCoachGoalStrategy.supports($0, goal: main) }) {
@@ -5319,14 +5341,7 @@ struct AIProgramBuilderView: View {
 
     @MainActor
     private func applyPreview(_ draft: AIProgramDraft) {
-        let goalIssues = isStandaloneCoachJourney && !isSingleWorkout
-            ? ATHLTHCoachGoalStrategy.qualityIssues(draft,
-                ceiling: standaloneIntake.coachChoosesDuration ? nil : standaloneIntake.sessionDurationMinutes,
-                targets: standaloneIntake.muscleGroups.subtracting(["Full body"]),
-                exclusive: !standaloneIntake.includesComplementaryTraining && !standaloneIntake.muscleGroups.contains("Full body"),
-                primary: effectiveGoal, selected: Set(standaloneIntake.sharedModeWeights.keys))
-            : []
-        guard session.signedIn, session.hasPaidAccess, draftValidationIssues(draft).isEmpty, goalIssues.isEmpty else {
+        guard session.signedIn, session.hasPaidAccess, draftValidationIssues(draft).isEmpty else {
             errorMessage = ATHLTHLocalization.choose(
                 english: "Review the draft; it contains an invalid workout. Nothing has been saved.",
                 norwegian: "Kontroller utkastet. En økt er ugyldig. Ingenting er lagret."
