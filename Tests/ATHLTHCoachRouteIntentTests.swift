@@ -158,8 +158,9 @@ final class ATHLTHCoachRouteIntentTests: XCTestCase {
     func testModelCannotChangeExplicitGait() {
         let prompt = "Finn en løperute på 5 km"
         var original = ATHLTHCoachRouteBrief()
-        original.selectActivity(.running)
+        original.selectActivity(.walking)
         let local = ATHLTHCoachRouteIntent.initialBrief(from: prompt, preserving: original)
+        XCTAssertEqual(local.activity, .running)
         let patch = ATHLTHCoachRouteIntent.PreferencePatch(activity: "walking", hikePreference: "forest")
         let result = ATHLTHCoachRouteIntent.applying(patch, to: local, input: prompt)
         XCTAssertEqual(result.activity, .running)

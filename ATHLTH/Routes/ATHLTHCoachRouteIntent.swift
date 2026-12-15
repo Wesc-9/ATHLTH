@@ -16,13 +16,21 @@ enum ATHLTHCoachRouteIntent {
         return routeWord && action && !excluded
     }
 
+    /// A single unambiguous activity word must be interpreted identically
+    /// by the deterministic parser and the model-conflict check.
+    private static func explicitActivity(_ text: String) -> ATHLTHCoachRouteBrief.Activity? {
+        let walk = text.range(of: #"\b(?:gåtur|gå|gårute|gåløype|walking|walk)\b"#, options: .regularExpression) != nil
+        let run = text.range(of: #"\b(?:løpetur|løpe|løperute|løpeløype|løping|running|run)\b"#, options: .regularExpression) != nil
+        guard walk != run else { return nil }
+        return walk ? .walking : .running
+    }
+
     static func initialBrief(from message: String, preserving existing: ATHLTHCoachRouteBrief = ATHLTHCoachRouteBrief()) -> ATHLTHCoachRouteBrief {
         var brief = existing
         let lower = message.lowercased()
-        if lower.contains("gåtur") || lower.contains("gå ") || lower.contains("walking") || lower.contains("walk ") {
-            brief.selectActivity(.walking)
-        } else if lower.contains("løpetur") || lower.contains("løpe ") || lower.contains("running") {
-            brief.selectActivity(.running)
+        if let activity = explicitActivity(lower) {
+            brief.selectActivity(activity)
+            if activity == .running { brief.hikePreference = nil }
         }
         if let radius = explicitRadius(lower) {
             brief.startMode = .nearby
@@ -222,12 +230,12 @@ enum ATHLTHCoachRouteIntent {
         if text.range(of: #"\b(ikke|unngå|uten|heller|unntatt|avoid|no|not|without)\b"#, options: .regularExpression) == nil {
             // Explicit gait takes precedence over model classification and
             // hiking defaults. Do not change the user's pace as a side effect.
-            if text.range(of: #"\b(?:gåtur|gå|walking|walk|løpetur|løpe|løperute|running|run)\b"#, options: .regularExpression) != nil {
-                if result.activity != local.activity {
-                    result.selectActivity(local.activity)
+            if let explicit = explicitActivity(text) {
+                if result.activity != explicit {
+                    result.selectActivity(explicit)
                     result.paceMinutesPerKilometer = local.paceMinutesPerKilometer
                 }
-                if local.activity == .running { result.hikePreference = nil }
+                if explicit == .running { result.hikePreference = nil }
             }
             if text.range(of: #"\b(grus|gravel|asfalt|asphalt|sti|trail)\b"#, options: .regularExpression) != nil {
                 result.surface = local.surface
