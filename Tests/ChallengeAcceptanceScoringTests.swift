@@ -213,4 +213,24 @@ final class ChallengeAcceptanceScoringTests: XCTestCase {
             participantID: live.participants[0].id
         ))
     }
+
+    func testConversationPinOnlyShowsUpcomingCompetitionsWithTheOtherParticipant() throws {
+        let now = originalStart.addingTimeInterval(-600)
+        let invited = challenge()
+        let owner = invited.creatorID
+        let guest = try XCTUnwrap(invited.participants.last?.userID)
+        XCTAssertTrue(ATHLTHDirectMessagePresentationPolicy.canPinCompetition(invited, owner: owner, friend: guest, now: now))
+        XCTAssertTrue(ATHLTHDirectMessagePresentationPolicy.canPinCompetition(invited, owner: guest, friend: owner, now: now))
+        XCTAssertFalse(ATHLTHDirectMessagePresentationPolicy.canPinCompetition(invited, owner: owner, friend: UUID(), now: now))
+        XCTAssertFalse(ATHLTHDirectMessagePresentationPolicy.canPinCompetition(invited, owner: owner, friend: guest, now: originalStart))
+        var changed = invited
+        changed.status = .cancelled
+        XCTAssertFalse(ATHLTHDirectMessagePresentationPolicy.canPinCompetition(changed, owner: owner, friend: guest, now: now))
+        changed.status = .upcoming
+        changed.participants[1].state = .declined
+        XCTAssertFalse(ATHLTHDirectMessagePresentationPolicy.canPinCompetition(changed, owner: owner, friend: guest, now: now))
+        changed.participants[1].state = .accepted
+        XCTAssertTrue(ATHLTHDirectMessagePresentationPolicy.canPinCompetition(changed, owner: owner, friend: guest, now: now))
+    }
+
 }
