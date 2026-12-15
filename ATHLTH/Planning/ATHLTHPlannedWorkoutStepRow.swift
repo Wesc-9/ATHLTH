@@ -211,19 +211,8 @@ struct ATHLTHPlannedWorkoutStepRow: View {
     @ViewBuilder
     private var stepArtwork: some View {
         if showsExerciseArtwork && !isPause {
-            if let entry = exerciseLibrary.entryForWorkoutArtwork(block),
-               entry.imageStartURL != nil || (entry.sourceIdentifier?.hasPrefix("athlth-core-") == true) {
-                ExerciseArtwork(entry: entry, size: 40).equatable()
-                    .accessibilityHidden(true)
-            } else {
-                Image(systemName: stepSymbol)
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze)
-                    .frame(width: 40, height: 40)
-                    .background(advancedColors ? ATHLTHAdvancedWorkoutPalette.neutralSurface : ATHLTHPlanDesign.selectedSurface,
-                                in: RoundedRectangle(cornerRadius: 8))
-                    .accessibilityHidden(true)
-            }
+            ATHLTHWorkoutMovementArtwork(entry: exerciseLibrary.entryForWorkoutArtwork(block),
+                symbol: stepSymbol, size: 40)
         } else {
             Image(systemName: stepSymbol)
                 .font(.system(size: isPause ? 13 : 17))
@@ -503,3 +492,74 @@ struct ATHLTHPlannedWorkoutStepRow: View {
             .clipped()
         }
     }
+
+
+// Shared single-image movement identity for the workout editor, competition
+// setup, review and result cards. No exercise details or history loaded here.
+struct ATHLTHWorkoutMovementArtwork: View {
+    @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
+    let entry: ExerciseLibraryEntry?
+    let symbol: String
+    var size: CGFloat = 40
+
+    var body: some View {
+        Group {
+            if let entry, entry.imageStartURL != nil || entry.exercise.imageURL != nil ||
+                entry.sourceIdentifier?.hasPrefix("athlth-core-") == true {
+                ExerciseArtwork(entry: entry, size: size).equatable()
+            } else {
+                Image(systemName: symbol)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHPlanDesign.accentInk)
+                    .frame(width: size, height: size)
+                    .background(advancedColors ? ATHLTHAdvancedWorkoutPalette.neutralSurface : ATHLTHPlanDesign.selectedSurface,
+                        in: RoundedRectangle(cornerRadius: 8))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Compact read-only counterpart of the editable workout step. Result
+/// controls are supplied by the host; this component never changes scoring.
+struct ATHLTHWorkoutMovementHeader: View {
+    let title: String
+    var detail: String = ""
+    var entry: ExerciseLibraryEntry? = nil
+    let symbol: String
+    var status: String? = nil
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            ATHLTHWorkoutMovementArtwork(entry: entry, symbol: symbol, size: 44)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !detail.isEmpty {
+                    Text(detail).font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let status, !status.isEmpty {
+                Text(status).font(.caption2.weight(.medium))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .multilineTextAlignment(.trailing)
+            }
+        }
+        .frame(minHeight: 52)
+    }
+}
+
+extension View {
+    func athlthWorkoutMovementSurface() -> some View {
+        background(ATHLTHPlanDesign.canvas, in: RoundedRectangle(cornerRadius: 15))
+            .overlay {
+                RoundedRectangle(cornerRadius: 15)
+                    .strokeBorder(ATHLTHPlanDesign.outline.opacity(0.65), lineWidth: 0.7)
+                    .allowsHitTesting(false)
+            }
+    }
+}

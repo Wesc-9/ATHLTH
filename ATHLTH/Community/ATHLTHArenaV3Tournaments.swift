@@ -1439,7 +1439,7 @@ struct ATHLTHTournamentCreator: View {
                         .frame(width: 28, height: 44)
                         .contentShape(Rectangle()).draggable(id.uuidString)
                         .accessibilityLabel("Dra for å flytte øvelsen")
-                    ATHLTHCompetitionExerciseArtwork(entry: exerciseLibrary.entry(withID: id),
+                    ATHLTHWorkoutMovementArtwork(entry: exerciseLibrary.entry(withID: id),
                         symbol: exerciseActivities[id]?.symbol ?? "dumbbell", size: 48)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(exerciseLibrary.entry(withID: id).map { exerciseLibrary.localizedExerciseName($0) }
@@ -1516,7 +1516,7 @@ struct ATHLTHTournamentCreator: View {
 
                 }
                 .padding(.horizontal, 12).padding(.vertical, 7)
-                .background(ATHLTHArenaV3Style.cream.opacity(0.65), in: RoundedRectangle(cornerRadius: 14))
+                .athlthWorkoutMovementSurface()
                 .dropDestination(for: String.self) { items, _ in
                     guard let raw = items.first, let source = UUID(uuidString: raw) else { return false }
                     return reorderCompetitionExercise(source, before: id)
@@ -1530,7 +1530,7 @@ struct ATHLTHTournamentCreator: View {
                             .frame(width: 28, height: 44)
                             .contentShape(Rectangle()).draggable(item.id.uuidString)
                             .accessibilityLabel("Dra for å flytte øvelsen")
-                        ATHLTHCompetitionExerciseArtwork(entry: item.libraryID.flatMap { exerciseLibrary.entry(withID: $0) },
+                        ATHLTHWorkoutMovementArtwork(entry: item.libraryID.flatMap { exerciseLibrary.entry(withID: $0) },
                             symbol: item.activity.symbol, size: 48)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(measureDisplayName(item))
@@ -1580,7 +1580,7 @@ struct ATHLTHTournamentCreator: View {
                         }))
                 }
                 .padding(.horizontal, 12).padding(.vertical, 7)
-                .background(ATHLTHArenaV3Style.cream.opacity(0.65), in: RoundedRectangle(cornerRadius: 14))
+                .athlthWorkoutMovementSurface()
                 .dropDestination(for: String.self) { items, _ in
                     guard let raw = items.first, let source = UUID(uuidString: raw) else { return false }
                     return reorderMeasure(source, before: item.id)
@@ -1613,7 +1613,7 @@ struct ATHLTHTournamentCreator: View {
                         Spacer()
                         Button("Bruk format") { applyTimedStrength() }.disabled(timedStrengthIDs.isEmpty)
                     }.font(.subheadline.weight(.semibold))
-                }.padding(12).background(Color.white, in: RoundedRectangle(cornerRadius: 12))
+                }.padding(12).background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 12))
                     .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(ATHLTHArenaV3Style.line, lineWidth: 0.8))
                     .tint(ATHLTHArenaV3Style.gold)
             }
@@ -2042,7 +2042,7 @@ struct ATHLTHTournamentCreator: View {
             .multilineTextAlignment(.center)
             .padding(.horizontal, 4).padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 68)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 12))
+            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(ATHLTHArenaV3Style.line, lineWidth: 0.8))
         }
         .accessibilityLabel("Løperute")
@@ -2067,7 +2067,7 @@ struct ATHLTHTournamentCreator: View {
             .padding(.horizontal, 4)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 68)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 12))
+            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(ATHLTHArenaV3Style.line, lineWidth: 0.8))
             .contentShape(Rectangle())
         }
@@ -2691,12 +2691,9 @@ struct ATHLTHTournamentCreator: View {
             ForEach(plannedMeasures) { item in
                 Divider()
                 VStack(alignment: .leading, spacing: 5) {
-                    Label(measureDisplayName(item), systemImage: item.activity.symbol)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHArenaV3Style.ink)
-                    Text(item.measure.title)
-                        .font(.subheadline)
-                        .foregroundStyle(ATHLTHArenaV3Style.secondary)
+                    ATHLTHWorkoutMovementHeader(title: measureDisplayName(item), detail: item.measure.title,
+                        entry: item.libraryID.flatMap { exerciseLibrary.entry(withID: $0) },
+                        symbol: item.activity.symbol)
                     Text(reviewMeasureDetails(item))
                         .font(.caption)
                         .foregroundStyle(ATHLTHArenaV3Style.secondary)
@@ -2719,12 +2716,11 @@ struct ATHLTHTournamentCreator: View {
             ForEach(competitionSettings.selectedExerciseIDs ?? [], id: \.self) { id in
                 Divider()
                 VStack(alignment: .leading, spacing: 5) {
-                    Label(rematchNames[id] ?? "Valgt øvelse", systemImage: exerciseActivities[id]?.symbol ?? "figure.mixed.cardio")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHArenaV3Style.ink)
-                    if let details = exerciseDetails[id] {
-                        reviewRow("Resultatmål", details.resultDescription)
-                    }
+                    ATHLTHWorkoutMovementHeader(
+                        title: exerciseLibrary.entry(withID: id).map { exerciseLibrary.localizedExerciseName($0) } ?? rematchNames[id] ?? "Valgt øvelse",
+                        detail: exerciseDetails[id]?.resultDescription ?? "",
+                        entry: exerciseLibrary.entry(withID: id),
+                        symbol: exerciseActivities[id]?.symbol ?? "figure.mixed.cardio")
                     if let goal = competitionSettings.race.goal(for: id), competitionSettings.race.effectiveScoringMode.needsGoal {
                         reviewRow("Mål", goal.formatted())
                     }
@@ -2815,14 +2811,14 @@ struct ATHLTHTournamentCreator: View {
     }
 
     private var reviewAgreement: some View {
-        reviewCard("Avtalte regler og premier", symbol: "checkmark.shield") {
+        reviewCard("Tilleggsavtaler", symbol: "checkmark.shield") {
             let terms = competitionSettings.agreement
             if !terms.allowed.isEmpty { reviewRow("Tillatt", terms.allowed) }
             if !terms.prohibited.isEmpty { reviewRow("Ikke tillatt", terms.prohibited) }
             if !terms.firstPrize.isEmpty { reviewRow("Premie – 1. plass", terms.firstPrize) }
             if !terms.secondPrize.isEmpty { reviewRow("Premie – 2. plass", terms.secondPrize) }
             if !terms.thirdPrize.isEmpty { reviewRow("Premie – 3. plass", terms.thirdPrize) }
-            if !terms.loserConsequence.isEmpty { reviewRow("Frivillig konsekvens", terms.loserConsequence) }
+            if !terms.loserConsequence.isEmpty { reviewRow("Avtale etter konkurransen", terms.loserConsequence) }
         }
     }
 
@@ -3180,7 +3176,7 @@ private struct ATHLTHCompetitionMeasureEditor: View {
                     VStack(alignment: .leading, spacing: 12) {
                         let entry = draft.libraryID.flatMap { library.entry(withID: $0) }
                         HStack(spacing: 12) {
-                            ATHLTHCompetitionExerciseArtwork(entry: entry, symbol: draft.activity.symbol, size: 80)
+                            ATHLTHWorkoutMovementArtwork(entry: entry, symbol: draft.activity.symbol, size: 80)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(draft.activity.title.uppercased()).font(.caption.weight(.medium))
                                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
@@ -3340,32 +3336,4 @@ private struct ATHLTHCompetitionMeasureEditor: View {
 }
 
 /// Existing exercise artwork, downsampled for the competition card.
-private struct ATHLTHCompetitionExerciseArtwork: View {
-    let entry: ExerciseLibraryEntry?
-    let symbol: String
-    let size: CGFloat
 
-    var body: some View {
-        Group {
-            if let url = entry?.imageStartURL ?? entry?.exercise.imageURL {
-                if url.isFileURL {
-                    ATHLTHLocalExerciseThumbnailView(url: url, size: size, fallbackSymbol: symbol, fitsImage: true)
-                } else {
-                    AsyncImage(url: url) { phase in
-                        if case .success(let image) = phase {
-                            image.resizable().scaledToFit()
-                        } else { fallback }
-                    }
-                }
-            } else { fallback }
-        }
-        .frame(width: size, height: size)
-        .background(ATHLTHArenaV3Style.cream, in: RoundedRectangle(cornerRadius: 12))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .accessibilityHidden(true)
-    }
-
-    private var fallback: some View {
-        Image(systemName: symbol).font(.title2).foregroundStyle(ATHLTHArenaV3Style.gold)
-    }
-}

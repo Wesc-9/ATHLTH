@@ -13,6 +13,8 @@ struct ATHLTHTournamentCompetitionRulesSection: View {
     @State private var showingMeetingPoint = false
     @State private var expandedAccess = false
     @State private var expandedAgreement = false
+    @State private var expandedPrizes = false
+    @State private var expandedFollowup = false
     @State private var expandedEnvironments = false
     @State private var datePickerReference = Date()
 
@@ -336,34 +338,48 @@ struct ATHLTHTournamentCompetitionRulesSection: View {
             .background(ATHLTHArenaV3Style.panel())
 
             }
-            DisclosureGroup(
-                "Regler, premier og frivillig straff",
-                isExpanded: $expandedAgreement
-            ) {
+            DisclosureGroup(isExpanded: $expandedAgreement) {
                 if expandedAgreement {
-                    VStack(alignment: .leading, spacing: 12) {
-                        entry("Dette er lov", text: $settings.agreement.allowed,
-                              hint: "F.eks. ute og tredemølle, tillatt utstyr")
-                        entry("Dette er ikke lov", text: $settings.agreement.prohibited,
-                              hint: "F.eks. manuell registrering eller hjelp fra andre")
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Legg til det dere ønsker å avtale utover konkurransereglene. Alle feltene er valgfrie.")
+                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        entry("Tillatte hjelpemidler", text: $settings.agreement.allowed,
+                              hint: "Utstyr, underlag eller andre avklaringer")
+                        entry("Avgrensninger", text: $settings.agreement.prohibited,
+                              hint: "Eventuelle ekstra begrensninger")
                         Divider()
-                        entry("Premie – 1. plass",
-                              text: $settings.agreement.firstPrize,
-                              hint: "Valgfritt")
-                        entry("Premie – 2. plass",
-                              text: $settings.agreement.secondPrize,
-                              hint: "Valgfritt")
-                        entry("Premie – 3. plass",
-                              text: $settings.agreement.thirdPrize,
-                              hint: "Valgfritt")
-                        entry("Frivillig konsekvens for taper",
-                              text: $settings.agreement.loserConsequence,
-                              hint: "Valgfritt – må være trygt og lovlig")
-                        Text("Premier og konsekvenser er kun frivillige avtaler mellom deltakerne. ATHLTH krever ikke inn penger og gjennomfører ingen straff. Alle må godkjenne vilkårene før start.")
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHArenaV3Style.secondary)
+                        DisclosureGroup("Premier og utmerkelser", isExpanded: $expandedPrizes) {
+                            VStack(alignment: .leading, spacing: 10) {
+                                entry("1. plass", text: $settings.agreement.firstPrize, hint: "Valgfritt")
+                                if !isDuel || !settings.agreement.secondPrize.isEmpty {
+                                    entry("2. plass", text: $settings.agreement.secondPrize, hint: "Valgfritt")
+                                }
+                                if !isDuel || !settings.agreement.thirdPrize.isEmpty {
+                                    entry("3. plass", text: $settings.agreement.thirdPrize, hint: "Valgfritt")
+                                }
+                            }.padding(.top, 8)
+                        }
+                        DisclosureGroup("Avtale etter konkurransen", isExpanded: $expandedFollowup) {
+                            entry("Frivillig oppfølging", text: $settings.agreement.loserConsequence,
+                                  hint: "F.eks. planlegge neste fellesøkt")
+                                .padding(.top, 8)
+                        }
+                        Text("Eventuelle tilleggsavtaler må være trygge, lovlige og godkjennes av alle før start. ATHLTH administrerer ikke premier eller oppfølging.")
+                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     }
                     .padding(.top, 10)
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "checkmark.shield")
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .frame(width: 28)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Tilleggsavtaler").font(.subheadline.weight(.semibold))
+                        Text(settings.agreement.hasTerms ? "Avtaler lagt til" : "Valgfritt · premier og øvrige avtaler")
+                            .font(.caption.weight(.regular))
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
                 }
             }
             .font(.subheadline.weight(.semibold))
@@ -375,6 +391,10 @@ struct ATHLTHTournamentCompetitionRulesSection: View {
         .foregroundStyle(ATHLTHArenaV3Style.ink)
         .font(.subheadline)
         .tint(ATHLTHArenaV3Style.gold)
+        .onAppear {
+            expandedPrizes = !settings.agreement.firstPrize.isEmpty || !settings.agreement.secondPrize.isEmpty || !settings.agreement.thirdPrize.isEmpty
+            expandedFollowup = !settings.agreement.loserConsequence.isEmpty
+        }
         .onChange(of: settings.startMode) { _, value in
             if value == .scheduled && settings.startsAt == nil {
                 settings.startsAt = Date().addingTimeInterval(86_400)
@@ -400,7 +420,7 @@ struct ATHLTHTournamentCompetitionRulesSection: View {
                 .lineLimit(1...3)
                 .font(.subheadline.weight(.regular))
                 .padding(11)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: 12))
+                .athlthWorkoutMovementSurface()
                 .onChange(of: text.wrappedValue) { _, value in
                     if value.count > 500 {
                         text.wrappedValue = String(value.prefix(500))

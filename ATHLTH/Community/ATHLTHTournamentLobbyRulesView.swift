@@ -224,7 +224,7 @@ struct ATHLTHTournamentLobbyRulesView: View {
                     !tournament.loserConsequence.isEmpty {
                     Divider().opacity(0.5)
                     VStack(alignment: .leading, spacing: 7) {
-                        Text("Vilkår, premier og frivillig konsekvens")
+                        Text("Tilleggsavtaler")
                             .font(.subheadline.weight(.semibold))
                         if !tournament.allowedActions.isEmpty {
                             ruleLine("Tillatt", tournament.allowedActions)
@@ -242,9 +242,9 @@ struct ATHLTHTournamentLobbyRulesView: View {
                             ruleLine("3. plass", tournament.prizeThird)
                         }
                         if !tournament.loserConsequence.isEmpty {
-                            ruleLine("Taper", tournament.loserConsequence)
+                            ruleLine("Avtale etter konkurransen", tournament.loserConsequence)
                         }
-                        Text("Dette er frivillige avtaler. ATHLTH håndhever ikke straff eller utbetaler premier.")
+                        Text("Tilleggsavtalene er frivillige og krever deltakernes samtykke. ATHLTH administrerer ikke premier eller oppfølging.")
                             .font(.caption)
                             .foregroundStyle(ATHLTHArenaV3Style.secondary)
                     }
@@ -321,7 +321,7 @@ struct ATHLTHTournamentLobbyRulesView: View {
                 }
                 .disabled(acknowledged || busy)
                 .opacity(acknowledged ? 0.75 : 1)
-                Text("Du må godkjenne øvelser, frister, poengberegning og konsekvenser ved uteblivelse før du kan trykke Klar.")
+                Text("Godkjenn øvelser, frister, poengberegning og eventuelle tilleggsavtaler før du markerer deg klar.")
                     .font(.caption)
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
             }

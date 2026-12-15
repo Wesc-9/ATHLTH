@@ -4,6 +4,7 @@ import SwiftUI
 /// calendar. One missing completion causes a walkover after the server cutoff.
 struct ATHLTHTournamentMyExercisesView: View {
     @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     let tournament: ATHLTHTournamentRemote
     let matches: [ATHLTHTournamentRemoteMatch]
     let userID: UUID
@@ -193,11 +194,9 @@ struct ATHLTHTournamentMyExercisesView: View {
 
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center,spacing: 10) {
-                Image(systemName: recorded
-                      ? "checkmark.circle.fill"
-                      : slot.state == "walkover"
-                      ? "flag.fill" : "circle")
-                    .foregroundStyle(ATHLTHArenaV3Style.gold)
+                ATHLTHWorkoutMovementArtwork(entry: candidate?.exerciseID.flatMap { exerciseLibrary.entry(withID: $0) },
+                    symbol: candidate.flatMap { exerciseDetails[$0.lookupID]?.activity.symbol } ?? "figure.mixed.cardio",
+                    size: 44)
                 VStack(alignment: .leading,spacing: 4) {
                     Text(candidate.flatMap {
                         exerciseNames[$0.lookupID]
@@ -313,9 +312,9 @@ struct ATHLTHTournamentMyExercisesView: View {
             if let candidate, let detail = exerciseDetails[candidate.lookupID], detail.activity == .running {
                 runningPaceResults(slot: slot, detail: detail, opponentID: opponentID)
             }
-            Divider().opacity(0.45)
-
         }
+        .padding(10)
+        .athlthWorkoutMovementSurface()
     }
 
     @ViewBuilder

@@ -2,6 +2,8 @@ import SwiftUI
 import PhotosUI
 import ImageIO
 import UIKit
+import CoreTransferable
+import UniformTypeIdentifiers
 
 private let athlthCompetitionDeviceVerificationUnavailable =
     "Konkurransen krever verifisert opptaksenhet. ATHLTH kan ennå ikke bekrefte enheten for konkurranser, så resultatet kan ikke sendes inn."
@@ -651,13 +653,9 @@ private struct ATHLTHSharedEventProgressView: View {
     }
     private func exerciseCard(_ exercise: ATHLTHSharedEventExerciseRow) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("ØVELSE \(exercise.sortOrder)").font(ATHLTHTrainDesign.cardEyebrow).tracking(1.2)
-                Spacer()
-                Text(exercise.stateLabel).font(.caption.weight(.medium))
-            }.foregroundStyle(ATHLTHTrainDesign.bronze)
-            Text(exercise.title).font(ATHLTHTrainDesign.cardTitle)
-            Text(exercise.instruction).font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            ATHLTHWorkoutMovementHeader(title: exercise.title, detail: exercise.instruction,
+                symbol: ATHLTHTournamentActivity(rawValue: exercise.activity)?.symbol ?? "figure.mixed.cardio",
+                status: exercise.stateLabel)
             if exercise.activity == "strength" {
                 Label("Manuell registrering · bygger på tillit. Ingen automatisk verifisering.", systemImage: "info.circle")
                     .font(.caption2).foregroundStyle(ATHLTHTrainDesign.secondary)
@@ -742,7 +740,7 @@ private struct ATHLTHSharedEventProgressView: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }.buttonStyle(.plain)
             }
-        }.padding(15).athlthTrainEditorialCard()
+        }.padding(13).athlthWorkoutMovementSurface()
     }
     @MainActor private func preparePersonalGhost(_ exercise: ATHLTHSharedEventExerciseRow) async {
         guard !preparingGhost else { return }
@@ -1149,30 +1147,10 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                 photoLoading = true
                 defer { if photoItem == item { photoLoading = false } }
                 do {
-                    guard let data = try await item.loadTransferable(type: Data.self), data.count <= 25_000_000,
-                          !Task.isCancelled, ownsReport, photoItem == item else { return }
-                    guard let image = CGImageSourceCreateWithData(data as CFData, nil),
-                          let thumbnail = CGImageSourceCreateThumbnailAtIndex(image, 0, [
-                            kCGImageSourceCreateThumbnailFromImageAlways: true,
-                            kCGImageSourceCreateThumbnailWithTransform: true,
-                            kCGImageSourceThumbnailMaxPixelSize: 768,
-                            kCGImageSourceShouldCacheImmediately: true
-                          ] as CFDictionary) else {
-                        photoError = "Kunne ikke lese bildet."
-                        return
-                    }
-                    let rendered = UIImage(cgImage: thumbnail)
-                    var result: Data?
-                    for quality: CGFloat in [0.55, 0.35, 0.2, 0.1] {
-                        if let jpeg = rendered.jpegData(compressionQuality: quality),
-                           jpeg.count <= ATHLTHCompetitionManualDistancePolicy.maximumPhotoBytes {
-                            result = jpeg
-                            break
-                        }
-                    }
+                    let imported = try await item.loadTransferable(type: ATHLTHCompetitionEvidenceImage.self)
                     guard !Task.isCancelled, ownsReport, photoItem == item else { return }
-                    photoJPEG = result
-                    if result == nil { photoError = "Bildet er for stort. Velg et enklere bilde." }
+                    photoJPEG = imported?.jpeg
+                    if imported == nil { photoError = "Kunne ikke klargjøre bildet. Prøv et annet bilde." }
                 } catch {
                     guard !Task.isCancelled, ownsReport, photoItem == item else { return }
                     photoError = "Kunne ikke laste bildet."
@@ -1467,5 +1445,39 @@ enum ATHLTHCompetitionPersonalGhostPolicy {
               rules.endDate.map({ Date() < $0 }) ?? true,
               tournament.raceSignalAt.map({ Date() >= $0 }) ?? true else { return false }
         return supportsTarget(activity: exercise.activity, metric: exercise.metric, target: exercise.targetValue)
+    }
+}
+
+// Import the temporary Photos file, not its entire original Data payload.
+// The only retained object is the small, metadata-free review JPEG.
+private struct ATHLTHCompetitionEvidenceImage: Transferable, Sendable {
+    let jpeg: Data
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .image, shouldAttemptToOpenInPlace: true) { received in
+            try Task.checkCancellation()
+            guard let source = CGImageSourceCreateWithURL(received.file as CFURL,
+                [kCGImageSourceShouldCache: false] as CFDictionary) else {
+                throw URLError(.cannotDecodeContentData)
+            }
+            for pixels in [1024, 768, 512, 384, 256] {
+                try Task.checkCancellation()
+                guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: pixels,
+                    kCGImageSourceShouldCacheImmediately: true
+                ] as CFDictionary) else { continue }
+                for quality in [0.72, 0.5, 0.32, 0.15] {
+                    let bytes = NSMutableData()
+                    guard let destination = CGImageDestinationCreateWithData(bytes, UTType.jpeg.identifier as CFString, 1, nil) else { continue }
+                    CGImageDestinationAddImage(destination, image,
+                        [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+                    if CGImageDestinationFinalize(destination), bytes.length <= ATHLTHCompetitionManualDistancePolicy.maximumPhotoBytes {
+                        return Self(jpeg: bytes as Data)
+                    }
+                }
+            }
+            throw URLError(.cannotDecodeContentData)
+        }
     }
 }
