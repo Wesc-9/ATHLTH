@@ -4567,7 +4567,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     ) {
         // Preserve the complete existing workout, including its extras, using
         // the same native snapshot bridge as editing an existing plan.
-        let blueprint = ATHLTHPlanStructuredWorkoutBlueprint.editingSnapshot(workout)
+        var blueprint = ATHLTHPlanStructuredWorkoutBlueprint.editingSnapshot(workout)
+        blueprint.sourceSessionID = nil
         guard blueprint.isValid else {
             creationError = ATHLTHLocalization.choose(
                 english: "This workout has no editable exercise or running steps.",
@@ -5918,6 +5919,12 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 transferPlanWorkout(day: day, index: index, targets: targets, move: move)
             },
             onReviewWithCoach: { startCoachRemaining(returnToReview: false) },
+            onSaveWorkoutToLibrary: { day, index in
+                let workouts = planWorkouts(key: weekDayKey(day))
+                guard workouts.indices.contains(index), workouts[index].isValid, session.signedIn else { return false }
+                _ = session.saveSharedWorkout(workouts[index].applying(to: nil))
+                return true
+            },
             onEditBlock: { day, workoutIndex, blockIndex in
                 editPreviewWorkout(
                     day, index: workoutIndex, focusedBlockIndex: blockIndex
@@ -6054,7 +6061,16 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
               !move || targets.count == 1 else { return false }
         var original = planWorkouts(key: source)
         guard original.indices.contains(index), original[index].isValid else { return false }
-        let workout = original[index]
+        var workout = original[index]
+        // Copies are new occurrences. A move keeps the original occurrence ID.
+        if !move { workout.sourceSessionID = nil }
+        if isEditingExisting && !editingReusablePlan {
+            let today = Calendar.current.startOfDay(for: Date())
+            if move && dateForWeekDay(day, weekIndex: selectedPlanWeekIndex) < today { return false }
+            guard targets.allSatisfy({
+                dateForWeekDay(($0 - 1) % 7 + 1, weekIndex: ($0 - 1) / 7) >= today
+            }) else { return false }
+        }
         // Append to each destination; never overwrite an existing workout.
         // The saved plan's existing version/history guard still applies.
         for target in targets.sorted() {
@@ -9133,10 +9149,30 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         dismiss()
     }
 
+    private func validateChangedPlanWorkouts() -> Bool {
+        let changed = weekDayEdits.filter { key, edit in
+            (1...weekCount * 7).contains(key) && edit != initialEditDays[key] &&
+                edit.isRestDay != true && edit.removeAllWorkouts != true
+        }
+        let invalid = changed.values.contains { edit in
+            ([edit.detailedWorkout].compactMap { $0 } + (edit.additionalDetailedWorkouts ?? [])).contains {
+                !$0.isValid || !(5...240).contains($0.durationMinutes) ||
+                    !ATHLTHPlanDraftValidator.nativeBlockIssues($0.blocks).isEmpty
+            }
+        }
+        if invalid {
+            creationError = ATHLTHLocalization.choose(
+                english: "A changed workout contains invalid training targets. Open the workout and review its settings before saving.",
+                norwegian: "En endret økt har ugyldige treningsmål. Åpne økten og kontroller innstillingene før du lagrer.")
+        }
+        return !invalid
+    }
+
     private func createPlan(
         seedSuggestedWeek: Bool
     ) {
-        guard canCreatePlan, !isCreatingPlan, !completedPlanCreation else {
+        guard canCreatePlan, !isCreatingPlan, !completedPlanCreation,
+              validateChangedPlanWorkouts() else {
             return
         }
         if let editingPlan {
