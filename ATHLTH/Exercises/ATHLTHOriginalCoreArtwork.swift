@@ -31,15 +31,15 @@ struct ATHLTHOriginalCoreArtwork: View {
                                   cornerRadius: max(12, width * 0.17))
             context.fill(background, with: .linearGradient(
                 Gradient(colors: [
-                    Color(red: 0.92, green: 0.97, blue: 0.96),
-                    Color(red: 0.77, green: 0.89, blue: 0.87)
+                    Color(red: 0.96, green: 0.92, blue: 0.88),
+                    Color(red: 0.94, green: 0.89, blue: 0.84)
                 ]), startPoint: CGPoint(x: 0, y: 0),
                 endPoint: CGPoint(x: width, y: height)))
 
             var floor = Path()
             floor.move(to: CGPoint(x: width * 0.08, y: height * 0.90))
             floor.addLine(to: CGPoint(x: width * 0.93, y: height * 0.90))
-            context.stroke(floor, with: .color(Color(red: 0.32, green: 0.54, blue: 0.53)
+            context.stroke(floor, with: .color(Color(red: 0.35, green: 0.29, blue: 0.25)
                 .opacity(0.28)), lineWidth: max(1, width * 0.012))
 
             func line(_ a: CGPoint, _ b: CGPoint, color: Color, thick: CGFloat) {
@@ -50,9 +50,9 @@ struct ATHLTHOriginalCoreArtwork: View {
                                style: StrokeStyle(lineWidth: max(2, thick * width),
                                                   lineCap: .round, lineJoin: .round))
             }
-            let deep = Color(red: 0.10, green: 0.24, blue: 0.28)
-            let limb = Color(red: 0.15, green: 0.36, blue: 0.39)
-            let highlight = Color(red: 0.18, green: 0.65, blue: 0.54)
+            let deep = Color(red: 0.18, green: 0.16, blue: 0.15)
+            let limb = Color(red: 0.27, green: 0.23, blue: 0.20)
+            let highlight = Color(red: 0.70, green: 0.52, blue: 0.34)
             let j = pose.joints
             guard j.count == 11 else { return }
 

@@ -4838,7 +4838,7 @@ struct ExerciseArtwork: View, Equatable {
         Group {
             if let slug = entry.sourceIdentifier,
                entry.source == .athlthCatalog,
-               slug.hasPrefix("athlth-core-") {
+               slug.hasPrefix("athlth-core-"), entry.imageStartURL == nil {
                 // Distinct royalty-free local artwork for all 20 originals.
                 ATHLTHOriginalCoreArtwork(slug: slug)
             } else if let url = entry.imageStartURL {
@@ -4871,7 +4871,7 @@ struct ExerciseArtwork: View, Equatable {
             }
         }
         .frame(width: size, height: size)
-        .background(ExerciseMuscleGalleryTile.skyBlue)
+        .background(ATHLTHPlanDesign.warmCanvas)
         .clipShape(RoundedRectangle(cornerRadius: min(size * 0.18, 20)))
     }
 

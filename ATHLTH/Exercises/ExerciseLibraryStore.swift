@@ -2732,6 +2732,7 @@ final class ExerciseLibraryStore: ObservableObject {
     /// no extra visible duplicate exercise is introduced for new users.
     private static var historicalCoreExercises: [ExerciseLibraryEntry] {
         originalCoreSlugs.map { slug in
+            let artwork = nativeArtworkPair(for: slug, in: originalArtworkIndex)
             let name = slug.replacingOccurrences(of: "athlth-core-", with: "")
                 .split(separator: "-").map { $0.capitalized }.joined(separator: " ")
             let id = stableUUID(for: "athlth-core:" +
@@ -2748,7 +2749,7 @@ final class ExerciseLibraryStore: ObservableObject {
                 id: id, exercise: exercise, source: .athlthCatalog,
                 sourceIdentifier: slug, summary: instructions.joined(separator: " "),
                 tips: [], category: "core", difficulty: "All levels",
-                bodyPart: "Core", imageStartURL: nil, imagePeakURL: nil
+                bodyPart: "Core", imageStartURL: artwork?.start, imagePeakURL: artwork?.peak
             )
         }
     }
