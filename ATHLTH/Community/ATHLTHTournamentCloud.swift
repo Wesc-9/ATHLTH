@@ -586,6 +586,18 @@ struct ATHLTHTournamentCloudService {
                           userInfo: [NSLocalizedDescriptionKey: "Velg kun tilgjengelige konkurransegrener: løping, gange eller styrke."])
         }
         var publicationSettings = draft.competitionSettings
+        // New workout-based shared events opt in only when the complete
+        // unanimous-review server contract is available. Older events keep
+        // their frozen rules, and no existing training data is modified.
+        if draft.singleEventMode, publicationSettings.race.discipline == .workout,
+           draft.allowedActivities.contains(where: { $0 == .running || $0 == .walking }) {
+            if await ATHLTHTournamentSingleEventCloud().manualDistanceReviewAvailable() {
+                publicationSettings.race.manualDistanceReview = true
+            } else if publicationSettings.race.manualDistanceReview == true {
+                throw NSError(domain: "ATHLTHCompetition", code: 6,
+                    userInfo: [NSLocalizedDescriptionKey: "Godkjenning av manuell distanse er ikke tilgjengelig på serveren."])
+            }
+        }
         if !publicationSettings.race.plannedMeasures.isEmpty {
             publicationSettings.normalizeEditorSelections()
         }

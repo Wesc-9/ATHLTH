@@ -238,6 +238,64 @@ private struct ATHLTHSharedManualStrengthParams: Encodable {
     let p_evidence: String
 }
 
+/// Lightweight status; the actual photo is fetched only when requested.
+struct ATHLTHManualDistanceReview: Decodable, Identifiable {
+    let candidateID: UUID
+    let athleteID: UUID
+    let meters: Double
+    let indoor: Bool
+    let hasPhoto: Bool
+    let approvedCount: Int
+    let requiredCount: Int
+    let canReview: Bool
+    var id: String { candidateID.uuidString + athleteID.uuidString }
+    enum CodingKeys: String, CodingKey {
+        case candidateID = "candidate_id"
+        case athleteID = "athlete_id"
+        case meters, indoor
+        case hasPhoto = "has_photo"
+        case approvedCount = "approved_count"
+        case requiredCount = "required_count"
+        case canReview = "can_review"
+    }
+}
+
+private struct ATHLTHManualDistanceSubmitParams: Encodable {
+    let p_tournament: UUID
+    let p_candidate: UUID
+    let p_meters: Double
+    let p_indoor: Bool
+    let p_evidence: String
+    let p_photo_base64: String?
+    enum CodingKeys: String, CodingKey {
+        case p_tournament, p_candidate, p_meters, p_indoor, p_evidence, p_photo_base64
+    }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(p_tournament, forKey: .p_tournament)
+        try c.encode(p_candidate, forKey: .p_candidate)
+        try c.encode(p_meters, forKey: .p_meters)
+        try c.encode(p_indoor, forKey: .p_indoor)
+        try c.encode(p_evidence, forKey: .p_evidence)
+        try c.encode(p_photo_base64, forKey: .p_photo_base64)
+    }
+}
+
+private struct ATHLTHManualDistancePhotoParams: Encodable {
+    let p_tournament: UUID
+    let p_candidate: UUID
+    let p_athlete: UUID
+}
+
+enum ATHLTHCompetitionManualDistancePolicy {
+    static let maximumPhotoBytes = 120_000
+    static func accepts(meters: Double, targetSeconds: Double?) -> Bool {
+        guard let targetSeconds, targetSeconds.isFinite, targetSeconds > 0, targetSeconds <= 86_400,
+              meters.isFinite, meters > 0, meters <= 500_000 else { return false }
+        return meters <= targetSeconds * 60 / 3.6
+    }
+}
+
 private struct ATHLTHSharedEventReviewParams: Encodable {
     let p_tournament: UUID
     let p_candidate: UUID
@@ -255,6 +313,38 @@ extension ATHLTHTournamentSingleEventCloud {
             p_tournament: tournamentID, p_candidate: candidateID, p_score: score,
             p_evidence: evidence, p_source_workout: sourceWorkoutID)).execute()
     }
+    func manualDistanceReviewAvailable() async -> Bool {
+        do {
+            let available: Bool = try await client.rpc("athlth_manual_distance_review_available").execute().value
+            return available
+        } catch { return false }
+    }
+
+    func submitManualDistance(tournamentID: UUID, candidateID: UUID, meters: Double,
+                              indoor: Bool, evidence: String, photo: Data?) async throws {
+        guard photo.map({ $0.count <= ATHLTHCompetitionManualDistancePolicy.maximumPhotoBytes }) ?? true else {
+            throw URLError(.dataLengthExceedsMaximum)
+        }
+        // Do not retry with the legacy result endpoint. A missing server
+        // capability must never result in automatic approval of a correction.
+        try await client.rpc("athlth_shared_manual_distance_submit", params: ATHLTHManualDistanceSubmitParams(
+            p_tournament: tournamentID, p_candidate: candidateID, p_meters: meters,
+            p_indoor: indoor, p_evidence: evidence, p_photo_base64: photo?.base64EncodedString())).execute()
+    }
+
+    func manualDistanceReviews(tournamentID: UUID) async throws -> [ATHLTHManualDistanceReview] {
+        try await client.rpc("athlth_shared_manual_distance_list",
+            params: ATHLTHTournamentSingleEventIDParams(p_tournament: tournamentID)).execute().value
+    }
+
+    func manualDistancePhoto(tournamentID: UUID, candidateID: UUID, athleteID: UUID) async throws -> Data? {
+        let base64: String? = try await client.rpc("athlth_shared_manual_distance_photo",
+            params: ATHLTHManualDistancePhotoParams(p_tournament: tournamentID, p_candidate: candidateID, p_athlete: athleteID)).execute().value
+        guard let base64, base64.count <= 160_000, let data = Data(base64Encoded: base64),
+              data.count <= ATHLTHCompetitionManualDistancePolicy.maximumPhotoBytes else { return nil }
+        return data
+    }
+
     func submitManualStrength(tournamentID: UUID, candidateID: UUID,
                               attempts: [ATHLTHManualStrengthAttempt], evidence: String) async throws {
         try await client.rpc("athlth_shared_event_submit_manual_strength", params: ATHLTHSharedManualStrengthParams(

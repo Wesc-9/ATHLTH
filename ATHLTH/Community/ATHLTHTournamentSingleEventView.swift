@@ -1,4 +1,7 @@
 import SwiftUI
+import PhotosUI
+import ImageIO
+import UIKit
 
 private let athlthCompetitionDeviceVerificationUnavailable =
     "Konkurransen krever verifisert opptaksenhet. ATHLTH kan ennå ikke bekrefte enheten for konkurranser, så resultatet kan ikke sendes inn."
@@ -420,6 +423,9 @@ private struct ATHLTHSharedEventProgressView: View {
     let onChanged: () async -> Void
     @State private var rows: [ATHLTHSharedEventExerciseRow] = []
     @State private var standings: [ATHLTHTournamentSingleEventResult] = []
+    @State private var manualDistanceReviews: [ATHLTHManualDistanceReview] = []
+    @State private var evidencePhoto: UIImage?
+    @State private var evidencePhotoRow: String?
     @State private var reporting: ATHLTHSharedEventExerciseRow?
     @State private var errorMessage: String?
     @State private var busy = false
@@ -563,6 +569,11 @@ private struct ATHLTHSharedEventProgressView: View {
                         attempts: attempts, evidence: note)
                     await reload()
                     await onChanged()
+                }, onSubmitManualDistance: { meters, indoor, note, photo in
+                    try await cloud.submitManualDistance(tournamentID: tournament.id, candidateID: item.candidateID,
+                        meters: meters, indoor: indoor, evidence: note, photo: photo)
+                    await reload()
+                    await onChanged()
                 }) { score, note, source in
                     try await cloud.submitShared(tournamentID: tournament.id, candidateID: item.candidateID,
                         score: score, evidence: note, sourceWorkoutID: source)
@@ -654,6 +665,7 @@ private struct ATHLTHSharedEventProgressView: View {
                     .font(.caption)
             }
             ForEach(rows.filter { $0.candidateID == exercise.candidateID }) { result in
+                let manual = manualDistanceReviews.first { $0.candidateID == result.candidateID && $0.athleteID == result.userID }
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
                         Text(result.userID == userID ? "Du" : names[result.userID] ?? "Utøver")
@@ -665,6 +677,27 @@ private struct ATHLTHSharedEventProgressView: View {
                             Text(result.score.map { $0.formatted() + " " + result.unit } ?? result.stateLabel)
                         }
                     }.font(.caption)
+                    if let manual {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Label(manual.indoor ? "Manuell innendørsdistanse" : "Manuell distanse", systemImage: "ruler")
+                                .font(.caption.weight(.semibold))
+                            Text((manual.meters / 1000).formatted(.number.precision(.fractionLength(0...3))) + " km · \(manual.approvedCount)/\(manual.requiredCount) godkjent")
+                                .font(.caption)
+                            if manual.hasPhoto {
+                                Button {
+                                    Task { await loadDistancePhoto(manual) }
+                                } label: {
+                                    Label("Vis bildebevis", systemImage: "photo")
+                                        .font(.caption.weight(.semibold))
+                                }
+                                if evidencePhotoRow == manual.id, let evidencePhoto {
+                                    Image(uiImage: evidencePhoto).resizable().scaledToFit()
+                                        .frame(maxHeight: 240).clipShape(RoundedRectangle(cornerRadius: 10))
+                                }
+                            }
+                            Text("Kun konkurranseresultat · HealthKit er uendret.").font(.caption2)
+                        }.foregroundStyle(ATHLTHTrainDesign.secondary)
+                    }
                     if result.progress == "auto_approved" {
                         Text("Godkjent automatisk etter svarfrist").font(.caption2).foregroundStyle(ATHLTHTrainDesign.secondary)
                     }
@@ -771,7 +804,11 @@ private struct ATHLTHSharedEventProgressView: View {
     }
 
     private func mayReview(_ result: ATHLTHSharedEventExerciseRow, own: ATHLTHSharedEventExerciseRow) -> Bool {
-        guard tournament.status == "active", result.progress == "submitted", result.score != nil else { return false }
+        guard tournament.status == "active", result.progress == "submitted" else { return false }
+        if let manual = manualDistanceReviews.first(where: {
+            $0.candidateID == result.candidateID && $0.athleteID == result.userID
+        }) { return manual.canReview }
+        guard result.score != nil else { return false }
         if tournament.isDuel {
             return result.userID != userID && ["submitted", "approved", "auto_approved", "missed"].contains(own.progress)
         }
@@ -788,6 +825,19 @@ private struct ATHLTHSharedEventProgressView: View {
             guard !Task.isCancelled, session.signedIn, session.profile.userID == userID else { return }
             rows = refreshedRows
             standings = refreshedStandings
+            if tournament.status == "active", refreshedRows.contains(where: { $0.metric == "duration" && ($0.activity == "running" || $0.activity == "walking") }) {
+                let refreshedReviews = try? await cloud.manualDistanceReviews(tournamentID: tournament.id)
+                guard !Task.isCancelled, session.signedIn, session.profile.userID == userID else { return }
+                manualDistanceReviews = refreshedReviews ?? []
+                if !manualDistanceReviews.contains(where: { $0.id == evidencePhotoRow && $0.hasPhoto }) {
+                    evidencePhoto = nil
+                    evidencePhotoRow = nil
+                }
+            } else {
+                manualDistanceReviews = []
+                evidencePhoto = nil
+                evidencePhotoRow = nil
+            }
             if !reportedCompletion && tournament.status == "active" &&
                 (standings.contains(where: { $0.rank != nil }) ||
                  (!rows.isEmpty && rows.allSatisfy { $0.progress == "missed" })) {
@@ -801,6 +851,22 @@ private struct ATHLTHSharedEventProgressView: View {
             }
         }
     }
+    @MainActor private func loadDistancePhoto(_ review: ATHLTHManualDistanceReview) async {
+        guard session.signedIn, session.profile.userID == userID else { return }
+        if evidencePhotoRow == review.id { evidencePhoto = nil; evidencePhotoRow = nil; return }
+        evidencePhoto = nil
+        evidencePhotoRow = review.id
+        do {
+            let data = try await cloud.manualDistancePhoto(tournamentID: tournament.id,
+                candidateID: review.candidateID, athleteID: review.athleteID)
+            guard !Task.isCancelled, session.signedIn, session.profile.userID == userID,
+                  evidencePhotoRow == review.id else { return }
+            evidencePhoto = data.flatMap { UIImage(data: $0) }
+        } catch {
+            if session.signedIn, session.profile.userID == userID { errorMessage = error.localizedDescription }
+        }
+    }
+
     @MainActor private func review(_ row: ATHLTHSharedEventExerciseRow, approve: Bool) async {
         guard !busy, !reviewing else { return }
         reviewing = true
@@ -826,12 +892,18 @@ private struct ATHLTHSharedExerciseReportSheet: View {
     var venue: ATHLTHCompetitionEnvironment = .any
     var raceRules: ATHLTHCompetitionRaceRules = .init()
     let onSubmitManual: @MainActor ([ATHLTHManualStrengthAttempt], String) async throws -> Void
+    let onSubmitManualDistance: @MainActor (Double, Bool, String, Data?) async throws -> Void
     let onSubmit: @MainActor (Double?, String, UUID?) async throws -> Void
     @State private var rulesLoaded = false
     @State private var ruleLoadRetry = 0
     @State private var score = ""
     @State private var note = ""
     @State private var source: UUID?
+    @State private var manualDistanceIndoor = false
+    @State private var photoItem: PhotosPickerItem?
+    @State private var photoJPEG: Data?
+    @State private var photoLoading = false
+    @State private var photoError: String?
     @State private var workouts: [ATHLTHTournamentEligibleWorkout] = []
     @State private var workoutLoadFailed = false
     @State private var libraryExerciseID: UUID?
@@ -841,6 +913,15 @@ private struct ATHLTHSharedExerciseReportSheet: View {
     @State private var busy = false
     @State private var errorMessage: String?
     private var parsed: Double? { Double(score.replacingOccurrences(of: ",", with: ".")) }
+    private var manuallyReportedDistance: Bool {
+        source == nil && exercise.metric == "duration" && (exercise.activity == "running" || exercise.activity == "walking")
+    }
+    private var validManualDistance: Bool {
+        guard manuallyReportedDistance else { return true }
+        guard let meters = parsed else { return false }
+        return ATHLTHCompetitionManualDistancePolicy.accepts(meters: meters, targetSeconds: exercise.targetValue)
+            && !photoLoading && (photoItem == nil || photoJPEG != nil)
+    }
     private var submissionNote: String {
         let clean = note.trimmingCharacters(in: .whitespacesAndNewlines)
         return exercise.activity == "strength" && clean.isEmpty ? "Manuelt registrert · tillitsbasert" : clean
@@ -949,7 +1030,31 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                         }
                     }
                     if source == nil {
-                        TextField(exercise.unit, text: $score).keyboardType(.decimalPad)
+                        TextField(manuallyReportedDistance ? "Distanse i meter" : exercise.unit, text: $score).keyboardType(.decimalPad)
+                        if manuallyReportedDistance {
+                            Toggle("Gjennomført innendørs / på mølle", isOn: $manualDistanceIndoor)
+                                .disabled(venue == .outdoor || venue == .treadmill || venue == .indoor)
+                            Text("Bruk manuell distanse bare når den registrerte distansen mangler eller er feil. Alle motstandere må godkjenne. HealthKit og treningshistorikken endres ikke.")
+                                .font(.caption).foregroundStyle(.secondary)
+                            PhotosPicker(selection: $photoItem, matching: .images) {
+                                Label(photoJPEG == nil ? "Legg til bildebevis (valgfritt)" : "Bytt bildebevis", systemImage: "photo")
+                            }
+                            if photoLoading { ProgressView("Komprimerer bilde") }
+                            if let photoJPEG, let image = UIImage(data: photoJPEG) {
+                                Image(uiImage: image).resizable().scaledToFit()
+                                    .frame(maxHeight: 160).clipShape(RoundedRectangle(cornerRadius: 10))
+                            }
+                            if photoItem != nil {
+                                Button("Fjern bilde", role: .destructive) {
+                                    photoItem = nil
+                                    photoJPEG = nil
+                                    photoError = nil
+                                }
+                            }
+                            if let photoError { Text(photoError).font(.caption).foregroundStyle(.orange) }
+                            Text("Ta bilde av møllens display, uten andre personer eller personopplysninger. Bildet deles kun med godkjenningsberettigede deltakere.")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
                         if let baseline = personalBaseline, let value = parsed,
                            exercise.accepts(value),
                            let change = ATHLTHCompetitionLocalResult.improvementPercent(
@@ -983,20 +1088,58 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                         busy = true
                         defer { busy = false }
                         do {
-                            try await onSubmit(parsed, submissionNote, source)
+                            if manuallyReportedDistance {
+                                guard validManualDistance, let meters = parsed else { return }
+                                try await onSubmitManualDistance(meters, manualDistanceIndoor,
+                                    submissionNote, photoJPEG)
+                            } else {
+                                try await onSubmit(parsed, submissionNote, source)
+                            }
                             dismiss()
                         } catch { errorMessage = error.localizedDescription }
                     }
                 }
-                .disabled(busy || !ownsReport || !exercise.canSubmit || !(3...500).contains(submissionNote.count) ||
+                .disabled(busy || !ownsReport || !exercise.canSubmit || !validManualDistance || !(3...500).contains(submissionNote.count) ||
                     (source == nil && !(parsed.map { exercise.accepts($0) } ?? false)) ||
                     (source.map { id in workoutLoadFailed || !eligible.contains { $0.sourceWorkoutID == id } } ?? false))
                 }
             }
             .navigationTitle("Registrer resultat").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } } }
+            .task(id: photoItem) {
+                photoJPEG = nil
+                photoError = nil
+                photoLoading = false
+                guard let item = photoItem, manuallyReportedDistance, ownsReport else { return }
+                photoLoading = true
+                defer { if photoItem == item { photoLoading = false } }
+                do {
+                    guard let data = try await item.loadTransferable(type: Data.self), data.count <= 25_000_000,
+                          !Task.isCancelled, ownsReport, photoItem == item else { return }
+                    guard let image = CGImageSourceCreateWithData(data as CFData, nil),
+                          let thumbnail = CGImageSourceCreateThumbnailAtIndex(image, 0, [
+                            kCGImageSourceCreateThumbnailFromImageAlways: true,
+                            kCGImageSourceCreateThumbnailWithTransform: true,
+                            kCGImageSourceThumbnailMaxPixelSize: 768,
+                            kCGImageSourceShouldCacheImmediately: true
+                          ] as CFDictionary) else {
+                        photoError = "Kunne ikke lese bildet."
+                        return
+                    }
+                    let rendered = UIImage(cgImage: thumbnail)
+                    let result = [0.55, 0.35, 0.2, 0.1].compactMap { rendered.jpegData(compressionQuality: $0) }
+                        .first { $0.count <= ATHLTHCompetitionManualDistancePolicy.maximumPhotoBytes }
+                    guard !Task.isCancelled, ownsReport, photoItem == item else { return }
+                    photoJPEG = result
+                    if result == nil { photoError = "Bildet er for stort. Velg et enklere bilde." }
+                } catch {
+                    guard !Task.isCancelled, ownsReport, photoItem == item else { return }
+                    photoError = "Kunne ikke laste bildet."
+                }
+            }
             .task(id: ruleLoadRetry) {
                 guard ownsReport else { return }
+                manualDistanceIndoor = venue == .treadmill || venue == .indoor
                 errorMessage = nil
                 let candidates = try? await ATHLTHTournamentLobbyCloudService().candidates(tournamentID: tournamentID)
                 guard ownsReport, !Task.isCancelled else { return }

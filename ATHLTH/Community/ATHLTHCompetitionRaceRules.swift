@@ -494,6 +494,8 @@ struct ATHLTHCompetitionWarmupPlan: Codable, Hashable {
 struct ATHLTHCompetitionRaceRules: Codable, Hashable {
     /// Shared invitation recipe only. Private preferences are never encoded here.
     var sharedWarmup: ATHLTHCompetitionWarmupPlan? = nil
+    /// Enabled for new shared events only after the server capability is verified.
+    var manualDistanceReview: Bool? = nil
     /// Explicit per-exercise manual measurements; locked when published.
     var measureDrafts: [ATHLTHCompetitionMeasureDraft]? = nil
     var plannedMeasures: [ATHLTHCompetitionMeasureDraft] { measureDrafts ?? [] }
@@ -679,7 +681,7 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
              lapCourseLongitude, countdownSeconds, allowOptInLiveLocation,
              equipmentRules, exerciseScoringVersion, duelMode, competitionEndsAt, previousCompetitionID, seasonNumber,
              scoringMode, pointsPerExercise, reviewHours, scoringGoals, exerciseWeights, handicapPercentages, measureDrafts,
-             lobbyPaceInvitationMode, lobbyPaceOwnerSeconds, sharedWarmup
+             lobbyPaceInvitationMode, lobbyPaceOwnerSeconds, sharedWarmup, manualDistanceReview
     }
 
     init(from decoder: Decoder) throws {
@@ -687,6 +689,7 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
         // An invalid optional recipe must not make an existing lobby unreadable.
         let warmup = try? c.decode(ATHLTHCompetitionWarmupPlan.self, forKey: .sharedWarmup)
         sharedWarmup = warmup.flatMap { $0.isValid ? $0 : nil }
+        manualDistanceReview = try c.decodeIfPresent(Bool.self, forKey: .manualDistanceReview)
         measureDrafts = try c.decodeIfPresent([ATHLTHCompetitionMeasureDraft].self, forKey: .measureDrafts)
         lobbyPaceInvitationMode = try c.decodeIfPresent(String.self, forKey: .lobbyPaceInvitationMode)
         lobbyPaceOwnerSeconds = try c.decodeIfPresent(Double.self, forKey: .lobbyPaceOwnerSeconds)
