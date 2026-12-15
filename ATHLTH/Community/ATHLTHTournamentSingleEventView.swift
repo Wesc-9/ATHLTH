@@ -558,8 +558,16 @@ private struct ATHLTHSharedEventProgressView: View {
                 Text(review.title + " · " + ATHLTHLobbyGoalLine.pace(review.pace) +
                     ". Ghost er privat fartshjelp. Resultatet registreres fra originaløkten etterpå.")
             }
-        .onChange(of: session.profile.userID) { _, _ in ghostReview = nil; reporting = nil }
-        .onChange(of: session.signedIn) { _, signedIn in if !signedIn { ghostReview = nil; reporting = nil } }
+        .onChange(of: session.profile.userID) { _, _ in
+            ghostReview = nil; reporting = nil; rows = []; standings = []
+            manualDistanceReviews = []; evidencePhoto = nil; evidencePhotoRow = nil
+        }
+        .onChange(of: session.signedIn) { _, signedIn in
+            if !signedIn {
+                ghostReview = nil; reporting = nil; rows = []; standings = []
+                manualDistanceReviews = []; evidencePhoto = nil; evidencePhotoRow = nil
+            }
+        }
         .fullScreenCover(item: $reporting) { item in
             ATHLTHSharedExerciseReportSheet(exercise: item, tournamentID: tournament.id, userID: userID,
                 venue: ATHLTHCompetitionEnvironment(rawValue: tournament.requiredEnvironment) ?? .any,
@@ -804,7 +812,8 @@ private struct ATHLTHSharedEventProgressView: View {
     }
 
     private func mayReview(_ result: ATHLTHSharedEventExerciseRow, own: ATHLTHSharedEventExerciseRow) -> Bool {
-        guard tournament.status == "active", result.progress == "submitted" else { return false }
+        guard session.signedIn, session.profile.userID == userID,
+              tournament.status == "active", result.progress == "submitted" else { return false }
         if let manual = manualDistanceReviews.first(where: {
             $0.candidateID == result.candidateID && $0.athleteID == result.userID
         }) { return manual.canReview }
@@ -868,7 +877,9 @@ private struct ATHLTHSharedEventProgressView: View {
     }
 
     @MainActor private func review(_ row: ATHLTHSharedEventExerciseRow, approve: Bool) async {
-        guard !busy, !reviewing else { return }
+        guard !busy, !reviewing, session.signedIn, session.profile.userID == userID,
+              let own = ownExercises.first(where: { $0.candidateID == row.candidateID }),
+              mayReview(row, own: own) else { return }
         reviewing = true
         defer { reviewing = false }
         do {
@@ -921,6 +932,7 @@ private struct ATHLTHSharedExerciseReportSheet: View {
         guard let meters = parsed else { return false }
         return ATHLTHCompetitionManualDistancePolicy.accepts(meters: meters, targetSeconds: exercise.targetValue)
             && !photoLoading && (photoItem == nil || photoJPEG != nil)
+            && (3...440).contains(note.trimmingCharacters(in: .whitespacesAndNewlines).count)
     }
     private var submissionNote: String {
         let clean = note.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1127,8 +1139,14 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                         return
                     }
                     let rendered = UIImage(cgImage: thumbnail)
-                    let result = [0.55, 0.35, 0.2, 0.1].compactMap { rendered.jpegData(compressionQuality: $0) }
-                        .first { $0.count <= ATHLTHCompetitionManualDistancePolicy.maximumPhotoBytes }
+                    var result: Data?
+                    for quality: CGFloat in [0.55, 0.35, 0.2, 0.1] {
+                        if let jpeg = rendered.jpegData(compressionQuality: quality),
+                           jpeg.count <= ATHLTHCompetitionManualDistancePolicy.maximumPhotoBytes {
+                            result = jpeg
+                            break
+                        }
+                    }
                     guard !Task.isCancelled, ownsReport, photoItem == item else { return }
                     photoJPEG = result
                     if result == nil { photoError = "Bildet er for stort. Velg et enklere bilde." }

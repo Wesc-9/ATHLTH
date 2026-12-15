@@ -396,4 +396,12 @@ final class ATHLTHCompetitionRaceRulesTests: XCTestCase {
         XCTAssertFalse(rule.isValid)
     }
 
+    func testManualDistanceValidationRejectsImpossibleAndMissingValues() {
+        XCTAssertTrue(ATHLTHCompetitionManualDistancePolicy.accepts(meters: 4000, targetSeconds: 1800))
+        XCTAssertFalse(ATHLTHCompetitionManualDistancePolicy.accepts(meters: 0, targetSeconds: 1800))
+        XCTAssertFalse(ATHLTHCompetitionManualDistancePolicy.accepts(meters: .infinity, targetSeconds: 1800))
+        XCTAssertFalse(ATHLTHCompetitionManualDistancePolicy.accepts(meters: 5000, targetSeconds: 30))
+        XCTAssertFalse(ATHLTHCompetitionManualDistancePolicy.accepts(meters: 5000, targetSeconds: nil))
+    }
+
 }
