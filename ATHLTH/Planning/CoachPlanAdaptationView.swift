@@ -21,14 +21,16 @@ struct CoachPlanAdaptationView: View {
     @State private var infoMessage: String?
     @State private var appliedRecordID: UUID?
     private let requestedPlanID: UUID?
+    private let requestedWorkoutID: UUID?
     private let workoutEvidence: String?
     private let evidenceOwnerID: UUID?
     @State private var includeWorkoutEvidence = false
 
     init(initialNotes: String = "", planID: UUID? = nil, workoutEvidence: String? = nil,
-         evidenceOwnerID: UUID? = nil) {
+         evidenceOwnerID: UUID? = nil, workoutID: UUID? = nil) {
         _userNotes = State(initialValue: initialNotes)
         self.requestedPlanID = planID
+        self.requestedWorkoutID = workoutID
         self.workoutEvidence = workoutEvidence
         self.evidenceOwnerID = evidenceOwnerID
     }
@@ -52,7 +54,8 @@ struct CoachPlanAdaptationView: View {
     private var proposal: CoachPlanChangeProposal? {
         guard let plan,
               let proposal = session.pendingCoachPlanProposal,
-              proposal.isStillValid(for: plan)
+              proposal.isStillValid(for: plan),
+              requestedWorkoutID.map({ id in proposal.changes.allSatisfy { $0.sessionID == id } }) ?? true
         else {
             return nil
         }
@@ -521,7 +524,16 @@ struct CoachPlanAdaptationView: View {
 
             ForEach(proposal.changes) { change in
                 changeCard(change)
+                if change.kind == .adjustDuration,
+                   let current = plan?.weeks.flatMap(\.days).flatMap(\.sessions).first(where: { $0.id == change.sessionID }),
+                   let minutes = current.durationMinutes {
+                    Text(tr("Current time target: \(minutes) min. Review the proposed target above.", "Nåværende tidsmål: \(minutes) min. Se foreslått tidsmål over."))
+                        .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+                }
             }
+            Label(tr("Only the proposed upcoming workout is changed. Recorded history stays unchanged.",
+                     "Kun den foreslåtte kommende økten endres. Registrert historikk beholdes."), systemImage: "lock.shield")
+                .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
 
             VStack(alignment: .leading, spacing: 5) {
                 Label(
@@ -541,7 +553,7 @@ struct CoachPlanAdaptationView: View {
             HStack(spacing: 10) {
                 Button {
                     session.dismissCoachPlanProposal()
-                    infoMessage = "Proposal dismissed. Your plan was not changed."
+                    infoMessage = tr("Proposal dismissed. Your plan was not changed.", "Forslaget ble avvist. Planen er uendret.")
                 } label: {
                     Text(tr("Keep current plan", "Behold planen"))
                         .font(.subheadline.weight(.semibold))
@@ -787,7 +799,13 @@ struct CoachPlanAdaptationView: View {
             }.map(\.id))
             eligibleIDs.subtract(skippedIDs)
             choices = []
-            if selected != nil || ATHLTHCoachAdaptationPolicy.missedRequest(userNotes)
+            if let requestedWorkoutID {
+                guard eligibleIDs.contains(requestedWorkoutID) else {
+                    infoMessage = tr("This workout cannot be changed anymore.", "Denne økten kan ikke lenger endres.")
+                    return
+                }
+                eligibleIDs = [requestedWorkoutID]
+            } else if selected != nil || ATHLTHCoachAdaptationPolicy.missedRequest(userNotes)
                 || ATHLTHCoachLocalPlanReview.isMoveRequest(userNotes) {
                 let available = workoutChoices(plan, eligible: eligibleIDs)
                 guard let selected, available.contains(where: { $0.id == selected }) else {
@@ -806,6 +824,10 @@ struct CoachPlanAdaptationView: View {
                 skippedIDs: skippedIDs, aerobicEvidence: evidence)
             guard session.signedIn, session.profile.userID == requestOwner else { return }
 
+            guard requestedWorkoutID.map({ id in generated.changes.allSatisfy { $0.sessionID == id } }) ?? true else {
+                errorMessage = tr("Coach returned a change outside the selected workout. Nothing was saved.", "Coach foreslo en endring utenfor valgt økt. Ingenting ble lagret.")
+                return
+            }
             guard !generated.changes.isEmpty else {
                 infoMessage = ATHLTHLocalization.choose(
                     english: "No suitable automatic edit found. Missed sessions are not automatically added back.",
