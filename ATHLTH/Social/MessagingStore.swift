@@ -52,6 +52,130 @@ final class MessagingStore: ObservableObject {
     private static let maximumMessageWindow = 900
     @Published private(set) var messageWindowLimits: [UUID: Int] = [:]
     private var conversationRefreshInFlight: Set<UUID> = []
+    // Source-scoped authoritative invitation data, independent of the inbox
+    // summary limit and unrelated conversation refreshes.
+    @Published private(set) var plannedInvitationMessages: [UUID: [DirectMessageRecord]] = [:]
+    private var invitationReadGeneration: [UUID: UUID] = [:]
+    private var invitationResponsesInFlight: Set<UUID> = []
+
+    func refreshPlannedInvitation(_ sourceID: UUID) async throws -> [DirectMessageRecord] {
+        guard let owner = currentUserID, preferenceAccountID == owner else { throw CancellationError() }
+        let account = accountGeneration
+        let request = UUID()
+        invitationReadGeneration[sourceID] = request
+        let rows = try await service.loadPlannedWorkoutInvitationMessages(sourceWorkoutID: sourceID)
+        guard ownsRequest(owner, generation: account) else { throw CancellationError() }
+        guard invitationReadGeneration[sourceID] == request else {
+            // A later authoritative request superseded this one.
+            return plannedInvitationMessages[sourceID] ?? rows
+        }
+        if plannedInvitationMessages[sourceID] != rows {
+            if plannedInvitationMessages.count >= 32, plannedInvitationMessages[sourceID] == nil,
+               let evict = plannedInvitationMessages.keys.first {
+                plannedInvitationMessages.removeValue(forKey: evict)
+            }
+            plannedInvitationMessages[sourceID] = rows
+        }
+        return rows
+    }
+
+    func respondToPlannedInvitation(_ invitation: DirectMessageRecord, accept: Bool,
+                                    session: AppSessionStore) async throws {
+        func failure(_ en: String, _ no: String) -> NSError {
+            NSError(domain: "ATHLTH.PlannedInvitation", code: 1,
+                    userInfo: [NSLocalizedDescriptionKey: ATHLTHLocalization.choose(english: en, norwegian: no)])
+        }
+        guard let owner = currentUserID, session.profile.userID == owner, session.signedIn,
+              preferenceAccountID == owner, invitation.recipientID == owner,
+              invitation.attachmentKind == .workout, invitation.shareVersion == 2,
+              let sourceID = invitation.sourceObjectID,
+              invitation.sourceOwnerID == invitation.senderID,
+              let original = invitation.decodeSnapshot(PlannedSession.self),
+              invitationResponsesInFlight.insert(sourceID).inserted else { return }
+        let account = accountGeneration
+        defer { if accountGeneration == account { invitationResponsesInFlight.remove(sourceID) } }
+        let organizer = invitation.senderID
+        func checkAccount() throws {
+            guard ownsRequest(owner, generation: account), session.signedIn,
+                  session.profile.userID == owner else { throw CancellationError() }
+        }
+        let wanted: PlannedWorkoutInviteDecision = accept ? .accepted : .declined
+        var rows = try await refreshPlannedInvitation(sourceID)
+        try checkAccount()
+        guard PlannedWorkoutWithdrawalPolicy.invitations(in: rows, sourceID: sourceID, organizerID: organizer)
+            .contains(where: { $0.recipientID == owner && $0.conversationID == invitation.conversationID }),
+            PlannedWorkoutWithdrawalPolicy.cancellation(in: rows, sourceID: sourceID,
+                organizerID: organizer, recipientID: owner) == nil else {
+            throw failure("Invitation withdrawn or unavailable.", "Invitasjonen er trukket tilbake eller utilgjengelig.")
+        }
+        let previous = PlannedWorkoutWithdrawalPolicy.latestDecision(in: rows, sourceID: sourceID,
+            organizerID: organizer, recipientID: owner)
+        if let previous, previous != wanted {
+            throw failure("This invitation has already been answered.", "Invitasjonen er allerede besvart.")
+        }
+        var agreed = original
+        if accept {
+            let live = TrainTogetherLiveDraftStore()
+            await live.refresh(sourceID)
+            try checkAccount()
+            if let error = live.errorMessage { throw failure(error, error) }
+            guard !live.isWithdrawn(sourceID), live.draft?.cancelledAt == nil else {
+                throw failure("Invitation withdrawn.", "Invitasjonen er trukket tilbake.")
+            }
+            if previous == nil && live.draft?.proposedStart != nil {
+                throw failure("Resolve the proposed date first.", "Avklar det nye datoforslaget før du godtar invitasjonen.")
+            }
+            if let workout = live.workout { agreed = workout }
+        }
+        if previous == nil {
+            guard PlannedWorkoutInvitationPresentationState.resolve(start: agreed.scheduledStart,
+                decision: nil, organizerCancelled: false).canRespond else {
+                throw failure("This invitation has ended.", "Invitasjonen har utløpt.")
+            }
+            let response = PlannedWorkoutInviteResponse(sourceWorkoutID: sourceID, decision: wanted)
+            let draft = try MessageShareDraft(kind: .workout, title: agreed.title,
+                subtitle: accept
+                    ? ATHLTHLocalization.choose(english: "Invitation accepted", norwegian: "Invitasjonen er godtatt")
+                    : ATHLTHLocalization.choose(english: "Invitation declined", norwegian: "Invitasjonen er avslått"),
+                snapshot: response, sourceObjectID: sourceID, sourceOwnerID: organizer, shareVersion: 3)
+            let sent = await send(to: organizer, conversationID: invitation.conversationID, body: nil, attachment: draft)
+            try checkAccount()
+            // Verify even if the transport lost its acknowledgement. Never
+            // present a successful acceptance until the server confirms it.
+            rows = try await refreshPlannedInvitation(sourceID)
+            try checkAccount()
+            guard PlannedWorkoutWithdrawalPolicy.latestDecision(in: rows, sourceID: sourceID,
+                organizerID: organizer, recipientID: owner) == wanted else {
+                throw failure(sent ? "Could not verify the response." : "Could not send the response.",
+                              sent ? "Kunne ikke bekrefte svaret." : "Kunne ikke sende svaret.")
+            }
+        }
+        guard PlannedWorkoutWithdrawalPolicy.cancellation(in: rows, sourceID: sourceID,
+            organizerID: organizer, recipientID: owner) == nil else {
+            session.syncSharedWorkoutLifecycles(from: rows)
+            throw failure("Invitation withdrawn.", "Invitasjonen er trukket tilbake.")
+        }
+        if accept {
+            // Repeated confirmation must preserve the guest's own settings.
+            let existing = session.standalonePlannedSessions.first {
+                $0.sharedSourceSessionID == sourceID && $0.sharedSourceOwnerID == organizer
+            }
+            if existing == nil {
+                var copy = agreed
+                copy.gearIDs = []
+                copy.spotifyPlaylist = nil
+                copy.spotifyAutoplayOnStart = false
+                copy.spotifyIntervalTrack = nil
+                copy.sharedSourceOwnerID = organizer
+                copy.sharedSourceSessionID = sourceID
+                if copy.scheduledStart != nil { session.addStandalonePlannedSession(copy) }
+                else { session.saveSharedWorkout(copy, sourceOwnerID: organizer, sourceSessionID: sourceID) }
+            }
+        }
+        session.syncSharedWorkoutLifecycles(from: rows)
+        await refreshConversation(invitation.conversationID)
+    }
+
     // Personal reminder only; do not rewrite server read receipts.
     @Published private(set) var manuallyUnreadConversationIDs: Set<UUID> = []
 
@@ -171,6 +295,9 @@ final class MessagingStore: ObservableObject {
         directSendsInFlight.removeAll()
         messageWindowLimits.removeAll()
         manuallyUnreadConversationIDs.removeAll()
+        plannedInvitationMessages.removeAll()
+        invitationReadGeneration.removeAll()
+        invitationResponsesInFlight.removeAll()
         composerPreviews.removeAll()
         conversationRefreshInFlight.removeAll()
         isRefreshing = false
@@ -1065,6 +1192,9 @@ final class MessagingStore: ObservableObject {
 
     func reset() {
         manuallyUnreadConversationIDs.removeAll()
+        plannedInvitationMessages.removeAll()
+        invitationReadGeneration.removeAll()
+        invitationResponsesInFlight.removeAll()
         composerPreviews.removeAll()
         conversations = []
         recentMessages = []
