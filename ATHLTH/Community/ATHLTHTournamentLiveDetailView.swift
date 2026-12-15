@@ -1898,10 +1898,26 @@ struct ATHLTHTournamentLiveDetailView: View {
         guard !busy else { return }
         busy = true
         defer { busy = false }
+        let id = current.id
         do {
-            try await cloud.respond(tournamentID: current.id, accept: accepted)
+            try await cloud.respond(tournamentID: id, accept: accepted)
+            // Refresh the affected roster and competition before the slower
+            // result/ranking/exercise refresh.
+            reloadRequested = reloading
+            async let updatedEntries = cloud.entries(for: id)
+            async let updatedTournament = cloud.currentTournament(id: id)
+            let (roster, tournament) = try await (updatedEntries, updatedTournament)
+            guard !Task.isCancelled, current.id == id else { return }
+            entries = roster
+            if let tournament { latest = tournament }
             await reload()
-        } catch { errorMessage = error.localizedDescription }
+        } catch is CancellationError {
+            return
+        } catch {
+            let failure = error.localizedDescription
+            await reload()
+            errorMessage = failure
+        }
     }
 
     @MainActor
