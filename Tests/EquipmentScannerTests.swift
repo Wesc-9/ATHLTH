@@ -184,4 +184,10 @@ final class EquipmentScannerTests: XCTestCase {
         )
     }
 
+    func testVisionRejectsAmbiguousAndGenericCableLabels() {
+        XCTAssertNil(ATHLTHLocalEquipmentRecognition.suggestion(observations: [("cable", 0.98)], options: ["Cable machine"]))
+        XCTAssertNil(ATHLTHLocalEquipmentRecognition.suggestion(observations: [("dumbbell", 0.70), ("barbell", 0.60)], options: ["Dumbbell", "Barbell"]))
+        XCTAssertEqual(ATHLTHLocalEquipmentRecognition.suggestion(observations: [("stationary_bike", 0.93)], options: ["Trimsykkel"]), "Trimsykkel")
+        XCTAssertEqual(ATHLTHLocalEquipmentRecognition.suggestion(observations: [("dumbbell", 0.92), ("dumbbells", 0.90), ("barbell", 0.48)], options: ["Manualer", "Vektstang"]), "Manualer")
+    }
 }

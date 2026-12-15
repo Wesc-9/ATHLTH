@@ -276,7 +276,9 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
     }
 
     private static func encode(_ workout: PlannedSession) throws -> String {
-        let data = try JSONEncoder().encode(privateSnapshot(workout))
+        // Both initial invitations and all subsequent revisions use the same
+        // privacy boundary. Personal targets must not reappear after editing.
+        let data = try JSONEncoder().encode(invitationSnapshot(workout))
         guard let text = String(data: data, encoding: .utf8) else {
             throw CocoaError(.fileReadCorruptFile)
         }
@@ -300,6 +302,8 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
         paceMode: String = "none",
         paceSeconds: Double? = nil
     ) async throws {
+        guard let owner = client.auth.currentUser?.id else { throw CocoaError(.userCancelled) }
+        try Task.checkCancellation()
         let parameters = TrainTogetherCreateDraftParameters(
             sourceID: workout.id,
             partnerID: partnerID,
@@ -310,16 +314,23 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
         try await client.rpc(
             "create_social_workout_draft", params: parameters
         ).execute()
-        guard let owner = client.auth.currentUser?.id else { throw CocoaError(.userCancelled) }
+        try Task.checkCancellation()
+        guard client.auth.currentUser?.id == owner else { throw CancellationError() }
         let mode = ["shared", "hidden", "open"].contains(paceMode) ? paceMode : "none"
         let options = LobbyPaceOption(sourceWorkoutID: workout.id, mode: mode)
         try await client.from("social_workout_lobby_pace_options").upsert(options, onConflict: "source_workout_id").execute()
+        try Task.checkCancellation()
+        guard client.auth.currentUser?.id == owner else { throw CancellationError() }
         let seconds = mode != "none" ? paceSeconds.flatMap { $0.isFinite && (60...3600).contains($0) ? $0 : nil } : nil
         let goal = LobbyPaceGoal(sourceWorkoutID: workout.id, userID: owner, choice: seconds == nil ? "none" : mode == "open" ? "personal" : mode, secondsPerKm: seconds, visibility: mode == "hidden" ? "after_finish" : "visible")
         try await client.from("social_workout_lobby_pace_goals").upsert(goal, onConflict: "source_workout_id,user_id").execute()
+        try Task.checkCancellation()
+        guard client.auth.currentUser?.id == owner else { throw CancellationError() }
         if mode == "shared", let seconds {
             let proposals: [ATHLTHLobbyPaceProposal] = try await client.from("social_workout_lobby_pace_proposals")
                 .select().eq("source_workout_id", value: workout.id).order("revision", ascending: false).limit(1).execute().value
+            try Task.checkCancellation()
+            guard client.auth.currentUser?.id == owner else { throw CancellationError() }
             if proposals.isEmpty {
                 let input = ATHLTHLobbyPaceProposalInput(sourceWorkoutID: workout.id, expectedRevision: 0,
                     actorID: owner, proposerID: owner, action: "propose", secondsPerKm: seconds)

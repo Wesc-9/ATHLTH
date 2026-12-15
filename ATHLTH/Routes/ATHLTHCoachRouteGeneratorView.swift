@@ -266,6 +266,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
             .onChange(of: session.profile.userID) { _, _ in
                 generationTask?.cancel()
                 personalizationTask?.cancel()
+                requestTask?.cancel()
+                startSearchTask?.cancel()
                 previousResult = nil
                 resultBrief = nil
                 suggestions = []
@@ -904,6 +906,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
         let text = routeRequest.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isInterpreting, !isGenerating else { return }
         let previous = brief
+        let requestOwner = session.profile.userID
         isInterpreting = true
         requestMessage = nil
         requestTask?.cancel()
@@ -912,7 +915,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
             do {
                 let result = try await ATHLTHCoachRouteIntent.interpret(text, preserving: previous)
                 try Task.checkCancellation()
-                guard routeRequest.trimmingCharacters(in: .whitespacesAndNewlines) == text,
+                guard session.profile.userID == requestOwner,
+                      routeRequest.trimmingCharacters(in: .whitespacesAndNewlines) == text,
                       brief == previous else { return }
                 let updated = result.brief
                 brief = updated
@@ -1276,17 +1280,22 @@ struct ATHLTHCoachRouteGeneratorView: View {
             }
             if originalPace.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                health.healthDataAvailable && health.hasRequestedAuthorization {
+                var seenWorkouts = Set<UUID>()
                 let paces: [Double] = health.workouts.compactMap { workout in
-                    guard now.timeIntervalSince(workout.startDate) >= 0,
+                    guard workout.isIndoor == false, workout.endDate <= now,
+                          now.timeIntervalSince(workout.startDate) >= 0,
                           now.timeIntervalSince(workout.startDate) <= 28 * 86400,
                           (original.activity == .running ? workout.activity == .running : workout.activity == .walking),
-                          let distance = workout.distanceMeters, distance >= 1000,
-                          workout.duration >= 300 else { return nil }
+                          let distance = workout.distanceMeters, distance.isFinite, distance >= 1000,
+                          workout.duration.isFinite, (300...86400).contains(workout.duration) else { return nil }
                     let pace = workout.duration / 60 / (distance / 1000)
-                    return pace.isFinite && (2...60).contains(pace) ? pace : nil
+                    guard pace.isFinite, (2...60).contains(pace), seenWorkouts.insert(workout.id).inserted else { return nil }
+                    return pace
                 }.sorted()
                 if paces.count >= 3 {
-                    let pace = paces[paces.count / 2]
+                    let middle = paces.count / 2
+                    let pace = paces.count.isMultiple(of: 2)
+                        ? (paces[middle - 1] + paces[middle]) / 2 : paces[middle]
                     let seconds = Int((pace * 60).rounded())
                     let estimate = Double(seconds) / 60
                     var proposed = updated
@@ -1294,7 +1303,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     if proposed.validationMessage == nil {
                         updated = proposed
                         paceText = String(format: "%d:%02d", seconds / 60, seconds % 60)
-                        details.append(tr("Estimated pace from recent workouts", "Estimert tempo fra nylige økter") + " · " + paceText + " min/km")
+                        details.append(tr("Estimated pace from recent outdoor workouts", "Estimert tempo fra nylige uteøkter") + " · " + paceText + " min/km")
                     }
                 }
             }
@@ -1380,7 +1389,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
     }
 
     private func generate() {
-        guard !isGenerating, !personalizing,
+        guard !isGenerating, !personalizing, !isInterpreting, !hasUninterpretedRequest,
               brief.validationMessage == nil, validPace else { return }
         if startScope == .custom && customStart == nil { failureMessage = "Velg et startsted fra søkeresultatene først."; return }
         let anchor = startScope == .custom ? customStart.map { CLLocation(latitude: $0.placemark.coordinate.latitude, longitude: $0.placemark.coordinate.longitude) } : (useMapCenter ? initialSearchCenter.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) } : locationStore.location)
@@ -1406,6 +1415,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
         let newRoutes = preferNewRoutes
         let account = session.profile.userID
         let rotation = seedRotation
+        let requestText = interpretedRequest
         if let resultBrief, !suggestions.isEmpty {
             previousResult = ResultSnapshot(brief: resultBrief, suggestions: suggestions,
                 selectedID: selectedID, terrain: terrainResults, surfaces: surfaceLabels)
@@ -1478,7 +1488,9 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 }.map(\.element)
                 // Apple Intelligence can choose among similarly scored real candidates.
                 // It gets only anonymous route facts, not coordinates or profile data.
-                if !newRoutes, !interpretedRequest.isEmpty, !results.isEmpty {
+                if !newRoutes, !requestText.isEmpty, !results.isEmpty,
+                   session.profile.userID == account, interpretedRequest == requestText,
+                   !hasUninterpretedRequest {
                     let shortlist = ATHLTHIntelligenceRoutingPolicy.closeScoreIndices(results.map { rank($0) })
                         .map { results[$0] }
                     if shortlist.count > 1 {
@@ -1497,7 +1509,9 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 }
                 try Task.checkCancellation()
                 guard brief == originalBrief, startScope == selectedScope,
-                      checkTerrain == allowTerrainLookup, newRoutes == preferNewRoutes, session.profile.userID == account else { return }
+                      checkTerrain == allowTerrainLookup, newRoutes == preferNewRoutes,
+                      interpretedRequest == requestText, !hasUninterpretedRequest,
+                      session.profile.userID == account else { return }
                 terrainResults = summaries
                 surfaceLabels = labels
                 resultBrief = originalBrief

@@ -225,30 +225,39 @@ enum ATHLTHLocalEquipmentRecognition {
     static func key(_ text: String) -> String {
         text.lowercased().replacingOccurrences(of: "_", with: " ")
             .replacingOccurrences(of: "-", with: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     }
 
     static func family(_ text: String) -> String? {
         let aliases: [String: [String]] = [
-            "dumbbell": ["dumbbell", "dumbbells", "hantel", "manualer"],
+            "dumbbell": ["dumbbell", "dumbbells", "hantel", "hantler", "manual", "manualer"],
             "barbell": ["barbell", "barbells", "vektstang"],
             "kettlebell": ["kettlebell", "kettle bell"],
             "treadmill": ["treadmill", "tredemølle"],
-            "stationary bike": ["stationary bike", "exercise bike", "stationary bicycle", "spinning bike"],
+            "stationary bike": ["stationary bike", "exercise bike", "stationary bicycle", "spinning bike", "trimsykkel", "spinningsykkel", "ergometersykkel"],
             "rowing machine": ["rowing machine", "romaskin"],
             "elliptical": ["elliptical", "elliptical trainer"],
             "pull up bar": ["pull up bar", "chin up bar"],
-            "resistance band": ["resistance band", "exercise band", "treningsstrikk"],
+            "resistance band": ["resistance band", "exercise band", "treningsstrikk", "strikk"],
             "cable machine": ["cable machine", "cable station", "kabelapparat", "cable"]
         ]
         return aliases.first { $0.value.contains(key(text)) }?.key
     }
 
     static func suggestion(observations: [(String, Float)], options: [String]) -> String? {
-        let families = Set(observations.filter { $0.1.isFinite && (0.65...1).contains($0.1) }
-            .compactMap { family($0.0) })
-        guard families.count == 1, let match = families.first else { return nil }
-        return options.first { family($0) == match }
+        // A generic cable label can describe an ordinary cable, not a machine.
+        // Combine synonyms by maximum confidence, never by adding probabilities.
+        var scores: [String: Float] = [:]
+        for (label, confidence) in observations where confidence.isFinite && (0.45...1).contains(confidence) {
+            guard key(label) != "cable", let category = family(label) else { continue }
+            scores[category] = max(scores[category] ?? 0, confidence)
+        }
+        let ordered = scores.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
+        guard let best = ordered.first, best.value >= 0.65 else { return nil }
+        // Never let another plausible family disappear because it is just below
+        // the high-confidence cutoff. A manual selection remains available.
+        guard ordered.dropFirst().allSatisfy({ $0.value < 0.65 && best.value - $0.value >= 0.20 }) else { return nil }
+        return options.first { family($0) == best.key }
     }
 
     static func matching(equipment: String, entries: [ExerciseLibraryEntry]) -> [ExerciseLibraryEntry] {
@@ -270,7 +279,10 @@ enum ATHLTHLocalEquipmentRecognition {
 @MainActor
 final class ATHLTHEquipmentVisionService {
     func analyze(image: UIImage, options: [String]) async throws -> String? {
+        try Task.checkCancellation()
+        guard !options.isEmpty else { return nil }
         let data = try ATHLTHEquipmentPhotoEncoder.jpegData(for: image)
+        try Task.checkCancellation()
         let work = Task.detached(priority: .userInitiated) { () throws -> String? in
             try Task.checkCancellation()
             let request = VNClassifyImageRequest()
@@ -279,9 +291,11 @@ final class ATHLTHEquipmentVisionService {
             let labels = (request.results ?? []).prefix(12).map { ($0.identifier, $0.confidence) }
             return ATHLTHLocalEquipmentRecognition.suggestion(observations: labels, options: options)
         }
-        return try await withTaskCancellationHandler {
+        let result = try await withTaskCancellationHandler {
             try await work.value
         } onCancel: { work.cancel() }
+        try Task.checkCancellation()
+        return result
     }
 }
 

@@ -313,7 +313,7 @@ struct ATHLTHAudioCoachSmartState {
     private var terrainEvidenceAt: Date?
     var isReliablyNotClimbing: Bool {
         hasReliableTerrainEvidence && inferredTerrain != .uphill &&
-        terrainEvidenceAt.map { Date().timeIntervalSince($0) <= 20 } == true
+        terrainEvidenceAt.map { (0...20).contains(Date().timeIntervalSince($0)) } == true
     }
     private var lastTerrainPhraseAt: Double = -.infinity
     private var announcedFinalStretch = false
@@ -351,11 +351,12 @@ struct ATHLTHAudioCoachSmartState {
               location.horizontalAccuracy <= 25,
               location.verticalAccuracy >= 0,
               location.verticalAccuracy <= 8,
-              abs(now.timeIntervalSince(location.timestamp)) <= 12,
+              (0...12).contains(now.timeIntervalSince(location.timestamp)),
               location.altitude.isFinite else {
             inferredTerrain = nil
             hasReliableTerrainEvidence = false
             terrainEvidenceAt = nil
+            lastTerrainLocation = nil
             return
         }
         guard let anchor = lastTerrainLocation else {
@@ -363,6 +364,14 @@ struct ATHLTHAudioCoachSmartState {
             return
         }
         guard location.timestamp > anchor.timestamp else { return }
+        // Never compare the next valid point against a stale pre-pause anchor.
+        if location.timestamp.timeIntervalSince(anchor.timestamp) > 120 {
+            lastTerrainLocation = location
+            inferredTerrain = nil
+            hasReliableTerrainEvidence = false
+            terrainEvidenceAt = nil
+            return
+        }
         let traveled = location.distance(from: anchor)
         guard traveled.isFinite, traveled >= 70 else { return }
         // Discontinuous samples require a new reliable anchor, not a guessed

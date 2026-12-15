@@ -155,4 +155,14 @@ final class ATHLTHCoachRouteIntentTests: XCTestCase {
         brief.paceMinutesPerKilometer = 6
         XCTAssertEqual(brief.targetMeters, 5000)
     }
+    func testModelCannotChangeExplicitGait() {
+        let prompt = "Finn en løperute på 5 km"
+        var original = ATHLTHCoachRouteBrief()
+        original.selectActivity(.running)
+        let local = ATHLTHCoachRouteIntent.initialBrief(from: prompt, preserving: original)
+        let patch = ATHLTHCoachRouteIntent.PreferencePatch(activity: "walking", hikePreference: "forest")
+        let result = ATHLTHCoachRouteIntent.applying(patch, to: local, input: prompt)
+        XCTAssertEqual(result.activity, .running)
+        XCTAssertNil(result.hikePreference)
+    }
 }

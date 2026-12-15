@@ -150,7 +150,8 @@ struct ATHLTHRepMotionEvidence: Codable, Hashable {
                      confirmed: Int, uninterrupted: Bool, captureWrist: Int? = nil) -> Self? {
         guard summary.count == detected else { return nil }
         return Self(detectedReps: detected, confirmedReps: confirmed,
-                    cycles: summary.timings(confirmed: confirmed, uninterrupted: uninterrupted), captureWrist: captureWrist)
+                    cycles: summary.timings(confirmed: confirmed, uninterrupted: uninterrupted),
+                    captureWrist: captureWrist, sensorInterrupted: uninterrupted ? nil : true)
             .validated(against: confirmed)
     }
 
@@ -158,7 +159,7 @@ struct ATHLTHRepMotionEvidence: Codable, Hashable {
         guard let reps, reps == confirmedReps, (0...100).contains(reps),
               (0...100).contains(detectedReps) else { return nil }
         guard let cycles else { return self }
-        guard reps > 0, detectedReps == reps, cycles.count == reps,
+        guard sensorInterrupted != true, reps > 0, detectedReps == reps, cycles.count == reps,
               cycles.allSatisfy({ cycle in
                   cycle.elapsed.isFinite && (0.5...10.25).contains(cycle.elapsed) &&
                   cycle.outwardActive.isFinite && cycle.outwardActive > 0 &&
@@ -507,7 +508,8 @@ enum ATHLTHRepMotionFlowPolicy {
     static func sensorIsSilent(lastSampleAt: TimeInterval?, startedAt: TimeInterval,
                                now: TimeInterval) -> Bool {
         let anchor = lastSampleAt ?? startedAt
-        guard anchor.isFinite, now.isFinite else { return true }
+        guard anchor.isFinite, now.isFinite, startedAt.isFinite,
+              anchor >= startedAt, anchor <= now else { return true }
         return now - anchor >= sensorSilenceLimit
     }
 }

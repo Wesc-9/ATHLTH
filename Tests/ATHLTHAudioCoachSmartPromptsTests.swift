@@ -415,4 +415,19 @@ final class ATHLTHAudioCoachSmartPromptsTests: XCTestCase {
             paceSecondsPerKilometer: nil, norwegian: true
         ))
     }
+    func testTerrainDoesNotBridgeStaleOrFutureLocations() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func sample(_ latitude: Double, _ altitude: Double, _ date: Date) -> CLLocation {
+            CLLocation(coordinate: .init(latitude: latitude, longitude: 10.4),
+                altitude: altitude, horizontalAccuracy: 6, verticalAccuracy: 3, timestamp: date)
+        }
+        var state = ATHLTHAudioCoachSmartState()
+        state.observeTerrain(location: sample(63.43, 10, now), now: now)
+        let later = now.addingTimeInterval(180)
+        state.observeTerrain(location: sample(63.431, 40, later), now: later)
+        XCTAssertFalse(state.hasReliableTerrainEvidence)
+        state.observeTerrain(location: sample(63.432, 70, later.addingTimeInterval(5)), now: later)
+        XCTAssertFalse(state.hasReliableTerrainEvidence)
+        XCTAssertNil(state.inferredTerrain)
+    }
 }

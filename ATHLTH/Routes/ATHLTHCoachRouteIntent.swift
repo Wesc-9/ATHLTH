@@ -220,6 +220,15 @@ enum ATHLTHCoachRouteIntent {
         // A clear positive request wins over a conflicting model suggestion.
         let text = input.lowercased()
         if text.range(of: #"\b(ikke|unngå|uten|heller|unntatt|avoid|no|not|without)\b"#, options: .regularExpression) == nil {
+            // Explicit gait takes precedence over model classification and
+            // hiking defaults. Do not change the user's pace as a side effect.
+            if text.range(of: #"\b(?:gåtur|gå|walking|walk|løpetur|løpe|løperute|running|run)\b"#, options: .regularExpression) != nil {
+                if result.activity != local.activity {
+                    result.selectActivity(local.activity)
+                    result.paceMinutesPerKilometer = local.paceMinutesPerKilometer
+                }
+                if local.activity == .running { result.hikePreference = nil }
+            }
             if text.range(of: #"\b(grus|gravel|asfalt|asphalt|sti|trail)\b"#, options: .regularExpression) != nil {
                 result.surface = local.surface
             }

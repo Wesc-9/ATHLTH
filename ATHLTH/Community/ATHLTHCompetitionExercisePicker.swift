@@ -32,7 +32,7 @@ struct ATHLTHCompetitionExercisePicker: View {
     @MainActor
     static func strengthEntries(in library: ExerciseLibraryStore, query: String) -> [ExerciseLibraryEntry] {
         library.search(query: query).filter { entry in
-            entry.source != .custom &&
+            (entry.source == .athlthCatalog || entry.source == .repDB) &&
             ATHLTHFreeStrengthLibraryPresentation.includesInExerciseResults(
                 sourceIdentifier: entry.sourceIdentifier) &&
             ATHLTHExerciseBrowseActivity.single(name: entry.name,
@@ -212,6 +212,7 @@ struct ATHLTHCompetitionExercisePicker: View {
         let holdOnly = canDraftHold(item)
         guard item.metric == "repetitions" || holdOnly,
               let entry = library.entry(withID: item.id),
+              entry.source == .athlthCatalog || entry.source == .repDB,
               let sourceID = entry.sourceIdentifier else { return }
         registering = item.id
         registrationTask = Task { @MainActor in

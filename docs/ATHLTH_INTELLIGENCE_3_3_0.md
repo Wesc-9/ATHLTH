@@ -45,3 +45,12 @@ Broader cloud-assisted chat, plan generation and adaptation, route selection and
 - Workout insight displays additional recorded strength and heart-rate metrics and bounded calculated pace; cache identity includes language and hashes its signature. Cancellation and account changes prevent stale results from being written. Signed-out insights are not cached.
 - Goal review does not render missing body measurements as 0% progress. Strength summaries honor the selected window. History retains finished local sessions when their linked HealthKit summary is absent and avoids repeated linear lookup.
 - PCC controls show an exhausted quota before requesting another model comparison; local generation remains available. No upload or signing change.
+
+## Follow-up: live coaching and cross-feature safeguards
+- Vision stays on-device; ambiguous equipment families and generic cable observations require manual confirmation. Added localized equipment synonyms and cancellation checks.
+- Motion rejects inconsistent sensor clocks and refuses to attach uninterrupted cycle timing to interrupted evidence. No automatic set completion or competition scoring was added.
+- Audio Coach no longer infers terrain across stale, invalid or future location fixes. Live prompts remain deterministic.
+- Route interpretation and ranking discard stale request/account responses; outdoor pace estimates use distinct completed outdoor workouts only and the median. Explicit gait overrides contradictory model suggestions.
+- Every shared draft revision uses the same personal pace/ghost sanitization as invitations. Account and cancellation checks are repeated between lobby creation requests; this is not an atomic transaction.
+- Competition exercise registration remains restricted to the two supported catalog sources. No AI result scoring or autonomous invitation is introduced.
+- Added targeted regression cases for Vision ambiguity, Motion clocks and evidence, Audio Coach terrain freshness and route intent. SDK, simulator and physical verification remain necessary.

@@ -437,4 +437,12 @@ extension ATHLTHRepMotionDetectorTests {
         }
         XCTAssertEqual(detector.count, 1)
     }
+    func testInvalidMotionClockAndInterruptedEvidenceCannotClaimTiming() {
+        XCTAssertTrue(ATHLTHRepMotionFlowPolicy.sensorIsSilent(lastSampleAt: 20, startedAt: 10, now: 15))
+        XCTAssertTrue(ATHLTHRepMotionFlowPolicy.sensorIsSilent(lastSampleAt: 9, startedAt: 10, now: 11))
+        let evidence = ATHLTHRepMotionEvidence(detectedReps: 1, confirmedReps: 1,
+            cycles: [.init(elapsed: 2, outwardActive: 1, returnActive: 1, excursion: 1)],
+            sensorInterrupted: true)
+        XCTAssertNil(evidence.validated(against: 1))
+    }
 }
