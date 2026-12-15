@@ -6,6 +6,14 @@ final class ATHLTHCompetitionCreationPolicyTests: XCTestCase {
     private let owner = UUID()
     private let rival = UUID()
 
+    func testCompetitionRegistrationRejectionDoesNotBlameNetwork() {
+        let rejected = ATHLTHCompetitionExerciseRegistrationError.rejected(status: 422, code: "unknown_native")
+        XCTAssertTrue(ATHLTHCompetitionExerciseRegistrationError.message(for: rejected).contains("ikke godkjent"))
+        let measurement = ATHLTHCompetitionExerciseRegistrationError.rejected(status: 422, code: "measurement_type")
+        XCTAssertTrue(ATHLTHCompetitionExerciseRegistrationError.message(for: measurement).contains("resultatmåling"))
+        XCTAssertTrue(ATHLTHCompetitionExerciseRegistrationError.message(for: URLError(.notConnectedToInternet)).contains("internett"))
+    }
+
     func testPredefinedCompetitionExercisesKeepServerMetricAndTarget() {
         let fixtures: [(ATHLTHTournamentActivity, String, Double?, String)] = [
             (.strength, "repetitions", nil, "Flest repetisjoner"), // push-ups

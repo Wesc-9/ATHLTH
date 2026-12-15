@@ -16,6 +16,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Verify competition native exercise catalog matches app
+        run: python3 scripts/sync_competition_native_catalog.py
       - name: Verify ordinary and Garmin release archive arguments
         run: bash scripts/test_archive_testflight_release.sh
       - name: Guard Insights tab routing and reference design

@@ -77,6 +77,16 @@ struct ATHLTHTournamentCreator: View {
     @State private var exerciseTemplatesOnly: Bool? = nil
     @State private var exercisePickerActivity: ATHLTHTournamentActivity?
     @State private var pendingCustomActivity: ATHLTHTournamentActivity?
+    private struct CompetitionCardioSelection {
+        let activity: ATHLTHTournamentActivity
+        let choice: ATHLTHCardioChoice
+    }
+    @State private var pendingLibraryCardio: CompetitionCardioSelection?
+    @State private var showingCardioLibrary = false
+    @State private var cardioForInterval = false
+    @State private var showingCompetitionFormats = false
+    @State private var selectedCompetitionFormat: WorkoutBlockGroupKind?
+    @State private var pendingTimedFormat = false
     @State private var inlineCardioActivity: ATHLTHTournamentActivity?
     @State private var inlineCardioChoice: ATHLTHCardioChoice = .ordinary
     @State private var inlineCardioTemplates: [ATHLTHTournamentExerciseSearchResult] = []
@@ -542,7 +552,10 @@ struct ATHLTHTournamentCreator: View {
         .athlthStablePresentationBoundary()
         .sheet(isPresented: $showingExerciseLibrary.keepingPresentedWhenInactive(scenePhase), onDismiss: {
             replacingLibraryID = nil
-            if let hold = pendingHoldDraft {
+            if let selection = pendingLibraryCardio {
+                pendingLibraryCardio = nil
+                applyCardioSelection(selection)
+            } else if let hold = pendingHoldDraft {
                 pendingHoldDraft = nil
                 convertingLibraryID = nil
                 editingMeasure = hold
@@ -551,20 +564,34 @@ struct ATHLTHTournamentCreator: View {
                 convertingLibraryID = nil
                 editingMeasure = ATHLTHCompetitionMeasureDraft(activity: activity, measure: .fastestDistance)
             }
+            if pendingTimedFormat {
+                pendingTimedFormat = false
+                showTimedStrength = !timedStrengthIDs.isEmpty
+            }
         }) {
-            let pickerActivities = exercisePickerActivity.map { Set([$0]) } ?? allowedActivities
+            let pickerActivities = exercisePickerActivity.map { Set([$0]) } ??
+                (exerciseTemplatesOnly == false && replacingLibraryID == nil ? competitionLibraryActivities : allowedActivities)
             ATHLTHCompetitionExercisePicker(allowed: pickerActivities,
                 selected: Set(competitionSettings.selectedExerciseIDs ?? []).union(plannedMeasures.compactMap(\.libraryID)),
                 templatesOnly: exerciseTemplatesOnly,
                 selectionLimit: replacingLibraryID != nil ? 13 : 12,
-                allowsHoldDrafts: replacingLibraryID == nil,
+                allowsHoldDrafts: replacingLibraryID == nil && !pendingTimedFormat,
+                onLibraryCardio: replacingLibraryID == nil && exerciseTemplatesOnly == false && !pendingTimedFormat
+                    ? { activity, choice in
+                        pendingLibraryCardio = CompetitionCardioSelection(activity: activity, choice: choice)
+                    } : nil,
                 onCustom: exercisePickerActivity.flatMap { activity in
                     (activity == .running || activity == .walking) ? { pendingCustomActivity = activity } : nil
                 }) { item in
                 var ids = competitionSettings.selectedExerciseIDs ?? []
                 guard (totalExerciseCount < 12 || replacingLibraryID != nil),
                       !ids.contains(item.id), item.hasSupportedMetric,
-                      item.activity.isAvailableForCreation, allowedActivities.contains(item.activity) else { return }
+                      item.activity.isAvailableForCreation, pickerActivities.contains(item.activity),
+                      fixedActivity == nil || fixedActivity == item.activity else { return }
+                if !allowedActivities.contains(item.activity) {
+                    guard exerciseTemplatesOnly == false, replacingLibraryID == nil else { return }
+                    allowedActivities.insert(item.activity)
+                }
                 if !item.isActivityTemplate && item.metric == "time" {
                     guard replacingLibraryID == nil else { return }
                     pendingHoldDraft = ATHLTHCompetitionMeasureDraft(activity: .strength,
@@ -594,6 +621,41 @@ struct ATHLTHTournamentCreator: View {
                 competitionSettings.selectedExerciseIDs = ids
                 exerciseCount = totalExerciseCount
             }
+        }
+        .athlthStablePresentationBoundary()
+        .sheet(isPresented: $showingCardioLibrary.keepingPresentedWhenInactive(scenePhase), onDismiss: {
+            if let selection = pendingLibraryCardio {
+                pendingLibraryCardio = nil
+                applyCardioSelection(selection, interval: cardioForInterval)
+            }
+            cardioForInterval = false
+        }) {
+            ATHLTHRunningExercisePickerView(userID: session.profile.userID, phase: .main,
+                walkingOnly: fixedActivity == .walking, compact: true, combinedCardio: fixedActivity == nil) { blocks in
+                guard let block = blocks.first else { return }
+                let activity: ATHLTHTournamentActivity = block.cardioActivity == .walking ? .walking : .running
+                let choice: ATHLTHCardioChoice = ATHLTHRunningLibraryExerciseAdapter.isInclineTreadmill(title: block.title, slug: block.exerciseSlug)
+                    ? .incline : ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) ? .treadmill : .ordinary
+                pendingLibraryCardio = CompetitionCardioSelection(activity: activity, choice: choice)
+            }
+        }
+        .athlthStablePresentationBoundary()
+        .sheet(isPresented: $showingCompetitionFormats.keepingPresentedWhenInactive(scenePhase), onDismiss: {
+            guard let kind = selectedCompetitionFormat else { return }
+            selectedCompetitionFormat = nil
+            if kind == .intervals {
+                cardioForInterval = true
+                showingCardioLibrary = true
+            } else if kind == .amrap {
+                if timedStrengthIDs.isEmpty {
+                    pendingTimedFormat = true
+                    openExercisePicker(templates: false, activity: .strength)
+                } else {
+                    showTimedStrength = true
+                }
+            }
+        }) {
+            competitionFormatLibrary
         }
         .athlthStablePresentationBoundary()
         .fullScreenCover(isPresented: $showingDuelRoute.keepingPresentedWhenInactive(scenePhase)) {
@@ -1769,26 +1831,63 @@ struct ATHLTHTournamentCreator: View {
         return (partial ? "Minst " : "Ca. ") + String(minutes) + " min · ett forsøk"
     }
 
-    private var competitionFormatMenu: some View {
-        Menu {
-            ForEach([ATHLTHTournamentActivity.walking, .running].filter { allowedActivities.contains($0) }) { activity in
-                Button("Intervall · " + activity.title, systemImage: "timer") {
-                    convertingLibraryID = nil
-                    let choice: ATHLTHCardioChoice = inlineCardioActivity == activity ? inlineCardioChoice : .ordinary
-                    editingMeasure = ATHLTHCompetitionMeasureDraft(activity: activity, measure: .intervalDistance,
-                        cardioChoice: choice, treadmillInclinePercent: choice == .treadmill ? 0 : nil)
-                }.disabled(totalExerciseCount >= 12)
+    private var competitionLibraryActivities: Set<ATHLTHTournamentActivity> {
+        if let fixedActivity { return [fixedActivity] }
+        return Set([.strength, .walking, .running]).union(allowedActivities)
+    }
+
+    private func applyCardioSelection(_ selection: CompetitionCardioSelection, interval: Bool = false) {
+        guard totalExerciseCount < 12, competitionLibraryActivities.contains(selection.activity) else { return }
+        allowedActivities.insert(selection.activity)
+        inlineCardioChoice = selection.choice
+        inlineCardioActivity = interval ? nil : selection.activity
+        if interval {
+            convertingLibraryID = nil
+            editingMeasure = ATHLTHCompetitionMeasureDraft(activity: selection.activity, measure: .intervalDistance,
+                cardioChoice: selection.choice, treadmillInclinePercent: selection.choice == .treadmill ? 0 : nil)
+        }
+    }
+
+    private var competitionFormatLibrary: some View {
+        let supportsCardio = competitionLibraryActivities.contains(.walking) || competitionLibraryActivities.contains(.running)
+        let supportsTimedStrength = competitionLibraryActivities.contains(.strength) &&
+            !competitionSettings.race.effectiveScoringMode.needsGoal &&
+            proofMode == .opponent && competitionSettings.race.recordingDevice == .any
+        return NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 13) {
+                    ForEach(ATHLTHWorkoutFormatCatalogue.kinds(allowsStrength: true), id: \.self) { kind in
+                        let enabled = (kind == .intervals && supportsCardio && totalExerciseCount < 12) ||
+                            (kind == .amrap && supportsTimedStrength && (!timedStrengthIDs.isEmpty || totalExerciseCount < 12))
+                        VStack(alignment: .leading, spacing: 4) {
+                            ATHLTHWorkoutFormatRow(kind: kind) {
+                                selectedCompetitionFormat = kind
+                                showingCompetitionFormats = false
+                            }
+                            .disabled(!enabled)
+                            .opacity(enabled ? 1 : 0.5)
+                            if kind == .amrap && enabled {
+                                Text("Konkurranse: flest repetisjoner på tid per øvelse. Hver øvelse får egne poeng.")
+                                    .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+                            } else if !enabled {
+                                Text("Ikke tilgjengelig med gjeldende konkurranseregler.")
+                                    .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+                            }
+                        }
+                    }
+                }
+                .padding(16)
             }
-            if allowedActivities.contains(.strength) {
-                Button("Styrke · flest reps per øvelse på tid", systemImage: "repeat") {
-                    showTimedStrength = true
-                }.disabled(timedStrengthIDs.isEmpty || competitionSettings.race.effectiveScoringMode.needsGoal ||
-                    proofMode != .opponent || competitionSettings.race.recordingDevice != .any)
+            .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+            .navigationTitle("Format")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) { ATHLTHWorkoutFormatHeader() }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Ferdig") { showingCompetitionFormats = false }
+                }
             }
-        } label: {
-            Label("Format", systemImage: "square.stack")
-                .font(.caption.weight(.semibold)).frame(minHeight: 44)
-        }.disabled(allowedActivities.isEmpty)
+        }
     }
 
     private var canReplaceWithCoach: Bool {
@@ -1809,7 +1908,8 @@ struct ATHLTHTournamentCreator: View {
     private var competitionAddButtons: some View {
         let enabled = ATHLTHTournamentActivity.canCreate(with: allowedActivities) && totalExerciseCount < 12
         let cardio = [ATHLTHTournamentActivity.walking, .running].filter { allowedActivities.contains($0) }
-        let count = 2 + cardio.count + (cardio.isEmpty ? 0 : 1)
+        let hasCardio = competitionLibraryActivities.contains(.walking) || competitionLibraryActivities.contains(.running)
+        let count = 3 + (hasCardio ? 1 : 0) + (cardio.isEmpty ? 0 : 1)
         let columns = Array(repeating: GridItem(.flexible(minimum: 0), spacing: 8),
                             count: competitionDynamicType.isAccessibilitySize ? 1 : min(liveSummary ? 5 : 3, count))
         return VStack(alignment: .leading, spacing: 12) {
@@ -1818,26 +1918,23 @@ struct ATHLTHTournamentCreator: View {
                     inlineCardioActivity = nil
                     openExercisePicker(templates: true)
                 }
-                if allowedActivities.contains(.strength) {
-                    competitionAddButton("Bibliotek", symbol: "books.vertical") {
+                competitionAddButton("Bibliotek", symbol: "books.vertical") {
+                    inlineCardioActivity = nil
+                    openExercisePicker(templates: false)
+                }
+                if hasCardio {
+                    competitionAddButton("Gå/løping", symbol: "figure.run") {
                         inlineCardioActivity = nil
-                        openExercisePicker(templates: false, activity: .strength)
+                        cardioForInterval = false
+                        showingCardioLibrary = true
                     }
-                } else {
-                    competitionAddButton("Bibliotek", symbol: "books.vertical") {
-                        inlineCardioChoice = .ordinary
-                        inlineCardioActivity = cardio.first
-                    }
+                    .accessibilityIdentifier("athlth-competition-cardio-library")
                 }
-                ForEach(cardio) { activity in
-                    competitionAddButton(activity == .walking ? "Gå" : activity.title, symbol: activity.symbol) {
-                        if inlineCardioActivity == activity { inlineCardioActivity = nil }
-                        else {
-                            inlineCardioChoice = .ordinary
-                            inlineCardioActivity = activity
-                        }
-                    }
+                competitionAddButton("Format", symbol: "square.stack.3d.up") {
+                    inlineCardioActivity = nil
+                    showingCompetitionFormats = true
                 }
+                .accessibilityIdentifier("athlth-competition-format-library")
                 if cardio.contains(.running) && isDuel {
                     sharedRunningRouteMenu(canAddExercise: enabled)
                 } else if let activity = cardio.first {
@@ -1880,7 +1977,6 @@ struct ATHLTHTournamentCreator: View {
                             .font(.caption.weight(.semibold)).frame(minHeight: 44)
                     }.disabled(!enabled)
                 }
-                competitionFormatMenu
                 Spacer(minLength: 4)
                 Menu {
                     Button("Bygg med Coach", systemImage: "sparkles") { openCompetitionCoach(replacing: false) }
@@ -1903,31 +1999,16 @@ struct ATHLTHTournamentCreator: View {
 
     private func inlineCardioEditor(_ activity: ATHLTHTournamentActivity) -> some View {
         let walking = activity == .walking
-        let requestID = activity.rawValue + ":" + String(inlineCardioRetry)
+        let requestID = activity.rawValue + ":" + inlineCardioChoice.rawValue + ":" + String(inlineCardioRetry)
         let usedIDs = competitionSettings.editorExerciseIDs
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(walking ? "Gå" : "Løping").font(.subheadline.weight(.semibold))
+                Text(inlineCardioChoice.title(walking: walking)).font(.subheadline.weight(.semibold))
                 Spacer()
                 Button { inlineCardioActivity = nil } label: {
                     Image(systemName: "xmark").font(.caption.weight(.semibold))
                         .frame(width: 44, height: 44)
                 }.accessibilityLabel("Lukk aktivitetsvalg")
-            }
-            ForEach(ATHLTHCardioChoice.allCases) { choice in
-                Button { inlineCardioChoice = choice } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: choice.symbol(walking: walking))
-                            .foregroundStyle(ATHLTHArenaV3Style.gold)
-                        Text(choice.title(walking: walking)).font(.subheadline)
-                        Spacer(minLength: 4)
-                        Image(systemName: inlineCardioChoice == choice ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(ATHLTHArenaV3Style.gold)
-                    }.padding(10).frame(minHeight: 44)
-                        .background(Color.white, in: RoundedRectangle(cornerRadius: 10))
-                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(
-                            ATHLTHArenaV3Style.line, lineWidth: 0.8))
-                }.buttonStyle(.plain)
             }
             if inlineCardioChoice != .ordinary {
                 Label("Mølle og stigning kan settes opp og lagres som utkast. Publisering krever egen resultatstøtte.", systemImage: "info.circle")
@@ -1993,6 +2074,10 @@ struct ATHLTHTournamentCreator: View {
         .background(Color.white, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(ATHLTHArenaV3Style.line, lineWidth: 0.8))
         .task(id: requestID) {
+            guard inlineCardioChoice == .ordinary else {
+                inlineCardioLoading = false
+                return
+            }
             inlineCardioLoading = true
             inlineCardioError = false
             inlineCardioTemplates = []

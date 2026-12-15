@@ -1,6 +1,47 @@
 import Foundation
 import Supabase
 
+enum ATHLTHCompetitionExerciseRegistrationError: LocalizedError {
+    case rejected(status: Int, code: String?)
+    case invalidReceipt
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidReceipt:
+            return "Konkurranseserveren bekreftet ikke øvelsens identitet. Prøv igjen."
+        case let .rejected(status, code):
+            switch status {
+            case 401, 403: return "Økten din er utløpt eller du mangler tilgang. Logg inn på nytt."
+            case 409: return "Øvelsen er ikke tilgjengelig for denne resultatmålingen."
+            case 422:
+                if code == "measurement_type" {
+                    return "Øvelsen krever en annen resultatmåling. Velg en annen øvelse eller et støttet mål."
+                }
+                return "Øvelsen er ikke godkjent for konkurranse ennå. Prøv en annen øvelse."
+            case 429: return "For mange forespørsler. Prøv igjen om litt."
+            case 500...599: return "Konkurranseserveren kunne ikke bekrefte øvelsen akkurat nå. Prøv igjen."
+            default: return "Konkurranseserveren avviste registreringen. Prøv igjen."
+            }
+        }
+    }
+
+    static func message(for error: Error) -> String {
+        if let registration = error as? Self {
+            return registration.errorDescription ?? "Kunne ikke bekrefte øvelsen."
+        }
+        if let network = error as? URLError {
+            switch network.code {
+            case .notConnectedToInternet, .networkConnectionLost:
+                return "Du er ikke tilkoblet internett. Prøv igjen når forbindelsen er tilbake."
+            case .timedOut:
+                return "Registreringen tok for lang tid. Prøv igjen."
+            default: break
+            }
+        }
+        return "Kunne ikke bekrefte øvelsen. Kontroller at du er innlogget og prøv igjen."
+    }
+}
+
 struct ATHLTHTournamentExerciseCandidateRemote: Decodable, Identifiable {
     let id: UUID
     let tournamentID: UUID
@@ -417,6 +458,7 @@ struct ATHLTHTournamentLobbyCloudService {
             let holdOnly: Bool
         }
         struct Receipt: Decodable { let id: UUID }
+        struct Rejection: Decodable { let code: String? }
         let session = try await client.auth.session
         var request = URLRequest(url: SupabaseEnvironment.projectURL
             .appendingPathComponent("functions/v1/register-competition-exercise"))
@@ -428,9 +470,16 @@ struct ATHLTHTournamentLobbyCloudService {
         request.httpBody = try JSONEncoder().encode(Registration(
             id: id, source: source, sourceIdentifier: sourceIdentifier, holdOnly: holdOnly))
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-              try JSONDecoder().decode(Receipt.self, from: data).id == id
-        else { throw URLError(.badServerResponse) }
+        guard let http = response as? HTTPURLResponse else {
+            throw ATHLTHCompetitionExerciseRegistrationError.invalidReceipt
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            let rejection = try? JSONDecoder().decode(Rejection.self, from: data)
+            throw ATHLTHCompetitionExerciseRegistrationError.rejected(status: http.statusCode, code: rejection?.code)
+        }
+        guard let receipt = try? JSONDecoder().decode(Receipt.self, from: data), receipt.id == id else {
+            throw ATHLTHCompetitionExerciseRegistrationError.invalidReceipt
+        }
     }
 
     func searchCompetitionExercises(

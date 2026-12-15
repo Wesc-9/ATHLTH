@@ -6,6 +6,43 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 // canonical name from an authoritative source, never from client input.
 // Native manifest generated from ExerciseLibraryStore.nativeSeeds.
 const native: Record<string,string> = {
+  "pogo-jumps": "Pogo Jumps",
+  "drop-jump": "Drop Jump",
+  "standing-broad-jump": "Standing Broad Jump",
+  "skater-jumps": "Skater Jumps",
+  "single-leg-hops": "Single-Leg Hops",
+  "hurdle-hops": "Hurdle Hops",
+  "bounding": "Bounding",
+  "medicine-ball-chest-pass": "Medicine Ball Chest Pass",
+  "belt-squat": "Belt Squat",
+  "pendulum-squat": "Pendulum Squat",
+  "safety-bar-squat": "Safety Bar Squat",
+  "bayesian-curl": "Bayesian Cable Curl",
+  "glute-ham-raise": "Glute-Ham Raise",
+  "reverse-hyperextension": "Reverse Hyperextension",
+  "seal-row": "Seal Row",
+  "meadows-row": "Meadows Row",
+  "b-stance-barbell-deadlift": "B-Stance Barbell Deadlift",
+  "backward-sled-drag": "Backward Sled Drag",
+  "bent-knee-calf-raise": "Standing Bent-Knee Calf Raise",
+  "wall-tibialis-raise": "Wall Tibialis Raise",
+  "step-down": "Step-Down",
+  "a-skip": "A-Skip",
+  "b-skip": "B-Skip",
+  "ankling": "Ankling",
+  "wall-knee-drive": "Wall Knee Drive",
+  "straight-leg-bounds": "Straight-Leg Bounds",
+  "spanish-squat": "Spanish Squat",
+  "assisted-nordic-curl": "Assisted Nordic Curl",
+  "short-foot-exercise": "Short Foot Exercise",
+  "toe-yoga": "Toe Yoga",
+  "push-up-plus": "Push-Up Plus",
+  "wall-slide": "Wall Slide",
+  "side-lying-external-rotation": "Side-Lying Shoulder External Rotation",
+  "star-excursion-balance": "Star Excursion Balance",
+  "sit-to-stand": "Sit-to-Stand",
+  "lateral-step-up": "Lateral Step-Up",
+  "eccentric-heel-drop": "Eccentric Heel Drop",
   "v-ups": "V-ups",
   "weighted-v-ups": "Weighted V-ups",
   "90-degree-crunch": "90-Degree Crunch",
@@ -26,6 +63,7 @@ const native: Record<string,string> = {
   "weighted-plank": "Weighted Plank",
   "bench-press": "Bench Press",
   "incline-bench-press": "Incline Bench Press",
+  "incline-dumbbell-bench-press": "Incline Dumbbell Bench Press",
   "flat-dumbbell-chest-fly": "Flat Dumbbell Chest Fly",
   "dumbbell-bench-press": "Dumbbell Bench Press",
   "dumbbell-fly": "Dumbbell Fly",
@@ -64,10 +102,13 @@ const native: Record<string,string> = {
   "glute-bridge": "Glute Bridge",
   "standing-calf-raise": "Standing Calf Raise",
   "seated-calf-raise": "Seated Calf Raise",
+  "six-inch-hold": "Six Inch Hold",
   "tabletop-sit-up": "90 Degree Tabletop Sit-Up",
+  "weighted-russian-twist": "Weighted Russian Twist",
   "reverse-crunch": "Reverse Crunch",
   "hanging-leg-raise": "Hanging Leg Raise",
   "ab-wheel-rollout": "Ab Wheel Rollout",
+  "hollow-body-hold": "Hollow Body Hold",
   "plank": "Plank",
   "side-plank": "Side Plank",
   "dead-bug": "Dead Bug",
@@ -188,6 +229,11 @@ function isTimed(name:string,equipment?:string):boolean {
     "isometric hold","90/90 hold","90 90 hold","90/90 stretch hold"]
     .some(keyword=>combined.includes(keyword));
 }
+function reject(code:string,error:string,status=422) {
+  // Log only the reason; never include tokens, account IDs or request content.
+  console.warn("competition_registration_rejected",code);
+  return json({error,code},status);
+}
 function json(data:unknown,status=200) {
   return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 }
@@ -216,8 +262,9 @@ Deno.serve(async request=>{
   try {
     if(body.source==="repDB") {
       const row=(await sourceEntries()).get(sourceID);
-      if(!row||!isStrength(row.name_en,row.category,row.body_part))
-        return json({error:"Not a strength exercise"},422);
+      if(!row) return reject("source_identity_missing","Exercise not found in source catalog");
+      if(!isStrength(row.name_en,row.category,row.body_part))
+        return reject("unsupported_activity","Not a strength exercise");
       id=await stableID("repdb:"+sourceID);
       name=row.name_en;
       equipment=row.equipment;
@@ -226,16 +273,16 @@ Deno.serve(async request=>{
     } else if(body.source==="athlthCatalog") {
       if(sourceID.startsWith("athlth-native-")) {
         const short=sourceID.slice("athlth-native-".length);
-        if(!Object.hasOwn(native,short)) return json({error:"Unknown native exercise"},422);
+        if(!Object.hasOwn(native,short)) return reject("unknown_native","Unknown native exercise");
         name=native[short]; id=await stableID("athlth-native:"+short); slug=sourceID;
       } else if(Object.hasOwn(fallback,sourceID)) {
         ({id,name}=fallback[sourceID]); slug="athlth-competition-"+id;
-      } else return json({error:"Unknown exercise"},422);
+      } else return reject("unknown_exercise","Unknown exercise");
       sourceLabel="ATHLTH Native · Competition";
     } else return json({error:"Invalid source"},400);
   } catch {return json({error:"Source catalog unavailable"},503);}
   if(id!==body.id.toLowerCase()||!name.trim()||name.length>240||!isStrength(name))
-    return json({error:"Identity mismatch"},422);
+    return reject("identity_mismatch","Identity mismatch");
   // Static holds use a dedicated measurement contract. Do not register
   // cardio machines or free training as holds, or dynamic reps as holds.
   const normalized=name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replaceAll("-"," ");
@@ -245,7 +292,7 @@ Deno.serve(async request=>{
     "wall sit","dead hang","l sit","isometric hold"].includes(normalized);
   const holdOnly=body.holdOnly===true;
   if(holdOnly ? !staticHold : (staticHold||isTimed(name,equipment)))
-    return json({error:"Exercise requires the correct measurement type"},422);
+    return reject("measurement_type","Exercise requires the correct measurement type");
   // Existing IDs are immutable; an unpublished row is never reactivated.
   const previous=await admin.from("exercise_catalog").select("id,name,is_published,category,competition_hold_only")
     .eq("id",id).maybeSingle();
@@ -253,7 +300,7 @@ Deno.serve(async request=>{
   if(previous.data) {
     if(!previous.data.is_published||previous.data.competition_hold_only!==holdOnly||
        !["strength","core","strength-endurance","carry","conditioning"].includes(previous.data.category))
-      return json({error:"Exercise not available for competition"},409);
+      return reject("unavailable_measurement","Exercise not available for competition",409);
     return json({id:previous.data.id,name:previous.data.name});
   }
   const result=await admin.from("exercise_catalog").upsert({

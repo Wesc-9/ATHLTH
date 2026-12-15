@@ -10,6 +10,7 @@ struct ATHLTHCompetitionExercisePicker: View {
     var templatesOnly: Bool? = nil
     var selectionLimit = 12
     var allowsHoldDrafts = false
+    var onLibraryCardio: ((ATHLTHTournamentActivity, ATHLTHCardioChoice) -> Void)? = nil
     var onCustom: (() -> Void)? = nil
     let onSelect: (ATHLTHTournamentExerciseSearchResult) -> Void
     @State private var query = ""
@@ -22,6 +23,7 @@ struct ATHLTHCompetitionExercisePicker: View {
     @State private var registering: UUID?
     @State private var registrationTask: Task<Void, Never>?
     @State private var registrationFailed = false
+    @State private var registrationMessage = "Kunne ikke bekrefte øvelsen."
     @State private var inspectedItem: ATHLTHTournamentExerciseSearchResult?
     @State private var showingExerciseDetails = false
 
@@ -29,10 +31,40 @@ struct ATHLTHCompetitionExercisePicker: View {
         templatesOnly == false && allowed.contains(.strength)
     }
 
+    private var browseLocalCatalog: Bool {
+        browseStrengthCatalog || (templatesOnly == false && onLibraryCardio != nil)
+    }
+
+    private static let excludedNativeSlugs: Set<String> = [
+        "athlth-native-test-bodyweight-squat", "athlth-native-single-leg-balance"
+    ]
+
+    @MainActor
+    private func cardioSelections() -> [(ATHLTHTournamentExerciseSearchResult, ATHLTHCardioChoice)] {
+        guard onLibraryCardio != nil else { return [] }
+        let matching = Set(library.search(query: query).map(\.id))
+        let entries = library.selectableExercises
+        return [ATHLTHTournamentActivity.walking, .running].filter { allowed.contains($0) }.flatMap { activity in
+            ATHLTHCardioChoice.allCases.compactMap { choice in
+                guard let entry = choice.libraryEntry(walking: activity == .walking, entries: entries),
+                      matching.contains(entry.id) else { return nil }
+                return (ATHLTHTournamentExerciseSearchResult(id: entry.id,
+                    name: choice.title(walking: activity == .walking), isActivityTemplate: false,
+                    metric: "cardioChoice", activity: activity), choice)
+            }
+        }
+    }
+
+    private func isLibraryCardio(_ item: ATHLTHTournamentExerciseSearchResult) -> Bool {
+        !item.isActivityTemplate && item.metric == "cardioChoice" && onLibraryCardio != nil
+    }
+
     @MainActor
     static func strengthEntries(in library: ExerciseLibraryStore, query: String) -> [ExerciseLibraryEntry] {
         library.search(query: query).filter { entry in
             (entry.source == .athlthCatalog || entry.source == .repDB) &&
+            !excludedNativeSlugs.contains(entry.sourceIdentifier ?? "") &&
+            !ATHLTHRunningLibraryExerciseAdapter.isInclineTreadmill(title: entry.name, slug: entry.sourceIdentifier) &&
             ATHLTHFreeStrengthLibraryPresentation.includesInExerciseResults(
                 sourceIdentifier: entry.sourceIdentifier) &&
             ATHLTHExerciseBrowseActivity.single(name: entry.name,
@@ -41,22 +73,25 @@ struct ATHLTHCompetitionExercisePicker: View {
     }
 
     private func displayName(_ item: ATHLTHTournamentExerciseSearchResult) -> String {
-        guard !item.isActivityTemplate, let entry = library.entry(withID: item.id) else {
+        guard !item.isActivityTemplate, !isLibraryCardio(item),
+              let entry = library.entry(withID: item.id) else {
             return item.name
         }
         return library.localizedExerciseName(entry)
     }
 
     private var visible: [ATHLTHTournamentExerciseSearchResult] {
-        if browseStrengthCatalog {
-            guard filter == nil || filter == .strength else { return [] }
-            // Use exactly the same public, deduplicated, localized catalog
-            // and search index as the Exercises library. No server page cap.
-            return Self.strengthEntries(in: library, query: query).map { entry in
-                ATHLTHTournamentExerciseSearchResult(id: entry.id, name: entry.name,
-                    isActivityTemplate: false,
-                    metric: entry.exercise.snapshot.defaultStrengthTargetKind == .time ? "time" : "repetitions")
-            }
+        if browseLocalCatalog {
+            let strength = browseStrengthCatalog && (filter == nil || filter == .strength)
+                ? Self.strengthEntries(in: library, query: query).map { entry in
+                    ATHLTHTournamentExerciseSearchResult(id: entry.id, name: entry.name,
+                        isActivityTemplate: false,
+                        metric: entry.exercise.snapshot.defaultStrengthTargetKind == .time ? "time" : "repetitions")
+                } : []
+            let cardio = cardioSelections().map { $0.0 }.filter { filter == nil || filter == $0.activity }
+            var seen = Set<UUID>()
+            return (cardio + strength).filter { seen.insert($0.id).inserted }
+                .sorted { displayName($0).localizedStandardCompare(displayName($1)) == .orderedAscending }
         }
         return results.filter {
             $0.activity.isAvailableForCreation && allowed.contains($0.activity) &&
@@ -70,15 +105,13 @@ struct ATHLTHCompetitionExercisePicker: View {
             let displayed = visible
             List {
                 Section {
-                    if !browseStrengthCatalog {
                     Picker("Treningsform", selection: $filter) {
                         Text("Alle grener").tag(nil as ATHLTHTournamentActivity?)
                         ForEach(ATHLTHTournamentActivity.allCases.filter { allowed.contains($0) && $0.isAvailableForCreation }) {
                             Text($0.title).tag(Optional($0))
                         }
                     }
-                    }
-                    if browseStrengthCatalog {
+                    if browseLocalCatalog {
                         Text("\(displayed.count) øvelser")
                             .font(.caption).foregroundStyle(.secondary)
                     }
@@ -92,7 +125,7 @@ struct ATHLTHCompetitionExercisePicker: View {
                     } else if displayed.isEmpty {
                         Text(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                             ? "Ingen konkurransegodkjente øvelser er tilgjengelige."
-                            : (!browseStrengthCatalog && query.count == 1
+                            : (!browseLocalCatalog && query.count == 1
                                 ? "Skriv minst to tegn." : "Ingen treff. Prøv et annet søk."))
                             .foregroundStyle(.secondary)
                     }
@@ -135,11 +168,11 @@ struct ATHLTHCompetitionExercisePicker: View {
                     Button("Ferdig") { dismiss() }.fontWeight(.semibold)
                 }
             }
-            .task(id: (browseStrengthCatalog ? "" : query) + "|" + (filter?.rawValue ?? "all") + "|" + String(retry)) {
+            .task(id: (browseLocalCatalog ? "" : query) + "|" + (filter?.rawValue ?? "all") + "|" + String(retry)) {
                 loading = true
                 failure = false
                 results = []
-                if browseStrengthCatalog {
+                if browseLocalCatalog {
                     if library.repDBExercises.isEmpty { await library.refresh(force: retry > 0) }
                     guard !Task.isCancelled else { return }
                     failure = library.repDBExercises.isEmpty && library.errorMessage != nil
@@ -147,10 +180,10 @@ struct ATHLTHCompetitionExercisePicker: View {
                     return
                 }
                 do {
-                    if !browseStrengthCatalog && !query.isEmpty { try await Task.sleep(for: .milliseconds(300)) }
+                    if !browseLocalCatalog && !query.isEmpty { try await Task.sleep(for: .milliseconds(300)) }
                     let activities = (filter.map { [$0] } ?? Array(allowed)).filter(\.isAvailableForCreation)
                     let fetched = try await ATHLTHTournamentLobbyCloudService()
-                        .searchCompetitionExercises(browseStrengthCatalog ? "" : query, allowed: activities, browse: true, templatesOnly: templatesOnly)
+                        .searchCompetitionExercises(browseLocalCatalog ? "" : query, allowed: activities, browse: true, templatesOnly: templatesOnly)
                     guard !Task.isCancelled else { return }
                     results = fetched
                     loading = false
@@ -176,7 +209,7 @@ struct ATHLTHCompetitionExercisePicker: View {
         .alert("Kunne ikke legge til øvelsen", isPresented: $registrationFailed) {
                 Button("OK", role: .cancel) { }
             } message: {
-                Text("Kontroller internettilkoblingen og prøv igjen. Øvelsen må bekreftes av konkurranseserveren.")
+                Text(registrationMessage)
             }
     }
 
@@ -197,14 +230,20 @@ struct ATHLTHCompetitionExercisePicker: View {
     }
 
     private func canSelect(_ item: ATHLTHTournamentExerciseSearchResult) -> Bool {
-        !isSelected(item) && item.hasSupportedMetric &&
-        (!browseStrengthCatalog || item.metric != "time" || canDraftHold(item)) &&
+        !isSelected(item) && (item.hasSupportedMetric || isLibraryCardio(item)) &&
+        (!browseLocalCatalog || item.metric != "time" || canDraftHold(item)) &&
         registering == nil && selected.union(added).count < selectionLimit
     }
 
     private func select(_ item: ATHLTHTournamentExerciseSearchResult) {
         guard canSelect(item) else { return }
-        guard browseStrengthCatalog else {
+        if isLibraryCardio(item) {
+            guard let choice = cardioSelections().first(where: { $0.0.id == item.id })?.1 else { return }
+            onLibraryCardio?(item.activity, choice)
+            dismiss()
+            return
+        }
+        guard browseLocalCatalog else {
             added.insert(item.id)
             onSelect(item)
             return
@@ -225,7 +264,10 @@ struct ATHLTHCompetitionExercisePicker: View {
                 added.insert(item.id)
                 onSelect(item)
             } catch {
-                if !Task.isCancelled { registrationFailed = true }
+                if !Task.isCancelled {
+                    registrationMessage = ATHLTHCompetitionExerciseRegistrationError.message(for: error)
+                    registrationFailed = true
+                }
             }
         }
     }
@@ -262,7 +304,7 @@ struct ATHLTHCompetitionExercisePicker: View {
                         Text(item.isActivityTemplate ? item.resultDescription :
                             browseStrengthCatalog && item.metric == "time"
                                 ? (canDraftHold(item) ? "Lengst holdetid" : "Tidsbasert · resultatmåling ikke tilgjengelig ennå")
-                                : item.activity.title)
+                                : isLibraryCardio(item) ? item.name : item.activity.title)
                             .font(.caption)
                             .foregroundStyle(ATHLTHArenaV3Style.secondary)
                     }
