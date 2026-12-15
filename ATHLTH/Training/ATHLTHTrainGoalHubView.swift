@@ -13,11 +13,11 @@ struct ATHLTHTrainGoalHubView: View {
     @State private var showingLinkPicker = false
     @State private var showingTrends = false
 
-    private let ink = Color(red: 0.18, green: 0.18, blue: 0.17)
-    private let muted = Color(red: 0.46, green: 0.45, blue: 0.43)
-    private let accent = Color(red: 0.65, green: 0.53, blue: 0.35)
-    private let canvas = Color(red: 0.985, green: 0.975, blue: 0.96)
-    private let line = Color(red: 0.89, green: 0.87, blue: 0.84)
+    private let ink = ATHLTHTrainDesign.ink
+    private let muted = ATHLTHTrainDesign.secondary
+    private let accent = ATHLTHTrainDesign.bronze
+    private let canvas = ATHLTHTrainDesign.canvas
+    private let line = ATHLTHTrainDesign.rule
 
     private var plan: TrainingPlan? {
         session.trainingPlan(withID: planID)
@@ -36,8 +36,6 @@ struct ATHLTHTrainGoalHubView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     introduction
                     if let plan {
-                        if plan.builderProfile?.mode != .basic {
-                        if plan.builderProfile?.mode != .basic {
                         Button {
                             showingTrends = true
                         } label: {
@@ -61,20 +59,14 @@ struct ATHLTHTrainGoalHubView: View {
                             .goalSurface(line: line)
                         }
                         .buttonStyle(.plain)
-                        }
-                        }
                         if linkedGoals.isEmpty {
                             noLinkedGoals
                         } else {
                             ForEach(linkedGoals) { goal in
-                                goalCard(goal, plan: plan, isBasic: plan.builderProfile?.mode == .basic)
+                                goalCard(goal, plan: plan)
                             }
                         }
-                        if plan.builderProfile?.mode != .basic {
-                            if plan.builderProfile?.mode != .basic {
-                            blockReview(plan)
-                        }
-                        }
+                        blockReview(plan)
                     }
                 }
                 .frame(maxWidth: 740, alignment: .leading)
@@ -103,7 +95,6 @@ struct ATHLTHTrainGoalHubView: View {
                 ATHLTHTrainTrendsView(planID: planID)
             }
         }
-        .preferredColorScheme(.light)
     }
 
     private var introduction: some View {
@@ -147,7 +138,7 @@ struct ATHLTHTrainGoalHubView: View {
                 .foregroundStyle(ink)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 42)
-                .background(.white, in: RoundedRectangle(cornerRadius: 11))
+                .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 11))
                 .overlay {
                     RoundedRectangle(cornerRadius: 11).stroke(line, lineWidth: 0.7)
                 }
@@ -173,7 +164,7 @@ struct ATHLTHTrainGoalHubView: View {
         .goalSurface(line: line)
     }
 
-    private func goalCard(_ goal: ATHLTHGoal, plan: TrainingPlan, isBasic: Bool) -> some View {
+    private func goalCard(_ goal: ATHLTHGoal, plan: TrainingPlan) -> some View {
         let completed = Set(plan.weeks.flatMap(\.days)
             .flatMap(\.sessions)
             .compactMap { workout -> UUID? in
@@ -184,7 +175,7 @@ struct ATHLTHTrainGoalHubView: View {
                     strengthHistory: strength.workoutHistory
                 ) ? workout.id : nil
             })
-        let isBasic = plan.builderProfile?.mode == .basic
+        let isBasic = false
         let evidence = ATHLTHTrainGoalEvidence.evaluate(
             goal: goal,
             plan: plan,
@@ -567,9 +558,9 @@ private struct ATHLTHTrainNewGoalView: View {
     @State private var hasDeadline = false
     @State private var deadline = Date()
 
-    private let ink = Color(red: 0.18, green: 0.18, blue: 0.17)
-    private let muted = Color(red: 0.46, green: 0.45, blue: 0.43)
-    private let canvas = Color(red: 0.985, green: 0.975, blue: 0.96)
+    private let ink = ATHLTHTrainDesign.ink
+    private let muted = ATHLTHTrainDesign.secondary
+    private let canvas = ATHLTHTrainDesign.canvas
 
     private var plannedExercises: [String] {
         let all = plan.weeks.flatMap(\.days).flatMap(\.sessions)
@@ -606,7 +597,7 @@ private struct ATHLTHTrainNewGoalView: View {
                         text: $title
                     )
                     .padding(14)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 12))
+                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 12))
 
                     if mode == 0 {
                         if plannedExercises.isEmpty {
@@ -633,7 +624,7 @@ private struct ATHLTHTrainNewGoalView: View {
                     )
                     .font(.subheadline.weight(.medium))
                     .padding(13)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 12))
+                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 12))
 
                     if mode == 0 {
                         Toggle(tr("Use a starting weight", "Oppgi utgangsvekt"),
@@ -704,7 +695,6 @@ private struct ATHLTHTrainNewGoalView: View {
                 ))
             }
         }
-        .preferredColorScheme(.light)
     }
 
     private func create() {
@@ -737,7 +727,7 @@ private struct ATHLTHTrainNewGoalView: View {
 private extension View {
     func goalSurface(line: Color) -> some View {
         self
-            .background(.white, in: RoundedRectangle(cornerRadius: 16))
+            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 16))
             .overlay {
                 RoundedRectangle(cornerRadius: 16).stroke(line, lineWidth: 0.7)
             }
