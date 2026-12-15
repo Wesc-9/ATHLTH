@@ -576,6 +576,8 @@ struct TrainTogetherLiveDraftRoomView: View {
     @State private var finalResults: [RoomFinalResult] = []
     @State private var finalResultsSessionID: UUID?
     @State private var roomDataError: String?
+    @State private var invitationStatusError: String?
+    @State private var respondingToRoomInvitation = false
     @State private var refreshingRoomData = false
     @State private var roomRefreshQueued = false
     @Environment(\.dynamicTypeSize) private var recapTypeSize
@@ -746,11 +748,58 @@ struct TrainTogetherLiveDraftRoomView: View {
         }
     }
 
-    private func partnerAccepted(_ draft: TrainTogetherLiveDraft) -> Bool {
-        let decision = PlannedWorkoutWithdrawalPolicy.latestDecision(in: messaging.recentMessages,
+    private func invitationDecision(_ draft: TrainTogetherLiveDraft) -> PlannedWorkoutInviteDecision? {
+        PlannedWorkoutWithdrawalPolicy.latestDecision(
+            in: messaging.plannedInvitationMessages[sourceWorkoutID] ?? [],
             sourceID: sourceWorkoutID, organizerID: draft.ownerID, recipientID: draft.partnerID)
-        if let decision { return decision == .accepted }
+    }
+
+    private func partnerAccepted(_ draft: TrainTogetherLiveDraft) -> Bool {
+        if let decision = invitationDecision(draft) { return decision == .accepted }
         return ATHLTHLobbyAcceptancePolicy.accepted(decision: nil, approved: draft.partnerApproved)
+    }
+
+    private func pendingRoomInvitation(_ draft: TrainTogetherLiveDraft) -> DirectMessageRecord? {
+        guard !isOwner, draft.partnerID == session.profile.userID,
+              !partnerAccepted(draft), invitationDecision(draft) == nil,
+              draft.cancelledAt == nil, !live.isWithdrawn(sourceWorkoutID),
+              let rows = messaging.plannedInvitationMessages[sourceWorkoutID],
+              PlannedWorkoutWithdrawalPolicy.cancellation(in: rows, sourceID: sourceWorkoutID,
+                  organizerID: draft.ownerID, recipientID: draft.partnerID) == nil,
+              PlannedWorkoutInvitationPresentationState.resolve(start: live.workout?.scheduledStart,
+                  decision: nil, organizerCancelled: false).canRespond else { return nil }
+        return PlannedWorkoutWithdrawalPolicy.invitations(in: rows, sourceID: sourceWorkoutID,
+            organizerID: draft.ownerID).first { $0.recipientID == draft.partnerID }
+    }
+
+    @MainActor private func refreshInvitationStatus() async {
+        guard session.signedIn, scenePhase == .active else { return }
+        let owner = session.profile.userID
+        do {
+            let rows = try await messaging.refreshPlannedInvitation(sourceWorkoutID)
+            guard !Task.isCancelled, session.profile.userID == owner else { return }
+            invitationStatusError = nil
+            session.syncSharedWorkoutLifecycles(from: rows)
+        } catch is CancellationError {
+            return
+        } catch {
+            guard session.profile.userID == owner else { return }
+            invitationStatusError = tr("Could not refresh invitation status. Try again.", "Kunne ikke oppdatere invitasjonsstatus. Prøv igjen.")
+        }
+    }
+
+    @MainActor private func respondToRoomInvitation(_ invitation: DirectMessageRecord, accept: Bool) async {
+        guard !respondingToRoomInvitation else { return }
+        respondingToRoomInvitation = true
+        invitationStatusError = nil
+        defer { respondingToRoomInvitation = false }
+        do {
+            try await messaging.respondToPlannedInvitation(invitation, accept: accept, session: session)
+            await live.refresh(sourceWorkoutID, quiet: true)
+            if accept, let draft = live.draft, partnerAccepted(draft) { selectedTab = .approvals }
+        } catch is CancellationError {
+            return
+        } catch { invitationStatusError = error.localizedDescription }
     }
 
     var body: some View {
@@ -902,6 +951,15 @@ struct TrainTogetherLiveDraftRoomView: View {
                     }
                     .font(.subheadline)
                 }
+                if let invitationStatusError {
+                    VStack(alignment: .leading) {
+                        Label(invitationStatusError, systemImage: "exclamationmark.triangle")
+                            .font(.caption).foregroundStyle(.red)
+                        Button(tr("Refresh invitation", "Oppdater invitasjon")) {
+                            Task { await refreshInvitationStatus() }
+                        }.frame(minHeight: 44)
+                    }
+                }
                 if let roomDataError {
                     Text(roomDataError).font(.caption).foregroundStyle(.secondary)
                 }
@@ -938,6 +996,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(showsClose)
         .refreshable {
+            await refreshInvitationStatus()
             await live.refresh(sourceWorkoutID)
             await refreshRoomData()
             await refreshPace()
@@ -1017,6 +1076,13 @@ struct TrainTogetherLiveDraftRoomView: View {
             else if initiallyShowsCollaboration { selectedTab = .collaboration }
             else if initiallyShowsParticipants { selectedTab = .participants }
             await live.watch(sourceWorkoutID)
+        }
+        .task(id: scenePhase == .active ? sourceWorkoutID : nil) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                await refreshInvitationStatus()
+                do { try await Task.sleep(for: .seconds(12)) } catch { return }
+            }
         }
         .task(id: live.draft?.id) {
             guard live.draft != nil else { return }
@@ -1378,12 +1444,16 @@ struct TrainTogetherLiveDraftRoomView: View {
                     togetherAction(tr("See summary", "Se sammendrag"), icon: "chart.bar") { selectedTab = .recap }
                 } else if let onResumeWorkout {
                     togetherAction(tr("Resume workout", "Fortsett økt"), icon: "play.fill", action: onResumeWorkout)
-                } else if let invitationResponse, !isOwner && !partnerAccepted(draft) {
-                    togetherAction(tr("Accept invitation", "Godta invitasjon"), icon: "checkmark.circle", action: invitationResponse)
-                    if let invitationDecline {
-                        Button(tr("Decline", "Avslå"), role: .destructive, action: invitationDecline)
-                            .font(.caption.weight(.medium)).frame(minHeight: 44)
-                    }
+                } else if let invitation = pendingRoomInvitation(draft) {
+                    togetherAction(respondingToRoomInvitation ? tr("Confirming…", "Bekrefter…") : tr("Accept invitation", "Godta invitasjon"), icon: "checkmark.circle") {
+                        Task { await respondToRoomInvitation(invitation, accept: true) }
+                    }.disabled(respondingToRoomInvitation || invitationStatusError != nil)
+                    Button(tr("Decline", "Avslå"), role: .destructive) {
+                        Task { await respondToRoomInvitation(invitation, accept: false) }
+                    }.font(.caption.weight(.medium)).frame(minHeight: 44)
+                        .disabled(respondingToRoomInvitation || invitationStatusError != nil)
+                } else if !isOwner && !partnerAccepted(draft) && messaging.plannedInvitationMessages[sourceWorkoutID] == nil && invitationStatusError == nil {
+                    ProgressView(tr("Checking invitation…", "Kontrollerer invitasjon…")).padding(8)
                 } else if readinessContent != nil {
                     // The ready adapter already owns device selection and start.
                     EmptyView()
@@ -2622,7 +2692,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                                     in: RoundedRectangle(cornerRadius: 13))
                 }
                 .buttonStyle(.plain)
-                .disabled(mineApproved || live.isWorking || (!isOwner && !partnerAccepted(draft)))
+                .disabled(mineApproved || live.isWorking || (!isOwner && (!partnerAccepted(draft) || invitationStatusError != nil)))
             }
             Text(tr("Editing resets both approvals.", "Endringer nullstiller begge godkjenningene."))
                 .font(.caption).foregroundStyle(.secondary)
