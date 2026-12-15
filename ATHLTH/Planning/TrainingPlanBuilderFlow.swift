@@ -186,6 +186,36 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     @State private var editingWorkoutIndex = 0
     @State private var editingFocusedBlockIndex: Int?
     @State private var previousGuidedEdits: [Int: ATHLTHPlanWeekDayEdit]?
+    @State private var planUndoHistory: [[Int: ATHLTHPlanWeekDayEdit]] = []
+    @State private var planRedoHistory: [[Int: ATHLTHPlanWeekDayEdit]] = []
+    @State private var historyReplayTarget: [Int: ATHLTHPlanWeekDayEdit]?
+    private func observePlanEdits(_ old: [Int: ATHLTHPlanWeekDayEdit], _ new: [Int: ATHLTHPlanWeekDayEdit]) {
+        defer { schedulePlanCheckpoint() }
+        if let target = historyReplayTarget {
+            historyReplayTarget = nil
+            if target == new { return }
+        }
+        guard didApplySuggestedStartDate, !isHydratingPlanDraft, old != new,
+              step == .week || step == .review else { return }
+        planUndoHistory.append(old)
+        if planUndoHistory.count > 20 { planUndoHistory.removeFirst() }
+        planRedoHistory.removeAll()
+    }
+    private func replayPlanEdits(undo: Bool) {
+        guard historyReplayTarget == nil else { return }
+        if undo {
+            guard let target = planUndoHistory.popLast() else { return }
+            planRedoHistory.append(weekDayEdits)
+            historyReplayTarget = target
+            weekDayEdits = target
+        } else {
+            guard let target = planRedoHistory.popLast() else { return }
+            planUndoHistory.append(weekDayEdits)
+            historyReplayTarget = target
+            weekDayEdits = target
+        }
+        saveResumableDraft()
+    }
     @State private var planDragScope = UUID().uuidString
     @State private var pendingClearDay: Int?
     @State private var selectingExtraFromLibrary = false
@@ -869,7 +899,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         .onChange(of: workoutTitleOverridesByDay) { _, _ in schedulePlanCheckpoint() }
         .onChange(of: workoutMinutesByDay) { _, _ in schedulePlanCheckpoint() }
         .onChange(of: structuredWorkoutsByDay) { _, _ in schedulePlanCheckpoint() }
-        .onChange(of: weekDayEdits) { _, _ in schedulePlanCheckpoint() }
+        .onChange(of: weekDayEdits) { old, new in observePlanEdits(old, new) }
         .onChange(of: weekPlanningApproach) { _, _ in schedulePlanCheckpoint() }
         .onChange(of: prefersAIPlanBuild) { _, _ in schedulePlanCheckpoint() }
         .onChange(of: guidedDayCursor) { _, _ in
@@ -5880,6 +5910,14 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             onSaveQuickWorkout: { day, choice, name, minutes in
                 saveInlineQuickWorkout(day: day, choice: choice, name: name, minutes: minutes)
             },
+            canUndo: !planUndoHistory.isEmpty,
+            canRedo: !planRedoHistory.isEmpty,
+            onUndo: { replayPlanEdits(undo: true) },
+            onRedo: { replayPlanEdits(undo: false) },
+            onTransferWorkout: { day, index, targets, move in
+                transferPlanWorkout(day: day, index: index, targets: targets, move: move)
+            },
+            onReviewWithCoach: { startCoachRemaining(returnToReview: false) },
             onEditBlock: { day, workoutIndex, blockIndex in
                 editPreviewWorkout(
                     day, index: workoutIndex, focusedBlockIndex: blockIndex
@@ -6008,6 +6046,28 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
 
     // The quick form writes the same native workout blueprint as the full
     // editor, and appends rather than replacing any existing workout.
+    private func transferPlanWorkout(day: Int, index: Int, targets: Set<Int>, move: Bool) -> Bool {
+        let source = weekDayKey(day)
+        guard (1...7).contains(day), (0..<weekCount).contains(selectedPlanWeekIndex),
+              !targets.isEmpty, !targets.contains(source),
+              targets.allSatisfy({ (1...weekCount * 7).contains($0) }),
+              !move || targets.count == 1 else { return false }
+        var original = planWorkouts(key: source)
+        guard original.indices.contains(index), original[index].isValid else { return false }
+        let workout = original[index]
+        // Append to each destination; never overwrite an existing workout.
+        // The saved plan's existing version/history guard still applies.
+        for target in targets.sorted() {
+            writePlanWorkouts(planWorkouts(key: target) + [workout], key: target)
+        }
+        if move {
+            original.remove(at: index)
+            writePlanWorkouts(original, key: source)
+        }
+        saveResumableDraft()
+        return true
+    }
+
     private func saveInlineQuickWorkout(day: Int, choice: String, name: String, minutes: Int) -> Bool {
         guard (1...7).contains(day), (0..<weekCount).contains(selectedPlanWeekIndex),
               (5...180).contains(minutes), var block = guidedQuickBlock(for: choice) else { return false }
