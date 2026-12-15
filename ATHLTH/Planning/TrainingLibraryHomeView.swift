@@ -70,7 +70,14 @@ struct ATHLTHLibrarySearchField: View {
 
 struct ATHLTHUnifiedPlansLibraryView: View {
     var onOpenPlan: ((UUID) -> Void)? = nil
+    var initialQuery: String = ""
     @State private var scope: ATHLTHUnifiedLibraryScope = .athlth
+
+    init(onOpenPlan: ((UUID) -> Void)? = nil, initialScope: ATHLTHUnifiedLibraryScope = .athlth, initialQuery: String = "") {
+        self.onOpenPlan = onOpenPlan
+        self.initialQuery = initialQuery
+        _scope = State(initialValue: initialScope)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -81,7 +88,7 @@ struct ATHLTHUnifiedPlansLibraryView: View {
 
             switch scope {
             case .athlth:
-                TrainingPlanLibraryView()
+                TrainingPlanLibraryView(initialQuery: initialQuery)
             case .mine:
                 MyTrainingPlansLibraryView(onOpenPlan: onOpenPlan, showsFavoritesFilter: false)
             case .favorites:
@@ -100,7 +107,17 @@ struct ATHLTHUnifiedWorkoutsLibraryView: View {
     var onSelectPlanned: ((PlannedSession) -> Void)? = nil
     var initialCategory: ATHLTHPlannedWorkoutType? = nil
     var activityScope: ATHLTHWorkoutLibraryActivityScope = .all
+    var initialQuery: String = ""
     @State private var scope: ATHLTHUnifiedLibraryScope = .athlth
+
+    init(onStartRunning: ((RunningWorkoutTemplate) -> Void)? = nil, onSelectPlanned: ((PlannedSession) -> Void)? = nil, initialCategory: ATHLTHPlannedWorkoutType? = nil, activityScope: ATHLTHWorkoutLibraryActivityScope = .all, initialScope: ATHLTHUnifiedLibraryScope = .athlth, initialQuery: String = "") {
+        self.onStartRunning = onStartRunning
+        self.onSelectPlanned = onSelectPlanned
+        self.initialCategory = initialCategory
+        self.activityScope = activityScope
+        self.initialQuery = initialQuery
+        _scope = State(initialValue: initialScope)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -114,7 +131,8 @@ struct ATHLTHUnifiedWorkoutsLibraryView: View {
                 onSelectPlanned: onSelectPlanned,
                 initialCategory: initialCategory,
                 activityScope: activityScope,
-                unifiedScope: scope
+                unifiedScope: scope,
+                initialQuery: initialQuery
             )
         }
         .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
@@ -124,48 +142,49 @@ struct ATHLTHUnifiedWorkoutsLibraryView: View {
     }
 }
 
+/// Editorial landing page. Catalogs are opened on demand, never refreshed by the hub.
 struct TrainingLibraryHomeView: View {
-    @EnvironmentObject private var favorites: LibraryFavoritesStore
+    @EnvironmentObject private var recents: LibraryRecentsStore
+    @EnvironmentObject private var session: AppSessionStore
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let onStartRunning: (RunningWorkoutTemplate) -> Void
     var onOpenPlan: ((UUID) -> Void)? = nil
-    // The iPad library destination uses one trailing close action.
-    // Other hosts retain the existing favorites shortcut.
     var onClose: (() -> Void)? = nil
+
     @State private var showingRecoveryRestPlanner = false
+    @State private var query = ""
+    @State private var hubWidth: CGFloat = 390
 
     private let ink = ATHLTHPlanDesign.ink
     private let muted = ATHLTHPlanDesign.secondaryInk
     private let gold = ATHLTHPlanDesign.accentInk
-    private let slate = ATHLTHTheme.accentDeep
-    // Keep library categories within the cream / gold / slate palette.
-    private let routeTint = ATHLTHPlanDesign.accentInk
-    private let workoutTint = ATHLTHTheme.accentDeep
-
-    // More categories share a row as the iPad window grows, without
-    // changing the familiar two-column iPhone landing page.
-    @State private var hubWidth: CGFloat = 390
+    private var cleanQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var categoryLayout: [GridItem] {
-        ATHLTHLibraryResponsiveLayout.hubColumns(for: hubWidth)
+        dynamicTypeSize.isAccessibilitySize
+            ? [GridItem(.flexible())]
+            : ATHLTHLibraryResponsiveLayout.hubColumns(for: hubWidth)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
+        VStack(alignment: .leading, spacing: 18) {
             introduction
-            exploreSection
-            ATHLTHLibraryRecoveryShortcut {
-                showingRecoveryRestPlanner = true
+            ATHLTHLibrarySearchField(text: $query, englishPlaceholder: "Search the library",
+                                    norwegianPlaceholder: "Søk i treningsbiblioteket")
+                .accessibilityIdentifier("athlth-library-hub-search")
+
+            if cleanQuery.isEmpty {
+                featuredPlan
+                exploreSection
+                personalSection
+            } else {
+                searchSection
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .buttonStyle(.plain)
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) {
-            hubWidth = $0
-        }
-        .task {
-            await favorites.refresh()
-        }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { hubWidth = $0 }
+        .task(id: session.profile.userID) { recents.refresh() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if let onClose {
@@ -191,116 +210,218 @@ struct TrainingLibraryHomeView: View {
             }
         }
         .sheet(isPresented: $showingRecoveryRestPlanner) {
-            // Keep the original library button and change only its destination.
             NavigationStack {
-                ATHLTHRecoveryWellnessLibraryView(
-                    onClose: { showingRecoveryRestPlanner = false }
-                )
+                ATHLTHRecoveryWellnessLibraryView(onClose: { showingRecoveryRestPlanner = false })
             }
             .presentationDetents([.large])
         }
     }
 
     private var introduction: some View {
-        ZStack(alignment: .bottomLeading) {
-            GeometryReader { geometry in
-                Image("GoalMountain")
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .clipped()
-            }
-            LinearGradient(
-                colors: [.white.opacity(0.96), .white.opacity(0.72), .white.opacity(0.08)],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-            VStack(alignment: .leading, spacing: 5) {
-                ATHLTHBrandMark(size: .compact)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Text(tr("Training library", "Treningsbiblioteket"))
-                    .font(.system(size: 27, weight: .semibold, design: .serif))
-                    .foregroundStyle(ink)
-                Text(tr(
-                    "Discover plans, workouts, exercises and routes.",
-                    "Finn treningsplaner, økter, øvelser og ruter."
-                ))
-                .font(.subheadline)
-                .foregroundStyle(muted)
-            }
-            .padding(14)
+        VStack(alignment: .leading, spacing: 6) {
+            ATHLTHBrandMark(size: .compact)
+            Text(tr("Find your next challenge.", "Finn din neste utfordring."))
+                .font(.system(.largeTitle, design: .serif).weight(.semibold))
+                .foregroundStyle(ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
         }
-        .frame(height: dynamicTypeSize.isAccessibilitySize ? 220 : 148)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .accessibilityElement(children: .combine)
+    }
+
+    private var featuredPlan: some View {
+        NavigationLink {
+            destination(.plan)
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                LibraryHubArtwork(name: "GoalMountainThumbnail", height: 142)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("ATHLTH COLLECTION")
+                        .font(.caption2.weight(.semibold))
+                        .tracking(2)
+                        .foregroundStyle(Color(red: 0.85, green: 0.75, blue: 0.58))
+                    Text(tr("Train with purpose.", "Tren med et mål."))
+                        .font(.system(.title2, design: .serif).weight(.semibold))
+                        .foregroundStyle(.white)
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(tr("Explore training plans", "Utforsk treningsplaner"))
+                            .font(.subheadline)
+                        Spacer(minLength: 4)
+                        Image(systemName: "arrow.up.right").font(.subheadline.weight(.semibold))
+                    }
+                    .foregroundStyle(.white.opacity(0.85))
+                }
+                .padding(15)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(red: 0.09, green: 0.15, blue: 0.22))
+            .clipShape(RoundedRectangle(cornerRadius: 22))
+        }
+        .accessibilityIdentifier("athlth-library-hub-featured-plans")
     }
 
     private var exploreSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(tr("Explore the library", "Utforsk biblioteket"))
-                .font(.system(.title2, design: .serif).weight(.semibold))
-                .foregroundStyle(ink)
-                .accessibilityAddTraits(.isHeader)
-
-            LazyVGrid(columns: categoryLayout, spacing: 10) {
-                NavigationLink {
-                    ATHLTHStudioLibraryDetailWorkspace {
-                        ATHLTHUnifiedPlansLibraryView(onOpenPlan: onOpenPlan)
-                    }
-                } label: {
-                    LibraryHubCategoryTile(
-                        title: tr("Training plans", "Treningsplaner"),
-                        detail: tr("Find a complete plan", "Finn en ferdig plan"),
-                        symbol: "square.stack.3d.up.fill",
-                        artwork: "GoalProgress",
-                        tint: gold,
-                    )
+        VStack(alignment: .leading, spacing: 12) {
+            sectionTitle(tr("Explore the library", "Utforsk biblioteket"))
+            LazyVGrid(columns: categoryLayout, alignment: .leading, spacing: 14) {
+                NavigationLink { destination(.workout) } label: {
+                    LibraryHubCategoryTile(title: tr("Workouts", "Treningsøkter"),
+                        detail: tr("Find your next workout", "Finn din neste økt"),
+                        artwork: "StrengthQuickHero")
                 }
-
-                NavigationLink {
-                    ATHLTHUnifiedWorkoutsLibraryView(
-                        onStartRunning: onStartRunning
-                    )
-                } label: {
-                    LibraryHubCategoryTile(
-                        title: tr("Workouts", "Treningsøkter"),
-                        detail: tr("Strength, running and more",
-                                   "Styrke, løping og mer"),
-                        symbol: "dumbbell.fill",
-                        artwork: "StrengthQuickHero",
-                        tint: workoutTint,
-                    )
+                NavigationLink { destination(.exercise) } label: {
+                    LibraryHubCategoryTile(title: tr("Exercises", "Øvelser"),
+                        detail: tr("Technique and movement", "Teknikk og bevegelse"),
+                        artwork: "GoalStrengthThumbnail")
                 }
-
-                NavigationLink {
-                    ExerciseLibraryView(source: .library)
-                } label: {
-                    LibraryHubCategoryTile(
-                        title: tr("Exercises", "Øvelser"),
-                        detail: tr("Search by muscle and equipment",
-                                   "Søk på muskel og utstyr"),
-                        symbol: "figure.strengthtraining.traditional",
-                        artwork: "GoalStrength",
-                        tint: slate,
-                    )
+                NavigationLink { destination(.route) } label: {
+                    LibraryHubCategoryTile(title: tr("Routes", "Ruter"),
+                        detail: tr("Discover new places", "Oppdag nye områder"),
+                        artwork: "GoalAdventureThumbnail")
                 }
+                Button { showingRecoveryRestPlanner = true } label: {
+                    LibraryHubCategoryTile(title: tr("Recovery", "Restitusjon"),
+                        detail: tr("Restore your balance", "Finn tilbake balansen"),
+                        artwork: "GoalRecoveryThumbnail")
+                }
+                .accessibilityIdentifier("athlth-library-hub-recovery")
+            }
+        }
+    }
 
+    private var personalSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle(tr("Your library", "Ditt bibliotek"))
+            VStack(spacing: 0) {
                 NavigationLink {
-                    ATHLTHStudioLibraryDetailWorkspace {
-                        RouteLibraryListView(source: .database)
-                    }
+                    LibraryFavoritesView(onStartRunning: onStartRunning)
                 } label: {
-                    LibraryHubCategoryTile(
-                        title: tr("Routes", "Ruter"),
-                        detail: tr("Find a route to explore",
-                                   "Finn en ny tur eller løperute"),
-                        symbol: "map.fill",
-                        artwork: "GoalAdventure",
-                        tint: routeTint,
-                    )
+                    shortcut(tr("Favorites", "Favoritter"), icon: "star")
+                }
+                Divider().padding(.leading, 48)
+                NavigationLink {
+                    collectionPage(title: tr("My content", "Mitt innhold"), scope: .mine, search: "")
+                } label: {
+                    shortcut(tr("My content", "Mitt innhold"), icon: "folder")
+                }
+                Divider().padding(.leading, 48)
+                NavigationLink {
+                    recentPage
+                } label: {
+                    shortcut(tr("Recently visited", "Sist besøkt"), icon: "clock.arrow.circlepath")
+                }
+            }
+            .padding(.horizontal, 12)
+            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 18))
+        }
+    }
+
+    private var searchSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle(tr("Search by collection", "Søk i en kategori"))
+            Text(tr("Choose where to search for your term.", "Velg hvor du vil søke etter det du skrev."))
+                .font(.footnote)
+                .foregroundStyle(muted)
+            ForEach(LibraryFavoriteKind.allCases) { kind in
+                NavigationLink { destination(kind, search: cleanQuery) } label: {
+                    shortcut(kind.title, icon: kind.systemImage)
+                        .padding(.horizontal, 12)
+                        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
                 }
             }
         }
+    }
+
+    private func collectionPage(title: String, scope: ATHLTHUnifiedLibraryScope, search: String) -> some View {
+        ScrollView {
+            VStack(spacing: 10) {
+                ForEach(LibraryFavoriteKind.allCases) { kind in
+                    NavigationLink { destination(kind, scope: scope, search: search) } label: {
+                        shortcut(kind.title, icon: kind.systemImage)
+                            .padding(.horizontal, 12)
+                            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .buttonStyle(.plain)
+        .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var recentPage: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                if recents.items.isEmpty {
+                    ContentUnavailableView(tr("Nothing visited yet", "Ingen nylig besøkte elementer"),
+                                           systemImage: "clock.arrow.circlepath")
+                } else {
+                    ForEach(recents.items) { item in
+                        NavigationLink {
+                            destination(item.itemType, search: item.title)
+                        } label: {
+                            shortcut(item.title, icon: item.icon ?? item.itemType.systemImage,
+                                     detail: item.itemType.title)
+                                .padding(.horizontal, 12)
+                                .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
+                        }
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .buttonStyle(.plain)
+        .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
+        .navigationTitle(tr("Recently visited", "Sist besøkt"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder
+    private func destination(_ kind: LibraryFavoriteKind, scope: ATHLTHUnifiedLibraryScope = .athlth,
+                             search: String = "") -> some View {
+        switch kind {
+        case .plan:
+            ATHLTHStudioLibraryDetailWorkspace {
+                ATHLTHUnifiedPlansLibraryView(onOpenPlan: onOpenPlan, initialScope: scope, initialQuery: search)
+            }
+        case .workout:
+            ATHLTHUnifiedWorkoutsLibraryView(onStartRunning: onStartRunning, initialScope: scope, initialQuery: search)
+        case .exercise:
+            ExerciseLibraryView(source: scope == .mine ? .mine : .library, initialQuery: search)
+        case .route:
+            ATHLTHStudioLibraryDetailWorkspace {
+                RouteLibraryListView(source: scope == .mine ? .mine : .database, initialQuery: search)
+            }
+        }
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.system(.title2, design: .serif).weight(.semibold))
+            .foregroundStyle(ink)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func shortcut(_ title: String, icon: String, detail: String? = nil) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(gold)
+                .frame(width: 30)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(ink)
+                if let detail { Text(detail).font(.caption).foregroundStyle(muted) }
+            }
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(muted)
+                .accessibilityHidden(true)
+        }
+        .frame(minHeight: 48)
+        .contentShape(Rectangle())
     }
 
     private func tr(_ en: String, _ no: String) -> String {
@@ -308,62 +429,51 @@ struct TrainingLibraryHomeView: View {
     }
 }
 
+private struct LibraryHubArtwork: View {
+    let name: String
+    let height: CGFloat
+
+    var body: some View {
+        GeometryReader { geometry in
+            Image(name)
+                .resizable()
+                .scaledToFill()
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .clipped()
+        }
+        .frame(height: height)
+        .accessibilityHidden(true)
+    }
+}
+
 private struct LibraryHubCategoryTile: View {
     let title: String
     let detail: String
-    let symbol: String
     let artwork: String
-    let tint: Color
-    var compact: Bool = false
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            GeometryReader { geometry in
-                Image(artwork)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .clipped()
-            }
-            LinearGradient(
-                colors: [.black.opacity(0.02), .black.opacity(0.24), .black.opacity(0.72)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            VStack(alignment: .leading, spacing: 5) {
-                Image(systemName: symbol)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(.ultraThinMaterial,
-                                in: RoundedRectangle(cornerRadius: 11))
-                Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: 7) {
+            LibraryHubArtwork(name: artwork, height: 100)
+                .clipShape(RoundedRectangle(cornerRadius: 15))
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(title)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white)
-                HStack(alignment: .bottom, spacing: 5) {
-                    Text(detail)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.88))
-                        .lineLimit(2)
-                    Spacer(minLength: 0)
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.up.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .accessibilityHidden(true)
             }
-            .padding(11)
+            Text(detail)
+                .font(.caption)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(height: compact ? 91 : (dynamicTypeSize.isAccessibilitySize ? 185 : 138))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(.white.opacity(0.6), lineWidth: 0.8)
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 20))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title). \(detail)")
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -1889,6 +1999,13 @@ struct TrainingPlanLibraryView: View {
     @State private var sessionsPerWeekFilter: Int?
     @State private var weeklySortAscending: Bool?
     @State private var searchExpanded = false
+
+    init(onPlanCreated: (() -> Void)? = nil, favoritePlansOnly: Bool = false, initialQuery: String = "") {
+        self.onPlanCreated = onPlanCreated
+        self.favoritePlansOnly = favoritePlansOnly
+        _query = State(initialValue: initialQuery)
+        _searchExpanded = State(initialValue: !initialQuery.isEmpty)
+    }
     @State private var visibleLimit = ATHLTHLibraryPagination.pageSize
     @State private var visibleStartIndex = 0
     @State private var alphabetJumpRevision = 0

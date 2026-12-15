@@ -569,6 +569,7 @@ struct ExerciseLibraryView: View {
     init(
         source: ExerciseLibrarySection? = nil,
         initialBodyPart: String = "All",
+        initialQuery: String = "",
         initialActivity: ATHLTHExerciseBrowseActivity? = nil,
         insertionPhase: WorkoutPhaseKind = .main,
         onSelectCompound: (([WorkoutTemplateBlock]) -> Void)? = nil,
@@ -581,6 +582,9 @@ struct ExerciseLibraryView: View {
         onSelect: ((ExerciseLibraryEntry) -> Void)? = nil
     ) {
         self.source = source
+        _query = State(initialValue: initialQuery)
+        _queryInput = State(initialValue: initialQuery)
+        _searchExpanded = State(initialValue: !initialQuery.isEmpty)
         _selectedSection = State(initialValue: source ?? .library)
         self.selectionTitle = selectionTitle
         self.selectionActionTitle = selectionActionTitle

@@ -1489,7 +1489,8 @@ struct WorkoutTemplateLibraryView: View {
         initialCategory: ATHLTHPlannedWorkoutType? = nil,
         activityScope: ATHLTHWorkoutLibraryActivityScope = .all,
         publicOnly: Bool = false,
-        unifiedScope: ATHLTHUnifiedLibraryScope? = nil
+        unifiedScope: ATHLTHUnifiedLibraryScope? = nil,
+        initialQuery: String = ""
     ) {
         self.activityScope = activityScope
         self.publicOnly = publicOnly
@@ -1497,6 +1498,9 @@ struct WorkoutTemplateLibraryView: View {
         self.onStartRunning = onStartRunning
         self.onSelectPlanned = onSelectPlanned
         self.initialCategory = initialCategory
+        _query = State(initialValue: initialQuery)
+        _committedQuery = State(initialValue: initialQuery)
+        _searchExpanded = State(initialValue: !initialQuery.isEmpty)
         _selectedCategory = State(
             initialValue: initialCategory?.catalogCategory ?? "All"
         )

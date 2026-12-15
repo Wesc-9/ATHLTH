@@ -177,8 +177,11 @@ struct RouteLibraryListView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(source: RouteLibrarySource, quickStartActivity: WorkoutKind = .running,
-         ghostCompetitionSetup: Bool = false, onSelect: ((TrainingRoute) -> Void)? = nil) {
+         ghostCompetitionSetup: Bool = false, initialQuery: String = "", onSelect: ((TrainingRoute) -> Void)? = nil) {
         self.source = source
+        _query = State(initialValue: initialQuery)
+        _committedQuery = State(initialValue: initialQuery)
+        _searchExpanded = State(initialValue: !initialQuery.isEmpty)
         self.quickStartActivity = quickStartActivity
         self.ghostCompetitionSetup = ghostCompetitionSetup
         self.onSelect = onSelect
