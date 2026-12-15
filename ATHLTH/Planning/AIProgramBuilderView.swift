@@ -319,7 +319,7 @@ struct AIProgramBuilderView: View {
     ]
     private let muscleGroupOptions = [
         "Full body", "Legs", "Glutes", "Chest", "Back",
-        "Shoulders", "Arms", "Core"
+        "Shoulders", "Arms", "Biceps", "Triceps", "Core"
     ]
     private let injuryAreaOptions = [
         "Knees", "Feet / ankles", "Hips", "Back", "Shoulders",
@@ -1088,6 +1088,13 @@ struct AIProgramBuilderView: View {
                     draft: preview,
                     startDate: startDate,
                     selectedWeek: $coachPreviewWeek,
+                    goalAdvice: planGoalAdvice(preview),
+                    onReviewChoices: {
+                        preview = nil
+                        coachJourneyStage = .intake
+                        expandedPlanSections.insert("calendar")
+                        planScrollAnchor = "calendar"
+                    },
                     onEditWorkout: { week, day, index in
                         editingDraftWorkout = ATHLTHPlanDraftWorkoutSelection(
                             weekNumber: week, dayIndex: day, sessionIndex: index
@@ -1973,6 +1980,27 @@ struct AIProgramBuilderView: View {
                         }
                     }
                     }
+                    if !isSingleWorkout && !standaloneIntake.muscleGroups.isEmpty &&
+                        !standaloneIntake.muscleGroups.contains("Full body") {
+                        Divider()
+                        Text(ATHLTHLocalization.choose(english: "How focused should your plan be?", norwegian: "Hvor målrettet skal planen være?"))
+                            .font(.subheadline.bold())
+                        VStack(spacing: 0) {
+                            coachEditorialRow(ATHLTHLocalization.choose(english: "Only my goal", norwegian: "Kun målet mitt"),
+                                detail: ATHLTHLocalization.choose(english: "Prioritize the selected muscles. No unrelated strength exercises just to fill time.", norwegian: "Prioriter valgte muskler. Ingen uvedkommende styrkeøvelser bare for å fylle tiden."),
+                                icon: "scope", selected: !standaloneIntake.includesComplementaryTraining) {
+                                standaloneIntake.includesComplementaryTraining = false
+                            }
+                            Divider().opacity(0.5)
+                            coachEditorialRow(ATHLTHLocalization.choose(english: "Goal + complementary training", norwegian: "Målet + supplerende trening"),
+                                detail: ATHLTHLocalization.choose(english: "Keep the goal first, with room for supporting work and balanced development.", norwegian: "Målet først, med rom for støttende øvelser og balansert utvikling."),
+                                icon: "figure.mixed.cardio", selected: standaloneIntake.includesComplementaryTraining) {
+                                standaloneIntake.includesComplementaryTraining = true
+                            }
+                        }
+                        Text(ATHLTHLocalization.choose(english: "Your other explicitly selected activities are retained.", norwegian: "Andre treningsformer du selv har valgt, beholdes."))
+                            .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                    }
                     if isSingleWorkout {
                         Divider()
                         Text(ATHLTHLocalization.choose(english: "Workout format", norwegian: "Hvordan vil du trene?"))
@@ -2733,6 +2761,68 @@ struct AIProgramBuilderView: View {
         standaloneIntake.durationWeeks = max(1, min(52, (days + 7) / 7))
     }
 
+    // Suggestions reflect the actual draft, never silently change the
+    // athlete's available days, time ceiling or activity mix.
+    private func planGoalAdvice(_ draft: AIProgramDraft) -> [String] {
+        guard !isSingleWorkout else { return [] }
+        let target = standaloneIntake.muscleGroups.subtracting(["Full body"])
+        let priority = primaryPlanOutcome.map { Set([$0]) } ?? standaloneIntake.outcomes
+        let hypertrophy = priority.contains(.buildMuscle)
+        let specific = !target.isEmpty && !standaloneIntake.muscleGroups.contains("Full body")
+        let ceiling = standaloneIntake.coachChoosesDuration ? nil : standaloneIntake.sessionDurationMinutes
+        let weeks = draft.weeks
+        let workouts = weeks.flatMap(\.days).flatMap(\.sessions)
+        var advice: [String] = []
+        if let ceiling, !workouts.isEmpty {
+            let known = workouts.compactMap(\.durationMinutes)
+            if known.count == workouts.count && known.allSatisfy({ $0 <= ceiling }) {
+                advice.append(ATHLTHLocalization.choose(
+                    english: "Your \(ceiling)-minute limit is respected. Shorter sessions are intentional when the goal does not require more work.",
+                    norwegian: "Tidsrammen på \(ceiling) minutter respekteres. Kortere økter kan være riktige når målet ikke krever mer arbeid."))
+            }
+        }
+        if hypertrophy && specific {
+            // Count comparable main working sets once per selected target,
+            // not once for every matching catalog tag. Do not count warm-up.
+            for group in target.sorted() {
+                let perWeek = weeks.map { week in
+                    week.days.flatMap(\.sessions).compactMap(\.authoredWorkout).reduce(0) { sum, workout in
+                        sum + workout.resolvedWorkoutBlocks.filter { block in
+                            block.kind == .exercise && block.resolvedPhase == .main &&
+                            block.groupID == nil && block.individualSetTargets?.isEmpty != false &&
+                            (block.repetitions ?? 0) > 0 &&
+                            !ATHLTHUniversalCoachPolicy.selectedMuscleMatches(
+                                ATHLTHExerciseReferenceResolver.key(block.exerciseSnapshot?.primaryMuscles.joined(separator: " ") ?? ""),
+                                groups: [group]).isEmpty
+                        }.reduce(0) { $0 + max(1, $1.setCount ?? 1) }
+                    }
+                }
+                let highest = perWeek.max() ?? 0
+                let name = localizedMuscleGroup(group)
+                if highest < 10 {
+                    advice.append(ATHLTHLocalization.choose(
+                        english: "\(name): up to \(highest) comparable direct sets/week in this draft. If recovery and experience support it, consider gradually increasing relevant sets. More days or a longer time limit may help distribute the work if time is the constraint.",
+                        norwegian: "\(name): opptil \(highest) sammenlignbare direkte arbeidssett per uke i dette forslaget. Dersom erfaring og restitusjon tilsier det, vurder gradvis mer relevant treningsmengde. Flere dager eller mer tid kan hjelpe hvis tidsrammen er begrensningen."))
+                } else if highest >= 18 {
+                    advice.append(ATHLTHLocalization.choose(
+                        english: "\(name): the draft already includes substantial direct volume. More sets or longer sessions are not automatically better; assess recovery and progress.",
+                        norwegian: "\(name): planen har allerede betydelig direkte treningsmengde. Flere sett eller lengre økter er ikke automatisk bedre. Vurder restitusjon og fremgang."))
+                }
+            }
+            if !standaloneIntake.includesComplementaryTraining {
+                advice.append(ATHLTHLocalization.choose(
+                    english: "This is a specialization plan, not whole-body training. You can opt into complementary work for broader health and strength without replacing the main goal.",
+                    norwegian: "Dette er en spesialiseringsplan, ikke helkroppstrening. Du kan velge supplerende trening for bredere helse og styrke uten å erstatte hovedmålet."))
+            }
+        }
+        if advice.isEmpty {
+            advice.append(ATHLTHLocalization.choose(
+                english: "Review the proposed progression and your available time. Change the constraints only if you want to; Coach never adds training days without approval.",
+                norwegian: "Vurder foreslått progresjon og tiden du har. Endre rammene bare hvis du ønsker det. Coach legger ikke til treningsdager uten godkjenning."))
+        }
+        return advice
+    }
+
     private var planIntakeOverview: some View {
         let missing = standaloneIntake.validationIssues.count
         return VStack(alignment: .leading, spacing: 12) {
@@ -3468,6 +3558,8 @@ struct AIProgramBuilderView: View {
         case "Back": return ATHLTHLocalization.choose(english: value, norwegian: "Rygg")
         case "Shoulders": return ATHLTHLocalization.choose(english: value, norwegian: "Skuldre")
         case "Arms": return ATHLTHLocalization.choose(english: value, norwegian: "Armer")
+        case "Biceps": return ATHLTHLocalization.choose(english: value, norwegian: "Biceps")
+        case "Triceps": return ATHLTHLocalization.choose(english: value, norwegian: "Triceps")
         case "Core": return ATHLTHLocalization.choose(english: value, norwegian: "Kjerne")
         default: return value
         }
@@ -4996,6 +5088,8 @@ struct AIProgramBuilderView: View {
                      (finishChoice == .automatic && includeStretching)),
                 composeSingleWorkout: isSingleWorkout,
                 selectedMuscleGroups: isStandaloneCoachJourney ? standaloneIntake.muscleGroups : [],
+                goalFocusedPlan: isStandaloneCoachJourney && !isSingleWorkout,
+                includesComplementaryTraining: standaloneIntake.includesComplementaryTraining,
                 endurancePreference: isSingleWorkout ? endurancePreference : .automatic,
                 singleWorkoutIndoors: isStandaloneCoachJourney && !standaloneIntake.locations.isEmpty
                     ? (standaloneIntake.locations.contains(.outdoors)
