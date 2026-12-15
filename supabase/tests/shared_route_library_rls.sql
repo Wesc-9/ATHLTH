@@ -27,6 +27,9 @@ values
   '19550000-0000-0000-0000-000000000001',
   'Private test course','private','[]'::jsonb,7,63.4,10.4);
 
+-- Approve disposable fixtures before exercising the visibility policies.
+update public.athlth_marketplace_review_versions set status='approved', reviewer_id='19550000-0000-0000-0000-000000000003', reviewed_at=now() where source_type='community_route' and item_id in ('19550000-0000-0000-0000-000000000011','19550000-0000-0000-0000-000000000012');
+
 do $$ begin
   if has_function_privilege(
     'anon',

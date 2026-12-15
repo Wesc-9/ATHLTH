@@ -20,6 +20,9 @@ insert into public.social_training_plans(id,owner_id,title,visibility,plan) valu
 insert into public.profile_follows(follower_id,following_id) values
  ('21550000-0000-4000-8000-000000000002','21550000-0000-4000-8000-000000000001');
 
+-- Approve disposable fixtures before exercising the visibility policies.
+update public.athlth_marketplace_review_versions set status='approved', reviewer_id='21550000-0000-0000-0000-000000000002', reviewed_at=now() where source_type='publication' and item_id in ('21550000-0000-0000-0000-000000000011','21550000-0000-0000-0000-000000000012');
+
 do $$ begin
  if has_function_privilege('anon','public.search_athlth_library_marketplace(text,text,text,integer)','execute')
  then raise exception 'Anonymous marketplace RPC access'; end if;
