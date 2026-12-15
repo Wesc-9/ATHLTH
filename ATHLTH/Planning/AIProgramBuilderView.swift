@@ -1090,7 +1090,7 @@ struct AIProgramBuilderView: View {
                     selectedWeek: $coachPreviewWeek,
                     goalAdvice: planGoalAdvice(preview),
                     onReviewChoices: {
-                        preview = nil
+                        self.preview = nil
                         coachJourneyStage = .intake
                         expandedPlanSections.insert("calendar")
                         planScrollAnchor = "calendar"
