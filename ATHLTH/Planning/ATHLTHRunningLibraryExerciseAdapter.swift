@@ -3,7 +3,7 @@ import Foundation
 /// Make the library's Running cardio exercise use the exact same run step
 /// editor and execution model as 'Add running exercise'. This also upgrades
 /// an older Running row when the athlete explicitly opens it for editing.
-enum ATHLTHCardioChoice: CaseIterable, Identifiable, Hashable {
+enum ATHLTHCardioChoice: String, Codable, CaseIterable, Identifiable, Hashable {
     case ordinary, treadmill, incline
     var id: Self { self }
     func title(walking: Bool) -> String {

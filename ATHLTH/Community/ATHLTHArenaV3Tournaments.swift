@@ -514,6 +514,13 @@ struct ATHLTHTournamentCreator: View {
                 }
             }
             .safeAreaInset(edge: .bottom) { creationFooter }
+            // Push inside the existing rules navigation stack rather than
+            // attempting to present a second sheet over the rules modal.
+            .navigationDestination(item: $editingMeasure) { value in
+                ATHLTHCompetitionMeasureEditor(initial: value) { updated in
+                    saveMeasure(updated)
+                }
+            }
         }
         .athlthStablePresentationBoundary()
         .sheet(isPresented: $showingExerciseLibrary.keepingPresentedWhenInactive(scenePhase), onDismiss: {
@@ -593,10 +600,8 @@ struct ATHLTHTournamentCreator: View {
             }
         }
         .athlthStablePresentationBoundary()
-        .sheet(item: $editingMeasure, onDismiss: { convertingLibraryID = nil }) { value in
-            ATHLTHCompetitionMeasureEditor(initial: value) { updated in
-                saveMeasure(updated)
-            }
+        .onChange(of: editingMeasure) { _, value in
+            if value == nil { convertingLibraryID = nil }
         }
         .task(id: (competitionSettings.selectedExerciseIDs ?? []).map(\.uuidString).joined(separator: ",") + ":\(exerciseDetailsRetry)") {
             let missing = (competitionSettings.selectedExerciseIDs ?? []).filter {
@@ -1579,6 +1584,7 @@ struct ATHLTHTournamentCreator: View {
 
     private func measureDisplayName(_ item: ATHLTHCompetitionMeasureDraft) -> String {
         item.libraryID.flatMap { exerciseLibrary.entry(withID: $0) }.map { exerciseLibrary.localizedExerciseName($0) }
+            ?? item.cardioChoice.map { $0.title(walking: item.activity == .walking) }
             ?? item.libraryName ?? item.routeName ?? item.measure.title
     }
 
@@ -1630,7 +1636,7 @@ struct ATHLTHTournamentCreator: View {
     private var competitionAddButtons: some View {
         let enabled = ATHLTHTournamentActivity.canCreate(with: allowedActivities) && totalExerciseCount < 12
         let cardio = [ATHLTHTournamentActivity.walking, .running].filter { allowedActivities.contains($0) }
-        let count = 2 + (allowedActivities.contains(.strength) ? 1 : 0) + cardio.count + (cardio.isEmpty ? 0 : 1)
+        let count = 2 + cardio.count + (cardio.isEmpty ? 0 : 1)
         let columns = Array(repeating: GridItem(.flexible(minimum: 0), spacing: 8),
                             count: competitionDynamicType.isAccessibilitySize ? 1 : min(liveSummary ? 5 : 3, count))
         return VStack(alignment: .leading, spacing: 12) {
@@ -1750,8 +1756,25 @@ struct ATHLTHTournamentCreator: View {
                 }.buttonStyle(.plain)
             }
             if inlineCardioChoice != .ordinary {
-                Label("Tredemølle og stigning krever egen resultatstøtte før invitasjoner kan sendes. Velg vanlig aktivitet for å konkurrere nå.", systemImage: "info.circle")
+                Label("Mølle og stigning kan settes opp og lagres som utkast. Publisering krever egen resultatstøtte.", systemImage: "info.circle")
                     .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+                let choice = inlineCardioChoice
+                let libraryBlock = choice.libraryBlock(walking: walking, entries: exerciseLibrary.selectableExercises, phase: .main)
+                Button {
+                    guard libraryBlock != nil, totalExerciseCount < 12 else { return }
+                    convertingLibraryID = nil
+                    editingMeasure = ATHLTHCompetitionMeasureDraft(activity: activity,
+                        measure: .fastestDistance, cardioChoice: choice,
+                        treadmillInclinePercent: choice == .treadmill ? 0 : nil)
+                } label: {
+                    Label("Sett opp mål", systemImage: "slider.horizontal.3")
+                        .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                }
+                .disabled(libraryBlock == nil || totalExerciseCount >= 12)
+                if libraryBlock == nil {
+                    Text("Øvelsen er ikke tilgjengelig i biblioteket ennå.").font(.caption)
+                        .foregroundStyle(ATHLTHArenaV3Style.secondary)
+                }
             } else if inlineCardioLoading {
                 ProgressView("Henter konkurransemål")
             } else if inlineCardioError {
@@ -2488,6 +2511,9 @@ struct ATHLTHTournamentCreator: View {
         if item.measure.needsReps { details.append("\(item.repetitions) reps") }
         if let load = item.loadDescription { details.append(load) }
         if let rules = item.executionRules, !rules.isEmpty { details.append(rules) }
+        if let incline = item.treadmillInclinePercent, item.cardioChoice == .incline {
+            details.append(incline.formatted() + " % stigning")
+        }
         if item.measure.needsDistance { details.append("\(item.distanceMeters) m") }
         if item.measure.needsDuration { details.append("\(item.durationSeconds) sek") }
         if item.measure.needsPace {
@@ -2918,7 +2944,6 @@ private struct ATHLTHCompetitionMeasureEditor: View {
     }
 
     var body: some View {
-        NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 12) {
@@ -2928,10 +2953,20 @@ private struct ATHLTHCompetitionMeasureEditor: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(draft.activity.title.uppercased()).font(.caption.weight(.medium))
                                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
-                                Text(entry.map { library.localizedExerciseName($0) } ?? draft.libraryName ?? draft.routeName ?? draft.activity.title)
+                                Text(entry.map { library.localizedExerciseName($0) }
+                                    ?? draft.cardioChoice.map { $0.title(walking: draft.activity == .walking) }
+                                    ?? draft.libraryName ?? draft.routeName ?? draft.activity.title)
                                     .font(.system(size: 24, weight: .regular, design: .serif))
                             }
                             Spacer(minLength: 0)
+                        }
+                        if draft.cardioChoice == .incline {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("Avtalt stigning (%)").font(.caption.weight(.semibold))
+                                TextField("1–20 %", value: $draft.treadmillInclinePercent, format: .number)
+                                    .keyboardType(.decimalPad).padding(10)
+                                    .background(ATHLTHArenaV3Style.cream, in: RoundedRectangle(cornerRadius: 10))
+                            }
                         }
                         Text("Hva konkurrerer dere i?").font(.headline)
                         ForEach(options) { option in
@@ -3033,7 +3068,9 @@ private struct ATHLTHCompetitionMeasureEditor: View {
                         Text("Forsøk og poeng").font(.system(size: 21, design: .serif))
                         Stepper("Antall forsøk: \(draft.attempts)", value: $draft.attempts, in: 1...10)
                         Stepper("Poengvekt: \(draft.pointsWeight)×", value: $draft.pointsWeight, in: 1...5)
-                        Text("Beste gyldige forsøk teller. Styrkeresultater registreres manuelt og bygger på tillit.")
+                        Text(draft.activity == .strength
+                            ? "Beste gyldige forsøk teller. Styrkeresultater registreres manuelt og bygger på tillit."
+                            : "Egendefinerte kondisjonsmål kan lagres som utkast, men kan ikke publiseres ennå.")
                             .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
                     }.padding(15).frame(maxWidth: .infinity, alignment: .leading).background(ATHLTHArenaV3Style.panel())
                 }
@@ -3046,12 +3083,10 @@ private struct ATHLTHCompetitionMeasureEditor: View {
             .navigationTitle("Konkurranseøvelse")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Lagre") { onSave(draft); dismiss() }.disabled(!draft.isValid)
                 }
             }
-        }
     }
 
     private func integerField(_ title: String, value: Binding<Int>) -> some View {

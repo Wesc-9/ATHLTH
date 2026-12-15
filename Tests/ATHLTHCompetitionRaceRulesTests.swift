@@ -360,4 +360,24 @@ final class ATHLTHCompetitionRaceRulesTests: XCTestCase {
         XCTAssertTrue(ATHLTHCompetitionPaceGate(available: true, remaining: 0, myPending: false).permitsStart)
     }
 
+    func testInclineCardioDraftPreservesActualChoiceButCannotPublish() throws {
+        var draft = ATHLTHCompetitionMeasureDraft(activity: .running, measure: .fastestDistance,
+            cardioChoice: .incline)
+        XCTAssertFalse(draft.isValid)
+        draft.treadmillInclinePercent = 5
+        XCTAssertTrue(draft.isValid)
+        let restored = try JSONDecoder().decode(ATHLTHCompetitionMeasureDraft.self, from: JSONEncoder().encode(draft))
+        XCTAssertEqual(restored.cardioChoice, .incline)
+        XCTAssertEqual(restored.treadmillInclinePercent, 5)
+        var race = ATHLTHCompetitionRaceRules()
+        race.measureDrafts = [restored]
+        XCTAssertFalse(race.isOperational)
+        XCTAssertNil(race.manualPublication(selectedIDs: [], allowed: [.running]))
+        draft.treadmillInclinePercent = 21
+        XCTAssertFalse(draft.isValid)
+        draft.activity = .strength
+        draft.treadmillInclinePercent = 5
+        XCTAssertFalse(draft.isValid)
+    }
+
 }

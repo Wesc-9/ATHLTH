@@ -174,6 +174,9 @@ struct ATHLTHCompetitionMeasureDraft: Codable, Hashable, Identifiable {
     var libraryName: String? = nil
     var routeID: UUID? = nil
     var routeName: String? = nil
+    /// Local editor only until cardio custom-rule publication is supported.
+    var cardioChoice: ATHLTHCardioChoice? = nil
+    var treadmillInclinePercent: Double? = nil
     var repetitions = 10
     var kilograms = 60.0
     var loadMode: ATHLTHCompetitionLoadMode? = nil
@@ -244,6 +247,13 @@ struct ATHLTHCompetitionMeasureDraft: Codable, Hashable, Identifiable {
     }
 
     var isValid: Bool {
+        if let choice = cardioChoice, choice != .ordinary {
+            guard (activity == .running || activity == .walking), libraryID == nil, routeID == nil,
+                  ATHLTHCompetitionMeasure.cardio.contains(measure) else { return false }
+            if choice == .incline {
+                guard let incline = treadmillInclinePercent, incline.isFinite, incline > 0, incline <= 20 else { return false }
+            } else if let incline = treadmillInclinePercent, incline != 0 { return false }
+        } else if treadmillInclinePercent != nil { return false }
         guard (executionRules?.count ?? 0) <= 500,
               activity.isAvailableForCreation, (1...10).contains(attempts),
               (1...5).contains(pointsWeight),
