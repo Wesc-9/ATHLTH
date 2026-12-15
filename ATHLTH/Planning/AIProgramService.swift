@@ -1578,6 +1578,15 @@ enum ATHLTHUniversalCoachPolicy {
         })
     }
 
+    static func matchesExclusiveMuscleGoal(_ blocks: [WorkoutTemplateBlock], targets: Set<String>) -> Bool {
+        guard !targets.isEmpty else { return true }
+        let working = blocks.filter { $0.kind == .exercise && $0.resolvedPhase == .main }
+        return !working.isEmpty && working.allSatisfy { block in
+            let primary = ATHLTHExerciseReferenceResolver.key(block.exerciseSnapshot?.primaryMuscles.joined(separator: " ") ?? "")
+            return !selectedMuscleMatches(primary, groups: targets).isEmpty
+        }
+    }
+
     /// Comparable direct sets only; do not count an exercise twice for
     /// matching aliases, or assign set equivalents to timed formats.
     static func directGoalSets(_ blocks: [WorkoutTemplateBlock], muscle: String) -> Int {
@@ -2619,11 +2628,7 @@ final class AIProgramService {
             if request.extraRecovery && ATHLTHUniversalCoachPolicy.isDemanding(blocks) { return false }
             let requested = selectedMuscleGroups.subtracting(["Full body"])
             if strictMuscleGoal && kind == .strength {
-                let working = blocks.filter { $0.kind == .exercise && $0.resolvedPhase == .main }
-                guard !working.isEmpty, working.allSatisfy({ block in
-                    let primary = ATHLTHExerciseReferenceResolver.key(block.exerciseSnapshot?.primaryMuscles.joined(separator: " ") ?? "")
-                    return !ATHLTHUniversalCoachPolicy.selectedMuscleMatches(primary, groups: requested).isEmpty
-                }) else { return false }
+                guard ATHLTHUniversalCoachPolicy.matchesExclusiveMuscleGoal(blocks, targets: requested) else { return false }
             }
             if composeSingleWorkout && kind == .strength && !requested.isEmpty && !selectedMuscleGroups.contains("Full body") {
                 let coverage = blocks.filter { $0.kind == .exercise }.reduce(into: Set<String>()) { result, block in
