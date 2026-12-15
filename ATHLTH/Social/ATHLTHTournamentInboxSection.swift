@@ -13,6 +13,7 @@ struct ATHLTHTournamentInboxSection: View {
     @State private var pendingIDs: Set<UUID> = []
     @State private var recentText: [UUID: String] = [:]
     @State private var loading = false
+    @State private var reloadQueued = false
     @State private var error: String?
 
     private let cloud = ATHLTHTournamentCloudService()
@@ -88,6 +89,16 @@ struct ATHLTHTournamentInboxSection: View {
                 await reload()
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .athlthCompetitionInvitationConfirmed)) { event in
+            guard event.userInfo?["owner"] as? UUID == session.profile.userID,
+                  event.userInfo?["kind"] as? String == "tournament",
+                  let id = event.userInfo?["id"] as? UUID else { return }
+            pendingIDs.remove(id)
+            if event.userInfo?["response"] as? String == "declined" {
+                tournaments.removeAll { $0.id == id }
+            }
+            Task { await reload() }
+        }
         .onChange(of: visible.count) { _, value in
             onVisibleCountChanged(value)
         }
@@ -95,9 +106,16 @@ struct ATHLTHTournamentInboxSection: View {
 
     @MainActor
     private func reload() async {
-        guard !loading else { return }
+        guard !loading else { reloadQueued = true; return }
         loading = true
-        defer { loading = false }
+        defer {
+            loading = false
+            if reloadQueued {
+                reloadQueued = false
+                Task { await reload() }
+            }
+        }
+        let owner = session.profile.userID
         do {
             async let tournamentRecords = cloud.visibleTournaments()
             async let memberIDs = cloud.conversationTournamentIDs(
@@ -109,6 +127,7 @@ struct ATHLTHTournamentInboxSection: View {
             let (items, mine, pending) = try await (
                 tournamentRecords, memberIDs, invitationIDs
             )
+            guard !Task.isCancelled, session.profile.userID == owner, !reloadQueued else { return }
             tournaments = items.filter {
                 mine.contains($0.id) &&
                 [.league, .groups, .cup].contains($0.format) &&
@@ -118,12 +137,12 @@ struct ATHLTHTournamentInboxSection: View {
             let preview = try await cloud.tournamentMessagePreviews(
                 ids: tournaments.map(\.id)
             )
+            guard !Task.isCancelled, session.profile.userID == owner, !reloadQueued else { return }
             recentText = preview
             error = nil
         } catch {
             self.error = error.localizedDescription
-            tournaments = []
-            pendingIDs = []
+            // Keep the last confirmed inbox state during transient failures.
         }
     }
 }
