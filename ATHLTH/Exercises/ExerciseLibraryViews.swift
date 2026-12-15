@@ -3381,7 +3381,7 @@ struct ExerciseDetailView: View {
             }
         }
         .frame(width: size, height: size)
-        .background(ExerciseMuscleGalleryTile.skyBlue)
+        .background(ExerciseMuscleGalleryTile.warmBeige)
          .clipShape(RoundedRectangle(cornerRadius: 20))
         .accessibilityLabel(ATHLTHLocalization.choose(
             english: isMiddle ? "Exercise mid-movement position" : "Exercise movement position",
@@ -4876,7 +4876,7 @@ struct ExerciseArtwork: View, Equatable {
     }
 
     private var fallback: some View {
-        ExerciseMuscleGalleryTile.skyBlue
+        ExerciseMuscleGalleryTile.warmBeige
             .overlay {
                 Image(
                     systemName: entry.source == .custom
@@ -4900,12 +4900,9 @@ struct ExerciseMuscleGalleryTile: View {
     let secondaryMuscles: [String]
     let size: CGFloat
 
-    // Matches the pale blue exercise-illustration photography without
-    // tinting the anatomy atlas or changing primary/secondary highlights.
-    // Shared reference blue for start, peak and anatomy tiles (#DFF0FA).
-    // Original catalog illustrations may have a baked-in slightly different
-    // blue; keeping all three host surfaces equal prevents extra color drift.
-    static let skyBlue = Color(red: 223.0 / 255, green: 240.0 / 255, blue: 250.0 / 255)
+    // A warm neutral host for exercise phases and the anatomy tile.
+    // The artwork itself remains unaltered and retains its own detail.
+    static let warmBeige = Color(red: 0.96, green: 0.92, blue: 0.88)
 
     private var profile: StrengthMuscleProfile {
         ExerciseMuscleProfileFactory.profile(
@@ -4944,7 +4941,7 @@ struct ExerciseMuscleGalleryTile: View {
         }
         .padding(9)
         .frame(width: size, height: size)
-        .background(Self.skyBlue,
+        .background(Self.warmBeige,
                     in: RoundedRectangle(cornerRadius: 20))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ATHLTHLocalization.choose(
