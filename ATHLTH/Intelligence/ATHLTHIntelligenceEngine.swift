@@ -122,9 +122,9 @@ enum ATHLTHIntelligenceRoutingPolicy {
                          isAdministrator: Bool = false,
                          localAvailable: Bool = false) -> ATHLTHIntelligenceProvider? {
         switch feature {
-        case .dailyFormCalculation, .dailyRecommendation, .fixedAudioCoach, .sharedWorkoutDraft, .competitionDraft:
+        case .dailyFormCalculation, .dailyRecommendation, .fixedAudioCoach, .sharedWorkoutDraft, .competitionDraft, .privateHistorySearch:
             return .rules
-        case .workoutInsight, .recoveryInsight, .coachQuestion, .privateHistorySearch, .trophyInscription:
+        case .workoutInsight, .recoveryInsight, .coachQuestion, .trophyInscription:
             return localAvailable ? .appleLocal : .rules
         case .equipmentRecognition: return .appleVision
         case .trainingProgram, .strengthSession, .planAdaptation:

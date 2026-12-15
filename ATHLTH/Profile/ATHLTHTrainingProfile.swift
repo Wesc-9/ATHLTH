@@ -5,6 +5,26 @@ import Foundation
 struct ATHLTHTrainingProfile: Codable, Equatable {
     var trainingNotes: String = ""
     var coachPreferences: ATHLTHCoachPreferences? = nil
+    var coachFormMemoryEnabled: Bool? = nil
+    var coachConversationMemoryEnabled: Bool? = nil
+
+    var remembersCoachForms: Bool { coachFormMemoryEnabled != false }
+    var remembersCoachConversations: Bool { coachConversationMemoryEnabled != false }
+    var activeCoachPreferences: ATHLTHCoachPreferences? {
+        remembersCoachForms ? coachPreferences : nil
+    }
+
+    // Explicit exercise exclusions are training constraints, not automatic defaults.
+    mutating func clearCoachFormChoices() {
+        let exclusions = coachPreferences?.excludedIDs ?? []
+        if exclusions.isEmpty {
+            coachPreferences = nil
+        } else {
+            var retained = ATHLTHCoachPreferences()
+            retained.excludedExerciseIDs = exclusions
+            coachPreferences = retained
+        }
+    }
     // Historical free-text stays readable after migrating to structured restrictions.
     var injuryAndLimitations: String = ""
     // Optional so existing saved profiles decode without a migration or data loss.

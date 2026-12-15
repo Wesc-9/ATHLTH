@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(FoundationModels)
-import FoundationModels
-#endif
 
 /// A bounded local query, never an arbitrary database predicate or mutation.
 struct ATHLTHCoachReadQuery: Equatable, Sendable {
@@ -12,11 +9,16 @@ struct ATHLTHCoachReadQuery: Equatable, Sendable {
     var days = 56
     var minimumKilometers: Double? = nil
     var maximumAveragePulse: Double? = nil
+    var maximumMinutes: Double? = nil
+    var minimumMinutes: Double? = nil
 
     var isValid: Bool {
         (1...366).contains(days) &&
         minimumKilometers.map { $0.isFinite && (0...500).contains($0) } != false &&
-        maximumAveragePulse.map { $0.isFinite && (20...250).contains($0) } != false
+        maximumAveragePulse.map { $0.isFinite && (20...250).contains($0) } != false &&
+        maximumMinutes.map { $0.isFinite && (1...1440).contains($0) } != false &&
+        minimumMinutes.map { $0.isFinite && (1...1440).contains($0) } != false &&
+        (minimumMinutes ?? 0) < (maximumMinutes ?? 1441)
     }
 
     static func isRequest(_ source: String) -> Bool {
@@ -46,9 +48,28 @@ struct ATHLTHCoachReadQuery: Equatable, Sendable {
         query.maximumAveragePulse = value(#"(?:snittpuls|gjennomsnittspuls|average heart rate)\s*(?:under|below)\s*[0-9]+"#)
         if (text.contains("km") && query.minimumKilometers == nil) ||
            ((text.contains("puls") || text.contains("heart rate")) && query.maximumAveragePulse == nil) { return nil }
+        query.maximumMinutes = value(#"(?:under|kortere enn|below|less than|shorter than)\s+[0-9]+(?:[.,][0-9]+)?\s*(?:minutter|min(?:utes)?)(?![a-z])"#)
+        query.minimumMinutes = value(#"(?:over|lengre enn|above|more than|longer than)\s+[0-9]+(?:[.,][0-9]+)?\s*(?:minutter|min(?:utes)?)(?![a-z])"#)
+        var windowToken: Double?
+        for (pattern, multiplier) in [
+            (#"(?:siste|last|past)\s+[0-9]+\s+(?:dager|days)\b"#, 1),
+            (#"(?:siste|last|past)\s+[0-9]+\s+(?:uker|weeks)\b"#, 7)
+        ] {
+            if let number = value(pattern) {
+                guard windowToken == nil, number >= 1, number <= 366 else { return nil }
+                query.days = Int(number) * multiplier
+                windowToken = number
+            }
+        }
+        if ["i går", "igår", "yesterday", "i fjor", "last year", "forrige uke", "this week", "denne uken"].contains(where: { text.contains($0) }) { return nil }
+        let activities = [text.contains("løp") || text.contains("run"),
+                          text.contains("styrke") || text.contains("strength"),
+                          text.contains("gåtur") || text.contains("walking")]
+        guard activities.filter({ $0 }).count <= 1 else { return nil }
         // Do not silently ignore unsupported numeric conditions or units.
         let numbers = text.matchesNumericTokens
-        let recognized = [query.minimumKilometers, query.maximumAveragePulse].compactMap { $0 }
+        let recognized = [query.minimumKilometers, query.maximumAveragePulse,
+                          query.maximumMinutes, query.minimumMinutes, windowToken].compactMap { $0 }
         guard numbers.count == recognized.count else { return nil }
         return query.isValid ? query : nil
     }
@@ -80,6 +101,8 @@ enum ATHLTHCoachReadExecutor {
         return records.filter { item in
             guard item.date >= start, item.date <= now,
                   item.seconds.isFinite, item.seconds > 0,
+                  query.maximumMinutes.map({ item.seconds < $0 * 60 }) != false,
+                  query.minimumMinutes.map({ item.seconds > $0 * 60 }) != false,
                   query.activity == .all || item.activity == query.activity,
                   query.minimumKilometers.map({ limit in item.meters.map { $0.isFinite && $0 > limit * 1000 } == true }) != false,
                   query.maximumAveragePulse.map({ limit in item.pulse.map { $0.isFinite && $0 > 0 && $0 < limit } == true }) != false else { return false }
@@ -104,6 +127,8 @@ enum ATHLTHCoachReadExecutor {
         result += "\n" + activityName(query.activity)
         if let limit = query.minimumKilometers { result += " · > \(limit.formatted()) km" }
         if let limit = query.maximumAveragePulse { result += " · " + tr("Average HR", "Snittpuls") + " < \(limit.formatted())" }
+        if let limit = query.minimumMinutes { result += " · > \(limit.formatted()) min" }
+        if let limit = query.maximumMinutes { result += " · < \(limit.formatted()) min" }
         result += "\n" + tr("Total time: ", "Samlet tid: ") +
             ATHLTHWorkoutSummaryEngine.durationText(rows.reduce(0.0) { $0 + $1.seconds })
         let distances = rows.compactMap { item -> Double? in
@@ -129,62 +154,11 @@ enum ATHLTHCoachReadExecutor {
     }
 }
 
-// Apple Tool Calling only selects a read query. No personal records or store
-// references are passed to the model. The app checks consent independently.
-#if canImport(FoundationModels)
-@available(iOS 26.0, *)
-private actor ATHLTHCoachReadQueryCapture {
-    private var query: ATHLTHCoachReadQuery?
-    func store(_ value: ATHLTHCoachReadQuery) { if query == nil { query = value } }
-    func result() -> ATHLTHCoachReadQuery? { query }
-}
-
-@available(iOS 26.0, *)
-private struct ATHLTHCoachReadQueryTool: Tool {
-    let name = "selectWorkoutReadQuery"
-    let description = "Select a read-only workout search or report. No user records are accessible."
-    let capture: ATHLTHCoachReadQueryCapture
-
-    @Generable
-    struct Arguments {
-        @Guide(description: "search or report") var kind: String
-        @Guide(description: "all, running, walking, or strength") var activity: String
-        @Guide(description: "Preceding days, 1 to 366") var days: Int
-        @Guide(description: "Strict minimum distance in kilometers, or nil") var minimumKilometers: Double?
-        @Guide(description: "Strict maximum measured average heart rate, or nil") var maximumAveragePulse: Double?
-    }
-
-    func call(arguments: Arguments) async throws -> String {
-        guard let kind = ATHLTHCoachReadQuery.Kind(rawValue: arguments.kind),
-              let activity = ATHLTHCoachReadQuery.Activity(rawValue: arguments.activity) else { return "Unsupported query." }
-        let query = ATHLTHCoachReadQuery(kind: kind, activity: activity, days: arguments.days,
-            minimumKilometers: arguments.minimumKilometers, maximumAveragePulse: arguments.maximumAveragePulse)
-        guard query.isValid else { return "Invalid query." }
-        await capture.store(query)
-        return "Read query selected. The app will execute after consent."
-    }
-}
-#endif
-
+// The typed read query is authoritative; a model cannot improve an identical parsed query.
 @MainActor
 enum ATHLTHCoachReadRouter {
     static func query(_ question: String) async throws -> ATHLTHCoachReadQuery? {
-        guard let parsed = ATHLTHCoachReadQuery.parse(question) else { return nil }
-        // The deterministic query is authoritative. Apple may select exactly
-        // that query; it cannot broaden it or substitute unverified filters.
-        #if canImport(FoundationModels)
-        if #available(iOS 26.0, *), ATHLTHIntelligenceEngine.isLocalAvailable {
-            let capture = ATHLTHCoachReadQueryCapture()
-            let session = LanguageModelSession(tools: [ATHLTHCoachReadQueryTool(capture: capture)],
-                instructions: "Select the requested read-only query exactly once. Default period: 56 days. Weekly: 7 days; monthly: 30 days. Never widen filters.")
-            do {
-                _ = try await session.respond(to: String(question.prefix(1000)))
-                try Task.checkCancellation()
-                if let selected = await capture.result(), selected == parsed { return selected }
-            } catch is CancellationError { throw CancellationError() }
-            catch { /* local deterministic fallback */ }
-        }
-        #endif
-        return parsed
+        try Task.checkCancellation()
+        return ATHLTHCoachReadQuery.parse(question)
     }
 }

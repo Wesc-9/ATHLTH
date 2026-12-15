@@ -27,3 +27,8 @@ Broader cloud-assisted chat, plan generation and adaptation, route selection and
 - The three existing PCC entry points share a process-local admission gate; a busy or quota-exhausted model does not enqueue a second request. The planning callers retain their existing fallback and cancellation contracts.
 - Identical workout summaries skip both local and cloud selection. The administrator pilot displays Apple's reported daily quota status, without storing account data or inventing request counts.
 - SDK compilation and quota-state simulation are still required. This is not a timeout mechanism or a guarantee about Apple's server-side request limits.
+
+## Follow-up: account memory and deterministic history
+- Independent local account preferences for form memory and conversation storage. The existing Coach memory sheet edits focus, goal, location and experience; clearing form choices preserves explicit exercise exclusions. Disabling conversation storage deletes saved chat and prevents new persistence; the open conversation remains usable.
+- History searches support strict duration bounds and rolling day/week windows. The redundant model call that could only reproduce the deterministic query is removed. Existing health permission is retained; general async chat replies now recheck consent and cancellation before publication.
+- Requires SDK build and UI/account-switch regression verification. No general arbitrary-data model tool is introduced.

@@ -561,6 +561,8 @@ struct RecoveryCoachView: View {
     @State private var showingCoachTrainingMemory = false
     @State private var trainingMemoryDraft = ""
     @State private var structuredMemoryDraft: ATHLTHCoachPreferences?
+    @State private var formMemoryEnabledDraft = true
+    @State private var conversationMemoryEnabledDraft = true
     @State private var trainingMemoryOwner: UUID?
     @State private var showingCoachWorkoutProfileReview = false
     @State private var pendingWorkoutCreationPrompt = ""
@@ -914,6 +916,16 @@ struct RecoveryCoachView: View {
             NavigationStack {
                 Form {
                     Section {
+                        Toggle(recoveryAIText("Remember confirmed form choices", "Husk bekreftede skjemavalg"),
+                               isOn: $formMemoryEnabledDraft)
+                        Toggle(recoveryAIText("Save conversations on this device", "Lagre samtaler på denne enheten"),
+                               isOn: $conversationMemoryEnabledDraft)
+                    } footer: {
+                        Text(recoveryAIText(
+                            "Turning off form memory stops reuse and new remembered choices. Exercise exclusions still apply. Turning off chat storage deletes saved chat on Save; reopening starts fresh.",
+                            "Avslått skjemaminne stopper gjenbruk og nye huskede valg. Utelatte øvelser gjelder fortsatt. Avslått samtalelagring sletter lagret chat når du lagrer; neste åpning starter på nytt."))
+                    }
+                    Section {
                         TextEditor(text: $trainingMemoryDraft)
                             .frame(minHeight: 160)
                     } header: {
@@ -924,10 +936,30 @@ struct RecoveryCoachView: View {
                             "Lagres lokalt i treningsprofilen. Du velger selv når notatene skal brukes i et spørsmål. Unngå private medisinske opplysninger."))
                     }
                     Section {
+                        Picker(recoveryAIText("Workout focus", "Øktfokus"), selection: memoryBinding(\.workoutFocus)) {
+                            Text(recoveryAIText("Not set", "Ikke valgt")).tag(nil as ATHLTHCoachChatWorkoutIntake.Focus?)
+                            ForEach(ATHLTHCoachChatWorkoutIntake.Focus.allCases, id: \.rawValue) { Text($0.title).tag(Optional($0)) }
+                        }
+                        Picker(recoveryAIText("Plan goal", "Planmål"), selection: memoryBinding(\.planGoal)) {
+                            Text(recoveryAIText("Not set", "Ikke valgt")).tag(nil as ATHLTHCoachChatPlanIntake.Goal?)
+                            ForEach(ATHLTHCoachChatPlanIntake.Goal.allCases, id: \.rawValue) { Text($0.title).tag(Optional($0)) }
+                        }
+                        Picker(recoveryAIText("Training location", "Treningssted"), selection: memoryBinding(\.place)) {
+                            Text(recoveryAIText("Not set", "Ikke valgt")).tag(nil as ATHLTHCoachChatPlanIntake.Place?)
+                            ForEach(ATHLTHCoachChatPlanIntake.Place.allCases, id: \.rawValue) { Text($0.title).tag(Optional($0)) }
+                        }
+                        Picker(recoveryAIText("Experience", "Erfaring"), selection: memoryBinding(\.experience)) {
+                            Text(recoveryAIText("Not set", "Ikke valgt")).tag(nil as ATHLTHCoachChatPlanIntake.Experience?)
+                            ForEach(ATHLTHCoachChatPlanIntake.Experience.allCases, id: \.rawValue) { Text($0.title).tag(Optional($0)) }
+                        }
                         if let preferences = structuredMemoryDraft {
                             Text(preferences.description).font(.subheadline)
-                            Button(recoveryAIText("Clear remembered preferences", "Slett huskede preferanser"), role: .destructive) {
-                                structuredMemoryDraft = nil
+                            LabeledContent(recoveryAIText("Excluded exercises", "Utelatte øvelser"), value: "\(preferences.excludedIDs.count)")
+                            Button(recoveryAIText("Clear remembered form choices", "Slett huskede skjemavalg"), role: .destructive) {
+                                var profile = ATHLTHTrainingProfile()
+                                profile.coachPreferences = structuredMemoryDraft
+                                profile.clearCoachFormChoices()
+                                structuredMemoryDraft = profile.coachPreferences
                             }
                         } else {
                             Text(recoveryAIText("No remembered form preferences.", "Ingen huskede skjemapreferanser."))
@@ -959,12 +991,25 @@ struct RecoveryCoachView: View {
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button(recoveryAIText("Save", "Lagre")) {
-                            guard session.signedIn, trainingMemoryOwner == session.profile.userID else { return }
-                            var profile = ATHLTHTrainingProfile.load(userID: session.profile.userID)
+                            guard session.signedIn, !isAsking, trainingMemoryOwner == session.profile.userID else { return }
+                            let owner = session.profile.userID
+                            var profile = ATHLTHTrainingProfile.load(userID: owner)
                             profile.trainingNotes = String(trainingMemoryDraft.prefix(700))
-                            profile.coachPreferences = structuredMemoryDraft
+                            var edited = structuredMemoryDraft
+                            let exclusions = profile.coachPreferences?.excludedIDs ?? []
+                            if !exclusions.isEmpty || edited != nil {
+                                var value = edited ?? ATHLTHCoachPreferences()
+                                value.excludedExerciseIDs = exclusions.isEmpty ? nil : exclusions
+                                edited = value
+                            }
+                            profile.coachPreferences = edited
+                            profile.coachFormMemoryEnabled = formMemoryEnabledDraft
+                            profile.coachConversationMemoryEnabled = conversationMemoryEnabledDraft
                             profile.updatedAt = Date()
-                            profile.save(userID: session.profile.userID)
+                            profile.save(userID: owner)
+                            if !conversationMemoryEnabledDraft {
+                                RecoveryCoachConversationPersistence.delete(userID: owner)
+                            }
                             showingCoachTrainingMemory = false
                         }
                     }
@@ -1554,6 +1599,8 @@ struct RecoveryCoachView: View {
                     let profile = ATHLTHTrainingProfile.load(userID: session.profile.userID)
                     trainingMemoryDraft = profile.trainingNotes
                     structuredMemoryDraft = profile.coachPreferences
+                    formMemoryEnabledDraft = profile.remembersCoachForms
+                    conversationMemoryEnabledDraft = profile.remembersCoachConversations
                     showingCoachTrainingMemory = true
                 } label: {
                     Label(recoveryAIText("ATHLTH Coach memory", "Coach-hukommelse"), systemImage: "person.text.rectangle")
@@ -2297,6 +2344,14 @@ struct RecoveryCoachView: View {
         }
     }
 
+    private func memoryBinding<T>(_ keyPath: WritableKeyPath<ATHLTHCoachPreferences, T?>) -> Binding<T?> {
+        Binding(get: { structuredMemoryDraft?[keyPath: keyPath] }, set: { value in
+            var preferences = structuredMemoryDraft ?? ATHLTHCoachPreferences()
+            preferences[keyPath: keyPath] = value
+            structuredMemoryDraft = preferences
+        })
+    }
+
     @MainActor
     private func loadConversationIfNeeded() {
         guard !didLoadConversation else {
@@ -2305,6 +2360,12 @@ struct RecoveryCoachView: View {
         guard session.signedIn else { return }
         didLoadConversation = true
         conversationOwnerID = session.profile.userID
+        guard ATHLTHTrainingProfile.load(userID: session.profile.userID).remembersCoachConversations else {
+            RecoveryCoachConversationPersistence.delete(userID: session.profile.userID)
+            messages = []
+            quickQuestions = contextAwareQuestions()
+            return
+        }
 
         let currentSignature =
             try? RecoveryAIService
@@ -2524,7 +2585,7 @@ struct RecoveryCoachView: View {
             if ATHLTHCoachChatPlanIntake.isCreationRequest(clean) || continuingPlanQuestion {
                 let request = continuingPlanQuestion ? (priorPlanQuestion ?? "") + "\n" + clean : clean
                 let baseline = ATHLTHCoachChatPlanIntake.prefilled(from: request,
-                    preferences: ATHLTHTrainingProfile.load(userID: requestOwnerID).coachPreferences)
+                    preferences: ATHLTHTrainingProfile.load(userID: requestOwnerID).activeCoachPreferences)
                 let patch = selectedScope == nil ? try await ATHLTHIntelligenceEngine.localPlanIntent(request) : nil
                 guard !Task.isCancelled, session.signedIn, session.profile.userID == requestOwnerID,
                       conversationOwnerID == requestOwnerID, aiConsentApproved,
@@ -2552,7 +2613,7 @@ struct RecoveryCoachView: View {
             // dedicated routes; AI only proposes an editable workout intake.
             if selectedScope == nil && !planAdjustment {
                 let baseline = ATHLTHCoachChatWorkoutIntake.prefilled(from: clean,
-                    preferences: ATHLTHTrainingProfile.load(userID: requestOwnerID).coachPreferences)
+                    preferences: ATHLTHTrainingProfile.load(userID: requestOwnerID).activeCoachPreferences)
                 let offlineRevision = singleRecentDraft != nil && recentWorkout != nil
                     ? ATHLTHCoachWorkoutIntentPatch.explicitExerciseRevision(clean) : nil
                 let patch: ATHLTHCoachWorkoutIntentPatch?
@@ -2594,7 +2655,7 @@ struct RecoveryCoachView: View {
                 }
             } else if explicitWorkout && !planAdjustment {
                 let intake = ATHLTHCoachChatWorkoutIntake.prefilled(from: clean,
-                    preferences: ATHLTHTrainingProfile.load(userID: requestOwnerID).coachPreferences)
+                    preferences: ATHLTHTrainingProfile.load(userID: requestOwnerID).activeCoachPreferences)
                 messages.append(RecoveryCoachMessage(role: .assistant,
                     text: recoveryAIText("Review the workout choices before generating.", "Se gjennom øktvalgene før jeg lager et forslag."),
                     workoutIntake: intake))
@@ -2655,8 +2716,11 @@ struct RecoveryCoachView: View {
                         : nil
                 )
 
-            guard session.signedIn, session.profile.userID == requestOwnerID,
-                  conversationOwnerID == requestOwnerID else { return }
+            guard !Task.isCancelled, session.signedIn, session.profile.userID == requestOwnerID,
+                  conversationOwnerID == requestOwnerID, aiConsentApproved,
+                  let latestConsent = RecoveryCoachConsentPreferences.load(userID: requestOwnerID),
+                  !shareHealthData || (latestConsent.healthSharingAllowed &&
+                    RecoveryCoachHealthSharingPreferences.effectiveMode(userID: requestOwnerID) != .off) else { return }
             messages.append(
                 RecoveryCoachMessage(
                     role: .assistant,
@@ -2728,7 +2792,8 @@ struct RecoveryCoachView: View {
         var submitted = intake
         submitted.submitted = true
         messages[index].planIntake = submitted
-        if intake.rememberPreferences == true {
+        if intake.rememberPreferences == true,
+           ATHLTHTrainingProfile.load(userID: session.profile.userID).remembersCoachForms {
             var profile = ATHLTHTrainingProfile.load(userID: session.profile.userID)
             var preferences = profile.coachPreferences ?? ATHLTHCoachPreferences()
             preferences.remember(intake)
@@ -2832,7 +2897,8 @@ struct RecoveryCoachView: View {
         var submitted = intake
         submitted.submitted = true
         messages[index].workoutIntake = submitted
-        if intake.rememberPreferences == true {
+        if intake.rememberPreferences == true,
+           ATHLTHTrainingProfile.load(userID: session.profile.userID).remembersCoachForms {
             var profile = ATHLTHTrainingProfile.load(userID: session.profile.userID)
             var preferences = profile.coachPreferences ?? ATHLTHCoachPreferences()
             preferences.remember(intake)
@@ -3176,6 +3242,7 @@ struct RecoveryCoachView: View {
     ) {
         guard session.signedIn,
               conversationOwnerID == session.profile.userID else { return }
+        guard ATHLTHTrainingProfile.load(userID: session.profile.userID).remembersCoachConversations else { return }
         let signature =
             contextSignature ??
             (
