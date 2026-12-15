@@ -409,6 +409,11 @@ enum ATHLTHDirectMessageRefreshPolicy {
 
 
 enum ATHLTHDirectMessagePresentationPolicy {
+    static func canOpenCachedConversation(_ conversation: DirectConversationRecord, owner: UUID, friend: UUID, hasMessages: Bool) -> Bool {
+        hasMessages && owner != friend && conversation.requestStatus == .accepted &&
+            conversation.otherUserID(for: owner) == friend
+    }
+
     static func canBeginReplyPan(x: Double, y: Double) -> Bool {
         x.isFinite && y.isFinite && x > 0 && x > abs(y) * 2.2
     }

@@ -806,6 +806,15 @@ final class MessagingStore: ObservableObject {
         }
     }
 
+    func cachedAcceptedConversation(with recipient: UUID, owner: UUID) -> UUID? {
+        guard currentUserID == owner, preferenceAccountID == owner,
+              let conversation = conversation(with: recipient),
+              conversation.requestStatus == .accepted,
+              ATHLTHDirectMessagePresentationPolicy.canOpenCachedConversation(conversation, owner: owner, friend: recipient,
+                  hasMessages: !(messagesByConversation[conversation.id] ?? []).isEmpty) else { return nil }
+        return conversation.id
+    }
+
     func messages(in conversationID: UUID) -> [DirectMessageRecord] {
         messagesByConversation[conversationID] ?? []
     }

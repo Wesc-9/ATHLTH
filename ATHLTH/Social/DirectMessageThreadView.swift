@@ -1,6 +1,7 @@
 import CoreLocation
 import SwiftUI
 import UIKit
+import Observation
 
 struct DirectMessageThreadView: View {
     @Environment(\.dismiss) private var dismiss
@@ -27,10 +28,11 @@ struct DirectMessageThreadView: View {
     @State private var threadScroll = ThreadScrollContext()
     @State private var renderMemo = ThreadRenderMemo()
     @State private var nearThreadBottom = true
+    @State private var hasNewMessagesBelow = false
     @State private var pendingOwnSendScroll = false
     @State private var restoredReadingPosition = false
     @FocusState private var composerFocused: Bool
-    @State private var text = ""
+    @State private var composerDraft = ThreadComposerDraft()
     @State private var selectedShare: MessageShareDraft?
     @State private var replyTarget: DirectMessageRecord?
     @State private var showingSharePicker = false
@@ -215,14 +217,6 @@ struct DirectMessageThreadView: View {
             }
         }
         .alert(
-            ATHLTHLocalization.choose(english: "Could not send message", norwegian: "Kunne ikke sende meldingen"),
-            isPresented: Binding(get: { sendError != nil }, set: { if !$0 { sendError = nil } })
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(sendError ?? "")
-        }
-        .alert(
             ATHLTHLocalization.choose(english: "Undo send", norwegian: "Angre sending"),
             isPresented: Binding(get: { undoSendError != nil }, set: { if !$0 { undoSendError = nil } })
         ) {
@@ -314,7 +308,7 @@ struct DirectMessageThreadView: View {
             guard session.signedIn, !session.previewModeEnabled else { return }
             let owner = session.profile.userID
             draftOwner = owner
-            text = messaging.textDraft(for: friend.userID, owner: owner)
+            composerDraft.text = messaging.textDraft(for: friend.userID, owner: owner)
             await openAndPoll(owner: owner)
         }
         .onReceive(NotificationCenter.default.publisher(for: .athlthRemoteNotificationReceived)) { event in
@@ -350,14 +344,9 @@ struct DirectMessageThreadView: View {
                   session.signedIn, !session.previewModeEnabled, session.profile.userID == owner else { return }
             await refreshVisibleThread(conversationID, owner: owner)
         }
-        .onChange(of: text) { _, value in
-            guard let owner = draftOwner, session.signedIn, !session.previewModeEnabled,
-                  owner == session.profile.userID else { return }
-            messaging.setTextDraft(value, for: friend.userID, owner: owner)
-        }
         .onChange(of: session.profile.userID) { _, _ in
             draftOwner = nil
-            text = ""
+            composerDraft.text = ""
             selectedShare = nil
             replyTarget = nil
             conversationID = nil
@@ -366,7 +355,7 @@ struct DirectMessageThreadView: View {
         .onChange(of: session.signedIn) { _, signedIn in
             if !signedIn {
                 draftOwner = nil
-                text = ""
+                composerDraft.text = ""
                 selectedShare = nil
                 replyTarget = nil
                 conversationID = nil
@@ -923,11 +912,13 @@ struct DirectMessageThreadView: View {
                 Color.clear.frame(height: 1).id("thread-bottom")
             }
             .athlthScrollPhaseProbe(.inbox)
+            .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.contentSize.height - geometry.visibleRect.maxY < 80
             } action: { _, isNearBottom in
                 nearThreadBottom = isNearBottom
+                if isNearBottom { hasNewMessagesBelow = false }
                 if isNearBottom, restoredReadingPosition, let owner = draftOwner {
                     messaging.setThreadReadingPosition(nil, count: visibleMessageCount, in: conversationID, owner: owner)
                 }
@@ -970,7 +961,7 @@ struct DirectMessageThreadView: View {
                     withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("thread-bottom", anchor: .bottom) }
                 }
             }
-            .onChange(of: timeline.last?.id) { _, _ in
+            .onChange(of: timeline.last?.id) { previousID, latestID in
                 guard restoredReadingPosition else { return }
                 if ATHLTHDirectMessagePresentationPolicy.shouldFollowDuringUpdate(
                     nearBottom: nearThreadBottom, ownSend: pendingOwnSendScroll, scrolling: threadScroll.isScrolling) {
@@ -978,8 +969,18 @@ struct DirectMessageThreadView: View {
                     withAnimation(.easeOut(duration: 0.2)) {
                         proxy.scrollTo("thread-bottom", anchor: .bottom)
                     }
-                } else if let readingAnchor = threadScroll.anchor, let index = fullTimeline.firstIndex(where: { $0.id == readingAnchor }) {
-                    visibleMessageCount = max(visibleMessageCount, fullTimeline.count - index)
+                } else {
+                    if let latestID, let previousID,
+                       let priorIndex = fullTimeline.firstIndex(where: { $0.id == previousID }),
+                       let newIndex = fullTimeline.firstIndex(where: { $0.id == latestID }), newIndex > priorIndex {
+                        hasNewMessagesBelow = fullTimeline[(priorIndex + 1)...newIndex].contains {
+                            if case .message(let message) = $0 { return message.senderID != draftOwner }
+                            return false
+                        } || hasNewMessagesBelow
+                    }
+                    if let readingAnchor = threadScroll.anchor, let index = fullTimeline.firstIndex(where: { $0.id == readingAnchor }) {
+                        visibleMessageCount = max(visibleMessageCount, fullTimeline.count - index)
+                    }
                 }
             }
             .task(id: conversationID) {
@@ -1003,11 +1004,17 @@ struct DirectMessageThreadView: View {
                             proxy.scrollTo("thread-bottom", anchor: .bottom)
                         }
                     } label: {
-                        Image(systemName: "arrow.down")
-                            .font(.headline)
-                            .foregroundStyle(ATHLTHTheme.accentDeep)
-                            .frame(width: 44, height: 44)
-                            .background(Color.white, in: Circle())
+                        HStack(spacing: 7) {
+                            if hasNewMessagesBelow {
+                                Text(ATHLTHLocalization.choose(english: "New messages", norwegian: "Nye meldinger"))
+                                    .font(.caption.weight(.semibold))
+                            }
+                            Image(systemName: "arrow.down").font(.headline)
+                        }
+                        .foregroundStyle(ATHLTHTheme.accentDeep)
+                        .padding(.horizontal, 14).frame(minHeight: 44)
+                        .background(ATHLTHPlanDesign.surface, in: Capsule())
+                        .overlay { Capsule().strokeBorder(ATHLTHTheme.border, lineWidth: 1) }
                     }
                     .accessibilityLabel(ATHLTHLocalization.choose(
                         english: "Jump to latest message", norwegian: "Gå til nyeste melding"))
@@ -1280,6 +1287,7 @@ struct DirectMessageThreadView: View {
               ATHLTHDirectMessagePresentationPolicy.canReply(to: message, conversation: conversationID,
                   owner: owner, friend: friend.userID) else { return }
         replyTarget = message
+        UISelectionFeedbackGenerator().selectionChanged()
         composerFocused = true
     }
 
@@ -1967,145 +1975,30 @@ struct DirectMessageThreadView: View {
                 .padding(.horizontal, 14)
             }
 
-            if !mentionSuggestions.isEmpty {
-                ATHLTHMentionSuggestionList(
-                    suggestions: mentionSuggestions
-                ) { suggestion in
-                    text = ATHLTHMentionSupport.inserting(
-                        suggestion,
-                        into: text
-                    )
-                }
-                .padding(.horizontal)
+            if let sendError {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.circle")
+                    Text(sendError).font(.caption).lineLimit(3)
+                    Spacer(minLength: 4)
+                    Button { Task { await send() } } label: {
+                        Text(ATHLTHLocalization.choose(english: "Retry", norwegian: "Prøv igjen"))
+                            .font(.caption.weight(.semibold)).frame(minHeight: 44)
+                    }.disabled(isSending)
+                    Button { self.sendError = nil } label: {
+                        Image(systemName: "xmark").frame(width: 44, height: 44)
+                    }.accessibilityLabel(ATHLTHLocalization.choose(english: "Dismiss error", norwegian: "Lukk feilmelding"))
+                }.foregroundStyle(.secondary).padding(.horizontal, 14)
             }
-
-            HStack(alignment: .bottom, spacing: 10) {
-                if currentConversation?.requestStatus == .accepted ||
-                    (
-                        isOutgoingRequest &&
-                        !hasSentRequestMessage
-                    ) {
-                    Button {
-                        showingSharePicker = true
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 18, weight: .semibold))
-                            .frame(width: 44, height: 44)
-                            .foregroundStyle(
-                                ATHLTHTheme
-                                    .primaryText
-                            )
-                            .background(
-                                Color.white
-                                    .opacity(0.86),
-                                in: Circle()
-                            )
-                            .overlay {
-                                Circle()
-                                    .stroke(
-                                        ATHLTHTheme
-                                            .border,
-                                        lineWidth: 0.8
-                                    )
-                            }
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(conversationID == nil)
-                }
-
-                TextField(
-                    isOutgoingRequest
-                        ? ATHLTHLocalization.choose(
-                            english:
-                                "Send one request…",
-                            norwegian:
-                                "Send én forespørsel …"
-                        )
-                        : ATHLTHLocalization.choose(
-                            english:
-                                "Write a message…",
-                            norwegian:
-                                "Skriv en melding …"
-                        ),
-                    text: $text,
-                    axis: .vertical
-                )
-                    .focused($composerFocused)
-                    .lineLimit(1...5)
-                    .submitLabel(.send)
-                    .onSubmit {
-                        Task {
-                            await send()
-                        }
-                    }
-                    .padding(
-                        .horizontal,
-                        15
-                    )
-                    .padding(
-                        .vertical,
-                        11
-                    )
-                    .background(
-                        Color.white
-                            .opacity(0.93),
-                        in:
-                            RoundedRectangle(
-                                cornerRadius: 20,
-                                style: .continuous
-                            )
-                    )
-                    .overlay {
-                        RoundedRectangle(
-                            cornerRadius: 20,
-                            style: .continuous
-                        )
-                        .stroke(
-                            Color.white
-                                .opacity(0.92),
-                            lineWidth: 0.8
-                        )
-                    }
-                    .shadow(
-                        color:
-                            ATHLTHTheme
-                                .accentDeep
-                                .opacity(0.035),
-                        radius: 8,
-                        y: 3
-                    )
-
-                Button {
-                    Task { await send() }
-                } label: {
-                    if isSending {
-                        ProgressView()
-                            .tint(.white)
-                            .frame(width: 44, height: 44)
-                    } else {
-                        Image(systemName: "arrow.up")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 44, height: 44)
-                    }
-                }
-                .background(
-                    // Match the conversation's outgoing message bubble.
-                    ATHLTHPlanDesign.outgoingMessage,
-                    in: Circle()
-                )
-                .buttonStyle(.plain)
-                .disabled(!canSend || isSending)
-                .opacity(canSend ? 1 : 0.45)
-            }
-            .padding(
-                .horizontal,
-                14
-            )
-            .padding(
-                .bottom,
-                9
-            )
+            ThreadComposerInput(draft: composerDraft, focused: $composerFocused, friend: friend,
+                permitsSend: composerPermitsSend, hasAttachment: selectedShare != nil,
+                isRequest: isOutgoingRequest, sending: isSending,
+                onShare: { showingSharePicker = true },
+                onSend: { Task { await send() } },
+                onDraftChanged: { value in
+                    guard let owner = draftOwner, session.signedIn, !session.previewModeEnabled,
+                          owner == session.profile.userID else { return }
+                    messaging.setTextDraft(value, for: friend.userID, owner: owner)
+                })
         }
         .padding(
             .top,
@@ -2116,13 +2009,6 @@ struct DirectMessageThreadView: View {
             4
         )
         .athlthConversationComposerChrome()
-    }
-
-    private var mentionSuggestions: [ATHLTHMentionSuggestion] {
-        ATHLTHMentionSupport.suggestions(
-            in: text,
-            candidates: [friend]
-        )
     }
 
     private var currentUserProfileCard:
@@ -2150,26 +2036,18 @@ struct DirectMessageThreadView: View {
         )
     }
 
-    private var canSend: Bool {
-        let hasText = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-
-        guard conversationID != nil, let currentConversation else {
-            return false
-        }
-
+    private var composerPermitsSend: Bool {
+        guard conversationID != nil, let currentConversation else { return false }
         switch currentConversation.requestStatus {
-        case .accepted:
-            return hasText || selectedShare != nil
-        case .pending:
-            return isOutgoingRequest &&
-                !hasSentRequestMessage &&
-                (
-                    hasText ||
-                    selectedShare != nil
-                )
-        case .declined:
-            return false
+        case .accepted: return true
+        case .pending: return isOutgoingRequest && !hasSentRequestMessage
+        case .declined: return false
         }
+    }
+
+    private var canSend: Bool {
+        composerPermitsSend &&
+        (!composerDraft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || selectedShare != nil)
     }
 
     private func retryOpening() {
@@ -2186,6 +2064,10 @@ struct DirectMessageThreadView: View {
         }
         do {
             let openedAt = ProcessInfo.processInfo.systemUptime
+            if let cachedID = messaging.cachedAcceptedConversation(with: friend.userID, owner: owner) {
+                conversationID = cachedID
+                openingSlow = false
+            }
             let id = try await messaging.openConversation(with: friend.userID)
             guard ownsThread() else { return }
             messaging.clearUnreadReminder(id)
@@ -2199,6 +2081,7 @@ struct DirectMessageThreadView: View {
                !messaging.messages(in: id).isEmpty {
                 conversationID = id
             }
+            if ATHLTHNetworkAvailability.permitsNetworkAttempt {
             await messaging.refreshConversation(id, onThreadReady: {
                 guard ownsThread() else { return }
                 conversationID = id
@@ -2206,6 +2089,7 @@ struct DirectMessageThreadView: View {
                 loadError = nil
                 ATHLTHPerformance.recordDuration("DirectMessageFirstRefresh", since: openedAt)
             })
+            }
             guard ownsThread() else { return }
             guard conversationID != nil else {
                 loadError = messaging.errorMessage ?? "Kunne ikke laste meldingene. Prøv igjen."
@@ -2213,14 +2097,11 @@ struct DirectMessageThreadView: View {
             }
             session.syncApprovedSharedWorkouts(from: messaging.messages(in: id))
             session.syncSharedWorkoutLifecycles(from: messaging.messages(in: id))
-            await social.refreshChallenges(
-                challengeStore:
-                    challengeStore
-            )
-            guard ownsThread() else { return }
-            await social.markChallengeEventsRead(
-                from: friend.userID
-            )
+            if ATHLTHNetworkAvailability.permitsNetworkAttempt {
+                await social.refreshChallenges(challengeStore: challengeStore)
+                guard ownsThread() else { return }
+                await social.markChallengeEventsRead(from: friend.userID)
+            }
             guard ownsThread() else { return }
             conversationID = id
             markLocalMessageNotificationsRead(conversationID: id)
@@ -2382,10 +2263,15 @@ struct DirectMessageThreadView: View {
               let owner = draftOwner, session.signedIn, !session.previewModeEnabled,
               session.profile.userID == owner else { return }
 
+        sendError = nil
+        guard ATHLTHNetworkAvailability.permitsNetworkAttempt else {
+            sendError = ATHLTHLocalization.choose(english: "No connection. Your draft is kept.", norwegian: "Ingen nettforbindelse. Utkastet er beholdt.")
+            return
+        }
         isSending = true
         pendingOwnSendScroll = true
         defer { isSending = false }
-        let body = text
+        let body = composerDraft.text
         let replyID = replyTarget?.id
         let attachment =
             (
@@ -2410,11 +2296,11 @@ struct DirectMessageThreadView: View {
         ) {
             guard session.signedIn, session.profile.userID == owner, draftOwner == owner else { return }
             // Preserve text typed during the network request.
-            if text == body {
-                text = ""
+            if composerDraft.text == body {
+                composerDraft.text = ""
                 messaging.setTextDraft("", for: friend.userID, owner: owner)
             }
-            selectedShare = nil
+            if selectedShare == attachment { selectedShare = nil }
             if replyTarget?.id == replyID { replyTarget = nil }
         } else if !Task.isCancelled, session.signedIn, session.profile.userID == owner, draftOwner == owner {
             pendingOwnSendScroll = false
@@ -3222,6 +3108,70 @@ private struct ThreadChallengeDetailsDestination: Identifiable {
 /// the store's existing message window and discarded with the conversation.
 /// UIKit rejects vertical/diagonal pans before recognition. SwiftUI's
 /// DragGesture only checked direction at the end, after competing for scroll.
+@Observable private final class ThreadComposerDraft {
+    var text = ""
+}
+
+/// Only this small subtree observes keystrokes. The conversation root owns
+/// the draft reference, but reads the text only in explicit send actions.
+private struct ThreadComposerInput: View {
+    @Bindable var draft: ThreadComposerDraft
+    let focused: FocusState<Bool>.Binding
+    let friend: SocialProfileCard
+    let permitsSend: Bool
+    let hasAttachment: Bool
+    let isRequest: Bool
+    let sending: Bool
+    let onShare: () -> Void
+    let onSend: () -> Void
+    let onDraftChanged: (String) -> Void
+
+    private var canSend: Bool {
+        permitsSend && (hasAttachment || !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    var body: some View {
+        let suggestions = ATHLTHMentionSupport.suggestions(in: draft.text, candidates: [friend])
+        VStack(spacing: 8) {
+            if !suggestions.isEmpty {
+                ATHLTHMentionSuggestionList(suggestions: suggestions) { suggestion in
+                    draft.text = ATHLTHMentionSupport.inserting(suggestion, into: draft.text)
+                }.padding(.horizontal)
+            }
+            HStack(alignment: .bottom, spacing: 10) {
+                if permitsSend {
+                    Button(action: onShare) {
+                        Image(systemName: "plus").font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(ATHLTHTheme.primaryText)
+                            .frame(width: 44, height: 44)
+                            .background(ATHLTHPlanDesign.surface, in: Circle())
+                            .overlay { Circle().strokeBorder(ATHLTHTheme.border, lineWidth: 0.8) }
+                    }.buttonStyle(.plain).disabled(sending)
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Share", norwegian: "Del"))
+                }
+                TextField(isRequest
+                          ? ATHLTHLocalization.choose(english: "Send one request…", norwegian: "Send én forespørsel …")
+                          : ATHLTHLocalization.choose(english: "Write a message…", norwegian: "Skriv en melding …"),
+                          text: $draft.text, axis: .vertical)
+                    .focused(focused).lineLimit(1...5).submitLabel(.send)
+                    .onSubmit { if canSend && !sending { onSend() } }
+                    .padding(.horizontal, 15).padding(.vertical, 11)
+                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 20))
+                    .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(ATHLTHTheme.border, lineWidth: 0.8) }
+                Button(action: onSend) {
+                    Group {
+                        if sending { ProgressView().tint(.white) }
+                        else { Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(.white) }
+                    }.frame(width: 44, height: 44)
+                        .background(ATHLTHPlanDesign.outgoingMessage, in: Circle())
+                }.buttonStyle(.plain).disabled(!canSend || sending).opacity(canSend ? 1 : 0.45)
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Send message", norwegian: "Send melding"))
+            }.padding(.horizontal, 14).padding(.bottom, 9)
+        }
+        .onChange(of: draft.text) { _, value in onDraftChanged(value) }
+    }
+}
+
 private struct ThreadReplySwipeModifier: ViewModifier {
     let enabled: Bool
     let onReply: () -> Void

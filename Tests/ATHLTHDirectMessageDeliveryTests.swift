@@ -206,4 +206,18 @@ final class ATHLTHDirectMessagePresentationTests: XCTestCase {
         XCTAssertTrue(ATHLTHDirectMessagePresentationPolicy.cardEventsChanged([workout], [workout, proposal]))
     }
 
+
+    func testCachedConversationRequiresAcceptedMatchingParticipantsAndContent() {
+        let a = UUID(), b = UUID(), now = Date()
+        func thread(_ status: DirectMessageRequestStatus) -> DirectConversationRecord {
+            DirectConversationRecord(id: UUID(), userA: a, userB: b, createdAt: now,
+                updatedAt: now, lastMessageAt: now, requestStatus: status, requestedBy: a, respondedAt: now)
+        }
+        let policy = ATHLTHDirectMessagePresentationPolicy.self
+        XCTAssertTrue(policy.canOpenCachedConversation(thread(.accepted), owner: a, friend: b, hasMessages: true))
+        XCTAssertFalse(policy.canOpenCachedConversation(thread(.pending), owner: a, friend: b, hasMessages: true))
+        XCTAssertFalse(policy.canOpenCachedConversation(thread(.accepted), owner: a, friend: b, hasMessages: false))
+        XCTAssertFalse(policy.canOpenCachedConversation(thread(.accepted), owner: UUID(), friend: b, hasMessages: true))
+    }
+
 }
