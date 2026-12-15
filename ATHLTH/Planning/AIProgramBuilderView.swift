@@ -2787,19 +2787,26 @@ struct AIProgramBuilderView: View {
             for group in target.sorted() {
                 let perWeek = weeks.map { week in
                     week.days.flatMap(\.sessions).compactMap(\.authoredWorkout).reduce(0) { sum, workout in
-                        sum + workout.resolvedWorkoutBlocks.filter { block in
-                            block.kind == .exercise && block.resolvedPhase == .main &&
-                            block.groupID == nil && block.individualSetTargets?.isEmpty != false &&
-                            (block.repetitions ?? 0) > 0 &&
-                            !ATHLTHUniversalCoachPolicy.selectedMuscleMatches(
-                                ATHLTHExerciseReferenceResolver.key(block.exerciseSnapshot?.primaryMuscles.joined(separator: " ") ?? ""),
-                                groups: [group]).isEmpty
-                        }.reduce(0) { $0 + max(1, $1.setCount ?? 1) }
+                        sum + ATHLTHUniversalCoachPolicy.directGoalSets(workout.resolvedWorkoutBlocks, muscle: group)
                     }
                 }
                 let highest = perWeek.max() ?? 0
                 let name = localizedMuscleGroup(group)
-                if highest < 10 {
+                let targetSessions = weeks.map { week in
+                    week.days.flatMap(\.sessions).compactMap(\.authoredWorkout).filter {
+                        ATHLTHUniversalCoachPolicy.directGoalSets($0.resolvedWorkoutBlocks, muscle: group) > 0
+                    }.count
+                }.max() ?? 0
+                if highest == 0 {
+                    advice.append(ATHLTHLocalization.choose(
+                        english: "\(name): no comparable conventional direct sets could be counted. Review exercise targets and timed formats before approval.",
+                        norwegian: "\(name): ingen sammenlignbare vanlige direkte arbeidssett kunne telles. Kontroller øvelsesmål og eventuelle tidsbaserte formater før godkjenning."))
+                } else if highest < 10 {
+                    if targetSessions == 1 && standaloneIntake.availableDays.count > 1 {
+                        advice.append(ATHLTHLocalization.choose(
+                            english: "\(name): consider distributing relevant work over two training days rather than adding many sets to one session.",
+                            norwegian: "\(name): vurder å fordele relevant arbeid over to treningsdager fremfor å legge mange sett til én økt."))
+                    }
                     advice.append(ATHLTHLocalization.choose(
                         english: "\(name): up to \(highest) comparable direct sets/week in this draft. If recovery and experience support it, consider gradually increasing relevant sets. More days or a longer time limit may help distribute the work if time is the constraint.",
                         norwegian: "\(name): opptil \(highest) sammenlignbare direkte arbeidssett per uke i dette forslaget. Dersom erfaring og restitusjon tilsier det, vurder gradvis mer relevant treningsmengde. Flere dager eller mer tid kan hjelpe hvis tidsrammen er begrensningen."))
