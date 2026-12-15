@@ -269,6 +269,17 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         let novice = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: []).first)
         XCTAssertEqual(novice.workout.durationMinutes, 15)
         XCTAssertTrue(novice.workout.resolvedWorkoutBlocks.allSatisfy { ($0.targetEffortRPE ?? 0) <= 3 })
+        XCTAssertTrue(ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(novice.workout, ids: []))
+        // Portable native references are permitted, not arbitrary slugs or IDs.
+        var invalidWorkout = novice.workout
+        var invalidBlocks = try XCTUnwrap(invalidWorkout.workoutBlocks)
+        invalidBlocks[0].exerciseSlug = "unreviewed-coach-movement"
+        invalidWorkout.workoutBlocks = invalidBlocks
+        XCTAssertFalse(ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(invalidWorkout, ids: []))
+        invalidBlocks[0].exerciseSlug = "walking"
+        invalidBlocks[0].exerciseID = UUID()
+        invalidWorkout.workoutBlocks = invalidBlocks
+        XCTAssertFalse(ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(invalidWorkout, ids: []))
         var evidence = ATHLTHUniversalCoachPolicy.AerobicEvidence()
         for _ in 0..<4 { evidence.record(minutes: 30, distanceMeters: 4500) }
         let experienced = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: [],

@@ -1355,7 +1355,20 @@ struct PlannedSession: Identifiable, Codable, Hashable {
     var resolvedWorkoutBlocks: [WorkoutTemplateBlock] {
         // Read-time, lossless restoration of known legacy catalogue targets.
         // Persisted user records are never rewritten without an explicit save.
-        (workoutBlocks ?? []).recoveringLegacyStructuredTargets()
+        let source = workoutBlocks ?? []
+        guard kind == .walking else { return source.recoveringLegacyStructuredTargets() }
+        // Recover the saved sport before generic cardio normalization fills
+        // missing gait and reference fields. Explicit authored identities win.
+        return source.map { block in
+            guard block.kind == .run, block.cardioActivity == nil,
+                  block.exerciseSlug?.isEmpty != false,
+                  block.exerciseID == nil, block.exerciseSnapshot == nil,
+                  block.wellnessKind == nil,
+                  block.activityTag == nil || block.activityTag == "active_recovery" else { return block }
+            var inherited = block
+            inherited.cardioActivity = .walking
+            return inherited
+        }.recoveringLegacyStructuredTargets()
     }
 
     var isStructuredWorkout: Bool {

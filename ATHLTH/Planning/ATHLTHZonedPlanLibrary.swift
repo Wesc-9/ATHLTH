@@ -537,8 +537,11 @@ enum ATHLTHZonedPlanLibrary {
             let description = (step.descriptionEn ?? "").lowercased()
             let walkingReturn = !isCycling && recovery && description == "3-4 min walk back up"
             let downhillEffort = !isCycling && !recovery && description == "downhill 200-300m (8-12% grade) controlled"
+            // Relay recovery ends when the partner finishes. Its Z1 hint
+            // does not prescribe walking or jogging, or a fixed duration.
             let explicitlyStopped = description.contains("full rest (stopped)") ||
-                description.contains("rest before simulated start")
+                description.contains("rest before simulated start") ||
+                description == "partner's time"
             let isActiveRecovery = !explicitlyStopped && (
                 walkingReturn || ATHLTHCardioRecipePolicy.isExplicitActiveRecovery(description) ||
                 ["spin", "ride", "pedal", "cycle", "downhill"].contains { description.contains($0) } ||

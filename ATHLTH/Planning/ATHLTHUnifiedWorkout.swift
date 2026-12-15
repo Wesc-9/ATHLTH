@@ -301,7 +301,7 @@ enum ATHLTHUnifiedWorkout {
         }
     }
 
-    private static func applyRecoveryActivity(_ activity: WorkoutCardioActivity?, to block: inout WorkoutTemplateBlock) {
+    static func applyRecoveryActivity(_ activity: WorkoutCardioActivity?, to block: inout WorkoutTemplateBlock) {
         guard let activity else {
             block.kind = .rest
             block.cardioActivity = nil

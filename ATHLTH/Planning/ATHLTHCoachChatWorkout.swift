@@ -559,8 +559,18 @@ enum ATHLTHCoachLibraryGate {
     static func hasOnlyLibraryReferences(_ workout: PlannedSession, ids: Set<UUID>) -> Bool {
         workout.exercises.allSatisfy { $0.exerciseID.map(ids.contains) == true } &&
             workout.resolvedWorkoutBlocks.allSatisfy { block in
-                if block.kind == .exercise || block.exerciseID != nil || block.exerciseSlug != nil {
-                    return block.exerciseID.map(ids.contains) == true
+                if let id = block.exerciseID { return ids.contains(id) }
+                // These four native cardio movements have canonical portable
+                // slugs even when the exercise catalog has not loaded.
+                // Unknown slugs, custom snapshots and strength exercises
+                // must still resolve to an authorized library ID.
+                if block.kind == .run, block.exerciseSnapshot == nil,
+                   block.routeID == nil,
+                   block.exerciseSlug == ATHLTHIntervalCardioExercise(block: block).slug {
+                    return true
+                }
+                if block.kind == .exercise || block.exerciseSlug != nil || block.exerciseSnapshot != nil {
+                    return false
                 }
                 return true // generic time/rest instructions are not library exercises
             }

@@ -41,6 +41,8 @@ final class ATHLTHLiveWorkoutEngineRouterTests: XCTestCase {
         )
         running.cardioActivity = .running
         let authored = [cycling, strength, pause, running]
+        var expected = authored
+        expected[3].exerciseSlug = "running"
 
         var source = PlannedSession(
             id: sourceID, title: "Cycle + Strength + Run", kind: .custom,
@@ -69,7 +71,7 @@ final class ATHLTHLiveWorkoutEngineRouterTests: XCTestCase {
             )
             XCTAssertEqual(recipe.workoutID, sourceID)
             XCTAssertEqual(recipe.activityCategory, "hybrid")
-            XCTAssertEqual(recipe.blocks, authored)
+            XCTAssertEqual(recipe.blocks, expected)
             XCTAssertEqual(
                 try XCTUnwrap(recipe.activeRoute(at: 0)).engine, .cycling
             )

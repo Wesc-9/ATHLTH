@@ -33,6 +33,7 @@ final class ATHLTHWorkoutLibraryPersonalizationTests: XCTestCase {
         )
         var withIncline = original
         withIncline.treadmillInclinePercent = 3
+        withIncline.targetPaceMaxSecondsPerKilometer = 310
         withIncline.targetEffortRPE = 8
         let result = ATHLTHWorkoutLibraryPersonalization.blankTargets([withIncline])
         XCTAssertEqual(result.count, 1)
@@ -41,7 +42,11 @@ final class ATHLTHWorkoutLibraryPersonalizationTests: XCTestCase {
         XCTAssertEqual(result[0].phase, .main)
         XCTAssertEqual(result[0].notes, original.notes)
         XCTAssertNil(result[0].targetPaceSecondsPerKilometer)
-        XCTAssertNil(result[0].treadmillInclinePercent)
+        XCTAssertNil(result[0].targetPaceMaxSecondsPerKilometer)
+        // Reset personal incline to flat, not outdoor; keep treadmill identity.
+        XCTAssertEqual(result[0].treadmillInclinePercent, 0)
+        XCTAssertEqual(result[0].isIndoor, true)
+        XCTAssertEqual(result[0].exerciseSlug, "treadmill-running")
         // An authored HR zone is part of the prescription, not a
         // personal pace estimate to discard when the workout is copied.
         XCTAssertEqual(result[0].targetHeartRateZone, 4)

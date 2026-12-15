@@ -74,8 +74,8 @@ final class ATHLTHWorkoutSearchAndPresentationTests: XCTestCase {
         XCTAssertEqual(ATHLTHWorkoutStepCopy.title(
             for: steps[2], workoutTitle: workoutTitle, compact: true
         ), ATHLTHLocalization.choose(
-            english: "Active recovery · easy jog",
-            norwegian: "Aktiv pause · rolig jogg"
+            english: "Active recovery · Walk",
+            norwegian: "Aktiv pause · Gå"
         ))
         XCTAssertEqual(steps.filter { $0.resolvedPhase == .main }.count, 4)
     }
@@ -116,6 +116,9 @@ final class ATHLTHWorkoutSearchAndPresentationTests: XCTestCase {
         XCTAssertEqual(steps.count, 9)
         XCTAssertEqual(steps[1].durationSeconds, 4 * 60)
         XCTAssertEqual(steps[2].durationSeconds, 2 * 60)
+        XCTAssertEqual(steps[2].cardioActivity, .walking)
+        XCTAssertEqual(steps[2].exerciseSlug, "walking")
+        XCTAssertTrue(steps[2].isActiveRecovery)
         XCTAssertEqual(steps[1].targetEffortRPE, 8)
         XCTAssertNil(steps[2].targetEffortRPE)
 
@@ -123,8 +126,8 @@ final class ATHLTHWorkoutSearchAndPresentationTests: XCTestCase {
         XCTAssertEqual(ATHLTHWorkoutStepCopy.title(
             for: steps[2], workoutTitle: workoutTitle, compact: true
         ), ATHLTHLocalization.choose(
-            english: "Active recovery · easy jog",
-            norwegian: "Aktiv pause · rolig jogg"
+            english: "Active recovery · Walk",
+            norwegian: "Aktiv pause · Gå"
         ))
         let facts = ATHLTHPlanWorkoutCardPresentation.facts(
             for: steps[1], workoutTitle: workoutTitle

@@ -3453,6 +3453,7 @@ enum ATHLTHWorkoutLibraryPersonalization {
         blocks.recoveringLegacyStructuredTargets().map { original in
             var block = original
             block.targetPaceSecondsPerKilometer = nil
+            block.targetPaceMaxSecondsPerKilometer = nil
             block.treadmillInclinePercent = ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) ? 0 : nil
             if ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) { block.isIndoor = true }
             // Retain structured targetHeartRateZone and percent bounds even

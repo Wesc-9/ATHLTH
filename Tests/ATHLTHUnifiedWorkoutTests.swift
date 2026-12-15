@@ -329,11 +329,13 @@ final class ATHLTHUnifiedWorkoutTests: XCTestCase {
         let recipe = ATHLTHUniversalWorkoutExecutionRecipe(workout: workout)
         XCTAssertEqual(recipe.activityCategory, "hybrid")
         XCTAssertEqual(recipe.workoutID, workout.id)
-        XCTAssertEqual(recipe.blocks, workoutBlocks)
+        var expected = workoutBlocks
+        expected[2].exerciseSlug = "running"
+        XCTAssertEqual(recipe.blocks, expected)
         XCTAssertEqual(recipe.activeRoute(at: 0)?.engine, .cycling)
         XCTAssertEqual(recipe.activeRoute(at: 1)?.engine, .strength)
         XCTAssertEqual(recipe.activeRoute(at: 2)?.engine, .endurance)
-        XCTAssertEqual(workout.resolvedWorkoutBlocks, workoutBlocks)
+        XCTAssertEqual(workout.resolvedWorkoutBlocks, expected)
         XCTAssertEqual(workout.resolvedWorkoutBlocks.map(\.resolvedPhase),
                        [.warmup, .main, .cooldown])
     }

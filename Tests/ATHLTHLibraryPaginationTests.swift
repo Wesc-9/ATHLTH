@@ -11,10 +11,8 @@ final class ATHLTHLibraryPaginationTests: XCTestCase {
             ATHLTHUnifiedLibraryScope.allCases,
             [.athlth, .mine, .favorites]
         )
-        XCTAssertEqual(ATHLTHUnifiedLibraryScope.athlth.title,
-                       ATHLTHLocalization.choose(
-                        english: "Public", norwegian: "Offentlig"
-                       ))
+        // The official ATHLTH catalog is distinct from Marketplace.
+        XCTAssertEqual(ATHLTHUnifiedLibraryScope.athlth.title, "ATHLTH")
         XCTAssertEqual(ATHLTHUnifiedLibraryScope.mine.rawValue, "mine")
         XCTAssertEqual(ATHLTHUnifiedLibraryScope.favorites.rawValue, "favorites")
     }

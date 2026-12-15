@@ -77,8 +77,11 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
             scroll.swipeUp()
         }
         XCTAssertTrue(header.exists && header.isHittable)
-        XCTAssertTrue(app.buttons["athlth-interval-compact-A1"].firstMatch.exists)
-        XCTAssertTrue(app.buttons["athlth-interval-compact-A2"].firstMatch.exists)
+        // The advanced canvas now shows real editable rows directly,
+        // instead of the two old representative compact rows. Keep the
+        // separate full-sequence and performance checks below.
+        XCTAssertTrue(scroll.buttons["athlth-interval-inline-step-1"].firstMatch.exists)
+        XCTAssertTrue(scroll.buttons["athlth-interval-inline-step-2"].firstMatch.exists)
         XCTAssertFalse(app.scrollViews["athlth-interval-detail-scroll"].exists)
         header.tap()
         let adjustment = app.navigationBars.matching(NSPredicate(

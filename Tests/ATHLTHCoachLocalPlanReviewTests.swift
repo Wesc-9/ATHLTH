@@ -42,8 +42,13 @@ final class ATHLTHCoachLocalPlanReviewTests: XCTestCase {
         }
         workout.workoutBlocks = source
         let edited = try XCTUnwrap(ATHLTHCoachAdaptationPolicy.shorter(workout, minutes: 32))
-        XCTAssertEqual(edited.workoutBlocks?.first, source.first)
-        XCTAssertEqual(edited.workoutBlocks?.last, source.last)
+        // Legacy steps gain only the native reference; both supporting
+        // phases retain every other authored field and their identity.
+        var expected = source
+        expected[0].exerciseSlug = "running"
+        expected[2].exerciseSlug = "running"
+        XCTAssertEqual(edited.workoutBlocks?.first, expected.first)
+        XCTAssertEqual(edited.workoutBlocks?.last, expected.last)
         XCTAssertEqual(edited.workoutBlocks?[1].durationSeconds, 1320)
         XCTAssertEqual(edited.durationMinutes, 32)
         XCTAssertNil(ATHLTHCoachAdaptationPolicy.shorter(workout, minutes: 12))

@@ -14,6 +14,10 @@ final class ProfileHeroIdentityLayoutTests: XCTestCase {
              "flytte seg eller skyve statistikken ned i headeren.")
         ]
 
+        // Mirror the real profile container: the PT badge reads both
+        // account and social state. Use a signed-out fixture (no network).
+        let session = AppSessionStore()
+        let social = SocialStore()
         for width in [190.0, 240.0, 320.0] {
             for (focus, bio) in variants {
                 let view = ATHLTHProfileHeroIdentityView(
@@ -22,7 +26,9 @@ final class ProfileHeroIdentityLayoutTests: XCTestCase {
                     trainingFocus: focus,
                     bio: bio
                 )
-                let host = UIHostingController(rootView: view)
+                let host = UIHostingController(rootView: view
+                    .environmentObject(session)
+                    .environmentObject(social))
                 host.loadViewIfNeeded()
                 let measured = host.sizeThatFits(
                     in: CGSize(width: width, height: 200)

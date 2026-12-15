@@ -323,10 +323,13 @@ enum ATHLTHCardioRecipePolicy {
                 block.isIndoor = true
                 block.treadmillInclinePercent = block.treadmillInclinePercent ?? 0
             }
-            if walkingMentioned(block.title) {
-                block.cardioActivity = .walking
-            } else if movingRecovery || block.cardioActivity == nil {
-                if runningMentioned(block.title) {
+            // An explicitly authored gait must not be overwritten by a
+            // stale or translated title. Only infer missing gait, or convert
+            // a legacy passive-shaped block that describes moving recovery.
+            if movingRecovery || block.cardioActivity == nil {
+                if walkingMentioned(block.title) {
+                    block.cardioActivity = .walking
+                } else if runningMentioned(block.title) {
                     block.cardioActivity = .running
                 } else if block.isActiveRecovery {
                     block.cardioActivity = .walking

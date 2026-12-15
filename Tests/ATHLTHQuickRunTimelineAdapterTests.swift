@@ -37,7 +37,9 @@ final class ATHLTHQuickRunTimelineAdapterTests: XCTestCase {
             from: source, routeAlerts: .standard
         ).steps.first)
         for step in [quick, planned] {
-            XCTAssertEqual(step.measure, .time)
+            // Shared completion policy: distance ends the phase while
+            // duration remains available as guidance on both devices.
+            XCTAssertEqual(step.measure, .distance)
             XCTAssertEqual(step.distanceMeters, 1_000)
             XCTAssertEqual(step.durationSeconds, 240)
             XCTAssertEqual(step.targetHeartRatePercentMin, 85)

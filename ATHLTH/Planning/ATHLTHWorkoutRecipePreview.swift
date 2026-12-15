@@ -1738,19 +1738,25 @@ extension RunningWorkoutTemplate {
                 let label = block.repetitions > 1
                     ? "\(block.title) · \(repetition)/\(block.repetitions)"
                     : block.title
-                steps.append(previewStep(
+                var effort = previewStep(
                     title: label, target: work, phase: phase,
                     notes: block.override(for: repetition)?.notes ?? block.notes,
                     sequence: steps.count + 1
-                ))
+                )
+                if phase == .recovery {
+                    ATHLTHUnifiedWorkout.applyRecoveryActivity(recoveryActivity(for: work, in: block), to: &effort)
+                }
+                steps.append(effort)
                 if let recovery = block.resolvedRecovery(after: repetition) {
-                    steps.append(previewStep(
+                    var rest = previewStep(
                         title: ATHLTHLocalization.choose(
                             english: "Recovery", norwegian: "Pause"
                         ),
                         target: recovery, phase: .recovery, notes: nil,
                         sequence: steps.count + 1
-                    ))
+                    )
+                    ATHLTHUnifiedWorkout.applyRecoveryActivity(recoveryActivity(for: recovery, in: block), to: &rest)
+                    steps.append(rest)
                 }
             }
         }
