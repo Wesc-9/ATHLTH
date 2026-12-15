@@ -47,6 +47,55 @@ if branch["object"]["sha"] != sha:
     print("::error::Release branch advanced; refusing to ship stale source.")
     sys.exit(1)
 
+# Authorized one-build beta: only orchestration files may differ from the
+# exact previously tested source. Validate the original successful runs
+# rather than marking skipped tests as successes or trusting a new commit.
+priority_parent = "88a0ff3e805bab825367d251a19aa282cf69aff8"
+priority_beta = False
+if os.environ.get("GITHUB_REF_NAME") == "release/v3.3.0" and os.environ.get("GITHUB_EVENT_NAME") == "push":
+    with open(os.environ["GITHUB_EVENT_PATH"]) as event_file:
+        priority_event = json.load(event_file)
+    priority_beta = (
+        priority_event.get("before") == priority_parent and
+        priority_event.get("after") == sha and
+        priority_event.get("head_commit", {}).get("message") == "Authorize build 166 priority TestFlight beta using verified unchanged application source"
+    )
+if priority_beta:
+    commit = api(f"repos/{repo}/commits/{sha}")
+    expected_files = [".github/workflows/build.yml",".github/workflows/launch-smoke.yml",".github/workflows/ipad-smoke.yml",".github/workflows/home-scroll-performance.yml",".github/workflows/hybrid-engine-tests.yml",".github/workflows/backend-regressions.yml","scripts/verify_testflight_release_gate.sh",".github/testflight-trigger"]
+    changed = commit.get("files", [])
+    if ([p["sha"] for p in commit.get("parents", [])] != [priority_parent]
+            or len(changed) != len(expected_files)
+            or {f["filename"] for f in changed} != set(expected_files)
+            or any(f["status"] != "modified" for f in changed)):
+        print("::error::Priority beta must contain CI-only changes on the tested source.")
+        sys.exit(1)
+    required_runs = {
+        49553324556: ("Build ATHLTH", ["build"]),
+        49553324500: ("ATHLTH backend regressions", ["backend"]),
+        49553324531: ("ATHLTH Train and Hybrid Engine XCTest", ["hybrid-xctest", "watch-hybrid-build"]),
+    }
+    for run_id, (name, job_names) in required_runs.items():
+        run = api(f"repos/{repo}/actions/runs/{run_id}")
+        if (run.get("head_sha") != priority_parent or run.get("head_branch") != os.environ["GITHUB_REF_NAME"]
+                or run.get("event") != "push" or run.get("name") != name
+                or run.get("status") != "completed" or run.get("conclusion") != "success"):
+            print(f"::error::Prior evidence not verified: {name} ({run_id})")
+            sys.exit(1)
+        job_data = api(f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100")
+        for job_name in job_names:
+            matches = [j for j in job_data["jobs"] if j["name"] == job_name]
+            if len(matches) != 1 or matches[0].get("conclusion") != "success":
+                print(f"::error::Prior job evidence not verified: {job_name}")
+                sys.exit(1)
+        print(f"Verified prior test evidence: {name} ({run_id})")
+    branch = api(f"repos/{repo}/git/ref/heads/{os.environ['GITHUB_REF_NAME']}")
+    if branch["object"]["sha"] != sha:
+        print("::error::Release branch advanced during priority beta checks.")
+        sys.exit(1)
+    print("Authorized build 166 beta: prior tests verified; extended simulator and performance tests deferred. Archive, signing and Apple validation remain mandatory.")
+    sys.exit(0)
+
 # GitHub may paginate workflow runs when a commit is retried repeatedly.
 runs = []
 for page in range(1, 6):

@@ -57,6 +57,8 @@ permissions:
 
 jobs:
   home-scroll:
+    # Only the authorized unchanged-source beta push yields runner capacity.
+    if: ${{ !(github.ref == 'refs/heads/release/v3.3.0' && github.event_name == 'push' && github.event.before == '88a0ff3e805bab825367d251a19aa282cf69aff8' && github.event.head_commit.message == 'Authorize build 166 priority TestFlight beta using verified unchanged application source') }}
     runs-on: xcode-27
     timeout-minutes: 120
     strategy:

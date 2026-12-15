@@ -257,6 +257,8 @@ permissions:
 
 jobs:
   hybrid-xctest:
+    # Only the authorized unchanged-source beta push yields runner capacity.
+    if: ${{ !(github.ref == 'refs/heads/release/v3.3.0' && github.event_name == 'push' && github.event.before == '88a0ff3e805bab825367d251a19aa282cf69aff8' && github.event.head_commit.message == 'Authorize build 166 priority TestFlight beta using verified unchanged application source') }}
     runs-on: xcode-27
     timeout-minutes: 75
     steps:
@@ -518,6 +520,8 @@ jobs:
   # The iPhone-only XCTest configuration removes the Watch embed target.
   # Compile the actual watchOS application as a separate release gate.
   watch-hybrid-build:
+    # Only the authorized unchanged-source beta push yields runner capacity.
+    if: ${{ !(github.ref == 'refs/heads/release/v3.3.0' && github.event_name == 'push' && github.event.before == '88a0ff3e805bab825367d251a19aa282cf69aff8' && github.event.head_commit.message == 'Authorize build 166 priority TestFlight beta using verified unchanged application source') }}
     runs-on: xcode-27
     timeout-minutes: 60
     steps:

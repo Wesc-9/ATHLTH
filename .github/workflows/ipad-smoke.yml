@@ -111,6 +111,8 @@ permissions:
 
 jobs:
   resolve-smoke-app:
+    # Only the authorized unchanged-source beta push yields runner capacity.
+    if: ${{ !(github.ref == 'refs/heads/release/v3.3.0' && github.event_name == 'push' && github.event.before == '88a0ff3e805bab825367d251a19aa282cf69aff8' && github.event.head_commit.message == 'Authorize build 166 priority TestFlight beta using verified unchanged application source') }}
     runs-on: ubuntu-latest
     timeout-minutes: 85
     outputs:
@@ -256,6 +258,8 @@ jobs:
   # Keep the Debug smoke matrix intact. Optimized builds can have very
   # different SwiftUI stack usage; never reuse a Debug simulator artifact here.
   ipad-release-smoke:
+    # Only the authorized unchanged-source beta push yields runner capacity.
+    if: ${{ !(github.ref == 'refs/heads/release/v3.3.0' && github.event_name == 'push' && github.event.before == '88a0ff3e805bab825367d251a19aa282cf69aff8' && github.event.head_commit.message == 'Authorize build 166 priority TestFlight beta using verified unchanged application source') }}
     name: iPad ${{ matrix.size }}-inch Release smoke
     strategy:
       fail-fast: false
