@@ -85,6 +85,12 @@ struct ATHLTHTournamentCreator: View {
     @State private var inlineCardioRetry = 0
     @State private var coachReplacesSelection = false
     @State private var coachReplacementIDs: [UUID] = []
+    @State private var showAdvancedScoring = false
+    @State private var timedStrengthSeconds = 60
+    @State private var showTimedStrength = false
+    @State private var editUndo: ATHLTHTournamentCompetitionSettings?
+    @State private var editRedo: ATHLTHTournamentCompetitionSettings?
+    @State private var editExpected: ATHLTHTournamentCompetitionSettings?
     @Environment(\.dynamicTypeSize) private var competitionDynamicType
     @State private var showingDuelRoute = false
     @State private var showingReviewHelp = false
@@ -693,6 +699,7 @@ struct ATHLTHTournamentCreator: View {
                 guard !suggested.isEmpty, Set(suggested).count == suggested.count,
                       proposal.exerciseIDs.count == proposal.exerciseNames.count,
                       existing.count + plannedMeasures.count + suggested.count <= 12 else { return }
+                rememberCompetitionEdit()
                 if replacing {
                     // The accepted proposal replaces only an uncustomized list.
                     // Preserve rules, participants and all personal settings.
@@ -717,6 +724,7 @@ struct ATHLTHTournamentCreator: View {
                 competitionSettings.selectedExerciseIDs = selected
                 competitionSettings.race.measureDrafts = manual.isEmpty ? nil : manual
                 exerciseCount = totalExerciseCount
+                editExpected = competitionSettings
             }
         }
         .athlthStablePresentationBoundary()
@@ -1321,6 +1329,8 @@ struct ATHLTHTournamentCreator: View {
                 Text(competitionSettings.race.effectiveScoringMode.detail)
                     .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
             }
+            DisclosureGroup("Avanserte poengregler", isExpanded: $showAdvancedScoring) {
+            VStack(alignment: .leading, spacing: 9) {
             Divider().opacity(0.45)
             Stepper(value: Binding(get: { competitionSettings.race.pointsPerExercise ?? 1 },
                 set: { competitionSettings.race.pointsPerExercise = $0 }), in: 1...10) {
@@ -1374,6 +1384,8 @@ struct ATHLTHTournamentCreator: View {
                     }.font(.subheadline)
                 }
             }
+            }
+            }
             if proofMode != .opponent {
                 Text("Velg godkjenning fra deltaker eller arrangør. Full sensorverifisering er foreløpig ikke tilgjengelig for alle måletyper.")
                     .font(.caption).foregroundStyle(.orange)
@@ -1411,6 +1423,11 @@ struct ATHLTHTournamentCreator: View {
             ForEach(competitionSettings.selectedExerciseIDs ?? [], id: \.self) { id in
                 VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .center, spacing: 10) {
+                    Image(systemName: "line.3.horizontal")
+                        .foregroundStyle(ATHLTHArenaV3Style.secondary)
+                        .frame(width: 28, height: 44)
+                        .contentShape(Rectangle()).draggable(id.uuidString)
+                        .accessibilityLabel("Dra for å flytte øvelsen")
                     ATHLTHCompetitionExerciseArtwork(entry: exerciseLibrary.entry(withID: id),
                         symbol: exerciseActivities[id]?.symbol ?? "dumbbell", size: 48)
                     VStack(alignment: .leading, spacing: 4) {
@@ -1489,7 +1506,6 @@ struct ATHLTHTournamentCreator: View {
                 }
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .background(ATHLTHArenaV3Style.cream.opacity(0.65), in: RoundedRectangle(cornerRadius: 14))
-                .draggable(id.uuidString)
                 .dropDestination(for: String.self) { items, _ in
                     guard let raw = items.first, let source = UUID(uuidString: raw) else { return false }
                     return reorderCompetitionExercise(source, before: id)
@@ -1498,6 +1514,11 @@ struct ATHLTHTournamentCreator: View {
             ForEach(plannedMeasures) { item in
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .center, spacing: 10) {
+                        Image(systemName: "line.3.horizontal")
+                            .foregroundStyle(ATHLTHArenaV3Style.secondary)
+                            .frame(width: 28, height: 44)
+                            .contentShape(Rectangle()).draggable(item.id.uuidString)
+                            .accessibilityLabel("Dra for å flytte øvelsen")
                         ATHLTHCompetitionExerciseArtwork(entry: item.libraryID.flatMap { exerciseLibrary.entry(withID: $0) },
                             symbol: item.activity.symbol, size: 48)
                         VStack(alignment: .leading, spacing: 4) {
@@ -1549,8 +1570,42 @@ struct ATHLTHTournamentCreator: View {
                 }
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .background(ATHLTHArenaV3Style.cream.opacity(0.65), in: RoundedRectangle(cornerRadius: 14))
+                .dropDestination(for: String.self) { items, _ in
+                    guard let raw = items.first, let source = UUID(uuidString: raw) else { return false }
+                    return reorderMeasure(source, before: item.id)
+                }
+            }
+            if let time = knownCompetitionTime {
+                Label(time, systemImage: "clock").font(.caption)
+                    .foregroundStyle(ATHLTHArenaV3Style.secondary)
+            }
+            if editExpected == competitionSettings && (editUndo != nil || editRedo != nil) {
+                HStack {
+                    Spacer()
+                    Button { restoreCompetitionEdit(redo: false) } label: {
+                        Label("Angre", systemImage: "arrow.uturn.backward")
+                    }.disabled(editUndo == nil)
+                    Button { restoreCompetitionEdit(redo: true) } label: {
+                        Label("Gjør om", systemImage: "arrow.uturn.forward")
+                    }.disabled(editRedo == nil)
+                }.font(.caption.weight(.medium)).tint(ATHLTHArenaV3Style.gold)
             }
             competitionAddButtons
+            if showTimedStrength {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Flest reps på tid").font(.subheadline.weight(.semibold))
+                    Text("Samme tidsgrense på hver av de \(timedStrengthIDs.count) valgte repetisjonsøvelsene. Hver øvelse gir egne poeng; ikke én felles AMRAP-klokke.")
+                        .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+                    Stepper("\(timedStrengthSeconds) sek per øvelse", value: $timedStrengthSeconds, in: 10...600, step: 10)
+                    HStack {
+                        Button("Avbryt") { showTimedStrength = false }
+                        Spacer()
+                        Button("Bruk format") { applyTimedStrength() }.disabled(timedStrengthIDs.isEmpty)
+                    }.font(.subheadline.weight(.semibold))
+                }.padding(12).background(Color.white, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(ATHLTHArenaV3Style.line, lineWidth: 0.8))
+                    .tint(ATHLTHArenaV3Style.gold)
+            }
             if allowedActivities.isEmpty {
                 Text("Velg minst én gren først.").font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
             }
@@ -1595,6 +1650,17 @@ struct ATHLTHTournamentCreator: View {
             ?? item.libraryName ?? item.routeName ?? item.measure.title
     }
 
+    private func reorderMeasure(_ source: UUID, before target: UUID) -> Bool {
+        var items = plannedMeasures
+        guard source != target, let old = items.firstIndex(where: { $0.id == source }),
+              items.contains(where: { $0.id == target }) else { return false }
+        let moved = items.remove(at: old)
+        guard let index = items.firstIndex(where: { $0.id == target }) else { return false }
+        items.insert(moved, at: index)
+        competitionSettings.race.measureDrafts = items
+        return true
+    }
+
     private func moveMeasure(_ id: UUID, by offset: Int) {
         var items = plannedMeasures
         guard let index = items.firstIndex(where: { $0.id == id }), items.indices.contains(index + offset) else { return }
@@ -1623,6 +1689,95 @@ struct ATHLTHTournamentCreator: View {
         exerciseTemplatesOnly = templates
         exercisePickerActivity = activity
         showingExerciseLibrary = true
+    }
+
+    private func rememberCompetitionEdit() {
+        editUndo = competitionSettings
+        editRedo = nil
+        editExpected = nil
+    }
+
+    private func restoreCompetitionEdit(redo: Bool) {
+        guard editExpected == competitionSettings, let snapshot = redo ? editRedo : editUndo else { return }
+        if redo { editUndo = competitionSettings; editRedo = nil }
+        else { editRedo = competitionSettings; editUndo = nil }
+        competitionSettings = snapshot
+        exerciseMode = .owner
+        exerciseCount = totalExerciseCount
+        editExpected = snapshot
+    }
+
+    private var timedStrengthIDs: [UUID] {
+        (competitionSettings.selectedExerciseIDs ?? []).filter {
+            exerciseDetails[$0]?.canCustomizeMeasure == true &&
+            exerciseDetails[$0]?.metric == "repetitions" && exerciseActivities[$0] == .strength
+        }
+    }
+
+    private func applyTimedStrength() {
+        let ids = timedStrengthIDs
+        guard !ids.isEmpty, allowedActivities.contains(.strength),
+              !competitionSettings.race.effectiveScoringMode.needsGoal,
+              proofMode == .opponent, (10...600).contains(timedStrengthSeconds),
+              competitionSettings.race.recordingDevice == .any else { return }
+        var drafts: [ATHLTHCompetitionMeasureDraft] = []
+        for id in ids {
+            guard let detail = exerciseDetails[id] else { return }
+            var draft = ATHLTHCompetitionMeasureDraft(activity: .strength, measure: .repsInTime,
+                libraryID: id, libraryName: detail.name)
+            draft.durationSeconds = timedStrengthSeconds
+            draft.pointsWeight = competitionSettings.race.weight(for: id)
+            guard draft.isValid else { return }
+            drafts.append(draft)
+        }
+        rememberCompetitionEdit()
+        let removed = Set(ids)
+        competitionSettings.selectedExerciseIDs?.removeAll { removed.contains($0) }
+        for id in ids {
+            competitionSettings.race.exerciseWeights?.removeValue(forKey: ATHLTHCompetitionRaceRules.key(id))
+        }
+        competitionSettings.race.measureDrafts = plannedMeasures + drafts
+        exerciseMode = .owner
+        exerciseCount = totalExerciseCount
+        editExpected = competitionSettings
+        showTimedStrength = false
+    }
+
+    private var knownCompetitionTime: String? {
+        let selected = competitionSettings.selectedExerciseIDs ?? []
+        let known = selected.compactMap { id -> Int? in
+            guard let details = exerciseDetails[id], details.metric == "duration",
+                  let value = details.targetValue, value.isFinite, (1...86_400).contains(value) else { return nil }
+            return Int(value.rounded(.up))
+        }
+        let custom = plannedMeasures.compactMap(\.knownAttemptSeconds)
+        let total = (known + custom).reduce(0, +)
+        guard total > 0 else { return nil }
+        let partial = known.count + custom.count < totalExerciseCount
+        let minutes = Int(ceil(Double(total) / 60))
+        return (partial ? "Minst " : "Ca. ") + String(minutes) + " min · ett forsøk"
+    }
+
+    private var competitionFormatMenu: some View {
+        Menu {
+            ForEach([ATHLTHTournamentActivity.walking, .running].filter { allowedActivities.contains($0) }) { activity in
+                Button("Intervall · " + activity.title, systemImage: "timer") {
+                    convertingLibraryID = nil
+                    let choice: ATHLTHCardioChoice = inlineCardioActivity == activity ? inlineCardioChoice : .ordinary
+                    editingMeasure = ATHLTHCompetitionMeasureDraft(activity: activity, measure: .intervalDistance,
+                        cardioChoice: choice, treadmillInclinePercent: choice == .treadmill ? 0 : nil)
+                }.disabled(totalExerciseCount >= 12)
+            }
+            if allowedActivities.contains(.strength) {
+                Button("Styrke · flest reps per øvelse på tid", systemImage: "repeat") {
+                    showTimedStrength = true
+                }.disabled(timedStrengthIDs.isEmpty || competitionSettings.race.effectiveScoringMode.needsGoal ||
+                    proofMode != .opponent || competitionSettings.race.recordingDevice != .any)
+            }
+        } label: {
+            Label("Format", systemImage: "square.stack")
+                .font(.caption.weight(.semibold)).frame(minHeight: 44)
+        }.disabled(allowedActivities.isEmpty)
     }
 
     private var canReplaceWithCoach: Bool {
@@ -1714,6 +1869,7 @@ struct ATHLTHTournamentCreator: View {
                             .font(.caption.weight(.semibold)).frame(minHeight: 44)
                     }.disabled(!enabled)
                 }
+                competitionFormatMenu
                 Spacer(minLength: 4)
                 Menu {
                     Button("Bygg med Coach", systemImage: "sparkles") { openCompetitionCoach(replacing: false) }
@@ -2501,6 +2657,7 @@ struct ATHLTHTournamentCreator: View {
         reviewCard("Konkurranseøvelser", symbol: "list.bullet.rectangle") {
             reviewRow("Grener", ATHLTHTournamentActivity.allCases.filter { allowedActivities.contains($0) }.map(\.title).joined(separator: " · "))
             reviewRow("Øvelser", exerciseMode == .open ? "Åpen liste" : "\(resolvedExerciseCount)")
+            if let time = knownCompetitionTime { reviewRow("Tidsestimat", time) }
             if let warmup = competitionSettings.warmupPlan {
                 reviewRow("Oppvarming", warmup.title + " · " +
                     (competitionSettings.warmupScope == .personal ? "Bare meg" : "Felles") + " · 0 poeng")

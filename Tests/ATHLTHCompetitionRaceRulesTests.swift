@@ -380,4 +380,20 @@ final class ATHLTHCompetitionRaceRulesTests: XCTestCase {
         XCTAssertFalse(draft.isValid)
     }
 
+    func testIntervalDistancesExcludeRestAndRequireEveryWorkInterval() {
+        var rule = ATHLTHCompetitionMeasureDraft(activity: .running, measure: .intervalDistance)
+        rule.intervals = 4
+        rule.workSeconds = 240
+        rule.restSeconds = 180
+        XCTAssertEqual(rule.knownAttemptSeconds, 1500)
+        XCTAssertEqual(rule.intervalDistanceResult(workDistances: [800, 810, 790, 800]), 3200)
+        XCTAssertNil(rule.intervalDistanceResult(workDistances: [800, 810, 790]))
+        XCTAssertNil(rule.intervalDistanceResult(workDistances: [800, 810, 790, 800, 200]))
+        XCTAssertNil(rule.intervalDistanceResult(workDistances: [800, 810, -1, 800]))
+        XCTAssertNil(rule.intervalDistanceResult(workDistances: [800, 810, .infinity, 800]))
+        rule.intervals = 100
+        rule.workSeconds = 3600
+        XCTAssertFalse(rule.isValid)
+    }
+
 }

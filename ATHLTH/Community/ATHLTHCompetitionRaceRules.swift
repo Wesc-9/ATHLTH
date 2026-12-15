@@ -194,6 +194,21 @@ struct ATHLTHCompetitionMeasureDraft: Codable, Hashable, Identifiable {
     var attempts = 1
     var pointsWeight = 1
 
+    /// Known duration of one attempt, including only pauses between work intervals.
+    var knownAttemptSeconds: Int? {
+        guard isValid else { return nil }
+        if measure == .intervalDistance { return intervals * workSeconds + max(0, intervals - 1) * restSeconds }
+        return measure.needsDuration ? durationSeconds : nil
+    }
+
+    /// Require all work intervals; never add warm-up, rest or cooldown.
+    func intervalDistanceResult(workDistances: [Double]) -> Double? {
+        guard isValid, measure == .intervalDistance, workDistances.count == intervals,
+              workDistances.allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= Double(workSeconds) * 60 / 3.6 }) else { return nil }
+        let total = workDistances.reduce(0, +)
+        return total > 0 && total <= 500_000 ? total : nil
+    }
+
     var effectiveLoadMode: ATHLTHCompetitionLoadMode {
         measure == .repsAtWeight ? .shared : (loadMode ?? .individual)
     }
@@ -268,6 +283,7 @@ struct ATHLTHCompetitionMeasureDraft: Codable, Hashable, Identifiable {
               (1...120).contains(paceToleranceSeconds),
               speedToleranceKMH.isFinite, (0.1...5).contains(speedToleranceKMH)
         else { return false }
+        if measure == .intervalDistance && intervals * workSeconds + max(0, intervals - 1) * restSeconds > 86_400 { return false }
         if ATHLTHCompetitionMeasure.strength.contains(measure) {
             if measure == .volume && effectiveLoadMode == .bodyweight { return false }
             return activity == .strength && libraryID != nil && routeID == nil &&
