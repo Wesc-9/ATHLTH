@@ -1009,9 +1009,8 @@ enum ATHLTHUniversalCoachPolicy {
         let base = aerobicBudget(requested: requested, evidence: evidence)
         if towardTarget { return max(5, base * 3 / 4) }
         if lighter { return max(5, base * 4 / 5) }
-        // Easy sessions leave room for a longer easy session, but even
-        // that session stays within the most recent verified duration.
-        if purpose == .easy && evidence?.hasRegularExposure == true { return max(5, base * 3 / 4) }
+        // Easy describes intensity, not an automatic time discount.
+        // Retain the verified exposure cap and explicit recovery/taper cuts.
         return base
     }
 
@@ -1648,8 +1647,24 @@ enum ATHLTHCoachModeAllocation {
 
     static func normalized(_ weights: [ATHLTHCoachMode: Int]) -> [ATHLTHCoachMode: Int] {
         let positive = weights.filter { $0.value > 0 }
-        let remainder = targets(weights: positive, total: 100 - positive.count)
-        return positive.mapValues { _ in 1 }.merging(remainder) { $0 + $1 }
+        guard !positive.isEmpty else { return [:] }
+        let units = 20
+        guard positive.count <= units else { return targets(weights: positive, total: 100) }
+        if positive.values.reduce(0, +) == 100 && positive.values.allSatisfy({ $0.isMultiple(of: 5) }) {
+            return positive
+        }
+        // Allocate whole 5% units, preserving proportions where possible.
+        var allocation = targets(weights: positive, total: units)
+        for mode in positive.keys.sorted(by: { $0.rawValue < $1.rawValue }) where allocation[mode, default: 0] == 0 {
+            if let donor = allocation.keys.filter({ allocation[$0, default: 0] > 1 }).sorted(by: {
+                let a = allocation[$0, default: 0], b = allocation[$1, default: 0]
+                return a == b ? $0.rawValue < $1.rawValue : a > b
+            }).first {
+                allocation[donor, default: 0] -= 1
+                allocation[mode] = 1
+            }
+        }
+        return allocation.mapValues { $0 * 5 }
     }
 
     static func toggle(_ mode: ATHLTHCoachMode, in weights: [ATHLTHCoachMode: Int]) -> [ATHLTHCoachMode: Int] {
@@ -1663,10 +1678,20 @@ enum ATHLTHCoachModeAllocation {
     static func setting(_ mode: ATHLTHCoachMode, percent: Int,
                         in weights: [ATHLTHCoachMode: Int]) -> [ATHLTHCoachMode: Int] {
         guard weights[mode] != nil, weights.count > 1 else { return weights }
-        let others = weights.filter { $0.key != mode }
-        let chosen = min(100 - others.count, max(1, percent))
-        let remainder = targets(weights: others, total: 100 - chosen - others.count)
-        var result = others.mapValues { _ in 1 }.merging(remainder) { $0 + $1 }
+        let current = normalized(weights)
+        let others = current.filter { $0.key != mode }
+        let chosen = min(100 - others.count * 5, max(5, Int((Double(percent) / 5).rounded()) * 5))
+        var result = targets(weights: others, total: (100 - chosen) / 5)
+        for other in others.keys.sorted(by: { $0.rawValue < $1.rawValue }) where result[other, default: 0] == 0 {
+            if let donor = result.keys.filter({ result[$0, default: 0] > 1 }).sorted(by: {
+                let a = result[$0, default: 0], b = result[$1, default: 0]
+                return a == b ? $0.rawValue < $1.rawValue : a > b
+            }).first {
+                result[donor, default: 0] -= 1
+                result[other] = 1
+            }
+        }
+        result = result.mapValues { $0 * 5 }
         result[mode] = chosen
         return result
     }
@@ -3322,6 +3347,7 @@ final class AIProgramService {
         }
         let context = "Primary training goal: " + String(trainingGoal.prefix(240)) +
             "\nRequested session focus: " + sessionFocus.title +
+            "\nPreferred duration: " + String(minutes) + " minutes including preparation, rest and cooldown. Rank suitable recipes near this duration first; never override safety, equipment, or recorded aerobic exposure. Prefer meaningful training over filler; balance progression and recovery." +
             (request.extraRecovery ? "\nPrefer low-fatigue recipes and extra recovery." : "") +
             "\n" + ATHLTHUniversalCoachPolicy.rankingContext + " " +
             request.userNotes + "\nGoals: " + request.goals.map(\.title).joined(separator: "; ")
@@ -3505,7 +3531,13 @@ final class AIProgramService {
                                 sum + min(pair.value, weekVolume[pair.key, default: 0])
                             }
                             let volumePenalty = min(30, directOverlap + secondaryOverlap)
-                            return intensityPenalty + initialRecoveryPenalty + phasePenalty + adaptivePenalty + volumePenalty + index * 2 + runLoadPenalty[index] - continuity - goalBonuses[index] - familiarityBonuses[index] - favoriteBonuses[index] - muscleFocusBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
+                            let actualMinutes = workout.durationMinutes ?? minutes
+                            let durationTarget = aerobicModes.contains(candidateModes[index])
+                                ? ATHLTHUniversalCoachPolicy.aerobicBudget(requested: minutes, evidence: aerobicEvidence[candidateModes[index]])
+                                : minutes
+                            let durationPenalty = request.aiChoosesDuration ? 0 :
+                                max(0, durationTarget - actualMinutes - 5) * 5 + max(0, actualMinutes - durationTarget) * 3
+                            return durationPenalty + intensityPenalty + initialRecoveryPenalty + phasePenalty + adaptivePenalty + volumePenalty + index * 2 + runLoadPenalty[index] - continuity - goalBonuses[index] - familiarityBonuses[index] - favoriteBonuses[index] - muscleFocusBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
                                 title: workout.title, exerciseNames: candidateNames[index],
                                 at: datePosition, history: history)
                                 + ATHLTHCoachScheduleVariety.musclePenalty(candidateMuscles[index],
@@ -3542,7 +3574,7 @@ final class AIProgramService {
                     workout.workoutBlocks = source.resolvedWorkoutBlocks
                     workout.workoutCategory = source.workoutCategory
                     if composedIDs.contains(source.id), workout.kind == .strength,
-                       (phase != .build || request.extraRecovery), var blocks = workout.workoutBlocks {
+                       (phase == .lighter || recoveryStart || request.extraRecovery), var blocks = workout.workoutBlocks {
                         blocks = ATHLTHUniversalCoachPolicy.reducedStrengthBlocks(blocks)
                         if recoveryStart {
                             for i in blocks.indices where blocks[i].kind == .exercise {
@@ -3638,6 +3670,27 @@ final class AIProgramService {
                     if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: workout.resolvedWorkoutBlocks,
                         defaultActivity: workout.kind == .walking ? .walking : .running) {
                         workout.durationMinutes = Int(ceil(seconds / 60))
+                    }
+                    if !request.aiChoosesDuration, let actual = workout.durationMinutes,
+                       actual < minutes - max(5, minutes / 6) {
+                        let explanation: String
+                        if aerobicModes.contains(selectedMode) &&
+                            ATHLTHUniversalCoachPolicy.aerobicBudget(requested: minutes, evidence: aerobicEvidence[selectedMode]) < minutes {
+                            explanation = ATHLTHLocalization.choose(
+                                english: "Shorter than requested: duration is limited by verified recent endurance exposure. Review your training history before extending it.",
+                                norwegian: "Kortere enn ønsket: varigheten er begrenset av dokumentert utholdenhetstrening. Kontroller treningshistorikken før du forlenger økten.")
+                        } else if recoveryStart || phase == .lighter || request.extraRecovery {
+                            explanation = ATHLTHLocalization.choose(
+                                english: "Shorter than requested to keep this recovery session within its planned load.",
+                                norwegian: "Kortere enn ønsket for å holde denne restitusjonsøkten innenfor planlagt belastning.")
+                        } else {
+                            explanation = ATHLTHLocalization.choose(
+                                english: "Shorter than requested: the compatible executable recipe did not fill the target duration. Review before approval.",
+                                norwegian: "Kortere enn ønsket: den kompatible, gjennomførbare økten fyller ikke ønsket varighet. Se over før godkjenning.")
+                        }
+                        workout.notes = (workout.notes ?? "") + "\n" +
+                            ATHLTHLocalization.choose(english: "Requested \(minutes) min · estimated \(actual) min. ",
+                                norwegian: "Ønsket \(minutes) min · estimert \(actual) min. ") + explanation
                     }
                     if [.running, .walking].contains(workout.kind) {
                         weekEnduranceCount[selectedMode, default: 0] += 1
