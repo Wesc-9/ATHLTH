@@ -49,6 +49,8 @@ struct RunRouteBuilderView: View {
     @State private var isCalculating = false
     @State private var errorMessage: String?
     @State private var savedMessage: String?
+    @State private var isSavingRoute = false
+    @State private var completedSave: TrainingRoute?
     @State private var showingCoachRouteGenerator = false
 
     private var selectedAlternative: RunRouteAlternative? {
@@ -230,6 +232,12 @@ struct RunRouteBuilderView: View {
             Button("OK", role: .cancel) {
                 errorMessage = nil
                 savedMessage = nil
+                if let route = completedSave {
+                    completedSave = nil
+                    onRouteSaved?()
+                    onSavedRoute?(route)
+                    dismiss()
+                }
             }
         } message: {
             Text(errorMessage ?? savedMessage ?? "")
@@ -1168,10 +1176,9 @@ struct RunRouteBuilderView: View {
             Divider().overlay(ATHLTHPlanDesign.warmDivider)
             Button(action: saveRoute) {
                 Label(
-                    ATHLTHLocalization.choose(
-                        english: "Save Running Route",
-                        norwegian: "Lagre løperute"
-                    ),
+                    isSavingRoute
+                        ? ATHLTHLocalization.choose(english: "Saving…", norwegian: "Lagrer…")
+                        : ATHLTHLocalization.choose(english: "Save Running Route", norwegian: "Lagre løperute"),
                     systemImage: "square.and.arrow.down.fill"
                 )
                 .font(.subheadline.weight(.bold))
@@ -1183,8 +1190,8 @@ struct RunRouteBuilderView: View {
                 )
             }
             .buttonStyle(.plain)
-            .disabled(selectedAlternative == nil || isCalculating)
-            .opacity(selectedAlternative == nil || isCalculating ? 0.55 : 1)
+            .disabled(selectedAlternative == nil || isCalculating || isSavingRoute || completedSave != nil)
+            .opacity(selectedAlternative == nil || isCalculating || isSavingRoute ? 0.55 : 1)
             .padding(.horizontal, 16)
             .padding(.top, 10)
             .padding(.bottom, 8)
@@ -1586,7 +1593,7 @@ struct RunRouteBuilderView: View {
     }
 
     private func saveRoute() {
-        guard let selectedAlternative else { return }
+        guard !isSavingRoute, completedSave == nil, let selectedAlternative else { return }
 
         let coordinates = selectedAlternative.coordinates.enumerated().map {
             RouteCoordinate(
@@ -1624,19 +1631,28 @@ struct RunRouteBuilderView: View {
         }
 
         session.addImportedRoute(route)
-        onRouteSaved?()
-        onSavedRoute?(route)
-
-        Task {
-            await routeDiscovery.publish(route)
+        if route.visibility == .privateOnly {
+            onRouteSaved?()
+            onSavedRoute?(route)
+            Task { await routeDiscovery.publish(route) }
+            dismiss()
+            return
         }
 
-        savedMessage = ATHLTHLocalization.choose(
-            english: "Route saved to ATHLTH.",
-            norwegian: "Ruten er lagret i ATHLTH."
-        )
-
-        dismiss()
+        isSavingRoute = true
+        Task { @MainActor in
+            let status = await routeDiscovery.publishAndCheck(route)
+            isSavingRoute = false
+            completedSave = route
+            savedMessage = ATHLTHLocalization.choose(
+                english: "Route saved to your library. ",
+                norwegian: "Ruten er lagret i biblioteket ditt. "
+            ) + status.title + (status == .pending
+                ? ATHLTHLocalization.choose(english: ". Others can see it after approval.", norwegian: ". Andre kan se den etter godkjenning.")
+                : status == .unavailable || status == .notUploaded
+                    ? ATHLTHLocalization.choose(english: ". Open route details to retry or check status.", norwegian: ". Åpne rutedetaljer for å prøve igjen eller sjekke status.")
+                    : ".")
+        }
     }
 
     private var routeBuilderSubtitle: String {
