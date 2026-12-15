@@ -16,7 +16,7 @@ enum ATHLTHUnifiedLibraryScope: String, CaseIterable, Identifiable, Hashable {
     var title: String {
         switch self {
         case .athlth:
-            return ATHLTHLocalization.choose(english: "Public", norwegian: "Offentlig")
+            return "ATHLTH"
         case .mine:
             return ATHLTHLocalization.choose(english: "Mine", norwegian: "Mine")
         case .favorites:
@@ -446,6 +446,26 @@ private enum ATHLTHMarketplaceScope: String, CaseIterable, Identifiable {
     }
 }
 
+private enum ATHLTHMarketplaceSort: String, CaseIterable, Identifiable {
+    case name, downloads, newest, rating
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .name: return ATHLTHLocalization.choose(english: "Name A–Z", norwegian: "Navn A–Å")
+        case .downloads: return ATHLTHLocalization.choose(english: "Most downloaded", norwegian: "Mest nedlastet")
+        case .newest: return ATHLTHLocalization.choose(english: "Newest", norwegian: "Nyeste")
+        case .rating: return ATHLTHLocalization.choose(english: "Top rated", norwegian: "Best vurdert")
+        }
+    }
+}
+
+private struct ATHLTHMarketplaceInteractionParams: Encodable {
+    let p_source: String
+    let p_id: UUID
+    let p_rating: Int?
+    let p_download: Bool
+}
+
 private struct ATHLTHMarketplaceListing: Decodable, Identifiable {
     let itemID: UUID
     let ownerID: UUID
@@ -455,11 +475,15 @@ private struct ATHLTHMarketplaceListing: Decodable, Identifiable {
     let summary: String
     let creatorUsername: String
     let visibility: String
+    let downloadCount: Int
+    let ratingCount: Int
+    let averageRating: Double?
     var id: String { sourceType + "|" + itemID.uuidString }
     enum CodingKeys: String, CodingKey {
         case itemID = "id", ownerID = "owner_id", sourceType = "source_type"
         case creatorUsername = "creator_username"
         case kind, title, summary, visibility
+        case downloadCount = "download_count", ratingCount = "rating_count", averageRating = "average_rating"
     }
 }
 
@@ -468,6 +492,9 @@ private struct ATHLTHMarketplaceSearchParams: Encodable {
     let p_scope: String
     let p_query: String
     let p_offset: Int
+    let p_activity: String
+    let p_muscle: String
+    let p_sort: String
 }
 
 struct ATHLTHUnifiedMarketplaceView: View {
@@ -476,6 +503,9 @@ struct ATHLTHUnifiedMarketplaceView: View {
     @State private var kind: ATHLTHMarketplaceKind
     private let exerciseOnly: Bool
     @State private var scope: ATHLTHMarketplaceScope = .all
+    @State private var activity = ""
+    @State private var muscle: ExerciseMuscleGroup?
+    @State private var sort: ATHLTHMarketplaceSort = .name
     @State private var query = ""
     @State private var mode: ATHLTHLibraryDisplayMode = .grid
     @State private var width: CGFloat = 390
@@ -495,7 +525,7 @@ struct ATHLTHUnifiedMarketplaceView: View {
     }
 
     private var key: String {
-        "\(session.profile.userID)|\(session.signedIn)|\(kind.rawValue)|\(scope.rawValue)|\(query)|\(revision)"
+        "\(session.profile.userID)|\(session.signedIn)|\(kind.rawValue)|\(scope.rawValue)|\(activity)|\(muscle?.rawValue ?? "")|\(sort.rawValue)|\(query)|\(revision)"
     }
     private var columns: [GridItem] {
         ATHLTHLibraryGridColumns.make(mode: mode, width: width, reservedHorizontalSpace: 32,
@@ -509,6 +539,7 @@ struct ATHLTHUnifiedMarketplaceView: View {
                 englishPlaceholder: "Search titles, creators and content",
                 norwegianPlaceholder: "Søk etter navn, skaper og innhold")
             if !exerciseOnly { categoryFilters }
+            dependentFilters
             HStack(spacing: 8) {
                 Menu {
                     ForEach(ATHLTHMarketplaceScope.allCases) { item in
@@ -524,7 +555,21 @@ struct ATHLTHUnifiedMarketplaceView: View {
                         .foregroundStyle(ATHLTHPlanDesign.ink)
                         .frame(minHeight: 44)
                 }
-                Spacer()
+                Spacer(minLength: 4)
+                Menu {
+                    ForEach(ATHLTHMarketplaceSort.allCases) { item in
+                        Button {
+                            sort = item
+                        } label: {
+                            Label(item.title, systemImage: sort == item ? "checkmark" : "arrow.up.arrow.down")
+                        }
+                    }
+                } label: {
+                    Label(sort.title, systemImage: "arrow.up.arrow.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                        .frame(minHeight: 44)
+                }
                 ATHLTHLibraryDisplayPicker(selection: $mode)
             }
             if !session.signedIn {
@@ -570,7 +615,11 @@ struct ATHLTHUnifiedMarketplaceView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 7) {
                 ForEach(ATHLTHMarketplaceKind.allCases) { item in
-                    Button { kind = item } label: {
+                    Button {
+                        kind = kind == item ? .all : item
+                        activity = ""
+                        muscle = nil
+                    } label: {
                         Text(item.title)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(kind == item ? Color.white : ATHLTHPlanDesign.ink)
@@ -585,6 +634,52 @@ struct ATHLTHUnifiedMarketplaceView: View {
             }
         }
         .accessibilityIdentifier("athlth-marketplace-category-filter")
+    }
+
+    private var activityOptions: [(key: String, title: String)] {
+        if kind == .exercise {
+            return ATHLTHExerciseActivity.allCases.map { ($0.rawValue, $0.title) }
+        }
+        if kind == .workout {
+            return ATHLTHPlannedWorkoutType.defaultOrder.map { ($0.rawValue, $0.title) }
+        }
+        return []
+    }
+
+    @ViewBuilder
+    private var dependentFilters: some View {
+        if !activityOptions.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    ForEach(activityOptions, id: \.key) { option in
+                        filterChip(option.title, selected: activity == option.key) {
+                            activity = activity == option.key ? "" : option.key
+                            muscle = nil
+                        }
+                    }
+                    if kind == .exercise && activity == "strength" {
+                        ForEach(ExerciseMuscleGroup.allCases) { group in
+                            filterChip(group.title, selected: muscle == group) {
+                                muscle = muscle == group ? nil : group
+                            }
+                        }
+                    }
+                }
+            }
+            .accessibilityIdentifier("athlth-marketplace-dependent-filters")
+        }
+    }
+
+    private func filterChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Text(title)
+                if selected { Image(systemName: "xmark").font(.caption2.weight(.semibold)) }
+            }
+            .athlthLibraryFilterChrome(selected: selected)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var results: some View {
@@ -632,6 +727,9 @@ struct ATHLTHUnifiedMarketplaceView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .refreshable { await load(reset: true) }
+        .onReceive(NotificationCenter.default.publisher(for: .athlthMarketplaceInteractionDidChange)) { _ in
+            revision += 1
+        }
     }
 
     @MainActor
@@ -651,12 +749,13 @@ struct ATHLTHUnifiedMarketplaceView: View {
         error = nil
         let offset = reset ? 0 : nextOffset
         let params = ATHLTHMarketplaceSearchParams(p_kind: kind.rawValue, p_scope: scope.rawValue,
-            p_query: String(query.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200)), p_offset: offset)
+            p_query: String(query.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200)), p_offset: offset,
+            p_activity: activity, p_muscle: muscle?.rawValue ?? "", p_sort: sort.rawValue)
         defer { if requestID == token { loading = false } }
         do {
             if reset { try await Task.sleep(for: .milliseconds(200)) }
             let fetched: [ATHLTHMarketplaceListing] = try await SupabaseEnvironment.client
-                .rpc("search_athlth_library_marketplace", params: params).execute().value
+                .rpc("search_athlth_library_marketplace_v2", params: params).execute().value
             guard !Task.isCancelled, requestID == token, key == requestKey,
                   session.profile.userID == owner else { return }
             let existingIDs = Set(listings.map(\.id))
@@ -674,6 +773,10 @@ struct ATHLTHUnifiedMarketplaceView: View {
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
+}
+
+extension Notification.Name {
+    static let athlthMarketplaceInteractionDidChange = Notification.Name("athlth.marketplace.interaction.changed")
 }
 
 private struct ATHLTHMarketplaceTile: View {
@@ -707,6 +810,17 @@ private struct ATHLTHMarketplaceTile: View {
                 Text(item.summary).font(.caption2)
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(2)
             }
+            HStack(spacing: 10) {
+                Label("\(item.downloadCount)", systemImage: "arrow.down.to.line")
+                if let rating = item.averageRating, item.ratingCount > 0 {
+                    Label(rating.formatted(.number.precision(.fractionLength(1))) + " (\(item.ratingCount))",
+                          systemImage: "star.fill")
+                } else {
+                    Label(ATHLTHLocalization.choose(english: "New", norwegian: "Ny"), systemImage: "star")
+                }
+            }
+            .font(.caption2)
+            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             Label(scopeText, systemImage: item.visibility == "friends" ? "person.2" : "globe")
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(ATHLTHPlanDesign.accentInk)
@@ -754,6 +868,10 @@ private struct ATHLTHMarketplaceDetailView: View {
     @State private var workout: PlannedSession?
     @State private var unavailable = false
     @State private var saved = false
+    @State private var saving = false
+    @State private var showingRating = false
+    @State private var rating = 0
+    @State private var interactionError: String?
     @State private var loadedOwner: UUID?
 
     var body: some View {
@@ -761,7 +879,10 @@ private struct ATHLTHMarketplaceDetailView: View {
             if !session.signedIn {
                 ContentUnavailableView(tr("Sign in to view", "Logg inn for å se innholdet"), systemImage: "lock")
             } else if item.sourceType == "community_route" {
-                RouteLibraryDetailLoader(routeID: item.itemID, sourceType: "community")
+                RouteLibraryDetailLoader(routeID: item.itemID, sourceType: "community",
+                    marketplaceRatingAction: canInteract ? { showingRating = true } : nil,
+                    onMarketplaceDownload: canInteract ? { Task { await recordInteraction(download: true) } } : nil,
+                    marketplaceCreator: item.creatorUsername)
                     .id(session.profile.userID)
             } else if loadedOwner != session.profile.userID {
                 ProgressView()
@@ -776,7 +897,10 @@ private struct ATHLTHMarketplaceDetailView: View {
                     originalExerciseID: exercise.id)
                 ATHLTHLinkedExerciseDetailView(block: attachment.previewBlock,
                     sharedByUsername: exercise.creatorUsername, originalCreatorID: exercise.creatorID,
-                    originalCreatorUsername: exercise.creatorUsername, originalExerciseID: exercise.id)
+                    originalCreatorUsername: exercise.creatorUsername, originalExerciseID: exercise.id,
+                    marketplaceRatingAction: canInteract ? { showingRating = true } : nil,
+                    marketplaceCanImport: canInteract ? { await verifyExerciseAccess() } : nil,
+                    onMarketplaceImport: canInteract ? { Task { await recordInteraction(download: true) } } : nil)
             } else if let plan {
                 ATHLTHReusablePlanLibraryPreview(plan: plan, onSchedule: nil)
                     .safeAreaInset(edge: .bottom) { saveButton }
@@ -796,7 +920,108 @@ private struct ATHLTHMarketplaceDetailView: View {
         .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
         .navigationTitle(item.title)
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: session.profile.userID) { saved = false; await load() }
+        .toolbar {
+            if canInteract && (item.kind == .plan || item.kind == .workout || item.kind == .recovery) && !unavailable {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button(tr("Rate", "Gi vurdering"), systemImage: "star") { showingRating = true }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                    .accessibilityLabel(tr("Marketplace actions", "Markedsplasshandlinger"))
+                }
+            }
+        }
+        .sheet(isPresented: $showingRating) {
+            VStack(spacing: 22) {
+                Text(tr("Rate content", "Gi vurdering"))
+                    .font(.title2.weight(.semibold))
+                Text(item.title).font(.subheadline).foregroundStyle(.secondary)
+                HStack(spacing: 12) {
+                    ForEach(1...5, id: \.self) { value in
+                        Button { rating = value } label: {
+                            Image(systemName: value <= rating ? "star.fill" : "star")
+                                .font(.title2)
+                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                .frame(minWidth: 42, minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(value)/5")
+                        .accessibilityAddTraits(value == rating ? .isSelected : [])
+                    }
+                }
+                Button(tr("Save rating", "Lagre vurdering")) {
+                    Task {
+                        if await recordInteraction(rating: rating) { showingRating = false }
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(ATHLTHTheme.accentDeep)
+                .disabled(rating == 0 || saving)
+            }
+            .padding(24)
+            .presentationDetents([.medium])
+        }
+        .alert(tr("Marketplace", "Markedsplass"),
+            isPresented: Binding(get: { interactionError != nil }, set: { if !$0 { interactionError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(interactionError ?? "") }
+        .task(id: session.profile.userID) { saved = false; rating = 0; await load(); await loadOwnRating() }
+
+    }
+
+    private var canInteract: Bool { session.signedIn && item.ownerID != session.profile.userID }
+
+    private struct OwnRating: Decodable { let rating: Int? }
+
+    @MainActor
+    private func loadOwnRating() async {
+        guard canInteract else { return }
+        let owner = session.profile.userID
+        do {
+            let rows: [OwnRating] = try await SupabaseEnvironment.client
+                .from("athlth_marketplace_interactions").select("rating")
+                .eq("source_type", value: item.sourceType).eq("item_id", value: item.itemID.uuidString)
+                .eq("user_id", value: owner.uuidString).limit(1).execute().value
+            guard !Task.isCancelled, owner == session.profile.userID else { return }
+            rating = rows.first?.rating ?? 0
+        } catch { /* A new rating may still be submitted. */ }
+    }
+
+    @MainActor
+    private func verifyExerciseAccess() async -> Bool {
+        let owner = session.profile.userID
+        guard canInteract else { return false }
+        do {
+            let _: ATHLTHMarketplaceExercise = try await SupabaseEnvironment.client
+                .from("exercise_marketplace").select().eq("id", value: item.itemID.uuidString)
+                .single().execute().value
+            return !Task.isCancelled && canInteract && session.profile.userID == owner
+        } catch {
+            interactionError = tr("Content is no longer available.", "Innholdet er ikke lenger tilgjengelig.")
+            return false
+        }
+    }
+
+    @discardableResult
+    @MainActor
+    private func recordInteraction(rating: Int? = nil, download: Bool = false) async -> Bool {
+        guard canInteract, !saving else { return false }
+        let owner = session.profile.userID
+        saving = true
+        defer { saving = false }
+        do {
+            try await SupabaseEnvironment.client.rpc("record_athlth_marketplace_interaction",
+                params: ATHLTHMarketplaceInteractionParams(p_source: item.sourceType, p_id: item.itemID,
+                    p_rating: rating, p_download: download)).execute()
+            guard session.profile.userID == owner else { return false }
+            NotificationCenter.default.post(name: .athlthMarketplaceInteractionDidChange, object: owner)
+            return true
+        } catch {
+            if session.profile.userID == owner {
+                interactionError = tr("Could not register the marketplace action. Try again.",
+                                      "Kunne ikke registrere handlingen på markedsplassen. Prøv igjen.")
+            }
+            return false
+        }
     }
 
     private var saveButton: some View {
@@ -812,17 +1037,26 @@ private struct ATHLTHMarketplaceDetailView: View {
                     session.saveSharedWorkout(workout, sourceOwnerID: item.ownerID, sourceSessionID: workout.id)
                 } else { return }
                 saved = true
+                await recordInteraction(download: true)
             }
         } label: {
-            Label(saved ? tr("Saved", "Lagret") : tr("Save a private copy", "Lagre privat kopi"),
+            Label(saved ? tr("Saved", "Lagret") : (item.kind == .plan
+                    ? tr("Add to My Plans", "Legg til i Mine planer")
+                    : tr("Add to My Workouts", "Legg til i Mine økter")),
                   systemImage: saved ? "checkmark" : "square.and.arrow.down")
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(.borderedProminent)
         .tint(ATHLTHTheme.accentDeep)
-        .disabled(saved || item.ownerID == session.profile.userID)
+        .disabled(saved || saving || !canInteract)
         .padding(14)
         .background(ATHLTHPlanDesign.canvas)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if !item.creatorUsername.isEmpty {
+                Text(tr("Created by @", "Laget av @") + item.creatorUsername)
+                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+        }
     }
 
     @MainActor
@@ -887,6 +1121,7 @@ private struct ATHLTHMarketplacePublicationWrite: Encodable {
     let summary: String
     let visibility: String
     let payload: String
+    let activity_category: String?
 }
 
 /// Publishing is an explicit opt-in. Never scan or publish private account
@@ -954,7 +1189,8 @@ private struct ATHLTHMarketplacePublishView: View {
                         publicationRow(title: workout.title, kind: ATHLTHMarketplaceKind.workoutKind(workout)) { visibility in
                             let draft = try ATHLTHShareDraftFactory.workout(workout, library: library.allExercises,
                                 ownerID: session.profile.userID, savedWorkouts: workouts)
-                            try await publish(draft, kind: ATHLTHMarketplaceKind.workoutKind(workout), visibility: visibility)
+                            try await publish(draft, kind: ATHLTHMarketplaceKind.workoutKind(workout), visibility: visibility,
+                                activity: ATHLTHPlannedWorkoutType.from(workout).rawValue)
                         }
                     }
                     Text(tr("Exercises and routes are published from their own detail screens.",
@@ -1014,12 +1250,12 @@ private struct ATHLTHMarketplacePublishView: View {
     }
 
     @MainActor
-    private func publish(_ draft: MessageShareDraft, kind: ATHLTHMarketplaceKind, visibility: String) async throws {
+    private func publish(_ draft: MessageShareDraft, kind: ATHLTHMarketplaceKind, visibility: String, activity: String? = nil) async throws {
         let owner = session.profile.userID
         guard let sourceID = draft.sourceObjectID, draft.sourceOwnerID == owner, session.signedIn else { return }
         let row = ATHLTHMarketplacePublicationWrite(owner_id: owner, source_id: sourceID,
             kind: kind.rawValue, title: String(draft.title.prefix(160)),
-            summary: String((draft.subtitle ?? "").prefix(1000)), visibility: visibility, payload: draft.payload)
+            summary: String((draft.subtitle ?? "").prefix(1000)), visibility: visibility, payload: draft.payload, activity_category: activity)
         try await SupabaseEnvironment.client.from("athlth_library_publications")
             .upsert(row, onConflict: "owner_id,source_id").execute()
     }

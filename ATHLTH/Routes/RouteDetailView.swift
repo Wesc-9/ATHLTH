@@ -91,6 +91,9 @@ struct RouteDetailView: View {
     let route: TrainingRoute
     var ghostCompetitionSetup = false
     var onSelect: ((TrainingRoute) -> Void)? = nil
+    var marketplaceRatingAction: (() -> Void)? = nil
+    var onMarketplaceDownload: (() -> Void)? = nil
+    var marketplaceCreator: String? = nil
 
     @State private var coverSelection: PhotosPickerItem?
     @State private var coverError: String?
@@ -434,6 +437,25 @@ struct RouteDetailView: View {
         ))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if let marketplaceRatingAction {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button(ATHLTHLocalization.choose(english: "Rate", norwegian: "Gi vurdering"),
+                               systemImage: "star", action: marketplaceRatingAction)
+                        Button {
+                            if downloaded.has(currentRoute) {
+                                if !showingOfflineMap && cachedOfflinePreview == nil { refreshOfflinePreview() }
+                                showingOfflineMap.toggle()
+                            } else {
+                                Task { await downloadRouteToDevice() }
+                            }
+                        } label: {
+                            Label(ATHLTHLocalization.choose(english: "Offline map", norwegian: "Offlinekart"),
+                                  systemImage: "arrow.down.to.line")
+                        }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                }
+            } else {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     if downloaded.has(currentRoute) {
@@ -510,11 +532,18 @@ struct RouteDetailView: View {
                     }
                 }
             }
+            }
         }
     }
 
     var body: some View {
         routePrimaryContent
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let marketplaceCreator, !marketplaceCreator.isEmpty {
+                Text(ATHLTHLocalization.choose(english: "Created by @", norwegian: "Laget av @") + marketplaceCreator)
+                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+        }
         .tint(ATHLTHTheme.accentDeep)
         .task(id: currentRoute.id) {
             downloaded.load(userID: session.profile.userID)
@@ -987,6 +1016,7 @@ struct RouteDetailView: View {
         }
         refreshOfflinePreview()
         showingOfflineMap = true
+        onMarketplaceDownload?()
     }
 
     @ViewBuilder
@@ -2061,6 +2091,7 @@ struct RouteDetailView: View {
                     sourceRouteID:
                         currentRoute.id
                 )
+                onMarketplaceDownload?()
                 watchMessage = ATHLTHLocalization.choose(
                     english: "Route saved to My Routes.",
                     norwegian: "Ruten er lagret under Mine ruter."

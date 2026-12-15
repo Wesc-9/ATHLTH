@@ -16,8 +16,12 @@ struct ATHLTHLinkedExerciseDetailView: View {
     var workoutEditor: AnyView? = nil
     var coachWeightSuggestion = false
     var preparationBlocks: [WorkoutTemplateBlock] = []
+    var marketplaceRatingAction: (() -> Void)? = nil
+    var marketplaceCanImport: (() async -> Bool)? = nil
+    var onMarketplaceImport: (() -> Void)? = nil
 
     @State private var imported = false
+    @State private var importing = false
 
     private var matched: ExerciseLibraryEntry? {
         if originalCreatorID != nil || originalExerciseID != nil {
@@ -219,13 +223,19 @@ struct ATHLTHLinkedExerciseDetailView: View {
                     selectionTitle: nil,
                     onSelect: nil,
                     workoutEditor: workoutEditor,
-                    onClose: { dismiss() }
+                    onClose: { dismiss() },
+                    marketplaceRatingAction: marketplaceRatingAction
                 )
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if matchedEntry == nil {
                     VStack(spacing: 7) {
                         Button {
+                            Task {
+                            guard !importing else { return }
+                            importing = true
+                            defer { importing = false }
+                            if let marketplaceCanImport, !(await marketplaceCanImport()) { return }
                             let result = library.importSharedExercise(
                                 previewSnapshot,
                                 ownerID: session.profile.userID,
@@ -237,6 +247,8 @@ struct ATHLTHLinkedExerciseDetailView: View {
                             )
                             if result != nil {
                                 imported = true
+                                onMarketplaceImport?()
+                            }
                             }
                         } label: {
                             Label(
@@ -256,7 +268,7 @@ struct ATHLTHLinkedExerciseDetailView: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(ATHLTHTheme.accentDeep)
-                        .disabled(imported)
+                        .disabled(imported || importing)
 
                         if block.exerciseSnapshot == nil {
                             Text(ATHLTHLocalization.choose(

@@ -242,7 +242,7 @@ struct RouteLibraryListView: View {
     private var routeCollectionPicker: some View {
         ATHLTHLibrarySourcePicker(
             selection: $selectedCollection,
-            athlthTitle: tr("Public", "Offentlig")
+            athlthTitle: "ATHLTH"
         )
             .padding(.horizontal, 16)
             .padding(.top, 12)
@@ -591,10 +591,7 @@ struct RouteLibraryListView: View {
 
             ATHLTHRouteInlineFilters(
                 criteria: $criteria,
-                friendsOnly: Binding(
-                    get: { publicFilter == .friends },
-                    set: { publicFilter = $0 ? .friends : .all }
-                ),
+                friendsOnly: nil,
                 rangeOption: $lengthFilter, rangeTitle: catalogLengthLabel(lengthFilter),
                 editRange: { showingCustomLength = true }
             )
@@ -1204,7 +1201,7 @@ struct RouteLibraryListView: View {
                 p_latitude: locationStore.location?.coordinate.latitude,
                 p_longitude: locationStore.location?.coordinate.longitude,
                 p_offset: offset,
-                p_friends_only: publicFilter == .friends,
+                p_friends_only: false,
                 p_min_length: inlineRange?.0 ?? minLength,
                 p_max_length: inlineRange?.1 ?? maxLength
             )
@@ -1212,7 +1209,7 @@ struct RouteLibraryListView: View {
             // indexed trail data, and mutual friends' routes. No polylines
             // or elevation arrays are returned.
             let page: [RouteLibraryEntry] = try await SupabaseEnvironment.client
-                .rpc("search_shared_route_library", params: params).execute().value
+                .rpc("search_athlth_route_library", params: params).execute().value
             try Task.checkCancellation()
             guard catalogRequestID == requestID else { return }
             if reset {
@@ -1243,13 +1240,18 @@ struct RouteLibraryDetailLoader: View {
     var sourceType: String = "community"
     var ghostCompetitionSetup = false
     var onSelect: ((TrainingRoute) -> Void)? = nil
+    var marketplaceRatingAction: (() -> Void)? = nil
+    var onMarketplaceDownload: (() -> Void)? = nil
+    var marketplaceCreator: String? = nil
     @State private var route: TrainingRoute?
     @State private var errorMessage: String?
 
     var body: some View {
         Group {
             if let route {
-                RouteDetailView(route: route, ghostCompetitionSetup: ghostCompetitionSetup, onSelect: onSelect)
+                RouteDetailView(route: route, ghostCompetitionSetup: ghostCompetitionSetup, onSelect: onSelect,
+                    marketplaceRatingAction: marketplaceRatingAction, onMarketplaceDownload: onMarketplaceDownload,
+                    marketplaceCreator: marketplaceCreator)
             } else if let errorMessage {
                 ContentUnavailableView {
                     Label("Route unavailable", systemImage: "map")

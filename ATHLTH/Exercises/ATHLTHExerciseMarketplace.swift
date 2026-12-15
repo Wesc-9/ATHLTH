@@ -43,6 +43,7 @@ struct ATHLTHMarketplaceExercise: Codable, Identifiable, Hashable {
     let secondaryMuscles: [String]
     let equipment: [String]
     let createdAt: Date
+    let activityCategory: ATHLTHExerciseActivity?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -54,11 +55,13 @@ struct ATHLTHMarketplaceExercise: Codable, Identifiable, Hashable {
         case secondaryMuscles = "secondary_muscles"
         case equipment
         case createdAt = "created_at"
+        case activityCategory = "activity_category"
     }
 
     var snapshot: ExerciseSnapshot {
         ExerciseSnapshot(
             name: exerciseName, instructions: instructions,
+            activityCategory: activityCategory,
             primaryMuscles: primaryMuscles, secondaryMuscles: secondaryMuscles,
             equipment: equipment, imageURL: nil
         )
@@ -82,6 +85,7 @@ private struct ATHLTHMarketplaceExerciseWrite: Encodable {
     let secondaryMuscles: [String]
     let equipment: [String]
     let visibility: String
+    let activityCategory: String?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -92,6 +96,7 @@ private struct ATHLTHMarketplaceExerciseWrite: Encodable {
         case primaryMuscles = "primary_muscles"
         case secondaryMuscles = "secondary_muscles"
         case equipment, visibility
+        case activityCategory = "activity_category"
     }
 }
 
@@ -217,7 +222,8 @@ final class ATHLTHExerciseMarketplaceStore: ObservableObject {
             primaryMuscles: safe.primaryMuscles,
             secondaryMuscles: safe.secondaryMuscles ?? [],
             equipment: safe.equipment,
-            visibility: entry.exercise.resolvedVisibility == .friends ? "friends" : "public"
+            visibility: entry.exercise.resolvedVisibility == .friends ? "friends" : "public",
+            activityCategory: entry.exercise.activityCategory?.rawValue
         )
         isWorking = true
         defer { isWorking = false }

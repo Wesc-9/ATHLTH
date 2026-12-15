@@ -36,7 +36,7 @@ enum ExerciseLibrarySection: String, CaseIterable, Identifiable {
         switch self {
         case .library:
             return ATHLTHLocalization.choose(
-                english: "Library", norwegian: "Bibliotek"
+                english: "ATHLTH", norwegian: "ATHLTH"
             )
         case .mine:
             return ATHLTHLocalization.choose(
@@ -2561,6 +2561,7 @@ struct ExerciseDetailView: View {
     var selectionDisabled = false
     var workoutEditor: AnyView? = nil
     var onClose: (() -> Void)? = nil
+    var marketplaceRatingAction: (() -> Void)? = nil
 
     @State private var showingDelete = false
     @State private var showingEdit = false
@@ -3043,6 +3044,14 @@ struct ExerciseDetailView: View {
         ))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if let marketplaceRatingAction {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button(ATHLTHLocalization.choose(english: "Rate", norwegian: "Gi vurdering"),
+                               systemImage: "star", action: marketplaceRatingAction)
+                    } label: { Image(systemName: "ellipsis.circle") }
+                }
+            } else {
             if ATHLTHPersonalExerciseSharing.isEligible(
                 currentEntry, ownerID: session.profile.userID
             ) && currentEntry.exercise.resolvedVisibility.shareable {
@@ -3125,6 +3134,7 @@ struct ExerciseDetailView: View {
                     ), action: onClose)
                     .accessibilityIdentifier("athlth-exercise-detail-close")
                 }
+            }
             }
         }
         .onAppear { refreshExerciseHistory() }
