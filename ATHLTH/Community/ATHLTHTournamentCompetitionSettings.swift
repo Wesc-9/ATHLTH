@@ -178,7 +178,31 @@ enum ATHLTHCompetitionUnansweredPolicy: String, Codable, CaseIterable, Identifia
     }
 }
 
+enum ATHLTHCompetitionWarmupScope: String, CaseIterable, Identifiable {
+    case none, personal, shared
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .none: "Ingen"
+        case .personal: "Bare for meg"
+        case .shared: "For alle"
+        }
+    }
+}
+
 struct ATHLTHTournamentCompetitionSettings: Codable, Equatable {
+    /// Draft preference; the public competition payload contains only race.sharedWarmup.
+    var personalWarmup: ATHLTHCompetitionWarmupPlan? = nil
+    var warmupScope: ATHLTHCompetitionWarmupScope {
+        if race.sharedWarmup != nil { return .shared }
+        return personalWarmup == nil ? .none : .personal
+    }
+    var warmupPlan: ATHLTHCompetitionWarmupPlan? { race.sharedWarmup ?? personalWarmup }
+    mutating func setWarmup(_ scope: ATHLTHCompetitionWarmupScope, plan: ATHLTHCompetitionWarmupPlan) {
+        personalWarmup = scope == .personal ? plan : nil
+        race.sharedWarmup = scope == .shared ? plan : nil
+    }
+
     var startsAt: Date? = nil
     var endsAt: Date? = nil
     var startMode: ATHLTHCompetitionStartMode = .manual
@@ -311,6 +335,9 @@ struct ATHLTHTournamentCompetitionSettings: Codable, Equatable {
         }
         if meetingPlace.count > 240 || !((meetingLat == nil && meetingLon == nil) ||
             (meetingLat.map { (-90...90).contains($0) } == true && meetingLon.map { (-180...180).contains($0) } == true)) { return "Kontroller møtestedet." }
+        if personalWarmup?.isValid == false || (personalWarmup != nil && race.sharedWarmup != nil) {
+            return "Kontroller oppvarmingsøkten."
+        }
         if !race.isValid { return "Kontroller resultatmål, belastning, varighet og antall forsøk." }
         if !environment.supports(race) { return "Treningsmiljøet passer ikke med resultatmålingen eller liveposisjon." }
         if activityEnvironments.count > ATHLTHTournamentActivity.allCases.count || exerciseEnvironments.count > 12 ||
@@ -343,10 +370,11 @@ struct ATHLTHTournamentCompetitionSettings: Codable, Equatable {
         case startsAt, endsAt, startMode, environment, activityEnvironments, exerciseEnvironments, meetingPlace, meetingAddress, meetingDescription, meetingLat,
              meetingLon, coachExerciseIDs, selectedExerciseIDs, race, invitationDays, unansweredPolicy,
              allowFeedPost, unlock, every, unit, completionHours,
-             invitationPermission, joinApproval, agreement
+             invitationPermission, joinApproval, agreement, personalWarmup
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        personalWarmup = try c.decodeIfPresent(ATHLTHCompetitionWarmupPlan.self, forKey: .personalWarmup)
         startsAt = try c.decodeIfPresent(Date.self, forKey: .startsAt)
         endsAt = try c.decodeIfPresent(Date.self, forKey: .endsAt)
         startMode = try c.decodeIfPresent(ATHLTHCompetitionStartMode.self,

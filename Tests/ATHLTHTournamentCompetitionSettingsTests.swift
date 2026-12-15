@@ -337,4 +337,35 @@ final class ATHLTHTournamentCompetitionSettingsTests: XCTestCase {
         options.agreement.firstPrize = String(repeating: "A", count: 500)
         XCTAssertTrue(options.isValid)
     }
+    func testPreStartWarmupScopesDoNotSharePersonalRecipeOrAffectScoring() throws {
+        var settings = ATHLTHTournamentCompetitionSettings()
+        let plan = ATHLTHCompetitionWarmupPlan(activity: .walking, durationMinutes: 8)
+        settings.setWarmup(.personal, plan: plan)
+        XCTAssertEqual(settings.personalWarmup, plan)
+        XCTAssertNil(settings.race.sharedWarmup)
+        XCTAssertEqual(settings.warmupScope, .personal)
+        XCTAssertTrue(settings.race.isOperational)
+        settings.setWarmup(.shared, plan: plan)
+        XCTAssertNil(settings.personalWarmup)
+        XCTAssertEqual(settings.race.sharedWarmup, plan)
+        XCTAssertEqual(settings.warmupScope, .shared)
+        let restored = try JSONDecoder().decode(ATHLTHTournamentCompetitionSettings.self,
+            from: JSONEncoder().encode(settings))
+        XCTAssertEqual(restored.race.sharedWarmup, plan)
+        XCTAssertTrue(restored.race.plannedMeasures.isEmpty)
+        XCTAssertTrue(restored.race.isOperational)
+        settings.setWarmup(.none, plan: plan)
+        XCTAssertNil(settings.warmupPlan)
+        XCTAssertFalse(ATHLTHCompetitionWarmupPlan(activity: .strength, durationMinutes: 8).isValid)
+        XCTAssertFalse(ATHLTHCompetitionWarmupPlan(activity: .walking, durationMinutes: 31).isValid)
+    }
+
+    func testWarmupAdmissionNeverStartsAfterReadyOrCompetitionStart() {
+        XCTAssertTrue(ATHLTHCompetitionWarmupPlan.permitsStart(status: "inviting", response: "accepted", removed: false, ready: false))
+        XCTAssertFalse(ATHLTHCompetitionWarmupPlan.permitsStart(status: "active", response: "accepted", removed: false, ready: false))
+        XCTAssertFalse(ATHLTHCompetitionWarmupPlan.permitsStart(status: "inviting", response: "accepted", removed: false, ready: true))
+        XCTAssertFalse(ATHLTHCompetitionWarmupPlan.permitsStart(status: "inviting", response: "invited", removed: false, ready: false))
+        XCTAssertFalse(ATHLTHCompetitionWarmupPlan.permitsStart(status: "inviting", response: "accepted", removed: true, ready: false))
+    }
+
 }

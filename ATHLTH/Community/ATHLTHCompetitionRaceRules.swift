@@ -435,7 +435,49 @@ struct ATHLTHManualStrengthAttempt: Codable, Hashable {
     }
 }
 
+/// A regular, optional training session before a competition's start signal.
+/// This is not a fixture, result target, or an additional scored exercise.
+struct ATHLTHCompetitionWarmupPlan: Codable, Hashable {
+    var activity: ATHLTHTournamentActivity = .walking
+    var durationMinutes = 10
+
+    var isValid: Bool {
+        (activity == .walking || activity == .running) && (1...30).contains(durationMinutes)
+    }
+
+    var title: String {
+        (activity == .walking ? "Gå" : "Løping") + " · " + String(durationMinutes) + " min"
+    }
+
+    static func personalKey(owner: UUID, competition: UUID) -> String {
+        "athlth.competition.personalWarmup.v1." + owner.uuidString + "." + competition.uuidString
+    }
+
+    static func personal(owner: UUID, competition: UUID) -> Self? {
+        guard let data = UserDefaults.standard.data(forKey: personalKey(owner: owner, competition: competition)),
+              let plan = try? JSONDecoder().decode(Self.self, from: data), plan.isValid else { return nil }
+        return plan
+    }
+
+    static func storePersonal(_ plan: Self?, owner: UUID, competition: UUID) {
+        let key = personalKey(owner: owner, competition: competition)
+        if let plan, plan.isValid, let data = try? JSONEncoder().encode(plan) {
+            UserDefaults.standard.set(data, forKey: key)
+        } else {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
+
+    /// A fresh accepted, not-ready member may start their normal workout
+    /// only while the event is still inviting. Never arm competition capture.
+    static func permitsStart(status: String, response: String, removed: Bool, ready: Bool) -> Bool {
+        status == "inviting" && response == "accepted" && !removed && !ready
+    }
+}
+
 struct ATHLTHCompetitionRaceRules: Codable, Hashable {
+    /// Shared invitation recipe only. Private preferences are never encoded here.
+    var sharedWarmup: ATHLTHCompetitionWarmupPlan? = nil
     /// Explicit per-exercise manual measurements; locked when published.
     var measureDrafts: [ATHLTHCompetitionMeasureDraft]? = nil
     var plannedMeasures: [ATHLTHCompetitionMeasureDraft] { measureDrafts ?? [] }
@@ -621,11 +663,14 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
              lapCourseLongitude, countdownSeconds, allowOptInLiveLocation,
              equipmentRules, exerciseScoringVersion, duelMode, competitionEndsAt, previousCompetitionID, seasonNumber,
              scoringMode, pointsPerExercise, reviewHours, scoringGoals, exerciseWeights, handicapPercentages, measureDrafts,
-             lobbyPaceInvitationMode, lobbyPaceOwnerSeconds
+             lobbyPaceInvitationMode, lobbyPaceOwnerSeconds, sharedWarmup
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        // An invalid optional recipe must not make an existing lobby unreadable.
+        let warmup = try? c.decode(ATHLTHCompetitionWarmupPlan.self, forKey: .sharedWarmup)
+        sharedWarmup = warmup.flatMap { $0.isValid ? $0 : nil }
         measureDrafts = try c.decodeIfPresent([ATHLTHCompetitionMeasureDraft].self, forKey: .measureDrafts)
         lobbyPaceInvitationMode = try c.decodeIfPresent(String.self, forKey: .lobbyPaceInvitationMode)
         lobbyPaceOwnerSeconds = try c.decodeIfPresent(Double.self, forKey: .lobbyPaceOwnerSeconds)
@@ -686,7 +731,8 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
     }
 
     var isValid: Bool {
-        guard plannedMeasures.count <= 12,
+        guard sharedWarmup?.isValid ?? true,
+              plannedMeasures.count <= 12,
               Set(plannedMeasures.map(\.id)).count == plannedMeasures.count,
               plannedMeasures.allSatisfy(\.isValid),
               (12...168).contains(reviewHours ?? 48),

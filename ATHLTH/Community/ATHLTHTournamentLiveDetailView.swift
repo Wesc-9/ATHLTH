@@ -31,6 +31,12 @@ struct ATHLTHTournamentLiveDetailView: View {
     @EnvironmentObject private var library: ExerciseLibraryStore
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var realtime: ATHLTHRealtimeSocialStore
+    @EnvironmentObject private var warmupSettings: AppSettingsStore
+    @EnvironmentObject private var warmupGear: ProfileGearStore
+    @EnvironmentObject private var warmupPhone: IPhoneWorkoutStore
+    @EnvironmentObject private var warmupWatch: AppleWatchConnectionStore
+    @EnvironmentObject private var warmupSpotify: SpotifyPlaybackStore
+    @EnvironmentObject private var warmupMirroring: WorkoutMirroringStore
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var lobbyWidth: CGFloat = 0
@@ -76,6 +82,7 @@ struct ATHLTHTournamentLiveDetailView: View {
     @State private var showAllSeasons = false
     @State private var historyExpanded = false
     @State private var participantsExpanded = false
+    @State private var launchingWarmup = false
 
     private let cloud = ATHLTHTournamentCloudService()
 
@@ -167,7 +174,10 @@ struct ATHLTHTournamentLiveDetailView: View {
                     switch selection {
                     case .lobby:
                         VStack(alignment: .leading, spacing: 16) {
-                if current.status == "inviting" { invitationSection }
+                if current.status == "inviting" {
+                    if let plan = availableWarmup { preStartWarmupCard(plan) }
+                    invitationSection
+                }
                 if myEntry?.removedAt == nil,
                    myEntry?.response == "accepted" || myEntry?.response == "invited",
                    current.status != "cancelled" {
@@ -763,6 +773,122 @@ struct ATHLTHTournamentLiveDetailView: View {
         let finals = rounds.filter { $0.roundNumber == last && !$0.isBye }
         guard finals.count == 1, let final = finals.first, final.isVerified else { return nil }
         return final.winnerID
+    }
+
+    private var availableWarmup: ATHLTHCompetitionWarmupPlan? {
+        guard session.signedIn, let me = myEntry,
+              ATHLTHCompetitionWarmupPlan.permitsStart(status: current.status,
+                  response: me.response, removed: me.removedAt != nil, ready: me.isReady) else { return nil }
+        let shared = current.raceRules.sharedWarmup
+        return (shared ?? ATHLTHCompetitionWarmupPlan.personal(owner: userID, competition: current.id))
+            .flatMap { $0.isValid ? $0 : nil }
+    }
+
+    private func preStartWarmupCard(_ plan: ATHLTHCompetitionWarmupPlan) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("Oppvarming", systemImage: "figure.walk")
+                    .font(.headline)
+                    .foregroundStyle(ATHLTHArenaV3Style.ink)
+                Spacer()
+                Text("0 poeng").font(.caption)
+                    .foregroundStyle(ATHLTHArenaV3Style.secondary)
+            }
+            Text(plan.title).font(.subheadline.weight(.medium))
+            Text("Registreres som en vanlig treningsøkt, ikke som konkurranseresultat. Marker deg klar først etter at du er ferdig.")
+                .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+            if ATHLTHDeviceRole.isIPad {
+                Text("Åpne konkurranselobbyen på iPhone for å starte oppvarmingen.")
+                    .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+            } else {
+                Button {
+                    Task { await launchPreStartWarmup(plan) }
+                } label: {
+                    HStack {
+                        if launchingWarmup { ProgressView().controlSize(.small) }
+                        Label("Start oppvarming", systemImage: "play.fill")
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .foregroundStyle(.white)
+                    .background(ATHLTHArenaV3Style.gold, in: Capsule())
+                }.buttonStyle(.plain)
+                 .disabled(launchingWarmup || busy)
+            }
+        }
+        .padding(15).frame(maxWidth: .infinity, alignment: .leading)
+        .background(ATHLTHArenaV3Style.panel())
+    }
+
+    @MainActor
+    private func launchPreStartWarmup(_ plan: ATHLTHCompetitionWarmupPlan) async {
+        guard !launchingWarmup, !busy, !ATHLTHDeviceRole.isIPad, plan.isValid,
+              availableWarmup == plan else { return }
+        let owner = userID
+        let event = current.id
+        launchingWarmup = true
+        defer { launchingWarmup = false }
+        do {
+            // Read current server state immediately before starting, rather
+            // than trusting a stale lobby that another device may have left.
+            let fresh = try await cloud.currentTournament(id: event)
+            let freshEntries = try await cloud.entries(for: event)
+            try Task.checkCancellation()
+            guard session.signedIn, userID == owner, current.id == event,
+                  let fresh, let entry = freshEntries.first(where: { $0.userID == owner }),
+                  ATHLTHCompetitionWarmupPlan.permitsStart(status: fresh.status,
+                    response: entry.response, removed: entry.removedAt != nil, ready: entry.isReady),
+                  (fresh.raceRules.sharedWarmup ?? ATHLTHCompetitionWarmupPlan.personal(owner: owner, competition: event)) == plan else {
+                errorMessage = "Oppvarming er kun tilgjengelig før start og før du markerer deg klar."
+                return
+            }
+            let walking = plan.activity == .walking
+            guard var block = ATHLTHCardioChoice.ordinary.libraryBlock(walking: walking,
+                entries: library.selectableExercises, phase: .main) else {
+                errorMessage = "Fant ikke oppvarmingsaktiviteten i biblioteket."
+                return
+            }
+            block.durationSeconds = Double(plan.durationMinutes * 60)
+            block.distanceMeters = nil
+            block.isIndoor = false
+            var workout = PlannedSession(id: UUID(), title: "Oppvarming",
+                kind: walking ? .walking : .running, scheduledStart: nil,
+                durationMinutes: plan.durationMinutes, targetDistanceKilometers: nil,
+                targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: [], notes: nil)
+            workout.workoutBlocks = [block]
+            // The normal training launcher receives no competition ID,
+            // score context, race target, social invitation or route.
+            if walking {
+                var configuration = WalkQuickStartConfiguration(captureDevice: .iPhone,
+                    audioCoach: .disabled, autoPauseEnabled: false,
+                    spotifyPlaylist: nil, spotifyAutoplay: false, friends: [],
+                    socialMode: .physical, gearIDs: [])
+                configuration.advancedWorkout = workout
+                try await WorkoutLaunchCoordinator.startWalkQuick(configuration: configuration,
+                    settings: warmupSettings, gear: warmupGear, phoneWorkout: warmupPhone,
+                    watchConnection: warmupWatch, spotify: warmupSpotify,
+                    workoutMirroring: warmupMirroring)
+            } else {
+                var alerts = WatchRouteAlertConfiguration.standard
+                alerts.enabled = false
+                var configuration = RunQuickStartConfiguration(mode: .structured,
+                    route: nil, workout: nil, captureDevice: .iPhone, environment: .outdoor,
+                    treadmillInclinePercent: nil, audioCoach: .disabled, routeAlerts: alerts,
+                    ghostTargetDurationSeconds: nil, ghostUpdates: nil, autoPauseEnabled: false,
+                    spotifyPlaylist: nil, spotifyAutoplay: false, friends: [], socialMode: .physical, gearIDs: [])
+                configuration.advancedWorkout = workout
+                configuration.watchCompetitionStart = false
+                try await WorkoutLaunchCoordinator.startRunQuick(configuration: configuration,
+                    session: session, settings: warmupSettings, gear: warmupGear,
+                    phoneWorkout: warmupPhone, watchConnection: warmupWatch,
+                    spotify: warmupSpotify, workoutMirroring: warmupMirroring)
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            guard session.signedIn, userID == owner else { return }
+            errorMessage = error.localizedDescription
+        }
     }
 
     private var invitationSection: some View {
@@ -1792,7 +1918,7 @@ struct ATHLTHTournamentLiveDetailView: View {
     }
 
     @MainActor private func markReady() async {
-        guard !busy else { return }
+        guard !busy, !launchingWarmup else { return }
         busy = true
         defer { busy = false }
         do {

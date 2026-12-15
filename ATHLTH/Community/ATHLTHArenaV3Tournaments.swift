@@ -823,6 +823,7 @@ struct ATHLTHTournamentCreator: View {
                         ATHLTHTrainDeferredContent(makeContent: { AnyView(rematchExerciseSection) }).id("exercises")
                         ATHLTHTrainDeferredContent(makeContent: { AnyView(scoringSettingsSection) }).id("scoring")
                     }
+                    preStartWarmupSection.id("pre-start-warmup")
                     if !(competitionSettings.race.discipline == .workout && usesExplicitExercises) {
                         templateEntry.id("template")
                         exerciseRulesSection.id("exercise-rules")
@@ -1106,7 +1107,13 @@ struct ATHLTHTournamentCreator: View {
                     id: id, source: entry.source == .repDB ? "repDB" : "athlthCatalog",
                     sourceIdentifier: sourceID, holdOnly: true)
             }
-            let publishedID = try await tournamentCloud.create(from: makeDraft(), paceMode: mode, paceSeconds: pace)
+            let publishedDraft = makeDraft()
+            let warmupOwner = session.profile.userID
+            let publishedID = try await tournamentCloud.create(from: publishedDraft, paceMode: mode, paceSeconds: pace)
+            if session.profile.userID == warmupOwner, session.signedIn {
+                ATHLTHCompetitionWarmupPlan.storePersonal(publishedDraft.competitionSettings.personalWarmup,
+                    owner: warmupOwner, competition: publishedID)
+            }
             onPublished?(publishedID)
             dismiss()
         } catch {
@@ -2062,6 +2069,58 @@ struct ATHLTHTournamentCreator: View {
         .background(ATHLTHArenaV3Style.panel())
     }
 
+    private var preStartWarmupSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("Oppvarming", systemImage: "figure.walk")
+                    .font(.headline).foregroundStyle(ATHLTHArenaV3Style.ink)
+                Spacer()
+                Text("Uten poeng").font(.caption.weight(.medium))
+                    .foregroundStyle(ATHLTHArenaV3Style.secondary)
+            }
+            Picker("Hvem skal varme opp?", selection: Binding(
+                get: { competitionSettings.warmupScope },
+                set: { scope in
+                    competitionSettings.setWarmup(scope, plan: competitionSettings.warmupPlan ?? .init())
+                })) {
+                    ForEach(ATHLTHCompetitionWarmupScope.allCases) { scope in
+                        Text(scope == .shared && isDuel ? "For begge" : scope.title).tag(scope)
+                    }
+                }
+                .pickerStyle(.segmented)
+            if let plan = competitionSettings.warmupPlan {
+                Picker("Aktivitet", selection: Binding(
+                    get: { competitionSettings.warmupPlan?.activity ?? .walking },
+                    set: { activity in
+                        var updated = competitionSettings.warmupPlan ?? .init()
+                        updated.activity = activity
+                        competitionSettings.setWarmup(competitionSettings.warmupScope, plan: updated)
+                    })) {
+                    Text("Gå").tag(ATHLTHTournamentActivity.walking)
+                    Text("Løping").tag(ATHLTHTournamentActivity.running)
+                }
+                Stepper("Varighet: \(plan.durationMinutes) min", value: Binding(
+                    get: { competitionSettings.warmupPlan?.durationMinutes ?? 10 },
+                    set: { minutes in
+                        var updated = competitionSettings.warmupPlan ?? .init()
+                        updated.durationMinutes = minutes
+                        competitionSettings.setWarmup(competitionSettings.warmupScope, plan: updated)
+                    }), in: 1...30)
+                .font(.subheadline)
+                Text(competitionSettings.warmupScope == .personal
+                    ? "Bare på denne enheten for din konto. Start i lobbyen på iPhone før du markerer deg klar."
+                    : "Alle får samme valg i lobbyen. Hver deltaker starter sin egen oppvarming på iPhone før de markerer seg klar.")
+                    .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+            }
+            Text("En separat treningsøkt før start. Påvirker ikke konkurransens poeng eller plassering.")
+                .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+        }
+        .padding(15)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ATHLTHArenaV3Style.panel())
+        .tint(ATHLTHArenaV3Style.gold)
+    }
+
     private var warmupSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
@@ -2442,6 +2501,10 @@ struct ATHLTHTournamentCreator: View {
         reviewCard("Konkurranseøvelser", symbol: "list.bullet.rectangle") {
             reviewRow("Grener", ATHLTHTournamentActivity.allCases.filter { allowedActivities.contains($0) }.map(\.title).joined(separator: " · "))
             reviewRow("Øvelser", exerciseMode == .open ? "Åpen liste" : "\(resolvedExerciseCount)")
+            if let warmup = competitionSettings.warmupPlan {
+                reviewRow("Oppvarming", warmup.title + " · " +
+                    (competitionSettings.warmupScope == .personal ? "Bare meg" : "Felles") + " · 0 poeng")
+            }
             if competitionSettings.race.discipline != .workout {
                 reviewRow("Konkurranseform", competitionSettings.race.discipline.title)
                 if competitionSettings.race.discipline == .distance ||
