@@ -67,7 +67,7 @@ final class MessagingStore: ObservableObject {
         guard ownsRequest(owner, generation: account) else { throw CancellationError() }
         guard invitationReadGeneration[sourceID] == request else {
             // A later authoritative request superseded this one.
-            return plannedInvitationMessages[sourceID] ?? rows
+            return rows
         }
         if plannedInvitationMessages[sourceID] != rows {
             if plannedInvitationMessages.count >= 32, plannedInvitationMessages[sourceID] == nil,
@@ -90,8 +90,10 @@ final class MessagingStore: ObservableObject {
               invitation.attachmentKind == .workout, invitation.shareVersion == 2,
               let sourceID = invitation.sourceObjectID,
               invitation.sourceOwnerID == invitation.senderID,
-              let original = invitation.decodeSnapshot(PlannedSession.self),
-              invitationResponsesInFlight.insert(sourceID).inserted else { return }
+              let original = invitation.decodeSnapshot(PlannedSession.self) else {
+            throw failure("Invitation unavailable.", "Invitasjonen er utilgjengelig.")
+        }
+        guard invitationResponsesInFlight.insert(sourceID).inserted else { throw CancellationError() }
         let account = accountGeneration
         defer { if accountGeneration == account { invitationResponsesInFlight.remove(sourceID) } }
         let organizer = invitation.senderID
@@ -157,10 +159,10 @@ final class MessagingStore: ObservableObject {
         }
         if accept {
             // Repeated confirmation must preserve the guest's own settings.
-            let existing = session.standalonePlannedSessions.first {
+            let existing = (session.standalonePlannedSessions + session.savedWorkoutTemplates).contains {
                 $0.sharedSourceSessionID == sourceID && $0.sharedSourceOwnerID == organizer
             }
-            if existing == nil {
+            if !existing {
                 var copy = agreed
                 copy.gearIDs = []
                 copy.spotifyPlaylist = nil
