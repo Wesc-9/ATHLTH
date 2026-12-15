@@ -105,19 +105,19 @@ update public.exercise_marketplace set exercise_name='ZZ exercise version pendin
  where id='21550000-0000-4000-8000-000000000041';
 set local role authenticated;
 set local request.jwt.claim.sub='21550000-0000-4000-8000-000000000002';
-do $ begin
+do $$ begin
  if exists(select 1 from public.search_athlth_library_marketplace_v6(
      p_item=>'21550000-0000-4000-8000-000000000041'))
  or exists(select 1 from public.exercise_marketplace where id='21550000-0000-4000-8000-000000000041')
  then raise exception 'Pending edit leaked'; end if;
-end $;
+end $$;
 reset role;
 update public.athlth_marketplace_review_versions set status='approved',
  reviewer_id='21550000-0000-4000-8000-000000000002', reviewed_at=now()
  where source_type='exercise' and item_id='21550000-0000-4000-8000-000000000041' and revision=3;
 set local role authenticated;
 set local request.jwt.claim.sub='21550000-0000-4000-8000-000000000002';
-do $ begin
+do $$ begin
  if not exists(select 1 from public.search_athlth_library_marketplace_v6(
       p_item=>'21550000-0000-4000-8000-000000000041') where review_version=3)
  then raise exception 'Approved exercise not discoverable'; end if;
@@ -126,13 +126,13 @@ do $ begin
        '21550000-0000-4000-8000-000000000041',null,true,999);
    raise exception 'Unknown exercise revision accepted';
  exception when invalid_parameter_value then null; end;
-end $;
+end $$;
 reset role;
 insert into public.user_blocks(blocker_id,blocked_id) values
  ('21550000-0000-4000-8000-000000000002','21550000-0000-4000-8000-000000000001');
 set local role authenticated;
 set local request.jwt.claim.sub='21550000-0000-4000-8000-000000000002';
-do $ begin
+do $$ begin
  if exists(select 1 from public.search_athlth_library_marketplace_v6(
     p_creator=>'21550000-0000-4000-8000-000000000001'))
  or exists(select 1 from public.exercise_marketplace where id='21550000-0000-4000-8000-000000000041')
@@ -143,6 +143,6 @@ do $ begin
      '21550000-0000-4000-8000-000000000041',5,false,null);
    raise exception 'Blocked creator interaction accepted';
  exception when insufficient_privilege then null; end;
-end $;
+end $$;
 reset role;
 rollback;
