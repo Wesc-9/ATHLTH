@@ -917,6 +917,10 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     private var planSecondaryObservers: some View {
         AnyView(planPrimaryObservers)
         .onChange(of: weekCount) { _, value in
+            // History tracks dated workout content, not a different plan length.
+            planUndoHistory.removeAll()
+            planRedoHistory.removeAll()
+            historyReplayTarget = nil
             selectedPlanWeekIndex = min(selectedPlanWeekIndex, max(0, value - 1))
             guidedDayCursor = min(guidedDayCursor, value * 7)
             repeatWeekCount = min(repeatWeekCount, max(1, value - 1))
@@ -5887,19 +5891,20 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     // Advanced → Week-by-week is a new single surface. The original
     // weekStep is retained exclusively for the Simple/legacy route.
     private var advancedWeekBuilderStep: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        // Build each week's lightweight projection once per render instead
+        // of traversing the same 52-week plan separately for each metric.
+        let weeks = (0..<weekCount).map { advancedWeekItems(for: $0) }
+        let current = weeks.indices.contains(selectedPlanWeekIndex) ? weeks[selectedPlanWeekIndex] : []
+        return VStack(alignment: .leading, spacing: 18) {
         ATHLTHAdvancedWeekBuilderView(
             selectedWeek: $selectedPlanWeekIndex,
             selectedDay: $selectedAdvancedWeekDay,
             weekCount: $weekCount,
             startDate: startDate,
-            days: advancedWeekItems(for: selectedPlanWeekIndex),
-            workoutsPerWeek: (0..<weekCount).map {
-                advancedWeekItems(for: $0).reduce(0) { $0 + $1.workouts.count }
-            },
-            weekSymbols: (0..<weekCount).map { index in
-                advancedWeekItems(for: index)
-                    .sorted(by: { $0.date < $1.date })
+            days: current,
+            workoutsPerWeek: weeks.map { $0.reduce(0) { $0 + $1.workouts.count } },
+            weekSymbols: weeks.map { items in
+                items.sorted(by: { $0.date < $1.date })
                     .map { day in
                         day.isRestDay ? "moon.stars" :
                         day.kind?.systemImage ?? (day.planned ? "plus.circle" : "moon.stars")
@@ -6039,7 +6044,13 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     // Protect each individually edited destination day.
                     continue
                 }
-                if let sourceEdit = weekDayEdits[fromKey] {
+                if var sourceEdit = weekDayEdits[fromKey] {
+                    sourceEdit.detailedWorkout?.sourceSessionID = nil
+                    sourceEdit.additionalDetailedWorkouts = sourceEdit.additionalDetailedWorkouts?.map {
+                        var copy = $0
+                        copy.sourceSessionID = nil
+                        return copy
+                    }
                     weekDayEdits[toKey] = sourceEdit
                 } else if overwrite {
                     // Remove its override to restore the unchanged base
