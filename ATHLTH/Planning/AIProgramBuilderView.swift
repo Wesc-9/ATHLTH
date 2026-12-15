@@ -393,10 +393,12 @@ struct AIProgramBuilderView: View {
     private var isSingleWorkout: Bool { singleWorkoutDate != nil && isStandaloneCoachJourney }
 
     private var canRequestCloudBuilder: Bool {
-        isSingleWorkout && session.signedIn && session.hasPaidAccess &&
-        Set(standaloneIntake.modeWeights.keys) == Set([ATHLTHCoachMode.strength]) &&
+        isStandaloneCoachJourney && session.signedIn && session.hasPaidAccess &&
+        ATHLTHIntelligenceRoutingPolicy.supportsCloudPlanningModes(Set(standaloneIntake.modeWeights.keys)) &&
         !CoachHistoryPermission.isEnabled(userID: session.profile.userID) &&
-        !standaloneIntake.healthSharingAuthorized &&
+        !standaloneIntake.healthSharingAuthorized && standaloneIntake.injuryStatus != .considerations &&
+        selectedGoalIDs.isEmpty && standaloneIntake.targetExerciseName.isEmpty &&
+        !confirmsCurrentWeeklySessions && !planUsesReadiness &&
         coachFocusNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
         userNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
         limitations.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
@@ -1003,7 +1005,14 @@ struct AIProgramBuilderView: View {
                     }
                 )
                 .safeAreaInset(edge: .top) {
-                    AnyView(librarySaveChoice.padding(.horizontal, 20).padding(.vertical, 8))
+                    VStack(alignment: .leading, spacing: 6) {
+                        AnyView(librarySaveChoice)
+                        if let previewCloudRankingMessage {
+                            Label(previewCloudRankingMessage, systemImage: "info.circle")
+                                .font(.caption)
+                                .foregroundStyle(ATHLTHTrainDesign.secondary)
+                        }
+                    }.padding(.horizontal, 20).padding(.vertical, 8)
                 })
             }
             return makeCoachIntake()
@@ -1697,38 +1706,45 @@ struct AIProgramBuilderView: View {
             }
             .buttonStyle(.plain).disabled(!canGenerate).opacity(canGenerate ? 1 : 0.55)
             .accessibilityIdentifier("athlth-coach-compact-generate")
-            if canRequestCloudBuilder {
-                Button {
-                    confirmingCloudBuilder = true
-                } label: {
-                    Label(ATHLTHLocalization.choose(english: "Build with Apple PCC", norwegian: "Bygg med Apple PCC"),
-                          systemImage: "cloud")
-                        .font(.subheadline.weight(.medium))
-                        .frame(maxWidth: .infinity, minHeight: 36)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
-                .disabled(!canGenerate || isGenerating)
-                .accessibilityIdentifier("athlth-coach-compact-generate-pcc")
-                .confirmationDialog(ATHLTHLocalization.choose(
-                    english: "Use Apple Private Cloud Compute?", norwegian: "Bruke Apple Private Cloud Compute?"),
-                    isPresented: $confirmingCloudBuilder, titleVisibility: .visible) {
-                    Button(ATHLTHLocalization.choose(english: "Compare workout options", norwegian: "Sammenlign øktalternativer")) {
-                        applyStandaloneIntakeToRequest()
-                        Task { await generatePreview(preferCloud: true) }
-                    }
-                    Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt"), role: .cancel) {}
-                } message: {
-                    Text(ATHLTHLocalization.choose(
-                        english: "Apple can receive the chosen duration and official exercise names in eligible workout options for this request. No notes, health data or training history are sent. If unavailable, Coach uses local planning.",
-                        norwegian: "Apple kan motta valgt varighet og offisielle øvelsesnavn i aktuelle øktalternativer for denne forespørselen. Ingen notater, helsedata eller treningshistorikk sendes. Ved behov bruker Coach lokal planlegging."))
-                }
-            }
+            cloudBuilderButton
         }
         .padding(.horizontal, 20).padding(.vertical, 10)
         .frame(maxWidth: 760)
         .frame(maxWidth: .infinity)
         .background(.regularMaterial)
+    }
+
+    @ViewBuilder
+    private var cloudBuilderButton: some View {
+        if canRequestCloudBuilder {
+            Button {
+                confirmingCloudBuilder = true
+            } label: {
+                Label(ATHLTHLocalization.choose(
+                    english: isSingleWorkout ? "Build with Apple PCC" : "Plan with Apple PCC",
+                    norwegian: isSingleWorkout ? "Bygg med Apple PCC" : "Planlegg med Apple PCC"),
+                    systemImage: "cloud")
+                    .font(.subheadline.weight(.medium))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(ATHLTHTrainDesign.bronze)
+            .disabled(!canGenerate || isGenerating)
+            .accessibilityIdentifier(isSingleWorkout ? "athlth-coach-compact-generate-pcc" : "athlth-coach-plan-generate-pcc")
+            .confirmationDialog(ATHLTHLocalization.choose(
+                english: "Use Apple Private Cloud Compute?", norwegian: "Bruke Apple Private Cloud Compute?"),
+                isPresented: $confirmingCloudBuilder, titleVisibility: .visible) {
+                Button(ATHLTHLocalization.choose(english: "Compare workout options", norwegian: "Sammenlign øktalternativer")) {
+                    applyStandaloneIntakeToRequest()
+                    Task { await generatePreview(preferCloud: true) }
+                }
+                Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt"), role: .cancel) {}
+            } message: {
+                Text(ATHLTHLocalization.choose(
+                    english: "Apple can receive the chosen duration, activity categories, workout structure and official exercise names in eligible options for this request. No notes, routes, dates, health data or training history are sent. If unavailable, Coach uses local planning.",
+                    norwegian: "Apple kan motta valgt varighet, aktivitetstyper, øktstruktur og offisielle øvelsesnavn i aktuelle alternativer for denne forespørselen. Ingen notater, ruter, datoer, helsedata eller treningshistorikk sendes. Ved behov bruker Coach lokal planlegging."))
+            }
+        }
     }
 
     private var coachPlanIntake: some View {
@@ -2680,6 +2696,7 @@ struct AIProgramBuilderView: View {
             .buttonStyle(.plain)
             .disabled(!canGenerate)
             .opacity(canGenerate ? 1 : 0.5)
+            cloudBuilderButton
             Text(ATHLTHLocalization.choose(english: "Review every workout before saving.", norwegian: "Se gjennom alle øktene før du godkjenner."))
                 .font(.caption2).foregroundStyle(ATHLTHTrainDesign.secondary)
         }
@@ -4905,8 +4922,8 @@ struct AIProgramBuilderView: View {
             preview = effectiveProposal
             if preferCloud {
                 previewCloudRankingMessage = actualRankingProvider == .appleCloud
-                    ? ATHLTHLocalization.choose(english: "Apple PCC compared approved options. ATHLTH built and validated the workout.", norwegian: "Apple PCC sammenlignet godkjente alternativer. ATHLTH bygget og kvalitetssikret økten.")
-                    : ATHLTHLocalization.choose(english: "Coach used local planning for this workout.", norwegian: "Coach brukte lokal planlegging for denne økten.")
+                    ? ATHLTHLocalization.choose(english: "Apple PCC compared approved options. ATHLTH built and validated the draft.", norwegian: "Apple PCC sammenlignet godkjente alternativer. ATHLTH bygget og kvalitetssikret utkastet.")
+                    : ATHLTHLocalization.choose(english: "Coach used local planning for this draft.", norwegian: "Coach brukte lokal planlegging for dette utkastet.")
             }
             rememberSingleCoachActivityPreferences()
             singleCoachAlternativeUnavailable = isSingleWorkout && previousTitle != nil &&

@@ -1472,11 +1472,15 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 func rank(_ item: ATHLTHCoachRouteSuggestion) -> Double {
                     item.score + (penalties[item.id] ?? 0)
                 }
-                results.sort { rank($0) < rank($1) }
+                results = results.enumerated().sorted {
+                    let left = rank($0.element), right = rank($1.element)
+                    return left == right ? $0.offset < $1.offset : left < right
+                }.map(\.element)
                 // Apple Intelligence can choose among similarly scored real candidates.
                 // It gets only anonymous route facts, not coordinates or profile data.
-                if !newRoutes, !interpretedRequest.isEmpty, let best = results.first {
-                    let shortlist = results.filter { rank($0) <= rank(best) + 0.08 }
+                if !newRoutes, !interpretedRequest.isEmpty, !results.isEmpty {
+                    let shortlist = ATHLTHIntelligenceRoutingPolicy.closeScoreIndices(results.map { rank($0) })
+                        .map { results[$0] }
                     if shortlist.count > 1 {
                         let options = shortlist.map { item in
                             let ascent = summaries[item.id]?.ascentMeters.map { String(format: "%.0f m", $0) } ?? "unknown"

@@ -2378,8 +2378,8 @@ final class AIProgramService {
         self.client = client
     }
 
-    /// Local by default. A separately confirmed, non-personalized single
-    /// strength workout may rank official recipes with PCC. The deterministic
+    /// Local by default. Separately confirmed, non-personalized strength,
+    /// running and walking planning may rank official recipes with PCC. The deterministic
     /// scheduler and final draft validation always own the actual prescription.
     func generate(
         _ request: AIProgramRequest, library: [ExerciseLibraryEntry],
@@ -3329,12 +3329,14 @@ final class AIProgramService {
         // Only the separately sanitized official candidate representation is eligible.
         let privateContext = request.coachStrengthContext != nil ||
             request.injurySafetyNotes?.isEmpty == false || request.excludedMovements?.isEmpty == false ||
+            !request.goals.isEmpty || request.existingDays.contains { !$0.existingSessions.isEmpty } ||
+            request.reportedWeeklySessions != nil ||
             !strengthHistory.isEmpty || !recoveryMuscles.isEmpty || !aerobicEvidence.isEmpty ||
             !recentCompletedSessions.isEmpty || !recentCompletedMuscles.isEmpty ||
             !verifiedDropSetLoads.isEmpty || !favoriteExerciseIDs.isEmpty || !excludedExerciseIDs.isEmpty
         var ranked: [Int]?
         var rankingProvider: ATHLTHIntelligenceProvider = .rules
-        if composeSingleWorkout, Set(distributed.keys) == Set([ATHLTHCoachMode.strength]),
+        if ATHLTHIntelligenceRoutingPolicy.supportsCloudPlanningModes(Set(distributed.keys)),
            cloudRankingConsent?() == true, !privateContext {
             ranked = try await ATHLTHIntelligenceEngine.cloudBuilderRecipeOrder(
                 candidates, composedIDs: composedIDs, library: library,

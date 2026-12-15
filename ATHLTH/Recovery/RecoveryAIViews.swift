@@ -2767,7 +2767,9 @@ struct RecoveryCoachView: View {
         var drafts = build(intake)
         var selectionProvider: ATHLTHIntelligenceProvider = .rules
         let selectionProviders = ATHLTHIntelligenceRoutingPolicy.workoutSelectionProviders(
-            explicitCloudRequest: preferCloud, cloudAvailable: preferCloud && ATHLTHIntelligenceEngine.isCloudAvailable,
+            explicitCloudRequest: preferCloud,
+            cloudAvailable: preferCloud && favorites.isEmpty && exclusions.isEmpty &&
+                !intake.hasExerciseConstraints && ATHLTHIntelligenceEngine.isCloudAvailable,
             localAvailable: ATHLTHIntelligenceEngine.isLocalAvailable)
         // Compare only valid complete recipes; deterministic selection is
         // the fallback if model availability, quota or generation fails.

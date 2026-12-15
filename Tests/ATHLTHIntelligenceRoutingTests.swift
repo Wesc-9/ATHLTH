@@ -41,13 +41,44 @@ final class ATHLTHIntelligenceRoutingTests: XCTestCase {
                 for privateContext in [false, true] {
                     for available in [false, true] {
                         XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.permitsCloudBuilderRanking(
-                            explicitRequest: explicit, singleStrength: strength,
+                            explicitRequest: explicit, supportedPlanning: strength,
                             containsPrivateContext: privateContext, cloudAvailable: available),
                             explicit && strength && !privateContext && available)
                     }
                 }
             }
         }
+    }
+
+    func testCloudPlanningModesAreBoundedAndNoEmptyScope() {
+        let policy = ATHLTHIntelligenceRoutingPolicy.self
+        XCTAssertTrue(policy.supportsCloudPlanningModes([.strength, .running, .walking]))
+        XCTAssertTrue(policy.supportsCloudPlanningModes([.walking]))
+        XCTAssertFalse(policy.supportsCloudPlanningModes([]))
+        XCTAssertFalse(policy.supportsCloudPlanningModes([.running, .other]))
+        XCTAssertFalse(policy.supportsCloudPlanningModes([.rowing]))
+    }
+
+    func testRankingSkipsTrivialRequestsAndPreservesRouteScoreBoundary() {
+        let policy = ATHLTHIntelligenceRoutingPolicy.self
+        XCTAssertFalse(policy.hasMeaningfulRankingOptions([]))
+        XCTAssertFalse(policy.hasMeaningfulRankingOptions(["only one"]))
+        XCTAssertFalse(policy.hasMeaningfulRankingOptions(["same", "same"]))
+        XCTAssertTrue(policy.hasMeaningfulRankingOptions(["A", "B"]))
+        XCTAssertEqual(policy.closeScoreIndices([0, 0.01, 0.07, 0.09, 2]), [0, 1, 2])
+        XCTAssertEqual(policy.closeScoreIndices(Array(repeating: 0, count: 12)), [0, 1, 2, 3, 4, 5])
+        XCTAssertEqual(policy.closeScoreIndices([Double.nan, 0]), [])
+        XCTAssertEqual(policy.closeScoreIndices([0, -1, 0.04, Double.infinity]), [0, 2])
+    }
+
+    func testCloudChatExcludesFreeTextExerciseConstraints() {
+        var intake = ATHLTHCoachChatWorkoutIntake()
+        XCTAssertTrue(ATHLTHIntelligenceRoutingPolicy.supportsCloudWorkoutSelection(intake))
+        intake.requiredExerciseNames = ["private movement"]
+        XCTAssertFalse(ATHLTHIntelligenceRoutingPolicy.supportsCloudWorkoutSelection(intake))
+        intake.requiredExerciseNames = nil
+        intake.excludedExerciseNames = ["private restriction"]
+        XCTAssertFalse(ATHLTHIntelligenceRoutingPolicy.supportsCloudWorkoutSelection(intake))
     }
 
     func testSharedPlanningRankRejectsMalformedOrInventedChoices() {

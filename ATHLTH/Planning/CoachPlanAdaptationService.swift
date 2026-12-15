@@ -330,13 +330,31 @@ final class CoachPlanAdaptationService {
             candidates = ATHLTHCoachAdaptationPolicy.candidates(in: plan, eligibleIDs: eligibleIDs, notes: request.userNotes, skippedIDs: skippedIDs, aerobicEvidence: aerobicEvidence)
         } else { candidates = [] }
         try Task.checkCancellation()
+        // Only generic review requests may use local tie-breaking among
+        // equivalent same-day proposals. Explicit targeted edits, date
+        // changes and deterministic eligibility stay authoritative.
+        var selected = candidates.first
+        if let first = selected,
+           ["", "review plan", "review my plan", "gjennomgå planen", "vurder planen"].contains(
+                request.userNotes.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) {
+            let peers = Array(candidates.filter {
+                $0.sourceDate == first.sourceDate && $0.kind == first.kind
+            }.prefix(6))
+            let labels = peers.map { $0.title + " | " + $0.summary + " | " + $0.reason }
+            if let ranking = try await ATHLTHIntelligenceEngine.localPlanningOrder(options: labels,
+                context: "Rank only these already validated review proposals for the same day and change type. Favor conservative changes. Do not invent or edit a proposal."),
+               let index = ranking.first, peers.indices.contains(index) {
+                selected = peers[index]
+            }
+        }
+        try Task.checkCancellation()
         return CoachPlanChangeProposal(
             planID: request.planID, planVersion: request.planVersion,
             headline: ATHLTHLocalization.choose(english: "Local plan review", norwegian: "Lokal plangjennomgang"),
             rationale: ATHLTHLocalization.choose(
                 english: "Completed and past workouts remain unchanged. Review the actual change before accepting.",
                 norwegian: "Gjennomførte og tidligere økter beholdes. Kontroller den faktiske endringen før du godkjenner."),
-            changes: Array(candidates.prefix(1)))
+            changes: selected.map { [$0] } ?? [])
     }
 
     static func makeRequest(
