@@ -636,12 +636,18 @@ struct ATHLTHUnifiedMarketplaceView: View {
         .accessibilityIdentifier("athlth-marketplace-category-filter")
     }
 
-    private var activityOptions: [(key: String, title: String)] {
+    private struct ActivityOption: Identifiable {
+        let key: String
+        let title: String
+        var id: String { key }
+    }
+
+    private var activityOptions: [ActivityOption] {
         if kind == .exercise {
-            return ATHLTHExerciseActivity.allCases.map { ($0.rawValue, $0.title) }
+            return ATHLTHExerciseActivity.allCases.map { ActivityOption(key: $0.rawValue, title: $0.title) }
         }
         if kind == .workout {
-            return ATHLTHPlannedWorkoutType.defaultOrder.map { ($0.rawValue, $0.title) }
+            return ATHLTHPlannedWorkoutType.defaultOrder.map { ActivityOption(key: $0.rawValue, title: $0.title) }
         }
         return []
     }
@@ -651,7 +657,7 @@ struct ATHLTHUnifiedMarketplaceView: View {
         if !activityOptions.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 7) {
-                    ForEach(activityOptions, id: \.key) { option in
+                    ForEach(activityOptions) { option in
                         filterChip(option.title, selected: activity == option.key) {
                             activity = activity == option.key ? "" : option.key
                             muscle = nil
@@ -869,6 +875,7 @@ private struct ATHLTHMarketplaceDetailView: View {
     @State private var unavailable = false
     @State private var saved = false
     @State private var saving = false
+    @State private var importingCopy = false
     @State private var showingRating = false
     @State private var rating = 0
     @State private var interactionError: String?
@@ -903,9 +910,11 @@ private struct ATHLTHMarketplaceDetailView: View {
                     onMarketplaceImport: canInteract ? { Task { await recordInteraction(download: true) } } : nil)
             } else if let plan {
                 ATHLTHReusablePlanLibraryPreview(plan: plan, onSchedule: nil)
+                    .safeAreaInset(edge: .top, spacing: 0) { creatorLabel }
                     .safeAreaInset(edge: .bottom) { saveButton }
             } else if let workout {
                 ScrollView {
+                    creatorLabel
                     ATHLTHWorkoutRecipePreview(title: workout.title, summary: workout.notes ?? "",
                         category: workout.workoutCategory ?? "custom", symbol: workout.kind.systemImage,
                         difficulty: nil, durationMinutes: workout.durationMinutes,
@@ -1029,9 +1038,13 @@ private struct ATHLTHMarketplaceDetailView: View {
             // Reload on saving so revoked content cannot be imported from a
             // stale open preview. Imported content is an independent private copy.
             Task {
+                guard !importingCopy, !alreadySaved else { return }
+                let owner = session.profile.userID
+                importingCopy = true
+                defer { importingCopy = false }
                 await load()
-                guard !unavailable, session.signedIn,
-                      loadedOwner == session.profile.userID else { return }
+                guard !unavailable, session.signedIn, canInteract, !alreadySaved,
+                      loadedOwner == owner, session.profile.userID == owner else { return }
                 if let plan { session.saveSharedPlan(plan, sourceOwnerID: item.ownerID, sourcePlanID: plan.id) }
                 else if let workout {
                     session.saveSharedWorkout(workout, sourceOwnerID: item.ownerID, sourceSessionID: workout.id)
@@ -1040,22 +1053,44 @@ private struct ATHLTHMarketplaceDetailView: View {
                 await recordInteraction(download: true)
             }
         } label: {
-            Label(saved ? tr("Saved", "Lagret") : (item.kind == .plan
+            Label(alreadySaved ? tr("Saved", "Lagret") : (item.kind == .plan
                     ? tr("Add to My Plans", "Legg til i Mine planer")
                     : tr("Add to My Workouts", "Legg til i Mine økter")),
-                  systemImage: saved ? "checkmark" : "square.and.arrow.down")
+                  systemImage: alreadySaved ? "checkmark" : "square.and.arrow.down")
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(.borderedProminent)
         .tint(ATHLTHTheme.accentDeep)
-        .disabled(saved || saving || !canInteract)
+        .disabled(alreadySaved || saving || importingCopy || !canInteract)
         .padding(14)
         .background(ATHLTHPlanDesign.canvas)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if !item.creatorUsername.isEmpty {
-                Text(tr("Created by @", "Laget av @") + item.creatorUsername)
-                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+    }
+
+    private var alreadySaved: Bool {
+        if saved { return true }
+        if let plan {
+            return session.planTemplates.contains {
+                $0.sharedSourceOwnerID == item.ownerID && $0.sharedSourcePlanID == plan.id
             }
+        }
+        if let workout {
+            return session.savedWorkoutTemplates.contains {
+                $0.sharedSourceOwnerID == item.ownerID && $0.sharedSourceSessionID == workout.id
+            }
+        }
+        return false
+    }
+
+    @ViewBuilder
+    private var creatorLabel: some View {
+        if !item.creatorUsername.isEmpty {
+            Text(tr("Created by @", "Laget av @") + item.creatorUsername)
+                .font(.caption)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(ATHLTHPlanDesign.canvas)
         }
     }
 

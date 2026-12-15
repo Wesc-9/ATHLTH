@@ -18,7 +18,7 @@ enum RouteLibraryCollection: String, CaseIterable, Identifiable {
         switch self {
         case .publicRoutes:
             return ATHLTHLocalization.choose(
-                english: "Public routes", norwegian: "Offentlige")
+                english: "ATHLTH routes", norwegian: "ATHLTH-ruter")
         case .savedRoutes:
             return ATHLTHLocalization.choose(
                 english: "My saved routes", norwegian: "Mine lagrede")
@@ -153,7 +153,6 @@ struct RouteLibraryListView: View {
     @State private var showingCustomLength = false
     @AppStorage("athlth.routes.picker.minLength.v1") private var minLength = 0.0
     @AppStorage("athlth.routes.picker.maxLength.v1") private var maxLength = 20.0
-    @State private var publicFilter: PublicRouteBrowseFilter = .all
     // Retained only for the legacy, non-rendered mine helpers below.
     @AppStorage("athlth.routes.picker.runPace.v1")
     private var manualRunSecondsPerKm = 0
@@ -201,7 +200,6 @@ struct RouteLibraryListView: View {
          committedQuery, sort.rawValue, String(lengthFilter), criteria.length?.rawValue ?? "",
          lengthFilter == 6 ? String(minLength) : "",
          lengthFilter == 6 ? String(maxLength) : "",
-         String(publicFilter == .friends),
          // Only nearest sorting depends on GPS. Other sorts should not
          // invalidate the network catalogue when the location changes.
          sort == .nearest
@@ -301,19 +299,14 @@ struct RouteLibraryListView: View {
                         tr("No matching routes", "Ingen ruter matcher"),
                         systemImage: "map",
                         description: Text(tr(
-                            publicFilter == .friends
-                                ? "Only routes shared by mutually following friends appear here."
-                                : "Try a different search or adjust your filters.",
-                            publicFilter == .friends
-                                ? "Her vises ruter fra brukere som følger hverandre gjensidig."
-                                : "Prøv et annet søk eller juster filtrene."))
+                            "Try a different search or adjust your filters.",
+                            "Prøv et annet søk eller juster filtrene."))
                     )
                     .padding(.vertical, 20)
-                    if publicFilter != .all || lengthFilter != 0 || criteria.isActive || !query.isEmpty {
+                    if lengthFilter != 0 || criteria.isActive || !query.isEmpty {
                         Button(tr("Clear filters", "Nullstill filtre")) {
                             query = ""
                             lengthFilter = 0
-                            publicFilter = .all
                             criteria = ATHLTHRouteBrowseCriteria()
                         }
                         .font(.subheadline.weight(.semibold))
@@ -465,7 +458,6 @@ struct RouteLibraryListView: View {
         .task(id: viewMode == .map
               ? catalogKey + "|map|" + visibleEntries.prefix(20)
                   .map { $0.id.uuidString }.joined(separator: ",")
-                  + "|filter:\(publicFilter.rawValue)"
               : "") {
             if viewMode == .map { await loadMapRouteGeometry() }
         }
@@ -626,9 +618,8 @@ struct RouteLibraryListView: View {
                 }
             }
         }
-        if lengthFilter != 0 || sort != .nearest || publicFilter != .all || criteria.isActive {
+        if lengthFilter != 0 || sort != .nearest || criteria.isActive {
             Button {
-                publicFilter = .all
                 lengthFilter = 0
                 criteria = ATHLTHRouteBrowseCriteria()
                 sort = .nearest
@@ -1205,9 +1196,8 @@ struct RouteLibraryListView: View {
                 p_min_length: inlineRange?.0 ?? minLength,
                 p_max_length: inlineRange?.1 ?? maxLength
             )
-            // One RLS-protected 50-item metadata page: public community,
-            // indexed trail data, and mutual friends' routes. No polylines
-            // or elevation arrays are returned.
+            // ATHLTH catalogue only: indexed trails, no user-created
+            // community routes. No polylines or elevation arrays are returned.
             let page: [RouteLibraryEntry] = try await SupabaseEnvironment.client
                 .rpc("search_athlth_route_library", params: params).execute().value
             try Task.checkCancellation()

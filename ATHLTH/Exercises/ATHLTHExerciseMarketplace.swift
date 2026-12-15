@@ -43,7 +43,7 @@ struct ATHLTHMarketplaceExercise: Codable, Identifiable, Hashable {
     let secondaryMuscles: [String]
     let equipment: [String]
     let createdAt: Date
-    let activityCategory: ATHLTHExerciseActivity?
+    var activityCategory: ATHLTHExerciseActivity? = nil
 
     enum CodingKeys: String, CodingKey {
         case id
