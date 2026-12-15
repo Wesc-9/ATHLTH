@@ -30,7 +30,10 @@ struct TrainingPlanProgressDetailView: View {
                         header(plan: plan)
                         linkedGoalsCard(plan: plan, isBasic: isBasic)
                         overallCard(overall)
-                        if !isBasic {
+                        if plan.builderProfile?.coachPreferences != nil {
+                            coachGoalProgressCard(plan)
+                        }
+                        if !isBasic || plan.builderProfile?.coachPreferences != nil {
                             let report = TrainingPlanStrengthReport.make(
                                 plan: plan, strengthHistory: strength.workoutHistory
                             )
@@ -91,6 +94,55 @@ struct TrainingPlanProgressDetailView: View {
                 }
             }
         }
+    }
+
+    private func coachGoalProgressCard(_ plan: TrainingPlan) -> some View {
+        let preferences = plan.builderProfile?.coachPreferences
+        let outcome = preferences?.primaryOutcome ?? (preferences?.outcomes.count == 1 ? preferences?.outcomes.first : nil)
+        let goal = outcome.flatMap { ATHLTHAIProgramIntake.Outcome(rawValue: $0) }
+        let strategy = ATHLTHCoachGoalStrategy.goal(for: goal)
+        let allowed = CoachHistoryPermission.isEnabled(userID: session.profile.userID)
+        let ids = Set(plan.weeks.flatMap(\.days).flatMap(\.sessions).filter {
+            $0.kind == .strength && !$0.isExplicitRestDay && $0.cancelledAt == nil &&
+            !session.isPlanSessionSkipped(planID: plan.id, sessionID: $0.id)
+        }.map(\.id))
+        let logs = allowed ? strength.workoutHistory.filter { log in
+            log.plannedSessionID.map { ids.contains($0) } == true
+        } : []
+        let review = ATHLTHCoachStrengthComparableHistory.latestReview(history: logs)
+        return VStack(alignment: .leading, spacing: 9) {
+            Label(ATHLTHLocalization.choose(english: "Progress toward your goal", norwegian: "Fremgang mot målet"), systemImage: "target")
+                .font(.headline)
+            if let goal {
+                Text(goal.title).font(.subheadline.weight(.semibold))
+            }
+            if let strategy {
+                Text(ATHLTHCoachGoalStrategy.principle(strategy))
+                    .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+            }
+            if let review {
+                Text(ATHLTHLocalization.choose(
+                    english: "Last comparable linked strength session: \(review.metTargets) of \(review.comparedExercises) exercise targets met.",
+                    norwegian: "Siste sammenlignbare koblede styrkeøkt: \(review.metTargets) av \(review.comparedExercises) øvelsesmål nådd."))
+                    .font(.subheadline)
+                if review.needsReview > 0 {
+                    Text(ATHLTHLocalization.choose(english: "Review execution and recovery before increasing load.", norwegian: "Vurder gjennomføring og restitusjon før belastningen økes."))
+                        .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+                }
+            } else {
+                Text(ATHLTHLocalization.choose(
+                    english: allowed ? "Not enough comparable linked strength evidence yet." : "Enable Coach History to assess recorded exercise targets.",
+                    norwegian: allowed ? "Foreløpig ikke nok sammenlignbare koblede styrkedata." : "Aktiver Coach-historikk for å vurdere registrerte øvelsesmål."))
+                    .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+            }
+            Text(ATHLTHLocalization.choose(
+                english: "Adherence, strength performance and changes in muscle size are different measures. Completed sessions alone do not establish goal achievement.",
+                norwegian: "Gjennomføring, styrkeprestasjon og endring i muskelmasse er ulike mål. Fullførte økter alene viser ikke at målet er nådd."))
+                .font(.caption2).foregroundStyle(ATHLTHTheme.mutedText)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
     }
 
     private func header(plan: TrainingPlan) -> some View {
