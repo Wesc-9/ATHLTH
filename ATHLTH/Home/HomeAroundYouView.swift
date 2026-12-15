@@ -544,6 +544,8 @@ struct AroundYouExploreView: View {
     var isActive = true
 
     @State private var lastMapRefreshAt: Date?
+    @State private var selectedPublicationStatus: ATHLTHRoutePublicationStatus?
+    @State private var selectedPublicationRouteID: UUID?
     @State private var lastMapRefreshAccountID: UUID?
     @State private var ranking: ExploreRouteRanking?
     @State private var rankingKey: String?
@@ -1206,10 +1208,15 @@ struct AroundYouExploreView: View {
                 return
             }
             let signpost = ATHLTHPerformance.begin("ExploreTabRefresh")
-            // Fetch public events separately; routes only load through
-            // a viewport-specific query below.
+            // Fetch public events separately; refresh only a known viewport.
             async let eventsRefresh: Void = community.refresh()
             async let publicWorkoutsRefresh: Void = marketplace.refresh()
+            // Refresh only the previously searched viewport on tab re-entry.
+            // Do not move the camera or reload every route in the catalogue.
+            if lastMapRefreshAccountID == accountID,
+               !isSearchingVisibleArea, let region = lastSearchedRegion {
+                await routeDiscovery.refreshVisibleRegion(region)
+            }
             _ = await (eventsRefresh, publicWorkoutsRefresh)
             ATHLTHPerformance.end("ExploreTabRefresh", id: signpost)
             guard !Task.isCancelled else { return }
@@ -1242,6 +1249,18 @@ struct AroundYouExploreView: View {
         .task(id: "\(isActive)-\(selectedRoute.map { previewRankingKey($0) } ?? "")-\(rankingRetry)") {
             guard isActive, let selectedRoute else { return }
             await loadPreviewRanking(selectedRoute)
+        }
+        .task(id: "\(isActive)-publication-\(session.profile.userID)-\(selectedRoute?.id.uuidString ?? "")-\(selectedRoute?.visibility.rawValue ?? "")") {
+            selectedPublicationStatus = nil
+            selectedPublicationRouteID = nil
+            guard isActive, let route = selectedRoute, route.ownerID == session.profile.userID,
+                  route.sharedSourceRouteID == nil, route.visibility != .privateOnly else { return }
+            let status = await routeDiscovery.publicationStatus(for: route)
+            guard !Task.isCancelled, selectedRoute?.id == route.id,
+                  selectedRoute?.visibility == route.visibility,
+                  session.profile.userID == route.ownerID else { return }
+            selectedPublicationRouteID = route.id
+            selectedPublicationStatus = status
         }
         .task(id: "\(isActive)-area-\(selectedRoute?.id.uuidString ?? "")") {
             guard isActive, let selectedRoute else { return }
@@ -2459,6 +2478,15 @@ struct AroundYouExploreView: View {
                     .foregroundStyle(ATHLTHTheme.mutedText)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 3)
+                    if route.ownerID == session.profile.userID,
+                       route.sharedSourceRouteID == nil, route.visibility != .privateOnly,
+                       selectedPublicationRouteID == route.id,
+                       let status = selectedPublicationStatus, status != .approved {
+                        Label(status.title, systemImage: status == .pending ? "clock" : "exclamationmark.circle")
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(ATHLTHTheme.mutedText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
 
                 Spacer()
