@@ -177,6 +177,13 @@ final class ATHLTHPhoneCompletionJournalTests: XCTestCase {
         XCTAssertFalse(allowed(uncommitted, history: [finished]))
     }
 
+    func testRouteRemainsPendingWhenWorkoutIdentityIsLinkedBeforeGPSExport() {
+        XCTAssertTrue(ATHLTHPhoneHealthExportPolicy.routePendingAfterLink(wasPending: false, canWriteRoute: true))
+        XCTAssertTrue(ATHLTHPhoneHealthExportPolicy.routePendingAfterLink(wasPending: true, canWriteRoute: false))
+        XCTAssertTrue(ATHLTHPhoneHealthExportPolicy.routePendingAfterLink(wasPending: true, canWriteRoute: true))
+        XCTAssertFalse(ATHLTHPhoneHealthExportPolicy.routePendingAfterLink(wasPending: false, canWriteRoute: false))
+    }
+
     func testHealthKitExportCannotChangePreviouslyLinkedWorkoutIdentity() {
         let start = Date(timeIntervalSince1970: 1_900_000_000)
         var first = workout(start: start, end: start.addingTimeInterval(300))

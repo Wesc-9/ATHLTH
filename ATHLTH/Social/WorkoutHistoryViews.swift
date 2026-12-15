@@ -1464,11 +1464,12 @@ struct PostWorkoutReviewView: View {
     @State private var selectedPhotoPreviews: [Data] = []
     @State private var mediaErrorMessage: String?
     @State private var strengthReviewPersonalRecords: [StrengthWorkoutPersonalRecord] = []
+    @State private var cachedRunningMinutes: [ATHLTHRecordedRunningMinute] = []
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 14) {
+                LazyVStack(spacing: 14) {
                     summaryCard
                     if workout.isSports {
                         ATHLTHUnifiedCard {
@@ -1779,6 +1780,10 @@ struct PostWorkoutReviewView: View {
                 ))
             }
             .task {
+                // Let the summary mount before loading detailed history.
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                loadReviewedRunningMinutes()
                 async let reviewLoad: Void =
                     loadExistingReview()
                 async let replayLoad: Void =
@@ -1807,6 +1812,7 @@ struct PostWorkoutReviewView: View {
                 guard let finished = phoneWorkout.lastCompletedWorkout,
                       (finished.healthID ?? finished.id) == workout.id else { return }
                 Task { @MainActor in
+                    loadReviewedRunningMinutes()
                     async let route: Void = loadCompletionRoute()
                     async let pulse: Void = loadCompletionPulse()
                     async let splits: Void = loadCompletionHealthDistanceSplits()
@@ -1853,20 +1859,26 @@ struct PostWorkoutReviewView: View {
     }
 
     private var reviewedRunningMinutes: [ATHLTHRecordedRunningMinute] {
-        let history = ATHLTHRunningPerformanceHistory.load(
-            userID: session.profile.userID
-        )
+        cachedRunningMinutes
+    }
+
+    private func loadReviewedRunningMinutes() {
+        guard workout.activity == .running || workout.activity == .walking else { return }
+        // The phone's durable recording already includes the recorded minutes.
+        // Avoid decoding performance history every time SwiftUI redraws.
+        if phoneWorkout.recordingAccountID == session.profile.userID,
+           let phone = phoneWorkout.history.first(where: {
+               $0.id == workout.id || $0.healthID == workout.id
+           }), let minutes = phone.recordedRunningMinutes, !minutes.isEmpty {
+            cachedRunningMinutes = minutes
+            return
+        }
+        let history = ATHLTHRunningPerformanceHistory.load(userID: session.profile.userID)
         let recorded = ATHLTHRunningPerformanceHistory.match(
-            workoutID: workout.id,
-            endDate: workout.endDate,
-            duration: workout.duration,
-            candidates: history
+            workoutID: workout.id, endDate: workout.endDate,
+            duration: workout.duration, candidates: history
         )
-        if let minutes = recorded?.minutes, !minutes.isEmpty { return minutes }
-        guard let phone = phoneWorkout.lastCompletedWorkout,
-              phone.id == workout.id || phone.healthID == workout.id
-        else { return [] }
-        return phone.recordedRunningMinutes ?? []
+        cachedRunningMinutes = recorded?.minutes ?? []
     }
 
     private var kilometerSplitsDisclosure: some View {
@@ -1985,10 +1997,10 @@ struct PostWorkoutReviewView: View {
     }
 
     private var completedPhoneStepResults: [ATHLTHRecordedRunningStep]? {
-        guard let completed = phoneWorkout.lastCompletedWorkout,
-              completed.id == workout.id || completed.healthID == workout.id else {
-            return nil
-        }
+        guard phoneWorkout.recordingAccountID == session.profile.userID,
+              let completed = phoneWorkout.history.first(where: {
+                  $0.id == workout.id || $0.healthID == workout.id
+              }) else { return nil }
         return (completed.recordedRunningSteps ?? [])
             .sorted { $0.index < $1.index }
     }
@@ -4813,8 +4825,20 @@ struct PostWorkoutReviewView: View {
             return
         }
 
-        let detail = await health.workoutDetail(for: workout.id)
-        completionRoute = detail.route
+        // The local GPS recording is available even while Apple Health is
+        // copying the route. Prefer it for the same completed phone workout.
+        let locations: [CLLocation]
+        if phoneWorkout.recordingAccountID == session.profile.userID,
+           let local = phoneWorkout.history.first(where: {
+               $0.id == workout.id || $0.healthID == workout.id
+           }), !local.points.isEmpty {
+            locations = local.points.map(\.location)
+        } else {
+            let detail = await health.workoutDetail(for: workout.id)
+            locations = detail.route
+        }
+        guard !Task.isCancelled else { return }
+        completionRoute = locations
             .filter { $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy <= 65 }
             .sorted { $0.timestamp < $1.timestamp }
 

@@ -487,6 +487,10 @@ struct ATHLTHPhoneWorkoutResultBreakdown {
  * after account switch, deletion or a recovered checkpoint.
  */
 enum ATHLTHPhoneHealthExportPolicy {
+    static func routePendingAfterLink(wasPending: Bool, canWriteRoute: Bool) -> Bool {
+        wasPending || canWriteRoute
+    }
+
     static func canExport(
         _ workout: PhoneWorkout,
         ownerID: UUID,
@@ -2292,6 +2296,7 @@ final class IPhoneWorkoutStore:
         // Goals/Challenge/Gear state here, before HealthKit can change the
         // workout identity or downstream progress.
         completionStartedWorkout = workout
+        reviewReadyFinishTiming = (workout.id, finishTime)
 
         await saveToHealth(
             workout,
@@ -2454,30 +2459,13 @@ final class IPhoneWorkoutStore:
 
             }
 
-            // A retry can find a completed workout even if the previous route
-            // write was interrupted. Check for an existing route before writing.
+            // Commit the immutable workout ID before the potentially slow GPS
+            // export. Keep the route marked pending until its own durable
+            // write succeeds, including if the process is interrupted here.
             let wantsRoute = !workout.points.isEmpty &&
                 (workout.healthRoutePending == true || workout.healthID == nil)
-            if wantsRoute && healthStore.authorizationStatus(for: HKSeriesType.workoutRoute()) == .sharingAuthorized {
-                do {
-                    var alreadyCopied = false
-                    if existing != nil { alreadyCopied = try await routeExists(for: saved) }
-                    if !alreadyCopied {
-                        guard accountID == userID, history.contains(where: { $0.id == workout.id }),
-                              !Task.isCancelled else { return }
-                        let route = HKWorkoutRouteBuilder(healthStore: healthStore, device: .local())
-                        try await route.insertRouteData(workout.points.map(\.location))
-                        guard accountID == userID, history.contains(where: { $0.id == workout.id }),
-                              !Task.isCancelled else { return }
-                        _ = try await route.finishRoute(with: saved, metadata: nil)
-                    }
-                } catch {
-                    routeCopyFailed = true
-                }
-            } else if wantsRoute && workout.healthRoutePending == true {
-                routeCopyFailed = true
-            }
-
+            let mayWriteRoute = wantsRoute &&
+                healthStore.authorizationStatus(for: HKSeriesType.workoutRoute()) == .sharingAuthorized
             guard ATHLTHPhoneHealthExportPolicy.canExport(
                 workout, ownerID: userID, loadedAccountID: accountID,
                 accountDeleted: UserDefaults.standard.bool(
@@ -2498,13 +2486,16 @@ final class IPhoneWorkoutStore:
             var linkedHistory = history
             linkedHistory[index].healthID = saved.uuid
             linkedHistory[index].healthExportPending = false
-            if wantsRoute && (routeCopyFailed || healthStore.authorizationStatus(for: HKSeriesType.workoutRoute()) == .sharingAuthorized) {
-                linkedHistory[index].healthRoutePending = routeCopyFailed
+            if wantsRoute {
+                linkedHistory[index].healthRoutePending =
+                    ATHLTHPhoneHealthExportPolicy.routePendingAfterLink(
+                        wasPending: workout.healthRoutePending == true,
+                        canWriteRoute: mayWriteRoute
+                    )
             }
             do {
                 try WorkoutHistoryDatabase.save(linkedHistory, "phoneHistory", userID, changed: linkedHistory[index])
                 history = linkedHistory
-                ATHLTHTrainingDataChangeSignal.post(userID: userID)
                 if PhoneWorkoutCompletionJournal.read(userID: userID)?.id == workout.id {
                     try PhoneWorkoutCompletionJournal.save(linkedHistory[index], userID: userID)
                 }
@@ -2516,13 +2507,56 @@ final class IPhoneWorkoutStore:
                 return
             }
 
-            // The local journal and HealthKit identity are now committed.
-            // Review can open while competition and Health refresh continue.
+            // Publish only a durably linked identity. The same ID is used by
+            // reviews, sharing and downstream completion observers.
             if completionStartedWorkout?.id == workout.id,
                let linked = history.first(where: { $0.id == workout.id }) {
                 reviewReadyWorkout = linked
             }
+            ATHLTHTrainingDataChangeSignal.post(userID: userID)
+            await Task.yield()
 
+            if mayWriteRoute {
+                do {
+                    var alreadyCopied = false
+                    if existing != nil { alreadyCopied = try await routeExists(for: saved) }
+                    if !alreadyCopied {
+                        guard accountID == userID, history.contains(where: { $0.id == workout.id && $0.healthID == saved.uuid }),
+                              !Task.isCancelled else { return }
+                        let route = HKWorkoutRouteBuilder(healthStore: healthStore, device: .local())
+                        try await route.insertRouteData(workout.points.map(\.location))
+                        guard accountID == userID, history.contains(where: { $0.id == workout.id && $0.healthID == saved.uuid }),
+                              !Task.isCancelled else { return }
+                        _ = try await route.finishRoute(with: saved, metadata: nil)
+                    }
+                    // Merge into the latest history, not the pre-review copy:
+                    // the athlete may have edited the completed workout.
+                    guard ATHLTHPhoneHealthExportPolicy.canExport(
+                        workout, ownerID: userID, loadedAccountID: accountID,
+                        accountDeleted: UserDefaults.standard.bool(
+                            forKey: AccountLocalStorage.key("deleted", userID: userID)
+                        ), history: history
+                    ), let latestIndex = history.firstIndex(where: {
+                        $0.id == workout.id && $0.healthID == saved.uuid
+                    }), !Task.isCancelled else { return }
+                    var updated = history
+                    updated[latestIndex].healthRoutePending = false
+                    try WorkoutHistoryDatabase.save(updated, "phoneHistory", userID, changed: updated[latestIndex])
+                    history = updated
+                    if PhoneWorkoutCompletionJournal.read(userID: userID)?.id == workout.id {
+                        try PhoneWorkoutCompletionJournal.save(updated[latestIndex], userID: userID)
+                    }
+                    ATHLTHTrainingDataChangeSignal.post(userID: userID)
+                } catch {
+                    routeCopyFailed = true
+                    // Pending status remains durable. A retry checks for an
+                    // existing HealthKit route before attempting another write.
+                }
+            } else if wantsRoute && workout.healthRoutePending == true {
+                routeCopyFailed = true
+            }
+
+            guard accountID == userID, !Task.isCancelled else { return }
             if workout.healthID == nil {
                 await syncRouteAttemptIfNeeded(
                     workout: workout, healthWorkoutID: saved.uuid, userID: userID
