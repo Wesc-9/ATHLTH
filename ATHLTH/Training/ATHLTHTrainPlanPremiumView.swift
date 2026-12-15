@@ -19,8 +19,8 @@ struct ATHLTHTrainPlanPremiumView: View {
     @State private var focusedPlanID: UUID?
     @State private var showingPlanTools = false
 
-    @AppStorage("athlth.planWorkspace.advancedMode")
-    private var advanced = false
+    // Legacy rendering paths use the full workspace; no plan type switch.
+    private let advanced = true
     @State private var selectedWeekIndex: Int?
     @State private var selectedDetailSection: PlanDetailSection = .structure
     @State private var showingEntirePlan = false
@@ -189,18 +189,12 @@ struct ATHLTHTrainPlanPremiumView: View {
             // Train root already owns day refresh; avoid a second plan-graph
             // reconciliation each time the user switches to Plan.
             resumeInterruptedDraftIfNeeded()
-            if let plan {
-                advanced = plan.builderProfile?.mode == .advanced
-            }
         }
         .onChange(of: plan?.id) { _, _ in
             selectedWeekIndex = nil
             selectedDayID = nil
             selectedWorkoutID = nil
             selectedDetailSection = .structure
-            if let plan {
-                advanced = plan.builderProfile?.mode == .advanced
-            }
         }
         .onChange(of: selectedWeekIndex) { _, _ in
             if let selectedDayID,
@@ -253,23 +247,6 @@ struct ATHLTHTrainPlanPremiumView: View {
     private var studioEntryPoints: some View {
         VStack(alignment: .leading, spacing: 11) {
             LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 150, maximum: 350), spacing: 9)],
-                spacing: 9
-            ) {
-                studioModeChoice(
-                    title: tr("Simple", "Enkel"),
-                    subtitle: tr("Week by week", "Uke for uke"),
-                    symbol: "calendar",
-                    selected: !advanced
-                ) { advanced = false }
-                studioModeChoice(
-                    title: tr("Advanced", "Avansert"),
-                    subtitle: tr("Every detail", "Dag for dag"),
-                    symbol: "slider.horizontal.3",
-                    selected: advanced
-                ) { advanced = true }
-            }
-            LazyVGrid(
                 columns: [GridItem(.adaptive(minimum: 148, maximum: 370), spacing: 9)],
                 spacing: 9
             ) {
@@ -308,7 +285,7 @@ struct ATHLTHTrainPlanPremiumView: View {
                     .minimumScaleFactor(0.80)
                     .frame(maxWidth: .infinity, minHeight: 52)
                     .foregroundStyle(graphite)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 15))
+                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 15))
                     .overlay {
                         RoundedRectangle(cornerRadius: 15)
                             .strokeBorder(line.opacity(0.8), lineWidth: 1)
@@ -679,7 +656,7 @@ struct ATHLTHTrainPlanPremiumView: View {
                     .frame(minHeight: 44)
                 }
             }
-            .background(.white.opacity(0.85), in: Capsule())
+            .background(ATHLTHPlanDesign.surface, in: Capsule())
             .overlay {
                 Capsule().strokeBorder(line.opacity(0.55), lineWidth: 0.6)
             }
@@ -722,7 +699,7 @@ struct ATHLTHTrainPlanPremiumView: View {
                 Image(systemName: "rectangle.grid.1x2")
                     .font(.system(size: 17, weight: .medium))
                     .frame(width: 44, height: 44)
-                    .background(.white.opacity(0.85), in: Circle())
+                    .background(ATHLTHPlanDesign.surface, in: Circle())
             }
             .buttonStyle(.plain)
             .foregroundStyle(graphite)
@@ -1199,7 +1176,7 @@ struct ATHLTHTrainPlanPremiumView: View {
                             .buttonStyle(.plain)
                         }
                         .padding(13)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 18))
+                        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 18))
                     }
                 }
                 .padding(16)
@@ -1298,7 +1275,7 @@ struct ATHLTHTrainPlanPremiumView: View {
                         .foregroundStyle(secondaryInk)
                     }
                     .padding(13)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 16))
                     HStack(spacing: 2) {
                         ForEach(0..<4, id: \.self) { index in
                             let title = [
@@ -1315,7 +1292,7 @@ struct ATHLTHTrainPlanPremiumView: View {
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.75)
                                     .frame(maxWidth: .infinity, minHeight: 35)
-                                    .background(planDetailTab == index ? .white : .clear,
+                                    .background(planDetailTab == index ? ATHLTHPlanDesign.surface : .clear,
                                                 in: RoundedRectangle(cornerRadius: 10))
                             }
                             .buttonStyle(.plain)
@@ -1446,7 +1423,7 @@ struct ATHLTHTrainPlanPremiumView: View {
             }
         }
         .padding(13)
-        .background(.white, in: RoundedRectangle(cornerRadius: 16))
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 16))
     }
 
         // Personal plan collection. Status comes from the real plan library and
@@ -1471,7 +1448,7 @@ struct ATHLTHTrainPlanPremiumView: View {
                                     .minimumScaleFactor(0.8)
                                     .foregroundStyle(index == myPlansTab ? Color.white : graphite)
                                     .frame(maxWidth: .infinity, minHeight: 34)
-                                    .background(index == myPlansTab ? warmGold : .white,
+                                    .background(index == myPlansTab ? warmGold : ATHLTHPlanDesign.surface,
                                                 in: Capsule())
                             }
                             .buttonStyle(.plain)
@@ -1560,7 +1537,7 @@ struct ATHLTHTrainPlanPremiumView: View {
                                         showingOriginalPlanManager = true
                                     }
                             }
-                            .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 16))
                         } else {
                             referencePlanCollectionEmpty(
                                 tr("No active plan", "Ingen aktiv plan"),
@@ -1625,7 +1602,7 @@ struct ATHLTHTrainPlanPremiumView: View {
                                     }
                                     .foregroundStyle(graphite)
                                     .padding(9)
-                                    .background(.white,
+                                    .background(ATHLTHPlanDesign.surface,
                                                 in: RoundedRectangle(cornerRadius: 15))
                                 }
                                 .buttonStyle(.plain)
@@ -1746,7 +1723,7 @@ struct ATHLTHTrainPlanPremiumView: View {
                     .foregroundStyle(selected ? Color.white : graphite)
                     .frame(maxWidth: .infinity, minHeight: 67)
                     .background(
-                        selected ? warmGold : Color.white.opacity(0.85),
+                        selected ? warmGold : ATHLTHPlanDesign.surface,
                         in: RoundedRectangle(cornerRadius: 12)
                     )
                     .overlay {
@@ -1802,9 +1779,6 @@ struct ATHLTHTrainPlanPremiumView: View {
                 focusedPlanID = planID
                 browsingMyPlans = false
                 selectedWeekIndex = 0
-                if let created = session.trainingPlan(withID: planID) {
-                    advanced = created.builderProfile?.mode == .advanced
-                }
                 pendingCreatedPlanID = nil
             }
         }) {
@@ -2178,7 +2152,6 @@ struct ATHLTHTrainPlanPremiumView: View {
                 selectedWeekIndex = nil
                 selectedDayID = nil
                 if let currentPlan = plan {
-                    advanced = currentPlan.builderProfile?.mode == .advanced
                 }
             }
             Button(tr("Cancel", "Avbryt"), role: .cancel) {
@@ -2580,7 +2553,7 @@ struct ATHLTHTrainPlanPremiumView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(selected ? soft : Color.white,
+                .background(selected ? soft : ATHLTHPlanDesign.surface,
                             in: RoundedRectangle(cornerRadius: 17))
             }
         }
@@ -2612,30 +2585,9 @@ struct ATHLTHTrainPlanPremiumView: View {
                 .accessibilityLabel(tr("Create training plan", "Opprett treningsplan"))
             }
 
-            HStack(spacing: 8) {
-                Text(advanced
-                     ? tr("Detailed plan view", "Detaljert planvisning")
-                     : tr("Simple plan overview", "Enkel planoversikt"))
-                    .font(.caption)
-                    .foregroundStyle(secondaryInk)
-                Spacer()
-                Menu {
-                    Button(tr("Simple view", "Enkel visning")) {
-                        advanced = false
-                    }
-                    Button(tr("Detailed view", "Detaljert visning")) {
-                        advanced = true
-                    }
-                } label: {
-                    Label(tr("View options", "Visning"),
-                          systemImage: "slider.horizontal.3")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(graphite)
-                        .padding(.horizontal, 12)
-                        .frame(height: 34)
-                        .background(soft, in: Capsule())
-                }
-            }
+            Text(tr("Your goals, weeks and workouts — in one place.", "Dine mål, uker og økter – samlet på ett sted."))
+                .font(.subheadline)
+                .foregroundStyle(secondaryInk)
         }
     }
 
@@ -2783,7 +2735,7 @@ struct ATHLTHTrainPlanPremiumView: View {
                                     .foregroundStyle(graphite)
                                     .padding(14)
                                     .background(selected ? ATHLTHPlanDesign.selectedSurface :
-                                                .white,
+                                                ATHLTHPlanDesign.surface,
                                                 in: RoundedRectangle(cornerRadius: 14))
                                 }
                                 .buttonStyle(.plain)
