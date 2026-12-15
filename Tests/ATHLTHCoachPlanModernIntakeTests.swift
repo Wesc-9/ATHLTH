@@ -532,4 +532,36 @@ final class ATHLTHCoachPlanModernIntakeTests: XCTestCase {
         XCTAssertEqual(P.enduranceMinutes(requested: 60, evidence: evidence, purpose: .easy, lighter: true), 48)
         XCTAssertEqual(P.enduranceMinutes(requested: 60, evidence: nil, purpose: .easy), 15)
     }
+
+    func testSpecificBicepsGoalRejectsUnrelatedMainExercises() {
+        typealias P = ATHLTHUniversalCoachPolicy
+        func block(_ name: String, muscles: [String], phase: WorkoutPhaseKind = .main) -> WorkoutTemplateBlock {
+            var value = WorkoutTemplateBlock(sequence: 1, kind: .exercise, title: name,
+                exerciseSlug: nil, distanceMeters: nil, repetitions: 10, durationSeconds: nil,
+                targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: phase)
+            value.exerciseSnapshot = ExerciseSnapshot(name: name, instructions: [], primaryMuscles: muscles,
+                equipment: ["Dumbbells"], imageURL: nil)
+            value.setCount = 3
+            return value
+        }
+        let curl = block("Curl", muscles: ["Biceps", "Biceps brachii"])
+        let press = block("Press", muscles: ["Chest", "Triceps"])
+        let warmup = block("Warmup", muscles: ["Shoulders"], phase: .warmup)
+        XCTAssertTrue(P.matchesExclusiveMuscleGoal([warmup, curl], targets: ["Biceps"]))
+        XCTAssertFalse(P.matchesExclusiveMuscleGoal([curl, press], targets: ["Biceps"]))
+        XCTAssertFalse(P.matchesExclusiveMuscleGoal([press], targets: ["Biceps"]))
+        XCTAssertFalse(P.matchesExclusiveMuscleGoal([warmup], targets: ["Biceps"]))
+        XCTAssertEqual(P.directGoalSets([warmup, curl, press], muscle: "Biceps"), 3)
+        XCTAssertEqual(P.directGoalSets([curl, press], muscle: "Triceps"), 3)
+        XCTAssertEqual(P.directGoalSets([press], muscle: "Biceps"), 0)
+    }
+
+    func testComplementaryTrainingRequiresAnExplicitChoice() {
+        var intake = ATHLTHAIProgramIntake()
+        intake.muscleGroups = ["Biceps"]
+        XCTAssertFalse(intake.includesComplementaryTraining)
+        intake.includesComplementaryTraining = true
+        XCTAssertTrue(intake.includesComplementaryTraining)
+        XCTAssertEqual(intake.muscleGroups, ["Biceps"])
+    }
 }
