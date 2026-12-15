@@ -1951,32 +1951,6 @@ struct ATHLTHTournamentCreator: View {
                 inlineCardioEditor(activity)
             }
             HStack(spacing: 12) {
-                if !cardio.isEmpty {
-                    Menu {
-                        ForEach(cardio) { activity in
-                            Button(activity == .walking ? "Gå" : activity.title, systemImage: activity.symbol) {
-                                inlineCardioActivity = activity
-                                inlineCardioChoice = .ordinary
-                                convertingLibraryID = nil
-                                editingMeasure = ATHLTHCompetitionMeasureDraft(activity: activity, measure: .fastestDistance)
-                            }
-                        }
-                        if allowedActivities.contains(.strength) {
-                            Button("Styrke fra bibliotek", systemImage: "dumbbell") {
-                                openExercisePicker(templates: false, activity: .strength)
-                            }
-                        }
-                    } label: {
-                        Label("Fra bunnen av", systemImage: "plus")
-                            .font(.caption.weight(.semibold))
-                            .frame(minHeight: 44)
-                    }.disabled(!enabled)
-                } else if allowedActivities.contains(.strength) {
-                    Button { openExercisePicker(templates: false, activity: .strength) } label: {
-                        Label("Fra bunnen av", systemImage: "plus")
-                            .font(.caption.weight(.semibold)).frame(minHeight: 44)
-                    }.disabled(!enabled)
-                }
                 Spacer(minLength: 4)
                 Menu {
                     Button("Bygg med Coach", systemImage: "sparkles") { openCompetitionCoach(replacing: false) }
