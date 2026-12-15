@@ -417,26 +417,44 @@ enum ATHLTHDirectMessagePresentationPolicy {
         canBeginReplyPan(x: x, y: y) && x >= 68 && abs(y) <= 24
     }
 
-    static func workoutEventsChanged(_ previous: [DirectMessageRecord], _ updated: [DirectMessageRecord]) -> Bool {
-        func signatures(_ messages: [DirectMessageRecord]) -> [WorkoutEventSignature] {
-            messages.compactMap { message in
-                guard message.attachmentKind == .workout, [2, 3, 5, 6].contains(message.shareVersion) else { return nil }
-                return WorkoutEventSignature(id: message.id, conversation: message.conversationID,
-                    sender: message.senderID, recipient: message.recipientID, source: message.sourceObjectID,
-                    sourceOwner: message.sourceOwnerID, version: message.shareVersion, createdAt: message.createdAt,
-                    deletedAt: message.deletedAt, payload: message.attachmentPayload)
-            }
-        }
-        return signatures(previous) != signatures(updated)
+    static func shouldFollowDuringUpdate(nearBottom: Bool, ownSend: Bool, scrolling: Bool) -> Bool {
+        ownSend || (nearBottom && !scrolling)
     }
 
-    private struct WorkoutEventSignature: Equatable {
+    static func workoutEventsChanged(_ previous: [DirectMessageRecord], _ updated: [DirectMessageRecord]) -> Bool {
+        let relevant: (DirectMessageRecord) -> Bool = {
+            $0.attachmentKind == .workout && [2, 3, 5, 6].contains($0.shareVersion)
+        }
+        return signatures(previous, including: relevant) != signatures(updated, including: relevant)
+    }
+
+    static func cardEventsChanged(_ previous: [DirectMessageRecord], _ updated: [DirectMessageRecord]) -> Bool {
+        let relevant: (DirectMessageRecord) -> Bool = {
+            $0.attachmentKind == .workout || $0.attachmentKind == .challenge
+        }
+        return signatures(previous, including: relevant) != signatures(updated, including: relevant)
+    }
+
+    private static func signatures(_ messages: [DirectMessageRecord],
+                                   including: (DirectMessageRecord) -> Bool) -> [CardEventSignature] {
+        messages.compactMap { message in
+            guard including(message) else { return nil }
+            return CardEventSignature(id: message.id, conversation: message.conversationID,
+                sender: message.senderID, recipient: message.recipientID, source: message.sourceObjectID,
+                sourceOwner: message.sourceOwnerID, kind: message.attachmentKindRaw,
+                version: message.shareVersion, createdAt: message.createdAt,
+                deletedAt: message.deletedAt, payload: message.attachmentPayload)
+        }
+    }
+
+    private struct CardEventSignature: Equatable {
         let id: UUID
         let conversation: UUID
         let sender: UUID
         let recipient: UUID
         let source: UUID?
         let sourceOwner: UUID?
+        let kind: String?
         let version: Int
         let createdAt: Date
         let deletedAt: Date?

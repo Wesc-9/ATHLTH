@@ -188,4 +188,22 @@ final class ATHLTHDirectMessagePresentationTests: XCTestCase {
         XCTAssertTrue(ATHLTHDirectMessagePresentationPolicy.workoutEventsChanged([first, workout], [first]))
     }
 
+
+    func testIncomingUpdatesDoNotTakeOverAnActiveScroll() {
+        let policy = ATHLTHDirectMessagePresentationPolicy.self
+        XCTAssertFalse(policy.shouldFollowDuringUpdate(nearBottom: true, ownSend: false, scrolling: true))
+        XCTAssertFalse(policy.shouldFollowDuringUpdate(nearBottom: false, ownSend: false, scrolling: false))
+        XCTAssertTrue(policy.shouldFollowDuringUpdate(nearBottom: true, ownSend: false, scrolling: false))
+        XCTAssertTrue(policy.shouldFollowDuringUpdate(nearBottom: false, ownSend: true, scrolling: true))
+    }
+
+    func testTextUpdatesLeaveExistingTrainingCardProjectionValid() {
+        let a = UUID(), b = UUID(), thread = UUID(), now = Date()
+        let message = row(sender: a, recipient: b, thread: thread, at: now)
+        let workout = row(sender: a, recipient: b, thread: thread, at: now, kind: "workout", version: 2)
+        let proposal = row(sender: b, recipient: a, thread: thread, at: now, kind: "challenge", version: 3)
+        XCTAssertFalse(ATHLTHDirectMessagePresentationPolicy.cardEventsChanged([workout], [message, workout]))
+        XCTAssertTrue(ATHLTHDirectMessagePresentationPolicy.cardEventsChanged([workout], [workout, proposal]))
+    }
+
 }

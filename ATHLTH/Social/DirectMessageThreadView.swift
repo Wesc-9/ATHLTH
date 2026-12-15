@@ -389,13 +389,14 @@ struct DirectMessageThreadView: View {
     private func sharedRoomPhase(for invitation: DirectMessageRecord) -> SocialWorkoutExecutionPhase? {
         guard invitation.attachmentKind == .workout, invitation.shareVersion == 2,
               let id = invitation.sourceObjectID else { return nil }
-        return renderMemo.roomPhase(source: id, creator: invitation.senderID, rooms: social.workoutSessions)
+        return renderMemo.roomPhase(source: id, creator: invitation.senderID)
     }
 
     private var nextSharedWorkout: ThreadPinnedWorkout? {
         guard let conversationID, currentConversation?.requestStatus == .accepted,
               session.signedIn, !session.previewModeEnabled else { return nil }
         let messages = messaging.messages(in: conversationID)
+        renderMemo.prepareRoomIndex(social.workoutSessions)
         return renderMemo.pinned(messages: messages, rooms: social.workoutSessions, owner: session.profile.userID, friend: friend.userID) {
             let grouped = Dictionary(grouping: messages, by: \.sourceObjectID)
             return messages.compactMap { invitation -> ThreadPinnedWorkout? in
@@ -664,6 +665,7 @@ struct DirectMessageThreadView: View {
     private func messagesView(_ conversationID: UUID) -> some View {
         let messages = messaging.messages(in: conversationID)
         let ownProfile = currentUserProfileCard
+        let _ = renderMemo.prepareRoomIndex(social.workoutSessions)
         // Reuse the timeline and attachment indexes until the underlying
         // message/challenge data changes, not on every scroll or composer update.
         let fullTimeline = renderMemo.timeline(
@@ -970,8 +972,8 @@ struct DirectMessageThreadView: View {
             }
             .onChange(of: timeline.last?.id) { _, _ in
                 guard restoredReadingPosition else { return }
-                if ATHLTHDirectMessageDisplayPolicy.shouldFollowLatest(
-                    wasNearBottom: nearThreadBottom, ownSend: pendingOwnSendScroll) {
+                if ATHLTHDirectMessagePresentationPolicy.shouldFollowDuringUpdate(
+                    nearBottom: nearThreadBottom, ownSend: pendingOwnSendScroll, scrolling: threadScroll.isScrolling) {
                     pendingOwnSendScroll = false
                     withAnimation(.easeOut(duration: 0.2)) {
                         proxy.scrollTo("thread-bottom", anchor: .bottom)
@@ -2233,7 +2235,9 @@ struct DirectMessageThreadView: View {
                 guard ownsThread() else { break }
 
                 guard scenePhase == .active, ATHLTHNetworkAvailability.permitsNetworkAttempt else { continue }
-                if ATHLTHDirectMessageRefreshPolicy.shouldPoll(
+                // Realtime invalidations still refresh; only optional safety
+                // polling is postponed during a finger-driven scroll.
+                if !threadScroll.isScrolling && ATHLTHDirectMessageRefreshPolicy.shouldPoll(
                     realtimeConnected: realtimeConnected,
                     elapsed: Date().timeIntervalSince(lastSafetyPoll)) {
                     lastSafetyPoll = Date()
@@ -2242,7 +2246,7 @@ struct DirectMessageThreadView: View {
                 }
 
                 pollTick += 1
-                if pollTick.isMultiple(of: 15) {
+                if pollTick.isMultiple(of: 15) && !threadScroll.isScrolling {
                     await social
                         .refreshChallenges(
                             challengeStore:
@@ -3345,8 +3349,7 @@ private final class ThreadRenderMemo {
         }
     }
 
-    func roomPhase(source: UUID, creator: UUID, rooms: [SocialWorkoutSessionRecord]) -> SocialWorkoutExecutionPhase? {
-        prepareRoomIndex(rooms)
+    func roomPhase(source: UUID, creator: UUID) -> SocialWorkoutExecutionPhase? {
         return roomsBySource[RoomKey(source: source, creator: creator)]?.resolvedWorkoutPhase
     }
 
@@ -3397,33 +3400,36 @@ private final class ThreadRenderMemo {
                   messages: [DirectMessageRecord], challenges: [ATHLTHChallenge],
                   norwegian: Bool, build: () -> [ThreadTimelineItem]) -> [ThreadTimelineItem] {
         let now = Date()
-        let messageChanged = self.conversation != conversation || self.owner != owner ||
-            self.friend != friend || self.messages != messages
-        let challengeChanged = self.challenges != challenges || self.conversation != conversation ||
-            self.owner != owner || self.friend != friend
+        let contextChanged = self.conversation != conversation || self.owner != owner || self.friend != friend
+        let messageChanged = contextChanged || self.messages != messages
+        let challengeChanged = contextChanged || self.challenges != challenges
         if messageChanged {
+            let attachmentsChanged = contextChanged || ATHLTHDirectMessagePresentationPolicy.cardEventsChanged(self.messages, messages)
             self.conversation = conversation
             self.owner = owner
             self.friend = friend
             self.messages = messages
             messagesByID = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { _, newest in newest })
-            workouts = messages.filter { $0.attachmentKind == .workout }
-            workoutsBySource.removeAll(keepingCapacity: true)
-            for workout in workouts {
-                if let source = workout.sourceObjectID {
-                    workoutsBySource[source, default: []].append(workout)
+            if attachmentsChanged {
+                workouts = messages.filter { $0.attachmentKind == .workout }
+                workoutsBySource.removeAll(keepingCapacity: true)
+                for workout in workouts {
+                    if let source = workout.sourceObjectID {
+                        workoutsBySource[source, default: []].append(workout)
+                    }
+                }
+                challengeMessages = messages.filter { $0.attachmentKind == .challenge }
+                rowDetails.removeAll(keepingCapacity: true)
+            }
+            // Cache lifetime is bounded to the current account and loaded window.
+            if contextChanged {
+                decoded.removeAll(keepingCapacity: true)
+            } else {
+                decoded = decoded.filter { id, entry in
+                    guard let current = messagesByID[id], current.deletedAt == nil else { return false }
+                    return current.attachmentPayload == entry.payload
                 }
             }
-            let nextChallengeMessages = messages.filter { $0.attachmentKind == .challenge }
-            // A plain text message or receipt cannot invalidate the decoded
-            // training payloads of every existing card. Preserve unchanged
-            // snapshots, but discard removed or retracted messages.
-            decoded = decoded.filter { id, entry in
-                guard let current = messagesByID[id], current.deletedAt == nil else { return false }
-                return current.attachmentPayload == entry.payload
-            }
-            challengeMessages = nextChallengeMessages
-            rowDetails.removeAll(keepingCapacity: true)
         }
         if challengeChanged {
             self.challenges = challenges
