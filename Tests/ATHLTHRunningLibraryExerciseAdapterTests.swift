@@ -200,6 +200,27 @@ final class ATHLTHRunningLibraryExerciseAdapterTests: XCTestCase {
         }
     }
 
+    func testCanonicalCardioNormalizationPreservesBoundAndCustomReferences() {
+        var source = libraryStep("Run")
+        source.kind = .run
+        source.phase = .recovery
+        source.activityTag = "active_recovery"
+        source.cardioActivity = .walking
+        source.durationSeconds = 90
+        source.targetHeartRateZone = 2
+        source.exerciseID = UUID()
+        XCTAssertEqual(ATHLTHCardioRecipePolicy.normalize(source), source)
+
+        source.exerciseID = nil
+        source.exerciseSlug = "custom-cardio"
+        XCTAssertEqual(ATHLTHCardioRecipePolicy.normalize(source), source)
+
+        source.exerciseSlug = nil
+        var expected = source
+        expected.exerciseSlug = "walking"
+        XCTAssertEqual(ATHLTHCardioRecipePolicy.normalize(source), expected)
+    }
+
     func testPassiveRecoveryDoesNotAcquireAnExerciseOrInventTime() {
         var source = libraryStep("Recovery")
         source.kind = .rest

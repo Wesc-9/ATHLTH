@@ -336,6 +336,16 @@ enum ATHLTHCardioRecipePolicy {
                 }
             }
         }
+        // Legacy templates may carry a generic native running slug even
+        // after the author explicitly selected walking or treadmill cardio.
+        // Reconcile only portable native references without a bound exercise,
+        // custom snapshot or route; keep all authored targets and identity.
+        if block.exerciseID == nil, block.exerciseSnapshot == nil, block.routeID == nil,
+           (block.cardioActivity == .walking || block.cardioActivity == .running),
+           let slug = block.exerciseSlug,
+           ATHLTHIntervalCardioExercise.allCases.contains(where: { $0.slug == slug }) {
+            block.exerciseSlug = ATHLTHIntervalCardioExercise(block: block).slug
+        }
         return ATHLTHIntervalCardioExercise.addingMissingReference(block, includeOrdinaryRuns: true)
     }
 

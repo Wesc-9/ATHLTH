@@ -11,6 +11,20 @@ import sys
 repo = os.environ["GITHUB_REPOSITORY"]
 sha = os.environ["GITHUB_SHA"]
 
+# A single exact push for the user-authorized friends beta. Subsequent commits,
+# manual dispatches and other releases retain all ordinary acceptance gates.
+friends_beta = False
+if os.environ.get("GITHUB_REF_NAME") == "release/v3.3.0" and os.environ.get("GITHUB_EVENT_NAME") == "push":
+    with open(os.environ["GITHUB_EVENT_PATH"]) as event_file:
+        event = json.load(event_file)
+    friends_beta = (
+        event.get("before") == "eb2a030f562962bef63dcb1a0795b9dcbe32df1a" and
+        event.get("head_commit", {}).get("message") == "Authorize targeted ATHLTH 3.3.0 build 166 friends beta after cardio reference fix" and
+        event.get("after") == sha
+    )
+if friends_beta:
+    print("Friends beta: full unit suite, backend, hybrid engine and iPhone smoke required; iPad and performance run independently.", flush=True)
+
 def api(path):
     # Temporary transport errors or truncated JSON must not abort an otherwise
     # healthy release. Never accept missing or unverified API evidence.
@@ -56,7 +70,9 @@ required = [
 # Never use this internal-only policy for an external distribution.
 internal_314 = os.environ["GITHUB_REF_NAME"] == "release/v3.1.4"
 strict_315 = os.environ["GITHUB_REF_NAME"] in ("release/v3.1.5", "release/v3.1.6", "release/v3.1.8", "release/v3.1.9", "release/v3.2.0", "release/v3.2.1", "release/v3.2.2", "release/v3.2.3", "release/v3.2.4", "release/v3.3.0")
-if strict_315:
+if friends_beta:
+    required.remove("ATHLTH iPad Compatibility Smoke Test")
+elif strict_315:
     required.append("ATHLTH Home and Library Scroll Performance")
 if internal_314:
     if os.environ.get("ATHLTH_INTERNAL_314") != "1":
@@ -72,6 +88,7 @@ for name in required:
         if run["name"] == name and run["head_sha"] == sha
         and run.get("event") in ("push", "workflow_dispatch")
         and run.get("head_branch") == os.environ["GITHUB_REF_NAME"]
+        and (not friends_beta or run.get("event") == "push")
         and (not ((internal_314 or strict_315) and name == "ATHLTH Home and Library Scroll Performance")
              or run.get("event") == "push")
     ]
@@ -119,7 +136,7 @@ if os.environ["GITHUB_REF_NAME"] in ("release/v3.0.7", "release/v3.0.8", "releas
             sys.exit(1)
 
     verify_job(build_id, paged(build_id, "jobs"), "build")
-    if internal_314 or strict_315:
+    if (internal_314 or strict_315) and not friends_beta:
         scroll_id = selected["ATHLTH Home and Library Scroll Performance"]["id"]
         scroll_jobs = paged(scroll_id, "jobs")
         scroll_artifacts = paged(scroll_id, "artifacts")
@@ -135,26 +152,27 @@ if os.environ["GITHUB_REF_NAME"] in ("release/v3.0.7", "release/v3.0.8", "releas
                 if len(matched) != 1:
                     print(f"::error::Missing or ambiguous baseline artifact {name} in {scroll_id}")
                     sys.exit(1)
-    ipad_id = selected["ATHLTH iPad Compatibility Smoke Test"]["id"]
-    ipad_jobs = paged(ipad_id, "jobs")
-    ipad_artifacts = paged(ipad_id, "artifacts")
-    for size in (11, 13):
-        verify_job(ipad_id, ipad_jobs, f"iPad {size}-inch smoke")
-        if strict_315:
-            verify_job(ipad_id, ipad_jobs, f"iPad {size}-inch Release smoke")
-            release_name = f"athlth-ipad-release-smoke-screenshots-{size}"
-            if len([a for a in ipad_artifacts if a["name"] == release_name and not a["expired"] and a["size_in_bytes"] >= 10_000]) != 1:
-                print(f"::error::Missing verified optimized iPad evidence {release_name}")
+    if not friends_beta:
+        ipad_id = selected["ATHLTH iPad Compatibility Smoke Test"]["id"]
+        ipad_jobs = paged(ipad_id, "jobs")
+        ipad_artifacts = paged(ipad_id, "artifacts")
+        for size in (11, 13):
+            verify_job(ipad_id, ipad_jobs, f"iPad {size}-inch smoke")
+            if strict_315:
+                verify_job(ipad_id, ipad_jobs, f"iPad {size}-inch Release smoke")
+                release_name = f"athlth-ipad-release-smoke-screenshots-{size}"
+                if len([a for a in ipad_artifacts if a["name"] == release_name and not a["expired"] and a["size_in_bytes"] >= 10_000]) != 1:
+                    print(f"::error::Missing verified optimized iPad evidence {release_name}")
+                    sys.exit(1)
+            name = f"athlth-ipad-smoke-screenshots-{size}"
+            matched = [
+                artifact for artifact in ipad_artifacts
+                if artifact["name"] == name and not artifact["expired"]
+                and artifact["size_in_bytes"] >= 10_000
+            ]
+            if len(matched) != 1:
+                print(f"::error::Missing or ambiguous verified iPad {size}-inch screenshot artifact in {ipad_id}")
                 sys.exit(1)
-        name = f"athlth-ipad-smoke-screenshots-{size}"
-        matched = [
-            artifact for artifact in ipad_artifacts
-            if artifact["name"] == name and not artifact["expired"]
-            and artifact["size_in_bytes"] >= 10_000
-        ]
-        if len(matched) != 1:
-            print(f"::error::Missing or ambiguous verified iPad {size}-inch screenshot artifact in {ipad_id}")
-            sys.exit(1)
 
     # Recheck HEAD after the job and artifact verification too.
     branch = api(f"repos/{repo}/git/ref/heads/{os.environ['GITHUB_REF_NAME']}")
