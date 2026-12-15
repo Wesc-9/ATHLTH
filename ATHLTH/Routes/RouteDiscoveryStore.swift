@@ -405,7 +405,7 @@ final class SupabaseRouteDiscoveryService {
         }
     }
 
-    func publish(_ route: TrainingRoute) async throws {
+    func publish(_ route: TrainingRoute, insertOnly: Bool = false) async throws {
         // Sanitize at the final outbound boundary. UI-only cropping would
         // still expose the original GPS trace through community_routes.
         guard let shared = ATHLTHRouteHomePrivacyPolicy.sharedVersion(of: route)
@@ -441,10 +441,42 @@ final class SupabaseRouteDiscoveryService {
             }()
         )
 
-        try await client
-            .from("community_routes")
-            .upsert(payload, onConflict: "id")
-            .execute()
+        if insertOnly {
+            // Never overwrite a concurrent update or a more restrictive
+            // visibility setting during background reconciliation.
+            try await client.from("community_routes").insert(payload).execute()
+        } else {
+            try await client.from("community_routes").upsert(payload, onConflict: "id").execute()
+        }
+    }
+
+    private struct ExistingPublicationID: Decodable { let id: UUID }
+    private struct HistoricalReview: Decodable { let item_id: UUID }
+
+    func repairMissingPublications(_ routes: [TrainingRoute], ownerID: UUID) async throws {
+        let candidates = routes.filter {
+            $0.ownerID == ownerID && $0.visibility != .privateOnly &&
+            ATHLTHPersonalSharePolicy.route($0, ownerID: ownerID)
+        }
+        guard !candidates.isEmpty else { return }
+        let ids = candidates.map { $0.id.uuidString.lowercased() }
+        let existing: [ExistingPublicationID] = try await client.from("community_routes")
+            .select("id").eq("owner_id", value: ownerID).in("id", values: ids).execute().value
+        let existingIDs = Set(existing.map(\.id))
+        let missing = candidates.filter { !existingIDs.contains($0.id) }
+        guard !missing.isEmpty else { return }
+        let history: [HistoricalReview] = try await client.from("athlth_marketplace_review_versions")
+            .select("item_id").eq("source_type", value: "community_route")
+            .eq("owner_id", value: ownerID)
+            .in("item_id", values: missing.map { $0.id.uuidString.lowercased() }).execute().value
+        let historicalIDs = Set(history.map(\.item_id))
+        for route in missing where !historicalIDs.contains(route.id) {
+            try Task.checkCancellation()
+            // Previously reviewed/deleted routes are not resurrected. Existing
+            // records are never changed by the automatic repair.
+            do { try await publish(route, insertOnly: true) }
+            catch { continue }
+        }
     }
 
     func remove(routeID: UUID) async throws {
@@ -474,6 +506,10 @@ final class RouteDiscoveryStore: ObservableObject {
     private var searchGeneration: UInt64 = 0
     private var nearbyGeneration: UInt64 = 0
     private var viewportTask: Task<Void, Never>?
+    private var repairAccount: UUID?
+    private var repairCursor = 0
+    private var lastRepairAt: Date?
+    private var repairingPublications = false
 
     init(
         service: SupabaseRouteDiscoveryService =
@@ -666,6 +702,31 @@ final class RouteDiscoveryStore: ObservableObject {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    func reconcileMissingPublications(_ ownedRoutes: [TrainingRoute], ownerID: UUID) async {
+        guard !repairingPublications else { return }
+        if repairAccount != ownerID {
+            repairAccount = ownerID
+            repairCursor = 0
+            lastRepairAt = nil
+        }
+        if let lastRepairAt, Date().timeIntervalSince(lastRepairAt) < 300 { return }
+        let eligible = ownedRoutes.filter {
+            $0.ownerID == ownerID && $0.visibility != .privateOnly &&
+            ATHLTHPersonalSharePolicy.route($0, ownerID: ownerID)
+        }.sorted { $0.id.uuidString < $1.id.uuidString }
+        guard !eligible.isEmpty else { return }
+        if repairCursor >= eligible.count { repairCursor = 0 }
+        let batch = Array(eligible.dropFirst(repairCursor).prefix(20))
+        repairingPublications = true
+        defer { repairingPublications = false }
+        do {
+            try await service.repairMissingPublications(batch, ownerID: ownerID)
+            guard !Task.isCancelled, repairAccount == ownerID else { return }
+            repairCursor += batch.count
+            lastRepairAt = Date()
+        } catch { lastRepairAt = Date() }
     }
 
     func syncOwnedPublicRoutes(
