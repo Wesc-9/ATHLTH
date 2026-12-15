@@ -1,3 +1,11 @@
+# ACTIVE ATHLTH DEVELOPMENT (2026-12-15 — 3.3.0)
+- Active release: `release/v3.3.0`, marketing version 3.3.0, build 166. User explicitly elected to abandon the pending 3.2.4 release and continue from its latest source commit `6e3ba4da0099193f9258580dabc6dc822ebc5ca4`. It is a development baseline, not a verified TestFlight build. Preserve release/v3.2.4 at this snapshot and all earlier locked versions; do not upload or modify older versions.
+- All six exact-commit release checks remain mandatory, plus signed archive, PCC entitlement and Apple acceptance verification. Branch creation must not initiate TestFlight upload. New TestFlight authorization is separate.
+- PCC is optional and explicitly selected per eligible Coach request. No health history, personal exercise names, chat transcripts, raw location or partner data goes to PCC. The model only selects among locally validated official-catalog recipes. Default planning and live workouts stay local/rule-based, preserving all existing privacy, consent and single workout ownership checks.
+- Confirm availability and actual signed-device PCC calls; simulated tests cannot establish service availability. Do not claim Apple provisioning or upload succeeded before verified evidence.
+
+---
+
 # ACTIVE ATHLTH DEVELOPMENT (2026-12-13 — 3.2.4)
 
 - Current active development: `release/v3.2.4` (build 164). All new source, fixes, tests and workflow changes belong exclusively to this branch. This section supersedes historical active-version instructions below.

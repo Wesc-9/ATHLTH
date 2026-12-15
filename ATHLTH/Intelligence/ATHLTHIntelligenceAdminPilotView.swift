@@ -22,8 +22,9 @@ struct ATHLTHIntelligenceAdminPilotView: View {
                     value: ATHLTHIntelligenceEngine.isLocalAvailable
                         ? tr("Available", "Tilgjengelig") : tr("Unavailable", "Ikke tilgjengelig"))
                 LabeledContent("Apple · Private Cloud Compute",
-                    value: tr("Awaiting access", "Avventer tilgang"))
-                Toggle(tr("Enable local test", "Aktiver lokal test"), isOn: $enabled)
+                    value: ATHLTHIntelligenceEngine.isCloudAvailable
+                        ? tr("Available", "Tilgjengelig") : tr("Unavailable", "Ikke tilgjengelig"))
+                Toggle(tr("Enable AI diagnostics", "Aktiver AI-diagnostikk"), isOn: $enabled)
                     .disabled(busy)
                 Toggle(tr("Pilot: daily recommendation", "Pilot: dagens anbefaling"), isOn: $recommendationPilot)
                 Text(tr("Only administrators can request a local wording selection from the daily recommendation details. No new training advice is generated.",
@@ -35,20 +36,29 @@ struct ATHLTHIntelligenceAdminPilotView: View {
                         "Kun fiktivt eksempel. Ingen helsedata eller ekstern reserveleverandør."))
                     .font(.caption).foregroundStyle(.secondary)
                 Button {
-                    run()
+                    run(cloud: false)
                 } label: {
                     if busy { ProgressView() }
                     else { Label(tr("Run local test", "Kjør lokal test"), systemImage: "sparkles") }
                 }
                 .disabled(!enabled || busy || !ATHLTHIntelligenceEngine.isLocalAvailable)
+                Button {
+                    run(cloud: true)
+                } label: {
+                    Label(tr("Test Apple PCC", "Test Apple PCC"), systemImage: "cloud")
+                }
+                .disabled(!enabled || busy || !ATHLTHIntelligenceEngine.isCloudAvailable)
+                Text(tr("PCC sends only the fictional test sentence to Apple.", "PCC sender kun den fiktive testsetningen til Apple."))
+                    .font(.caption).foregroundStyle(.secondary)
                 if let result {
+                    LabeledContent(tr("Model", "Modell"), value: result.provider.title)
                     LabeledContent(tr("Response time", "Svartid"),
                                    value: "\(result.elapsedMilliseconds) ms")
                     Text(result.text).font(.subheadline)
                 }
                 if failed {
-                    Text(tr("The local test failed or did not pass validation.",
-                            "Den lokale testen feilet eller bestod ikke valideringen."))
+                    Text(tr("The model test failed or did not pass validation.",
+                            "Modelltesten feilet eller bestod ikke valideringen."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -67,7 +77,7 @@ struct ATHLTHIntelligenceAdminPilotView: View {
         }
     }
 
-    private func run() {
+    private func run(cloud: Bool) {
         guard isAdministrator, enabled, !busy else { return }
         busy = true
         failed = false
@@ -75,8 +85,14 @@ struct ATHLTHIntelligenceAdminPilotView: View {
         task = Task { @MainActor in
             defer { busy = false; task = nil }
             do {
-                let value = try await ATHLTHIntelligenceEngine.runLocalDiagnostic(
-                    enabled: enabled, isAdministrator: isAdministrator, norwegian: norwegian)
+                let value: ATHLTHIntelligenceDiagnosticResult
+                if cloud {
+                    value = try await ATHLTHIntelligenceEngine.runCloudDiagnostic(
+                        enabled: enabled, isAdministrator: isAdministrator, norwegian: norwegian)
+                } else {
+                    value = try await ATHLTHIntelligenceEngine.runLocalDiagnostic(
+                        enabled: enabled, isAdministrator: isAdministrator, norwegian: norwegian)
+                }
                 if !Task.isCancelled { result = value }
             } catch is CancellationError {
                 // Closing the admin view must not surface a failure.

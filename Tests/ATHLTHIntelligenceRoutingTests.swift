@@ -17,7 +17,22 @@ final class ATHLTHIntelligenceRoutingTests: XCTestCase {
         XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .recoveryInsight), .rules)
         XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .recoveryInsight, localAvailable: true), .appleLocal)
         XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .realtimeConversation), .openAIRealtime)
-        XCTAssertFalse(ATHLTHIntelligenceRoutingPolicy.cloudEnabled)
+        XCTAssertTrue(ATHLTHIntelligenceRoutingPolicy.cloudEnabled)
+    }
+
+    func testCloudWorkoutSelectionRequiresExplicitRequestAndFallsBackLocally() {
+        for cloud in [false, true] {
+            for local in [false, true] {
+                XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.workoutSelectionProviders(
+                    explicitCloudRequest: false, cloudAvailable: cloud, localAvailable: local),
+                    local ? [.appleLocal, .rules] : [.rules])
+                var expected: [ATHLTHIntelligenceProvider] = cloud ? [.appleCloud] : []
+                if local { expected.append(.appleLocal) }
+                expected.append(.rules)
+                XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.workoutSelectionProviders(
+                    explicitCloudRequest: true, cloudAvailable: cloud, localAvailable: local), expected)
+            }
+        }
     }
 
     func testLocalDiagnosticNeverFallsBackToRemote() {

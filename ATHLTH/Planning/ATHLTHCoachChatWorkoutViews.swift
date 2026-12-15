@@ -46,6 +46,8 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
     let intake: ATHLTHCoachChatWorkoutIntake
     let onChange: (ATHLTHCoachChatWorkoutIntake) -> Void
     let onGenerate: (ATHLTHCoachChatWorkoutIntake) -> Void
+    var onGenerateWithCloud: ((ATHLTHCoachChatWorkoutIntake) -> Void)? = nil
+    @State private var confirmingCloud = false
     private func binding<T>(_ key: WritableKeyPath<ATHLTHCoachChatWorkoutIntake, T>) -> Binding<T> {
         Binding(get: { intake[keyPath: key] }, set: { value in
             var updated = intake
@@ -230,6 +232,24 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
                 Text(workoutText("Submit", "Send inn skjema")).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity)
             }.buttonStyle(.borderedProminent).tint(ATHLTHTrainDesign.bronze)
              .disabled(intake.treadmillMinutes != nil && (intake.place != .gym || intake.forTogether == true || !intake.isStrengthFocus))
+            if let onGenerateWithCloud,
+               ATHLTHIntelligenceRoutingPolicy.supportsCloudWorkoutSelection(intake),
+               ATHLTHIntelligenceEngine.isCloudAvailable {
+                Button { confirmingCloud = true } label: {
+                    Label(workoutText("Compare with Apple PCC", "Sammenlign med Apple PCC"), systemImage: "cloud")
+                        .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity)
+                }.buttonStyle(.bordered).tint(ATHLTHTrainDesign.bronze)
+                .confirmationDialog(workoutText("Use Apple Private Cloud Compute?", "Bruke Apple Private Cloud Compute?"),
+                    isPresented: $confirmingCloud, titleVisibility: .visible) {
+                    Button(workoutText("Compare workout options", "Sammenlign øktalternativer")) {
+                        onGenerateWithCloud(intake)
+                    }
+                    Button(workoutText("Cancel", "Avbryt"), role: .cancel) {}
+                } message: {
+                    Text(workoutText("Apple receives your selected goal, duration, experience and official exercise names for this request. No health history, private exercises or chat messages are sent. This draft does not use history-based personalization.",
+                        "Apple mottar valgt mål, varighet, erfaring og offisielle øvelsesnavn for denne forespørselen. Ingen helsehistorikk, private øvelser eller chatmeldinger sendes. Dette utkastet bruker ikke historikkbasert tilpasning."))
+                }
+            }
         }.padding(14).background(.white, in: RoundedRectangle(cornerRadius: 18))
     }
 }

@@ -2216,6 +2216,8 @@ struct RecoveryCoachView: View {
                         persistConversation()
                     }, onGenerate: { confirmed in
                         Task { await generateChatWorkout(confirmed, messageID: message.id) }
+                    }, onGenerateWithCloud: { confirmed in
+                        Task { await generateChatWorkout(confirmed, messageID: message.id, preferCloud: true) }
                     })
                     .disabled(isAsking || intake.submitted)
                 }
@@ -2742,13 +2744,15 @@ struct RecoveryCoachView: View {
     }
 
     @MainActor
-    private func generateChatWorkout(_ intake: ATHLTHCoachChatWorkoutIntake, messageID: UUID) async {
+    private func generateChatWorkout(_ intake: ATHLTHCoachChatWorkoutIntake, messageID: UUID,
+        preferCloud: Bool = false) async {
         let owner = session.profile.userID
         guard !isAsking, session.signedIn, conversationOwnerID == owner, aiConsentApproved,
               messages.first(where: { $0.id == messageID })?.workoutIntake == intake, !intake.submitted else { return }
         isAsking = true
         defer { isAsking = false }
-        let historyAllowed = intake.forTogether != true && CoachHistoryPermission.isEnabled(userID: owner)
+        // PCC is a separately confirmed, non-history-based request.
+        let historyAllowed = !preferCloud && intake.forTogether != true && CoachHistoryPermission.isEnabled(userID: owner)
         let evidence = historyAllowed ? ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: health.workouts) : [:]
         let library = exerciseLibrary.selectableExercises
         let favorites = coachFavorites.coachExerciseIDs(for: owner)
@@ -2761,12 +2765,15 @@ struct RecoveryCoachView: View {
                 recoveryMuscles: recovery)
         }
         var drafts = build(intake)
-        var selectedLocally = false
-        // Compare only valid complete recipes. The original deterministic
-        // result remains the fallback if model availability or generation fails.
+        var selectionProvider: ATHLTHIntelligenceProvider = .rules
+        let selectionProviders = ATHLTHIntelligenceRoutingPolicy.workoutSelectionProviders(
+            explicitCloudRequest: preferCloud, cloudAvailable: preferCloud && ATHLTHIntelligenceEngine.isCloudAvailable,
+            localAvailable: ATHLTHIntelligenceEngine.isLocalAvailable)
+        // Compare only valid complete recipes; deterministic selection is
+        // the fallback if model availability, quota or generation fails.
         if drafts.count == 1, intake.alternatives == 1, intake.forTogether != true, intake.treadmillMinutes == nil,
            intake.focus != .recovery, intake.focus != .running, intake.focus != .walking,
-           ATHLTHIntelligenceEngine.isLocalAvailable {
+           selectionProviders.contains(where: { $0 != .rules }) {
             var exploration = intake
             exploration.alternatives = 3
             let extra = build(exploration)
@@ -2783,11 +2790,25 @@ struct RecoveryCoachView: View {
             if let closest = comparable.max(by: { ($0.workout.durationMinutes ?? 0) < ($1.workout.durationMinutes ?? 0) }) {
                 drafts = [closest]
             }
-            if let choice = try? await ATHLTHIntelligenceEngine.localWorkoutRecipeChoice(
-                comparable.map(ATHLTHCoachWorkoutIntentPatch.recipeSummary), intent: intake),
-               comparable.indices.contains(choice) {
-                drafts = [comparable[choice]]
-                selectedLocally = true
+            for provider in selectionProviders where provider != .rules {
+                guard !Task.isCancelled, session.signedIn, session.profile.userID == owner,
+                      conversationOwnerID == owner, aiConsentApproved,
+                      RecoveryCoachConsentPreferences.load(userID: owner) != nil else { return }
+                let choice: Int?
+                if provider == .appleCloud {
+                    choice = try? await ATHLTHIntelligenceEngine.cloudWorkoutRecipeChoice(
+                        comparable, intent: intake, library: library,
+                        explicitCloudRequest: preferCloud, containsHistory: historyAllowed)
+                } else {
+                    choice = try? await ATHLTHIntelligenceEngine.localWorkoutRecipeChoice(
+                        comparable.map(ATHLTHCoachWorkoutIntentPatch.recipeSummary), intent: intake)
+                }
+                guard !Task.isCancelled else { return }
+                if let choice, comparable.indices.contains(choice) {
+                    drafts = [comparable[choice]]
+                    selectionProvider = provider
+                    break
+                }
             }
         }
         guard !Task.isCancelled, session.signedIn, session.profile.userID == owner,
@@ -2879,9 +2900,16 @@ struct RecoveryCoachView: View {
         if intake.hasExerciseConstraints {
             reply += "\n\n" + recoveryAIText("Your exercise requirements were checked against the final recipe.", "Øvelsesønskene dine er kontrollert mot det ferdige øktinnholdet.")
         }
-        if selectedLocally {
+        if selectionProvider == .appleCloud {
+            reply += "\n\n" + recoveryAIText("Apple PCC compared quality-checked workout options. ATHLTH determined the training prescription.",
+                "Apple PCC sammenlignet kvalitetssikrede øktalternativer. ATHLTH beregnet treningsinnholdet.")
+        } else if selectionProvider == .appleLocal {
             reply += "\n\n" + recoveryAIText("Apple Intelligence compared quality-checked exercise options on this device. ATHLTH determined the training prescription.",
                 "Apple Intelligence sammenlignet kvalitetssikrede øktalternativer på enheten. ATHLTH beregnet treningsinnholdet.")
+        }
+        if preferCloud && selectionProvider != .appleCloud {
+            reply += "\n\n" + recoveryAIText("PCC did not select an option. The local ATHLTH workflow was used instead.",
+                "PCC valgte ikke et alternativ. Den lokale ATHLTH-motoren ble brukt i stedet.")
         }
         reply += "\n\n" + recoveryAIText("Open the workout to review or customize the actual recipe.", "Åpne økten for å se eller tilpasse det faktiske innholdet.")
         messages.append(RecoveryCoachMessage(role: .assistant, text: reply, workoutDrafts: drafts))
