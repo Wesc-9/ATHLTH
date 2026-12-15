@@ -616,7 +616,7 @@ struct ATHLTHUnifiedMarketplaceView: View {
     @State private var muscle: ExerciseMuscleGroup?
     @State private var sort: ATHLTHMarketplaceSort = .name
     @State private var query = ""
-    @State private var mode: ATHLTHLibraryDisplayMode = .grid
+    @State private var mode: ATHLTHLibraryDisplayMode = .list
     @State private var width: CGFloat = 390
     @State private var listings: [ATHLTHMarketplaceListing] = []
     @State private var loadedKey: String?
@@ -3686,7 +3686,7 @@ struct TrainingPlanLibraryView: View {
     @State private var visibleLimit = ATHLTHLibraryPagination.pageSize
     @State private var visibleStartIndex = 0
     @State private var alphabetJumpRevision = 0
-    @State private var displayMode: ATHLTHLibraryDisplayMode = .grid
+    @State private var displayMode: ATHLTHLibraryDisplayMode = .list
     @State private var preferredColumns = 0
     @State private var libraryViewWidth: CGFloat = 390
     @FocusState private var searchFocused: Bool
@@ -5997,7 +5997,7 @@ struct MyTrainingPlansLibraryView: View {
     @State private var preparedShare: MessageShareDraft?
     @State private var shareError: String?
     @State private var libraryWidth: CGFloat = 390
-    @State private var displayMode: ATHLTHLibraryDisplayMode = .grid
+    @State private var displayMode: ATHLTHLibraryDisplayMode = .list
     @State private var preferredColumns = 0
     @State private var query = ""
     @State private var searchExpanded = false

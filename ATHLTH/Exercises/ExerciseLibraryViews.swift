@@ -532,7 +532,7 @@ struct ExerciseLibraryView: View {
     @State private var pendingReturnExerciseID: String?
     @State private var scrollExerciseID: String?
     @State private var searchExpanded = false
-    @State private var displayMode: ATHLTHLibraryDisplayMode = .grid
+    @State private var displayMode: ATHLTHLibraryDisplayMode = .list
     @State private var preferredColumns = 0
     @State private var libraryViewWidth: CGFloat = 390
     @State private var showingCreateExercise = false

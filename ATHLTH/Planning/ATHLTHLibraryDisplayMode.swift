@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// One user-scoped display preference shared by the Library hub, Train,
-/// workout library and exercise pickers. Defaults to the established list
-/// for existing users until they explicitly choose another layout.
+/// workout library and exercise pickers. List is the default on every
+/// device. V2 resets the previous automatic-grid default once per account;
+/// explicit layout choices made afterwards persist normally.
 enum ATHLTHLibraryDisplayMode: String, Codable, CaseIterable, Identifiable {
     case list, grid
 
@@ -22,12 +23,12 @@ enum ATHLTHLibraryDisplayMode: String, Codable, CaseIterable, Identifiable {
 
     static func load(userID: UUID) -> Self {
         AccountLocalStorage.read(
-            Self.self, name: "libraryDisplayModeV1", userID: userID
-        ) ?? .grid
+            Self.self, name: "libraryDisplayModeV2", userID: userID
+        ) ?? .list
     }
     func save(userID: UUID) {
         AccountLocalStorage.write(
-            self, name: "libraryDisplayModeV1", userID: userID
+            self, name: "libraryDisplayModeV2", userID: userID
         )
     }
 }

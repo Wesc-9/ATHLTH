@@ -4,8 +4,17 @@ import XCTest
 
 @MainActor
 final class ATHLTHLibraryDisplayModeTests: XCTestCase {
-    func testAdaptiveGridIsDefaultForNewAccounts() {
+    func testListIsDefaultForNewAccounts() {
         let userID = UUID()
+        XCTAssertEqual(ATHLTHLibraryDisplayMode.load(userID: userID), .list)
+    }
+
+    func testPreviousAutomaticGridPreferenceResetsOnceAndNewChoicePersists() {
+        let userID = UUID()
+        AccountLocalStorage.write(ATHLTHLibraryDisplayMode.grid,
+            name: "libraryDisplayModeV1", userID: userID)
+        XCTAssertEqual(ATHLTHLibraryDisplayMode.load(userID: userID), .list)
+        ATHLTHLibraryDisplayMode.grid.save(userID: userID)
         XCTAssertEqual(ATHLTHLibraryDisplayMode.load(userID: userID), .grid)
     }
 
@@ -23,7 +32,7 @@ final class ATHLTHLibraryDisplayModeTests: XCTestCase {
         let second = UUID()
         ATHLTHLibraryDisplayMode.grid.save(userID: first)
         XCTAssertEqual(ATHLTHLibraryDisplayMode.load(userID: first), .grid)
-        XCTAssertEqual(ATHLTHLibraryDisplayMode.load(userID: second), .grid)
+        XCTAssertEqual(ATHLTHLibraryDisplayMode.load(userID: second), .list)
     }
 
     func testColumnChoiceIsSharedByLibraryPagesButScopedToAccount() {

@@ -1388,7 +1388,7 @@ struct WorkoutTemplateLibraryView: View {
     @State private var selectedExerciseName: String?
     @State private var showingExerciseFilter = false
     @State private var selectedDiscoverySort: DiscoverySort = .alphabetical
-    @State private var displayMode: ATHLTHLibraryDisplayMode = .grid
+    @State private var displayMode: ATHLTHLibraryDisplayMode = .list
     @State private var preferredColumns = 0
     @State private var libraryViewWidth: CGFloat = 390
 
@@ -4405,7 +4405,7 @@ struct MyWorkoutTemplatesView: View {
 
     @State private var showingRunningBuilder = false
     @State private var showingHybridBuilder = false
-    @State private var displayMode: ATHLTHLibraryDisplayMode = .grid
+    @State private var displayMode: ATHLTHLibraryDisplayMode = .list
     @State private var preferredColumns = 0
     @State private var libraryViewWidth: CGFloat = 390
     @State private var query = ""
