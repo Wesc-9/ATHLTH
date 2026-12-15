@@ -855,12 +855,29 @@ struct ATHLTHTournamentCloudService {
     }
 
     func respond(tournamentID: UUID, accept: Bool) async throws {
-        try await client.rpc(
-            "athlth_tournament_respond",
-            params: ATHLTHTournamentRespondParams(
-                p_tournament: tournamentID, p_accept: accept
-            )
-        ).execute()
+        guard let owner = client.auth.currentUser?.id else { throw ATHLTHArenaCloudError.signInRequired }
+        let desired = accept ? "accepted" : "declined"
+        func confirmed() async throws -> Bool {
+            let rows: [ATHLTHTournamentRemoteEntry] = try await client.from("athlth_tournament_entries")
+                .select().eq("tournament_id", value: tournamentID)
+                .eq("user_id", value: owner).limit(1).execute().value
+            guard client.auth.currentUser?.id == owner, !Task.isCancelled else { throw CancellationError() }
+            return rows.first?.response == desired && rows.first?.removedAt == nil
+        }
+        do {
+            try await client.rpc(
+                "athlth_tournament_respond",
+                params: ATHLTHTournamentRespondParams(p_tournament: tournamentID, p_accept: accept)
+            ).execute()
+        } catch is CancellationError { throw CancellationError() }
+        catch {
+            guard try await confirmed() else { throw error }
+        }
+        guard try await confirmed() else { throw ATHLTHArenaCloudError.invitationAlreadyHandled }
+        await MainActor.run {
+            NotificationCenter.default.post(name: .athlthCompetitionInvitationConfirmed,
+                object: nil, userInfo: ["owner": owner, "id": tournamentID, "kind": "tournament", "response": desired])
+        }
     }
 
     func withdrawInvitation(
