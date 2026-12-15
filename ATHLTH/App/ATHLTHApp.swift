@@ -452,6 +452,7 @@ private struct ATHLTHSceneRootView: View {
                 settings.restoreAccountWorkoutSetup(ownerID: appSession.profile.userID, preserveLegacy: appSession.onboardingCompleted)
             }
             RecoverySorenessStore.configureAccount(signedIn ? appSession.profile.userID : nil)
+            gear.switchAccount(signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil)
             scheduleAutomaticOfflinePreparation()
             if !signedIn {
                 // The signed-in AppRootView may disappear before its account
@@ -517,6 +518,7 @@ private struct ATHLTHSceneRootView: View {
             ATHLTHHealthProfileSyncStore.shared.switchAccount(
                 appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil
             )
+            gear.switchAccount(appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil)
             guard appSession.signedIn, scenePhase == .active,
                   !appSession.previewModeEnabled else { return }
             let owner = appSession.profile.userID
@@ -567,6 +569,7 @@ private struct ATHLTHSceneRootView: View {
                 settings.restoreAccountWorkoutSetup(ownerID: appSession.profile.userID, preserveLegacy: appSession.onboardingCompleted)
             }
             RecoverySorenessStore.configureAccount(appSession.signedIn ? appSession.profile.userID : nil)
+            gear.switchAccount(appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil)
             notifications.switchAccount(
                 appSession.signedIn ? appSession.profile.userID : nil
             )
@@ -607,6 +610,7 @@ private struct ATHLTHSceneRootView: View {
             notifications.scheduleAccountSync()
             Task { await messaging.refreshPreferences() }
             let accountID = appSession.profile.userID
+            Task { await gear.refresh() }
             Task {
                 await trainingBackups.backUp(userID: accountID)
             }
@@ -2137,6 +2141,7 @@ struct AppRootView: View {
         async let pushPreferences: Void = syncPushPreferences()
         async let socialHome: Void = refreshSocialHomeCore()
         async let messages: Void = messaging.refresh()
+        gear.switchAccount(owner)
         async let gearRefresh: Void = gear.refresh()
         async let petRefresh: Void = pets.refresh()
         async let calendarRefresh: Void = syncCalendarIfAllowed()
@@ -4309,6 +4314,7 @@ struct AppRootView: View {
             SocialPublishableWorkout(
                 watchResult: result
             )
+        gear.checkpointPreparedGearUsage(for: publishable, owner: resultOwnerID)
         var completionSourceIDs:
             Set<UUID> = [result.id]
 
@@ -4454,9 +4460,6 @@ struct AppRootView: View {
             guard appSession.signedIn,
                   appSession.profile.userID == resultOwnerID else { return }
 
-            await gear.savePreparedGearUsage(
-                for: publishable
-            )
             await pets.savePreparedPetUsage(for: publishable)
             await communityGroups
                 .recordCompletedWorkout(
@@ -4549,6 +4552,7 @@ struct AppRootView: View {
             SocialPublishableWorkout(
                 phoneWorkout: workout
             )
+        gear.checkpointPreparedGearUsage(for: publishable, owner: completionOwnerID)
         var completionSourceIDs: Set<UUID> = [
             workout.id
         ]
@@ -4662,9 +4666,6 @@ struct AppRootView: View {
                 capturedOwnerID: completionOwnerID
             )
 
-            await gear.savePreparedGearUsage(
-                for: publishable
-            )
             await pets.savePreparedPetUsage(for: publishable)
             await communityGroups
                 .recordCompletedWorkout(
@@ -4717,6 +4718,7 @@ struct AppRootView: View {
             SocialPublishableWorkout(
                 strengthWorkout: workout
             )
+        gear.checkpointPreparedGearUsage(for: publishable, owner: completionOwnerID)
         var completionSourceIDs: Set<UUID> = [
             workout.id
         ]
@@ -4858,9 +4860,6 @@ struct AppRootView: View {
                 )
             }
 
-            await gear.savePreparedGearUsage(
-                for: publishable
-            )
             await pets.savePreparedPetUsage(for: publishable)
             await communityGroups
                 .recordCompletedWorkout(

@@ -320,7 +320,7 @@ struct WorkoutGearUsageRecord: Codable, Identifiable, Hashable {
     }
 }
 
-private struct WorkoutGearUsageWrite: Encodable {
+private struct WorkoutGearUsageWrite: Codable, Equatable {
     let userID: UUID
     let workoutID: UUID
     let gearID: UUID
@@ -421,6 +421,61 @@ private struct ProfileGearUpdate: Encodable {
     }
 }
 
+// One account-scoped durable file for cached gear and unacknowledged
+// workout associations. A crash between upload and acknowledgement is safe:
+ // the server's existing composite unique key makes replay idempotent.
+private struct ProfileGearOfflineSnapshot: Codable {
+    var items: [ProfileGearItem] = []
+    var details: [ProfileGearDetailRecord] = []
+    var usage: [WorkoutGearUsageRecord] = []
+    var pending: [UUID: PendingUsage] = [:]
+
+    struct PendingUsage: Codable, Equatable {
+        let revision: UUID
+        let writes: [WorkoutGearUsageWrite]
+    }
+
+    static func url(_ owner: UUID) throws -> URL {
+        let root = try FileManager.default.url(for: .applicationSupportDirectory,
+            in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("ProfileGearOffline", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        return root.appendingPathComponent(owner.uuidString + ".json")
+    }
+
+    static func load(_ owner: UUID) throws -> Self {
+        let file = try url(owner)
+        guard FileManager.default.fileExists(atPath: file.path) else { return Self() }
+        let decoded = try JSONDecoder().decode(Self.self, from: Data(contentsOf: file))
+        guard decoded.items.allSatisfy({ $0.userID == owner }),
+              decoded.details.allSatisfy({ $0.userID == owner }),
+              decoded.usage.allSatisfy({ $0.userID == owner }),
+              decoded.pending.allSatisfy({ workout, entry in
+                  entry.writes.allSatisfy { $0.userID == owner && $0.workoutID == workout }
+              }) else { throw CocoaError(.fileReadCorruptFile) }
+        return decoded
+    }
+
+    func save(_ owner: UUID) throws {
+        try JSONEncoder().encode(self).write(to: Self.url(owner), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    func projectedUsage() -> [WorkoutGearUsageRecord] {
+        var result = usage.filter { pending[$0.workoutID] == nil }
+        for entry in pending.values {
+            for write in entry.writes {
+                let previous = usage.first { $0.workoutID == write.workoutID && $0.gearID == write.gearID }
+                result.append(WorkoutGearUsageRecord(id: previous?.id ?? write.gearID,
+                    userID: write.userID, workoutID: write.workoutID, gearID: write.gearID,
+                    workoutTitle: write.workoutTitle, activityType: write.activityType, source: write.source,
+                    startedAt: write.startedAt, endedAt: write.endedAt, durationSeconds: write.durationSeconds,
+                    distanceMeters: write.distanceMeters, createdAt: previous?.createdAt, updatedAt: write.updatedAt))
+            }
+        }
+        return result.sorted { $0.startedAt > $1.startedAt }
+    }
+}
+
 @MainActor
 final class ProfileGearStore: ObservableObject {
     @Published private(set) var items: [ProfileGearItem] = []
@@ -434,6 +489,10 @@ final class ProfileGearStore: ObservableObject {
     private let defaults = UserDefaults.standard
     private var lastProfileRefreshUserID: UUID?
     private var lastProfileRefreshAt: Date?
+    private var activeOfflineOwner: UUID?
+    private var offlineSnapshot = ProfileGearOfflineSnapshot()
+    private var offlineReadFailed = false
+    private var refreshToken: UUID?
     private var hasPreparedWorkoutGearSelection = false
     private var preparedWorkoutGearAt: Date?
 
@@ -446,11 +505,64 @@ final class ProfileGearStore: ObservableObject {
 
     init(client: SupabaseClient = SupabaseEnvironment.client) {
         self.client = client
-        restorePreparedWorkoutGear()
     }
 
     var currentUserID: UUID? {
-        client.auth.currentUser?.id
+        guard let owner = activeOfflineOwner, client.auth.currentUser?.id == owner else { return nil }
+        return owner
+    }
+
+    func switchAccount(_ owner: UUID?) {
+        guard activeOfflineOwner != owner else { return }
+        activeOfflineOwner = owner
+        refreshToken = nil
+        isLoading = false
+        lastProfileRefreshUserID = nil
+        lastProfileRefreshAt = nil
+        errorMessage = nil
+        offlineSnapshot = .init()
+        offlineReadFailed = false
+        preparedWorkoutGearIDs = []
+        hasPreparedWorkoutGearSelection = false
+        preparedWorkoutGearAt = nil
+        if let owner {
+            do {
+                offlineSnapshot = try ProfileGearOfflineSnapshot.load(owner)
+            } catch {
+                offlineReadFailed = true
+                errorMessage = ATHLTHLocalization.choose(english: "Saved equipment could not be read. Original data is protected.",
+                    norwegian: "Lagret utstyr kunne ikke leses. Originaldata er beskyttet.")
+            }
+            restorePreparedWorkoutGear()
+        }
+        publishOfflineSnapshot()
+    }
+
+    private func publishOfflineSnapshot() {
+        if items != offlineSnapshot.items { items = offlineSnapshot.items }
+        let details = Dictionary(offlineSnapshot.details.map { ($0.gearID, $0) }, uniquingKeysWith: { _, latest in latest })
+        if detailRecords != details { detailRecords = details }
+        let usage = offlineSnapshot.projectedUsage()
+        if usageRecords != usage { usageRecords = usage }
+    }
+
+    @discardableResult
+    private func commitOfflineSnapshot(_ value: ProfileGearOfflineSnapshot, owner: UUID) -> Bool {
+        guard activeOfflineOwner == owner, !offlineReadFailed else { return false }
+        do {
+            try value.save(owner)
+            offlineSnapshot = value
+            publishOfflineSnapshot()
+            return true
+        } catch {
+            errorMessage = ATHLTHLocalization.choose(english: "Equipment changes could not be saved on this device.",
+                norwegian: "Utstyrsendringene kunne ikke lagres på denne enheten.")
+            return false
+        }
+    }
+
+    private func preparedKey(_ base: String) -> String {
+        base + "." + (activeOfflineOwner?.uuidString ?? "signed-out")
     }
 
     func items(in category: ProfileGearCategory) -> [ProfileGearItem] {
@@ -559,6 +671,7 @@ final class ProfileGearStore: ObservableObject {
     }
 
     func prepareNextWorkoutGear(_ gearIDs: Set<UUID>) {
+        guard activeOfflineOwner != nil else { return }
         let normalized = ATHLTHWorkoutGearSelectionPolicy.normalized(gearIDs, items: items)
         preparedWorkoutGearIDs = normalized
         hasPreparedWorkoutGearSelection = true
@@ -566,11 +679,11 @@ final class ProfileGearStore: ObservableObject {
 
         defaults.set(
             normalized.map(\.uuidString),
-            forKey: Self.preparedGearIDsKey
+            forKey: preparedKey(Self.preparedGearIDsKey)
         )
         defaults.set(
             preparedWorkoutGearAt?.timeIntervalSince1970,
-            forKey: Self.preparedGearDateKey
+            forKey: preparedKey(Self.preparedGearDateKey)
         )
     }
 
@@ -579,10 +692,10 @@ final class ProfileGearStore: ObservableObject {
         hasPreparedWorkoutGearSelection = false
         preparedWorkoutGearAt = nil
         defaults.removeObject(
-            forKey: Self.preparedGearIDsKey
+            forKey: preparedKey(Self.preparedGearIDsKey)
         )
         defaults.removeObject(
-            forKey: Self.preparedGearDateKey
+            forKey: preparedKey(Self.preparedGearDateKey)
         )
     }
 
@@ -606,11 +719,30 @@ final class ProfileGearStore: ObservableObject {
             selected = []
         }
 
-        _ = await saveGearUsage(
-            for: workout,
-            gearIDs: selected
-        )
-        clearPreparedWorkoutGear()
+        if stageGearUsage(for: workout, gearIDs: selected) {
+            clearPreparedWorkoutGear()
+            await refresh()
+        }
+    }
+
+    // Completion handlers call this synchronously before any network side
+    // effects. A duplicate completion cannot consume a new prepared choice
+    // or replace an existing workout's gear with a default.
+    func checkpointPreparedGearUsage(for workout: SocialPublishableWorkout, owner: UUID) {
+        guard activeOfflineOwner == owner,
+              offlineSnapshot.pending[workout.id] == nil,
+              !usageRecords.contains(where: { $0.workoutID == workout.id }) else { return }
+        let preparedIsCurrent = hasPreparedWorkoutGearSelection &&
+            preparedWorkoutGearAt.map { abs(Date().timeIntervalSince($0)) <= Self.preparedGearMaxAge } == true
+        let selected = preparedIsCurrent ? preparedWorkoutGearIDs :
+            (workout.activity == .running ? defaultRunningShoe.map { Set([$0.id]) } ?? [] : [])
+        if stageGearUsage(for: workout, gearIDs: selected) {
+            clearPreparedWorkoutGear()
+            Task { [weak self] in
+                guard let self, self.activeOfflineOwner == owner else { return }
+                await self.refresh()
+            }
+        }
     }
 
     func refreshForProfile(forceRefresh: Bool = false) async {
@@ -628,51 +760,74 @@ final class ProfileGearStore: ObservableObject {
     }
 
     func refresh() async {
-        guard let userID = currentUserID else {
-            lastProfileRefreshUserID = nil
-            lastProfileRefreshAt = nil
-            items = []
-            detailRecords = [:]
-            usageRecords = []
-            return
-        }
-
+        guard let userID = currentUserID, !isLoading, !offlineReadFailed else { return }
+        let token = UUID()
+        refreshToken = token
         isLoading = true
-        errorMessage = nil
-        defer { isLoading = false }
-
+        defer {
+            if refreshToken == token { isLoading = false; refreshToken = nil }
+        }
+        func current() -> Bool {
+            !Task.isCancelled && currentUserID == userID && refreshToken == token
+        }
         do {
-            let rows: [ProfileGearItem] = try await client
-                .from("profile_gear")
-                .select()
-                .eq("user_id", value: userID)
-                .execute()
-                .value
+            let rows: [ProfileGearItem] = try await client.from("profile_gear")
+                .select().eq("user_id", value: userID).execute().value
+            guard current() else { return }
+            let details: [ProfileGearDetailRecord] = try await client.from("profile_gear_details")
+                .select().eq("user_id", value: userID).execute().value
+            guard current() else { return }
+            let usage: [WorkoutGearUsageRecord] = try await client.from("workout_gear_usage")
+                .select().eq("user_id", value: userID).execute().value
+            guard current() else { return }
+            var snapshot = offlineSnapshot
+            snapshot.items = rows.filter { $0.userID == userID }
+            snapshot.details = details.filter { $0.userID == userID }
+            snapshot.usage = usage.filter { $0.userID == userID }
+            guard commitOfflineSnapshot(snapshot, owner: userID) else { return }
 
-            let details: [ProfileGearDetailRecord] = try await client
-                .from("profile_gear_details")
-                .select()
-                .eq("user_id", value: userID)
-                .execute()
-                .value
-
-            let usage: [WorkoutGearUsageRecord] = try await client
-                .from("workout_gear_usage")
-                .select()
-                .eq("user_id", value: userID)
-                .execute()
-                .value
-
-            guard currentUserID == userID else { return }
-            items = rows
+            // Capture revisions, not just workout IDs. A newer edit made
+            // during an upload stays in the queue for the next pass.
+            let pending = offlineSnapshot.pending
+            for (workoutID, entry) in pending {
+                guard current() else { return }
+                let ownedIDs = Set(offlineSnapshot.items.map(\.id))
+                // A gear item deleted on another device must not cause
+                // destructive reconciliation or repeated FK failures.
+                guard entry.writes.allSatisfy({ ownedIDs.contains($0.gearID) }) else { continue }
+                if !entry.writes.isEmpty {
+                    try await client.from("workout_gear_usage")
+                        .upsert(entry.writes, onConflict: "user_id,workout_id,gear_id").execute()
+                    guard current() else { return }
+                }
+                let selected = Set(entry.writes.map(\.gearID))
+                for record in usage where record.userID == userID && record.workoutID == workoutID && !selected.contains(record.gearID) {
+                    try await client.from("workout_gear_usage").delete()
+                        .eq("id", value: record.id).eq("user_id", value: userID).execute()
+                    guard current() else { return }
+                }
+                let confirmed: [WorkoutGearUsageRecord] = try await client.from("workout_gear_usage")
+                    .select().eq("user_id", value: userID).eq("workout_id", value: workoutID).execute().value
+                guard current() else { return }
+                guard Set(confirmed.map(\.gearID)) == selected else { continue }
+                var acknowledged = offlineSnapshot
+                acknowledged.usage.removeAll { $0.workoutID == workoutID }
+                acknowledged.usage.append(contentsOf: confirmed.filter { $0.userID == userID && $0.workoutID == workoutID })
+                if acknowledged.pending[workoutID]?.revision == entry.revision {
+                    acknowledged.pending.removeValue(forKey: workoutID)
+                }
+                guard commitOfflineSnapshot(acknowledged, owner: userID) else { return }
+            }
             lastProfileRefreshUserID = userID
             lastProfileRefreshAt = Date()
-            detailRecords = Dictionary(
-                uniqueKeysWithValues: details.map { ($0.gearID, $0) }
-            )
-            usageRecords = usage.sorted { $0.startedAt > $1.startedAt }
+            errorMessage = nil
         } catch {
-            errorMessage = error.localizedDescription
+            guard current() else { return }
+            // A transport failure is not a reason to erase the local catalog,
+            // pending association, or workout mileage.
+            if offlineSnapshot.items.isEmpty && offlineSnapshot.pending.isEmpty {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 
@@ -888,73 +1043,31 @@ final class ProfileGearStore: ObservableObject {
         }
     }
 
-    func saveGearUsage(
-        for workout: SocialPublishableWorkout,
-        gearIDs: Set<UUID>
-    ) async -> Bool {
-        guard let userID = currentUserID else {
-            errorMessage = "Sign in to save workout gear."
-            return false
+    func saveGearUsage(for workout: SocialPublishableWorkout, gearIDs: Set<UUID>) async -> Bool {
+        guard stageGearUsage(for: workout, gearIDs: gearIDs) else { return false }
+        await refresh()
+        return true
+    }
+
+    private func stageGearUsage(for workout: SocialPublishableWorkout, gearIDs: Set<UUID>) -> Bool {
+        guard let userID = activeOfflineOwner, !offlineReadFailed else { return false }
+        let owned = items.filter { $0.userID == userID }
+        let ownedIDs = Set(owned.map(\.id))
+        // Never turn an unknown cached selection into a destructive clear.
+        guard gearIDs.isSubset(of: ownedIDs) else { return false }
+        let selected = ATHLTHWorkoutGearSelectionPolicy.normalized(gearIDs, items: owned)
+        if selected.isEmpty && offlineSnapshot.pending[workout.id] == nil &&
+            !usageRecords.contains(where: { $0.workoutID == workout.id }) { return true }
+        let writes = selected.sorted { $0.uuidString < $1.uuidString }.map { gearID in
+            WorkoutGearUsageWrite(userID: userID, workoutID: workout.id, gearID: gearID,
+                workoutTitle: String(workout.title.prefix(160)), activityType: workout.activity.rawValue,
+                source: String(workout.source.prefix(80)), startedAt: workout.startDate, endedAt: workout.endDate,
+                durationSeconds: max(workout.duration, 0), distanceMeters: workout.distanceMeters.map { max($0, 0) },
+                updatedAt: Date())
         }
-
-        let ownedIDs = Set(
-            items
-                .filter { $0.userID == userID }
-                .map(\.id)
-        )
-        let selected = ATHLTHWorkoutGearSelectionPolicy.normalized(
-            gearIDs.intersection(ownedIDs), items: items.filter { $0.userID == userID }
-        )
-        let existing = usageRecords.filter {
-            $0.workoutID == workout.id
-        }
-
-        do {
-            if !selected.isEmpty {
-                let writes = selected.map { gearID in
-                    WorkoutGearUsageWrite(
-                        userID: userID,
-                        workoutID: workout.id,
-                        gearID: gearID,
-                        workoutTitle: String(
-                            workout.title.prefix(160)
-                        ),
-                        activityType: workout.activity.rawValue,
-                        source: String(workout.source.prefix(80)),
-                        startedAt: workout.startDate,
-                        endedAt: workout.endDate,
-                        durationSeconds: max(workout.duration, 0),
-                        distanceMeters:
-                            workout.distanceMeters.map { max($0, 0) },
-                        updatedAt: Date()
-                    )
-                }
-
-                try await client
-                    .from("workout_gear_usage")
-                    .upsert(
-                        writes,
-                        onConflict: "user_id,workout_id,gear_id"
-                    )
-                    .execute()
-            }
-
-            for record in existing
-            where !selected.contains(record.gearID) {
-                try await client
-                    .from("workout_gear_usage")
-                    .delete()
-                    .eq("id", value: record.id)
-                    .eq("user_id", value: userID)
-                    .execute()
-            }
-
-            await refreshUsage()
-            return true
-        } catch {
-            errorMessage = error.localizedDescription
-            return false
-        }
+        var next = offlineSnapshot
+        next.pending[workout.id] = .init(revision: UUID(), writes: writes)
+        return commitOfflineSnapshot(next, owner: userID)
     }
 
     func delete(_ item: ProfileGearItem) async {
@@ -1010,11 +1123,11 @@ final class ProfileGearStore: ObservableObject {
     private func restorePreparedWorkoutGear() {
         let rawIDs =
             defaults.stringArray(
-                forKey: Self.preparedGearIDsKey
+                forKey: preparedKey(Self.preparedGearIDsKey)
             ) ?? []
         let timestamp =
             defaults.double(
-                forKey: Self.preparedGearDateKey
+                forKey: preparedKey(Self.preparedGearDateKey)
             )
 
         guard timestamp > 0 else {
@@ -1028,10 +1141,10 @@ final class ProfileGearStore: ObservableObject {
                 Self.preparedGearMaxAge
         else {
             defaults.removeObject(
-                forKey: Self.preparedGearIDsKey
+                forKey: preparedKey(Self.preparedGearIDsKey)
             )
             defaults.removeObject(
-                forKey: Self.preparedGearDateKey
+                forKey: preparedKey(Self.preparedGearDateKey)
             )
             return
         }
@@ -1112,26 +1225,6 @@ final class ProfileGearStore: ObservableObject {
             .from("profile_gear_details")
             .upsert(payload)
             .execute()
-    }
-
-    private func refreshUsage() async {
-        guard let userID = currentUserID else {
-            usageRecords = []
-            return
-        }
-
-        do {
-            let rows: [WorkoutGearUsageRecord] = try await client
-                .from("workout_gear_usage")
-                .select()
-                .eq("user_id", value: userID)
-                .execute()
-                .value
-
-            usageRecords = rows.sorted { $0.startedAt > $1.startedAt }
-        } catch {
-            errorMessage = error.localizedDescription
-        }
     }
 
     private func clearFeatured(
