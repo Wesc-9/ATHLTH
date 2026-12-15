@@ -215,14 +215,17 @@ enum ATHLTHRouteAttemptDirectionPolicy {
         _ attempts: [RouteAttemptRecord],
         direction: ATHLTHRouteAttemptDirection,
         userID: UUID
-    ) -> (best: RouteAttemptRecord?, latest: RouteAttemptRecord?, gainSeconds: Double?) {
+    ) -> (best: RouteAttemptRecord?, latest: RouteAttemptRecord?, gainSeconds: Double?, times: [Double]) {
         let owned = eligible(attempts, direction: direction, userID: userID)
+            .filter { $0.durationSeconds.isFinite && $0.durationSeconds > 0 }
             .sorted { $0.startedAt > $1.startedAt }
+        // Chart and record share the same eligibility, direction and ordering.
+        let times = owned.prefix(10).reversed().map(\.durationSeconds)
         let best = owned.min { $0.durationSeconds < $1.durationSeconds }
         let latest = owned.first
         guard let latest, let previous = owned.dropFirst().first else {
-            return (best, latest, nil)
+            return (best, latest, nil, times)
         }
-        return (best, latest, previous.durationSeconds - latest.durationSeconds)
+        return (best, latest, previous.durationSeconds - latest.durationSeconds, times)
     }
 }

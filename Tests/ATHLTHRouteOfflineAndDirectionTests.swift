@@ -153,6 +153,23 @@ final class ATHLTHRouteOfflineAndDirectionTests: XCTestCase {
         XCTAssertFalse(reverse.contains { $0.durationSeconds == 1020 })
     }
 
+    func testTrendUsesOnlyLastTenVerifiedOwnTimesInChronologicalOrder() {
+        let user = UUID()
+        var records = (1...12).map { age in
+            attempt(userID: user, seconds: 1200 + Double(age), direction: .forward, ageDays: Double(age))
+        }
+        records.append(attempt(userID: UUID(), seconds: 900, direction: .forward))
+        records.append(attempt(userID: user, seconds: 920, direction: .reverse))
+        records.append(attempt(userID: user, seconds: 930, direction: nil))
+        let trend = ATHLTHRouteAttemptDirectionPolicy.personalProgress(
+            records, direction: .forward, userID: user
+        )
+        XCTAssertEqual(trend.times, (1201...1210).reversed().map { Double($0) })
+        XCTAssertTrue(ATHLTHRouteAttemptDirectionPolicy.personalProgress(
+            records, direction: .unknown, userID: user
+        ).times.isEmpty)
+    }
+
     func testOwnAttemptProgressComparesOnlySameDirection() {
         let user = UUID()
         let attempts = [
