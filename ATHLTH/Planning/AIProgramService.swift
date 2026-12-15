@@ -1569,13 +1569,26 @@ enum ATHLTHUniversalCoachPolicy {
             "Back": ["back", "latissimus", "trapezius", "rygg"],
             "Shoulders": ["shoulder", "deltoid", "skulder"],
             "Arms": ["biceps", "triceps", "forearm", "upper arm", "arms", "armer", "underarm", "overarm"],
-            "Biceps": ["biceps", "brachialis", "elbow flexor", "albuebøyer"],
+            "Biceps": ["biceps"],
             "Triceps": ["triceps", "elbow extensor", "albueekstensor"],
             "Core": ["abdom", "core", "oblique", "kjerne"]
         ]
         return Set(groups.filter { group in
             keys[group, default: []].contains(where: { primary.contains($0) })
         })
+    }
+
+    /// Comparable direct sets only; do not count an exercise twice for
+    /// matching aliases, or assign set equivalents to timed formats.
+    static func directGoalSets(_ blocks: [WorkoutTemplateBlock], muscle: String) -> Int {
+        blocks.reduce(0) { sum, block in
+            guard block.kind == .exercise, block.resolvedPhase == .main,
+                  block.groupID == nil, block.individualSetTargets?.isEmpty != false,
+                  (block.repetitions ?? 0) > 0 else { return sum }
+            let primary = ATHLTHExerciseReferenceResolver.key(block.exerciseSnapshot?.primaryMuscles.joined(separator: " ") ?? "")
+            return selectedMuscleMatches(primary, groups: [muscle]).isEmpty
+                ? sum : sum + max(1, block.setCount ?? 1)
+        }
     }
 
     static func reviewExplanation(mode: ATHLTHCoachMode) -> String {
@@ -2657,6 +2670,9 @@ final class AIProgramService {
         var candidateKeys: Set<String> = []
         func append(_ source: PlannedSession, composed: Bool = false) {
             guard !composeSingleWorkout || composed else { return }
+            // Build specialized strength work from the relevant exercise pool;
+            // a saved generic recipe must not bypass the prescribed dose.
+            if hasSpecificMuscleGoal && source.kind == .strength && !composed { return }
             var workout = source
             guard ATHLTHWorkoutExerciseBinding.bind(&workout, library: library).isReady else { return }
             var blocks = workout.resolvedWorkoutBlocks
@@ -2873,8 +2889,9 @@ final class AIProgramService {
             let perExercise = basePrescription.estimatedSeconds +
                 (composeSingleWorkout ? max(0, basePrescription.restSeconds - 60) : 0)
             let normalMaximum = min(6, max(distributed[.circuit] != nil && minutes >= 15 ? 3 : 1, budget / perExercise))
+            let narrowDirectLimit = weeklyTarget >= 5 ? 1 : 2
             let maximumExercises = hasSpecificMuscleGoal && targetMuscles.count == 1
-                ? min(normalMaximum, includesComplementaryTraining ? 4 : 2) : normalMaximum
+                ? min(normalMaximum, narrowDirectLimit + (includesComplementaryTraining ? 2 : 0)) : normalMaximum
             let requestedMuscles = selectedMuscleGroups.subtracting(["Full body"])
             let explicitMuscles = (composeSingleWorkout || hasSpecificMuscleGoal) && !selectedMuscleGroups.contains("Full body") && !requestedMuscles.isEmpty
             let profiles: [ATHLTHCoachSessionFocus] = explicitMuscles ? [.strength] :
@@ -2981,6 +2998,13 @@ final class AIProgramService {
                     var seen = Set<UUID>()
                     var names = Set<String>()
                     func add(_ entry: ExerciseLibraryEntry) {
+                        if hasSpecificMuscleGoal && targetMuscles.count == 1 {
+                            let direct = !ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText(entry), groups: targetMuscles).isEmpty
+                            let alreadyDirect = picked.filter {
+                                !ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText($0), groups: targetMuscles).isEmpty
+                            }.count
+                            if direct && alreadyDirect >= narrowDirectLimit { return }
+                        }
                         guard picked.count < maximumExercises,
                               seen.insert(entry.id).inserted,
                               names.insert(ATHLTHExerciseReferenceResolver.key(entry.canonicalName)).inserted else { return }
@@ -3003,7 +3027,7 @@ final class AIProgramService {
                         }
                         guard uncovered.isEmpty else { continue }
                     }
-                    if hasSpecificMuscleGoal && requestedMuscles.count == 1 && picked.count == 1 {
+                    if hasSpecificMuscleGoal && requestedMuscles.count == 1 && picked.count == 1 && narrowDirectLimit > 1 {
                         let direct = ordered.filter { !seen.contains($0.id) &&
                             !ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText($0), groups: requestedMuscles).isEmpty }
                         if let next = direct.first(where: { ATHLTHUniversalCoachPolicy.strengthFamily($0) != ATHLTHUniversalCoachPolicy.strengthFamily(picked[0]) }) ?? direct.first {
@@ -3055,7 +3079,7 @@ final class AIProgramService {
                                 history: strengthHistory, sets: prescription.sets, reps: prescription.reps,
                                 allowAdditionalRep: intent != .maximalStrength) : nil
                         let narrowGoal = hasSpecificMuscleGoal && targetMuscles.count == 1
-                        let sets = narrowGoal ? min(prescription.sets, request.sessionsPerWeek >= 3 ? 2 : 3) : prescription.sets
+                        let sets = narrowGoal ? min(prescription.sets, weeklyTarget >= 3 ? 2 : 3) : prescription.sets
                         return PlannedExercise(id: UUID(), exerciseID: entry.id,
                             embeddedExercise: snapshot, sets: sets, reps: progression?.reps ?? prescription.reps,
                             targetWeightKilograms: progression?.weightKg, targetRPE: request.extraRecovery ? min(6, prescription.rpe) : prescription.rpe, restSeconds: prescription.restSeconds,
@@ -3336,8 +3360,24 @@ final class AIProgramService {
             append(workout)
         }
         guard !candidates.isEmpty else { throw LocalPlanningRecipeError.noCompatibleRecipe }
-        candidates.sort {
-            abs(($0.durationMinutes ?? minutes) - minutes) < abs(($1.durationMinutes ?? minutes) - minutes)
+        if goalFocusedPlan {
+            // The candidate shortlist must not discard the strongest goal
+            // matches merely because another workout uses more of the time.
+            let ranked = candidates.enumerated().map { offset, workout -> (Int, PlannedSession, Int) in
+                let blocks = workout.resolvedWorkoutBlocks
+                let direct = targetMuscles.reduce(0) { sum, muscle in
+                    sum + min(6, ATHLTHUniversalCoachPolicy.directGoalSets(blocks, muscle: muscle))
+                }
+                let score = direct * 12 + ATHLTHCoachScheduleVariety.goalBonus(
+                    sessionGoal, title: workout.title, exerciseNames: blocks.map(\.title))
+                    + (composedIDs.contains(workout.id) ? 8 : 0)
+                return (offset, workout, score)
+            }
+            candidates = ranked.sorted { $0.2 == $1.2 ? $0.0 < $1.0 : $0.2 > $1.2 }.map { $0.1 }
+        } else {
+            candidates.sort {
+                abs(($0.durationMinutes ?? minutes) - minutes) < abs(($1.durationMinutes ?? minutes) - minutes)
+            }
         }
         // Preserve both composed and existing recipes in the bounded shortlist.
         func shortlist(_ values: [PlannedSession], limit: Int) -> [PlannedSession] {
@@ -3456,7 +3496,10 @@ final class AIProgramService {
             return Set(workout.resolvedWorkoutBlocks.compactMap { block -> UUID? in
                 guard block.kind == .exercise, block.resolvedPhase == .main,
                       let id = block.exerciseID, let entry = libraryByID[id],
-                      ATHLTHUniversalCoachPolicy.strengthProfile(entry)?.compound == true else { return nil }
+                      (ATHLTHUniversalCoachPolicy.strengthProfile(entry)?.compound == true ||
+                       (hasSpecificMuscleGoal && !ATHLTHUniversalCoachPolicy.selectedMuscleMatches(
+                           ATHLTHExerciseReferenceResolver.key(block.exerciseSnapshot?.primaryMuscles.joined(separator: " ") ?? ""),
+                           groups: targetMuscles).isEmpty)) else { return nil }
                 return id
             })
         }
