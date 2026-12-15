@@ -27,6 +27,25 @@ values
   '19550000-0000-0000-0000-000000000001',
   'Private test course','private','[]'::jsonb,7,63.4,10.4);
 
+-- Owner sees their pending publication status; a second account cannot
+-- discover the same public route until an independent moderator approves it.
+set local role authenticated;
+set local request.jwt.claim.sub='19550000-0000-0000-0000-000000000001';
+do $ begin
+  if not exists(select 1 from public.athlth_marketplace_review_versions
+    where source_type='community_route' and item_id='19550000-0000-0000-0000-000000000011'
+    and status='pending')
+  then raise exception 'Owner cannot read pending publication status'; end if;
+end $;
+set local request.jwt.claim.sub='19550000-0000-0000-0000-000000000002';
+do $ begin
+  if exists(select 1 from public.community_routes where id='19550000-0000-0000-0000-000000000011')
+  or exists(select 1 from public.explore_route_overviews(63.39,63.41,10.39,10.41,100) x
+    where x->>'id'='19550000-0000-0000-0000-000000000011')
+  then raise exception 'Pending public route leaked in Explore'; end if;
+end $;
+reset role;
+
 -- Approve disposable fixtures before exercising the visibility policies.
 update public.athlth_marketplace_review_versions set status='approved', reviewer_id='19550000-0000-0000-0000-000000000003', reviewed_at=now() where source_type='community_route' and item_id in ('19550000-0000-0000-0000-000000000011','19550000-0000-0000-0000-000000000012');
 
@@ -55,6 +74,12 @@ do $$ begin
     select 1 from public.search_shared_route_library()
     where id='19550000-0000-0000-0000-000000000011'
   ) then raise exception 'Public route missing from library'; end if;
+  if not exists(select 1 from public.explore_route_overviews(63.39,63.41,10.39,10.41,100) x
+    where x->>'id'='19550000-0000-0000-0000-000000000011')
+  then raise exception 'Approved public route missing from Explore'; end if;
+  if exists(select 1 from public.explore_route_overviews(63.39,63.41,10.39,10.41,100) x
+    where x->>'id' in ('19550000-0000-0000-0000-000000000012','19550000-0000-0000-0000-000000000013'))
+  then raise exception 'Restricted route leaked in Explore'; end if;
   if exists(
     select 1 from public.search_shared_route_library()
     where id in ('19550000-0000-0000-0000-000000000012',
