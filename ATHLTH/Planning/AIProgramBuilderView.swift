@@ -5395,7 +5395,11 @@ struct AIProgramBuilderView: View {
                 equipment: standaloneIntake.equipment.sorted(),
                 unavailableEquipment: standaloneIntake.unavailableEquipment.sorted(),
                 extraRecovery: planExtraRecovery,
-                reportedWeeklySessions: confirmsCurrentWeeklySessions ? currentSessionsPerWeek : nil)
+                reportedWeeklySessions: confirmsCurrentWeeklySessions ? currentSessionsPerWeek : nil,
+                includesComplementaryTraining: standaloneIntake.includesComplementaryTraining,
+                targetExerciseName: standaloneIntake.outcomes.contains(.stronger) ? standaloneIntake.targetExerciseName : nil,
+                targetLiftKilograms: standaloneIntake.outcomes.contains(.stronger) ? standaloneIntake.targetLiftKilograms : nil,
+                goalPolicyVersion: "2026.12.goal-v1")
             generated.builderProfile = profile
         }
 
