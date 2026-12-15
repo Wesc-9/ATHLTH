@@ -1715,6 +1715,17 @@ enum ATHLTHCoachGoalStrategy {
         }
     }
 
+    /// Keep approved adaptive suggestions inside the athlete's saved time budget.
+    /// Unknown native duration cannot authorize a longer workout.
+    static func respectsTimeLimit(_ workout: PlannedSession, preferences: ATHLTHSavedCoachPlanPreferences?) -> Bool {
+        guard let preferences, !preferences.automaticDuration,
+              let ceiling = preferences.requestedSessionMinutes else { return true }
+        guard let estimate = ATHLTHWorkoutDurationEstimator.previewSeconds(for: workout.resolvedWorkoutBlocks,
+            defaultActivity: workout.kind == .walking ? .walking : .running),
+              estimate.isFinite else { return false }
+        return estimate <= Double(ceiling * 60) && (workout.durationMinutes ?? ceiling + 1) <= ceiling
+    }
+
     /// Hard constraints and explicit goal coverage. Soft dose, recovery
     /// and progression concerns are surfaced separately as review advice.
     static func qualityIssues(_ draft: AIProgramDraft, ceiling: Int?, targets: Set<String>,
