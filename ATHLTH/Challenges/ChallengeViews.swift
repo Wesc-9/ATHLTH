@@ -6602,6 +6602,8 @@ struct ChallengeDetailView: View {
     @State private var showingChallengeCancellation = false
     @State private var cancellingChallenge = false
     @State private var challengeCancellationError: String?
+    @State private var respondingToInvitation = false
+    @State private var invitationResponseError: String?
     @State private var savedChallengeTemplateID: UUID?
     @State private var treadmillReviewAttempt: ChallengeAttempt?
 
@@ -7581,55 +7583,29 @@ struct ChallengeDetailView: View {
                     .controlSize(.large)
                     .frame(maxWidth: .infinity)
                 }
+                .disabled(respondingToInvitation)
+                if respondingToInvitation { ProgressView() }
+                if let invitationResponseError {
+                    Text(invitationResponseError).font(.caption).foregroundStyle(.red)
+                }
             }
         }
     }
 
-    private func respondToInvitation(
-        _ challenge: ATHLTHChallenge,
-        accept: Bool
-    ) {
-        guard let participant =
-                currentParticipant,
-              participant.state == .invited
-        else {
-            return
-        }
-
-        challenges.setParticipantState(
-            challengeID: challenge.id,
-            participantID: participant.id,
-            state:
-                accept
-                    ? .accepted
-                    : .declined
-        )
-
-        guard let updated =
-                challenges.challenge(
-                    id: challenge.id
-                )
-        else {
-            return
-        }
-
+    private func respondToInvitation(_ challenge: ATHLTHChallenge, accept: Bool) {
+        guard !respondingToInvitation, let participant = currentParticipant,
+              participant.state == .invited else { return }
+        respondingToInvitation = true
+        invitationResponseError = nil
         Task {
-            let synced =
-                await social.syncChallenge(
-                    updated
-                )
-
-            if !synced {
-                challenges.setParticipantState(
-                    challengeID: challenge.id,
-                    participantID:
-                        participant.id,
-                    state: .invited
-                )
-            } else {
-                await social.markChallengeInviteRead(
-                    challengeID: challenge.id
-                )
+            defer { respondingToInvitation = false }
+            do {
+                try await social.respondToChallengeInvitation(challengeID: challenge.id,
+                    participantID: participant.id, accept: accept, challengeStore: challenges)
+            } catch is CancellationError {
+                return
+            } catch {
+                invitationResponseError = error.localizedDescription
             }
         }
     }
