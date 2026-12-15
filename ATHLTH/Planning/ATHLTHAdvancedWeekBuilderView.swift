@@ -32,6 +32,12 @@ struct ATHLTHAdvancedWeekBuilderView: View {
     let weekSymbols: [[String]]
     let onEditWorkout: (Int, Int) -> Void
     var onSaveQuickWorkout: (Int, String, String, Int) -> Bool = { _, _, _, _ in false }
+    var canUndo = false
+    var canRedo = false
+    var onUndo: () -> Void = {}
+    var onRedo: () -> Void = {}
+    var onTransferWorkout: (Int, Int, Set<Int>, Bool) -> Bool = { _, _, _, _ in false }
+    var onReviewWithCoach: () -> Void = {}
     let onEditBlock: (Int, Int, Int) -> Void
     let onAddExercise: (Int, Int, WorkoutPhaseKind) -> Void
     let onAddWorkout: (Int) -> Void
@@ -59,6 +65,20 @@ struct ATHLTHAdvancedWeekBuilderView: View {
     @State private var quickEntryMinutes = 45
     @State private var quickEntryError = false
     @State private var expandedWorkoutIndexes: Set<Int> = []
+    private struct WorkoutTransfer: Identifiable {
+        let id = UUID()
+        let week: Int
+        let day: Int
+        let index: Int
+        let title: String
+        let move: Bool
+    }
+    @State private var transfer: WorkoutTransfer?
+    @State private var transferWeek = 0
+    @State private var transferTargets: Set<Int> = []
+    @State private var transferError = false
+    @State private var showingMuscleVolume = false
+    @State private var showingWeekReview = false
     @State private var showingStructure = false
     @State private var showingQuickActions = false
     @State private var inlineGroupKind: WorkoutBlockGroupKind?
@@ -145,6 +165,9 @@ struct ATHLTHAdvancedWeekBuilderView: View {
             }
             Button(tr("Cancel", "Avbryt"), role: .cancel) { pendingDeleteAction = nil }
         }
+        .sheet(item: $transfer.keepingPresentedItemWhenInactive(scenePhase)) { item in
+            transferSheet(item)
+        }
         .sheet(isPresented: $showingCopy.keepingPresentedWhenInactive(scenePhase)) {
             copySheet
                 .presentationDetents([.medium, .large])
@@ -206,6 +229,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                     .tracking(1.5)
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 Spacer()
+                historyButtons
                 Button(action: onSwitchToDayView) {
                     Text(tr("Switch to daily plan", "Bytt til dagsplan"))
                         .font(.caption.weight(.semibold))
@@ -254,6 +278,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                     dayRow(day)
                 }
             }
+            weekInsights
             HStack(spacing: 9) {
                 Menu {
                     ForEach(orderedDays) { day in
@@ -336,7 +361,8 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                         Image(systemName: kind.systemImage).foregroundStyle(gold).frame(width: 22)
                         Text(kind.title).font(.caption.weight(.medium))
                         Spacer()
-                        Text("\(count) / \(workouts.count)").font(.caption.monospacedDigit()).foregroundStyle(secondary)
+                        Text("\(Int((Double(count) / Double(workouts.count) * 100).rounded())) %")
+                            .font(.caption.monospacedDigit()).foregroundStyle(secondary)
                     }
                 }
             }
@@ -344,6 +370,164 @@ struct ATHLTHAdvancedWeekBuilderView: View {
         .padding(16)
         .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 20))
         .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(divider, lineWidth: 0.7).allowsHitTesting(false) }
+    }
+
+    @ViewBuilder private var historyButtons: some View {
+        if canUndo || canRedo {
+            HStack(spacing: 0) {
+                if canUndo {
+                    Button(action: onUndo) { Image(systemName: "arrow.uturn.backward").frame(width: 44, height: 44) }
+                        .accessibilityLabel(tr("Undo plan change", "Angre planendring"))
+                }
+                if canRedo {
+                    Button(action: onRedo) { Image(systemName: "arrow.uturn.forward").frame(width: 44, height: 44) }
+                        .accessibilityLabel(tr("Redo plan change", "Gjør om planendring"))
+                }
+            }.buttonStyle(.plain).foregroundStyle(gold)
+        }
+    }
+
+    private var weekInsights: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            DisclosureGroup(isExpanded: $showingMuscleVolume) {
+                if showingMuscleVolume {
+                    let volume = ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts:
+                        orderedDays.flatMap(\.workouts).map { $0.applying(to: nil) })
+                    if volume.setsByMuscle.isEmpty {
+                        Text(tr("No comparable strength sets yet.", "Ingen sammenlignbare styrkesett ennå."))
+                            .font(.caption).foregroundStyle(secondary)
+                    }
+                    ForEach(volume.setsByMuscle.keys.sorted(), id: \.self) { muscle in
+                        HStack {
+                            Text(muscle.capitalized)
+                            Spacer()
+                            Text("\(volume.setsByMuscle[muscle, default: 0]) " + tr("sets", "sett")).monospacedDigit()
+                        }.font(.subheadline)
+                    }
+                    if !volume.secondarySetsByMuscle.isEmpty {
+                        Divider()
+                        Text(tr("Secondary muscle involvement", "Indirekte muskelbelastning")).font(.caption.weight(.semibold))
+                        ForEach(volume.secondarySetsByMuscle.keys.sorted(), id: \.self) { muscle in
+                            HStack {
+                                Text(muscle.capitalized)
+                                Spacer()
+                                Text("\(volume.secondarySetsByMuscle[muscle, default: 0]) " + tr("sets", "sett"))
+                            }.font(.caption).foregroundStyle(secondary)
+                        }
+                    }
+                    Text(tr("Planned comparable working sets, not measured fatigue. Muscle totals are not additive. Timed or unknown prescriptions are excluded.", "Planlagte sammenlignbare arbeidssett, ikke målt utmattelse. Muskelverdier skal ikke summeres. Tidsbaserte eller ukjente sett er utelatt."))
+                        .font(.caption2).foregroundStyle(secondary)
+                }
+            } label: {
+                Label(tr("Planned muscle volume", "Planlagt muskelbelastning"), systemImage: "figure.strengthtraining.traditional").font(.subheadline.weight(.semibold))
+            }
+            Divider()
+            DisclosureGroup(isExpanded: $showingWeekReview) {
+                if showingWeekReview {
+                    let week = TrainingPlanWeek(id: UUID(), weekNumber: selectedWeek + 1, title: "", days:
+                        orderedDays.enumerated().map { offset, day in
+                            TrainingPlanDay(id: UUID(), dayIndex: offset + 1, title: "", sessions: day.workouts.map { $0.applying(to: nil) })
+                        })
+                    let report = ATHLTHPlanWeekBalanceAdvisor.inspect(week)
+                    if report.findings.isEmpty {
+                        Text(tr("No scheduling concerns detected by the structural checks. This is not a guarantee of optimal training.", "Ingen merknader i den strukturelle kontrollen. Det er ikke en garanti for optimal trening."))
+                            .font(.caption).foregroundStyle(secondary)
+                    }
+                    ForEach(report.findings) { finding in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(finding.title).font(.subheadline.weight(.semibold))
+                            Text(finding.detail).font(.caption).foregroundStyle(secondary)
+                        }.padding(.vertical, 4)
+                    }
+                    Button(action: onReviewWithCoach) {
+                        Label(tr("Ask Coach to fill remaining dates", "Be Coach fylle ut resterende dager"), systemImage: "sparkles")
+                            .font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                    }.buttonStyle(.plain).foregroundStyle(gold)
+                    Text(tr("Your existing plan is not changed without approval.", "Eksisterende plan endres ikke uten godkjenning."))
+                        .font(.caption2).foregroundStyle(secondary)
+                }
+            } label: {
+                Label(tr("Review training week", "Vurder treningsuken"), systemImage: "chart.bar.xaxis").font(.subheadline.weight(.semibold))
+            }
+        }
+        .padding(15)
+        .foregroundStyle(ink)
+        .tint(gold)
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func openTransfer(day: Int, index: Int, title: String, move: Bool) {
+        transferWeek = selectedWeek
+        transferTargets = []
+        transferError = false
+        transfer = WorkoutTransfer(week: selectedWeek, day: day, index: index, title: title, move: move)
+    }
+
+    private func transferSheet(_ item: WorkoutTransfer) -> some View {
+        let sourceKey = item.week * 7 + item.day
+        return NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(item.title).font(.title2.weight(.semibold))
+                    Text(tr("Existing workouts on the selected dates are kept.", "Eksisterende økter på valgte datoer beholdes."))
+                        .font(.caption).foregroundStyle(secondary)
+                    HStack {
+                        Button { transferWeek = max(0, transferWeek - 1) } label: {
+                            Image(systemName: "chevron.left").frame(width: 44, height: 44)
+                        }.disabled(transferWeek == 0)
+                        Spacer()
+                        Text(tr("Week", "Uke") + " \(transferWeek + 1) · " + weekRange(transferWeek)).font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Button { transferWeek = min(weekCount - 1, transferWeek + 1) } label: {
+                            Image(systemName: "chevron.right").frame(width: 44, height: 44)
+                        }.disabled(transferWeek == weekCount - 1)
+                    }.buttonStyle(.plain)
+                    ForEach(0..<7, id: \.self) { offset in
+                        let date = Calendar.current.date(byAdding: .day, value: offset, to: weekStart(transferWeek)) ?? weekStart(transferWeek)
+                        let weekday = (Calendar.current.component(.weekday, from: date) + 5) % 7 + 1
+                        let key = transferWeek * 7 + weekday
+                        Button {
+                            if transferTargets.contains(key) { transferTargets.remove(key) }
+                            else if item.move { transferTargets = [key] }
+                            else { transferTargets.insert(key) }
+                        } label: {
+                            HStack {
+                                Text(date.formatted(.dateTime.weekday(.wide).day().month()))
+                                Spacer()
+                                Image(systemName: transferTargets.contains(key) ? "checkmark.circle.fill" : "circle")
+                            }.padding(12).frame(minHeight: 48)
+                                .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 12))
+                        }.buttonStyle(.plain).disabled(key == sourceKey).opacity(key == sourceKey ? 0.4 : 1)
+                    }
+                    if !item.move && item.week < weekCount - 1 {
+                        Button(tr("Repeat on the same weekday in remaining weeks", "Gjenta samme ukedag i resten av planen")) {
+                            transferTargets.formUnion(((item.week + 1)..<weekCount).map { $0 * 7 + item.day })
+                        }.font(.subheadline).tint(gold)
+                    }
+                    if transferError {
+                        Text(tr("The workout could not be transferred. Refresh the plan and try again.", "Kunne ikke flytte eller kopiere økten. Oppdater planen og prøv igjen."))
+                            .font(.caption).foregroundStyle(secondary)
+                    }
+                }.padding(16)
+            }
+            .background(ATHLTHPlanDesign.canvas)
+            .foregroundStyle(ink)
+            .navigationTitle(item.move ? tr("Move workout", "Flytt økt") : tr("Copy workout", "Kopier økt"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("Cancel", "Avbryt")) { transfer = nil }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr("Done", "Ferdig")) {
+                        guard item.week == selectedWeek else { transferError = true; return }
+                        if onTransferWorkout(item.day, item.index, transferTargets, item.move) {
+                            transfer = nil
+                        } else { transferError = true }
+                    }.disabled(transferTargets.isEmpty)
+                }
+            }.tint(gold)
+        }
     }
 
     private func summaryMetric(_ value: String, _ title: String) -> some View {
@@ -535,6 +719,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                         .foregroundStyle(secondary)
                 }
                 Spacer(minLength: 0)
+                historyButtons
             }
             .padding(15)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -681,20 +866,27 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                         .font(.caption).foregroundStyle(secondary)
                 }
                 Spacer()
-                Button { onEditWorkout(day, index) } label: {
-                    Label(tr("Edit", "Rediger"), systemImage: "pencil")
-                        .font(.caption).foregroundStyle(gold)
-                }
-                .buttonStyle(.plain)
-                Button(role: .destructive) {
-                    pendingDeleteAction = { onDeleteWorkout(day, index) }
-                    showingDeleteConfirmation = true
+                Menu {
+                    Button { onEditWorkout(day, index) } label: {
+                        Label(tr("Edit workout", "Rediger treningsøkt"), systemImage: "pencil")
+                    }
+                    Button { openTransfer(day: day, index: index, title: workout.title, move: true) } label: {
+                        Label(tr("Move to another date", "Flytt til en annen dag"), systemImage: "calendar")
+                    }
+                    Button { openTransfer(day: day, index: index, title: workout.title, move: false) } label: {
+                        Label(tr("Copy or repeat workout", "Kopier eller gjenta økt"), systemImage: "square.on.square")
+                    }
+                    Button(role: .destructive) {
+                        pendingDeleteAction = { onDeleteWorkout(day, index) }
+                        showingDeleteConfirmation = true
+                    } label: {
+                        Label(tr("Remove from plan", "Fjern fra planen"), systemImage: "trash")
+                    }
                 } label: {
-                    Image(systemName: "trash").foregroundStyle(secondary)
-                        .frame(width: 34, height: 44)
+                    Image(systemName: "ellipsis").foregroundStyle(gold)
+                        .frame(width: 44, height: 44)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(tr("Delete workout", "Slett treningsøkt"))
+                .accessibilityLabel(tr("Workout actions", "Økthandlinger"))
             }
             .modifier(ATHLTHPlanDropHighlight(insertion: true) { item in
                 guard let drag = ATHLTHPlanDragPayload.decode(item, scope: dragScope), drag.block == nil else { return false }
