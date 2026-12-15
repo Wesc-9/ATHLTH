@@ -103,6 +103,8 @@ struct RouteDetailView: View {
     @State private var terrainValues: [Double]?
     @State private var resultsRequested = false
     @State private var routeSettingsExpanded = false
+    @State private var routePublicationStatus: ATHLTHRoutePublicationStatus?
+    @State private var checkingRoutePublication = false
 
     private struct ElevationKey: Equatable {
         let coordinates: [RouteCoordinate]
@@ -402,6 +404,9 @@ struct RouteDetailView: View {
             // Keep each lazy section type-erased independently to limit SwiftUI metadata depth on iPad.
             LazyVStack(spacing: 16) {
                 AnyView(routeOverview)
+                if isOwner && !isPublicTrail && currentRoute.visibility != .privateOnly && currentRoute.sharedSourceRouteID == nil {
+                    AnyView(routePublicationCard)
+                }
                 if ghostCompetitionSetup && onSelect == nil {
                     AnyView(ghostOpponentCard)
                 }
@@ -950,7 +955,7 @@ struct RouteDetailView: View {
         showingMetadataEditor = false
         if let updated = session.savedRoutes.first(where: { $0.id == currentRoute.id }) {
             Task {
-                await discovery.publish(updated)
+                routePublicationStatus = await discovery.publishAndCheck(updated)
             }
         }
     }
@@ -1403,6 +1408,65 @@ struct RouteDetailView: View {
 
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
+    }
+
+    private var routePublicationCard: some View {
+        ATHLTHCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(tr("Sharing status", "Delingsstatus"), systemImage: "globe")
+                    .font(.subheadline.weight(.semibold))
+                if checkingRoutePublication {
+                    ProgressView().controlSize(.small)
+                } else if let routePublicationStatus {
+                    Text(routePublicationStatus.title).font(.subheadline.weight(.medium))
+                    if routePublicationStatus == .pending {
+                        Text(tr("Your route is saved. Other athletes can see it after moderation approves this version.",
+                                "Ruten er lagret. Andre kan se den når denne versjonen er godkjent."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else if routePublicationStatus == .unavailable || routePublicationStatus == .notUploaded {
+                        Text(tr("Your route is saved locally. Check your connection and retry publication.",
+                                "Ruten er lagret lokalt. Sjekk forbindelsen og prøv publisering på nytt."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Button {
+                        Task {
+                            await checkRoutePublication(retryUpload: routePublicationStatus == .notUploaded || routePublicationStatus == .unavailable)
+                        }
+                    } label: {
+                        Text(routePublicationStatus == .notUploaded || routePublicationStatus == .unavailable
+                             ? tr("Retry publication", "Prøv publisering på nytt")
+                             : tr("Check status", "Sjekk status"))
+                            .font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(ATHLTHTheme.accentDeep)
+                } else {
+                    Button(tr("Check sharing status", "Sjekk delingsstatus")) {
+                        Task { await checkRoutePublication(retryUpload: false) }
+                    }
+                    .font(.caption.weight(.semibold))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @MainActor
+    private func checkRoutePublication(retryUpload: Bool) async {
+        guard isOwner, !isPublicTrail, currentRoute.sharedSourceRouteID == nil,
+              !checkingRoutePublication else { return }
+        let candidate = currentRoute
+        checkingRoutePublication = true
+        defer { checkingRoutePublication = false }
+        let result: ATHLTHRoutePublicationStatus
+        if retryUpload {
+            result = await discovery.publishAndCheck(candidate)
+        } else {
+            result = await discovery.publicationStatus(for: candidate)
+        }
+        guard !Task.isCancelled, isOwner, currentRoute.id == candidate.id,
+              currentRoute.visibility == candidate.visibility else { return }
+        routePublicationStatus = result
     }
 
     private var routeOverview: some View {
@@ -2440,8 +2504,8 @@ struct RouteDetailView: View {
                 await publicTrailDiscovery.trail(
                     id: publicTrailID
                 )
-        } else if isOwner {
-            await discovery.publish(currentRoute)
+        } else if isOwner && currentRoute.sharedSourceRouteID == nil {
+            await checkRoutePublication(retryUpload: true)
         }
     }
 
@@ -2625,7 +2689,7 @@ struct RouteDetailView: View {
             where: { $0.id == currentRoute.id }
         ) {
             Task {
-                await discovery.publish(updated)
+                routePublicationStatus = await discovery.publishAndCheck(updated)
                 await attempts.refresh(routeID: updated.id)
             }
         }
@@ -2649,7 +2713,7 @@ struct RouteDetailView: View {
             where: { $0.id == currentRoute.id }
         ) {
             Task {
-                await discovery.publish(updated)
+                routePublicationStatus = await discovery.publishAndCheck(updated)
             }
         }
     }
