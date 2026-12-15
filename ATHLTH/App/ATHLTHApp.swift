@@ -390,6 +390,7 @@ private struct ATHLTHSceneRootView: View {
                 isForeground: newPhase == .active && appSession.signedIn
             )
             if newPhase == .active && appSession.signedIn {
+                Task { await gear.refreshForProfile() }
                 // Both iPhone and iPad must durably checkpoint local edits
                 // before attempting to reconcile with the cloud after
                 // returning from an offline period.
@@ -4314,7 +4315,6 @@ struct AppRootView: View {
             SocialPublishableWorkout(
                 watchResult: result
             )
-        gear.checkpointPreparedGearUsage(for: publishable, owner: resultOwnerID)
         var completionSourceIDs:
             Set<UUID> = [result.id]
 
@@ -4336,6 +4336,7 @@ struct AppRootView: View {
             gear: gear,
             trophies: trophies
         )
+        gear.checkpointPreparedGearUsage(for: publishable, owner: resultOwnerID)
 
         notifications
             .recordWatchWorkout(result)
@@ -4552,7 +4553,6 @@ struct AppRootView: View {
             SocialPublishableWorkout(
                 phoneWorkout: workout
             )
-        gear.checkpointPreparedGearUsage(for: publishable, owner: completionOwnerID)
         var completionSourceIDs: Set<UUID> = [
             workout.id
         ]
@@ -4574,6 +4574,7 @@ struct AppRootView: View {
             gear: gear,
             trophies: trophies
         )
+        gear.checkpointPreparedGearUsage(for: publishable, owner: completionOwnerID)
 
         Task {
             await handleCompletedWorkoutReview(
@@ -4718,7 +4719,6 @@ struct AppRootView: View {
             SocialPublishableWorkout(
                 strengthWorkout: workout
             )
-        gear.checkpointPreparedGearUsage(for: publishable, owner: completionOwnerID)
         var completionSourceIDs: Set<UUID> = [
             workout.id
         ]
@@ -4742,6 +4742,7 @@ struct AppRootView: View {
             gear: gear,
             trophies: trophies
         )
+        gear.checkpointPreparedGearUsage(for: publishable, owner: completionOwnerID)
 
         appSession.applyStrengthProgression(
             from: workout

@@ -320,7 +320,7 @@ struct WorkoutGearUsageRecord: Codable, Identifiable, Hashable {
     }
 }
 
-private struct WorkoutGearUsageWrite: Codable, Equatable {
+struct WorkoutGearUsageWrite: Codable, Equatable {
     let userID: UUID
     let workoutID: UUID
     let gearID: UUID
@@ -424,15 +424,18 @@ private struct ProfileGearUpdate: Encodable {
 // One account-scoped durable file for cached gear and unacknowledged
 // workout associations. A crash between upload and acknowledgement is safe:
  // the server's existing composite unique key makes replay idempotent.
-private struct ProfileGearOfflineSnapshot: Codable {
+struct ProfileGearOfflineSnapshot: Codable {
     var items: [ProfileGearItem] = []
     var details: [ProfileGearDetailRecord] = []
     var usage: [WorkoutGearUsageRecord] = []
     var pending: [UUID: PendingUsage] = [:]
+    // Optional for compatibility with earlier local snapshots.
+    var checkpointedWorkouts: Set<UUID>? = nil
 
     struct PendingUsage: Codable, Equatable {
         let revision: UUID
         let writes: [WorkoutGearUsageWrite]
+        var localIDs: [UUID: UUID]? = nil
     }
 
     static func url(_ owner: UUID) throws -> URL {
@@ -460,12 +463,18 @@ private struct ProfileGearOfflineSnapshot: Codable {
         try JSONEncoder().encode(self).write(to: Self.url(owner), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
+    static func remove(_ owner: UUID) {
+        if let file = try? url(owner) { try? FileManager.default.removeItem(at: file) }
+        UserDefaults.standard.removeObject(forKey: "athlth.gear.prepared-workout-ids." + owner.uuidString)
+        UserDefaults.standard.removeObject(forKey: "athlth.gear.prepared-workout-date." + owner.uuidString)
+    }
+
     func projectedUsage() -> [WorkoutGearUsageRecord] {
         var result = usage.filter { pending[$0.workoutID] == nil }
         for entry in pending.values {
             for write in entry.writes {
                 let previous = usage.first { $0.workoutID == write.workoutID && $0.gearID == write.gearID }
-                result.append(WorkoutGearUsageRecord(id: previous?.id ?? write.gearID,
+                result.append(WorkoutGearUsageRecord(id: previous?.id ?? entry.localIDs?[write.gearID] ?? write.gearID,
                     userID: write.userID, workoutID: write.workoutID, gearID: write.gearID,
                     workoutTitle: write.workoutTitle, activityType: write.activityType, source: write.source,
                     startedAt: write.startedAt, endedAt: write.endedAt, durationSeconds: write.durationSeconds,
@@ -731,12 +740,13 @@ final class ProfileGearStore: ObservableObject {
     func checkpointPreparedGearUsage(for workout: SocialPublishableWorkout, owner: UUID) {
         guard activeOfflineOwner == owner,
               offlineSnapshot.pending[workout.id] == nil,
+              offlineSnapshot.checkpointedWorkouts?.contains(workout.id) != true,
               !usageRecords.contains(where: { $0.workoutID == workout.id }) else { return }
         let preparedIsCurrent = hasPreparedWorkoutGearSelection &&
             preparedWorkoutGearAt.map { abs(Date().timeIntervalSince($0)) <= Self.preparedGearMaxAge } == true
         let selected = preparedIsCurrent ? preparedWorkoutGearIDs :
             (workout.activity == .running ? defaultRunningShoe.map { Set([$0.id]) } ?? [] : [])
-        if stageGearUsage(for: workout, gearIDs: selected) {
+        if stageGearUsage(for: workout, gearIDs: selected, checkpoint: true) {
             clearPreparedWorkoutGear()
             Task { [weak self] in
                 guard let self, self.activeOfflineOwner == owner else { return }
@@ -750,7 +760,7 @@ final class ProfileGearStore: ObservableObject {
             await refresh()
             return
         }
-        if !forceRefresh, lastProfileRefreshUserID == userID,
+        if !forceRefresh, offlineSnapshot.pending.isEmpty, lastProfileRefreshUserID == userID,
            let lastProfileRefreshAt,
            Date().timeIntervalSince(lastProfileRefreshAt) < 180 {
             return
@@ -1049,15 +1059,25 @@ final class ProfileGearStore: ObservableObject {
         return true
     }
 
-    private func stageGearUsage(for workout: SocialPublishableWorkout, gearIDs: Set<UUID>) -> Bool {
+    private func stageGearUsage(for workout: SocialPublishableWorkout, gearIDs: Set<UUID>, checkpoint: Bool = false) -> Bool {
         guard let userID = activeOfflineOwner, !offlineReadFailed else { return false }
         let owned = items.filter { $0.userID == userID }
         let ownedIDs = Set(owned.map(\.id))
         // Never turn an unknown cached selection into a destructive clear.
         guard gearIDs.isSubset(of: ownedIDs) else { return false }
         let selected = ATHLTHWorkoutGearSelectionPolicy.normalized(gearIDs, items: owned)
+        var next = offlineSnapshot
+        if checkpoint {
+            var marked = next.checkpointedWorkouts ?? []
+            marked.insert(workout.id)
+            next.checkpointedWorkouts = marked
+        }
         if selected.isEmpty && offlineSnapshot.pending[workout.id] == nil &&
-            !usageRecords.contains(where: { $0.workoutID == workout.id }) { return true }
+            !usageRecords.contains(where: { $0.workoutID == workout.id }) {
+            // An unselected completion is also a durable checkpoint, but
+            // must not remove a previously saved association on the server.
+            return !checkpoint || commitOfflineSnapshot(next, owner: userID)
+        }
         let writes = selected.sorted { $0.uuidString < $1.uuidString }.map { gearID in
             WorkoutGearUsageWrite(userID: userID, workoutID: workout.id, gearID: gearID,
                 workoutTitle: String(workout.title.prefix(160)), activityType: workout.activity.rawValue,
@@ -1065,8 +1085,9 @@ final class ProfileGearStore: ObservableObject {
                 durationSeconds: max(workout.duration, 0), distanceMeters: workout.distanceMeters.map { max($0, 0) },
                 updatedAt: Date())
         }
-        var next = offlineSnapshot
-        next.pending[workout.id] = .init(revision: UUID(), writes: writes)
+        let previous = next.pending[workout.id]?.localIDs ?? [:]
+        let ids = Dictionary(uniqueKeysWithValues: selected.map { ($0, previous[$0] ?? UUID()) })
+        next.pending[workout.id] = .init(revision: UUID(), writes: writes, localIDs: ids)
         return commitOfflineSnapshot(next, owner: userID)
     }
 

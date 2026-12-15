@@ -63,3 +63,49 @@ final class ProfileGearCatalogVisualTests: XCTestCase {
     }
 
 }
+
+
+final class ProfileGearOfflineSnapshotTests: XCTestCase {
+    func testPendingUsageSurvivesRelaunchAndDoesNotDuplicateMileage() throws {
+        let owner = UUID(), gear = UUID(), first = UUID(), second = UUID()
+        defer { ProfileGearOfflineSnapshot.remove(owner) }
+        let now = Date()
+        func write(_ workout: UUID) -> WorkoutGearUsageWrite {
+            WorkoutGearUsageWrite(userID: owner, workoutID: workout, gearID: gear,
+                workoutTitle: "Offline run", activityType: "running", source: "test",
+                startedAt: now, endedAt: now, durationSeconds: 1200, distanceMeters: 5000, updatedAt: now)
+        }
+        var snapshot = ProfileGearOfflineSnapshot()
+        snapshot.pending[first] = .init(revision: UUID(), writes: [write(first)], localIDs: [gear: UUID()])
+        snapshot.pending[second] = .init(revision: UUID(), writes: [write(second)], localIDs: [gear: UUID()])
+        snapshot.checkpointedWorkouts = [first, second]
+        try snapshot.save(owner)
+        let restored = try ProfileGearOfflineSnapshot.load(owner)
+        XCTAssertEqual(restored.pending.count, 2)
+        XCTAssertEqual(restored.checkpointedWorkouts, [first, second])
+        let projected = restored.projectedUsage()
+        XCTAssertEqual(Set(projected.map(\.id)).count, 2)
+        XCTAssertEqual(projected.compactMap(\.distanceMeters).reduce(0, +), 10_000)
+        var acknowledged = restored
+        acknowledged.usage = projected
+        acknowledged.pending.removeValue(forKey: first)
+        XCTAssertEqual(acknowledged.projectedUsage().count, 2)
+        // A pending clear replaces rather than duplicates the server copy.
+        acknowledged.pending[first] = .init(revision: UUID(), writes: [])
+        XCTAssertEqual(acknowledged.projectedUsage().map(\.workoutID), [second])
+    }
+
+    func testOfflineSnapshotRejectsForeignAccountRows() throws {
+        let owner = UUID(), other = UUID(), workout = UUID()
+        defer { ProfileGearOfflineSnapshot.remove(owner) }
+        let now = Date()
+        var snapshot = ProfileGearOfflineSnapshot()
+        snapshot.pending[workout] = .init(revision: UUID(), writes: [
+            WorkoutGearUsageWrite(userID: other, workoutID: workout, gearID: UUID(),
+                workoutTitle: "Foreign", activityType: "running", source: "test",
+                startedAt: now, endedAt: now, durationSeconds: 120, distanceMeters: nil, updatedAt: now)
+        ])
+        try snapshot.save(owner)
+        XCTAssertThrowsError(try ProfileGearOfflineSnapshot.load(owner))
+    }
+}

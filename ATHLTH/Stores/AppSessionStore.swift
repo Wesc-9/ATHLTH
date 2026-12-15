@@ -752,6 +752,7 @@ final class AppSessionStore: ObservableObject {
             RecoveryCoachConversationPersistence.delete(userID: deletedID)
             PhoneWorkoutCompletionJournal.remove(userID: deletedID)
             StrengthWorkoutCompletionJournal.remove(userID: deletedID)
+            ProfileGearOfflineSnapshot.remove(deletedID)
             RecoveryCoachConsentPreferences.revoke(userID: deletedID)
             RecoveryInsightAIConsentPreferences.removeForDeletedAccount(
                 userID: deletedID,
