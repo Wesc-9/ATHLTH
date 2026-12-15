@@ -15,6 +15,16 @@ struct ATHLTHIntelligenceAdminPilotView: View {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
 
+    private var quotaText: String {
+        switch ATHLTHIntelligenceEngine.cloudQuotaStatus {
+        case .unavailable: return tr("Unavailable", "Ikke tilgjengelig")
+        case .available: return tr("Within limit", "Innenfor kvoten")
+        case .approachingLimit: return tr("Near daily limit", "Nær dagskvoten")
+        case .limitReached: return tr("Daily limit reached", "Dagskvoten er brukt opp")
+        case .unknown: return tr("Unknown", "Ukjent")
+        }
+    }
+
     var body: some View {
         if isAdministrator {
             Section(tr("Intelligence Engine", "Intelligence Engine")) {
@@ -24,6 +34,7 @@ struct ATHLTHIntelligenceAdminPilotView: View {
                 LabeledContent("Apple · Private Cloud Compute",
                     value: ATHLTHIntelligenceEngine.isCloudAvailable
                         ? tr("Available", "Tilgjengelig") : tr("Unavailable", "Ikke tilgjengelig"))
+                LabeledContent(tr("PCC daily quota", "PCC-dagskvote"), value: quotaText)
                 Toggle(tr("Enable AI diagnostics", "Aktiver AI-diagnostikk"), isOn: $enabled)
                     .disabled(busy)
                 Toggle(tr("Pilot: daily recommendation", "Pilot: dagens anbefaling"), isOn: $recommendationPilot)
@@ -47,7 +58,8 @@ struct ATHLTHIntelligenceAdminPilotView: View {
                 } label: {
                     Label(tr("Test Apple PCC", "Test Apple PCC"), systemImage: "cloud")
                 }
-                .disabled(!enabled || busy || !ATHLTHIntelligenceEngine.isCloudAvailable)
+                .disabled(!enabled || busy || !ATHLTHIntelligenceEngine.isCloudAvailable ||
+                          ATHLTHIntelligenceEngine.cloudQuotaStatus == .limitReached)
                 Text(tr("PCC sends only the fictional test sentence to Apple.", "PCC sender kun den fiktive testsetningen til Apple."))
                     .font(.caption).foregroundStyle(.secondary)
                 if let result {

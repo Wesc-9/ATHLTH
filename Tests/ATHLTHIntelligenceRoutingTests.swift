@@ -176,4 +176,18 @@ final class ATHLTHIntelligenceRoutingTests: XCTestCase {
         XCTAssertFalse(ATHLTHIntelligenceEngine.validatesDiagnostic("30 minutter styrke.", norwegian: true))
         XCTAssertFalse(ATHLTHIntelligenceEngine.validatesDiagnostic("30 minute walk\nMore", norwegian: false))
     }
+    func testCloudAdmissionRejectsQuotaAndConcurrentCallsAndReleases() {
+        var gate = ATHLTHCloudRequestGate()
+        XCTAssertFalse(gate.begin(quotaReached: true))
+        XCTAssertFalse(gate.isInFlight)
+        XCTAssertTrue(gate.begin(quotaReached: false))
+        XCTAssertTrue(gate.isInFlight)
+        XCTAssertFalse(gate.begin(quotaReached: false))
+        XCTAssertFalse(gate.begin(quotaReached: true))
+        gate.end()
+        XCTAssertFalse(gate.isInFlight)
+        XCTAssertFalse(gate.begin(quotaReached: true))
+        XCTAssertTrue(gate.begin(quotaReached: false))
+        gate.end()
+    }
 }

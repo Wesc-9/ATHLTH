@@ -22,3 +22,8 @@ Broader cloud-assisted chat, plan generation and adaptation, route selection and
 - https://developer.apple.com/documentation/foundationmodels/adding-server-side-intelligence-with-private-cloud-compute
 - https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.private-cloud-compute
 - https://developer.apple.com/help/account/reference/provisioning-with-managed-capabilities/
+
+## Follow-up: bounded PCC admission
+- The three existing PCC entry points share a process-local admission gate; a busy or quota-exhausted model does not enqueue a second request. The planning callers retain their existing fallback and cancellation contracts.
+- Identical workout summaries skip both local and cloud selection. The administrator pilot displays Apple's reported daily quota status, without storing account data or inventing request counts.
+- SDK compilation and quota-state simulation are still required. This is not a timeout mechanism or a guarantee about Apple's server-side request limits.
