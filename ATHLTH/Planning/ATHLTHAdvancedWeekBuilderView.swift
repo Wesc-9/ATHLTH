@@ -366,16 +366,18 @@ struct ATHLTHAdvancedWeekBuilderView: View {
     }
 
     private func quickEntry(_ day: Day) -> some View {
-        VStack(alignment: .leading, spacing: 13) {
+        ATHLTHWorkoutDetailsCard(activityTitle: tr("Plan a workout", "Planlegg økt"),
+            symbol: "calendar.badge.plus", name: $quickEntryTitle, showsTimingLabel: false) {
             HStack {
-                Label(tr("Plan a workout", "Planlegg økt"), systemImage: "plus.circle")
-                    .font(.headline).foregroundStyle(ink)
+                Text(day.date.formatted(.dateTime.weekday(.wide).day().month()))
+                    .font(.caption).foregroundStyle(secondary)
                 Spacer()
                 Button { quickEntryDay = nil } label: {
                     Image(systemName: "xmark").frame(width: 44, height: 44)
                 }.buttonStyle(.plain).foregroundStyle(secondary)
             }
             Picker(tr("Activity", "Treningsform"), selection: $quickEntryActivity) {
+
                 Text(tr("Strength", "Styrke")).tag("strength")
                 Text(tr("Running", "Løping")).tag("running")
                 Text(tr("Walking", "Gåtur")).tag("walking")
@@ -385,10 +387,6 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                 Text(tr("Stretching", "Uttøying")).tag("stretching")
             }.tint(gold)
             Divider()
-            TextField(tr("Workout name (optional)", "Navn på økten (valgfritt)"), text: $quickEntryTitle)
-                .font(.subheadline)
-                .padding(11)
-                .background(ATHLTHPlanDesign.warmSurface, in: RoundedRectangle(cornerRadius: 10))
             Stepper(value: $quickEntryMinutes, in: 5...180, step: 5) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(tr("Estimated duration", "Estimert varighet")).font(.caption).foregroundStyle(secondary)
@@ -417,9 +415,6 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                     .font(.caption.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
             }.buttonStyle(.plain).foregroundStyle(gold)
         }
-        .padding(15)
-        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 18))
-        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(divider, lineWidth: 0.8).allowsHitTesting(false) }
     }
 
     private func dayRow(_ day: Day) -> some View {
@@ -548,6 +543,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                 quickEntry(day)
             }
             if day.isRestDay || day.workouts.isEmpty {
+                if quickEntryDay != day.weekday {
                 VStack(alignment: .leading, spacing: 13) {
                     Label(day.isRestDay ? tr("Rest and recovery", "Hvile og restitusjon") :
                           tr("No workouts here yet", "Ingen treningsøkter ennå"),
@@ -576,11 +572,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                 }
                 .padding(13)
                 .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 16))
-                .opacity(quickEntryDay == day.weekday ? 0 : 1)
-                .frame(height: quickEntryDay == day.weekday ? 0 : nil)
-                .clipped()
-                .accessibilityHidden(quickEntryDay == day.weekday)
-                .allowsHitTesting(quickEntryDay != day.weekday)
+                }
             } else {
                 ForEach(day.workouts.indices, id: \.self) { workoutIndex in
                     workoutInsertionSlot(day.weekday, boundary: workoutIndex)
