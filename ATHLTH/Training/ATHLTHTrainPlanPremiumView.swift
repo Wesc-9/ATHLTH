@@ -19,8 +19,6 @@ struct ATHLTHTrainPlanPremiumView: View {
     @State private var focusedPlanID: UUID?
     @State private var showingPlanTools = false
 
-    // Legacy rendering paths use the full workspace; no plan type switch.
-    private let advanced = true
     @State private var selectedWeekIndex: Int?
     @State private var selectedDetailSection: PlanDetailSection = .structure
     @State private var showingEntirePlan = false
@@ -92,7 +90,6 @@ struct ATHLTHTrainPlanPremiumView: View {
     @State private var coachRequestNotes = ""
     @State private var coachRequestWorkoutID: UUID?
     @State private var coachRequestPlanID: UUID?
-    @State private var showingGoalReview = false
     @State private var showingAICreation = false
     @State private var pendingDayWorkoutEdit: WorkoutEditDestination?
     @State private var pendingPlanDetailsFromLibrary = false
@@ -115,7 +112,6 @@ struct ATHLTHTrainPlanPremiumView: View {
         let workout: PlannedSession
         var id: UUID { workout.id }
     }
-    @State private var openingWorkout: WorkoutDestination?
     @State private var editingTrainingPlaceWorkout: WorkoutDestination?
     @State private var showPlanWeekOverview = true
     @State private var selectedDayID: UUID?
@@ -180,7 +176,6 @@ struct ATHLTHTrainPlanPremiumView: View {
     }
 
     // A single Plan Studio entry, backed by the existing plan records and editors.
-    // Simple and advanced change the amount of visible detail, not the data.
     private var planContent: some View {
         VStack(alignment: .leading, spacing: ATHLTHTrainDesign.cardSpacing) {
             referencePageIntro
@@ -1000,82 +995,6 @@ struct ATHLTHTrainPlanPremiumView: View {
             .accessibilityHint(tr("Choose day, week or entire plan",
                                   "Velg dag, uke eller hele planen"))
         }
-    }
-
-    private func referencePlanSummary(
-        _ plan: TrainingPlan, isActive: Bool
-    ) -> some View {
-        let progress = session.trainingPlanProgress(
-            plan, healthWorkouts: health.workouts,
-            strengthHistory: strength.workoutHistory
-        )
-        let fraction = min(max(progress.completionFraction, 0), 1)
-        let week = currentWeekIndex(plan)
-        let weeklyCount = plan.weeks.indices.contains(week)
-            ? plan.weeks[week].days.reduce(into: 0) { count, day in
-                for workout in day.sessions where !workout.isExplicitRestDay {
-                    count += 1
-                }
-            } : 0
-        return Button {
-            focusedPlanID = plan.id
-            browsingMyPlans = false
-            planDetailTab = 1
-            showingPlanDetails = true
-        } label: {
-            HStack(spacing: 11) {
-                Image(premiumPlanHeroArt(plan))
-                    .resizable()
-                    .scaledToFill()
-                            .athlthBoundedFill()
-                    .frame(width: 69, height: 69)
-                    .clipped()
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(isActive ? tr("ACTIVE PLAN", "AKTIV PLAN")
-                                  : planLibraryStatus(plan).uppercased())
-                        .font(ATHLTHTrainDesign.cardEyebrow)
-                        .tracking(1.2)
-                        .foregroundStyle(warmGold)
-                    Text(plan.title)
-                        .font(ATHLTHTrainDesign.cardTitle)
-                        .foregroundStyle(graphite)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.82)
-                    if isActive {
-                        Text(tr("Week \(week + 1) of \(plan.weeks.count) · \(weeklyCount) workouts this week",
-                                "Uke \(week + 1) av \(plan.weeks.count) · \(weeklyCount) økter denne uken"))
-                            .font(ATHLTHTrainDesign.cardDetail)
-                            .foregroundStyle(secondaryInk)
-                            .lineLimit(2)
-                        ProgressView(value: fraction)
-                            .tint(warmGold)
-                    } else if let start = plan.startDate {
-                        Text(tr("Starts ", "Starter ") +
-                             start.formatted(.dateTime.day().month(.abbreviated).year()))
-                            .font(.system(size: 11))
-                            .foregroundStyle(secondaryInk)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .layoutPriority(1)
-                Spacer(minLength: 0)
-                VStack {
-                    Image(systemName: "chevron.right")
-                        .foregroundStyle(warmGold)
-                    Spacer()
-                    Text("\(Int((fraction * 100).rounded())) %")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(secondaryInk)
-                }
-            }
-            .padding(ATHLTHTrainDesign.cardPadding)
-            .frame(maxWidth: .infinity, minHeight: 93, alignment: .leading)
-            .athlthTrainEditorialCard()
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(plan.title + " · " + planLibraryStatus(plan))
     }
 
         private func referenceWeekNavigator(
@@ -2297,106 +2216,6 @@ struct ATHLTHTrainPlanPremiumView: View {
         .sheet(item: $editingPlan) { item in
             PlanMetadataEditorView(plan: item)
         }
-        .sheet(item: $openingWorkout, onDismiss: {
-            // Start only after dismissing details so iOS does not try to
-            // present two workout sheets at the same time.
-            if let launchPlanID = queuedLaunchPlanID,
-               let launchWorkout = queuedLaunchWorkout {
-                queuedLaunchPlanID = nil
-                queuedLaunchWorkout = nil
-                // Resolve the current record again after the detail sheet
-                // closes. A plan may have changed while the sheet was open.
-                if let sourcePlan = session.trainingPlan(withID: launchPlanID),
-                   let current = sourcePlan.weeks
-                        .flatMap(\.days).flatMap(\.sessions)
-                        .first(where: { $0.id == launchWorkout.id }),
-                   !session.isPlanSessionSkipped(
-                        planID: launchPlanID, sessionID: current.id
-                   ),
-                   !session.isPlanSessionCompleted(
-                        planID: launchPlanID,
-                        sessionID: current.id,
-                        healthWorkouts: health.workouts,
-                        strengthHistory: strength.workoutHistory
-                   ) {
-                    onStartWorkout?(launchPlanID, current)
-                }
-            }
-        }) { destination in
-            let workout = destination.workout
-            if let plan = session.trainingPlan(withID: destination.planID),
-               let dayID = workoutDayID(workout, plan: plan) {
-                if advanced {
-                    ATHLTHTrainWorkoutBuilderView(
-                        planID: plan.id,
-                        dayID: dayID,
-                        expectedPlanVersion: plan.version,
-                        existingWorkout: workout
-                    )
-                } else {
-                    PlannedWorkoutDetailView(
-                        planID: plan.id,
-                        workout: workout,
-                        isHealthCompleted: session.isPlanSessionCompleted(
-                            planID: plan.id,
-                            sessionID: workout.id,
-                            healthWorkouts: health.workouts,
-                            strengthHistory: strength.workoutHistory
-                        ),
-                        simplePresentation: true
-                        // The Plan tab is for reading and editing. Starting a
-                        // session remains a deliberate action from I dag.
-                    )
-                }
-            } else {
-                VStack(spacing: 12) {
-                    Text(tr("This workout is no longer in the plan.", "Denne økten finnes ikke lenger i planen."))
-                        .font(.headline)
-                    Button(tr("Close", "Lukk")) { openingWorkout = nil }
-                        .buttonStyle(.borderedProminent)
-                }
-                .padding(24)
-            }
-        }
-        .confirmationDialog(
-            tr("Remove planned workout?", "Fjerne planlagt økt?"),
-            isPresented: Binding(
-                get: { deletingWorkout != nil },
-                set: { if !$0 { clearPendingDeletion() } }
-            ),
-            titleVisibility: .visible
-        ) {
-            Button(tr("Remove workout", "Fjern økten"), role: .destructive) {
-                if let workout = deletingWorkout,
-                   let planID = deletingPlanID,
-                   let dayID = deletingDayID,
-                   let version = deletingPlanVersion {
-                    let removed = session.removePlanStudioWorkout(
-                        planID: planID,
-                        workoutID: workout.id,
-                        dayID: dayID,
-                        expectedVersion: version,
-                        healthWorkouts: health.workouts,
-                        strengthHistory: strength.workoutHistory
-                    )
-                    if !removed {
-                        deleteError = tr(
-                            "The workout could not be removed. The plan may have changed.",
-                            "Økten kunne ikke fjernes. Planen kan ha blitt endret."
-                        )
-                    }
-                }
-                clearPendingDeletion()
-            }
-            Button(tr("Cancel", "Avbryt"), role: .cancel) {
-                clearPendingDeletion()
-            }
-        } message: {
-            Text(tr(
-                "Only the planned workout is removed. Recorded training history is not deleted.",
-                "Bare den planlagte økten fjernes. Registrert treningshistorikk slettes ikke."
-            ))
-        }
         .alert(
             tr("Could not remove workout", "Kunne ikke fjerne økten"),
             isPresented: Binding(
@@ -2419,7 +2238,7 @@ struct ATHLTHTrainPlanPremiumView: View {
                     workout: workout,
                     expectedVersion: movingPlanVersion ?? -1,
                     initialDate: moveTargetDate,
-                    advanced: advanced,
+                    advanced: true,
                     onSaved: { targetDate in
                         if let start = plan.startDate {
                             let days = Calendar.current.dateComponents(
@@ -2914,39 +2733,6 @@ struct ATHLTHTrainPlanPremiumView: View {
     }
 
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(tr("YOUR PROGRAM", "DITT PROGRAM"))
-                        .font(.caption2.weight(.semibold))
-                        .tracking(2.2)
-                        .foregroundStyle(warmGold)
-                    Text(tr("Training plan", "Treningsplan"))
-                        .font(.system(size: 34, weight: .regular, design: .serif))
-                }
-                Spacer()
-                Button {
-                    beginNewPlanCreation()
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(.white)
-                        .frame(width: 43, height: 43)
-                        .background(graphite, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(tr("Create training plan", "Opprett treningsplan"))
-            }
-
-            Text(tr("Your goals, weeks and workouts — in one place.", "Dine mål, uker og økter – samlet på ett sted."))
-                .font(.subheadline)
-                .foregroundStyle(secondaryInk)
-        }
-    }
-
-    // MARK: - Premium plan overview (same visual language as Train / I dag)
-
     private func premiumPlanHeroArt(_ plan: TrainingPlan) -> String {
         let kinds = plan.weeks.flatMap(\.days)
             .flatMap(\.sessions).filter { !$0.isExplicitRestDay }.map(\.kind)
@@ -3182,211 +2968,6 @@ struct ATHLTHTrainPlanPremiumView: View {
                  "\(copiedCount) øktkopier ble lagt til.")
             : tr("\(copiedCount) copied, \(errors) could not be copied.",
                  "\(copiedCount) kopiert, \(errors) kunne ikke kopieres.")
-    }
-
-    private func overview(_ plan: TrainingPlan) -> some View {
-        let progress = session.trainingPlanProgress(
-            plan,
-            healthWorkouts: health.workouts,
-            strengthHistory: strength.workoutHistory
-        )
-        let total = max(progress.totalSessions, 0)
-        let completed = min(max(progress.completedSessions, 0), total)
-        let weeks = max(plan.weeks.count, 1)
-        let current = min(currentWeekIndex(plan) + 1, weeks)
-        let summary = plan.summary.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        return VStack(alignment: .leading, spacing: 15) {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(tr("TRAINING PROGRAM", "TRENINGSPROGRAM"))
-                        .font(.caption2.weight(.bold))
-                        .tracking(1.7)
-                        .foregroundStyle(warmGold)
-                    Text(plan.title)
-                        .font(.system(size: 26, weight: .regular, design: .serif))
-                        .lineLimit(2)
-                    if advanced && !summary.isEmpty {
-                        Text(summary)
-                            .font(.caption)
-                            .foregroundStyle(secondaryInk)
-                            .lineLimit(2)
-                    }
-                }
-                Spacer(minLength: 5)
-                Menu {
-                    Button {
-                        editingPlan = plan
-                    } label: {
-                        Label(tr("Edit details", "Rediger program"), systemImage: "slider.horizontal.3")
-                    }
-                    if advanced {
-                    Button {
-                        showingGoals = true
-                    } label: {
-                        Label(tr("Goals and progress", "Mål og fremgang"), systemImage: "target")
-                    }
-                    Button {
-                        showingCoach = true
-                    } label: {
-                        Label(tr("Progression suggestions", "Progresjonsforslag"), systemImage: "arrow.up.forward")
-                    }
-                    Button {
-                        showingRecoveryAdvice = true
-                    } label: {
-                        Label(tr("Recovery suggestions", "Restitusjonsforslag"), systemImage: "leaf")
-                    }
-                    Button {
-                        showingProgress = true
-                    } label: {
-                        Label(tr("Analyze", "Analyser"), systemImage: "chart.xyaxis.line")
-                    }
-                    }
-                    Divider()
-                    Button(role: .destructive) {
-                        trainingPlanPendingDeletion = plan
-                    } label: {
-                        Label(tr("Delete training plan", "Slett treningsplan"), systemImage: "trash")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .foregroundStyle(graphite)
-                        .frame(width: 35, height: 35)
-                        .background(soft, in: Circle())
-                }
-                .accessibilityLabel(tr("Plan options", "Planvalg"))
-            }
-
-            if !advanced {
-                Text(tr(
-                    "Your plan is ready. Choose a day below to see your workout.",
-                    "Planen din er klar. Velg en dag nedenfor for å se økten din."
-                ))
-                .font(.subheadline)
-                .foregroundStyle(secondaryInk)
-                .fixedSize(horizontal: false, vertical: true)
-            }
-
-            if advanced {
-            HStack(spacing: 0) {
-                metric("\(current) / \(weeks)", tr("WEEKS", "UKER"))
-                Rectangle().fill(line).frame(width: 1, height: 35)
-                metric("\(completed) / \(total)", tr("COMPLETED", "FERDIGE"))
-                Rectangle().fill(line).frame(width: 1, height: 35)
-                metric("\(Int((progress.completionFraction * 100).rounded())) %",
-                       tr("SESSIONS", "ØKTER"))
-            }
-
-            } else {
-                HStack(spacing: 12) {
-                    Image(systemName: "checkmark.circle")
-                        .font(.title2)
-                        .foregroundStyle(warmGold)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(tr("Your progress", "Din fremgang"))
-                            .font(.subheadline.weight(.semibold))
-                        Text(tr(
-                            "\(completed) of \(total) workouts completed",
-                            "\(completed) av \(total) økter gjennomført"
-                        ))
-                        .font(.subheadline)
-                        .foregroundStyle(secondaryInk)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(13)
-                .background(soft, in: RoundedRectangle(cornerRadius: 14))
-                .accessibilityElement(children: .combine)
-
-                GeometryReader { geometry in
-                    Capsule()
-                        .fill(line.opacity(0.55))
-                        .overlay(alignment: .leading) {
-                            Capsule()
-                                .fill(warmGold)
-                                .frame(
-                                    width: geometry.size.width *
-                                        min(max(progress.completionFraction, 0), 1)
-                                )
-                        }
-                }
-                .frame(height: 5)
-                .accessibilityLabel(tr("Plan progress", "Fremdrift i planen"))
-                .accessibilityValue("\(Int((progress.completionFraction * 100).rounded())) %")
-            }
-
-            if advanced {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack {
-                    Text(tr("Workout completion", "Gjennomførte økter"))
-                    Spacer()
-                    Text("\(completed) av \(total)")
-                }
-                .font(.caption)
-                .foregroundStyle(secondaryInk)
-
-                GeometryReader { geo in
-                    Capsule().fill(line.opacity(0.5))
-                        .overlay(alignment: .leading) {
-                            Capsule().fill(warmGold)
-                                .frame(width: geo.size.width *
-                                       min(max(progress.completionFraction, 0), 1))
-                        }
-                }
-                .frame(height: 5)
-            }
-
-            actionButton(
-                title: tr("Edit your training week", "Rediger treningsuken"),
-                icon: "arrow.right"
-            ) {
-                showingEditor = true
-            }
-            }
-        }
-        .padding(17)
-        .surface(line: line)
-    }
-
-
-
-
-
-
-    private func metric(_ value: String, _ title: String) -> some View {
-        VStack(spacing: 4) {
-            Text(value)
-                .font(.system(size: 18, weight: .medium, design: .rounded))
-                .monospacedDigit()
-            Text(title)
-                .font(.caption2.weight(.semibold))
-                .tracking(0.8)
-                .foregroundStyle(secondaryInk)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private func actionButton(
-        title: String, icon: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 9) {
-                Spacer(minLength: 0)
-                Text(title).lineLimit(1).minimumScaleFactor(0.86)
-                Spacer(minLength: 0)
-                Image(systemName: icon)
-            }
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 14)
-            .frame(height: 45)
-            .background(
-                graphite,
-                in: RoundedRectangle(cornerRadius: 11)
-            )
-        }
-        .buttonStyle(.plain)
     }
 
     private func currentWeekIndex(_ plan: TrainingPlan) -> Int {
