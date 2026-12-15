@@ -175,7 +175,6 @@ struct ATHLTHTrainGoalHubView: View {
                     strengthHistory: strength.workoutHistory
                 ) ? workout.id : nil
             })
-        let isBasic = false
         let evidence = ATHLTHTrainGoalEvidence.evaluate(
             goal: goal,
             plan: plan,
@@ -219,23 +218,6 @@ struct ATHLTHTrainGoalHubView: View {
                 }
             }
 
-            if isBasic {
-                HStack(alignment: .top, spacing: 9) {
-                    Image(systemName: "checkmark.circle")
-                        .foregroundStyle(accent)
-                    Text(goal.status == .completed
-                         ? tr("Goal completed. Review your next goal.",
-                              "Målet er fullført. Se på neste mål.")
-                         : goal.status == .paused
-                           ? tr("Goal paused. Resume when you are ready.",
-                                "Målet er satt på pause. Fortsett når du er klar.")
-                           : tr("Keep following your training plan. ATHLTH will use recorded results to follow your progress.",
-                                "Fortsett med treningsplanen. ATHLTH bruker registrerte resultater til å følge fremgangen din."))
-                        .font(.subheadline)
-                        .foregroundStyle(muted)
-                }
-            } else {
-            if !isBasic {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(evidence.observed.map { number($0) } ?? "—")
@@ -285,7 +267,6 @@ struct ATHLTHTrainGoalHubView: View {
                     .font(.caption)
                     .foregroundStyle(muted)
             }
-            }
             // Evidence-based next step, not an automatic prescription.
             if goal.status == .active {
                 HStack(alignment: .top, spacing: 9) {
@@ -304,18 +285,17 @@ struct ATHLTHTrainGoalHubView: View {
                 .padding(12)
                 .background(canvas, in: RoundedRectangle(cornerRadius: 12))
             }
-            if !isBasic, goal.target?.metric == .strengthWeightKilograms,
+            if goal.target?.metric == .strengthWeightKilograms,
                let exercise = goal.target?.exerciseName {
                 Text(tr("Exercise", "Øvelse") + ": " + exercise)
                     .font(.caption)
                     .foregroundStyle(muted)
             }
-            if !isBasic, goal.deadline != nil {
+            if goal.deadline != nil {
                 Text(tr("Deadline", "Frist") + ": " +
                      (goal.deadline?.formatted(date: .abbreviated, time: .omitted) ?? ""))
                     .font(.caption)
                     .foregroundStyle(muted)
-            }
             }
         }
         .padding(17)
