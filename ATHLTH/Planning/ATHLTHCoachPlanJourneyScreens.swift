@@ -172,6 +172,8 @@ struct ATHLTHCoachPlanDraftScreen: View {
     let draft: AIProgramDraft
     let startDate: Date
     @Binding var selectedWeek: Int
+    var goalAdvice: [String] = []
+    var onReviewChoices: (() -> Void)? = nil
     let onEditWorkout: (Int, Int, Int) -> Void
     let onRegenerate: () -> Void
     let onApprove: () -> Void
@@ -221,6 +223,27 @@ struct ATHLTHCoachPlanDraftScreen: View {
                 summary(tr("Workouts", "Økter"), "\(draft.sessionCount)", "dumbbell")
                 summary(tr("First day", "Første dag"),
                         startDate.formatted(.dateTime.day().month(.abbreviated)), "clock")
+            }
+            if !goalAdvice.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Label(tr("Coach recommendations", "Anbefalinger fra Coach"), systemImage: "sparkles")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(ink)
+                    ForEach(Array(goalAdvice.enumerated()), id: \.offset) { item in
+                        Text(item.element).font(.caption).foregroundStyle(muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let onReviewChoices {
+                        Button(action: onReviewChoices) {
+                            Label(tr("Review time, days and goals", "Vurder tid, dager og mål"), systemImage: "slider.horizontal.3")
+                                .font(.caption.weight(.semibold)).frame(minHeight: 44)
+                        }.buttonStyle(.plain).foregroundStyle(bronze)
+                    }
+                    Text(tr("Optional. Your current plan stays unchanged until you approve a change.", "Valgfritt. Rammene endres ikke uten at du selv velger det."))
+                        .font(.caption2).foregroundStyle(muted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 16))
             }
             HStack {
                 Text(tr("Week", "Uke") + " \(selectedWeek)")
