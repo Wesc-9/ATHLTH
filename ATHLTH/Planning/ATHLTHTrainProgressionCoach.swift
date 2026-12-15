@@ -351,7 +351,12 @@ enum ATHLTHTrainProgressionCoach {
                 )
                 switch assessment.action {
                 case .reviewOneMoreRep:
-                    guard let next = assessment.proposedReps else { continue }
+                    guard let next = assessment.proposedReps,
+                          let adjusted = updatingWorkout(workout, exerciseID: planned.id, transform: {
+                              adjustedExerciseRepetitions($0, expectedReps: prescription.reps, approvedReps: next, range: range)
+                          }),
+                          ATHLTHCoachGoalStrategy.respectsTimeLimit(adjusted, preferences: plan.builderProfile?.coachPreferences)
+                    else { continue }
                     usedExerciseKeys.insert(identity)
                     result.append(RepetitionSuggestion(
                         workoutID: workout.id,
