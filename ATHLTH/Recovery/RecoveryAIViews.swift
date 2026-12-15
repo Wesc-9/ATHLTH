@@ -2825,6 +2825,7 @@ struct RecoveryCoachView: View {
         isAsking = true
         defer { isAsking = false }
         // PCC is a separately confirmed, non-history-based request.
+        let cloudRequested = preferCloud && ATHLTHNetworkAvailability.permitsNetworkAttempt
         let historyAllowed = !preferCloud && intake.forTogether != true && CoachHistoryPermission.isEnabled(userID: owner)
         let evidence = historyAllowed ? ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: health.workouts) : [:]
         let library = exerciseLibrary.selectableExercises
@@ -2840,8 +2841,8 @@ struct RecoveryCoachView: View {
         var drafts = build(intake)
         var selectionProvider: ATHLTHIntelligenceProvider = .rules
         let selectionProviders = ATHLTHIntelligenceRoutingPolicy.workoutSelectionProviders(
-            explicitCloudRequest: preferCloud,
-            cloudAvailable: preferCloud && favorites.isEmpty && exclusions.isEmpty &&
+            explicitCloudRequest: cloudRequested,
+            cloudAvailable: cloudRequested && favorites.isEmpty && exclusions.isEmpty &&
                 !intake.hasExerciseConstraints && ATHLTHIntelligenceEngine.isCloudAvailable,
             localAvailable: ATHLTHIntelligenceEngine.isLocalAvailable)
         // Compare only valid complete recipes; deterministic selection is
@@ -2984,8 +2985,11 @@ struct RecoveryCoachView: View {
                 "Apple Intelligence sammenlignet kvalitetssikrede øktalternativer på enheten. ATHLTH beregnet treningsinnholdet.")
         }
         if preferCloud && selectionProvider != .appleCloud {
-            reply += "\n\n" + recoveryAIText("PCC did not select an option. The local ATHLTH workflow was used instead.",
-                "PCC valgte ikke et alternativ. Den lokale ATHLTH-motoren ble brukt i stedet.")
+            reply += "\n\n" + (cloudRequested
+                ? recoveryAIText("PCC did not select an option. The local ATHLTH workflow was used instead.",
+                    "PCC valgte ikke et alternativ. Den lokale ATHLTH-motoren ble brukt i stedet.")
+                : recoveryAIText("No internet connection. The workout was created locally on this device.",
+                    "Ingen internettforbindelse. Økten ble laget lokalt på denne enheten."))
         }
         reply += "\n\n" + recoveryAIText("Open the workout to review or customize the actual recipe.", "Åpne økten for å se eller tilpasse det faktiske innholdet.")
         messages.append(RecoveryCoachMessage(role: .assistant, text: reply, workoutDrafts: drafts))

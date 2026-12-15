@@ -285,4 +285,19 @@ final class ATHLTHRouteOfflineAndDirectionTests: XCTestCase {
         )
         XCTAssertThrowsError(try ATHLTHRouteGPXExport.document(route))
     }
+
+    func testOfflineLiveProjectionUsesOneScaleAndKeepsPositionOnTrack() {
+        let a = CLLocationCoordinate2D(latitude: 63.4, longitude: 10.4)
+        let b = CLLocationCoordinate2D(latitude: 63.41, longitude: 10.41)
+        let projection = ATHLTHOfflineLiveRouteProjection.project(
+            planned: [a, b], recorded: [a, b], position: b,
+            size: CGSize(width: 300, height: 220), follow: false)
+        XCTAssertEqual(projection.planned, projection.recorded)
+        XCTAssertEqual(projection.position, projection.planned.last)
+        XCTAssertTrue(projection.planned.allSatisfy { (0...300).contains($0.x) && (0...220).contains($0.y) })
+        let following = ATHLTHOfflineLiveRouteProjection.project(planned: [a, b], recorded: [a, b],
+            position: b, size: CGSize(width: 300, height: 220), follow: true)
+        XCTAssertEqual(following.position, CGPoint(x: 150, y: 110))
+    }
+
 }

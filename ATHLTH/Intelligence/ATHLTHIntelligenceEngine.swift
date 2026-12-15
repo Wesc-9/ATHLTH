@@ -361,6 +361,7 @@ enum ATHLTHIntelligenceEngine {
     }
 
     static func supportsCloudLanguage(norwegian: Bool) async -> Bool {
+        guard ATHLTHNetworkAvailability.permitsNetworkAttempt else { return false }
         #if canImport(FoundationModels)
         if #available(iOS 27.0, *) {
             return (try? await PrivateCloudComputeLanguageModel().supportsLocale(Locale(identifier: norwegian ? "nb_NO" : "en_US"))) ?? false
@@ -372,6 +373,7 @@ enum ATHLTHIntelligenceEngine {
     private static var cloudGate = ATHLTHCloudRequestGate()
 
     static var cloudQuotaStatus: ATHLTHCloudQuotaStatus {
+        guard ATHLTHNetworkAvailability.permitsNetworkAttempt else { return .unavailable }
         #if canImport(FoundationModels)
         if #available(iOS 27.0, *) {
             let model = PrivateCloudComputeLanguageModel()
@@ -397,6 +399,7 @@ enum ATHLTHIntelligenceEngine {
     }
 
     static var isCloudAvailable: Bool {
+        guard ATHLTHNetworkAvailability.permitsNetworkAttempt else { return false }
         guard UserDefaults.standard.object(forKey: "athlth.intelligence.pccEnabled.v1") as? Bool != false else { return false }
         #if canImport(FoundationModels)
         if #available(iOS 27.0, *) {

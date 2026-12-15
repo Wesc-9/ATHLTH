@@ -682,7 +682,26 @@ struct RouteDetailView: View {
             ])
         }
         .fullScreenCover(isPresented: $showingInteractiveMap) {
-            SavedRouteFullscreenMap(route: directedRoute)
+            if ATHLTHNetworkAvailability.permitsNetworkAttempt {
+                SavedRouteFullscreenMap(route: directedRoute)
+            } else {
+                NavigationStack {
+                    VStack(spacing: 12) {
+                        RouteMapSnapshotThumbnail(route: directedRoute, height: 320, allowsLiveSnapshot: false)
+                        Label(tr("Saved route · no internet required", "Lagret rute · uten internett"), systemImage: "wifi.slash")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
+                    }
+                    .padding()
+                    .navigationTitle(currentRoute.title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(tr("Done", "Ferdig")) { showingInteractiveMap = false }
+                        }
+                    }
+                }
+            }
         }
         .athlthStudioEditor(item: $routeToStart, useFullScreen: studioFullscreenEditing) { route in
             ATHLTHRouteQuickTrainSheet(route: route)
@@ -2415,6 +2434,7 @@ struct RouteDetailView: View {
             kartverketSurface = ATHLTHRouteDetailsPolicy.kartverketSurface(
                 for: currentRoute, candidates: publicTrailDiscovery.trails)
         }
+        guard ATHLTHNetworkAvailability.permitsNetworkAttempt else { return }
         if isPublicTrail {
             publicTrailMetadata =
                 await publicTrailDiscovery.trail(

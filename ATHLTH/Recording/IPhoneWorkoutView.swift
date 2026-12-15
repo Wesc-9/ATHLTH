@@ -2562,6 +2562,49 @@ struct IPhoneWorkoutView: View {
         )
     }
 
+    private func offlineWorkoutMap(_ workout: PhoneWorkout) -> some View {
+        let planned = workout.plannedRouteCoordinates.map(displayRouteCoordinates) ?? []
+        let recorded = displayWorkoutCoordinates(workout.points)
+        let position = workout.points.last.flatMap { point in
+            (-5...30).contains(Date().timeIntervalSince(point.timestamp)) ? point.location.coordinate : nil
+        }
+        return ZStack(alignment: .topLeading) {
+            ATHLTHPlanDesign.selectedSurface
+            Canvas { context, size in
+                let map = ATHLTHOfflineLiveRouteProjection.project(planned: planned, recorded: recorded,
+                    position: position, size: size, follow: followMe)
+                func stroke(_ points: [CGPoint], color: Color, width: CGFloat) {
+                    guard points.count >= 2 else { return }
+                    var line = Path()
+                    line.addLines(points)
+                    context.stroke(line, with: .color(color),
+                        style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+                }
+                stroke(map.planned, color: ATHLTHTheme.vitality.opacity(0.8), width: 5)
+                stroke(map.recorded, color: ATHLTHTheme.accentDeep, width: 4)
+                if let start = map.planned.first {
+                    context.fill(Path(ellipseIn: CGRect(x: start.x - 4, y: start.y - 4, width: 8, height: 8)),
+                        with: .color(ATHLTHPlanDesign.ink))
+                }
+                if let point = map.position {
+                    context.fill(Path(ellipseIn: CGRect(x: point.x - 12, y: point.y - 12, width: 24, height: 24)),
+                        with: .color(ATHLTHTheme.accentDeep.opacity(0.15)))
+                    let dot = Path(ellipseIn: CGRect(x: point.x - 6, y: point.y - 6, width: 12, height: 12))
+                    context.fill(dot, with: .color(ATHLTHTheme.accentDeep))
+                    context.stroke(dot, with: .color(.white), lineWidth: 2)
+                }
+            }
+            Label(ATHLTHLocalization.choose(english: "Offline GPS · no map tiles", norwegian: "Offline GPS · uten kartfliser"),
+                systemImage: "wifi.slash")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .padding(8)
+                .background(ATHLTHPlanDesign.surface, in: Capsule())
+                .padding(10)
+        }
+        .accessibilityLabel(ATHLTHLocalization.choose(english: "Offline route and recorded GPS path", norwegian: "Offline rute og registrert GPS-spor"))
+    }
+
     private func premiumWorkoutMap(
         _ workout: PhoneWorkout
     ) -> some View {
@@ -2633,152 +2676,159 @@ struct IPhoneWorkoutView: View {
                 )
             }
 
-            Map(
-                position: $routeCamera
-            ) {
-                if let route =
-                    workout
-                        .plannedRouteCoordinates,
-                   route.count >= 2 {
-                    MapPolyline(
-                        coordinates:
-                            displayRouteCoordinates(
-                                route
-                            )
-                    )
-                    .stroke(
-                        ATHLTHTheme
-                            .vitality
-                            .opacity(0.75),
-                        style:
-                            StrokeStyle(
-                                lineWidth: 6,
-                                lineCap: .round,
-                                lineJoin: .round
-                            )
-                    )
-                }
-
-                if workout.points.count >= 2 {
-                    MapPolyline(
-                        coordinates:
-                            displayWorkoutCoordinates(
-                                workout.points
-                            )
-                    )
-                    .stroke(
-                        ATHLTHTheme
-                            .accentDeep,
-                        style:
-                            StrokeStyle(
-                                lineWidth: 5,
-                                lineCap: .round,
-                                lineJoin: .round
-                            )
-                    )
-                }
-
-                if let last = workout.points.last,
-                   (-5...30).contains(Date().timeIntervalSince(last.timestamp)) {
-                    Annotation(
-                        "",
-                        coordinate:
-                            last.location
-                                .coordinate
-                    ) {
-                        ZStack {
-                            Circle()
-                                .fill(
-                                    ATHLTHTheme
-                                        .accentDeep
-                                        .opacity(
-                                            0.16
-                                        )
+            if ATHLTHNetworkAvailability.permitsNetworkAttempt {
+                Map(
+                    position: $routeCamera
+                ) {
+                    if let route =
+                        workout
+                            .plannedRouteCoordinates,
+                       route.count >= 2 {
+                        MapPolyline(
+                            coordinates:
+                                displayRouteCoordinates(
+                                    route
                                 )
-                                .frame(
-                                    width: 34,
-                                    height: 34
+                        )
+                        .stroke(
+                            ATHLTHTheme
+                                .vitality
+                                .opacity(0.75),
+                            style:
+                                StrokeStyle(
+                                    lineWidth: 6,
+                                    lineCap: .round,
+                                    lineJoin: .round
                                 )
-
-                            Circle()
-                                .fill(
-                                    ATHLTHTheme
-                                        .accentDeep
-                                )
-                                .frame(
-                                    width: 13,
-                                    height: 13
-                                )
-                                .overlay {
-                                    Circle()
-                                        .stroke(
-                                            .white,
-                                            lineWidth:
-                                                3
-                                        )
-                                }
-                        }
+                        )
                     }
-                } else {
-                    // Immediately shows the operating system's live blue dot
-                    // before the route recorder has accepted its first point.
-                    UserAnnotation()
+    
+                    if workout.points.count >= 2 {
+                        MapPolyline(
+                            coordinates:
+                                displayWorkoutCoordinates(
+                                    workout.points
+                                )
+                        )
+                        .stroke(
+                            ATHLTHTheme
+                                .accentDeep,
+                            style:
+                                StrokeStyle(
+                                    lineWidth: 5,
+                                    lineCap: .round,
+                                    lineJoin: .round
+                                )
+                        )
+                    }
+    
+                    if let last = workout.points.last,
+                       (-5...30).contains(Date().timeIntervalSince(last.timestamp)) {
+                        Annotation(
+                            "",
+                            coordinate:
+                                last.location
+                                    .coordinate
+                        ) {
+                            ZStack {
+                                Circle()
+                                    .fill(
+                                        ATHLTHTheme
+                                            .accentDeep
+                                            .opacity(
+                                                0.16
+                                            )
+                                    )
+                                    .frame(
+                                        width: 34,
+                                        height: 34
+                                    )
+    
+                                Circle()
+                                    .fill(
+                                        ATHLTHTheme
+                                            .accentDeep
+                                    )
+                                    .frame(
+                                        width: 13,
+                                        height: 13
+                                    )
+                                    .overlay {
+                                        Circle()
+                                            .stroke(
+                                                .white,
+                                                lineWidth:
+                                                    3
+                                            )
+                                    }
+                            }
+                        }
+                    } else {
+                        // Immediately shows the operating system's live blue dot
+                        // before the route recorder has accepted its first point.
+                        UserAnnotation()
+                    }
                 }
-            }
-            .frame(height: 265)
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: 20,
-                    style: .continuous
+                .frame(height: 265)
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: 20,
+                        style: .continuous
+                    )
                 )
-            )
-            .overlay {
-                RoundedRectangle(
-                    cornerRadius: 20,
-                    style: .continuous
-                )
-                .stroke(
-                    Color.black.opacity(
-                        0.05
-                    ),
-                    lineWidth: 0.8
-                )
-            }
-            .mapControls {
-                MapCompass()
-                MapUserLocationButton()
-            }
-            .onAppear {
-                routeCamera = followMe
-                    ? .userLocation(fallback: .region(workoutMapRegion(for: workout)))
-                    : .region(workoutMapRegion(for: workout))
-            }
-            .onChange(
-                of:
-                    recorder
-                        .active?
-                        .points
-                        .count
-            ) { _, _ in
-                guard followMe,
-                      let last =
+                .overlay {
+                    RoundedRectangle(
+                        cornerRadius: 20,
+                        style: .continuous
+                    )
+                    .stroke(
+                        Color.black.opacity(
+                            0.05
+                        ),
+                        lineWidth: 0.8
+                    )
+                }
+                .mapControls {
+                    MapCompass()
+                    MapUserLocationButton()
+                }
+                .onAppear {
+                    routeCamera = followMe
+                        ? .userLocation(fallback: .region(workoutMapRegion(for: workout)))
+                        : .region(workoutMapRegion(for: workout))
+                }
+                .onChange(
+                    of:
                         recorder
                             .active?
                             .points
-                            .last
-                else {
-                    return
-                }
-
-                routeCamera =
-                    .region(
-                        followRegion(
-                            around:
-                                last
-                                    .location
-                                    .coordinate
+                            .count
+                ) { _, _ in
+                    guard followMe,
+                          let last =
+                            recorder
+                                .active?
+                                .points
+                                .last
+                    else {
+                        return
+                    }
+    
+                    routeCamera =
+                        .region(
+                            followRegion(
+                                around:
+                                    last
+                                        .location
+                                        .coordinate
+                            )
                         )
-                    )
+                }
+    
+            } else {
+                offlineWorkoutMap(workout)
+                    .frame(height: 265)
+                    .clipShape(RoundedRectangle(cornerRadius: 20))
             }
 
             HStack(spacing: 9) {
