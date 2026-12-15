@@ -789,6 +789,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                                 proxy.scrollTo("shared-lobby-navigation", anchor: .top)
                             }
                         }
+                        if canEdit { presenceStrip(draft) }
                         workoutContent(workout, draft: draft)
                             .id("shared-lobby-workout")
                         if draft.isPhysical, draft.cancelledAt == nil,
@@ -878,7 +879,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                                 Text("\(count.resolved)/\(count.total)")
                                     .font(.subheadline.monospacedDigit()).foregroundStyle(accent)
                             }
-                            workoutContent(workout, draft: draft)
+                            workoutContent(workout, draft: draft, showsActions: false)
                             approvalCard(draft)
                             if (workout.kind == .running || workout.kind == .walking) && paceMode != "none" {
                                 Divider()
@@ -1019,6 +1020,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         }
         .navigationTitle(tr("Shared workout", "Fellesøkt"))
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(showsClose)
         .refreshable {
             await live.refresh(sourceWorkoutID)
             await refreshRoomData()
@@ -1027,9 +1029,13 @@ struct TrainTogetherLiveDraftRoomView: View {
         .toolbar {
             if showsClose {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("Close", "Lukk")) {
+                    Button {
                         if let readinessClose { readinessClose() } else { dismiss() }
-                    }.disabled(readinessCloseDisabled)
+                    } label: {
+                        Image(systemName: "xmark").font(.subheadline.weight(.semibold))
+                    }
+                    .accessibilityLabel(tr("Close", "Lukk"))
+                    .disabled(readinessCloseDisabled)
                 }
             }
             if !openedFromReady, let workout = live.workout, !live.isWithdrawn(sourceWorkoutID),
@@ -1333,7 +1339,8 @@ struct TrainTogetherLiveDraftRoomView: View {
             goals: paceMode == "none" ? [] : paceLines(workout, draft: draft),
             informationTitle: nil,
             mapURL: draft.isPhysical ? meetingMapURL(workout) : nil,
-            meetingInstructions: draft.isPhysical ? workout.meetingPoint?.instructions : nil
+            meetingInstructions: draft.isPhysical ? workout.meetingPoint?.instructions : nil,
+            compactSharedStyle: true
         )
     }
 
@@ -2286,9 +2293,9 @@ struct TrainTogetherLiveDraftRoomView: View {
         }.buttonStyle(.plain)
     }
 
-    private func workoutContent(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
+    private func workoutContent(_ workout: PlannedSession, draft: TrainTogetherLiveDraft, showsActions: Bool = true) -> some View {
         ATHLTHLobbyExerciseCard(workout: workout, routes: lobbyPreviewRoutes, revision: draft.revision) {
-            if canEdit {
+            if canEdit && showsActions {
                 Button {
                     editor = EditorSelection(workout: workout, revision: draft.revision,
                                              partnerName: name(otherID(draft)))
@@ -2484,9 +2491,9 @@ struct TrainTogetherLiveDraftRoomView: View {
                 Text("\((draft.ownerApproved ? 1 : 0) + (draft.partnerApproved ? 1 : 0))/2")
                     .font(.caption.monospacedDigit().weight(.semibold)).foregroundStyle(accent)
             }
-            approvalRow(name(draft.ownerID), approved: draft.ownerApproved)
+            approvalRow(draft.ownerID, approved: draft.ownerApproved)
             Divider()
-            approvalRow(name(draft.partnerID), approved: draft.partnerApproved)
+            approvalRow(draft.partnerID, approved: draft.partnerApproved)
             if draft.proposedStart != nil {
                 Label(tr("Resolve the proposed date before approving the workout.", "Avklar datoforslaget før dere godkjenner økten."), systemImage: "calendar.badge.clock")
                     .font(.subheadline).foregroundStyle(.secondary)
@@ -2647,19 +2654,26 @@ struct TrainTogetherLiveDraftRoomView: View {
                                        device: social.proposedCreatorCaptureDevice(for: joinedID))
     }
 
-    private func approvalRow(_ label: String, approved: Bool) -> some View {
+    private func approvalRow(_ id: UUID, approved: Bool) -> some View {
         HStack(spacing: 10) {
-            Text(String(label.prefix(1)).uppercased())
-                .font(.subheadline.weight(.semibold)).foregroundStyle(accent)
-                .frame(width: 36, height: 36)
-                .background(ATHLTHTrainTogetherDesign.accentSoft, in: Circle())
-            Text(label).font(.subheadline.weight(.medium)).foregroundStyle(ink)
-            Spacer()
-            Label(approved ? tr("Approved", "Godkjent") : tr("Pending", "Ikke godkjent"),
-                  systemImage: approved ? "checkmark.circle.fill" : "circle.dotted")
-                .font(.caption.weight(.medium))
+            if let profile = social.profile(for: id) {
+                SocialAvatar(profile: profile, size: 36)
+            } else {
+                Text(String(name(id).prefix(1)).uppercased())
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(accent)
+                    .frame(width: 36, height: 36)
+                    .background(ATHLTHTrainTogetherDesign.accentSoft, in: Circle())
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name(id)).font(.subheadline.weight(.medium)).foregroundStyle(ink)
+                Text(approved ? tr("Approved", "Godkjent") : tr("Pending", "Ikke godkjent"))
+                    .font(.caption).foregroundStyle(approved ? accent : .secondary)
+            }
+            Spacer(minLength: 4)
+            Image(systemName: approved ? "checkmark.circle.fill" : "circle.dotted")
                 .foregroundStyle(approved ? accent : .secondary)
         }
+        .accessibilityElement(children: .combine)
     }
 
     private func sharedEditor(_ selection: EditorSelection) -> some View {

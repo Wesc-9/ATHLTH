@@ -184,9 +184,10 @@ struct ATHLTHLobbyScheduleCard: View {
     var informationTitle: String? = nil
     var mapURL: URL? = nil
     var meetingInstructions: String? = nil
+    var compactSharedStyle = false
 
     var body: some View {
-        ATHLTHTrainTogetherSurface(spacing: 10) {
+        ATHLTHTrainTogetherSurface(spacing: compactSharedStyle ? 8 : 10) {
             if workoutTitle != nil || informationTitle != nil {
                 Text(informationTitle ?? ATHLTHLocalization.choose(english: "Workout information", norwegian: "Øktinformasjon")).font(.headline)
                 if let workoutTitle {
@@ -199,11 +200,11 @@ struct ATHLTHLobbyScheduleCard: View {
                     eyebrow("WHEN", "NÅR")
                     if let date {
                         Text(ATHLTHLocalization.choose(english: "", norwegian: "Kl. ") + date.formatted(date: .omitted, time: .shortened))
-                            .font(.headline.monospacedDigit())
+                            .font((compactSharedStyle ? Font.subheadline.weight(.semibold) : .headline).monospacedDigit())
                         Text(date.formatted(date: .abbreviated, time: .omitted))
                             .font(.subheadline).foregroundStyle(.secondary)
                     } else {
-                        Text(unscheduledText).font(.headline)
+                        Text(unscheduledText).font(compactSharedStyle ? .subheadline.weight(.semibold) : .headline)
                     }
                 }
                 Spacer(minLength: 0)
@@ -213,7 +214,7 @@ struct ATHLTHLobbyScheduleCard: View {
                 symbol(placeIcon)
                 VStack(alignment: .leading, spacing: 4) {
                     eyebrow("WHERE", "HVOR")
-                    Text(place).font(.headline)
+                    Text(place).font(compactSharedStyle ? .subheadline.weight(.semibold) : .headline)
                     if let placeDetail, !placeDetail.isEmpty {
                         Text(placeDetail).font(.caption).foregroundStyle(.secondary)
                     }
@@ -227,7 +228,7 @@ struct ATHLTHLobbyScheduleCard: View {
                                 .font(.caption2.weight(.semibold))
                         }
                         .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-                        .frame(width: 62, height: 58)
+                        .frame(width: compactSharedStyle ? 48 : 62, height: compactSharedStyle ? 48 : 58)
                         .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 14))
                     }
                     .accessibilityLabel(ATHLTHLocalization.choose(english: "Directions in Maps", norwegian: "Veibeskrivelse i Kart"))
@@ -274,9 +275,9 @@ struct ATHLTHLobbyScheduleCard: View {
     }
 
     private func symbol(_ name: String) -> some View {
-        Image(systemName: name).font(.system(size: 21, weight: .medium))
+        Image(systemName: name).font(.system(size: compactSharedStyle ? 17 : 21, weight: .medium))
             .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-            .frame(width: 44, height: 44)
+            .frame(width: compactSharedStyle ? 36 : 44, height: compactSharedStyle ? 36 : 44)
             .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 13))
     }
 
@@ -470,6 +471,8 @@ struct ATHLTHLobbyStatusCard: View {
             }
             if phase == .training && markers.count == 2 && markers.allSatisfy(\.accepted) {
                 pairProgress
+            } else if compactSharedStyle && [.waitingAcceptance, .waitingApproval, .waitingReady, .ready].contains(phase) {
+                sharedPreparationTrack
             } else if phase != .cancelled {
                 let visible = Array(markers.prefix(8))
                 let positioned = visible.filter { $0.position != nil }
@@ -562,6 +565,54 @@ struct ATHLTHLobbyStatusCard: View {
         }
         .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
         .accessibilityIdentifier("athlth-universal-lobby-status")
+    }
+
+    // A preparation timeline is not a measured exercise distance.
+    // Keep participant avatars, and move them by actual acceptance,
+    // revision approval and readiness rather than fictional progress.
+    private var sharedPreparationTrack: some View {
+        let stages = [tr("Invited", "Invitert"), tr("Accepted", "Godtatt"),
+                      tr("Approved", "Godkjent"), tr("Ready", "Klar")]
+        func stage(_ marker: ATHLTHLobbyTrackMarker) -> Int {
+            guard marker.accepted else { return 0 }
+            guard marker.approvedForStart == true else { return 1 }
+            return marker.readyForStart == true ? 3 : 2
+        }
+        let common = markers.map(stage).min() ?? 0
+        return VStack(spacing: 7) {
+            GeometryReader { geometry in
+                let inset: CGFloat = 24
+                let width = max(0, geometry.size.width - 2 * inset)
+                ZStack(alignment: .topLeading) {
+                    Capsule().fill(ATHLTHTrainTogetherDesign.outline.opacity(0.8))
+                        .frame(width: width, height: 4).offset(x: inset, y: 43)
+                    Capsule().fill(ATHLTHTrainTogetherDesign.accent)
+                        .frame(width: width * CGFloat(common) / 3, height: 4)
+                        .offset(x: inset, y: 43)
+                    ForEach(0..<4, id: \.self) { index in
+                        Circle()
+                            .fill(index <= common ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.outline)
+                            .frame(width: 8, height: 8)
+                            .offset(x: inset + width * CGFloat(index) / 3 - 4, y: 41)
+                    }
+                    ForEach(Array(markers.prefix(2).enumerated()), id: \.element.id) { index, marker in
+                        let sharedStage = markers.count == 2 && stage(markers[0]) == stage(markers[1])
+                        let shift: CGFloat = sharedStage ? (index == 0 ? -11 : 11) : 0
+                        let x = inset + width * CGFloat(stage(marker)) / 3 + shift
+                        avatar(marker).offset(x: x - 15, y: 2)
+                    }
+                }
+            }.frame(height: 49)
+            HStack(spacing: 2) {
+                ForEach(Array(stages.enumerated()), id: \.offset) { index, label in
+                    Text(label)
+                        .font(.caption2.weight(index <= common ? .semibold : .regular))
+                        .foregroundStyle(index <= common ? ATHLTHTrainTogetherDesign.accent : .secondary)
+                        .frame(maxWidth: .infinity, alignment: index == 0 ? .leading : index == 3 ? .trailing : .center)
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
     }
 
     private var pairProgress: some View {
