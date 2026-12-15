@@ -354,3 +354,10 @@ create or replace function public.athlth_manual_distance_review_available()
 returns boolean language sql stable security invoker set search_path='' as $$ select auth.uid() is not null $$;
 revoke all on function public.athlth_manual_distance_review_available() from public,anon,authenticated;
 grant execute on function public.athlth_manual_distance_review_available() to authenticated;
+
+-- Photo upload is independently disabled until a moderation service validates
+-- the content and re-encodes it server-side. Do not expose a positive capability yet.
+create or replace function public.athlth_manual_distance_photo_available()
+returns boolean language sql stable security invoker set search_path='' as $$ select false $$;
+revoke all on function public.athlth_manual_distance_photo_available() from public,anon,authenticated;
+grant execute on function public.athlth_manual_distance_photo_available() to authenticated;

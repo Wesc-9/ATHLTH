@@ -911,6 +911,8 @@ private struct ATHLTHSharedExerciseReportSheet: View {
     @State private var note = ""
     @State private var source: UUID?
     @State private var manualDistanceIndoor = false
+    @State private var distanceReviewAvailable: Bool?
+    @State private var distancePhotoAvailable = false
     @State private var photoItem: PhotosPickerItem?
     @State private var photoJPEG: Data?
     @State private var photoLoading = false
@@ -929,7 +931,7 @@ private struct ATHLTHSharedExerciseReportSheet: View {
     }
     private var validManualDistance: Bool {
         guard manuallyReportedDistance else { return true }
-        guard let meters = parsed else { return false }
+        guard distanceReviewAvailable == true, let meters = parsed else { return false }
         return ATHLTHCompetitionManualDistancePolicy.accepts(meters: meters, targetSeconds: exercise.targetValue)
             && !photoLoading && (photoItem == nil || photoJPEG != nil)
             && (3...440).contains(note.trimmingCharacters(in: .whitespacesAndNewlines).count)
@@ -1048,6 +1050,13 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                                 .disabled(venue == .outdoor || venue == .treadmill || venue == .indoor)
                             Text("Bruk manuell distanse bare når den registrerte distansen mangler eller er feil. Alle motstandere må godkjenne. HealthKit og treningshistorikken endres ikke.")
                                 .font(.caption).foregroundStyle(.secondary)
+                            if distanceReviewAvailable == nil {
+                                ProgressView("Sjekker godkjenningsstøtte")
+                            } else if distanceReviewAvailable == false {
+                                Text("Manuell distanse er ikke tilgjengelig før serveren støtter godkjenning fra alle motstandere.")
+                                    .font(.caption).foregroundStyle(.orange)
+                            }
+                            if distancePhotoAvailable {
                             PhotosPicker(selection: $photoItem, matching: .images) {
                                 Label(photoJPEG == nil ? "Legg til bildebevis (valgfritt)" : "Bytt bildebevis", systemImage: "photo")
                             }
@@ -1066,6 +1075,10 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                             if let photoError { Text(photoError).font(.caption).foregroundStyle(.orange) }
                             Text("Ta bilde av møllens display, uten andre personer eller personopplysninger. Bildet deles kun med godkjenningsberettigede deltakere.")
                                 .font(.caption2).foregroundStyle(.secondary)
+                            } else {
+                                Label("Bildebevis er ikke aktivert ennå.", systemImage: "photo")
+                                    .font(.caption2).foregroundStyle(.secondary)
+                            }
                         }
                         if let baseline = personalBaseline, let value = parsed,
                            exercise.accepts(value),
@@ -1118,11 +1131,21 @@ private struct ATHLTHSharedExerciseReportSheet: View {
             }
             .navigationTitle("Registrer resultat").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } } }
+            .task {
+                guard ownsReport, exercise.metric == "duration",
+                      exercise.activity == "running" || exercise.activity == "walking" else { return }
+                let cloud = ATHLTHTournamentSingleEventCloud()
+                let available = await cloud.manualDistanceReviewAvailable()
+                let photoAvailable = available ? await cloud.manualDistancePhotoAvailable() : false
+                guard !Task.isCancelled, ownsReport else { return }
+                distanceReviewAvailable = available
+                distancePhotoAvailable = photoAvailable
+            }
             .task(id: photoItem) {
                 photoJPEG = nil
                 photoError = nil
                 photoLoading = false
-                guard let item = photoItem, manuallyReportedDistance, ownsReport else { return }
+                guard let item = photoItem, distancePhotoAvailable, manuallyReportedDistance, ownsReport else { return }
                 photoLoading = true
                 defer { if photoItem == item { photoLoading = false } }
                 do {

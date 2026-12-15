@@ -320,10 +320,21 @@ extension ATHLTHTournamentSingleEventCloud {
         } catch { return false }
     }
 
+    func manualDistancePhotoAvailable() async -> Bool {
+        do {
+            let available: Bool = try await client.rpc("athlth_manual_distance_photo_available").execute().value
+            return available
+        } catch { return false }
+    }
+
     func submitManualDistance(tournamentID: UUID, candidateID: UUID, meters: Double,
                               indoor: Bool, evidence: String, photo: Data?) async throws {
         guard photo.map({ $0.count <= ATHLTHCompetitionManualDistancePolicy.maximumPhotoBytes }) ?? true else {
             throw URLError(.dataLengthExceedsMaximum)
+        }
+        if photo != nil, !(await manualDistancePhotoAvailable()) {
+            throw NSError(domain: "ATHLTHCompetition", code: 7,
+                userInfo: [NSLocalizedDescriptionKey: "Bildebevis er ikke tilgjengelig for godkjenning ennå."])
         }
         // Do not retry with the legacy result endpoint. A missing server
         // capability must never result in automatic approval of a correction.

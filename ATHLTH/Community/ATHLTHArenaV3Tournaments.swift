@@ -88,9 +88,20 @@ struct ATHLTHTournamentCreator: View {
     @State private var showAdvancedScoring = false
     @State private var timedStrengthSeconds = 60
     @State private var showTimedStrength = false
-    @State private var editUndo: ATHLTHTournamentCompetitionSettings?
-    @State private var editRedo: ATHLTHTournamentCompetitionSettings?
-    @State private var editExpected: ATHLTHTournamentCompetitionSettings?
+    private struct CompetitionEditSnapshot: Equatable {
+        let settings: ATHLTHTournamentCompetitionSettings
+        let mode: ATHLTHTournamentExerciseMode
+        let count: Int
+        let activities: Set<ATHLTHTournamentActivity>
+        let proof: ATHLTHTournamentProofMode
+    }
+    @State private var editUndo: CompetitionEditSnapshot?
+    @State private var editRedo: CompetitionEditSnapshot?
+    @State private var editExpected: CompetitionEditSnapshot?
+    private var editSnapshot: CompetitionEditSnapshot {
+        CompetitionEditSnapshot(settings: competitionSettings, mode: exerciseMode, count: exerciseCount,
+            activities: allowedActivities, proof: proofMode)
+    }
     @Environment(\.dynamicTypeSize) private var competitionDynamicType
     @State private var showingDuelRoute = false
     @State private var showingReviewHelp = false
@@ -724,7 +735,7 @@ struct ATHLTHTournamentCreator: View {
                 competitionSettings.selectedExerciseIDs = selected
                 competitionSettings.race.measureDrafts = manual.isEmpty ? nil : manual
                 exerciseCount = totalExerciseCount
-                editExpected = competitionSettings
+                editExpected = editSnapshot
             }
         }
         .athlthStablePresentationBoundary()
@@ -1579,7 +1590,7 @@ struct ATHLTHTournamentCreator: View {
                 Label(time, systemImage: "clock").font(.caption)
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
             }
-            if editExpected == competitionSettings && (editUndo != nil || editRedo != nil) {
+            if editExpected == editSnapshot && (editUndo != nil || editRedo != nil) {
                 HStack {
                     Spacer()
                     Button { restoreCompetitionEdit(redo: false) } label: {
@@ -1692,18 +1703,18 @@ struct ATHLTHTournamentCreator: View {
     }
 
     private func rememberCompetitionEdit() {
-        editUndo = competitionSettings
+        editUndo = editSnapshot
         editRedo = nil
         editExpected = nil
     }
 
     private func restoreCompetitionEdit(redo: Bool) {
-        guard editExpected == competitionSettings, let snapshot = redo ? editRedo : editUndo else { return }
-        if redo { editUndo = competitionSettings; editRedo = nil }
-        else { editRedo = competitionSettings; editUndo = nil }
-        competitionSettings = snapshot
-        exerciseMode = .owner
-        exerciseCount = totalExerciseCount
+        guard editExpected == editSnapshot, let snapshot = redo ? editRedo : editUndo else { return }
+        if redo { editUndo = editSnapshot; editRedo = nil }
+        else { editRedo = editSnapshot; editUndo = nil }
+        competitionSettings = snapshot.settings
+        exerciseMode = snapshot.mode
+        exerciseCount = snapshot.count
         editExpected = snapshot
     }
 
@@ -1739,7 +1750,7 @@ struct ATHLTHTournamentCreator: View {
         competitionSettings.race.measureDrafts = plannedMeasures + drafts
         exerciseMode = .owner
         exerciseCount = totalExerciseCount
-        editExpected = competitionSettings
+        editExpected = editSnapshot
         showTimedStrength = false
     }
 
