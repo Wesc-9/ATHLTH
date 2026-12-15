@@ -513,4 +513,18 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
         )
     }
 
+
+    func testLibraryDistanceLabelsDistinguishFixedEstimatedAndOpenEnded() {
+        let run = makeRunBlock(meters: 5000)
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.libraryDistanceLabel(category: "running", blocks: [run]), "5 km")
+        let timed = makeRunBlock(seconds: 1800, pace: 360)
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.libraryDistanceLabel(category: "running", blocks: [timed]), "~5 km")
+        var walk = makeRunBlock(seconds: 3600)
+        walk.cardioActivity = .walking
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.libraryDistanceLabel(category: "walking", blocks: [walk]), "~5 km")
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.libraryDistanceLabel(category: "running", blocks: [makeRunBlock()]), "– km")
+        XCTAssertNil(ATHLTHPlannedWorkoutMetrics.libraryDistanceLabel(category: "strength", blocks: [run]))
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.libraryDistanceLabel(category: "walking", blocks: [], explicitKilometers: 4), "4 km")
+    }
+
 }

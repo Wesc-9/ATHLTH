@@ -14,6 +14,11 @@ struct ATHLTHWorkoutCatalogTile: View, Equatable {
     var blockCountOverride: Int? = nil
     var artworkSceneOverride: ATHLTHPlanWorkoutArtwork.TrainingScene? = nil
     var subtitleOverride: String? = nil
+    var distanceLabelOverride: String? = nil
+
+    private var distanceLabel: String? {
+        distanceLabelOverride ?? ATHLTHPlannedWorkoutMetrics.libraryDistanceLabel(category: entry.category, blocks: entry.blocks)
+    }
 
     private var blockCount: Int { blockCountOverride ?? entry.blocks.count }
 
@@ -28,6 +33,7 @@ struct ATHLTHWorkoutCatalogTile: View, Equatable {
             lhs.blockCountOverride == rhs.blockCountOverride &&
             lhs.artworkSceneOverride == rhs.artworkSceneOverride &&
             lhs.subtitleOverride == rhs.subtitleOverride &&
+            lhs.distanceLabelOverride == rhs.distanceLabelOverride &&
             lhs.entry.difficulty == rhs.entry.difficulty &&
             lhs.entry.title == rhs.entry.title &&
             lhs.entry.summary == rhs.entry.summary &&
@@ -41,6 +47,27 @@ struct ATHLTHWorkoutCatalogTile: View, Equatable {
 
     private var categoryLabel: String {
         subtitleOverride ?? entry.localizedCategoryTitle
+    }
+
+    @ViewBuilder private var timeAndDistance: some View {
+        if let minutes = entry.estimatedDurationMinutes, minutes > 0 {
+            Label("~\(minutes) min", systemImage: "clock")
+                .fixedSize(horizontal: true, vertical: false)
+        }
+        if let distanceLabel {
+            Label(distanceLabel, systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                .fixedSize(horizontal: true, vertical: false)
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse") + ": " + distanceLabel)
+        }
+    }
+
+    private var listPartsLabel: some View {
+        Label(ATHLTHLocalization.choose(english: "\(blockCount) parts", norwegian: "\(blockCount) deler"), systemImage: "list.number")
+            .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var gridPartsLabel: some View {
+        Label(ATHLTHLocalization.choose(english: "\(blockCount) parts", norwegian: "\(blockCount) deler"), systemImage: "square.stack")
     }
 
     var body: some View {
@@ -62,15 +89,14 @@ struct ATHLTHWorkoutCatalogTile: View, Equatable {
                 .lineLimit(1)
 
             Spacer(minLength: 0)
-            HStack(spacing: 9) {
-                if let minutes = entry.estimatedDurationMinutes, minutes > 0 {
-                    Label("~\(minutes) min", systemImage: "clock")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 7) {
+                    timeAndDistance
+                    if blockCount > 0 { gridPartsLabel }
                 }
-                if blockCount > 0 {
-                    Label(ATHLTHLocalization.choose(
-                        english: "\(blockCount) parts",
-                        norwegian: "\(blockCount) deler"
-                    ), systemImage: "square.stack")
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 7) { timeAndDistance }
+                    if blockCount > 0 { gridPartsLabel }
                 }
             }
             .font(.caption2.weight(.medium))
@@ -112,19 +138,14 @@ struct ATHLTHWorkoutCatalogTile: View, Equatable {
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
 
-                HStack(spacing: 9) {
-                    if blockCount > 0 {
-                        Label(ATHLTHLocalization.choose(
-                            english: "\(blockCount) parts", norwegian: "\(blockCount) deler"
-                        ), systemImage: "list.number")
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 9) {
+                        if blockCount > 0 { listPartsLabel }
+                        timeAndDistance
                     }
-
-                    if let minutes =
-                        entry.estimatedDurationMinutes {
-                        Label(
-                            "~\(minutes) min",
-                            systemImage: "clock"
-                        )
+                    VStack(alignment: .leading, spacing: 4) {
+                        if blockCount > 0 { listPartsLabel }
+                        HStack(spacing: 9) { timeAndDistance }
                     }
                 }
                 .font(.caption2.weight(.medium))

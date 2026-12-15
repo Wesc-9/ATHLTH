@@ -971,6 +971,8 @@ struct WorkoutTemplateCatalogEntry: Identifiable, Codable, Hashable {
         switch category {
         case "running":
             return .running
+        case "walking":
+            return .walking
         case "strength":
             return .strength
         case "mobility":
@@ -1054,6 +1056,15 @@ final class WorkoutTemplateCatalogStore: ObservableObject {
     /// Normalize a recipe only for its first non-empty search. Reuse that
     /// immutable index while typing; invalidate when published rows refresh.
     private var searchIndex: [UUID: ATHLTHWorkoutSearch.Index] = [:]
+    private var distanceLabels: [UUID: String] = [:]
+
+    func libraryDistanceLabel(_ entry: WorkoutTemplateCatalogEntry) -> String? {
+        guard entry.category == "running" || entry.category == "walking" else { return nil }
+        if let cached = distanceLabels[entry.id] { return cached }
+        let label = ATHLTHPlannedWorkoutMetrics.libraryDistanceLabel(category: entry.category, blocks: entry.blocks)
+        distanceLabels[entry.id] = label
+        return label
+    }
 
     func matchesSearch(
         _ entry: WorkoutTemplateCatalogEntry, normalizedNeedle: String
@@ -1124,6 +1135,7 @@ final class WorkoutTemplateCatalogStore: ObservableObject {
             let localOnly = offlineEntries
                 .filter { !publishedSlugs.contains($0.slug) }
             searchIndex.removeAll(keepingCapacity: true)
+            distanceLabels.removeAll(keepingCapacity: true)
             contentRevision &+= 1
             entries = (remote.map { $0.withCardioReferences() } + localOnly).sorted {
                 $0.sortOrder == $1.sortOrder
@@ -3251,7 +3263,10 @@ struct WorkoutTemplateLibraryView: View {
                     artworkSceneOverride: ATHLTHPlanWorkoutArtwork.libraryScene(
                         category: entry.category, title: workout.title,
                         blocks: workout.workoutBlocks ?? []
-                    )
+                    ),
+                    distanceLabelOverride: ATHLTHPlannedWorkoutMetrics.libraryDistanceLabel(
+                        category: entry.category, blocks: workout.resolvedWorkoutBlocks,
+                        explicitKilometers: workout.targetDistanceKilometers)
                 )
             }
             .buttonStyle(.plain)
@@ -3310,7 +3325,10 @@ struct WorkoutTemplateLibraryView: View {
                     includePreview: false,
                     history: ATHLTHLibraryWorkoutHistory.savedWorkout(
                         id: workout.id, completions: ownedCompletionHistory
-                    )
+                    ),
+                    distanceLabelOverride: ATHLTHPlannedWorkoutMetrics.libraryDistanceLabel(
+                        category: entry.category, blocks: entry.blocks,
+                        explicitKilometers: workout.targetDistanceKilometers)
                 )
     }
 
@@ -3351,7 +3369,8 @@ struct WorkoutTemplateLibraryView: View {
             // Browse cards stay concise across Offentlig, Mine and Favoritter.
             // Workout steps are presented only after opening a workout.
             includePreview: false,
-            history: onSelectPlanned == nil ? catalogHistoryIndex[entry.id] : nil
+            history: onSelectPlanned == nil ? catalogHistoryIndex[entry.id] : nil,
+            distanceLabelOverride: catalog.libraryDistanceLabel(entry)
         )
         .equatable()
     }
@@ -3372,7 +3391,9 @@ struct WorkoutTemplateLibraryView: View {
             compact: displayMode == .grid, includePreview: false,
             history: runningHistoryIndex[workout.id],
             blockCountOverride: workout.blocks.count,
-            subtitleOverride: workout.type.title
+            subtitleOverride: workout.type.title,
+            distanceLabelOverride: ATHLTHPlannedWorkoutMetrics.libraryDistanceLabel(
+                category: entry.category, blocks: workout.plannedSession().resolvedWorkoutBlocks)
         )
     }
 

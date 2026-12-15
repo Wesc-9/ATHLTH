@@ -287,6 +287,29 @@ enum ATHLTHPlannedWorkoutMetrics {
         )
     }
 
+    /// Compact library metadata, using exactly the same execution expansion
+    /// and pace assumptions as the overview. No history or network lookup.
+    /// Open-ended workouts deliberately show an unknown distance.
+    static func libraryDistanceLabel(category: String, blocks: [WorkoutTemplateBlock],
+                                     explicitKilometers: Double? = nil) -> String? {
+        guard category == "running" || category == "walking" else { return nil }
+        let activity: WorkoutCardioActivity = category == "walking" ? .walking : .running
+        let preview = previewDistance(for: blocks, defaultActivity: activity)
+        let kilometers: Double
+        let approximate: Bool
+        if let preview {
+            kilometers = preview.kilometers
+            approximate = preview.usesEstimatedDistance || preview.usesAssumedPace
+        } else if let explicitKilometers, explicitKilometers.isFinite, explicitKilometers > 0 {
+            kilometers = explicitKilometers
+            approximate = false
+        } else {
+            return "– km"
+        }
+        let formatted = kilometers.formatted(.number.precision(.fractionLength(0...1)))
+        return (approximate ? "~" : "") + formatted + " km"
+    }
+
     /// Show one pace/speed only if every running segment has the same target.
     /// Mixed-effort intervals should never be labeled with a misleading pace.
     static func commonPaceSecondsPerKilometer(

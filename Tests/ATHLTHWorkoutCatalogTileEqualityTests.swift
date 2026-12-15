@@ -43,4 +43,14 @@ final class ATHLTHWorkoutCatalogTileEqualityTests: XCTestCase {
         XCTAssertNotEqual(base, grid)
         XCTAssertNotEqual(base, completed)
     }
+
+    func testDistanceChangeInvalidatesOtherwiseIdenticalTile() throws {
+        let entry = try XCTUnwrap(WorkoutTemplateCatalogEntry.bundledCatalog.first { $0.category == "running" })
+        let a = ATHLTHWorkoutCatalogTile(entry: entry, catalogRevision: 1,
+            compact: false, includePreview: false, history: nil, distanceLabelOverride: "~5 km")
+        let b = ATHLTHWorkoutCatalogTile(entry: entry, catalogRevision: 1,
+            compact: false, includePreview: false, history: nil, distanceLabelOverride: "~6 km")
+        XCTAssertNotEqual(a, b)
+    }
+
 }
