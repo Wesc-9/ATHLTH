@@ -1569,6 +1569,8 @@ enum ATHLTHUniversalCoachPolicy {
             "Back": ["back", "latissimus", "trapezius", "rygg"],
             "Shoulders": ["shoulder", "deltoid", "skulder"],
             "Arms": ["biceps", "triceps", "forearm", "upper arm", "arms", "armer", "underarm", "overarm"],
+            "Biceps": ["biceps", "brachialis", "elbow flexor", "albuebøyer"],
+            "Triceps": ["triceps", "elbow extensor", "albueekstensor"],
             "Core": ["abdom", "core", "oblique", "kjerne"]
         ]
         return Set(groups.filter { group in
@@ -2440,6 +2442,8 @@ final class AIProgramService {
         singleWorkoutStretching: Bool = false,
         composeSingleWorkout: Bool = false,
         selectedMuscleGroups: Set<String> = [],
+        goalFocusedPlan: Bool = false,
+        includesComplementaryTraining: Bool = false,
         endurancePreference: ATHLTHUniversalCoachPolicy.EndurancePreference = .automatic,
         singleWorkoutIndoors: Bool? = nil,
         outdoorSharePercent: Int? = nil,
@@ -2499,6 +2503,10 @@ final class AIProgramService {
             return actual == .circuit && distributed[.circuit] == nil && distributed[.strength] != nil
                 ? .strength : actual
         }
+        let targetMuscles = selectedMuscleGroups.subtracting(["Full body"])
+        let hasSpecificMuscleGoal = goalFocusedPlan && !composeSingleWorkout &&
+            !selectedMuscleGroups.contains("Full body") && !targetMuscles.isEmpty
+        let strictMuscleGoal = hasSpecificMuscleGoal && !includesComplementaryTraining
         let strengthIntent = ATHLTHUniversalCoachPolicy.strengthIntent(
             sessionGoal: sessionGoal, trainingGoal: trainingGoal)
         let locked = Set(request.existingDays.filter { !$0.existingSessions.isEmpty }.map {
@@ -2597,6 +2605,13 @@ final class AIProgramService {
             // not merely wording passed to the language model.
             if request.extraRecovery && ATHLTHUniversalCoachPolicy.isDemanding(blocks) { return false }
             let requested = selectedMuscleGroups.subtracting(["Full body"])
+            if strictMuscleGoal && kind == .strength {
+                let working = blocks.filter { $0.kind == .exercise && $0.resolvedPhase == .main }
+                guard !working.isEmpty, working.allSatisfy({ block in
+                    let primary = ATHLTHExerciseReferenceResolver.key(block.exerciseSnapshot?.primaryMuscles.joined(separator: " ") ?? "")
+                    return !ATHLTHUniversalCoachPolicy.selectedMuscleMatches(primary, groups: requested).isEmpty
+                }) else { return false }
+            }
             if composeSingleWorkout && kind == .strength && !requested.isEmpty && !selectedMuscleGroups.contains("Full body") {
                 let coverage = blocks.filter { $0.kind == .exercise }.reduce(into: Set<String>()) { result, block in
                     let primary = ATHLTHExerciseReferenceResolver.key(block.exerciseSnapshot?.primaryMuscles.joined(separator: " ") ?? "")
@@ -2857,9 +2872,11 @@ final class AIProgramService {
             let budget = max(0, minutes * 60 - reserve)
             let perExercise = basePrescription.estimatedSeconds +
                 (composeSingleWorkout ? max(0, basePrescription.restSeconds - 60) : 0)
-            let maximumExercises = min(6, max(distributed[.circuit] != nil && minutes >= 15 ? 3 : 1, budget / perExercise))
+            let normalMaximum = min(6, max(distributed[.circuit] != nil && minutes >= 15 ? 3 : 1, budget / perExercise))
+            let maximumExercises = hasSpecificMuscleGoal && targetMuscles.count == 1
+                ? min(normalMaximum, includesComplementaryTraining ? 4 : 2) : normalMaximum
             let requestedMuscles = selectedMuscleGroups.subtracting(["Full body"])
-            let explicitMuscles = composeSingleWorkout && !selectedMuscleGroups.contains("Full body") && !requestedMuscles.isEmpty
+            let explicitMuscles = (composeSingleWorkout || hasSpecificMuscleGoal) && !selectedMuscleGroups.contains("Full body") && !requestedMuscles.isEmpty
             let profiles: [ATHLTHCoachSessionFocus] = explicitMuscles ? [.strength] :
                 (composeSingleWorkout && !sessionFocus.isSpecific ? [.fullBody] :
                     (sessionFocus.isSpecific ? [sessionFocus] : [.fullBody, .upperBody, .lowerBody]))
@@ -2867,6 +2884,7 @@ final class AIProgramService {
                 try await Task.sleep(nanoseconds: 1_000_000)
                 let pool = eligible.filter {
                     if explicitMuscles {
+                        if !composeSingleWorkout && includesComplementaryTraining { return true }
                         return !ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText($0), groups: requestedMuscles).isEmpty
                     }
                     return matchesFocus($0, profile)
@@ -2896,7 +2914,8 @@ final class AIProgramService {
                     let recoveryPenalty = composeSingleWorkout ? Int(ATHLTHCoachChatWorkoutFactory.recoveryPenalty(
                         primary: item.exercise.primaryMuscles, secondary: item.exercise.secondaryMuscles,
                         muscles: recoveryMuscles).rounded()) : 0
-                    let score = base + suitability + foundation + preferenceScore + region + ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [item.canonicalName]) - recoveryPenalty
+                    let targetBonus = hasSpecificMuscleGoal && !ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText(item), groups: targetMuscles).isEmpty ? 100 : 0
+                    let score = targetBonus + base + suitability + foundation + preferenceScore + region + ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [item.canonicalName]) - recoveryPenalty
                     return (item, score)
                 }
                 let suitabilityByID = Dictionary(scored.map { ($0.entry.id, $0.score) }, uniquingKeysWith: max)
@@ -2984,6 +3003,13 @@ final class AIProgramService {
                         }
                         guard uncovered.isEmpty else { continue }
                     }
+                    if hasSpecificMuscleGoal && requestedMuscles.count == 1 && picked.count == 1 {
+                        let direct = ordered.filter { !seen.contains($0.id) &&
+                            !ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText($0), groups: requestedMuscles).isEmpty }
+                        if let next = direct.first(where: { ATHLTHUniversalCoachPolicy.strengthFamily($0) != ATHLTHUniversalCoachPolicy.strengthFamily(picked[0]) }) ?? direct.first {
+                            add(next)
+                        }
+                    }
                     // Preserve primary coverage; prefer a different movement
                     // family before adding another variant of the same exercise.
                     for pattern in patterns {
@@ -3018,7 +3044,7 @@ final class AIProgramService {
                     picked = sequenced.sorted {
                         $0.tier == $1.tier ? $0.offset < $1.offset : $0.tier < $1.tier
                     }.map(\.entry)
-                    guard !picked.isEmpty, (maximumExercises == 1 || picked.count >= 2) else { continue }
+                    guard !picked.isEmpty, (explicitMuscles || maximumExercises == 1 || picked.count >= 2) else { continue }
                     let exercises = picked.map { entry in
                         let prescription = ATHLTHUniversalCoachPolicy.strengthPrescription(
                             intent: intent, hasRecordedExperience: provenExperience,
@@ -3028,8 +3054,10 @@ final class AIProgramService {
                             ? ATHLTHCoachStrengthComparableHistory.nextRepetitionTarget(for: snapshot,
                                 history: strengthHistory, sets: prescription.sets, reps: prescription.reps,
                                 allowAdditionalRep: intent != .maximalStrength) : nil
+                        let narrowGoal = hasSpecificMuscleGoal && targetMuscles.count == 1
+                        let sets = narrowGoal ? min(prescription.sets, request.sessionsPerWeek >= 3 ? 2 : 3) : prescription.sets
                         return PlannedExercise(id: UUID(), exerciseID: entry.id,
-                            embeddedExercise: snapshot, sets: prescription.sets, reps: progression?.reps ?? prescription.reps,
+                            embeddedExercise: snapshot, sets: sets, reps: progression?.reps ?? prescription.reps,
                             targetWeightKilograms: progression?.weightKg, targetRPE: request.extraRecovery ? min(6, prescription.rpe) : prescription.rpe, restSeconds: prescription.restSeconds,
                             notes: progression?.addedRep == true
                                 ? ATHLTHLocalization.choose(english: "Review one more repetition at the same recorded load; both comparable sessions already met this target.", norwegian: "Vurder én ekstra repetisjon med samme registrerte belastning; begge sammenlignbare økter oppfylte allerede dette målet.")
@@ -3056,7 +3084,7 @@ final class AIProgramService {
                     let conventional = composeSingleWorkout
                         ? ATHLTHUniversalCoachPolicy.uniformStrengthBlocks(exercises)
                         : ATHLTHUnifiedWorkout.editorBlocks(from: workout)
-                    let fitted = !composeSingleWorkout && minutes >= 45 && !request.aiChoosesDuration
+                    let fitted = !goalFocusedPlan && !composeSingleWorkout && minutes >= 45 && !request.aiChoosesDuration
                         ? ATHLTHUniversalCoachPolicy.fitLongStrengthSession(conventional, minutes: minutes, fullBody: profile == .fullBody)
                         : []
                     let prepared = fitted.isEmpty ? ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation(
@@ -3352,7 +3380,9 @@ final class AIProgramService {
         }
         let context = "Primary training goal: " + String(trainingGoal.prefix(240)) +
             "\nRequested session focus: " + sessionFocus.title +
-            "\nPreferred duration: " + String(minutes) + " minutes including preparation, rest and cooldown. Rank suitable recipes near this duration first; never override safety, equipment, or recorded aerobic exposure. Prefer meaningful training over filler; balance progression and recovery." +
+            (goalFocusedPlan
+                ? "\nAvailable time ceiling: " + String(minutes) + " minutes. Prioritize the goal, effective recoverable training volume, specific movement selection, progression and adherence. Never add filler to use up the time. Respect equipment and restrictions."
+                : "\nPreferred duration: " + String(minutes) + " minutes including preparation, rest and cooldown. Rank suitable recipes near this duration first; never override safety, equipment, or recorded aerobic exposure. Prefer meaningful training over filler; balance progression and recovery.") +
             (request.extraRecovery ? "\nPrefer low-fatigue recipes and extra recovery." : "") +
             "\n" + ATHLTHUniversalCoachPolicy.rankingContext + " " +
             request.userNotes + "\nGoals: " + request.goals.map(\.title).joined(separator: "; ")
@@ -3540,7 +3570,7 @@ final class AIProgramService {
                             let durationTarget = aerobicModes.contains(candidateModes[index])
                                 ? ATHLTHUniversalCoachPolicy.aerobicBudget(requested: minutes, evidence: aerobicEvidence[candidateModes[index]])
                                 : minutes
-                            let durationPenalty = request.aiChoosesDuration ? 0 :
+                            let durationPenalty = request.aiChoosesDuration || goalFocusedPlan ? 0 :
                                 max(0, durationTarget - actualMinutes - 5) * 5 + max(0, actualMinutes - durationTarget) * 3
                             return durationPenalty + intensityPenalty + initialRecoveryPenalty + phasePenalty + adaptivePenalty + volumePenalty + index * 2 + runLoadPenalty[index] - continuity - goalBonuses[index] - familiarityBonuses[index] - favoriteBonuses[index] - muscleFocusBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
                                 title: workout.title, exerciseNames: candidateNames[index],
@@ -3689,6 +3719,10 @@ final class AIProgramService {
                             explanation = ATHLTHLocalization.choose(
                                 english: "Shorter than requested to keep this recovery session within its planned load.",
                                 norwegian: "Kortere enn ønsket for å holde denne restitusjonsøkten innenfor planlagt belastning.")
+                        } else if goalFocusedPlan {
+                            explanation = ATHLTHLocalization.choose(
+                                english: "Available time is a ceiling. This recipe leaves time unused rather than adding work just to fill it.",
+                                norwegian: "Tilgjengelig tid er en øvre ramme. Økten bruker ikke hele tiden fremfor å legge til arbeid bare for å fylle den.")
                         } else {
                             explanation = ATHLTHLocalization.choose(
                                 english: "Shorter than requested: the compatible executable recipe did not fill the target duration. Review before approval.",
