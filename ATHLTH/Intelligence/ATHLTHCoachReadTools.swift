@@ -31,6 +31,8 @@ struct ATHLTHCoachReadQuery: Equatable, Sendable {
     static func parse(_ source: String) -> Self? {
         guard isRequest(source) else { return nil }
         let text = source.lowercased()
+        // The schema is conjunctive; do not silently invert or widen filters.
+        if text.range(of: #"\b(?:eller|or|ikke|not|unntatt|except)\b"#, options: .regularExpression) != nil { return nil }
         var query = Self()
         if text.contains("rapport") || text.contains("report") { query.kind = .report }
         if text.contains("løp") || text.contains("run") { query.activity = .running }

@@ -32,3 +32,10 @@ Broader cloud-assisted chat, plan generation and adaptation, route selection and
 - Independent local account preferences for form memory and conversation storage. The existing Coach memory sheet edits focus, goal, location and experience; clearing form choices preserves explicit exercise exclusions. Disabling conversation storage deletes saved chat and prevents new persistence; the open conversation remains usable.
 - History searches support strict duration bounds and rolling day/week windows. The redundant model call that could only reproduce the deterministic query is removed. Existing health permission is retained; general async chat replies now recheck consent and cancellation before publication.
 - Requires SDK build and UI/account-switch regression verification. No general arbitrary-data model tool is introduced.
+
+## Follow-up: runtime controls and diagnostics
+- Apple locale support is checked through the documented supportsLocale API for PCC ranking, diagnostics and general local chat.
+- The existing engine calls use a cooperative cancellation deadline (15 seconds local, 25 seconds PCC). This waits for cancellation acknowledgement and is not a hard wall-clock guarantee. Critical live workout recording is independent of these calls.
+- Device-wide Apple provider switches and process-local request counters are visible in the administrator center. Counters measure responses, errors, cancellations, deadlines and last elapsed duration, not validation outcomes or third-party and Vision requests. No personal data is logged.
+- Optional local rankings skip Low Power Mode. Boolean alternatives and negations in history search are rejected rather than silently interpreted as conjunctions.
+- Full SDK compilation and real-device verification remain required.

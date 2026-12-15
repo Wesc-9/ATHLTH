@@ -190,4 +190,34 @@ final class ATHLTHIntelligenceRoutingTests: XCTestCase {
         XCTAssertTrue(gate.begin(quotaReached: false))
         gate.end()
     }
+    func testModelMetricsSeparateOutcomes() {
+        var metrics = ATHLTHModelRequestMetrics()
+        metrics.begin()
+        metrics.finish(.completed, milliseconds: 123)
+        metrics.begin()
+        metrics.finish(.timedOut, milliseconds: 250)
+        metrics.begin()
+        metrics.finish(.cancelled, milliseconds: 20)
+        XCTAssertEqual(metrics.attempts, 3)
+        XCTAssertEqual(metrics.completed, 1)
+        XCTAssertEqual(metrics.timeouts, 1)
+        XCTAssertEqual(metrics.cancellations, 1)
+        XCTAssertEqual(metrics.errors, 0)
+        XCTAssertEqual(metrics.lastMilliseconds, 20)
+    }
+
+    func testModelDeadlineReturnsValueAndCancelsSlowOperation() async throws {
+        let value = try await ATHLTHModelDeadline.run(timeout: .seconds(1)) { 42 }
+        XCTAssertEqual(value, 42)
+        do {
+            _ = try await ATHLTHModelDeadline.run(timeout: .milliseconds(5)) {
+                try await Task.sleep(for: .seconds(2))
+                return 99
+            }
+            XCTFail("Expected timeout")
+        } catch ATHLTHIntelligenceDiagnosticError.timedOut {
+            // Cooperative operation was cancelled by the deadline.
+        }
+    }
+
 }

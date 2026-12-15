@@ -39,4 +39,9 @@ final class ATHLTHCoachReadToolsTests: XCTestCase {
         XCTAssertNil(ATHLTHCoachReadQuery.parse("Finn alle løpeøkter over 45 minutter under 20 minutter"))
     }
 
+    func testUnsupportedBooleanFiltersAreRejected() {
+        XCTAssertNil(ATHLTHCoachReadQuery.parse("Finn alle løpeøkter over 5 km eller under 30 minutter"))
+        XCTAssertNil(ATHLTHCoachReadQuery.parse("Finn alle økter som ikke er styrke"))
+    }
+
 }

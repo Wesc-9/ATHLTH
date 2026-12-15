@@ -4,6 +4,10 @@ import SwiftUI
 struct ATHLTHIntelligenceAdminPilotView: View {
     let isAdministrator: Bool
     @State private var enabled = false
+    @AppStorage("athlth.intelligence.localEnabled.v1") private var localEnabled = true
+    @AppStorage("athlth.intelligence.pccEnabled.v1") private var cloudEnabled = true
+    @State private var localMetrics = ATHLTHModelRequestMetrics()
+    @State private var cloudMetrics = ATHLTHModelRequestMetrics()
     @AppStorage(ATHLTHIntelligenceRoutingPolicy.recommendationPilotKey) private var recommendationPilot = false
     @State private var norwegian = true
     @State private var busy = false
@@ -27,7 +31,14 @@ struct ATHLTHIntelligenceAdminPilotView: View {
 
     var body: some View {
         if isAdministrator {
-            Section(tr("Intelligence Engine", "Intelligence Engine")) {
+            Section(tr("Intelligence Center", "Intelligence Center")) {
+                Toggle(tr("On-device models", "Lokale modeller"), isOn: $localEnabled)
+                    .disabled(busy)
+                Toggle("Private Cloud Compute", isOn: $cloudEnabled)
+                    .disabled(busy)
+                Text(tr("Device-wide switches for this Apple Intelligence engine. They do not change HealthKit permissions or critical live workout recording.",
+                        "Bryterne gjelder denne Apple AI-motoren på enheten. De endrer ikke HealthKit-tillatelser eller kritisk øktregistrering."))
+                    .font(.caption).foregroundStyle(.secondary)
                 LabeledContent("Apple · On-device",
                     value: ATHLTHIntelligenceEngine.isLocalAvailable
                         ? tr("Available", "Tilgjengelig") : tr("Unavailable", "Ikke tilgjengelig"))
@@ -41,6 +52,10 @@ struct ATHLTHIntelligenceAdminPilotView: View {
                 Text(tr("Only administrators can request a local wording selection from the daily recommendation details. No new training advice is generated.",
                         "Kun administratorer kan be om et lokalt formuleringvalg i detaljene for dagens anbefaling. Det genereres ingen nye treningsråd."))
                     .font(.caption).foregroundStyle(.secondary)
+                LabeledContent(tr("On-device Bokmål / English", "Lokalt bokmål / engelsk"),
+                    value: languagePair(cloud: false))
+                LabeledContent(tr("PCC Bokmål / English", "PCC bokmål / engelsk"),
+                    value: languagePair(cloud: true))
                 Toggle(tr("Test in Norwegian", "Test på norsk"), isOn: $norwegian)
                     .disabled(busy)
                 Text(tr("Synthetic sample only. No health data or remote fallback.",
@@ -74,6 +89,14 @@ struct ATHLTHIntelligenceAdminPilotView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
+            Section(tr("Model activity", "Modellaktivitet")) {
+                metricsRows(localMetrics, title: tr("On-device", "Lokalt"))
+                metricsRows(cloudMetrics, title: "PCC")
+                Button(tr("Refresh counters", "Oppdater tellere")) { refreshMetrics() }
+                Text(tr("Process-local counters for model responses, not validation results. No prompts, account data or health information are logged.",
+                        "Tellere for modellsvar i denne app-prosessen, ikke valideringsresultater. Ingen spørsmål, kontodata eller helsedata logges."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section(tr("Current feature routing", "Dagens leverandørvalg")) {
                 ForEach(ATHLTHIntelligenceFeature.allCases.filter { $0 != .localDiagnostic }, id: \.rawValue) { feature in
                     LabeledContent(feature.title,
@@ -85,8 +108,31 @@ struct ATHLTHIntelligenceAdminPilotView: View {
                         "Ekstern planlegging og eksperimentell tale er fortsatt separate. Apparatbilder og privat helseinnsikt har ingen ekstern AI-reserve. Konkurranseforslag henter kun bibliotekoppføringer."))
                     .font(.caption).foregroundStyle(.secondary)
             }
+            .onAppear { refreshMetrics() }
             .onDisappear { task?.cancel(); task = nil; enabled = false; result = nil; busy = false }
         }
+    }
+
+    private func languagePair(cloud: Bool) -> String {
+        let no = cloud ? ATHLTHIntelligenceEngine.supportsCloudLanguage(norwegian: true) : ATHLTHIntelligenceEngine.supportsLocalLanguage(norwegian: true)
+        let en = cloud ? ATHLTHIntelligenceEngine.supportsCloudLanguage(norwegian: false) : ATHLTHIntelligenceEngine.supportsLocalLanguage(norwegian: false)
+        return (no ? tr("Yes", "Ja") : tr("No", "Nei")) + " / " + (en ? tr("Yes", "Ja") : tr("No", "Nei"))
+    }
+
+    @ViewBuilder private func metricsRows(_ metrics: ATHLTHModelRequestMetrics, title: String) -> some View {
+        LabeledContent(title + " · " + tr("Requests", "Forespørsler"), value: "\(metrics.attempts)")
+        LabeledContent(tr("Responses / errors / timeout", "Svar / feil / tidsavbrudd"),
+                       value: "\(metrics.completed) / \(metrics.errors) / \(metrics.timeouts)")
+        LabeledContent(tr("Cancelled", "Avbrutt"), value: "\(metrics.cancellations)")
+        if let elapsed = metrics.lastMilliseconds {
+            LabeledContent(tr("Last response time", "Siste responstid"), value: "\(elapsed) ms")
+        }
+    }
+
+    private func refreshMetrics() {
+        guard isAdministrator else { return }
+        localMetrics = ATHLTHIntelligenceEngine.metrics(for: .appleLocal)
+        cloudMetrics = ATHLTHIntelligenceEngine.metrics(for: .appleCloud)
     }
 
     private func run(cloud: Bool) {
@@ -95,7 +141,7 @@ struct ATHLTHIntelligenceAdminPilotView: View {
         failed = false
         result = nil
         task = Task { @MainActor in
-            defer { busy = false; task = nil }
+            defer { busy = false; task = nil; refreshMetrics() }
             do {
                 let value: ATHLTHIntelligenceDiagnosticResult
                 if cloud {
