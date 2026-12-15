@@ -500,4 +500,36 @@ final class ATHLTHCoachPlanModernIntakeTests: XCTestCase {
         XCTAssertTrue(unknown.allSatisfy { ($0.targetEffortRPE ?? 0) <= 3 })
     }
 
+
+    func testTrainingMixRoundsLegacyValuesAndPreservesFivePercentSteps() {
+        typealias Allocation = ATHLTHCoachModeAllocation
+        var weights: [ATHLTHCoachMode: Int] = [.strength: 81, .running: 19]
+        weights = Allocation.normalized(weights)
+        XCTAssertEqual(weights, [.strength: 80, .running: 20])
+        XCTAssertEqual(Allocation.setting(.strength, percent: 85, in: weights), [.strength: 85, .running: 15])
+        XCTAssertEqual(Allocation.setting(.running, percent: 0, in: weights), [.strength: 95, .running: 5])
+        for modeCount in 1...ATHLTHCoachMode.allCases.count {
+            let modes = Array(ATHLTHCoachMode.allCases.prefix(modeCount))
+            var mix = Allocation.normalized(Dictionary(uniqueKeysWithValues: modes.map { ($0, 1) }))
+            for mode in modes {
+                for percent in stride(from: 0, through: 100, by: 5) {
+                    mix = Allocation.setting(mode, percent: percent, in: mix)
+                    XCTAssertEqual(mix.values.reduce(0, +), 100)
+                    XCTAssertEqual(Set(mix.keys), Set(modes))
+                    XCTAssertTrue(mix.values.allSatisfy { $0 >= 5 && $0.isMultiple(of: 5) })
+                    XCTAssertEqual(Allocation.normalized(mix), mix)
+                }
+            }
+        }
+        XCTAssertEqual(Allocation.targets(weights: [.strength: 80, .running: 20], total: 16), [.strength: 13, .running: 3])
+    }
+
+    func testEasyEnduranceDurationUsesVerifiedBudgetWithoutAutomaticDiscount() {
+        typealias P = ATHLTHUniversalCoachPolicy
+        var evidence = P.AerobicEvidence()
+        for _ in 0..<4 { evidence.record(minutes: 60, distanceMeters: nil) }
+        XCTAssertEqual(P.enduranceMinutes(requested: 60, evidence: evidence, purpose: .easy), 60)
+        XCTAssertEqual(P.enduranceMinutes(requested: 60, evidence: evidence, purpose: .easy, lighter: true), 48)
+        XCTAssertEqual(P.enduranceMinutes(requested: 60, evidence: nil, purpose: .easy), 15)
+    }
 }
