@@ -155,10 +155,10 @@ struct ATHLTHPlanBuildMethodEntryView: View {
                     }
                     LinearGradient(
                         stops: [
-                            .init(color: .white.opacity(0.99), location: 0),
-                            .init(color: .white.opacity(0.96), location: 0.30),
-                            .init(color: .white.opacity(0.70), location: 0.59),
-                            .init(color: .white.opacity(0.05), location: 1)
+                            .init(color: ATHLTHPlanDesign.surface.opacity(0.99), location: 0),
+                            .init(color: ATHLTHPlanDesign.surface.opacity(0.96), location: 0.30),
+                            .init(color: ATHLTHPlanDesign.surface.opacity(0.70), location: 0.59),
+                            .init(color: ATHLTHPlanDesign.surface.opacity(0.05), location: 1)
                         ],
                         startPoint: .leading,
                         endPoint: .trailing
@@ -217,9 +217,9 @@ struct ATHLTHPlanBuildMethodEntryView: View {
                     }
                 }
                 .padding(.horizontal, 6)
-                .background(.white.opacity(0.86))
+                .background(ATHLTHPlanDesign.surface)
             }
-            .background(.white, in: RoundedRectangle(cornerRadius: 18))
+            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 18))
             .clipShape(RoundedRectangle(cornerRadius: 18))
             .overlay {
                 RoundedRectangle(cornerRadius: 18)
@@ -267,7 +267,7 @@ struct ATHLTHPlanBuildMethodEntryView: View {
             }
             .padding(10)
             .frame(maxWidth: .infinity, minHeight: 61, alignment: .leading)
-            .background(.white.opacity(0.89),
+            .background(ATHLTHPlanDesign.surface,
                         in: RoundedRectangle(cornerRadius: 14))
             .overlay {
                 RoundedRectangle(cornerRadius: 14)
