@@ -726,3 +726,14 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
     }
 
 }
+
+
+final class ATHLTHSharedLobbyPresentationPolicyTests: XCTestCase {
+    func testCheckInAutomaticVisibilityDoesNotPrecedeApprovalOrArrivalWindow() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertFalse(ATHLTHSharedLobbyPresentationPolicy.checkInIsRelevant(scheduledStart: now, now: now, approved: false))
+        XCTAssertFalse(ATHLTHSharedLobbyPresentationPolicy.checkInIsRelevant(scheduledStart: now.addingTimeInterval(7200), now: now, approved: true))
+        XCTAssertTrue(ATHLTHSharedLobbyPresentationPolicy.checkInIsRelevant(scheduledStart: now.addingTimeInterval(1800), now: now, approved: true))
+        XCTAssertTrue(ATHLTHSharedLobbyPresentationPolicy.checkInIsRelevant(scheduledStart: nil, now: now, approved: true))
+    }
+}

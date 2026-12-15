@@ -564,6 +564,8 @@ struct TrainTogetherLiveDraftRoomView: View {
     @State private var editor: EditorSelection?
     @State private var selectedTab: RoomTab = .overview
     @State private var lobbyWidth: CGFloat = 0
+    @State private var showingCheckIn = false
+    @State private var showingApprovalWorkout = true
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var showsLobbyRail: Bool {
@@ -753,156 +755,73 @@ struct TrainTogetherLiveDraftRoomView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-        ATHLTHLobbyPage(sectionSpacing: 12) {
+        ATHLTHLobbyPage(maxWidth: selectedTab == .overview && showsLobbyRail ? 1120 : 720, sectionSpacing: 16) {
                 if let draft = live.draft, let workout = live.workout {
-                    if selectedTab != .recap && selectedTab != .history {
-                        lobbyStatus(draft)
+                    if selectedTab != .overview {
+                        Button {
+                            selectedTab = .overview
+                            proxy.scrollTo("shared-lobby-navigation", anchor: .top)
+                        } label: {
+                            Label(tr("Back to lobby", "Tilbake til lobby"), systemImage: "chevron.left")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(accent)
+                                .frame(minHeight: 44)
+                        }.buttonStyle(.plain)
                     }
-                    Group {
-                        if showsLobbyRail {
-                            Color.clear.frame(height: 1).accessibilityHidden(true)
-                        } else {
-                            tabBar
-                        }
-                    }
-                    .id("shared-lobby-navigation")
+                    Color.clear.frame(height: 1).id("shared-lobby-navigation").accessibilityHidden(true)
                     if selectedTab == .overview {
-                        if let readinessContent, draft.cancelledAt == nil,
-                           !live.isWithdrawn(sourceWorkoutID) {
-                            readinessContent
-                        }
-                        if !hasEnteredWorkoutExecution {
-                            lobbyOverview(workout, draft: draft)
-                        } else {
-                            Text(workout.title).font(.title2.bold()).fixedSize(horizontal: false, vertical: true)
-                            DisclosureGroup(tr("Workout information", "Øktinformasjon")) {
-                                schedule(workout, draft: draft)
-                            }.tint(accent)
-                        }
-                        if let active = matchingSession, hasEnteredWorkoutExecution {
-                            liveOverview(draft, active: active)
-                            SharedWorkoutExerciseOverview(states: lobbyCompanion.liveStates.filter { $0.sessionID == active.id },
-                                                          viewerID: session.profile.userID)
-                        } else {
-                            compactParticipants(draft) {
-                                selectedTab = .participants
-                                proxy.scrollTo("shared-lobby-navigation", anchor: .top)
-                            }
-                        }
-                        if canEdit { presenceStrip(draft) }
-                        workoutContent(workout, draft: draft)
-                            .id("shared-lobby-workout")
-                        if draft.isPhysical, draft.cancelledAt == nil,
-                           !live.isWithdrawn(sourceWorkoutID),
-                           matchingSession?.resolvedWorkoutPhase != .completed,
-                           let meeting = workout.meetingPoint,
-                           ATHLTHMeetingCheckInPolicy.validPoint(meeting),
-                           session.signedIn,
-                           isOwner || partnerAccepted(draft) {
-                            ATHLTHSharedWorkoutCheckInCard(
-                                sourceID: sourceWorkoutID, revision: draft.meetingCheckInRevision,
-                                meeting: meeting, userID: session.profile.userID,
-                                participants: [draft.ownerID, draft.partnerID].map { ($0, name($0)) },
-                                canCheckIn: !(social.workoutParticipants + social.activeWorkoutParticipants).contains {
-                                    $0.sessionID == matchingSession?.id && $0.userID == session.profile.userID &&
-                                    ($0.workoutStartedAt != nil || $0.workoutFinishedAt != nil)
-                                }
-                            )
-                            .id("\(sourceWorkoutID.uuidString)-\(draft.meetingCheckInRevision)-\(session.profile.userID.uuidString)")
-                        }
-                        if let invitationResponse, !partnerAccepted(draft) {
-                            ATHLTHTrainTogetherSurface(spacing: 8) {
-                                Button(action: invitationResponse) {
-                                    Label(tr("Accept invitation", "Godta invitasjon"), systemImage: "checkmark.circle")
-                                        .frame(maxWidth: .infinity, minHeight: 52)
-                                }.buttonStyle(.borderedProminent).tint(accent)
-                                if let invitationDecline {
-                                    Button(tr("Decline", "Avslå"), role: .destructive, action: invitationDecline)
-                                        .frame(maxWidth: .infinity, minHeight: 44)
-                                }
-                            }
-                        }
-                        if let onResumeWorkout {
-                            Button(action: onResumeWorkout) {
-                                Label(tr("Resume workout", "Fortsett økt"), systemImage: "play.fill")
-                                    .frame(maxWidth: .infinity, minHeight: 52)
-                            }.buttonStyle(.borderedProminent).tint(accent)
-                        } else if canTrainSolo { soloAction }
-                        if onResumeWorkout == nil && canJoinStartedWorkout {
-                            ATHLTHTrainTogetherSurface {
-                                Label(tr("Your partner has started", "Treningspartneren har startet"), systemImage: "person.2.fill")
-                                    .font(.headline)
-                                Text(tr("Join when you are ready. Your recording starts only when you confirm.",
-                                        "Bli med når du er klar. Ditt eget opptak starter først når du bekrefter."))
-                                    .font(.caption).foregroundStyle(.secondary)
-                                if draft.partnerApproved {
-                                    Button { Task { await openGuestLobby() } } label: {
-                                        Label(tr("Join ongoing workout", "Bli med på pågående økt"), systemImage: "play.circle.fill")
-                                            .frame(maxWidth: .infinity, minHeight: 52)
-                                    }.buttonStyle(.borderedProminent).tint(accent).disabled(joiningGuestLobby)
-                                } else {
-                                    Button {
-                                        selectedTab = .approvals
-                                        proxy.scrollTo("shared-lobby-navigation", anchor: .top)
-                                    } label: {
-                                        Label(tr("Review workout", "Godkjenn økten først"), systemImage: "checkmark.seal")
-                                            .frame(maxWidth: .infinity, minHeight: 52)
-                                    }.buttonStyle(.borderedProminent).tint(accent)
-                                }
-                            }
-                        }
-                        if onResumeWorkout == nil && !openedFromReady && !canJoinStartedWorkout && !hasEnteredWorkoutExecution {
-                            if draft.bothApproved && draft.proposedStart == nil && paceGate.permitsCoordinatedStart {
-                                if isOwner {
-                                    Button {
-                                        if let onOpenReady { onOpenReady() }
-                                        else { Task { await openOwnerReady() } }
-                                    } label: {
-                                        Label(tr("Start workout", "Start økt"), systemImage: "play.circle.fill")
-                                            .frame(maxWidth: .infinity, minHeight: 48)
-                                    }.buttonStyle(.borderedProminent).tint(accent)
-                                    .disabled(openingReady || convertingToSolo || cancellingLobby)
-                                } else if matchingInvite != nil {
-                                    Button { Task { await openGuestLobby() } } label: {
-                                        Label(tr("Join workout", "Bli med på økten"), systemImage: "person.2.fill")
-                                            .frame(maxWidth: .infinity, minHeight: 48)
-                                    }.buttonStyle(.borderedProminent).tint(accent)
-                                }
+                        togetherHero(workout)
+                        let layout = showsLobbyRail
+                            ? AnyLayout(HStackLayout(alignment: .top, spacing: 28))
+                            : AnyLayout(VStackLayout(alignment: .leading, spacing: 20))
+                        layout {
+                            if showsLobbyRail {
+                                togetherWorkout(workout, draft: draft)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                togetherContext(workout, draft: draft)
+                                    .frame(width: min(360, max(270, lobbyWidth * 0.34)), alignment: .leading)
+                            } else {
+                                togetherContext(workout, draft: draft)
+                                togetherWorkout(workout, draft: draft)
                             }
                         }
                     } else if selectedTab == .approvals {
                         let count = approvalSummary(draft, workout: workout)
-                        VStack(alignment: .leading, spacing: 12) {
-                            HStack {
-                                Text(tr("To approve", "Til godkjenning")).font(.title3.weight(.semibold))
-                                Spacer()
-                                Text("\(count.resolved)/\(count.total)")
-                                    .font(.subheadline.monospacedDigit()).foregroundStyle(accent)
-                            }
-                            workoutContent(workout, draft: draft, showsActions: false)
-                            approvalCard(draft)
+                        VStack(alignment: .leading, spacing: 14) {
+                            Text(tr("Agree on the workout", "Bli enige om økten"))
+                                .font(.system(.largeTitle, design: .serif).weight(.semibold))
+                                .foregroundStyle(ink)
+                            Text(tr("Review the same workout before you start.", "Gjennomgå samme økt før dere starter."))
+                                .font(.subheadline).foregroundStyle(.secondary)
+                            ProgressView(value: Double(count.resolved), total: Double(max(1, count.total)))
+                                .tint(accent)
+                            Text("\(count.resolved)/\(count.total) " + tr("items resolved", "avklaringer"))
+                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            scheduleCard(workout, draft: draft)
                             if (workout.kind == .running || workout.kind == .walking) && paceMode != "none" {
-                                Divider()
                                 paceControls(workout, draft: draft)
                             }
-                            if paceMode == "shared", let workout = live.workout, workout.kind == .running {
-                                Divider()
-                                sharedPaceApproval
-                            }
-                            Divider()
-                            scheduleCard(workout, draft: draft)
+                            if paceMode == "shared", workout.kind == .running { sharedPaceApproval }
                             if let proposal = paceProposal, canAcceptTogether(draft, proposal: proposal) {
-                                Divider()
                                 Button {
                                     Task { await acceptDisplayedProposals(draft, proposal: proposal) }
                                 } label: {
                                     Label(tr("Accept all displayed proposals", "Godta alle viste forslag"),
                                           systemImage: "checkmark.circle.fill")
-                                        .frame(maxWidth: .infinity, minHeight: 52)
+                                        .frame(maxWidth: .infinity, minHeight: 48)
                                 }
                                 .buttonStyle(.borderedProminent).tint(accent)
                                 .disabled(acceptingAll || live.isWorking || paceSaving)
                             }
+                            DisclosureGroup(isExpanded: $showingApprovalWorkout) {
+                                workoutContent(workout, draft: draft, showsActions: false)
+                                    .padding(.top, 6)
+                            } label: {
+                                Label(tr("Workout content", "Treningsinnhold"), systemImage: "list.bullet.rectangle")
+                                    .font(.headline).foregroundStyle(ink)
+                                    .frame(minHeight: 44)
+                            }.tint(accent)
+                            approvalCard(draft)
                         }
                     } else if selectedTab == .settings {
                         if isOwner || partnerAccepted(draft) {
@@ -992,33 +911,27 @@ struct TrainTogetherLiveDraftRoomView: View {
                 }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if readinessContent != nil, selectedTab != .overview {
-                ATHLTHLobbyApprovalAction(title: tr("Recording and start", "Opptak og oppstart")) {
-                    selectedTab = .overview
-                    proxy.scrollTo("shared-lobby-navigation", anchor: .top)
+            if let draft = live.draft, live.workout != nil {
+                if selectedTab == .overview {
+                    togetherPrimaryAction(draft)
+                } else if readinessContent != nil {
+                    ATHLTHLobbyApprovalAction(title: tr("Recording and start", "Opptak og oppstart")) {
+                        selectedTab = .overview
+                        proxy.scrollTo("shared-lobby-navigation", anchor: .top)
+                    }
+                } else if needsApprovalAction && selectedTab != .approvals {
+                    ATHLTHLobbyApprovalAction(title: tr("To approve", "Til godkjenning")) {
+                        selectedTab = .approvals
+                        proxy.scrollTo("shared-lobby-navigation", anchor: .top)
+                    }
                 }
-            } else if needsApprovalAction && selectedTab != .approvals {
-                ATHLTHLobbyApprovalAction(title: tr("To approve", "Til godkjenning")) {
-                    selectedTab = .approvals
-                    proxy.scrollTo("shared-lobby-navigation", anchor: .top)
-                }
-            }
-        }
-        .safeAreaInset(edge: .leading, spacing: 0) {
-            if showsLobbyRail && live.draft != nil && live.workout != nil {
-                ATHLTHLobbyNavigationRail(
-                    tabs: [.overview, .participants, .chat, .approvals, .collaboration, .settings, .history, .recap],
-                    selection: $selectedTab, title: tabTitle, icon: tabIcon,
-                    onNavigate: { proxy.scrollTo("shared-lobby-navigation", anchor: .top) }
-                )
-                .frame(width: 190)
             }
         }
         }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
             if ATHLTHDeviceRole.isIPad { lobbyWidth = width }
         }
-        .navigationTitle(tr("Shared workout", "Fellesøkt"))
+        .navigationTitle(selectedTab == .overview ? "ATHLTH Together" : tabTitle(selectedTab))
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(showsClose)
         .refreshable {
@@ -1030,41 +943,22 @@ struct TrainTogetherLiveDraftRoomView: View {
             if showsClose {
                 ToolbarItem(placement: .cancellationAction) {
                     Button {
-                        if let readinessClose { readinessClose() } else { dismiss() }
+                        if let readinessClose { readinessClose() }
+                        else if !openedFromReady, let workout = live.workout, !live.isWithdrawn(sourceWorkoutID),
+                                matchingSession?.resolvedWorkoutPhase != .completed {
+                            social.minimizePlannedLobby(sourceID: sourceWorkoutID, title: workout.title)
+                            dismiss()
+                        } else { dismiss() }
                     } label: {
-                        Image(systemName: "xmark").font(.subheadline.weight(.semibold))
+                        Image(systemName: openedFromReady ? "xmark" : "chevron.down")
+                            .font(.subheadline.weight(.semibold))
                     }
-                    .accessibilityLabel(tr("Close", "Lukk"))
-                    .disabled(readinessCloseDisabled)
-                }
-            }
-            if !openedFromReady, let workout = live.workout, !live.isWithdrawn(sourceWorkoutID),
-               matchingSession?.resolvedWorkoutPhase != .completed {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        social.minimizePlannedLobby(sourceID: sourceWorkoutID, title: workout.title)
-                        dismiss()
-                    } label: {
-                        Image(systemName: "chevron.down")
-                    }
-                    .accessibilityLabel(tr("Minimize lobby", "Minimer lobby"))
-                    .disabled(cancellingLobby || convertingToSolo || openingReady)
+                    .accessibilityLabel(tr("Close lobby", "Lukk lobby"))
+                    .disabled(readinessCloseDisabled || cancellingLobby || convertingToSolo || openingReady)
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                if !openedFromReady, isOwner, live.draft != nil,
-                   !hasEnteredWorkoutExecution {
-                    Button(tr("Cancel", "Avlys"), role: .destructive) {
-                        confirmingLobbyCancellation = true
-                    }
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(.red)
-                    .disabled(cancellingLobby)
-                } else {
-                    Button { Task { await live.refresh(sourceWorkoutID); await refreshPace() } } label: {
-                        Image(systemName: "arrow.clockwise").foregroundStyle(accent)
-                    }
-                    .accessibilityLabel(tr("Refresh workout", "Oppdater økten"))
-                }
+                togetherMenu
             }
         }
         .confirmationDialog(tr("Cancel the shared workout?", "Avlyse fellesøkten?"), isPresented: $confirmingLobbyCancellation, titleVisibility: .visible) {
@@ -1225,45 +1119,6 @@ struct TrainTogetherLiveDraftRoomView: View {
         }
     }
 
-    private var soloAction: some View {
-        ATHLTHTrainTogetherSurface(spacing: 8) {
-            HStack(spacing: 12) {
-                Image(systemName: "figure.run.circle").font(.title.weight(.medium)).foregroundStyle(accent)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(tr("Your workout, your pace", "Din økt, ditt tempo")).font(.headline)
-                    Text(tr("Train even if your partner cannot join.", "Tren selv om den andre ikke kan delta."))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-            }
-            if let draft = live.draft, !draft.bothApproved, draft.proposedStart == nil,
-               paceLoaded, paceGate.permitsCoordinatedStart {
-                Button {
-                    earlySharedStartRevision = draft.revision
-                    confirmingEarlySharedStart = true
-                } label: {
-                    Label(tr("Start now · keep invitation", "Start nå · behold invitasjon"), systemImage: "person.2.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                }
-                .buttonStyle(.borderedProminent).tint(accent)
-                .disabled(openingReady || convertingToSolo || cancellingLobby || live.isWorking)
-            }
-            Menu {
-                Button("iPhone", systemImage: "iphone") { soloDevice = .iPhone; confirmingSolo = true }
-                Button("Apple Watch", systemImage: "applewatch") { soloDevice = .appleWatch; confirmingSolo = true }
-                    .disabled(!watchConnection.isVerifiedForLiveLaunch)
-            } label: {
-                Label(tr("Convert to solo workout", "Gjør om til aleneøkt"), systemImage: "play.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 52)
-            }
-            .buttonStyle(.borderedProminent).tint(accent)
-            .disabled(convertingToSolo || cancellingLobby || openingReady)
-            if convertingToSolo { ProgressView().controlSize(.small) }
-        }
-    }
-
     @MainActor private func convertAndLaunchSolo() async {
         guard canTrainSolo, !convertingToSolo, !cancellingLobby, !openingReady else { return }
         if soloDevice == .appleWatch && !watchConnection.isVerifiedForLiveLaunch {
@@ -1289,42 +1144,310 @@ struct TrainTogetherLiveDraftRoomView: View {
         } catch { roomDataError = error.localizedDescription }
     }
 
-    private func lobbyOverview(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
+    private func togetherHero(_ workout: PlannedSession) -> some View {
+        let blocks = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
+        let activity: WorkoutCardioActivity = workout.kind == .walking ? .walking : .running
+        let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks, defaultActivity: activity)
+        let duration = seconds.map { "~" + ATHLTHWorkoutDurationEstimator.conciseDuration($0) }
+            ?? workout.durationMinutes.map { "\($0) min" } ?? "–"
+        let distance = ATHLTHPlannedWorkoutMetrics.previewDistance(for: blocks, defaultActivity: activity, allowPartial: true)
+        let distanceText = distance.map {
+            ($0.usesEstimatedDistance || $0.usesAssumedPace ? "~" : "") +
+                $0.kilometers.formatted(.number.precision(.fractionLength(0...1))) + " km"
+        } ?? workout.targetDistanceKilometers.map { $0.formatted(.number.precision(.fractionLength(0...1))) + " km" }
+        let background = ATHLTHTheme.isMidnight ? Color(red: 0.12, green: 0.20, blue: 0.29)
+            : Color(red: 0.24, green: 0.20, blue: 0.15)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(tr("SHARED WORKOUT", "FELLESØKT") + " · " + workout.kind.title.uppercased())
+                    .font(.caption2.weight(.semibold)).tracking(1.1)
+                Spacer(minLength: 8)
+                Image(systemName: workout.kind.systemImage).font(.title2.weight(.medium))
+            }.foregroundStyle(Color(red: 0.92, green: 0.83, blue: 0.65))
+            Text(workout.title)
+                .font(.system(.largeTitle, design: .serif).weight(.semibold))
+                .foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+            Label(workout.scheduledStart?.formatted(date: .abbreviated, time: .shortened)
+                  ?? tr("Time not agreed", "Tidspunkt ikke avtalt"), systemImage: "calendar")
+                .font(.subheadline).foregroundStyle(.white.opacity(0.83))
+            Rectangle().fill(.white.opacity(0.2)).frame(height: 1)
+            let metricsLayout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+            metricsLayout {
+                togetherMetric(duration, title: tr("Duration", "Varighet"))
+                togetherMetric("\(ATHLTHPlannedWorkoutMetrics.authoredMovementCount(for: blocks))",
+                               title: tr("Exercises", "Øvelser"))
+                if let distanceText { togetherMetric(distanceText, title: tr("Distance", "Distanse")) }
+            }
+        }
+        .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+        .background(background, in: RoundedRectangle(cornerRadius: 24))
+        .accessibilityIdentifier("athlth-together-hero")
+    }
+
+    private func togetherMetric(_ value: String, title: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(value).font(.title3.weight(.semibold).monospacedDigit())
+                .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+            Text(title).font(.caption).foregroundStyle(.white.opacity(0.78))
+        }.frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func togetherContext(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let active = matchingSession, hasEnteredWorkoutExecution {
+                lobbyStatus(draft)
+                liveOverview(draft, active: active)
+                SharedWorkoutExerciseOverview(states: lobbyCompanion.liveStates.filter { $0.sessionID == active.id },
+                                              viewerID: session.profile.userID)
+            } else {
+                Text(tr("Your training room", "Deres treningsrom"))
+                    .font(.title3.weight(.semibold)).foregroundStyle(ink)
+                lobbyStatus(draft)
+                togetherParticipants(draft)
+            }
+            Divider()
+            togetherMeeting(workout, draft: draft)
+            togetherShortcuts
+            if let readinessContent, draft.cancelledAt == nil, !live.isWithdrawn(sourceWorkoutID) {
+                readinessContent
+            }
+            if draft.isPhysical, draft.cancelledAt == nil, !live.isWithdrawn(sourceWorkoutID),
+               matchingSession?.resolvedWorkoutPhase != .completed,
+               let meeting = workout.meetingPoint, ATHLTHMeetingCheckInPolicy.validPoint(meeting),
+               session.signedIn, isOwner || partnerAccepted(draft) {
+                let showNow = openedFromReady || ATHLTHSharedLobbyPresentationPolicy.checkInIsRelevant(
+                    scheduledStart: workout.scheduledStart, now: Date(), approved: draft.bothApproved)
+                DisclosureGroup(isExpanded: Binding(get: { showingCheckIn || showNow },
+                    set: { showingCheckIn = $0 })) {
+                    ATHLTHSharedWorkoutCheckInCard(sourceID: sourceWorkoutID, revision: draft.meetingCheckInRevision,
+                        meeting: meeting, userID: session.profile.userID,
+                        participants: [draft.ownerID, draft.partnerID].map { ($0, name($0)) },
+                        canCheckIn: !(social.workoutParticipants + social.activeWorkoutParticipants).contains {
+                            $0.sessionID == matchingSession?.id && $0.userID == session.profile.userID &&
+                            ($0.workoutStartedAt != nil || $0.workoutFinishedAt != nil)
+                        })
+                        .id("\(sourceWorkoutID.uuidString)-\(draft.meetingCheckInRevision)-\(session.profile.userID.uuidString)")
+                } label: {
+                    Label(tr("Check-in", "Innsjekking"), systemImage: "location.circle")
+                        .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                }.tint(accent)
+            }
+        }
+    }
+
+    private func togetherParticipants(_ draft: TrainTogetherLiveDraft) -> some View {
+        let people = peopleMarkers(draft)
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+        return layout {
+            ForEach(people) { marker in
+                Button { selectedTab = .participants } label: {
+                    VStack(spacing: 6) {
+                        Group {
+                            if let profile = marker.profile { SocialAvatar(profile: profile, size: 54) }
+                            else {
+                                Text(String(marker.name.prefix(1)).uppercased()).font(.title2.weight(.medium))
+                                    .frame(width: 54, height: 54)
+                                    .background(ATHLTHTrainTogetherDesign.accentSoft, in: Circle())
+                            }
+                        }
+                        .overlay {
+                            Circle().strokeBorder(marker.accepted ? accent : ATHLTHTrainTogetherDesign.outline, lineWidth: 1.5)
+                        }
+                        Text(marker.name).font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ink).multilineTextAlignment(.center)
+                        Text(marker.id == draft.ownerID ? tr("Organizer", "Arrangør") :
+                             marker.accepted ? tr("Participant", "Deltaker") : tr("Invited", "Invitert"))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Text(marker.status ?? "–").font(.caption).foregroundStyle(accent)
+                            .multilineTextAlignment(.center)
+                    }.frame(maxWidth: .infinity)
+                }.buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func togetherMeeting(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 12) {
-                Image(systemName: workout.kind.systemImage)
-                    .font(.system(size: 23, weight: .medium))
-                    .foregroundStyle(accent)
-                    .frame(width: 50, height: 50)
-                    .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 15))
+                Image(systemName: draft.isPhysical ? "mappin.and.ellipse" : "network")
+                    .font(.title3.weight(.medium)).foregroundStyle(accent).frame(width: 34)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(workout.kind.title.uppercased())
-                        .font(.caption2.weight(.semibold)).tracking(1.1).foregroundStyle(accent)
-                    Text(workout.title)
-                        .font(.system(.title2, design: .serif, weight: .semibold))
-                        .foregroundStyle(ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let minutes = workout.durationMinutes {
-                        Label("\(minutes) min", systemImage: "clock")
-                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    Text(draft.isPhysical ? tr("Meeting point", "Møtested") : tr("Training location", "Treningssted"))
+                        .font(.caption).foregroundStyle(.secondary)
+                    Text(draft.isPhysical ? workout.meetingPoint?.name ?? tr("Not agreed", "Ikke avtalt")
+                         : tr("Train wherever you like", "Tren hvor du vil"))
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(ink)
+                    if draft.isPhysical, let address = workout.meetingPoint?.address, address != workout.meetingPoint?.name {
+                        Text(address).font(.caption).foregroundStyle(.secondary)
+                    }
+                    if let indoor = workout.trainTogetherIndoor {
+                        Text(indoor ? tr("Indoors", "Innendørs") : tr("Outdoors", "Utendørs"))
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                Spacer(minLength: 0)
+                Spacer(minLength: 4)
+                if draft.isPhysical, let url = meetingMapURL(workout) {
+                    Link(destination: url) {
+                        Image(systemName: "map").font(.title3).foregroundStyle(accent)
+                            .frame(width: 44, height: 44)
+                            .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 12))
+                    }.accessibilityLabel(tr("Directions in Maps", "Veibeskrivelse i Kart"))
+                }
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .athlthTrainTogetherCard(radius: 18, subtle: true)
-            schedule(workout, draft: draft)
+            if draft.isPhysical, let instructions = workout.meetingPoint?.instructions, !instructions.isEmpty {
+                Text(instructions).font(.caption).foregroundStyle(.secondary)
+            }
             if draft.isPhysical && isOwner && canEdit {
                 Button {
                     meetingEdit = MeetingEdit(workout: workout, revision: draft.revision)
                 } label: {
-                    Label(workout.meetingPoint == nil ? tr("Choose meeting point", "Velg møtested") : tr("Change meeting point", "Endre møtested"), systemImage: "mappin.circle")
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .buttonStyle(.bordered).tint(accent)
+                    Label(workout.meetingPoint == nil ? tr("Choose meeting point", "Velg møtested") : tr("Change meeting point", "Endre møtested"), systemImage: "square.and.pencil")
+                        .font(.caption.weight(.semibold)).foregroundStyle(accent).frame(minHeight: 44)
+                }.buttonStyle(.plain)
+            }
+            if draft.proposedStart != nil || paceMode != "none" {
+                Button { selectedTab = .approvals } label: {
+                    Label(tr("Time and pace", "Tidspunkt og tempo"), systemImage: "calendar.badge.clock")
+                        .font(.subheadline.weight(.medium)).foregroundStyle(accent).frame(minHeight: 44)
+                }.buttonStyle(.plain)
             }
         }
+    }
+
+    private var togetherShortcuts: some View {
+        HStack(spacing: 8) {
+            ForEach([RoomTab.chat, .participants, .settings], id: \.self) { tab in
+                Button { selectedTab = tab } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: tabIcon(tab)).font(.title3.weight(.medium)).foregroundStyle(accent)
+                        Text(tabTitle(tab)).font(.caption.weight(.medium)).foregroundStyle(ink)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.8)
+                    }.padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 58)
+                        .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 14))
+                }.buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func togetherWorkout(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(tr("Workout", "Treningsøkt")).font(.title3.weight(.semibold)).foregroundStyle(ink)
+                Spacer(minLength: 6)
+                if canEdit {
+                    Button {
+                        editor = EditorSelection(workout: workout, revision: draft.revision, partnerName: name(otherID(draft)))
+                    } label: {
+                        Label(tr("Edit", "Endre"), systemImage: "square.and.pencil")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(accent).frame(minHeight: 44)
+                    }.buttonStyle(.plain).disabled(live.isWorking)
+                    .accessibilityIdentifier("athlth-shared-room-edit")
+                }
+            }
+            if canEdit { presenceStrip(draft) }
+            ATHLTHLobbyExerciseCard(workout: workout, routes: lobbyPreviewRoutes, flatPresentation: true) {
+                if canEdit {
+                    Button {
+                        editor = EditorSelection(workout: workout, revision: draft.revision, partnerName: name(otherID(draft)), opensCoach: true)
+                    } label: {
+                        Label(tr("Plan together with Coach", "Planlegg sammen med Coach"), systemImage: "sparkles")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(accent)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }.buttonStyle(.plain).disabled(live.isWorking)
+                    .accessibilityIdentifier("athlth-shared-room-coach")
+                }
+            }
+        }.id("shared-lobby-workout")
+    }
+
+    @ViewBuilder private func togetherPrimaryAction(_ draft: TrainTogetherLiveDraft) -> some View {
+        if draft.cancelledAt == nil && !live.isWithdrawn(sourceWorkoutID) {
+            VStack(spacing: 6) {
+                if matchingSession?.resolvedWorkoutPhase == .completed {
+                    togetherAction(tr("See summary", "Se sammendrag"), icon: "chart.bar") { selectedTab = .recap }
+                } else if let onResumeWorkout {
+                    togetherAction(tr("Resume workout", "Fortsett økt"), icon: "play.fill", action: onResumeWorkout)
+                } else if let invitationResponse, !isOwner && !partnerAccepted(draft) {
+                    togetherAction(tr("Accept invitation", "Godta invitasjon"), icon: "checkmark.circle", action: invitationResponse)
+                    if let invitationDecline {
+                        Button(tr("Decline", "Avslå"), role: .destructive, action: invitationDecline)
+                            .font(.caption.weight(.medium)).frame(minHeight: 44)
+                    }
+                } else if readinessContent != nil {
+                    // The ready adapter already owns device selection and start.
+                    EmptyView()
+                } else if needsApprovalAction && (isOwner || partnerAccepted(draft)) {
+                    togetherAction(tr("Review and approve", "Til godkjenning"), icon: "checkmark.seal") { selectedTab = .approvals }
+                } else if canJoinStartedWorkout && draft.partnerApproved {
+                    togetherAction(tr("Join ongoing workout", "Bli med på pågående økt"), icon: "play.circle") {
+                        Task { await openGuestLobby() }
+                    }.disabled(joiningGuestLobby)
+                } else if !openedFromReady && !hasEnteredWorkoutExecution && draft.bothApproved &&
+                            draft.proposedStart == nil && paceGate.permitsCoordinatedStart && partnerAccepted(draft) {
+                    if isOwner {
+                        togetherAction(tr("Go to start", "Gå til oppstart"), icon: "play.circle") {
+                            if let onOpenReady { onOpenReady() }
+                            else { Task { await openOwnerReady() } }
+                        }.disabled(openingReady || convertingToSolo || cancellingLobby || live.isWorking)
+                    } else if matchingInvite != nil {
+                        togetherAction(tr("Join workout", "Bli med på økten"), icon: "person.2.fill") {
+                            Task { await openGuestLobby() }
+                        }.disabled(joiningGuestLobby)
+                    }
+                }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 4)
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
+            .background(ATHLTHTrainTogetherDesign.canvas)
+        }
+    }
+
+    private func togetherAction(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.headline).foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .background(accent, in: RoundedRectangle(cornerRadius: 15))
+        }.buttonStyle(.plain)
+    }
+
+    private var togetherMenu: some View {
+        Menu {
+            ForEach([RoomTab.overview, .approvals, .participants, .chat, .collaboration, .settings, .history, .recap], id: \.self) { tab in
+                Button(tabTitle(tab), systemImage: tabIcon(tab)) { selectedTab = tab }
+            }
+            Divider()
+            Button(tr("Refresh workout", "Oppdater økten"), systemImage: "arrow.clockwise") {
+                Task { await live.refresh(sourceWorkoutID); await refreshRoomData(); await refreshPace() }
+            }
+            if canTrainSolo {
+                if let draft = live.draft, !draft.bothApproved, draft.proposedStart == nil,
+                   paceLoaded, paceGate.permitsCoordinatedStart {
+                    Button(tr("Start now · keep invitation", "Start nå · behold invitasjon"), systemImage: "person.2.fill") {
+                        earlySharedStartRevision = draft.revision
+                        confirmingEarlySharedStart = true
+                    }.disabled(openingReady || convertingToSolo || cancellingLobby || live.isWorking)
+                }
+                Menu(tr("Convert to solo workout", "Gjør om til aleneøkt"), systemImage: "figure.run") {
+                    Button("iPhone", systemImage: "iphone") { soloDevice = .iPhone; confirmingSolo = true }
+                    Button("Apple Watch", systemImage: "applewatch") { soloDevice = .appleWatch; confirmingSolo = true }
+                        .disabled(!watchConnection.isVerifiedForLiveLaunch)
+                }.disabled(convertingToSolo || cancellingLobby || openingReady)
+            }
+            if !openedFromReady, isOwner, live.draft != nil, !hasEnteredWorkoutExecution {
+                Button(role: .destructive) { confirmingLobbyCancellation = true } label: {
+                    Label(tr("Cancel shared workout", "Avlys fellesøkt"), systemImage: "xmark.circle")
+                }.disabled(cancellingLobby)
+            }
+        } label: {
+            Image(systemName: "ellipsis").font(.headline)
+        }.accessibilityLabel(tr("More lobby options", "Flere lobbyvalg"))
     }
 
     private func schedule(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
@@ -2234,63 +2357,6 @@ struct TrainTogetherLiveDraftRoomView: View {
             .foregroundStyle(accent)
             .frame(maxWidth: .infinity, minHeight: 35)
             .background(ATHLTHTrainTogetherDesign.accentSoft, in: Capsule())
-    }
-
-    private var tabBar: some View {
-        HStack(spacing: 8) {
-            ATHLTHLobbyTabs(tabs: [RoomTab.overview, .approvals, .chat], selection: $selectedTab,
-                            title: tabTitle, icon: { tabIcon($0) })
-            Menu {
-                Button(tabTitle(.participants), systemImage: tabIcon(.participants)) { selectedTab = .participants }
-                Button(tabTitle(.collaboration), systemImage: tabIcon(.collaboration)) { selectedTab = .collaboration }
-                Button(tabTitle(.settings), systemImage: tabIcon(.settings)) { selectedTab = .settings }
-                Button(tabTitle(.history), systemImage: tabIcon(.history)) { selectedTab = .history }
-                Button(tabTitle(.recap), systemImage: tabIcon(.recap)) { selectedTab = .recap }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(accent)
-                    .frame(width: 44, height: 44)
-                    .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 14))
-            }
-            .accessibilityLabel(tr("More lobby options", "Flere lobbyvalg"))
-        }
-    }
-
-    private func compactParticipants(_ draft: TrainTogetherLiveDraft, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text(tr("Participants", "Deltakere")).font(.subheadline.weight(.semibold))
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                }
-                ForEach(peopleMarkers(draft)) { marker in
-                    HStack(spacing: 10) {
-                        if let profile = marker.profile {
-                            SocialAvatar(profile: profile, size: 36)
-                        } else {
-                            Text(String(marker.name.prefix(1)).uppercased())
-                                .font(.subheadline.weight(.semibold))
-                                .frame(width: 36, height: 36)
-                                .background(ATHLTHTrainTogetherDesign.accentSoft, in: Circle())
-                        }
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(marker.name).font(.subheadline.weight(.medium))
-                            Text(marker.status ?? "–").font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 4)
-                        Image(systemName: (marker.id == draft.ownerID ? draft.ownerApproved : draft.partnerApproved) && marker.accepted
-                              ? "checkmark.circle.fill" : "circle.dotted")
-                            .foregroundStyle(accent)
-                    }
-                }
-            }
-            .foregroundStyle(ink)
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .athlthTrainTogetherCard(radius: 18, subtle: true)
-        }.buttonStyle(.plain)
     }
 
     private func workoutContent(_ workout: PlannedSession, draft: TrainTogetherLiveDraft, showsActions: Bool = true) -> some View {

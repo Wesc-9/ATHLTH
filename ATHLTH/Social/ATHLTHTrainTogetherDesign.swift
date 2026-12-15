@@ -1091,10 +1091,22 @@ struct ATHLTHLobbyExerciseCard<Actions: View>: View {
     var revision: Int? = nil
     var collapsible = false
     var showsPhaseLabels = true
+    var flatPresentation = false
     @ViewBuilder let actions: Actions
     @State private var expanded = false
 
     var body: some View {
+        Group {
+            if flatPresentation {
+                VStack(alignment: .leading, spacing: 10) { outline; actions }
+            } else {
+                framedContent
+            }
+        }
+        .accessibilityIdentifier("athlth-lobby-exercises")
+    }
+
+    private var framedContent: some View {
         ATHLTHTrainTogetherSurface(spacing: 10) {
             if collapsible {
                 DisclosureGroup(isExpanded: $expanded) {
@@ -1108,7 +1120,6 @@ struct ATHLTHLobbyExerciseCard<Actions: View>: View {
             }
             actions
         }
-        .accessibilityIdentifier("athlth-lobby-exercises")
     }
 
     private var heading: some View {
@@ -1377,5 +1388,15 @@ struct ATHLTHLobbyPaceComparisonRow: View {
             Text(ATHLTHLobbyGoalLine.pace(value)).font(.subheadline.weight(.semibold).monospacedDigit())
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+
+/// Presentation only: it never changes check-in permission or server gates.
+enum ATHLTHSharedLobbyPresentationPolicy {
+    static func checkInIsRelevant(scheduledStart: Date?, now: Date, approved: Bool) -> Bool {
+        guard approved else { return false }
+        guard let scheduledStart else { return true }
+        return scheduledStart.timeIntervalSince(now) <= 3_600
     }
 }
