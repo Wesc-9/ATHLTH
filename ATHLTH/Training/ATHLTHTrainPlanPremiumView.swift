@@ -2216,6 +2216,45 @@ struct ATHLTHTrainPlanPremiumView: View {
         .sheet(item: $editingPlan) { item in
             PlanMetadataEditorView(plan: item)
         }
+        .confirmationDialog(
+            tr("Remove planned workout?", "Fjerne planlagt økt?"),
+            isPresented: Binding(
+                get: { deletingWorkout != nil },
+                set: { if !$0 { clearPendingDeletion() } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button(tr("Remove workout", "Fjern økten"), role: .destructive) {
+                if let workout = deletingWorkout,
+                   let planID = deletingPlanID,
+                   let dayID = deletingDayID,
+                   let version = deletingPlanVersion {
+                    let removed = session.removePlanStudioWorkout(
+                        planID: planID,
+                        workoutID: workout.id,
+                        dayID: dayID,
+                        expectedVersion: version,
+                        healthWorkouts: health.workouts,
+                        strengthHistory: strength.workoutHistory
+                    )
+                    if !removed {
+                        deleteError = tr(
+                            "The workout could not be removed. The plan may have changed.",
+                            "Økten kunne ikke fjernes. Planen kan ha blitt endret."
+                        )
+                    }
+                }
+                clearPendingDeletion()
+            }
+            Button(tr("Cancel", "Avbryt"), role: .cancel) {
+                clearPendingDeletion()
+            }
+        } message: {
+            Text(tr(
+                "Only the planned workout is removed. Recorded training history is not deleted.",
+                "Bare den planlagte økten fjernes. Registrert treningshistorikk slettes ikke."
+            ))
+        }
         .alert(
             tr("Could not remove workout", "Kunne ikke fjerne økten"),
             isPresented: Binding(
