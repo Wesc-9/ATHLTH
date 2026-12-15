@@ -464,11 +464,11 @@ enum ATHLTHArenaV3Filter: String, CaseIterable, Identifiable {
 }
 
 enum ATHLTHArenaV3Style {
-    static let ink = Color(red: 0.075, green: 0.080, blue: 0.10)
-    static let secondary = Color(red: 0.46, green: 0.46, blue: 0.49)
-    static let gold = Color(red: 0.49, green: 0.35, blue: 0.20)
-    static let cream = Color(red: 0.975, green: 0.965, blue: 0.946)
-    static let line = Color(red: 0.88, green: 0.86, blue: 0.83)
+    static var ink: Color { ATHLTHTheme.isMidnight ? ATHLTHTheme.primaryText : Color(red: 0.075, green: 0.080, blue: 0.10) }
+    static var secondary: Color { ATHLTHTheme.isMidnight ? ATHLTHTheme.mutedText : Color(red: 0.46, green: 0.46, blue: 0.49) }
+    static var gold: Color { ATHLTHTheme.isMidnight ? ATHLTHTheme.planGoldInk : Color(red: 0.49, green: 0.35, blue: 0.20) }
+    static var cream: Color { ATHLTHTheme.isMidnight ? ATHLTHTheme.canvasTop : Color(red: 0.975, green: 0.965, blue: 0.946) }
+    static var line: Color { ATHLTHTheme.isMidnight ? ATHLTHTheme.planGoldRule : Color(red: 0.88, green: 0.86, blue: 0.83) }
     static func panel() -> some View {
         RoundedRectangle(cornerRadius: 21, style: .continuous)
             .fill(Color.white.opacity(0.92))

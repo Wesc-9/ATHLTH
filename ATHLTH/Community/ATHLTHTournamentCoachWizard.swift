@@ -206,6 +206,7 @@ struct ATHLTHTournamentCoachWizard: View {
     let activities: [ATHLTHTournamentActivity]
     var excludedIDs: Set<UUID> = []
     var maximumCount: Int = 12
+    var replacesSelection = false
     let onApply: (ATHLTHTournamentCoachDraft) -> Void
 
     @EnvironmentObject private var library: ExerciseLibraryStore
@@ -221,10 +222,12 @@ struct ATHLTHTournamentCoachWizard: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 17) {
-                    Label("Finn konkurranseøvelser", systemImage: "sparkles")
+                    Label(replacesSelection ? "Forbedre konkurranseøvelser" : "Finn konkurranseøvelser", systemImage: "sparkles")
                         .font(.system(size: 25, design: .serif))
                         .foregroundStyle(ATHLTHArenaV3Style.ink)
-                    Text("Velg et fokus eller gi Coach frie tøyler. Forslaget legges til øvelsene du allerede har valgt.")
+                    Text(replacesSelection
+                         ? "Coach foreslår en ny øvelsesliste. Ingenting erstattes før du godkjenner forslaget."
+                         : "Velg et fokus eller gi Coach frie tøyler. Forslaget legges til øvelsene du allerede har valgt.")
                         .font(.subheadline)
                         .foregroundStyle(ATHLTHArenaV3Style.secondary)
 
@@ -308,7 +311,7 @@ struct ATHLTHTournamentCoachWizard: View {
                             Button {
                                 Task { await apply(proposal) }
                             } label: {
-                                Label("Legg til øvelsene",
+                                Label(replacesSelection ? "Erstatt med forslaget" : "Legg til øvelsene",
                                       systemImage: "checkmark")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.white)
