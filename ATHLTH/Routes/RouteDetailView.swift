@@ -2532,7 +2532,9 @@ struct RouteDetailView: View {
                     id: publicTrailID
                 )
         } else if isOwner && currentRoute.sharedSourceRouteID == nil {
-            await checkRoutePublication(retryUpload: true)
+            // Reading details must not rewrite an approved publication or
+            // republish stale local visibility. Uploads remain explicit.
+            await checkRoutePublication(retryUpload: false)
         }
     }
 
