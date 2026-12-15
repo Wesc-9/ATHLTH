@@ -32,6 +32,7 @@ final class MessagingStore: ObservableObject {
     private var preferenceSyncTask: Task<Void, Never>?
     private var isPreferencesSyncing = false
     private var withdrawalsInFlight: Set<UUID> = []
+    private var reactionsInFlight: Set<UUID> = []
     private var reconcilingSharedOnly = false
     private var accountGeneration = UUID()
     // Drafts survive closing a conversation, but never sign-out, account
@@ -181,6 +182,7 @@ final class MessagingStore: ObservableObject {
         preferenceAccountID = userID
         accountGeneration = UUID()
         textDrafts.removeAll()
+        reactionsInFlight.removeAll()
         pendingDirectSends.removeAll()
         directSendsInFlight.removeAll()
         messageWindowLimits.removeAll()
@@ -692,7 +694,8 @@ final class MessagingStore: ObservableObject {
                     message.createdAt,
                 readAt: markedAt,
                 deletedAt:
-                    message.deletedAt
+                    message.deletedAt,
+                reactions: message.reactions
             )
         }
 
@@ -775,6 +778,36 @@ final class MessagingStore: ObservableObject {
                 withIdentifiers:
                     identifiers
             )
+    }
+
+    func react(to message: DirectMessageRecord, with reaction: DirectMessageReaction?) async -> Bool {
+        guard let owner = currentUserID, preferenceAccountID == owner,
+              ATHLTHNetworkAvailability.permitsNetworkAttempt,
+              conversations.contains(where: { $0.id == message.conversationID &&
+                  $0.requestStatus == .accepted && $0.otherUserID(for: owner) != nil }),
+              let current = messages(in: message.conversationID).first(where: { $0.id == message.id }),
+              current.supportsReactions,
+              reactionsInFlight.insert(message.id).inserted else { return false }
+        let generation = accountGeneration
+        defer { if generation == accountGeneration { reactionsInFlight.remove(message.id) } }
+        errorMessage = nil
+        do {
+            let rows = try await service.setReaction(messageID: message.id, reaction: reaction)
+            guard ownsRequest(owner, generation: generation) else { return false }
+            if var thread = messagesByConversation[message.conversationID],
+               let index = thread.firstIndex(where: { $0.id == message.id }), thread[index].deletedAt == nil {
+                thread[index].reactions = rows
+                if messagesByConversation[message.conversationID] != thread {
+                    messagesByConversation[message.conversationID] = thread
+                }
+            }
+            // Realtime reconciliation uses the existing thread subscription.
+            return true
+        } catch {
+            guard ownsRequest(owner, generation: generation) else { return false }
+            errorMessage = ATHLTHLocalization.choose(english: "Could not update reaction. Try again.", norwegian: "Kunne ikke oppdatere reaksjonen. Prøv igjen.")
+            return false
+        }
     }
 
     func retractTextMessage(_ message: DirectMessageRecord) async -> Bool {

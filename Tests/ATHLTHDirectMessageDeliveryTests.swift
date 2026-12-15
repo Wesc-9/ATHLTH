@@ -220,4 +220,18 @@ final class ATHLTHDirectMessagePresentationTests: XCTestCase {
         XCTAssertFalse(policy.canOpenCachedConversation(thread(.accepted), owner: UUID(), friend: b, hasMessages: true))
     }
 
+
+    func testReactionProjectionDoesNotMergeReactedMessages() {
+        let a = UUID(), b = UUID(), thread = UUID(), now = Date()
+        var message = row(sender: a, recipient: b, thread: thread, at: now)
+        let next = row(sender: a, recipient: b, thread: thread, at: now.addingTimeInterval(2))
+        XCTAssertTrue(message.supportsReactions)
+        message.reactions = [.init(userID: b, emoji: DirectMessageReaction.strength.rawValue)]
+        XCTAssertEqual(message.reaction(for: b), .strength)
+        XCTAssertNil(message.reaction(for: a))
+        XCTAssertFalse(ATHLTHDirectMessagePresentationPolicy.groups(message, next))
+        XCTAssertFalse(ATHLTHDirectMessagePresentationPolicy.cardEventsChanged([message], [next]))
+        XCTAssertFalse(row(sender: a, recipient: b, thread: thread, at: now, kind: "workout", version: 3).supportsReactions)
+    }
+
 }

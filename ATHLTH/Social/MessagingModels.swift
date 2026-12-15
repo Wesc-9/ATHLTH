@@ -91,6 +91,36 @@ struct DirectConversationRecord: Identifiable, Codable, Hashable {
     }
 }
 
+enum DirectMessageReaction: String, Codable, CaseIterable, Hashable, Sendable {
+    case heart = "❤️"
+    case thumbsUp = "👍"
+    case strength = "💪"
+    case fire = "🔥"
+    case laugh = "😂"
+    case clap = "👏"
+
+    var accessibilityTitle: String {
+        switch self {
+        case .heart: return ATHLTHLocalization.choose(english: "Heart", norwegian: "Hjerte")
+        case .thumbsUp: return ATHLTHLocalization.choose(english: "Thumbs up", norwegian: "Tommel opp")
+        case .strength: return ATHLTHLocalization.choose(english: "Strong", norwegian: "Sterkt")
+        case .fire: return ATHLTHLocalization.choose(english: "Fire", norwegian: "Flamme")
+        case .laugh: return ATHLTHLocalization.choose(english: "Laugh", norwegian: "Latter")
+        case .clap: return ATHLTHLocalization.choose(english: "Applause", norwegian: "Applaus")
+        }
+    }
+}
+
+struct DirectMessageReactionRecord: Codable, Hashable, Sendable {
+    let userID: UUID
+    let emoji: String
+
+    enum CodingKeys: String, CodingKey {
+        case userID = "user_id"
+        case emoji
+    }
+}
+
 struct DirectMessageRecord: Identifiable, Codable, Hashable {
     let id: UUID
     let conversationID: UUID
@@ -107,6 +137,7 @@ struct DirectMessageRecord: Identifiable, Codable, Hashable {
     let createdAt: Date
     let readAt: Date?
     let deletedAt: Date?
+    var reactions: [DirectMessageReactionRecord]? = nil
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -124,6 +155,19 @@ struct DirectMessageRecord: Identifiable, Codable, Hashable {
         case createdAt = "created_at"
         case readAt = "read_at"
         case deletedAt = "deleted_at"
+        case reactions
+    }
+
+    var supportsReactions: Bool {
+        deletedAt == nil && (
+            (attachmentKindRaw == nil && body?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false) ||
+            (attachmentKind != nil && shareVersion == 1) ||
+            (attachmentKind == .workout && shareVersion == 2)
+        )
+    }
+
+    func reaction(for userID: UUID) -> DirectMessageReaction? {
+        reactions?.first(where: { $0.userID == userID }).flatMap { DirectMessageReaction(rawValue: $0.emoji) }
     }
 
     /// Version 2 of an attachment-free message reserves sourceObjectID
@@ -520,6 +564,7 @@ enum ATHLTHDirectMessagePresentationPolicy {
         first.senderID == second.senderID && first.conversationID == second.conversationID &&
         first.attachmentKindRaw == nil && second.attachmentKindRaw == nil &&
         first.replyTargetID == nil && second.replyTargetID == nil &&
+        (first.reactions ?? []).isEmpty && (second.reactions ?? []).isEmpty &&
         first.deletedAt == nil && second.deletedAt == nil &&
         (first.readAt != nil) == (second.readAt != nil) &&
         Calendar.current.isDate(first.createdAt, inSameDayAs: second.createdAt) &&

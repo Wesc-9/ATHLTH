@@ -224,6 +224,26 @@ final class SupabaseMessagingService: Sendable {
         return Array(messages.reversed())
     }
 
+    func setReaction(messageID: UUID, reaction: DirectMessageReaction?) async throws -> [DirectMessageReactionRecord] {
+        guard let owner = currentUserID else { throw SocialServiceError.notAuthenticated }
+        struct Params: Encodable {
+            let p_message_id: UUID
+            let p_emoji: String?
+            enum CodingKeys: String, CodingKey { case p_message_id, p_emoji }
+            func encode(to encoder: Encoder) throws {
+                var values = encoder.container(keyedBy: CodingKeys.self)
+                try values.encode(p_message_id, forKey: .p_message_id)
+                if let p_emoji { try values.encode(p_emoji, forKey: .p_emoji) }
+                else { try values.encodeNil(forKey: .p_emoji) }
+            }
+        }
+        let rows: [DirectMessageReactionRecord] = try await client
+            .rpc("athlth_set_direct_message_reaction", params: Params(p_message_id: messageID, p_emoji: reaction?.rawValue))
+            .execute().value
+        guard currentUserID == owner else { throw CancellationError() }
+        return rows
+    }
+
     func sendMessage(
         conversationID: UUID,
         to recipientID: UUID,

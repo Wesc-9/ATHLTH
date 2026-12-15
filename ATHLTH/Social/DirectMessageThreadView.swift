@@ -56,6 +56,7 @@ struct DirectMessageThreadView: View {
     @State private var cancellationError: String?
     @State private var undoSendError: String?
     @State private var sendError: String?
+    @State private var reactionError: String?
 
     var body: some View {
         ZStack {
@@ -216,6 +217,10 @@ struct DirectMessageThreadView: View {
                 )
             }
         }
+        .alert(ATHLTHLocalization.choose(english: "Reaction", norwegian: "Reaksjon"),
+               isPresented: Binding(get: { reactionError != nil }, set: { if !$0 { reactionError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(reactionError ?? "") }
         .alert(
             ATHLTHLocalization.choose(english: "Undo send", norwegian: "Angre sending"),
             isPresented: Binding(get: { undoSendError != nil }, set: { if !$0 { undoSendError = nil } })
@@ -746,6 +751,7 @@ struct DirectMessageThreadView: View {
                                 endsMessageGroup: index + 1 == timeline.count || !timeline[index + 1].continuesTextGroup(after: message),
                                 roomPhase: sharedRoomPhase(for: message),
                                 replyOriginal: renderMemo.original(for: message),
+                                onReaction: { reaction in updateReaction(message, reaction: reaction) },
                                 onJumpToReply: { id in
                                     let anchor = "message:" + id.uuidString
                                     guard let index = fullTimeline.firstIndex(where: { $0.id == anchor }) else { return }
@@ -814,6 +820,22 @@ struct DirectMessageThreadView: View {
                                 onReply: { beginReply(to: message) }
                             ))
                             .contextMenu {
+                                if currentConversation?.requestStatus == .accepted && message.supportsReactions {
+                                    Menu(ATHLTHLocalization.choose(english: "React", norwegian: "Reager"), systemImage: "face.smiling") {
+                                        ForEach(DirectMessageReaction.allCases, id: \.self) { reaction in
+                                            Button {
+                                                updateReaction(message, reaction: reaction)
+                                            } label: {
+                                                Text(reaction.rawValue + "  " + reaction.accessibilityTitle)
+                                            }
+                                        }
+                                        if message.reaction(for: session.profile.userID) != nil {
+                                            Button(role: .destructive) { updateReaction(message, reaction: nil) } label: {
+                                                Label(ATHLTHLocalization.choose(english: "Remove reaction", norwegian: "Fjern reaksjon"), systemImage: "xmark.circle")
+                                            }
+                                        }
+                                    }
+                                }
                                 if message.deletedAt == nil,
                                    let body = message.body, !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                     Button {
@@ -1277,6 +1299,18 @@ struct DirectMessageThreadView: View {
                 $0.userID == userID && $0.state != .creator
             }) else { return nil }
             return (challenge: challenge, invitedAt: participant.invitedAt)
+        }
+    }
+
+    private func updateReaction(_ message: DirectMessageRecord, reaction: DirectMessageReaction?) {
+        guard let owner = draftOwner, owner == session.profile.userID, session.signedIn,
+              currentConversation?.requestStatus == .accepted, message.supportsReactions else { return }
+        let next = reaction == message.reaction(for: owner) ? nil : reaction
+        Task {
+            let success = await messaging.react(to: message, with: next)
+            guard !Task.isCancelled, draftOwner == owner, session.profile.userID == owner else { return }
+            if success { UISelectionFeedbackGenerator().selectionChanged() }
+            else { reactionError = messaging.errorMessage ?? ATHLTHLocalization.choose(english: "Reaction unavailable. Try again.", norwegian: "Reaksjonen er utilgjengelig. Prøv igjen.") }
         }
     }
 
@@ -3929,6 +3963,7 @@ private struct MessageBubble: View {
     let endsMessageGroup: Bool
     let roomPhase: SocialWorkoutExecutionPhase?
     let replyOriginal: DirectMessageRecord?
+    let onReaction: (DirectMessageReaction?) -> Void
     let onJumpToReply: (UUID) -> Void
     let renderMemo: ThreadRenderMemo
     let linkedChallenge: ATHLTHChallenge?
@@ -4529,6 +4564,31 @@ private struct MessageBubble: View {
                             }
                         }
 
+                }
+
+                if message.supportsReactions, let reactions = message.reactions, !reactions.isEmpty {
+                    HStack(spacing: 4) {
+                        ForEach(DirectMessageReaction.allCases, id: \.self) { reaction in
+                            let matching = reactions.filter { $0.emoji == reaction.rawValue }
+                            if !matching.isEmpty {
+                                let mine = matching.contains { $0.userID == currentUserID }
+                                Button { onReaction(reaction) } label: {
+                                    HStack(spacing: 3) {
+                                        Text(reaction.rawValue).font(.subheadline)
+                                        if matching.count > 1 {
+                                            Text("\(matching.count)").font(.caption2.weight(.medium))
+                                        }
+                                    }
+                                    .padding(.horizontal, 8).frame(minHeight: 30)
+                                    .background(ATHLTHPlanDesign.surface, in: Capsule())
+                                    .overlay { Capsule().strokeBorder(mine ? ATHLTHTheme.accentDeep : ATHLTHTheme.border, lineWidth: mine ? 1.4 : 0.8) }
+                                }.buttonStyle(.plain)
+                                    .accessibilityLabel(reaction.accessibilityTitle + ", \(matching.count)")
+                                    .accessibilityAddTraits(mine ? .isSelected : [])
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("athlth-direct-message-reactions")
                 }
 
                 if endsMessageGroup {
