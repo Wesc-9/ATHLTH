@@ -148,8 +148,8 @@ struct ATHLTHDirectShareSheet: View {
                         Label(
                             requiresMutualFollow
                                 ? tr(
-                                    "Only mutual followers can receive this friends-only exercise.",
-                                    "Bare brukere som følger hverandre kan motta denne øvelsen."
+                                    "Only mutual followers can receive this friends-only content.",
+                                    "Bare brukere som følger hverandre kan motta dette innholdet."
                                   )
                                 : tr(
                                     "One recipient only. New contacts may receive a message request.",
