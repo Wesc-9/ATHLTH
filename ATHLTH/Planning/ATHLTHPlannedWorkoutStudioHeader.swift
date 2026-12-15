@@ -21,6 +21,9 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
     let runningEnvironment: Binding<RunEnvironment>?
     let sharedTrainingEnvironment: RunEnvironment?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .subheadline) private var metricIconHeight: CGFloat = 22
+    @ScaledMetric(relativeTo: .subheadline) private var metricValueHeight: CGFloat = 21
+    @ScaledMetric(relativeTo: .caption2) private var metricLabelHeight: CGFloat = 15
     /// Present only for a direct, mutually followed training partner.
     /// The editor remains the single source of truth for the workout.
     let trainingPartnerName: String?
@@ -360,7 +363,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
 
     /// Count authored exercise rows once, not expanded sets, rounds or pauses.
     private var exerciseCount: Int {
-        ATHLTHPlannedWorkoutMetrics.strengthExerciseCount(for: blocks)
+        ATHLTHPlannedWorkoutMetrics.authoredMovementCount(for: blocks)
     }
 
     private func adaptiveMetrics(location: ATHLTHPlannedWorkoutMetrics.RunningLocation?,
@@ -470,17 +473,20 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
             Image(systemName: symbol)
                 .font(.system(size: 17))
                 .foregroundStyle(bronze)
+                .frame(height: metricIconHeight, alignment: .center)
                 .accessibilityHidden(true)
             Text(value)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+                .frame(height: metricValueHeight, alignment: .center)
             Text(title)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
+                .frame(height: metricLabelHeight, alignment: .center)
         }
         .frame(minWidth: 44, alignment: .top)
         .padding(.horizontal, 1)

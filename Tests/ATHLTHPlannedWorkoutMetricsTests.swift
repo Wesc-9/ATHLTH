@@ -527,4 +527,22 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
         XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.libraryDistanceLabel(category: "walking", blocks: [], explicitKilometers: 4), "4 km")
     }
 
+
+    func testOverviewCountsRunningWalkingAndStrengthWithoutCountingPausesOrSets() {
+        let run = makeRunBlock(seconds: 600)
+        var walk = makeRunBlock(seconds: 300)
+        walk.cardioActivity = .walking
+        var strength = makeRunBlock()
+        strength.kind = .exercise
+        strength.title = "Squat"
+        strength.repetitions = 10
+        strength.setCount = 3
+        var activePause = walk
+        activePause.activityTag = "active_recovery"
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.authoredMovementCount(
+            for: [run, strength, strength, strength, rest(seconds: 30)]), 4)
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.authoredMovementCount(
+            for: [run, walk, strength, activePause, rest(seconds: 30)]), 3)
+    }
+
 }

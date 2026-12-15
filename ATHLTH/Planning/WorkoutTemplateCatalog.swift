@@ -7049,7 +7049,7 @@ struct WorkoutTemplateBuilderView: View {
     @ViewBuilder
     private var workbenchHistoryBar: some View {
         if workbenchHistory.hasAvailableAction {
-            HStack(spacing: 5) {
+            HStack(spacing: 0) {
                 Button {
                     // Flush the latest edit even if SwiftUI has not yet delivered
                     // the onChange callback (e.g. a fast tap after editing).
@@ -7058,7 +7058,7 @@ struct WorkoutTemplateBuilderView: View {
                 } label: {
                     Label(tr("Undo", "Angre"), systemImage: "arrow.uturn.backward")
                         .labelStyle(.iconOnly)
-                        .font(.subheadline.weight(.semibold)).frame(width: 44, height: 44)
+                        .font(.system(size: 13, weight: .medium)).frame(width: 44, height: 44)
                 }
                 .disabled(reorderInProgress || !workbenchHistory.canUndo)
                 .accessibilityIdentifier("athlth-ipad-workbench-undo")
@@ -7068,7 +7068,7 @@ struct WorkoutTemplateBuilderView: View {
                 } label: {
                     Label(tr("Redo", "Gjør om"), systemImage: "arrow.uturn.forward")
                         .labelStyle(.iconOnly)
-                        .font(.subheadline.weight(.semibold)).frame(width: 44, height: 44)
+                        .font(.system(size: 13, weight: .medium)).frame(width: 44, height: 44)
                 }
                 .disabled(reorderInProgress || !workbenchHistory.canRedo)
                 .accessibilityIdentifier("athlth-ipad-workbench-redo")
@@ -9497,7 +9497,7 @@ struct WorkoutTemplateBuilderView: View {
         let visibleCount = basicContentsExpanded ? items.count : min(6, items.count)
         let hasOtherPhase = blocks.contains { $0.resolvedPhase != .main } ||
             studioVisiblePhases.contains(where: { $0 != .main })
-        return LazyVStack(alignment: .leading, spacing: 12) {
+        return LazyVStack(alignment: .leading, spacing: 7) {
             HStack {
                 Text(tr("Workout", "Treningsøkt"))
                     .font(.headline)
@@ -9505,9 +9505,6 @@ struct WorkoutTemplateBuilderView: View {
                 Spacer(minLength: 4)
                 workbenchHistoryBar
                     .fixedSize(horizontal: true, vertical: false)
-                Text("\(items.count)")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
 
             ForEach(Array(items.prefix(visibleCount).enumerated()), id: \.element.stableID) { offset, item in
@@ -9545,7 +9542,7 @@ struct WorkoutTemplateBuilderView: View {
                 HStack(spacing: 5) {
                     if let first = portion.first, portion.count == 1,
                        first.kind == .run || first.kind == .exercise {
-                        VStack(spacing: 3) {
+                        VStack(spacing: 0) {
                             overviewEnvironmentIcon(first)
                             if let reorderID { overviewSectionReorderHandle(reorderID) }
                         }
@@ -9559,50 +9556,54 @@ struct WorkoutTemplateBuilderView: View {
                             openStudioStepEditor(blockID: first.editorDragID)
                         }
                     } label: {
-                        HStack(spacing: 12) {
+                        HStack(spacing: 8) {
                             if let first = portion.first, portion.count == 1 {
-                                blockArtwork(first, size: 46).accessibilityHidden(true)
+                                blockArtwork(first, size: ATHLTHWorkoutCompactRowMetrics.artworkSize).accessibilityHidden(true)
                             } else {
                                 Image(systemName: isFourByFour ? "figure.run" : item.symbol)
                                     .font(.system(size: 20, weight: .semibold))
                                     .foregroundStyle(ATHLTHTrainDesign.bronze)
-                                    .frame(width: 46, height: 46)
+                                    .frame(width: ATHLTHWorkoutCompactRowMetrics.artworkSize, height: ATHLTHWorkoutCompactRowMetrics.artworkSize)
                                     .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 13))
                                     .accessibilityHidden(true)
                             }
 
-                            VStack(alignment: .leading, spacing: 6) {
+                            VStack(alignment: .leading, spacing: 3) {
                                 Text(displayName)
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(ATHLTHPlanDesign.ink)
                                     .lineLimit(2)
                                 let routeStep = portion.count == 1 && (portion.first?.routeID != nil || routeForRunBlock(item.id) != nil)
-                                if !routeStep && !item.detail.isEmpty {
-                                    Text(item.detail)
-                                        .font(.caption)
+                                let detail = routeStep ? portion.first?.distanceMeters.map {
+                                    ($0 / 1_000).formatted(.number.precision(.fractionLength(1))) + " km"
+                                } ?? "" : item.detail
+                                // A fixed timed run already has its duration in the
+                                // target line. Do not repeat "10 min · ~10 min".
+                                let fixedTimedMovement = portion.count == 1 &&
+                                    portion.first?.kind == .run &&
+                                    portion.first?.durationSeconds != nil &&
+                                    portion.first?.distanceMeters == nil &&
+                                    portion.first?.groupID == nil &&
+                                    !detail.isEmpty
+                                let time = seconds.flatMap { value in
+                                    value > 0 && !fixedTimedMovement
+                                        ? "~" + ATHLTHWorkoutDurationEstimator.conciseDuration(value) : nil
+                                }
+                                let zone = effortZones.map { range in
+                                    let prefix = ATHLTHLocalization.isNorwegian ? "S" : "Z"
+                                    return range.lowerBound == range.upperBound
+                                        ? "\(prefix)\(range.lowerBound)"
+                                        : "\(prefix)\(range.lowerBound)–\(prefix)\(range.upperBound)"
+                                }
+                                let metadata = ([detail.isEmpty ? nil : detail, time, zone] as [String?])
+                                    .compactMap { $0 }.joined(separator: " · ")
+                                if !metadata.isEmpty {
+                                    Text(metadata)
+                                        .font(.caption2.weight(.medium))
                                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                        .lineLimit(2)
+                                        .lineLimit(studioDynamicType.isAccessibilitySize ? nil : 1)
+                                        .minimumScaleFactor(0.8)
                                 }
-                                HStack(spacing: 9) {
-                                    if routeStep, let meters = portion.first?.distanceMeters {
-                                        Text((meters / 1_000).formatted(.number.precision(.fractionLength(1))) + " km")
-                                    }
-                                    if let seconds, seconds > 0 {
-                                        Label("~\(Int((seconds / 60).rounded())) min",
-                                              systemImage: "clock")
-                                    }
-                                    if let effortZones {
-                                        let prefix = ATHLTHLocalization.isNorwegian ? "S" : "Z"
-                                        let label = effortZones.lowerBound ==
-                                            effortZones.upperBound
-                                            ? "\(prefix)\(effortZones.lowerBound)"
-                                            : "\(prefix)\(effortZones.lowerBound)–" +
-                                                "\(prefix)\(effortZones.upperBound)"
-                                        Label(label, systemImage: "heart")
-                                    }
-                                }
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                             }
                             Spacer(minLength: 0)
                         }
@@ -9656,7 +9657,9 @@ struct WorkoutTemplateBuilderView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(tr("Remove", "Fjern") + " " + displayName)
                 }
-                .padding(12)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 3)
+                .frame(minHeight: ATHLTHWorkoutCompactRowMetrics.height)
                 .background(ATHLTHPlanDesign.selectedSurface.opacity(0.65),
                             in: RoundedRectangle(cornerRadius: 17))
                 .overlay {
@@ -10162,7 +10165,7 @@ struct WorkoutTemplateBuilderView: View {
         Text(phase.title)
             .font(.caption2)
             .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 18, alignment: .leading)
             .padding(.leading, 5)
             .contentShape(Rectangle())
             .onGeometryChange(for: CGRect.self) { proxy in

@@ -54,7 +54,7 @@ struct ATHLTHPlannedWorkoutStepRow: View {
     }
     private var isPause: Bool { block.isRestOrActiveRecovery }
     // Recovery is visually secondary, but keeps a 44-point hit target.
-    private var rowHeight: CGFloat { isPause ? 44 : 58 }
+    private var rowHeight: CGFloat { isPause ? 44 : ATHLTHWorkoutCompactRowMetrics.height }
     private var isActivePause: Bool { block.isActiveRecovery }
     private var displayedStepTitle: String {
         if let titleOverride { return titleOverride }
@@ -212,7 +212,7 @@ struct ATHLTHPlannedWorkoutStepRow: View {
     private var stepArtwork: some View {
         if showsExerciseArtwork && !isPause {
             ATHLTHWorkoutMovementArtwork(entry: exerciseLibrary.entryForWorkoutArtwork(block),
-                symbol: stepSymbol, size: 40)
+                symbol: stepSymbol, size: ATHLTHWorkoutCompactRowMetrics.artworkSize)
         } else {
             Image(systemName: stepSymbol)
                 .font(.system(size: isPause ? 13 : 17))
@@ -562,4 +562,10 @@ extension View {
                     .allowsHitTesting(false)
             }
     }
+}
+
+/// Shared baseline dimensions for overview and detailed movement rows.
+enum ATHLTHWorkoutCompactRowMetrics {
+    static let height: CGFloat = 58
+    static let artworkSize: CGFloat = 40
 }

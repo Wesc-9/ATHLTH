@@ -16,6 +16,20 @@ enum ATHLTHPlannedWorkoutMetrics {
         }.count
     }
 
+    /// Count authored movement rows, not execution-expanded sets or
+    /// interval repetitions. Stationary and active pauses are not exercises.
+    static func authoredMovementCount(for blocks: [WorkoutTemplateBlock]) -> Int {
+        blocks.filter { block in
+            guard !block.isRestOrActiveRecovery else { return false }
+            if block.kind == .run { return true }
+            if block.kind == .exercise {
+                return !ATHLTHFreeStrengthRecipePolicy.isFreeStrength(block)
+            }
+            return block.kind == .note &&
+                (block.wellnessKind != nil || block.activityTag == "cycling")
+        }.count
+    }
+
     enum RunningLocation: Equatable {
         case outdoor, indoor, treadmill, mixed
     }
