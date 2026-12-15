@@ -182,7 +182,7 @@ struct ATHLTHTrainBlockEditorView: View {
                 .opacity(canSave ? 1 : 0.45)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 10)
-                .background(.white)
+                .background(ATHLTHPlanDesign.surface)
             }
             .navigationTitle(
                 existingBlock == nil
@@ -224,7 +224,6 @@ struct ATHLTHTrainBlockEditorView: View {
                 Text(errorMessage ?? "")
             }
         }
-        .preferredColorScheme(.light)
     }
 
     private var heading: some View {
