@@ -1,0 +1,68 @@
+-- Disposable local Supabase only. Every fixture is rolled back.
+begin;
+insert into auth.users(id) values
+ ('21550000-0000-4000-8000-000000000001'),
+ ('21550000-0000-4000-8000-000000000002');
+insert into public.profiles(id) values
+ ('21550000-0000-4000-8000-000000000001'),
+ ('21550000-0000-4000-8000-000000000002')
+on conflict(id) do nothing;
+
+insert into public.athlth_library_publications
+(id,owner_id,source_id,kind,title,visibility,payload) values
+ ('21550000-0000-4000-8000-000000000011','21550000-0000-4000-8000-000000000001',
+  '21550000-0000-4000-8000-000000000021','workout','ZZ Marketplace fixture public','public','{}'),
+ ('21550000-0000-4000-8000-000000000012','21550000-0000-4000-8000-000000000001',
+  '21550000-0000-4000-8000-000000000022','recovery','ZZ Marketplace fixture friends','friends','{}');
+insert into public.social_training_plans(id,owner_id,title,visibility,plan) values
+ ('21550000-0000-4000-8000-000000000013','21550000-0000-4000-8000-000000000001',
+  'ZZ Marketplace fixture private','private','{}');
+insert into public.profile_follows(follower_id,following_id) values
+ ('21550000-0000-4000-8000-000000000002','21550000-0000-4000-8000-000000000001');
+
+do $$ begin
+ if has_function_privilege('anon','public.search_athlth_library_marketplace(text,text,text,integer)','execute')
+ then raise exception 'Anonymous marketplace RPC access'; end if;
+ if has_table_privilege('anon','public.athlth_library_publications','select')
+ then raise exception 'Anonymous payload access'; end if;
+ if pg_get_function_result('public.search_athlth_library_marketplace(text,text,text,integer)'::regprocedure)
+   ilike '%payload%' then raise exception 'Browse includes private-size payload'; end if;
+end $$;
+
+set local role authenticated;
+set local request.jwt.claim.sub='21550000-0000-4000-8000-000000000002';
+do $$ begin
+ if (select count(*) from public.search_athlth_library_marketplace('all','all','ZZ Marketplace fixture',0)) <> 1
+ then raise exception 'One-way follower sees too much or too little'; end if;
+ if exists(select 1 from public.athlth_library_publications where id='21550000-0000-4000-8000-000000000012')
+ then raise exception 'One-way follower can fetch friend payload'; end if;
+ if exists(select 1 from public.search_athlth_library_marketplace('recovery','all','ZZ Marketplace fixture',0))
+ then raise exception 'Recovery leaked to one-way follower'; end if;
+end $$;
+reset role;
+insert into public.profile_follows(follower_id,following_id) values
+ ('21550000-0000-4000-8000-000000000001','21550000-0000-4000-8000-000000000002');
+set local role authenticated;
+set local request.jwt.claim.sub='21550000-0000-4000-8000-000000000002';
+do $$ begin
+ if (select count(*) from public.search_athlth_library_marketplace('recovery','friends','ZZ Marketplace fixture',0)) <> 1
+ then raise exception 'Mutual friend cannot discover recovery'; end if;
+ if not exists(select 1 from public.athlth_library_publications where id='21550000-0000-4000-8000-000000000012')
+ then raise exception 'Mutual friend cannot fetch recovery payload'; end if;
+ if exists(select 1 from public.search_athlth_library_marketplace('plan','all','ZZ Marketplace fixture',0))
+ then raise exception 'Private plan leaked'; end if;
+ if exists(select 1 from public.search_athlth_library_marketplace('workout','friends','ZZ Marketplace fixture',0))
+ then raise exception 'Public workout appeared in friends-only scope'; end if;
+end $$;
+reset role;
+delete from public.profile_follows where follower_id='21550000-0000-4000-8000-000000000001'
+ and following_id='21550000-0000-4000-8000-000000000002';
+set local role authenticated;
+set local request.jwt.claim.sub='21550000-0000-4000-8000-000000000002';
+do $$ begin
+ if exists(select 1 from public.search_athlth_library_marketplace('recovery','all','ZZ Marketplace fixture',0))
+ or exists(select 1 from public.athlth_library_publications where id='21550000-0000-4000-8000-000000000012')
+ then raise exception 'Revoked friendship retains recovery access'; end if;
+end $$;
+reset role;
+rollback;

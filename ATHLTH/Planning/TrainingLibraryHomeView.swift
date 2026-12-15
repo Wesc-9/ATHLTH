@@ -473,11 +473,11 @@ private struct ATHLTHMarketplaceSearchParams: Encodable {
 struct ATHLTHUnifiedMarketplaceView: View {
     @EnvironmentObject private var session: AppSessionStore
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var kind: ATHLTHMarketplaceKind = .all
+    @State private var kind: ATHLTHMarketplaceKind
+    private let exerciseOnly: Bool
     @State private var scope: ATHLTHMarketplaceScope = .all
     @State private var query = ""
     @State private var mode: ATHLTHLibraryDisplayMode = .grid
-    @State private var preferredColumns = 0
     @State private var width: CGFloat = 390
     @State private var listings: [ATHLTHMarketplaceListing] = []
     @State private var loadedKey: String?
@@ -487,6 +487,12 @@ struct ATHLTHUnifiedMarketplaceView: View {
     @State private var error: String?
     @State private var showingPublications = false
     @State private var revision = 0
+    @State private var nextOffset = 0
+
+    init(exerciseOnly: Bool = false) {
+        self.exerciseOnly = exerciseOnly
+        _kind = State(initialValue: exerciseOnly ? .exercise : .all)
+    }
 
     private var key: String {
         "\(session.profile.userID)|\(session.signedIn)|\(kind.rawValue)|\(scope.rawValue)|\(query)|\(revision)"
@@ -502,7 +508,7 @@ struct ATHLTHUnifiedMarketplaceView: View {
             ATHLTHLibrarySearchField(text: $query,
                 englishPlaceholder: "Search titles, creators and content",
                 norwegianPlaceholder: "Søk etter navn, skaper og innhold")
-            categoryFilters
+            if !exerciseOnly { categoryFilters }
             HStack(spacing: 8) {
                 Menu {
                     ForEach(ATHLTHMarketplaceScope.allCases) { item in
@@ -535,6 +541,7 @@ struct ATHLTHUnifiedMarketplaceView: View {
         .navigationTitle(tr("Marketplace", "Markedsplass"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if !exerciseOnly {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showingPublications = true } label: {
                     Image(systemName: "plus.circle")
@@ -543,6 +550,7 @@ struct ATHLTHUnifiedMarketplaceView: View {
                 }
                 .accessibilityLabel(tr("Manage publications", "Mine publiseringer"))
                 .disabled(!session.signedIn)
+            }
             }
         }
         .sheet(isPresented: $showingPublications, onDismiss: { revision += 1 }) {
@@ -637,10 +645,11 @@ struct ATHLTHUnifiedMarketplaceView: View {
             listings = []
             hasMore = false
             loadedKey = nil
+            nextOffset = 0
         }
         loading = true
         error = nil
-        let offset = reset ? 0 : listings.count
+        let offset = reset ? 0 : nextOffset
         let params = ATHLTHMarketplaceSearchParams(p_kind: kind.rawValue, p_scope: scope.rawValue,
             p_query: String(query.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200)), p_offset: offset)
         defer { if requestID == token { loading = false } }
@@ -650,7 +659,9 @@ struct ATHLTHUnifiedMarketplaceView: View {
                 .rpc("search_athlth_library_marketplace", params: params).execute().value
             guard !Task.isCancelled, requestID == token, key == requestKey,
                   session.profile.userID == owner else { return }
-            listings.append(contentsOf: fetched)
+            let existingIDs = Set(listings.map(\.id))
+            listings.append(contentsOf: fetched.filter { !existingIDs.contains($0.id) })
+            nextOffset = offset + fetched.count
             loadedKey = requestKey
             hasMore = fetched.count == 50
         } catch {
@@ -747,9 +758,12 @@ private struct ATHLTHMarketplaceDetailView: View {
 
     var body: some View {
         Group {
-            if item.sourceType == "community_route" {
+            if !session.signedIn {
+                ContentUnavailableView(tr("Sign in to view", "Logg inn for å se innholdet"), systemImage: "lock")
+            } else if item.sourceType == "community_route" {
                 RouteLibraryDetailLoader(routeID: item.itemID, sourceType: "community")
-            } else if loadedOwner != session.profile.userID || !session.signedIn {
+                    .id(session.profile.userID)
+            } else if loadedOwner != session.profile.userID {
                 ProgressView()
             } else if unavailable {
                 ContentUnavailableView(tr("Content unavailable", "Innholdet er ikke tilgjengelig"),
@@ -782,7 +796,7 @@ private struct ATHLTHMarketplaceDetailView: View {
         .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
         .navigationTitle(item.title)
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: session.profile.userID) { await load() }
+        .task(id: session.profile.userID) { saved = false; await load() }
     }
 
     private var saveButton: some View {
@@ -963,7 +977,7 @@ private struct ATHLTHMarketplacePublishView: View {
     }
 
     private func publicationRow(title: String, kind: ATHLTHMarketplaceKind,
-                                action: @escaping (String) async throws -> Void) -> some View {
+                                action: @escaping @MainActor (String) async throws -> Void) -> some View {
         HStack {
             Label(title, systemImage: kind.symbol).font(.subheadline.weight(.medium))
             Spacer()
@@ -981,7 +995,7 @@ private struct ATHLTHMarketplacePublishView: View {
     }
 
     @MainActor
-    private func run(_ action: @escaping () async throws -> Void) {
+    private func run(_ action: @escaping @MainActor () async throws -> Void) {
         guard !busy else { return }
         let owner = session.profile.userID
         busy = true
