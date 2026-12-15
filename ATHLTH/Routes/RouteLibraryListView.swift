@@ -160,11 +160,16 @@ struct RouteLibraryListView: View {
     @State private var errorMessage: String?
     @State private var hasMore = false
     @State private var catalogRequestID = UUID()
+    @State private var loadedCatalogKey: String?
+    @State private var nextCatalogOffset = 0
+    @State private var filterRequestID = UUID()
+    @State private var filterRetry = 0
+    @State private var filterFailed = false
     @AppStorage("athlth.routes.browse.viewMode.v2")
     private var savedViewMode = ATHLTHRouteBrowseMode.list.rawValue
     @State private var hydratedRoutes: [UUID: TrainingRoute] = [:]
     @State private var hydratedTrailMetadata: [UUID: PublicTrailRecord] = [:]
-    @State private var loadingDetails: Set<UUID> = []
+    @State private var loadingDetails: [UUID: UUID] = [:]
     @State private var addingRouteID: UUID?
     @State private var routeSelectionError: String?
     @State private var showingMapRoute: TrainingRoute?
@@ -211,6 +216,12 @@ struct RouteLibraryListView: View {
         ].joined(separator: "|")
     }
 
+    private var geometryFilterKey: String {
+        guard criteria.needsGeometry else { return "" }
+        let ids = catalog.map { $0.id.uuidString }.joined(separator: ",")
+        return "\(catalogKey)|\(criteria.key)|\(filterRetry)|\(ids)"
+    }
+
     private var entries: [RouteLibraryEntry] {
         guard criteria.isActive else { return catalog }
         return catalog.filter { entry in
@@ -235,6 +246,20 @@ struct RouteLibraryListView: View {
             }
         }
         .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea())
+        .onChange(of: session.profile.userID) { _, userID in
+            // Account changes also matter while Mine or Favorites is open.
+            catalogRequestID = UUID()
+            loading = false
+            loadedCatalogKey = nil
+            nextCatalogOffset = 0
+            catalog.removeAll()
+            hydratedRoutes.removeAll()
+            hydratedTrailMetadata.removeAll()
+            loadingDetails.removeAll()
+            hasMore = false
+            errorMessage = nil
+            preferredColumns = ATHLTHLibraryColumnPreference.load(userID: userID)
+        }
     }
 
     private var routeCollectionPicker: some View {
@@ -280,6 +305,12 @@ struct RouteLibraryListView: View {
                     .athlthPlanCard()
                 }
 
+                if filterFailed && criteria.needsGeometry {
+                    Button(tr("Some routes couldn't be checked. Retry", "Noen ruter kunne ikke sjekkes. Prøv igjen")) {
+                        filterRetry += 1
+                    }
+                    .font(.subheadline.weight(.semibold))
+                }
                 if let errorMessage {
                     Label(errorMessage, systemImage: "exclamationmark.triangle")
                         .font(.caption)
@@ -294,7 +325,7 @@ struct RouteLibraryListView: View {
                 if (loading && catalog.isEmpty) || (filteringGeometry && visibleEntries.isEmpty) {
                     ProgressView(tr("Loading routes…", "Henter ruter …"))
                         .frame(maxWidth: .infinity, minHeight: 120)
-                } else if visibleEntries.isEmpty && errorMessage == nil {
+                } else if visibleEntries.isEmpty && errorMessage == nil && !filterFailed {
                     ContentUnavailableView(
                         tr("No matching routes", "Ingen ruter matcher"),
                         systemImage: "map",
@@ -410,22 +441,6 @@ struct RouteLibraryListView: View {
                 userID: session.profile.userID
             )
         }
-        .onChange(of: session.profile.userID) { _, userID in
-            // Never carry a former account's friends-only metadata into
-            // another account while the new RLS-protected page is loading.
-            catalogRequestID = UUID()
-            catalog.removeAll()
-            hydratedRoutes.removeAll()
-            hydratedTrailMetadata.removeAll()
-            loadingDetails.removeAll()
-            hasMore = false
-            errorMessage = nil
-            preferredColumns = ATHLTHLibraryColumnPreference.load(userID: userID)
-        }
-        .onChange(of: social.mutualFollows.map(\.userID)) { _, _ in
-            // A follow or unfollow immediately refreshes the visible list.
-            Task { await loadCatalog() }
-        }
         .onChange(of: preferredColumns) { _, count in
             ATHLTHLibraryColumnPreference.save(count, userID: session.profile.userID)
         }
@@ -445,17 +460,16 @@ struct RouteLibraryListView: View {
         }
         .task(id: catalogKey) {
             if sort == .nearest { locationStore.start() }
+            guard loadedCatalogKey != catalogKey || errorMessage != nil else { return }
             await loadCatalog()
         }
-        .task(id: criteria.needsGeometry
-              ? criteria.key + "|" + catalog.map { $0.id.uuidString }.joined(separator: ",")
-              : "") {
+        .task(id: geometryFilterKey) {
             await hydrateFilteredCatalog()
         }
         .onChange(of: sort) { _, value in
             if value == .nearest { locationStore.refresh() }
         }
-        .task(id: viewMode == .map
+        .task(id: viewMode == .map && !criteria.needsGeometry
               ? catalogKey + "|map|" + visibleEntries.prefix(20)
                   .map { $0.id.uuidString }.joined(separator: ",")
               : "") {
@@ -718,7 +732,7 @@ struct RouteLibraryListView: View {
                 ZStack {
                     ATHLTHPlanDesign.selectedSurface
                     VStack(spacing: 5) {
-                        if loadingDetails.contains(entry.id) {
+                        if loadingDetails[entry.id] != nil {
                             ProgressView()
                                 .controlSize(.small)
                         } else {
@@ -775,13 +789,6 @@ struct RouteLibraryListView: View {
         let key = catalogKey
         addingRouteID = entry.id
         defer { addingRouteID = nil }
-        // Reuse the visible thumbnail's in-flight request, if present.
-        for _ in 0..<50 {
-            guard loadingDetails.contains(entry.id) else { break }
-            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
-        }
-        guard owner == session.profile.userID, key == catalogKey,
-              selectedCollection == .athlth, !Task.isCancelled else { return }
         if hydratedRoutes[entry.id] == nil { await loadRouteDetail(entry.id) }
         guard owner == session.profile.userID, key == catalogKey,
               selectedCollection == .athlth, !Task.isCancelled else { return }
@@ -1018,16 +1025,18 @@ struct RouteLibraryListView: View {
     private func loadRouteDetail(_ id: UUID) async {
         guard selectedCollection == .athlth,
               hydratedRoutes[id] == nil,
-              !loadingDetails.contains(id),
               let entry = catalog.first(where: { $0.id == id })
         else { return }
         let requestedAccount = session.profile.userID
         // Compact four-column browsing can expose many thumbnails at once.
         // Limit GPS-data requests just as the existing map snapshot renderer
         // limits MapKit work. Cancel offscreen queued requests immediately.
-        while loadingDetails.count >= 3 {
+        // A replacement thumbnail or Add action can outlive a cancelled fetch.
+        while loadingDetails.count >= 3 || loadingDetails[id] != nil {
             guard !Task.isCancelled,
                   selectedCollection == .athlth,
+                  hydratedRoutes[id] == nil,
+                  catalog.contains(where: { $0.id == id }),
                   session.profile.userID == requestedAccount else { return }
             do {
                 try await Task.sleep(for: .milliseconds(80))
@@ -1039,10 +1048,10 @@ struct RouteLibraryListView: View {
               selectedCollection == .athlth,
               session.profile.userID == requestedAccount,
               hydratedRoutes[id] == nil,
-              !loadingDetails.contains(id),
               catalog.contains(where: { $0.id == id }) else { return }
-        loadingDetails.insert(id)
-        defer { loadingDetails.remove(id) }
+        let token = UUID()
+        loadingDetails[id] = token
+        defer { if loadingDetails[id] == token { loadingDetails[id] = nil } }
 
         do {
             let resolved: TrainingRoute?
@@ -1058,6 +1067,7 @@ struct RouteLibraryListView: View {
                 resolved = record.trainingRoute
             }
             guard !Task.isCancelled,
+                  loadingDetails[id] == token,
                   session.profile.userID == requestedAccount,
                   selectedCollection == .athlth,
                   catalog.contains(where: { $0.id == id })
@@ -1071,37 +1081,48 @@ struct RouteLibraryListView: View {
 
     @MainActor
     private func hydrateFilteredCatalog() async {
-        guard selectedCollection == .athlth, criteria.needsGeometry else {
-            filteringGeometry = false
-            return
-        }
-        let key = criteria.key
-        let account = session.profile.userID
+        guard !Task.isCancelled else { return }
+        let token = UUID()
+        filterRequestID = token
+        filterFailed = false
+        filteringGeometry = false
+        guard selectedCollection == .athlth, criteria.needsGeometry,
+              loadedCatalogKey == catalogKey else { return }
+        let key = catalogKey
         let candidates = catalog.filter { entry in
-            criteria.length?.matches(entry.distanceKilometers) ?? true
+            hydratedRoutes[entry.id] == nil && (criteria.length?.matches(entry.distanceKilometers) ?? true)
         }
         filteringGeometry = true
-        defer { if criteria.key == key && session.profile.userID == account { filteringGeometry = false } }
-        // Fetch details only for the currently loaded catalog pages when a
-        // surface or shape filter explicitly needs them. The normal list
-        // stays metadata-only and continues using lazy thumbnail loading.
-        for entry in candidates where hydratedRoutes[entry.id] == nil {
-            guard !Task.isCancelled, criteria.key == key, session.profile.userID == account else { return }
-            await loadRouteDetail(entry.id)
+        defer { if filterRequestID == token { filteringGeometry = false } }
+        // Use the same bounded GPS batches as the map, only for explicit filters.
+        for start in stride(from: 0, to: candidates.count, by: 20) {
+            guard !Task.isCancelled, filterRequestID == token, catalogKey == key,
+                  selectedCollection == .athlth else { return }
+            let batch = Array(candidates.dropFirst(start).prefix(20))
+            if !(await loadGeometryBatch(batch)) {
+                if !Task.isCancelled, filterRequestID == token, catalogKey == key { filterFailed = true }
+                return
+            }
         }
     }
 
     @MainActor
     private func loadMapRouteGeometry() async {
-        // Map is explicit opt-in. Fetch at most 20 full routes, separated by
-        // canonical table; browse cards never download GPS or MapKit images.
-        guard viewMode == .map, !Task.isCancelled, !criteria.needsGeometry else { return }
+        guard viewMode == .map, !Task.isCancelled, !criteria.needsGeometry,
+              loadedCatalogKey == catalogKey else { return }
         let visible = Array(entries.prefix(20))
         let ids = Set(visible.map(\.id))
         // Release any previous map's geometry after filtering or sorting.
         hydratedRoutes = hydratedRoutes.filter { ids.contains($0.key) }
         hydratedTrailMetadata = hydratedTrailMetadata.filter { ids.contains($0.key) }
+        _ = await loadGeometryBatch(visible)
+    }
 
+    @MainActor
+    private func loadGeometryBatch(_ visible: [RouteLibraryEntry]) async -> Bool {
+        var success = true
+        let key = catalogKey
+        let ids = Set(visible.map(\.id))
         let communityIDs = visible.filter {
             !$0.isPublicTrail && hydratedRoutes[$0.id] == nil
         }.map(\.id)
@@ -1115,29 +1136,32 @@ struct RouteLibraryListView: View {
                     .from("community_routes").select()
                     .in("id", values: communityIDs.map(\.uuidString))
                     .execute().value
-                guard !Task.isCancelled, viewMode == .map else { return }
+                guard !Task.isCancelled, selectedCollection == .athlth,
+                      catalogKey == key, loadedCatalogKey == key else { return false }
                 for record in records where ids.contains(record.id) {
                     hydratedRoutes[record.id] = record.trainingRoute
                 }
             } catch {
-                // Existing catalogue entries still navigate to a protected detail.
+                success = false
             }
         }
-        if !trailIDs.isEmpty {
+        if !trailIDs.isEmpty && !Task.isCancelled {
             do {
                 let records: [PublicTrailRecord] = try await SupabaseEnvironment.client
                     .from("public_trails").select()
                     .in("id", values: trailIDs.map(\.uuidString))
                     .execute().value
-                guard !Task.isCancelled, viewMode == .map else { return }
+                guard !Task.isCancelled, selectedCollection == .athlth,
+                      catalogKey == key, loadedCatalogKey == key else { return false }
                 for record in records where ids.contains(record.id) && record.isUsable {
                     hydratedRoutes[record.id] = record.trainingRoute
                     hydratedTrailMetadata[record.id] = record
                 }
             } catch {
-                // Indexed trails may have been removed or refreshed meanwhile.
+                success = false
             }
         }
+        return success
     }
 
     private func markRecent(
@@ -1163,14 +1187,25 @@ struct RouteLibraryListView: View {
 
     @MainActor
     private func loadCatalog(reset: Bool = true) async {
-        if !reset && loading { return }
+        guard !Task.isCancelled, selectedCollection == .athlth else { return }
+        let key = catalogKey
+        if !reset {
+            guard !loading, hasMore, loadedCatalogKey == key else { return }
+        } else if loadedCatalogKey != key {
+            loadedCatalogKey = nil
+            nextCatalogOffset = 0
+            hasMore = false
+            catalog.removeAll()
+            hydratedRoutes.removeAll()
+            hydratedTrailMetadata.removeAll()
+        }
         let requestID = UUID()
         catalogRequestID = requestID
         loading = true
         errorMessage = nil
         // Keep the last successful page visible while refreshing.
         // Replacing it only on success avoids blank-grid flashes.
-        let offset = reset ? 0 : catalog.count
+        let offset = reset ? 0 : nextCatalogOffset
         defer { if catalogRequestID == requestID { loading = false } }
         do {
             // The server returns only ~50 small records; no artificial
@@ -1201,7 +1236,11 @@ struct RouteLibraryListView: View {
             let page: [RouteLibraryEntry] = try await SupabaseEnvironment.client
                 .rpc("search_athlth_route_library", params: params).execute().value
             try Task.checkCancellation()
-            guard catalogRequestID == requestID else { return }
+            guard catalogRequestID == requestID, key == catalogKey,
+                  selectedCollection == .athlth else { return }
+            loadedCatalogKey = key
+            // A duplicate from a changing page still consumes a server offset.
+            nextCatalogOffset = offset + page.count
             if reset {
                 catalog = page
                 // Release GPS geometry from old filtered results while keeping
@@ -1217,7 +1256,7 @@ struct RouteLibraryListView: View {
             }
             hasMore = page.count == 50
         } catch {
-            if !Task.isCancelled && catalogRequestID == requestID {
+            if !Task.isCancelled && catalogRequestID == requestID && key == catalogKey {
                 errorMessage = error.localizedDescription
             }
         }

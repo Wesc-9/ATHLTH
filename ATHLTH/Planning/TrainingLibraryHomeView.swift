@@ -621,6 +621,7 @@ struct ATHLTHUnifiedMarketplaceView: View {
     @State private var listings: [ATHLTHMarketplaceListing] = []
     @State private var loadedKey: String?
     @State private var requestID = UUID()
+    @State private var listingGeneration = UUID()
     @State private var loading = false
     @State private var hasMore = false
     @State private var error: String?
@@ -760,7 +761,7 @@ struct ATHLTHUnifiedMarketplaceView: View {
         .onChange(of: mode) { _, value in value.save(userID: session.profile.userID) }
         .task(id: key) {
             guard session.signedIn else { listings = []; loadedKey = nil; return }
-            guard loadedKey != key else { return }
+            guard loadedKey != key || (listings.isEmpty && error != nil) else { return }
             await load(reset: true)
         }
         .onChange(of: session.profile.userID) { _, _ in showingPublications = false }
@@ -980,7 +981,8 @@ struct ATHLTHUnifiedMarketplaceView: View {
     // Preserve the loaded pages and scroll anchor. Recheck the affected row
     // against the same filters, including "Updates", after the server write.
     @MainActor private func refreshListing(_ item: ATHLTHMarketplaceListing) async {
-        let generation = requestID
+        guard !Task.isCancelled, session.signedIn, loadedKey == key else { return }
+        let generation = listingGeneration
         let scopeKey = key
         let token = UUID()
         refreshTokens[item.id] = token
@@ -992,7 +994,7 @@ struct ATHLTHUnifiedMarketplaceView: View {
             let rows: [ATHLTHMarketplaceListing] = try await SupabaseEnvironment.client
                 .rpc("search_athlth_library_marketplace_v6", params: params).execute().value
             guard !Task.isCancelled, key == scopeKey, loadedKey == scopeKey,
-                  requestID == generation, refreshTokens[item.id] == token,
+                  listingGeneration == generation, refreshTokens[item.id] == token,
                   let index = listings.firstIndex(where: { $0.id == item.id }) else { return }
             guard let row = rows.first, row.id == item.id else { removeListing(item.id); return }
             listings[index] = row
@@ -1006,7 +1008,8 @@ struct ATHLTHUnifiedMarketplaceView: View {
                 }
             }
         } catch {
-            if !Task.isCancelled && key == scopeKey && requestID == generation {
+            if !Task.isCancelled && key == scopeKey && listingGeneration == generation
+                && refreshTokens[item.id] == token && loadedKey == scopeKey {
                 self.error = tr("Pull to refresh the list.", "Dra ned for å oppdatere listen.")
             }
         }
@@ -1016,10 +1019,12 @@ struct ATHLTHUnifiedMarketplaceView: View {
     private func load(reset: Bool) async {
         let requestKey = key
         let owner = session.profile.userID
-        guard session.signedIn, reset || (!loading && hasMore && loadedKey == requestKey) else { return }
+        guard !Task.isCancelled, session.signedIn, reset || (!loading && hasMore && loadedKey == requestKey) else { return }
         let token = UUID()
         requestID = token
         if reset {
+            listingGeneration = UUID()
+            refreshTokens.removeAll()
             listings = []
             hasMore = false
             loadedKey = nil
@@ -1027,20 +1032,25 @@ struct ATHLTHUnifiedMarketplaceView: View {
         }
         loading = true
         error = nil
-        let offset = reset ? 0 : nextOffset
-        let params = searchParams(offset: offset)
         defer { if requestID == token { loading = false } }
         do {
             if reset { try await Task.sleep(for: .milliseconds(200)) }
-            let fetched: [ATHLTHMarketplaceListing] = try await SupabaseEnvironment.client
-                .rpc("search_athlth_library_marketplace_v6", params: params).execute().value
-            guard !Task.isCancelled, requestID == token, key == requestKey,
-                  session.profile.userID == owner else { return }
-            let existingIDs = Set(listings.map(\.id))
-            listings.append(contentsOf: fetched.filter { !existingIDs.contains($0.id) })
-            nextOffset = offset + fetched.count
-            loadedKey = requestKey
-            hasMore = fetched.count == 50
+            while !Task.isCancelled {
+                let offset = reset ? 0 : nextOffset
+                let params = searchParams(offset: offset)
+                let fetched: [ATHLTHMarketplaceListing] = try await SupabaseEnvironment.client
+                    .rpc("search_athlth_library_marketplace_v6", params: params).execute().value
+                guard !Task.isCancelled, requestID == token, key == requestKey,
+                      session.signedIn, session.profile.userID == owner else { return }
+                // Removing a favorite or an updated listing moves the page boundary.
+                if !reset && nextOffset != offset { continue }
+                let existingIDs = Set(listings.map(\.id))
+                listings.append(contentsOf: fetched.filter { !existingIDs.contains($0.id) })
+                nextOffset = offset + fetched.count
+                loadedKey = requestKey
+                hasMore = fetched.count == 50
+                return
+            }
         } catch {
             guard !Task.isCancelled, requestID == token, key == requestKey else { return }
             loadedKey = requestKey
@@ -1181,6 +1191,7 @@ private struct ATHLTHMarketplaceDetailView: View {
     @State private var showingVersions = false
     @State private var exerciseVersions: [ExerciseVersionRow] = []
     @State private var versionLoading = false
+    @State private var versionRequestID = UUID()
     @State private var moreVersions = false
     @State private var selectedRevision: Int?
     @State private var versionError: String?
@@ -1330,7 +1341,11 @@ private struct ATHLTHMarketplaceDetailView: View {
                 .task(id: selectedRevision) {
                     if let selectedRevision { await selectVersion(selectedRevision) }
                 }
-                .onDisappear { selectedRevision = nil }
+                .onDisappear {
+                    versionRequestID = UUID()
+                    versionLoading = false
+                    selectedRevision = nil
+                }
             }
         }
         .sheet(isPresented: $showingCreator) {
@@ -1510,11 +1525,14 @@ private struct ATHLTHMarketplaceDetailView: View {
 
     @MainActor private func loadVersions(reset: Bool) async {
         let owner = session.profile.userID
-        guard !versionLoading else { return }
+        guard !Task.isCancelled, showingVersions, !accessRevoked, session.signedIn,
+              reset || (!versionLoading && moreVersions && selectedRevision == nil) else { return }
+        let token = UUID()
+        versionRequestID = token
         if reset { exerciseVersions = []; moreVersions = false }
         versionError = nil
         versionLoading = true
-        defer { versionLoading = false }
+        defer { if versionRequestID == token { versionLoading = false } }
         do {
             var query = SupabaseEnvironment.client.from("athlth_marketplace_review_versions")
                 .select("revision").eq("source_type", value: "exercise")
@@ -1522,29 +1540,42 @@ private struct ATHLTHMarketplaceDetailView: View {
             if let last = exerciseVersions.last { query = query.lt("revision", value: last.revision) }
             let rows: [ExerciseVersionRow] = try await query.order("revision", ascending: false)
                 .limit(26).execute().value
-            guard !Task.isCancelled, session.profile.userID == owner, !accessRevoked, showingVersions else { return }
+            guard !Task.isCancelled, versionRequestID == token, session.signedIn, session.profile.userID == owner, !accessRevoked, showingVersions else { return }
             moreVersions = rows.count > 25
             exerciseVersions.append(contentsOf: rows.prefix(25))
         } catch {
-            if !Task.isCancelled { versionError = tr("Could not load versions.", "Kunne ikke laste versjoner.") }
+            if !Task.isCancelled, versionRequestID == token, showingVersions,
+               session.profile.userID == owner, !accessRevoked {
+                versionError = tr("Could not load versions.", "Kunne ikke laste versjoner.")
+            }
         }
     }
 
     @MainActor private func selectVersion(_ revision: Int) async {
         let owner = session.profile.userID
-        defer { if selectedRevision == revision { selectedRevision = nil } }
+        guard !Task.isCancelled, selectedRevision == revision, showingVersions else { return }
+        let token = versionRequestID
+        versionError = nil
+        defer { if versionRequestID == token && selectedRevision == revision { selectedRevision = nil } }
         do {
             let row: VersionContent = try await SupabaseEnvironment.client
                 .from("athlth_marketplace_review_versions").select("content")
                 .eq("source_type", value: "exercise").eq("item_id", value: item.itemID.uuidString)
                 .eq("revision", value: revision).eq("status", value: "approved").single().execute().value
-            guard !Task.isCancelled, session.signedIn, session.profile.userID == owner,
-                  !accessRevoked, !social.isMarketplaceCreatorBlocked(item.ownerID), showingVersions,
-                  row.content.id == item.itemID, row.content.reviewVersion == revision else { return }
+            guard !Task.isCancelled, versionRequestID == token, selectedRevision == revision,
+                  session.signedIn, session.profile.userID == owner, !accessRevoked,
+                  !social.isMarketplaceCreatorBlocked(item.ownerID), showingVersions else { return }
+            guard row.content.id == item.itemID, row.content.reviewVersion == revision else {
+                versionError = tr("Version unavailable.", "Versjonen er ikke tilgjengelig.")
+                return
+            }
             exercise = row.content
             showingVersions = false
         } catch {
-            if !Task.isCancelled { versionError = tr("Version unavailable.", "Versjonen er ikke tilgjengelig.") }
+            if !Task.isCancelled, versionRequestID == token, showingVersions,
+               session.profile.userID == owner, !accessRevoked {
+                versionError = tr("Version unavailable.", "Versjonen er ikke tilgjengelig.")
+            }
         }
     }
 
