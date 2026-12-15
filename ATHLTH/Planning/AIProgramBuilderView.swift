@@ -438,6 +438,87 @@ struct AIProgramBuilderView: View {
     @MainActor private static var singleCoachCheckpoints: [String: SingleCoachCheckpoint] = [:]
     @State private var singleCoachClosed = false
     @State private var restoringSingleCoach = false
+    private struct PlanCoachCheckpoint: Equatable {
+        let intake: ATHLTHAIProgramIntake
+        let stage: CoachJourneyStage
+        let notes: String
+        let goalIDs: Set<UUID>
+        let start: Date
+        let dateEdited: Bool
+        let sections: Set<String>
+        let allModes: Bool
+        let confirmsFrequency: Bool
+        let currentFrequency: Int
+        let recovery: Bool
+        let readiness: Bool
+        let hasTarget: Bool
+        let target: Date
+        let priority: ATHLTHAIProgramIntake.Outcome?
+        let bike: Bool
+        let preview: AIProgramDraft?
+        let previewWeek: Int
+        let expandedWeeks: Set<Int>
+        let scrollAnchor: String?
+    }
+    @MainActor private static var planCoachCheckpoints: [String: PlanCoachCheckpoint] = [:]
+    @State private var planCoachClosed = false
+    @State private var planScrollAnchor: String?
+    private var planCoachKey: String? {
+        guard isStandaloneCoachJourney, !isSingleWorkout, session.signedIn else { return nil }
+        return "\(singleCoachSceneID).\(session.profile.userID.uuidString).plan.\(saveAsTemplateOnly)"
+    }
+    private var planCoachCheckpoint: PlanCoachCheckpoint? {
+        guard planCoachKey != nil, coachJourneyStage != .ready else { return nil }
+        return PlanCoachCheckpoint(intake: standaloneIntake,
+            stage: coachJourneyStage == .generating ? .intake : coachJourneyStage,
+            notes: coachFocusNotes, goalIDs: selectedGoalIDs, start: startDate,
+            dateEdited: coachDateEdited, sections: expandedPlanSections, allModes: standaloneShowsAllModes,
+            confirmsFrequency: confirmsCurrentWeeklySessions, currentFrequency: currentSessionsPerWeek,
+            recovery: planExtraRecovery, readiness: planUsesReadiness, hasTarget: planHasTargetDate,
+            target: planTargetDate, priority: primaryPlanOutcome, bike: standaloneBikeConfirmed,
+            preview: preview, previewWeek: coachPreviewWeek, expandedWeeks: expandedPreviewWeeks,
+            scrollAnchor: planScrollAnchor)
+    }
+    private func checkpointPlanCoach() {
+        guard didLoadDefaults, !planCoachClosed, !restoringSingleCoach,
+              let key = planCoachKey, let value = planCoachCheckpoint else { return }
+        Self.planCoachCheckpoints[key] = value
+    }
+    private func restorePlanCoach() {
+        guard let key = planCoachKey, let saved = Self.planCoachCheckpoints[key] else { return }
+        restoringSingleCoach = true
+        standaloneIntake = saved.intake
+        coachFocusNotes = saved.notes
+        selectedGoalIDs = saved.goalIDs
+        startDate = saved.start
+        coachDateEdited = saved.dateEdited
+        expandedPlanSections = saved.sections
+        standaloneShowsAllModes = saved.allModes
+        confirmsCurrentWeeklySessions = saved.confirmsFrequency
+        currentSessionsPerWeek = saved.currentFrequency
+        planExtraRecovery = saved.recovery
+        planUsesReadiness = saved.readiness
+        planHasTargetDate = saved.hasTarget
+        planTargetDate = saved.target
+        primaryPlanOutcome = saved.priority
+        standaloneBikeConfirmed = saved.bike
+        if standaloneIntake.isComplete { applyStandaloneIntakeToRequest() }
+        preview = saved.preview
+        coachPreviewWeek = saved.previewWeek
+        expandedPreviewWeeks = saved.expandedWeeks
+        coachJourneyStage = saved.stage == .preview && saved.preview == nil ? .intake : saved.stage
+        planScrollAnchor = saved.scrollAnchor
+        Task { @MainActor in
+            await Task.yield()
+            planScrollAnchor = saved.scrollAnchor
+            restoringSingleCoach = false
+        }
+    }
+    private func clearPlanCoachCheckpoint() {
+        guard let key = planCoachKey else { return }
+        planCoachClosed = true
+        Self.planCoachCheckpoints.removeValue(forKey: key)
+    }
     @SceneStorage("athlth.home.singleCoach.sceneID") private var singleCoachSceneID = UUID().uuidString
 
     private var singleCoachKey: String? {
@@ -506,6 +587,7 @@ struct AIProgramBuilderView: View {
 
     private func closeCoachExplicitly() {
         clearSingleCoachCheckpoint()
+        clearPlanCoachCheckpoint()
         if isSingleWorkout, let onSingleWorkoutClosed {
             onSingleWorkoutClosed()
         } else {
@@ -692,6 +774,7 @@ struct AIProgramBuilderView: View {
             // intake's bottom scroll offset can leave the shorter loading or
             // preview screen entirely outside the visible viewport.
             .id(isStandaloneCoachJourney ? coachJourneyStage : .welcome)
+            .scrollPosition(id: $planScrollAnchor, anchor: .top)
             .background(
                 ATHLTHPremiumCanvas(
                     accent: ATHLTHTheme.champagne.opacity(0.20)
@@ -781,8 +864,9 @@ struct AIProgramBuilderView: View {
                 }
                 checkpointSingleCoach()
             }
+            .onChange(of: planCoachCheckpoint) { _, _ in checkpointPlanCoach() }
             .onChange(of: scenePhase) { _, phase in
-                if phase != .active { checkpointSingleCoach() }
+                if phase != .active { checkpointSingleCoach(); checkpointPlanCoach() }
             })
     }
 
@@ -793,15 +877,21 @@ struct AIProgramBuilderView: View {
                     .notice("Coach stage: \(String(describing: stage), privacy: .public)")
             }
             .onChange(of: session.profile.userID) { old, _ in
-                if isSingleWorkout {
+                if isStandaloneCoachJourney {
                     Self.singleCoachCheckpoints = Self.singleCoachCheckpoints.filter { !$0.key.contains(old.uuidString) }
-                    closeCoachExplicitly()
+                    Self.planCoachCheckpoints = Self.planCoachCheckpoints.filter { !$0.key.contains(old.uuidString) }
+                    singleCoachClosed = true
+                    planCoachClosed = true
+                    if isSingleWorkout, let onSingleWorkoutClosed { onSingleWorkoutClosed() } else { dismiss() }
                 }
             }
             .onChange(of: session.signedIn) { _, signedIn in
-                if isSingleWorkout && !signedIn {
+                if isStandaloneCoachJourney && !signedIn {
                     Self.singleCoachCheckpoints.removeAll()
-                    closeCoachExplicitly()
+                    Self.planCoachCheckpoints.removeAll()
+                    singleCoachClosed = true
+                    planCoachClosed = true
+                    if isSingleWorkout, let onSingleWorkoutClosed { onSingleWorkoutClosed() } else { dismiss() }
                 }
             }
             .onChange(of: intakePreferences) { _, value in
@@ -837,6 +927,8 @@ struct AIProgramBuilderView: View {
                 if firstLoad && isSingleWorkout {
                     coachJourneyStage = .intake
                     restoreSingleCoach()
+                } else if firstLoad && isStandaloneCoachJourney {
+                    restorePlanCoach()
                 }
                 if isStandaloneCoachJourney {
                     coachStrengthSummary = coachStrengthSnapshot?.summary
@@ -891,6 +983,7 @@ struct AIProgramBuilderView: View {
         NavigationStack {
             coachAlertSurface
         }
+        .onDisappear { checkpointPlanCoach() }
         .interactiveDismissDisabled(isSingleWorkout || (isStandaloneCoachJourney &&
                                     hasCoachIntakeChanges))
         .confirmationDialog(
@@ -1756,72 +1849,31 @@ struct AIProgramBuilderView: View {
         // The outer scroll view has only one intake child. Make the cards
         // themselves lazy so off-screen sections do not all layout at once.
         LazyVStack(alignment: .leading, spacing: 15) {
-            HStack {
-                Text(ATHLTHLocalization.choose(
-                    english: isSingleWorkout ? "WORKOUT FOUNDATION" : "PLAN FOUNDATION", norwegian: isSingleWorkout ? "GRUNNLAG FOR ØKTEN" : "GRUNNLAG FOR PLANEN"))
-                    .font(.caption.bold())
-                    .tracking(1.8)
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                Spacer()
-                Text(ATHLTHLocalization.choose(
-                    english: isSingleWorkout ? "One workout" : "Your plan",
-                    norwegian: isSingleWorkout ? "Én treningsøkt" : "Din treningsplan"
-                ))
-                .font(.caption)
-                .foregroundStyle(ATHLTHTrainDesign.secondary)
-            }
-
-            Text(ATHLTHLocalization.choose(
-                english: isSingleWorkout ? "Your next workout." : "Your training, your plan.",
-                norwegian: isSingleWorkout ? "Din neste treningsøkt." : "Din trening, din plan."))
-                .font(.largeTitle)
-                .fontDesign(.serif)
-                .foregroundStyle(ATHLTHTrainDesign.ink)
-
-            Text(ATHLTHLocalization.choose(
-                english: "A plan that fits your life, not just your calendar.",
-                norwegian: "En plan som passer livet ditt, ikke bare kalenderen."))
-                .font(.subheadline)
-                .foregroundStyle(ATHLTHTrainDesign.secondary)
-
-            if !isSingleWorkout { planIntakeOverview }
-
-            if isSingleWorkout {
-                singleCoachEvidenceHeader
-            } else if let strengthSummary = coachStrengthSummary {
-                VStack(alignment: .leading, spacing: 5) {
-                    Label(
-                        ATHLTHLocalization.choose(
-                            english: "ATHLTH Coach understands your training",
-                            norwegian: "ATHLTH Coach kjenner treningsgrunnlaget ditt"
-                        ),
-                        systemImage: "chart.line.uptrend.xyaxis"
-                    )
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ATHLTHTrainDesign.ink)
-
-                    Text(strengthSummary)
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHTrainDesign.secondary)
-                    Text(ATHLTHLocalization.choose(
-                        english: "Used locally with your Coach History permission. Nothing is scheduled until you approve.",
-                        norwegian: "Brukes lokalt med ditt samtykke til Coach-historikk. Ingenting planlegges før du godkjenner."
-                    ))
-                    .font(.caption2)
-                    .foregroundStyle(ATHLTHTrainDesign.secondary)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label("ATHLTH COACH", systemImage: "sparkles")
+                        .font(.caption2.weight(.heavy)).tracking(1.5)
+                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    Spacer()
+                    Text(ATHLTHLocalization.choose(english: "Personal plan", norwegian: "Personlig plan"))
+                        .font(.caption2.weight(.medium)).foregroundStyle(ATHLTHTrainDesign.secondary)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
-                .background(ATHLTHPlanDesign.selectedSurface,
-                            in: RoundedRectangle(cornerRadius: 19))
-            } else {
-                Text(ATHLTHLocalization.choose(
-                    english: "Training-history analysis is disabled until you enable ATHLTH Coach History. Your locally saved workouts remain unchanged.",
-                    norwegian: "Analyse av treningshistorikk er deaktivert til du aktiverer ATHLTH Coach-historikk. Lokalt lagrede økter endres ikke."
-                ))
-                .font(.caption)
-                .foregroundStyle(ATHLTHTrainDesign.secondary)
+                Text(ATHLTHLocalization.choose(english: "Train with purpose.", norwegian: "Tren med mening."))
+                    .font(.system(.largeTitle, design: .serif).weight(.medium))
+                    .foregroundStyle(ATHLTHTrainDesign.ink)
+                Text(ATHLTHLocalization.choose(english: "Your goals, your time, your progression.", norwegian: "Dine mål, din tid, din progresjon."))
+                    .font(.subheadline).foregroundStyle(ATHLTHTrainDesign.secondary)
+                HStack(spacing: 8) {
+                    planIntakeMetric(standaloneIntake.durationWeeks.map { "\($0)" } ?? "–", label: ATHLTHLocalization.choose(english: "Weeks", norwegian: "Uker"))
+                    planIntakeMetric(standaloneIntake.coachChoosesFrequency ? "Auto" : standaloneIntake.sessionsPerWeek.map { "\($0)" } ?? "–", label: ATHLTHLocalization.choose(english: "Sessions/week", norwegian: "Økter/uke"))
+                    planIntakeMetric(standaloneIntake.coachChoosesDuration ? "Auto" : standaloneIntake.sessionDurationMinutes.map { "\($0)" } ?? "–", label: ATHLTHLocalization.choose(english: "Min/session", norwegian: "Min/økt"))
+                }
+                .padding(12)
+                .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 15))
             }
+            .padding(17)
+            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 23))
+            .id("coach-plan-top")
 
             coachIntakeCard("figure.mixed.cardio", ATHLTHLocalization.choose(
                 english: "What do you want to train?", norwegian: "Hva ønsker du å trene?")) {
@@ -2602,8 +2654,52 @@ struct AIProgramBuilderView: View {
             .tint(ATHLTHTrainDesign.bronze)
             .accessibilityIdentifier("athlth-coach-vary-weeks")
             }
+            if !isSingleWorkout {
+                coachIntakeCard("chart.line.uptrend.xyaxis", ATHLTHLocalization.choose(
+                    english: "Your training foundation", norwegian: "Ditt treningsgrunnlag")) {
+                    planIntakeOverview
+            if isSingleWorkout {
+                singleCoachEvidenceHeader
+            } else if let strengthSummary = coachStrengthSummary {
+                VStack(alignment: .leading, spacing: 5) {
+                    Label(
+                        ATHLTHLocalization.choose(
+                            english: "ATHLTH Coach understands your training",
+                            norwegian: "ATHLTH Coach kjenner treningsgrunnlaget ditt"
+                        ),
+                        systemImage: "chart.line.uptrend.xyaxis"
+                    )
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHTrainDesign.ink)
 
+                    Text(strengthSummary)
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHTrainDesign.secondary)
+                    Text(ATHLTHLocalization.choose(
+                        english: "Used locally with your Coach History permission. Nothing is scheduled until you approve.",
+                        norwegian: "Brukes lokalt med ditt samtykke til Coach-historikk. Ingenting planlegges før du godkjenner."
+                    ))
+                    .font(.caption2)
+                    .foregroundStyle(ATHLTHTrainDesign.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .background(ATHLTHPlanDesign.selectedSurface,
+                            in: RoundedRectangle(cornerRadius: 19))
+            } else {
+                Text(ATHLTHLocalization.choose(
+                    english: "Training-history analysis is disabled until you enable ATHLTH Coach History. Your locally saved workouts remain unchanged.",
+                    norwegian: "Analyse av treningshistorikk er deaktivert til du aktiverer ATHLTH Coach-historikk. Lokalt lagrede økter endres ikke."
+                ))
+                .font(.caption)
+                .foregroundStyle(ATHLTHTrainDesign.secondary)
+            }
+
+
+                }
+            }
         }
+        .scrollTargetLayout()
     }
 
     private var planFreshReadiness: RecoveryReadinessSummary? {
@@ -3177,13 +3273,13 @@ struct AIProgramBuilderView: View {
                         Spacer()
                         Button {
                             standaloneIntake.modeWeights = ATHLTHCoachModeAllocation.setting(mode, percent: percent - 5, in: weights)
-                        } label: { Image(systemName: "minus").frame(width: 32, height: 40) }
-                        .disabled(percent <= 1)
+                        } label: { Image(systemName: "minus").frame(width: 44, height: 44) }
+                        .disabled(percent <= 5)
                         Text("\(percent) %").font(.subheadline.monospacedDigit().weight(.semibold)).frame(minWidth: 46)
                         Button {
                             standaloneIntake.modeWeights = ATHLTHCoachModeAllocation.setting(mode, percent: percent + 5, in: weights)
-                        } label: { Image(systemName: "plus").frame(width: 32, height: 40) }
-                        .disabled(percent >= 101 - ordered.count)
+                        } label: { Image(systemName: "plus").frame(width: 44, height: 44) }
+                        .disabled(percent >= 100 - (ordered.count - 1) * 5)
                     }.buttonStyle(.borderless).tint(ATHLTHTrainDesign.bronze)
                 }
                 Text(ATHLTHLocalization.choose(english: "100% of the planned sessions, rounded across the plan.", norwegian: "100 % av øktene, fordelt over hele planen."))
@@ -3426,7 +3522,8 @@ struct AIProgramBuilderView: View {
             RoundedRectangle(cornerRadius: 23)
                 .strokeBorder(ATHLTHPlanDesign.outline.opacity(0.65), lineWidth: 0.7)
         }
-        .shadow(color: ATHLTHTrainDesign.bronze.opacity(isSingleWorkout ? 0.045 : 0), radius: 8, y: 3)
+        .shadow(color: ATHLTHTrainDesign.bronze.opacity(0.045), radius: 8, y: 3)
+        .id(icon)
     }
 
     private func planSectionHeading(_ icon: String, _ title: String, summary: String?, expanded: Bool?) -> some View {
@@ -3437,7 +3534,7 @@ struct AIProgramBuilderView: View {
                 .frame(width: 44, height: 44)
                 .background(ATHLTHTrainDesign.paleGold.opacity(0.75), in: RoundedRectangle(cornerRadius: 13))
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 18, weight: .semibold, design: .serif))
+                Text(title).font(.system(.headline, design: .default).weight(.semibold))
                     .foregroundStyle(ATHLTHTrainDesign.ink)
                 if let summary {
                     Text(summary).font(.caption)
@@ -3450,6 +3547,8 @@ struct AIProgramBuilderView: View {
                 Image(systemName: expanded ? "chevron.up" : "chevron.down")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    .frame(width: 30, height: 30)
+                    .background(ATHLTHTrainDesign.paleGold.opacity(0.45), in: Circle())
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -5126,6 +5225,7 @@ struct AIProgramBuilderView: View {
         case .generate:
             if saveAsTemplateOnly {
                 session.saveSharedPlan(generated)
+                clearPlanCoachCheckpoint()
                 onProgramCreated?()
                 dismiss()
                 return
@@ -5171,6 +5271,7 @@ struct AIProgramBuilderView: View {
             ? generated.id : (completingPlanID ?? generated.id))
         onProgramCreated?()
         if isStandaloneCoachJourney && mode == .generate {
+            clearPlanCoachCheckpoint()
             coachSavedPlan = generated
             coachJourneyStage = .ready
         } else {
