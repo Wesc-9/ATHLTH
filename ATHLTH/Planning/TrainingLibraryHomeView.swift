@@ -5354,6 +5354,7 @@ enum ATHLTHPersonalPlanLinks {
 }
 
 struct MyTrainingPlansLibraryView: View {
+    @EnvironmentObject private var social: SocialStore
     var onOpenPlan: ((UUID) -> Void)? = nil
     var onCreatePlan: (() -> Void)? = nil
     var showsFavoritesFilter = true
@@ -5400,6 +5401,7 @@ struct MyTrainingPlansLibraryView: View {
     private func matchesPlan(
         _ plan: TrainingPlan, favoriteIDs: Set<String>
     ) -> Bool {
+        !social.isMarketplaceCreatorBlocked(plan.sharedSourceOwnerID) &&
         (normalizedQuery.isEmpty ||
          plan.title.localizedStandardContains(normalizedQuery)) &&
         (!showsFavoritesFilter || !favoritesOnly || favoriteIDs.contains(plan.id.uuidString))
@@ -6804,6 +6806,7 @@ enum LibraryFavoriteExerciseArtworkPolicy {
 }
 
 struct LibraryFavoritesView: View {
+    @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var favorites: LibraryFavoritesStore
     @EnvironmentObject private var recents: LibraryRecentsStore
     @EnvironmentObject private var runningLibrary: RunningWorkoutLibraryStore
@@ -6847,12 +6850,27 @@ struct LibraryFavoritesView: View {
 
     private var eligibleFavorites: [LibraryFavoriteRecord] {
         favorites.favorites.filter { item in
+            if let id = UUID(uuidString: item.itemID) {
+                switch item.itemType {
+                case .plan:
+                    if let plan = (session.planTemplates + session.trainingPlans).first(where: { $0.id == id }),
+                       social.isMarketplaceCreatorBlocked(plan.sharedSourceOwnerID) { return false }
+                case .workout:
+                    if let workout = session.savedWorkoutTemplates.first(where: { $0.id == id }),
+                       social.isMarketplaceCreatorBlocked(workout.sharedSourceOwnerID) { return false }
+                case .route:
+                    if let route = session.savedRoutes.first(where: { $0.id == id || $0.sharedSourceRouteID == id }),
+                       social.isMarketplaceCreatorBlocked(route.sharedSourceOwnerID ?? route.ownerID) { return false }
+                case .exercise: break
+                }
+            }
             guard item.itemType == .exercise else { return true }
             if item.itemID.hasPrefix("athlth-main:") || item.itemID.hasPrefix("athlth-personal-main:") {
                 return compoundAccount == session.profile.userID && eligibleCompoundIDs.contains(item.itemID)
             }
             if let id = UUID(uuidString: item.itemID), let entry = exerciseLibrary.entry(withID: id) {
-                return !ExerciseLibraryStore.isRetiredNativeDuplicate(entry) &&
+                return !social.isMarketplaceCreatorBlocked(entry.exercise.originalCreatorID ?? entry.exercise.ownerID) &&
+                    !ExerciseLibraryStore.isRetiredNativeDuplicate(entry) &&
                     ATHLTHFreeStrengthLibraryPresentation.includesInExerciseResults(sourceIdentifier: entry.sourceIdentifier)
             }
             // Preserve unknown remote exercise favorites until their source loads.

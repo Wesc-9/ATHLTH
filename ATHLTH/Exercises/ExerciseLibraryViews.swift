@@ -458,6 +458,7 @@ private final class ATHLTHExercisePickerResultsCache {
 }
 
 struct ExerciseLibraryView: View {
+    @EnvironmentObject private var social: SocialStore
     @State private var historyRefreshTask: Task<Void, Never>?
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var library: ExerciseLibraryStore
@@ -620,6 +621,7 @@ struct ExerciseLibraryView: View {
             equipment: selectedEquipment
         )
         .filter { entry in
+            guard !social.isMarketplaceCreatorBlocked(entry.exercise.originalCreatorID ?? entry.exercise.ownerID) else { return false }
             let sourceMatches: Bool
             if (onSelect == nil || unifiedPicker) && standaloneFavorites {
                 sourceMatches = favorites.isFavorite(.exercise, itemID: entry.id.uuidString)
@@ -958,7 +960,8 @@ struct ExerciseLibraryView: View {
     private var pageFilterKey: String {
         [query, selectedBodyPart, selectedEquipment, selectedSection.rawValue,
          String(standaloneFavorites), String(scannerResultsActive), browseActivity?.rawValue ?? "all",
-         runningCategory?.rawValue ?? "all", browseFilters.trainingUse ?? "all"].joined(separator: "|")
+         runningCategory?.rawValue ?? "all", browseFilters.trainingUse ?? "all",
+         social.marketplaceBlockedCreatorIDs.map(\.uuidString).sorted().joined(separator: ",")].joined(separator: "|")
     }
 
     var body: some View {

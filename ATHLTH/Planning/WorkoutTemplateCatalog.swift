@@ -1328,6 +1328,7 @@ enum ATHLTHWorkoutLibraryCategoryLabel {
 }
 
 struct WorkoutTemplateLibraryView: View {
+    @EnvironmentObject private var social: SocialStore
     @Environment(\.scenePhase) private var scenePhase
     @State private var strengthSource: ATHLTHUnifiedLibraryScope = .athlth
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -2048,7 +2049,7 @@ struct WorkoutTemplateLibraryView: View {
                 uniquingKeysWith: { first, _ in first }
             ) : [:]
         let matching = session.personalWorkoutTemplates.filter { workout in
-            guard sourceFilter.matches(
+            guard !social.isMarketplaceCreatorBlocked(workout.sharedSourceOwnerID), sourceFilter.matches(
                 isPersonal: true,
                 isFavorite: favorites.isFavorite(
                     .workout, itemID: workout.id.uuidString

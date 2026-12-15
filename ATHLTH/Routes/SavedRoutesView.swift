@@ -312,6 +312,7 @@ private struct PositionedSavedRoute {
 }
 
 struct SavedRoutesView: View {
+    @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var settings: AppSettingsStore
     @EnvironmentObject private var favorites: LibraryFavoritesStore
@@ -414,11 +415,12 @@ struct SavedRoutesView: View {
     }
 
     private var sourceRoutes: [TrainingRoute] {
-        guard favoritesOnly else { return session.savedRoutes }
+        let accessible = session.savedRoutes.filter { !social.isMarketplaceCreatorBlocked($0.sharedSourceOwnerID ?? $0.ownerID) }
+        guard favoritesOnly else { return accessible }
         let favoriteIDs = self.favoriteIDs
-        let own = session.savedRoutes.filter { favoriteIDs.contains($0.id) || ($0.sharedSourceRouteID.map { favoriteIDs.contains($0) } ?? false) }
+        let own = accessible.filter { favoriteIDs.contains($0.id) || ($0.sharedSourceRouteID.map { favoriteIDs.contains($0) } ?? false) }
         let sourceIDs = Set(own.flatMap { [$0.id, $0.sharedSourceRouteID].compactMap { $0 } })
-        return own + remoteFavorites.filter { favoriteIDs.contains($0.id) && !sourceIDs.contains($0.id) }
+        return own + remoteFavorites.filter { favoriteIDs.contains($0.id) && !sourceIDs.contains($0.id) && !social.isMarketplaceCreatorBlocked($0.sharedSourceOwnerID ?? $0.ownerID) }
     }
 
     @MainActor
