@@ -31,6 +31,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
     let workoutsPerWeek: [Int]
     let weekSymbols: [[String]]
     let onEditWorkout: (Int, Int) -> Void
+    var onSaveQuickWorkout: (Int, String, String, Int) -> Bool = { _, _, _, _ in false }
     let onEditBlock: (Int, Int, Int) -> Void
     let onAddExercise: (Int, Int, WorkoutPhaseKind) -> Void
     let onAddWorkout: (Int) -> Void
@@ -49,6 +50,15 @@ struct ATHLTHAdvancedWeekBuilderView: View {
     @State private var pendingDeleteAction: (() -> Void)?
     @State private var showingDeleteConfirmation = false
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var quickEntryDay: Int?
+    @State private var quickEntryWeek: Int?
+    @State private var quickEntryActivity = "strength"
+    @State private var quickEntryTitle = ""
+    @State private var quickEntryMinutes = 45
+    @State private var quickEntryError = false
+    @State private var expandedWorkoutIndexes: Set<Int> = []
     @State private var showingStructure = false
     @State private var showingQuickActions = false
     @State private var inlineGroupKind: WorkoutBlockGroupKind?
@@ -111,13 +121,18 @@ struct ATHLTHAdvancedWeekBuilderView: View {
             }
         }
         .frame(maxWidth: widthClass == .regular ? .infinity : ATHLTHPlanDesign.maxContentWidth)
-        .animation(.easeInOut(duration: 0.16), value: selectedDay)
-        .animation(.easeInOut(duration: 0.16), value: showingStructure)
+        // Do not crossfade whole day cards; keep a single active surface.
+        .animation(nil, value: selectedDay)
+        .animation(nil, value: showingStructure)
         .onChange(of: selectedWeek) { _, _ in
             inlineGroupKind = nil
             inlineGroupDay = nil
+            quickEntryDay = nil
+            expandedWorkoutIndexes.removeAll()
         }
         .onChange(of: selectedDay) { _, newDay in
+            if quickEntryDay != newDay { quickEntryDay = nil }
+            expandedWorkoutIndexes.removeAll()
             if inlineGroupDay != newDay {
                 inlineGroupKind = nil
                 inlineGroupDay = nil
@@ -130,7 +145,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
             }
             Button(tr("Cancel", "Avbryt"), role: .cancel) { pendingDeleteAction = nil }
         }
-        .sheet(isPresented: $showingCopy) {
+        .sheet(isPresented: $showingCopy.keepingPresentedWhenInactive(scenePhase)) {
             copySheet
                 .presentationDetents([.medium, .large])
         }
@@ -202,12 +217,12 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("athlth-plan-switch-to-day")
             }
-            scenicHeader
+            weekSummary
             HStack {
                 Button { selectedWeek = max(0, selectedWeek - 1) } label: {
                     Image(systemName: "arrow.left")
                         .frame(width: 42, height: 40)
-                        .background(.white.opacity(0.8), in: RoundedRectangle(cornerRadius: 12))
+                        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 12))
                 }
                 .disabled(selectedWeek == 0)
                 Spacer()
@@ -222,7 +237,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                 Button { selectedWeek = min(weekCount - 1, selectedWeek + 1) } label: {
                     Image(systemName: "arrow.right")
                         .frame(width: 42, height: 40)
-                        .background(.white.opacity(0.8), in: RoundedRectangle(cornerRadius: 12))
+                        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 12))
                 }
                 .disabled(selectedWeek >= weekCount - 1)
             }
@@ -243,7 +258,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                 Menu {
                     ForEach(orderedDays) { day in
                         Button(day.date.formatted(.dateTime.weekday(.wide).day().month())) {
-                            onAddWorkout(day.weekday)
+                            openQuickEntry(day.weekday)
                         }
                     }
                 } label: {
@@ -251,7 +266,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(gold)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 12))
+                        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 12))
                 }
                 action(tr("Copy week", "Kopier uke"), icon: "square.on.square") {
                     presentCopy(source: selectedWeek)
@@ -278,7 +293,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                 }
             }
             .padding(12)
-            .background(.white.opacity(0.81), in: RoundedRectangle(cornerRadius: 16))
+            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 16))
             Button { showingStructure = true } label: {
                 HStack {
                     Label(tr("Full plan structure", "Hele planstrukturen"),
@@ -289,46 +304,122 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(gold)
                 .padding(12)
-                .background(.white, in: RoundedRectangle(cornerRadius: 14))
+                .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
             }
             .buttonStyle(.plain)
         }
     }
 
-    private var scenicHeader: some View {
-        ZStack(alignment: .leading) {
-            GeometryReader { proxy in
-                Image("PlanGoalHero")
-                    .resizable().scaledToFill()
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-                    .clipped()
-                    .accessibilityHidden(true)
-            }
-            LinearGradient(
-                stops: [
-                    .init(color: paper, location: 0),
-                    .init(color: paper.opacity(0.97), location: 0.30),
-                    .init(color: paper.opacity(0.62), location: 0.65),
-                    .init(color: paper.opacity(0.03), location: 1)
-                ], startPoint: .leading, endPoint: .trailing
-            )
-            VStack(alignment: .leading, spacing: 7) {
-                Text(tr("WEEK BUILDER", "UKEBYGGER"))
-                    .font(.system(size: 10, weight: .semibold))
-                    .tracking(1.8).foregroundStyle(secondary)
-                Text(tr("Week", "Uke") + " \(selectedWeek + 1)")
-                    .font(.system(size: 36, weight: .regular, design: .serif))
+    private var weekSummary: some View {
+        let workouts = orderedDays.flatMap(\.workouts)
+        let minutes = workouts.reduce(0) { $0 + max(0, $1.durationMinutes) }
+        let freeDays = orderedDays.filter { $0.workouts.isEmpty }.count
+        let kinds = Dictionary(grouping: workouts, by: \.kind)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(tr("Your training week", "Din treningsuke"))
+                    .font(.system(.title2, design: .serif).weight(.semibold))
                     .foregroundStyle(ink)
-                Text(tr("Plan the week with freedom to add, move and edit workouts.",
-                        "Planlegg hele uken med full fleksibilitet. Legg til, flytt og juster økter."))
-                    .font(.system(size: 12)).foregroundStyle(secondary)
-                    .frame(maxWidth: 185, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Text(weekRange(selectedWeek)).font(.caption).foregroundStyle(secondary)
             }
-            .padding(.leading, 4)
+            HStack(spacing: 12) {
+                summaryMetric("\(workouts.count)", tr("Workouts", "Økter"))
+                summaryMetric("\(minutes)", tr("Planned min", "Planlagte min"))
+                summaryMetric("\(freeDays)", tr("Free days", "Øktfrie dager"))
+            }
+            if !workouts.isEmpty {
+                Divider()
+                ForEach(kinds.keys.sorted { $0.rawValue < $1.rawValue }, id: \.self) { kind in
+                    let count = kinds[kind]?.count ?? 0
+                    HStack(spacing: 9) {
+                        Image(systemName: kind.systemImage).foregroundStyle(gold).frame(width: 22)
+                        Text(kind.title).font(.caption.weight(.medium))
+                        Spacer()
+                        Text("\(count) / \(workouts.count)").font(.caption.monospacedDigit()).foregroundStyle(secondary)
+                    }
+                }
+            }
         }
-        .frame(height: 135)
-        .clipped()
+        .padding(16)
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 20))
+        .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(divider, lineWidth: 0.7).allowsHitTesting(false) }
+    }
+
+    private func summaryMetric(_ value: String, _ title: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(value).font(.title2.weight(.semibold).monospacedDigit()).foregroundStyle(ink)
+            Text(title).font(.caption).foregroundStyle(secondary)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func openQuickEntry(_ day: Int) {
+        selectedDay = day
+        quickEntryDay = day
+        quickEntryWeek = selectedWeek
+        quickEntryActivity = "strength"
+        quickEntryTitle = ""
+        quickEntryMinutes = 45
+        quickEntryError = false
+        inlineGroupKind = nil
+        inlineGroupDay = nil
+    }
+
+    private func quickEntry(_ day: Day) -> some View {
+        VStack(alignment: .leading, spacing: 13) {
+            HStack {
+                Label(tr("Plan a workout", "Planlegg økt"), systemImage: "plus.circle")
+                    .font(.headline).foregroundStyle(ink)
+                Spacer()
+                Button { quickEntryDay = nil } label: {
+                    Image(systemName: "xmark").frame(width: 44, height: 44)
+                }.buttonStyle(.plain).foregroundStyle(secondary)
+            }
+            Picker(tr("Activity", "Treningsform"), selection: $quickEntryActivity) {
+                Text(tr("Strength", "Styrke")).tag("strength")
+                Text(tr("Running", "Løping")).tag("running")
+                Text(tr("Walking", "Gåtur")).tag("walking")
+                Text(tr("Cycling", "Sykling")).tag("cycling")
+                Text("Yoga").tag("yoga")
+                Text(tr("Meditation", "Meditasjon")).tag("meditation")
+                Text(tr("Stretching", "Uttøying")).tag("stretching")
+            }.tint(gold)
+            Divider()
+            TextField(tr("Workout name (optional)", "Navn på økten (valgfritt)"), text: $quickEntryTitle)
+                .font(.subheadline)
+                .padding(11)
+                .background(ATHLTHPlanDesign.warmSurface, in: RoundedRectangle(cornerRadius: 10))
+            Stepper(value: $quickEntryMinutes, in: 5...180, step: 5) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(tr("Estimated duration", "Estimert varighet")).font(.caption).foregroundStyle(secondary)
+                    Text("\(quickEntryMinutes) min").font(.headline.monospacedDigit()).foregroundStyle(ink)
+                }
+            }
+            if quickEntryError {
+                Text(tr("Could not add this workout. Check the activity and try again.", "Kunne ikke legge til økten. Kontroller treningsformen og prøv igjen."))
+                    .font(.caption).foregroundStyle(secondary)
+            }
+            Button {
+                guard quickEntryWeek == selectedWeek, quickEntryDay == day.weekday else { return }
+                if onSaveQuickWorkout(day.weekday, quickEntryActivity, quickEntryTitle, quickEntryMinutes) {
+                    quickEntryDay = nil
+                    quickEntryError = false
+                } else { quickEntryError = true }
+            } label: {
+                Label(tr("Add to plan", "Legg til i planen"), systemImage: "checkmark")
+                    .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 48)
+            }.buttonStyle(.borderedProminent).tint(ATHLTHTheme.primaryAction)
+            Button {
+                quickEntryDay = nil
+                onAddWorkout(day.weekday)
+            } label: {
+                Label(tr("Choose workout or build in detail", "Velg treningsøkt eller bygg i detalj"), systemImage: "slider.horizontal.3")
+                    .font(.caption.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
+            }.buttonStyle(.plain).foregroundStyle(gold)
+        }
+        .padding(15)
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 18))
+        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(divider, lineWidth: 0.8).allowsHitTesting(false) }
     }
 
     private func dayRow(_ day: Day) -> some View {
@@ -381,7 +472,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                     Label(tr("View day", "Vis dag"), systemImage: "calendar")
                 }
                 Button {
-                    onAddWorkout(day.weekday)
+                    openQuickEntry(day.weekday)
                 } label: {
                     Label(tr("Add workout", "Legg til økt"), systemImage: "plus")
                 }
@@ -416,7 +507,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
         .dropDestination(for: String.self) { items, _ in
             items.first.map { onDropItem($0, day.weekday, nil, nil, nil) } ?? false
         }
-        .background(.white.opacity(0.94), in: RoundedRectangle(cornerRadius: 14))
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
         .overlay {
             RoundedRectangle(cornerRadius: 14)
                 .strokeBorder(divider.opacity(0.36), lineWidth: 0.6)
@@ -452,7 +543,10 @@ struct ATHLTHAdvancedWeekBuilderView: View {
             }
             .padding(15)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white, in: RoundedRectangle(cornerRadius: 18))
+            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 18))
+            if quickEntryDay == day.weekday && quickEntryWeek == selectedWeek {
+                quickEntry(day)
+            }
             if day.isRestDay || day.workouts.isEmpty {
                 VStack(alignment: .leading, spacing: 13) {
                     Label(day.isRestDay ? tr("Rest and recovery", "Hvile og restitusjon") :
@@ -473,7 +567,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                     }
                     HStack(spacing: 9) {
                         action(tr("Add workout", "Legg til økt"), icon: "plus") {
-                            onAddWorkout(day.weekday)
+                            openQuickEntry(day.weekday)
                         }
                         action(tr("Add exercise", "Legg til øvelse"), icon: "dumbbell") {
                             onAddExercise(day.weekday, 0, .main)
@@ -481,7 +575,12 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                     }
                 }
                 .padding(13)
-                .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 16))
+                .opacity(quickEntryDay == day.weekday ? 0 : 1)
+                .frame(height: quickEntryDay == day.weekday ? 0 : nil)
+                .clipped()
+                .accessibilityHidden(quickEntryDay == day.weekday)
+                .allowsHitTesting(quickEntryDay != day.weekday)
             } else {
                 ForEach(day.workouts.indices, id: \.self) { workoutIndex in
                     workoutInsertionSlot(day.weekday, boundary: workoutIndex)
@@ -489,6 +588,11 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                                   index: workoutIndex)
                 }
                 workoutInsertionSlot(day.weekday, boundary: day.workouts.count)
+                if quickEntryDay != day.weekday {
+                    action(tr("Add another workout", "Legg til en økt"), icon: "plus") {
+                        openQuickEntry(day.weekday)
+                    }
+                }
             }
             if !day.isRestDay {
                 Button {
@@ -511,7 +615,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                         .foregroundStyle(ink)
                 }
                 .padding(13)
-                .background(.white, in: RoundedRectangle(cornerRadius: 14))
+                .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
                 if inlineGroupDay == day.weekday, let selectedGroupKind = inlineGroupKind {
                     ATHLTHPlanInlineGroupComposer(
                         groupKind: selectedGroupKind,
@@ -581,8 +685,8 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(workout.title)
                         .font(.system(size: 17, weight: .semibold, design: .serif))
-                    Text("\(workout.blocks.count) " + tr("blocks", "blokker"))
-                        .font(.caption2).foregroundStyle(secondary)
+                    Text("\(workout.durationMinutes) min · " + workout.kind.title)
+                        .font(.caption).foregroundStyle(secondary)
                 }
                 Spacer()
                 Button { onEditWorkout(day, index) } label: {
@@ -604,6 +708,17 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                 guard let drag = ATHLTHPlanDragPayload.decode(item, scope: dragScope), drag.block == nil else { return false }
                 return onDropItem(item, day, index, nil, nil)
             })
+            Button {
+                if expandedWorkoutIndexes.contains(index) { expandedWorkoutIndexes.remove(index) }
+                else { expandedWorkoutIndexes.insert(index) }
+            } label: {
+                HStack {
+                    Text(tr("Workout details", "Øktinnhold"))
+                    Spacer()
+                    Image(systemName: expandedWorkoutIndexes.contains(index) ? "chevron.up" : "chevron.down")
+                }.font(.caption.weight(.semibold)).frame(minHeight: 44)
+            }.buttonStyle(.plain).foregroundStyle(gold)
+            if expandedWorkoutIndexes.contains(index) {
             ForEach(ATHLTHWorkoutTimelinePresentation.sections(for: workout.blocks)) { section in
                 phase(section, day: day, index: index, workout: workout)
             }
@@ -619,9 +734,10 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                         onDropItem(item, day, index, phase, nil)
                     })
             }
+            }
         }
         .padding(13)
-        .background(.white, in: RoundedRectangle(cornerRadius: 17))
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 17))
     }
 
     private func phase(_ section: ATHLTHWorkoutTimelinePresentation.Section,
@@ -795,7 +911,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
             Label(text, systemImage: symbol)
                 .font(.system(size: 10, weight: .medium))
                 .padding(.horizontal, 10).frame(minHeight: 32)
-                .background(.white, in: Capsule())
+                .background(ATHLTHPlanDesign.surface, in: Capsule())
         }
         .buttonStyle(.plain)
         .foregroundStyle(ink)
@@ -824,7 +940,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(ink)
                         .padding(10)
-                        .background(.white, in: Capsule())
+                        .background(ATHLTHPlanDesign.surface, in: Capsule())
                 }
             }
             ScrollView(.horizontal, showsIndicators: false) {
@@ -842,7 +958,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                             }
                             .foregroundStyle(week == selectedWeek ? .white : ink)
                             .frame(width: 66, height: 56)
-                            .background(week == selectedWeek ? gold : .white,
+                            .background(week == selectedWeek ? ATHLTHTheme.primaryAction : ATHLTHPlanDesign.surface,
                                         in: RoundedRectangle(cornerRadius: 11))
                         }
                         .buttonStyle(.plain)
@@ -888,7 +1004,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                     }
                     .foregroundStyle(ink)
                     .padding(12)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 16))
                 }
                 .buttonStyle(.plain)
             }
@@ -969,7 +1085,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                             }
                             .tint(gold)
                             .padding(10)
-                            .background(.white, in: RoundedRectangle(cornerRadius: 12))
+                            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 12))
                         }
                     }
                     Toggle(tr("Replace existing individual workouts",
@@ -1013,7 +1129,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(gold)
                 .frame(maxWidth: .infinity, minHeight: 43)
-                .background(.white.opacity(0.94),
+                .background(ATHLTHPlanDesign.surface,
                             in: RoundedRectangle(cornerRadius: 13))
         }
         .buttonStyle(.plain)
