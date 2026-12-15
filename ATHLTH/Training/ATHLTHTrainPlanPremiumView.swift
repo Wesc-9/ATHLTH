@@ -971,11 +971,32 @@ struct ATHLTHTrainPlanPremiumView: View {
     private func referenceWeekPulse(
         _ plan: TrainingPlan, week: TrainingPlanWeek
     ) -> some View {
+        var seen = Set<UUID>()
         let planned = week.days.flatMap(\.sessions)
-            .filter { !$0.isExplicitRestDay }
-        let completed = planned.filter {
-            isPremiumPlanWorkoutCompleted($0, plan: plan)
-        }.count
+            .filter { !$0.isExplicitRestDay && $0.cancelledAt == nil && seen.insert($0.id).inserted }
+        let finished = planned.filter { isPremiumPlanWorkoutCompleted($0, plan: plan) }
+        let completed = finished.count
+        let skipped = planned.filter { session.isPlanSessionSkipped(planID: plan.id, sessionID: $0.id) }.count
+        let knownMinutes = planned.compactMap { $0.durationMinutes }.filter { $0 > 0 }
+        let plannedMinutes = knownMinutes.reduce(0, +)
+        let healthByID = Dictionary(health.workouts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let strengthBySession = Dictionary(grouping: strength.workoutHistory.filter { $0.isFinished && $0.plannedSessionID != nil },
+            by: { $0.plannedSessionID! })
+        var usedHealthIDs = Set<UUID>()
+        var actualSeconds: Double = 0
+        var timedSessions = 0
+        for workout in finished {
+            if let id = session.linkedHealthWorkoutID(planID: plan.id, sessionID: workout.id),
+               let record = healthByID[id], record.duration.isFinite, record.duration > 0,
+               usedHealthIDs.insert(id).inserted {
+                actualSeconds += record.duration
+                timedSessions += 1
+            } else if let log = strengthBySession[workout.id]?.max(by: { $0.startedAt < $1.startedAt }),
+                      log.recordedSessionDuration.isFinite, log.recordedSessionDuration > 0 {
+                actualSeconds += log.recordedSessionDuration
+                timedSessions += 1
+            }
+        }
         let stats = VStack(alignment: .leading, spacing: 4) {
             Text("\(completed)/\(planned.count)")
                 .font(ATHLTHTrainDesign.metricValue)
@@ -1018,6 +1039,28 @@ struct ATHLTHTrainPlanPremiumView: View {
                     stats
                     dayBars
                 }
+            }
+            Divider()
+            HStack(alignment: .top, spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text((knownMinutes.count == planned.count ? "" : "≥ ") + "\(plannedMinutes) min")
+                        .font(.title3.weight(.semibold).monospacedDigit())
+                    Text(tr("Planned time", "Planlagt tid")).font(.caption).foregroundStyle(secondaryInk)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(timedSessions > 0 ? "\(Int(actualSeconds / 60)) min" : "–")
+                        .font(.title3.weight(.semibold).monospacedDigit())
+                    Text(tr("Recorded time", "Registrert tid")).font(.caption).foregroundStyle(secondaryInk)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if timedSessions < completed {
+                Text(tr("Recorded duration is available for \(timedSessions) of \(completed) completed workouts.",
+                        "Registrert varighet finnes for \(timedSessions) av \(completed) fullførte økter."))
+                    .font(.caption2).foregroundStyle(secondaryInk)
+            }
+            if skipped > 0 {
+                Text(tr("\(skipped) skipped workouts", "\(skipped) økter hoppet over"))
+                    .font(.caption).foregroundStyle(secondaryInk)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1128,6 +1171,19 @@ struct ATHLTHTrainPlanPremiumView: View {
                                     } label: {
                                         Label(tr("Move workout", "Flytt økt"),
                                               systemImage: "arrow.left.arrow.right")
+                                    }
+                                    if session.isPlanSessionSkipped(planID: plan.id, sessionID: workout.id) {
+                                        Button {
+                                            session.setPlanSessionSkipped(planID: plan.id, sessionID: workout.id, skipped: false)
+                                        } label: {
+                                            Label(tr("Restore workout", "Gjenopprett økt"), systemImage: "arrow.uturn.backward")
+                                        }
+                                    } else if !isPremiumPlanWorkoutCompleted(workout, plan: plan) && workout.cancelledAt == nil {
+                                        Button {
+                                            session.setPlanSessionSkipped(planID: plan.id, sessionID: workout.id, skipped: true)
+                                        } label: {
+                                            Label(tr("Skip workout", "Hopp over økt"), systemImage: "forward.end")
+                                        }
                                     }
                                 } label: {
                                     Image(systemName: "ellipsis")
