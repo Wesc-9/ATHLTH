@@ -564,7 +564,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     @State private var editor: EditorSelection?
     @State private var selectedTab: RoomTab = .overview
     @State private var lobbyWidth: CGFloat = 0
-    @State private var showingCheckIn = false
+    @State private var showingCheckIn: Bool?
     @State private var showingApprovalWorkout = true
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -757,6 +757,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         ScrollViewReader { proxy in
         ATHLTHLobbyPage(maxWidth: selectedTab == .overview && showsLobbyRail ? 1120 : 720, sectionSpacing: 16) {
                 if let draft = live.draft, let workout = live.workout {
+                    Color.clear.frame(height: 1).id("shared-lobby-navigation").accessibilityHidden(true)
                     if selectedTab != .overview {
                         Button {
                             selectedTab = .overview
@@ -768,7 +769,6 @@ struct TrainTogetherLiveDraftRoomView: View {
                                 .frame(minHeight: 44)
                         }.buttonStyle(.plain)
                     }
-                    Color.clear.frame(height: 1).id("shared-lobby-navigation").accessibilityHidden(true)
                     if selectedTab == .overview {
                         togetherHero(workout)
                         let layout = showsLobbyRail
@@ -910,6 +910,9 @@ struct TrainTogetherLiveDraftRoomView: View {
                         .font(.caption).foregroundStyle(.red)
                 }
         }
+        .onChange(of: selectedTab) { _, _ in
+            proxy.scrollTo("shared-lobby-navigation", anchor: .top)
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let draft = live.draft, live.workout != nil {
                 if selectedTab == .overview {
@@ -1006,6 +1009,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             }
         }
         .task(id: sourceWorkoutID) {
+            showingCheckIn = nil
             social.clearMinimizedPlannedLobby(sourceID: sourceWorkoutID)
             if initiallyShowsChat { selectedTab = .chat }
             else if initiallyShowsApprovals { selectedTab = .approvals }
@@ -1150,7 +1154,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks, defaultActivity: activity)
         let duration = seconds.map { "~" + ATHLTHWorkoutDurationEstimator.conciseDuration($0) }
             ?? workout.durationMinutes.map { "\($0) min" } ?? "–"
-        let distance = ATHLTHPlannedWorkoutMetrics.previewDistance(for: blocks, defaultActivity: activity, allowPartial: true)
+        let distance = ATHLTHPlannedWorkoutMetrics.previewDistance(for: blocks, defaultActivity: activity, allowPartial: false)
         let distanceText = distance.map {
             ($0.usesEstimatedDistance || $0.usesAssumedPace ? "~" : "") +
                 $0.kilometers.formatted(.number.precision(.fractionLength(0...1))) + " km"
@@ -1220,8 +1224,9 @@ struct TrainTogetherLiveDraftRoomView: View {
                session.signedIn, isOwner || partnerAccepted(draft) {
                 let showNow = openedFromReady || ATHLTHSharedLobbyPresentationPolicy.checkInIsRelevant(
                     scheduledStart: workout.scheduledStart, now: Date(), approved: draft.bothApproved)
-                DisclosureGroup(isExpanded: Binding(get: { showingCheckIn || showNow },
+                DisclosureGroup(isExpanded: Binding(get: { showingCheckIn ?? showNow },
                     set: { showingCheckIn = $0 })) {
+                    if showingCheckIn ?? showNow {
                     ATHLTHSharedWorkoutCheckInCard(sourceID: sourceWorkoutID, revision: draft.meetingCheckInRevision,
                         meeting: meeting, userID: session.profile.userID,
                         participants: [draft.ownerID, draft.partnerID].map { ($0, name($0)) },
@@ -1230,6 +1235,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                             ($0.workoutStartedAt != nil || $0.workoutFinishedAt != nil)
                         })
                         .id("\(sourceWorkoutID.uuidString)-\(draft.meetingCheckInRevision)-\(session.profile.userID.uuidString)")
+                    }
                 } label: {
                     Label(tr("Check-in", "Innsjekking"), systemImage: "location.circle")
                         .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
@@ -1739,7 +1745,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         let annotated = markers.map { marker in
             var item = marker
             item.approvedForStart = marker.id == draft.ownerID ? draft.ownerApproved : draft.partnerApproved
-            item.readyForStart = people.first { $0.userID == marker.id }?.isReady ?? false
+            item.readyForStart = proposalsResolved && item.approvedForStart == true && (people.first { $0.userID == marker.id }?.isReady ?? false)
             return item
         }
         return ATHLTHLobbyStatusCard(phase: phase, total: 2, accepted: accepted, approved: effectiveApprovals, ready: ready,

@@ -462,7 +462,18 @@ struct ATHLTHLobbyStatusCard: View {
     }
 
     var body: some View {
-        ATHLTHTrainTogetherSurface(spacing: compactSharedStyle ? 8 : 10) {
+        Group {
+            if compactSharedStyle {
+                VStack(alignment: .leading, spacing: 8) { statusContent }
+            } else {
+                ATHLTHTrainTogetherSurface(spacing: 10) { statusContent }
+            }
+        }
+        .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
+        .accessibilityIdentifier("athlth-universal-lobby-status")
+    }
+
+    @ViewBuilder private var statusContent: some View {
             HStack {
                 Text(phase.title).font(compactSharedStyle ? .title3.weight(.semibold) : .headline)
                 Spacer()
@@ -562,14 +573,11 @@ struct ATHLTHLobbyStatusCard: View {
             if let detail, !detail.isEmpty {
                 Text(detail).font(.caption).foregroundStyle(.secondary)
             }
-        }
-        .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
-        .accessibilityIdentifier("athlth-universal-lobby-status")
     }
 
     // A preparation timeline is not a measured exercise distance.
-    // Keep participant avatars, and move them by actual acceptance,
-    // revision approval and readiness rather than fictional progress.
+    // Participant avatars live in the room's people section. The track
+    // shows shared preparation milestones, never invented workout progress.
     private var sharedPreparationTrack: some View {
         let stages = [tr("Invited", "Invitert"), tr("Accepted", "Godtatt"),
                       tr("Approved", "Godkjent"), tr("Ready", "Klar")]
@@ -579,40 +587,31 @@ struct ATHLTHLobbyStatusCard: View {
             return marker.readyForStart == true ? 3 : 2
         }
         let common = markers.map(stage).min() ?? 0
-        return VStack(spacing: 7) {
-            GeometryReader { geometry in
-                let inset: CGFloat = 24
-                let width = max(0, geometry.size.width - 2 * inset)
-                ZStack(alignment: .topLeading) {
-                    Capsule().fill(ATHLTHTrainTogetherDesign.outline.opacity(0.8))
-                        .frame(width: width, height: 4).offset(x: inset, y: 43)
-                    Capsule().fill(ATHLTHTrainTogetherDesign.accent)
-                        .frame(width: width * CGFloat(common) / 3, height: 4)
-                        .offset(x: inset, y: 43)
-                    ForEach(0..<4, id: \.self) { index in
-                        Circle()
-                            .fill(index <= common ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.outline)
-                            .frame(width: 8, height: 8)
-                            .offset(x: inset + width * CGFloat(index) / 3 - 4, y: 41)
-                    }
-                    ForEach(Array(markers.prefix(2).enumerated()), id: \.element.id) { index, marker in
-                        let sharedStage = markers.count == 2 && stage(markers[0]) == stage(markers[1])
-                        let shift: CGFloat = sharedStage ? (index == 0 ? -11 : 11) : 0
-                        let x = inset + width * CGFloat(stage(marker)) / 3 + shift
-                        avatar(marker).offset(x: x - 15, y: 2)
-                    }
-                }
-            }.frame(height: 49)
-            HStack(spacing: 2) {
+        return VStack(spacing: 8) {
+            HStack(spacing: 0) {
                 ForEach(Array(stages.enumerated()), id: \.offset) { index, label in
-                    Text(label)
-                        .font(.caption2.weight(index <= common ? .semibold : .regular))
-                        .foregroundStyle(index <= common ? ATHLTHTrainTogetherDesign.accent : .secondary)
-                        .frame(maxWidth: .infinity, alignment: index == 0 ? .leading : index == 3 ? .trailing : .center)
+                    VStack(spacing: 5) {
+                        ZStack {
+                            Rectangle()
+                                .fill(index <= common ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.outline)
+                                .frame(height: 2)
+                            Circle()
+                                .fill(index <= common ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.surface)
+                                .frame(width: 13, height: 13)
+                                .overlay {
+                                    Circle().strokeBorder(ATHLTHTrainTogetherDesign.accent.opacity(0.7), lineWidth: 1)
+                                }
+                        }
+                        Text(label).font(.caption2.weight(index <= common ? .semibold : .regular))
+                            .foregroundStyle(index <= common ? ATHLTHTrainTogetherDesign.accent : .secondary)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                    }
                 }
             }
+            .accessibilityLabel(tr("Invitation, acceptance, approval and readiness", "Invitasjon, aksept, godkjenning og klarstatus"))
+            .accessibilityValue(stages[common])
         }
-        .accessibilityElement(children: .contain)
     }
 
     private var pairProgress: some View {
