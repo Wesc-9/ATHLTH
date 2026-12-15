@@ -174,6 +174,7 @@ private struct CommunityRouteWrite: Encodable {
     let centerLongitude: Double
     let createdAt: Date
     let updatedAt: Date
+    var marketplaceShape: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -193,6 +194,7 @@ private struct CommunityRouteWrite: Encodable {
         case centerLongitude = "center_longitude"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
+        case marketplaceShape = "marketplace_shape"
     }
 }
 
@@ -387,7 +389,14 @@ final class SupabaseRouteDiscoveryService {
             centerLatitude: center.latitude,
             centerLongitude: center.longitude,
             createdAt: shared.createdAt,
-            updatedAt: Date()
+            updatedAt: Date(),
+            marketplaceShape: {
+                switch ATHLTHRouteDetailsPolicy.shape(shared) {
+                case .loop: return "loop"
+                case .pointToPoint: return "oneWay"
+                case .outAndBack: return "returnTrip"
+                }
+            }()
         )
 
         try await client

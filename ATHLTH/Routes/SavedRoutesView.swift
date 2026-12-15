@@ -207,6 +207,7 @@ struct ATHLTHRouteInlineFilters: View {
     var friendsOnly: Binding<Bool>? = nil
     @Binding var rangeOption: Int
     let rangeTitle: String
+    var allowsCustomRange = true
     let editRange: () -> Void
     private enum Category: Equatable { case surface, length, direction }
     @State private var expanded: Category?
@@ -237,8 +238,10 @@ struct ATHLTHRouteInlineFilters: View {
                     if rangeOption != 0 {
                         chip(rangeTitle, selected: true) { rangeOption = 0 }
                     }
-                    chip(ATHLTHLocalization.choose(english: "Custom", norwegian: "Egendefinert"),
-                         selected: false, action: editRange)
+                    if allowsCustomRange {
+                        chip(ATHLTHLocalization.choose(english: "Custom", norwegian: "Egendefinert"),
+                             selected: false, action: editRange)
+                    }
                 }
                 category(.direction, title: (expanded == .direction ? nil : criteria.direction?.title) ?? ATHLTHLocalization.choose(english: "Route type", norwegian: "Rutetype"), icon: "arrow.triangle.branch", selected: criteria.direction != nil)
                 if expanded == .direction {

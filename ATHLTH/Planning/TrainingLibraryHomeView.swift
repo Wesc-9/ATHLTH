@@ -447,10 +447,11 @@ private enum ATHLTHMarketplaceScope: String, CaseIterable, Identifiable {
 }
 
 private enum ATHLTHMarketplaceSort: String, CaseIterable, Identifiable {
-    case name, downloads, newest, rating
+    case name, downloads, newest, rating, weekly
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .weekly: return ATHLTHLocalization.choose(english: "Popular this week", norwegian: "Populært denne uken")
         case .name: return ATHLTHLocalization.choose(english: "Name A–Z", norwegian: "Navn A–Å")
         case .downloads: return ATHLTHLocalization.choose(english: "Most downloaded", norwegian: "Mest nedlastet")
         case .newest: return ATHLTHLocalization.choose(english: "Newest", norwegian: "Nyeste")
@@ -495,6 +496,10 @@ private struct ATHLTHMarketplaceSearchParams: Encodable {
     let p_activity: String
     let p_muscle: String
     let p_sort: String
+    let p_creator: UUID?
+    let p_length: String
+    let p_surface: String
+    let p_shape: String
 }
 
 struct ATHLTHUnifiedMarketplaceView: View {
@@ -502,6 +507,11 @@ struct ATHLTHUnifiedMarketplaceView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var kind: ATHLTHMarketplaceKind
     private let exerciseOnly: Bool
+    private let creatorID: UUID?
+    private let creatorName: String?
+    @State private var routeCriteria = ATHLTHRouteBrowseCriteria()
+    @State private var routeRange = 0
+    @EnvironmentObject private var social: SocialStore
     @State private var scope: ATHLTHMarketplaceScope = .all
     @State private var activity = ""
     @State private var muscle: ExerciseMuscleGroup?
@@ -519,13 +529,15 @@ struct ATHLTHUnifiedMarketplaceView: View {
     @State private var revision = 0
     @State private var nextOffset = 0
 
-    init(exerciseOnly: Bool = false) {
+    init(exerciseOnly: Bool = false, creatorID: UUID? = nil, creatorName: String? = nil) {
         self.exerciseOnly = exerciseOnly
+        self.creatorID = creatorID
+        self.creatorName = creatorName
         _kind = State(initialValue: exerciseOnly ? .exercise : .all)
     }
 
     private var key: String {
-        "\(session.profile.userID)|\(session.signedIn)|\(kind.rawValue)|\(scope.rawValue)|\(activity)|\(muscle?.rawValue ?? "")|\(sort.rawValue)|\(query)|\(revision)"
+        "\(session.profile.userID)|\(session.signedIn)|\(kind.rawValue)|\(scope.rawValue)|\(activity)|\(muscle?.rawValue ?? "")|\(sort.rawValue)|\(query)|\(revision)|\(routeCriteria.key)|\(creatorID?.uuidString ?? "")"
     }
     private var columns: [GridItem] {
         ATHLTHLibraryGridColumns.make(mode: mode, width: width, reservedHorizontalSpace: 32,
@@ -583,10 +595,10 @@ struct ATHLTHUnifiedMarketplaceView: View {
         .padding(.top, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
-        .navigationTitle(tr("Marketplace", "Markedsplass"))
+        .navigationTitle(creatorName.map { "@" + $0 } ?? tr("Marketplace", "Markedsplass"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if !exerciseOnly {
+            if !exerciseOnly && creatorID == nil {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showingPublications = true } label: {
                     Image(systemName: "plus.circle")
@@ -619,6 +631,7 @@ struct ATHLTHUnifiedMarketplaceView: View {
                         kind = kind == item ? .all : item
                         activity = ""
                         muscle = nil
+                        routeCriteria = ATHLTHRouteBrowseCriteria()
                     } label: {
                         Text(item.title)
                             .font(.caption.weight(.semibold))
@@ -654,7 +667,10 @@ struct ATHLTHUnifiedMarketplaceView: View {
 
     @ViewBuilder
     private var dependentFilters: some View {
-        if !activityOptions.isEmpty {
+        if kind == .route {
+            ATHLTHRouteInlineFilters(criteria: $routeCriteria, friendsOnly: nil,
+                rangeOption: $routeRange, rangeTitle: "", allowsCustomRange: false, editRange: {})
+        } else if !activityOptions.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 7) {
                     ForEach(activityOptions) { option in
@@ -705,7 +721,7 @@ struct ATHLTHUnifiedMarketplaceView: View {
                                                  "Prøv en annen kategori eller et annet søk.")))
                     }
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
-                        ForEach(listings) { item in
+                        ForEach(listings.filter { item in !social.blockedUsers.contains { $0.profile.userID == item.ownerID } }) { item in
                             NavigationLink {
                                 ATHLTHStudioLibraryDetailWorkspace {
                                     ATHLTHMarketplaceDetailView(item: item)
@@ -736,6 +752,9 @@ struct ATHLTHUnifiedMarketplaceView: View {
         .onReceive(NotificationCenter.default.publisher(for: .athlthMarketplaceInteractionDidChange)) { _ in
             revision += 1
         }
+        .onReceive(NotificationCenter.default.publisher(for: .athlthMarketplaceBlockDidChange)) { _ in
+            listings = []; loadedKey = nil; revision += 1
+        }
     }
 
     @MainActor
@@ -756,12 +775,14 @@ struct ATHLTHUnifiedMarketplaceView: View {
         let offset = reset ? 0 : nextOffset
         let params = ATHLTHMarketplaceSearchParams(p_kind: kind.rawValue, p_scope: scope.rawValue,
             p_query: String(query.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200)), p_offset: offset,
-            p_activity: activity, p_muscle: muscle?.rawValue ?? "", p_sort: sort.rawValue)
+            p_activity: activity, p_muscle: muscle?.rawValue ?? "", p_sort: sort.rawValue,
+            p_creator: creatorID, p_length: routeCriteria.length?.rawValue ?? "",
+            p_surface: routeCriteria.surface?.rawValue ?? "", p_shape: routeCriteria.direction?.rawValue ?? "")
         defer { if requestID == token { loading = false } }
         do {
             if reset { try await Task.sleep(for: .milliseconds(200)) }
             let fetched: [ATHLTHMarketplaceListing] = try await SupabaseEnvironment.client
-                .rpc("search_athlth_library_marketplace_v2", params: params).execute().value
+                .rpc("search_athlth_library_marketplace_v3", params: params).execute().value
             guard !Task.isCancelled, requestID == token, key == requestKey,
                   session.profile.userID == owner else { return }
             let existingIDs = Set(listings.map(\.id))
@@ -783,6 +804,7 @@ struct ATHLTHUnifiedMarketplaceView: View {
 
 extension Notification.Name {
     static let athlthMarketplaceInteractionDidChange = Notification.Name("athlth.marketplace.interaction.changed")
+    static let athlthMarketplaceBlockDidChange = Notification.Name("athlth.marketplace.block.changed")
 }
 
 private struct ATHLTHMarketplaceTile: View {
@@ -869,6 +891,8 @@ private struct ATHLTHMarketplaceSocialPlan: Decodable {
 private struct ATHLTHMarketplaceDetailView: View {
     @EnvironmentObject private var session: AppSessionStore
     let item: ATHLTHMarketplaceListing
+    @EnvironmentObject private var social: SocialStore
+    @State private var accessRevoked = false
     @State private var exercise: ATHLTHMarketplaceExercise?
     @State private var plan: TrainingPlan?
     @State private var workout: PlannedSession?
@@ -883,7 +907,9 @@ private struct ATHLTHMarketplaceDetailView: View {
 
     var body: some View {
         Group {
-            if !session.signedIn {
+            if accessRevoked || social.blockedUsers.contains(where: { $0.profile.userID == item.ownerID }) {
+                ContentUnavailableView(tr("Content unavailable", "Innholdet er ikke tilgjengelig"), systemImage: "lock")
+            } else if !session.signedIn {
                 ContentUnavailableView(tr("Sign in to view", "Logg inn for å se innholdet"), systemImage: "lock")
             } else if item.sourceType == "community_route" {
                 RouteLibraryDetailLoader(routeID: item.itemID, sourceType: "community",
@@ -939,6 +965,11 @@ private struct ATHLTHMarketplaceDetailView: View {
                 }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .athlthMarketplaceBlockDidChange)) { notification in
+            if notification.object as? UUID == item.ownerID {
+                accessRevoked = true; exercise = nil; plan = nil; workout = nil; showingRating = false
+            }
+        }
         .sheet(isPresented: $showingRating) {
             VStack(spacing: 22) {
                 Text(tr("Rate content", "Gi vurdering"))
@@ -977,7 +1008,7 @@ private struct ATHLTHMarketplaceDetailView: View {
 
     }
 
-    private var canInteract: Bool { session.signedIn && item.ownerID != session.profile.userID }
+    private var canInteract: Bool { session.signedIn && !accessRevoked && item.ownerID != session.profile.userID && !social.blockedUsers.contains { $0.profile.userID == item.ownerID } }
 
     private struct OwnRating: Decodable { let rating: Int? }
 
@@ -1189,6 +1220,12 @@ private struct ATHLTHMarketplacePublishView: View {
                     ProgressView().frame(maxWidth: .infinity)
                     if !busy { Button(tr("Try again", "Prøv igjen")) { Task { await refresh() } } }
                 } else {
+                    NavigationLink {
+                        ATHLTHUnifiedMarketplaceView(creatorID: session.profile.userID, creatorName: session.profile.username)
+                    } label: {
+                        Label(tr("My published content & statistics", "Mine publiseringer og statistikk"), systemImage: "chart.bar.xaxis")
+                            .font(.subheadline.weight(.semibold))
+                    }
                     Text(tr("Published", "Publisert")).font(.headline)
                     ForEach(publications) { item in
                         HStack {

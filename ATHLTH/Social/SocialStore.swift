@@ -1040,6 +1040,7 @@ final class SocialStore: ObservableObject {
 
         do {
             try await service.blockUser(userID)
+            NotificationCenter.default.post(name: .athlthMarketplaceBlockDidChange, object: userID)
             profileCache[userID] = nil
             followerIDs.remove(userID)
             followingIDs.remove(userID)
@@ -1057,6 +1058,7 @@ final class SocialStore: ObservableObject {
         do {
             try await service.unblockUser(userID)
             await refresh()
+            NotificationCenter.default.post(name: .athlthMarketplaceInteractionDidChange, object: nil)
         } catch {
             errorMessage = error.localizedDescription
         }
