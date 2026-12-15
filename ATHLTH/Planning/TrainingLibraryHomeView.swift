@@ -1007,7 +1007,7 @@ struct ATHLTHUnifiedMarketplaceView: View {
             }
         } catch {
             if !Task.isCancelled && key == scopeKey && requestID == generation {
-                error = tr("Pull to refresh the list.", "Dra ned for å oppdatere listen.")
+                self.error = tr("Pull to refresh the list.", "Dra ned for å oppdatere listen.")
             }
         }
     }
