@@ -146,4 +146,22 @@ final class ATHLTHDirectMessagePresentationTests: XCTestCase {
             source: source, payload: String(decoding: data, as: UTF8.self))
         XCTAssertEqual(ATHLTHDirectMessagePresentationPolicy.visibleMessages([response]), [response])
     }
+
+    func testReplyReferenceOnlyResolvesInsideSameConversation() {
+        let a = UUID(), b = UUID(), thread = UUID(), now = Date()
+        let original = row(sender: a, recipient: b, thread: thread, at: now)
+        let reply = row(sender: b, recipient: a, thread: thread,
+            at: now.addingTimeInterval(1), version: 2, source: original.id)
+        XCTAssertEqual(reply.replyTargetID, original.id)
+        XCTAssertEqual(ATHLTHDirectMessagePresentationPolicy.resolvedReply(reply, original: original), original)
+        XCTAssertNil(ATHLTHDirectMessagePresentationPolicy.resolvedReply(reply, original: nil))
+        let otherThread = row(sender: b, recipient: a, thread: UUID(),
+            at: now.addingTimeInterval(1), version: 2, source: original.id)
+        XCTAssertNil(ATHLTHDirectMessagePresentationPolicy.resolvedReply(otherThread, original: original))
+        let attachment = row(sender: b, recipient: a, thread: thread,
+            at: now.addingTimeInterval(1), kind: "workout", version: 2, source: original.id)
+        XCTAssertNil(attachment.replyTargetID)
+        XCTAssertFalse(ATHLTHDirectMessagePresentationPolicy.groups(original, reply))
+    }
+
 }

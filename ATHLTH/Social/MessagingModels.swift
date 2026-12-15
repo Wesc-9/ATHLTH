@@ -126,6 +126,15 @@ struct DirectMessageRecord: Identifiable, Codable, Hashable {
         case deletedAt = "deleted_at"
     }
 
+    /// Version 2 of an attachment-free message reserves sourceObjectID
+    /// for the original message. Older clients still render ordinary text.
+    /// Never use a reply reference as authority to fetch another conversation.
+    var replyTargetID: UUID? {
+        guard attachmentKindRaw == nil, shareVersion == 2,
+              sourceOwnerID == nil, deletedAt == nil else { return nil }
+        return sourceObjectID
+    }
+
     var attachmentKind: MessageShareKind? {
         attachmentKindRaw.flatMap(MessageShareKind.init(rawValue:))
     }
@@ -400,6 +409,27 @@ enum ATHLTHDirectMessageRefreshPolicy {
 
 
 enum ATHLTHDirectMessagePresentationPolicy {
+    static func canReply(to original: DirectMessageRecord, conversation: UUID, owner: UUID, friend: UUID) -> Bool {
+        original.conversationID == conversation && original.deletedAt == nil &&
+            original.attachmentKindRaw == nil &&
+            Set([original.senderID, original.recipientID]) == Set([owner, friend]) &&
+            owner != friend &&
+            original.body?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+    }
+
+    static func resolvedReply(_ reply: DirectMessageRecord, original: DirectMessageRecord?) -> DirectMessageRecord? {
+        guard let target = reply.replyTargetID, let original,
+              target == original.id, target != reply.id,
+              original.createdAt <= reply.createdAt,
+              canReply(to: original, conversation: reply.conversationID,
+                       owner: reply.senderID, friend: reply.recipientID) else { return nil }
+        return original
+    }
+
+    static func replyExcerpt(_ original: DirectMessageRecord) -> String {
+        String((original.body ?? "").split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").prefix(140))
+    }
+
     static func canPinCompetition(_ challenge: ATHLTHChallenge, owner: UUID, friend: UUID, now: Date) -> Bool {
         guard owner != friend, [.invited, .upcoming].contains(challenge.status),
               challenge.rules.startsAt > now,
@@ -432,6 +462,7 @@ enum ATHLTHDirectMessagePresentationPolicy {
     static func groups(_ first: DirectMessageRecord, _ second: DirectMessageRecord) -> Bool {
         first.senderID == second.senderID && first.conversationID == second.conversationID &&
         first.attachmentKindRaw == nil && second.attachmentKindRaw == nil &&
+        first.replyTargetID == nil && second.replyTargetID == nil &&
         first.deletedAt == nil && second.deletedAt == nil &&
         (first.readAt != nil) == (second.readAt != nil) &&
         Calendar.current.isDate(first.createdAt, inSameDayAs: second.createdAt) &&

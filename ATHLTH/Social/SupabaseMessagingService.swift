@@ -229,7 +229,8 @@ final class SupabaseMessagingService: Sendable {
         to recipientID: UUID,
         body: String?,
         attachment: MessageShareDraft?,
-        messageID: UUID = UUID()
+        messageID: UUID = UUID(),
+        replyTargetID: UUID? = nil
     ) async throws {
         guard let senderID = currentUserID else {
             throw SocialServiceError.notAuthenticated
@@ -248,8 +249,8 @@ final class SupabaseMessagingService: Sendable {
             attachmentTitle: attachment?.title,
             attachmentSubtitle: attachment?.subtitle,
             attachmentPayload: attachment?.payload,
-            shareVersion: attachment?.shareVersion ?? 1,
-            sourceObjectID: attachment?.sourceObjectID,
+            shareVersion: attachment?.shareVersion ?? (replyTargetID == nil ? 1 : 2),
+            sourceObjectID: attachment?.sourceObjectID ?? replyTargetID,
             sourceOwnerID: attachment?.sourceOwnerID
         )
 

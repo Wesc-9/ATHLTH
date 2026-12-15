@@ -41,6 +41,7 @@ final class MessagingStore: ObservableObject {
         let id: UUID
         let body: String?
         let attachment: MessageShareDraft?
+        let replyTargetID: UUID?
     }
     private var pendingDirectSends: [UUID: PendingDirectSend] = [:]
     private var directSendsInFlight: Set<UUID> = []
@@ -814,7 +815,8 @@ final class MessagingStore: ObservableObject {
         conversationID: UUID,
         body: String?,
         attachment: MessageShareDraft? = nil,
-        clearMatchingTextDraft: Bool = false
+        clearMatchingTextDraft: Bool = false,
+        replyTargetID: UUID? = nil
     ) async -> Bool {
         guard let owner = currentUserID, preferenceAccountID == owner else { return false }
         let generation = accountGeneration
@@ -824,6 +826,15 @@ final class MessagingStore: ObservableObject {
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard cleanBody?.isEmpty == false || attachment != nil else { return false }
+        if let replyTargetID {
+            guard attachment == nil, cleanBody?.isEmpty == false,
+                  conversations.contains(where: { $0.id == conversationID && $0.requestStatus == .accepted }),
+                  let original = messages(in: conversationID).first(where: { $0.id == replyTargetID }),
+                  ATHLTHDirectMessagePresentationPolicy.canReply(to: original, conversation: conversationID, owner: owner, friend: recipientID) else {
+                errorMessage = ATHLTHLocalization.choose(english: "Original message is unavailable. Remove the reply to send as a new message.", norwegian: "Originalmeldingen er ikke tilgjengelig. Fjern svaret for å sende som ny melding.")
+                return false
+            }
+        }
 
         // Only interactive composer retries reuse the ID. Independent
         // invitation and share actions keep their own identities.
@@ -834,9 +845,9 @@ final class MessagingStore: ObservableObject {
             }
         }
         let prior = pendingDirectSends[conversationID]
-        let pending = clearMatchingTextDraft && prior?.body == cleanBody && prior?.attachment == attachment
-            ? (prior ?? PendingDirectSend(id: UUID(), body: cleanBody, attachment: attachment))
-            : PendingDirectSend(id: UUID(), body: cleanBody, attachment: attachment)
+        let pending = clearMatchingTextDraft && prior?.body == cleanBody && prior?.attachment == attachment && prior?.replyTargetID == replyTargetID
+            ? (prior ?? PendingDirectSend(id: UUID(), body: cleanBody, attachment: attachment, replyTargetID: replyTargetID))
+            : PendingDirectSend(id: UUID(), body: cleanBody, attachment: attachment, replyTargetID: replyTargetID)
         if clearMatchingTextDraft {
             pendingDirectSends[conversationID] = pending
             if attachment == nil, let cleanBody, !cleanBody.isEmpty {
@@ -856,7 +867,8 @@ final class MessagingStore: ObservableObject {
                 to: recipientID,
                 body: cleanBody,
                 attachment: attachment,
-                messageID: pending.id
+                messageID: pending.id,
+                replyTargetID: pending.replyTargetID
             )
             // Once the server confirms the insert, a cancelled view refresh
             // must not turn it into an apparent failed send and leave a duplicate draft.

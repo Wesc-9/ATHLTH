@@ -31,6 +31,7 @@ struct DirectMessageThreadView: View {
     @FocusState private var composerFocused: Bool
     @State private var text = ""
     @State private var selectedShare: MessageShareDraft?
+    @State private var replyTarget: DirectMessageRecord?
     @State private var showingSharePicker = false
     @State private var selectedPreviewAttachment: DirectMessageRecord?
     @State private var isSending = false
@@ -157,6 +158,7 @@ struct DirectMessageThreadView: View {
         .sheet(isPresented: $showingSharePicker) {
             MessageSharePicker { draft in
                 selectedShare = draft
+                replyTarget = nil
                 showingSharePicker = false
             }
         }
@@ -356,6 +358,7 @@ struct DirectMessageThreadView: View {
             draftOwner = nil
             text = ""
             selectedShare = nil
+            replyTarget = nil
             conversationID = nil
             dismiss()
         }
@@ -364,6 +367,7 @@ struct DirectMessageThreadView: View {
                 draftOwner = nil
                 text = ""
                 selectedShare = nil
+                replyTarget = nil
                 conversationID = nil
                 dismiss()
             }
@@ -751,6 +755,17 @@ struct DirectMessageThreadView: View {
                                 message: message,
                                 endsMessageGroup: index + 1 == timeline.count || !timeline[index + 1].continuesTextGroup(after: message),
                                 roomPhase: sharedRoomPhase(for: message),
+                                replyOriginal: renderMemo.original(for: message),
+                                onJumpToReply: { id in
+                                    let anchor = "message:" + id.uuidString
+                                    guard let index = fullTimeline.firstIndex(where: { $0.id == anchor }) else { return }
+                                    visibleMessageCount = max(visibleMessageCount, fullTimeline.count - index)
+                                    Task { @MainActor in
+                                        await Task.yield()
+                                        guard self.conversationID == conversationID else { return }
+                                        withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(anchor, anchor: .center) }
+                                    }
+                                },
                                 renderMemo: renderMemo,
                                 linkedChallenge: challengeID.flatMap { renderMemo.challenge(id: $0) },
                                 friend: friend,
@@ -809,7 +824,7 @@ struct DirectMessageThreadView: View {
                                       abs(value.translation.height) < 22,
                                       let body = message.body,
                                       !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-                                replyWithQuote(body)
+                                beginReply(to: message)
                             })
                             .contextMenu {
                                 if message.deletedAt == nil,
@@ -821,9 +836,9 @@ struct DirectMessageThreadView: View {
                                     }
                                     if currentConversation?.requestStatus == .accepted {
                                         Button {
-                                            replyWithQuote(body)
+                                            beginReply(to: message)
                                         } label: {
-                                            Label(ATHLTHLocalization.choose(english: "Reply with quote", norwegian: "Svar med sitat"), systemImage: "arrowshape.turn.up.left")
+                                            Label(ATHLTHLocalization.choose(english: "Reply", norwegian: "Svar"), systemImage: "arrowshape.turn.up.left")
                                         }
                                     }
                                 }
@@ -1260,10 +1275,13 @@ struct DirectMessageThreadView: View {
         }
     }
 
-    private func replyWithQuote(_ body: String) {
-        let excerpt = String(body.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").prefix(140))
-        let quote = "«" + excerpt + "»\n\n"
-        if !text.hasPrefix(quote) { text = quote + text }
+    private func beginReply(to message: DirectMessageRecord) {
+        guard let conversationID, let owner = draftOwner, owner == session.profile.userID,
+              session.signedIn, currentConversation?.requestStatus == .accepted,
+              !isSending, selectedShare == nil,
+              ATHLTHDirectMessagePresentationPolicy.canReply(to: message, conversation: conversationID,
+                  owner: owner, friend: friend.userID) else { return }
+        replyTarget = message
         composerFocused = true
     }
 
@@ -1898,6 +1916,31 @@ struct DirectMessageThreadView: View {
 
     private var composer: some View {
         VStack(spacing: 8) {
+            if let target = replyTarget {
+                HStack(spacing: 10) {
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(ATHLTHTheme.accentDeep).frame(width: 3)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(target.senderID == draftOwner
+                            ? ATHLTHLocalization.choose(english: "Reply to yourself", norwegian: "Svar til deg selv")
+                            : ATHLTHLocalization.choose(english: "Reply to", norwegian: "Svar til") + " " + friend.resolvedName)
+                            .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTheme.accentDeep)
+                        Text(ATHLTHDirectMessagePresentationPolicy.replyExcerpt(target))
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Button { replyTarget = nil } label: {
+                        Image(systemName: "xmark").font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary).frame(width: 44, height: 44)
+                    }.buttonStyle(.plain)
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Remove reply", norwegian: "Fjern svar"))
+                }
+                .padding(.leading, 10)
+                .frame(minHeight: 48)
+                .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, 14)
+                .accessibilityIdentifier("athlth-direct-reply-composer")
+            }
             if let selectedShare {
                 HStack(spacing: 10) {
                     Image(systemName: selectedShare.kind.systemImage)
@@ -2342,6 +2385,7 @@ struct DirectMessageThreadView: View {
         pendingOwnSendScroll = true
         defer { isSending = false }
         let body = text
+        let replyID = replyTarget?.id
         let attachment =
             (
                 currentConversation?
@@ -2360,7 +2404,8 @@ struct DirectMessageThreadView: View {
             conversationID: conversationID,
             body: body,
             attachment: attachment,
-            clearMatchingTextDraft: true
+            clearMatchingTextDraft: true,
+            replyTargetID: replyID
         ) {
             guard session.signedIn, session.profile.userID == owner, draftOwner == owner else { return }
             // Preserve text typed during the network request.
@@ -2369,6 +2414,7 @@ struct DirectMessageThreadView: View {
                 messaging.setTextDraft("", for: friend.userID, owner: owner)
             }
             selectedShare = nil
+            if replyTarget?.id == replyID { replyTarget = nil }
         } else if !Task.isCancelled, session.signedIn, session.profile.userID == owner, draftOwner == owner {
             pendingOwnSendScroll = false
             sendError = messaging.errorMessage ?? ATHLTHLocalization.choose(
@@ -3251,6 +3297,7 @@ private final class ThreadRenderMemo {
     private var owner: UUID?
     private var friend: UUID?
     private var messages: [DirectMessageRecord] = []
+    private var messagesByID: [UUID: DirectMessageRecord] = [:]
     private var challenges: [ATHLTHChallenge] = []
     private var norwegian: Bool?
     private var validUntil = Date.distantPast
@@ -3283,6 +3330,7 @@ private final class ThreadRenderMemo {
             self.owner = owner
             self.friend = friend
             self.messages = messages
+            messagesByID = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { _, newest in newest })
             workouts = messages.filter { $0.attachmentKind == .workout }
             workoutsBySource.removeAll(keepingCapacity: true)
             for workout in workouts {
@@ -3306,6 +3354,11 @@ private final class ThreadRenderMemo {
                 .filter { $0 > now }.min() ?? .distantFuture
         }
         return cachedTimeline
+    }
+
+    func original(for reply: DirectMessageRecord) -> DirectMessageRecord? {
+        guard let target = reply.replyTargetID else { return nil }
+        return ATHLTHDirectMessagePresentationPolicy.resolvedReply(reply, original: messagesByID[target])
     }
 
     func challenge(id: UUID) -> ATHLTHChallenge? { challengesByID[id] }
@@ -3836,6 +3889,8 @@ private struct MessageBubble: View {
     let message: DirectMessageRecord
     let endsMessageGroup: Bool
     let roomPhase: SocialWorkoutExecutionPhase?
+    let replyOriginal: DirectMessageRecord?
+    let onJumpToReply: (UUID) -> Void
     let renderMemo: ThreadRenderMemo
     let linkedChallenge: ATHLTHChallenge?
     let friend: SocialProfileCard
@@ -4373,8 +4428,35 @@ private struct MessageBubble: View {
                 // a long invitation as a second chat bubble (also for history).
                 if let body = message.body,
                    !body.isEmpty && !isPlannedInvitation && !isPlannedInviteResponse && !isStructuredWorkoutStatus {
-                    Text(body)
-                        .font(.body)
+                    VStack(alignment: .leading, spacing: 8) {
+                        if message.replyTargetID != nil {
+                            let label = replyOriginal.map {
+                                $0.senderID == currentUserID
+                                    ? ATHLTHLocalization.choose(english: "You", norwegian: "Deg")
+                                    : friend.resolvedName
+                            } ?? ATHLTHLocalization.choose(english: "Original message", norwegian: "Originalmelding")
+                            Button {
+                                if let original = replyOriginal { onJumpToReply(original.id) }
+                            } label: {
+                                HStack(spacing: 8) {
+                                    RoundedRectangle(cornerRadius: 2)
+                                        .fill(isMine ? Color.white.opacity(0.7) : ATHLTHTheme.accentDeep)
+                                        .frame(width: 3)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(label).font(.caption.weight(.semibold))
+                                        Text(replyOriginal.map(ATHLTHDirectMessagePresentationPolicy.replyExcerpt)
+                                             ?? ATHLTHLocalization.choose(english: "Not available in loaded history", norwegian: "Ikke tilgjengelig i innlastet historikk"))
+                                            .font(.caption).lineLimit(2)
+                                    }
+                                    if replyOriginal != nil { Image(systemName: "arrowshape.turn.up.left").font(.caption) }
+                                }
+                                .padding(8)
+                                .background(isMine ? Color.white.opacity(0.12) : ATHLTHTheme.accentSoft,
+                                            in: RoundedRectangle(cornerRadius: 10))
+                            }.buttonStyle(.plain).disabled(replyOriginal == nil)
+                        }
+                        Text(body).font(.body)
+                    }
                         .foregroundStyle(
                             isMine
                                 ? Color.white
