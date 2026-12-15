@@ -1593,6 +1593,11 @@ struct ATHLTHSavedCoachPlanPreferences: Codable, Hashable {
     var unavailableEquipment: [String]
     var extraRecovery: Bool
     var reportedWeeklySessions: Int?
+    // Optional for existing plans; never assume an old plan opted into specialization.
+    var includesComplementaryTraining: Bool? = nil
+    var targetExerciseName: String? = nil
+    var targetLiftKilograms: Int? = nil
+    var goalPolicyVersion: String? = nil
 }
 
 struct TrainingPlanBuilderProfile: Codable, Hashable {
