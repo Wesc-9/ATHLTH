@@ -104,6 +104,7 @@ struct RouteDetailView: View {
     @State private var resultsRequested = false
     @State private var routeSettingsExpanded = false
     @State private var routePublicationStatus: ATHLTHRoutePublicationStatus?
+    @State private var routeMessageDraft: MessageShareDraft?
     @State private var checkingRoutePublication = false
 
     private struct ElevationKey: Equatable {
@@ -492,6 +493,14 @@ struct RouteDetailView: View {
                             )
                         }
 
+                        if routePublicationStatus == .approved &&
+                           ATHLTHPersonalSharePolicy.route(currentRoute, ownerID: session.profile.userID) &&
+                           !isPublicTrail && currentRoute.visibility != .privateOnly {
+                            Button(tr("Share in messages", "Del i meldinger"), systemImage: "paperplane") {
+                                prepareRouteMessage()
+                            }
+                        }
+
                         Divider()
 
                         Button(role: .destructive) {
@@ -578,6 +587,9 @@ struct RouteDetailView: View {
         }
         .sheet(isPresented: $showingRouteSharingOptions) {
             routeSharingOptionsSheet
+        }
+        .sheet(item: $routeMessageDraft) { draft in
+            ATHLTHDirectShareSheet(draft: draft)
         }
         .sheet(isPresented: $showingMetadataEditor) {
             NavigationStack {
@@ -1408,6 +1420,21 @@ struct RouteDetailView: View {
 
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
+    }
+
+    private func prepareRouteMessage() {
+        guard routePublicationStatus == .approved, !isPublicTrail,
+              currentRoute.visibility != .privateOnly,
+              ATHLTHPersonalSharePolicy.route(currentRoute, ownerID: session.profile.userID) else { return }
+        do {
+            routeMessageDraft = try MessageShareDraft(
+                kind: .marketplace, title: currentRoute.title,
+                subtitle: String(format: "%.1f km", currentRoute.distanceKilometers),
+                snapshot: ATHLTHMarketplaceMessageReference(sourceType: "community_route", itemID: currentRoute.id),
+                sourceObjectID: currentRoute.id, sourceOwnerID: currentRoute.ownerID,
+                requiresMutualFollow: currentRoute.visibility == .friends
+            )
+        } catch { watchError = error.localizedDescription }
     }
 
     private var routePublicationCard: some View {
