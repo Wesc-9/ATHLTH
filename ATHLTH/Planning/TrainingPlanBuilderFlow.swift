@@ -578,7 +578,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         if studioFullscreenEditing {
             // Sole iPad plan sheet host, outside the changing plan canvas.
             planWizardCanvas
-                .sheet(item: $studioPresentedSheet, onDismiss: finishStudioSheetDismissal) { route in
+                .sheet(item: $studioPresentedSheet.keepingPresentedItemWhenInactive(scenePhase), onDismiss: finishStudioSheetDismissal) { route in
                     studioSheetContent(route).id(route.id)
                 }
                 .onAppear { reconcileStudioSheet() }
@@ -1344,7 +1344,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
 
     private func coachBalanceButton(_ mode: ATHLTHCoachMode, delta: Int) -> some View {
         let current = coachModeWeights[mode, default: 1]
-        let limit = 100 - (coachModeWeights.count - 1)
+        let limit = 100 - (coachModeWeights.count - 1) * 5
         return Button {
             coachModeWeights = ATHLTHCoachModeAllocation.setting(mode, percent: current + delta, in: coachModeWeights)
         } label: {
@@ -1355,7 +1355,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 .background(ATHLTHTrainDesign.canvas, in: Circle())
         }
         .buttonStyle(.plain)
-        .disabled(delta < 0 ? current <= 1 : current >= limit)
+        .disabled(delta < 0 ? current <= 5 : current >= limit)
         .accessibilityLabel(ATHLTHLocalization.choose(
             english: delta < 0 ? "Decrease " + mode.title : "Increase " + mode.title,
             norwegian: delta < 0 ? "Reduser " + mode.title : "Øk " + mode.title))
