@@ -156,6 +156,14 @@ struct ATHLTHTournamentRemoteEntry: Decodable, Identifiable {
     let agreedRulesAt: Date?
     var id: UUID { userID }
 
+    static func confirmsInvitation(_ rows: [Self], tournamentID: UUID,
+                                   owner: UUID, desired: String) -> Bool {
+        guard rows.count == 1, let row = rows.first,
+              desired == "accepted" || desired == "declined" else { return false }
+        return row.tournamentID == tournamentID && row.userID == owner &&
+            row.response == desired && row.removedAt == nil
+    }
+
     enum CodingKeys: String, CodingKey {
         case seed, response
         case tournamentID = "tournament_id"
@@ -862,7 +870,7 @@ struct ATHLTHTournamentCloudService {
                 .select().eq("tournament_id", value: tournamentID)
                 .eq("user_id", value: owner).limit(1).execute().value
             guard client.auth.currentUser?.id == owner, !Task.isCancelled else { throw CancellationError() }
-            return rows.first?.response == desired && rows.first?.removedAt == nil
+            return ATHLTHTournamentRemoteEntry.confirmsInvitation(rows, tournamentID: tournamentID, owner: owner, desired: desired)
         }
         do {
             try await client.rpc(
