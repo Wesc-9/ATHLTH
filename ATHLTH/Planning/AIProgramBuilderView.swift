@@ -774,7 +774,10 @@ struct AIProgramBuilderView: View {
             // intake's bottom scroll offset can leave the shorter loading or
             // preview screen entirely outside the visible viewport.
             .id(isStandaloneCoachJourney ? coachJourneyStage : .welcome)
-            .scrollPosition(id: $planScrollAnchor, anchor: .top)
+            .scrollPosition(id: Binding(
+                get: { isStandaloneCoachJourney && !isSingleWorkout && coachJourneyStage == .intake ? planScrollAnchor : nil },
+                set: { if isStandaloneCoachJourney && !isSingleWorkout && coachJourneyStage == .intake { planScrollAnchor = $0 } }
+            ), anchor: .top)
             .background(
                 ATHLTHPremiumCanvas(
                     accent: ATHLTHTheme.champagne.opacity(0.20)
@@ -1025,7 +1028,7 @@ struct AIProgramBuilderView: View {
         }) {
             GoalCreationView()
         }
-        .sheet(item: $editingDraftWorkout) { selection in
+        .sheet(item: $editingDraftWorkout.keepingPresentedItemWhenInactive(scenePhase)) { selection in
             if let draft = preview,
                let workout = ATHLTHPlanDraftEditing.workout(in: draft, selection: selection) {
                 ATHLTHPlanDraftWorkoutEditor(
@@ -3172,7 +3175,7 @@ struct AIProgramBuilderView: View {
 
     private var standaloneActivityPicker: some View {
         let primary: [ATHLTHCoachMode] = [.strength, .running, .walking, .cycling, .mobility, .circuit]
-        let weights = standaloneIntake.modeWeights
+        let weights = ATHLTHCoachModeAllocation.normalized(standaloneIntake.modeWeights)
         let ordered = ATHLTHCoachMode.allCases.filter { weights[$0] != nil }
         let visible: [ATHLTHCoachMode] = isSingleWorkout ? ATHLTHAIProgramIntake.singleWorkoutActivityChoices :
             (standaloneShowsAllModes ? ATHLTHCoachMode.allCases :
@@ -3264,25 +3267,40 @@ struct AIProgramBuilderView: View {
                         }
                     }.clipShape(Capsule())
                 }.frame(height: 10).accessibilityHidden(true)
+                let numberOfSessions = (standaloneIntake.durationWeeks ?? 0) * (standaloneIntake.coachChoosesFrequency ? 0 : (standaloneIntake.sessionsPerWeek ?? 0))
+                let estimatedCounts = ATHLTHCoachModeAllocation.targets(weights: weights, total: numberOfSessions)
                 ForEach(Array(ordered.enumerated()), id: \.element) { pair in
                     let mode = pair.element
                     let percent = weights[mode, default: 0]
                     HStack(spacing: 8) {
                         Circle().fill(colors[pair.offset % colors.count]).frame(width: 8, height: 8)
-                        Text(mode.title).font(.subheadline.weight(.medium))
-                        Spacer()
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(mode.title).font(.subheadline.weight(.semibold))
+                            if numberOfSessions > 0 {
+                                Text(ATHLTHLocalization.choose(english: "About \(estimatedCounts[mode, default: 0]) sessions",
+                                    norwegian: "Ca. \(estimatedCounts[mode, default: 0]) økter"))
+                                    .font(.caption2).foregroundStyle(ATHLTHTrainDesign.secondary)
+                            }
+                        }
+                        Spacer(minLength: 4)
                         Button {
                             standaloneIntake.modeWeights = ATHLTHCoachModeAllocation.setting(mode, percent: percent - 5, in: weights)
-                        } label: { Image(systemName: "minus").frame(width: 44, height: 44) }
+                        } label: { Image(systemName: "minus").font(.subheadline.weight(.semibold))
+                            .frame(width: 44, height: 44)
+                            .background(ATHLTHPlanDesign.selectedSurface, in: Circle()) }
+                        .accessibilityLabel(ATHLTHLocalization.choose(english: "Decrease " + mode.title, norwegian: "Reduser " + mode.title))
                         .disabled(percent <= 5)
                         Text("\(percent) %").font(.subheadline.monospacedDigit().weight(.semibold)).frame(minWidth: 46)
                         Button {
                             standaloneIntake.modeWeights = ATHLTHCoachModeAllocation.setting(mode, percent: percent + 5, in: weights)
-                        } label: { Image(systemName: "plus").frame(width: 44, height: 44) }
+                        } label: { Image(systemName: "plus").font(.subheadline.weight(.semibold))
+                            .frame(width: 44, height: 44)
+                            .background(ATHLTHPlanDesign.selectedSurface, in: Circle()) }
+                        .accessibilityLabel(ATHLTHLocalization.choose(english: "Increase " + mode.title, norwegian: "Øk " + mode.title))
                         .disabled(percent >= 100 - (ordered.count - 1) * 5)
                     }.buttonStyle(.borderless).tint(ATHLTHTrainDesign.bronze)
                 }
-                Text(ATHLTHLocalization.choose(english: "100% of the planned sessions, rounded across the plan.", norwegian: "100 % av øktene, fordelt over hele planen."))
+                Text(ATHLTHLocalization.choose(english: "Adjust in 5% steps. The plan rounds to whole workouts.", norwegian: "Juster i trinn på 5 %. Fordelingen avrundes til hele økter."))
                     .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
             }
             if weights[.hiit] != nil {
@@ -3559,8 +3577,13 @@ struct AIProgramBuilderView: View {
         let choose = ATHLTHLocalization.choose(english: "Choose your preferences", norwegian: "Tilpass valgene dine")
         switch icon {
         case "figure.mixed.cardio":
-            let names = standaloneIntake.sharedModeWeights.keys.map(\.title).sorted()
+            let weights = standaloneIntake.sharedModeWeights
+            let names = weights.keys.sorted { $0.title < $1.title }.map {
+                weights.count > 1 ? "\($0.title) \(weights[$0, default: 0]) %" : $0.title
+            }
             return names.isEmpty ? choose : names.joined(separator: " · ")
+        case "chart.line.uptrend.xyaxis":
+            return ATHLTHLocalization.choose(english: "History, privacy and quality checks", norwegian: "Historikk, personvern og kvalitetssikring")
         case "chart.bar.fill":
             let summary = [standaloneIntake.experience?.title,
                     planExtraRecovery ? ATHLTHLocalization.choose(english: "Extra recovery", norwegian: "Ekstra restitusjon") : nil,
