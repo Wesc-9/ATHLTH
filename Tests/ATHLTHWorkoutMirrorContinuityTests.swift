@@ -176,6 +176,28 @@ final class ATHLTHWorkoutMirrorContinuityTests: XCTestCase {
         ), "A result cannot finish before its own start")
     }
 
+    func testDiscardProofBelongsOnlyToExactUnsavedNonStrengthRecording() {
+        let id = UUID()
+        var live = snapshot()
+        live.universalWorkoutID = id
+        let proof = WatchWorkoutActivityState(
+            isActive: false, title: nil, updatedAt: startedAt.addingTimeInterval(190),
+            discardedWorkoutID: id
+        )
+        XCTAssertTrue(ATHLTHWorkoutMirrorContinuity.acceptsDiscardedWatchActivity(snapshot: live, activity: proof))
+        var another = live
+        another.universalWorkoutID = UUID()
+        XCTAssertFalse(ATHLTHWorkoutMirrorContinuity.acceptsDiscardedWatchActivity(snapshot: another, activity: proof))
+        var completed = live
+        completed.state = .completed
+        XCTAssertFalse(ATHLTHWorkoutMirrorContinuity.acceptsDiscardedWatchActivity(snapshot: completed, activity: proof))
+        var linkedStrength = snapshot(kind: .strength)
+        linkedStrength.universalWorkoutID = id
+        XCTAssertFalse(ATHLTHWorkoutMirrorContinuity.acceptsDiscardedWatchActivity(snapshot: linkedStrength, activity: proof))
+        let legacy = WatchWorkoutActivityState(isActive: false, title: nil, updatedAt: proof.updatedAt)
+        XCTAssertFalse(ATHLTHWorkoutMirrorContinuity.acceptsDiscardedWatchActivity(snapshot: live, activity: legacy))
+    }
+
     func testOldInactiveWatchResponseCannotEndNewerMirror() {
         let live = snapshot(kind: .running)
         let oldInactive = WatchWorkoutActivityState(

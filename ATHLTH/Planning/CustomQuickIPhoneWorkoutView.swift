@@ -118,7 +118,7 @@ struct CustomQuickIPhoneWorkoutView: View {
             }
             .confirmationDialog(tr("Finish workout?", "Avslutte økten?"), isPresented: $showingFinishOptions, titleVisibility: .visible) {
                 Button(tr("Finish and save", "Avslutt og lagre")) { save() }
-                Button(tr("Discard workout", "Forkast økten"), role: .destructive) { showingDiscard = true }
+                Button(tr("Discard workout", "Forkast økten"), role: .destructive) { discardUnfinishedWorkout() }
                 Button(tr("Keep workout", "Fortsett økten"), role: .cancel) {}
             }
             .alert(
@@ -126,19 +126,7 @@ struct CustomQuickIPhoneWorkoutView: View {
                 isPresented: $showingDiscard
             ) {
                 Button(tr("Discard", "Forkast"), role: .destructive) {
-                    if isTimed, let manualCaptureID {
-                        guard ATHLTHManualTimedCapture.discard(
-                            id: manualCaptureID,
-                            userID: session.profile.userID
-                        ) else {
-                            invalidInputMessage = tr(
-                                "Cannot discard the protected timer. Try again.",
-                                "Kunne ikke forkaste den lagrede tidtakeren. Prøv igjen."
-                            )
-                            return
-                        }
-                    }
-                    dismiss()
+                    discardUnfinishedWorkout()
                 }
                 Button(tr("Keep workout", "Fortsett økten"), role: .cancel) {}
             } message: {
@@ -434,6 +422,18 @@ struct CustomQuickIPhoneWorkoutView: View {
         .padding(.vertical, 12)
         .background(.ultraThinMaterial)
         }
+    }
+
+    private func discardUnfinishedWorkout() {
+        guard savedRecord == nil else { return }
+        if isTimed, let manualCaptureID {
+            guard ATHLTHManualTimedCapture.discard(id: manualCaptureID, userID: session.profile.userID) else {
+                invalidInputMessage = tr("Cannot discard the protected timer. Try again.",
+                                         "Kunne ikke forkaste den lagrede tidtakeren. Prøv igjen.")
+                return
+            }
+        }
+        dismiss()
     }
 
     private func savedSummary(_ record: CustomQuickWorkoutRecord) -> some View {

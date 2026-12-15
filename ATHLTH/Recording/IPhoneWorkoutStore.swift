@@ -1384,7 +1384,7 @@ final class IPhoneWorkoutStore:
     }
 
     func discardActiveWorkout() {
-        guard active != nil else {
+        guard !saving, active != nil else {
             return
         }
 
