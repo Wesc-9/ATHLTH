@@ -1409,18 +1409,31 @@ final class ATHLTHArenaCloudService: Sendable {
             throw ATHLTHArenaCloudError.signInRequired
         }
         let desiredResponse = accept ? "accepted" : "declined"
-        let changed: [ATHLTHArenaInvitationReceipt] = try await client
-            .from("arena_series_members")
-            .update(["response": desiredResponse])
-            .eq("series_id", value: seriesID)
-            .eq("user_id", value: userID)
-            .eq("response", value: "invited")
-            .select("slot_id,response")
-            .execute().value
-        guard ATHLTHArenaInvitationReceipt.confirms(
-            changed, expected: desiredResponse
-        ) else {
-            throw ATHLTHArenaCloudError.invitationAlreadyHandled
+        func verify() async throws -> Bool {
+            let rows: [ATHLTHArenaInvitationReceipt] = try await client.from("arena_series_members")
+                .select("slot_id,response").eq("series_id", value: seriesID)
+                .eq("user_id", value: userID).limit(2).execute().value
+            guard currentUserID == userID, !Task.isCancelled else { throw CancellationError() }
+            return ATHLTHArenaInvitationReceipt.confirms(rows, expected: desiredResponse)
+        }
+        var confirmed = false
+        do {
+            let changed: [ATHLTHArenaInvitationReceipt] = try await client
+                .from("arena_series_members").update(["response": desiredResponse])
+                .eq("series_id", value: seriesID).eq("user_id", value: userID)
+                .eq("response", value: "invited").select("slot_id,response").execute().value
+            confirmed = ATHLTHArenaInvitationReceipt.confirms(changed, expected: desiredResponse)
+        } catch is CancellationError { throw CancellationError() }
+        catch {
+            guard try await verify() else { throw error }
+            confirmed = true
+        }
+        if !confirmed { confirmed = try await verify() }
+        guard currentUserID == userID, !Task.isCancelled else { throw CancellationError() }
+        guard confirmed else { throw ATHLTHArenaCloudError.invitationAlreadyHandled }
+        await MainActor.run {
+            NotificationCenter.default.post(name: .athlthCompetitionInvitationConfirmed,
+                object: nil, userInfo: ["owner": userID, "id": seriesID, "kind": "arena", "response": desiredResponse])
         }
     }
 
@@ -1456,4 +1469,8 @@ final class ATHLTHArenaCloudService: Sendable {
             .insert(ATHLTHArenaNewApproval(roundID: roundID, userID: userID))
             .execute()
     }
+}
+
+extension Notification.Name {
+    static let athlthCompetitionInvitationConfirmed = Notification.Name("athlthCompetitionInvitationConfirmed")
 }
