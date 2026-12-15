@@ -24,16 +24,14 @@ struct TrainingPlanProgressDetailView: View {
                         healthWorkouts: health.workouts,
                         strengthHistory: strength.workoutHistory
                     )
-                    let isBasic = plan.builderProfile?.mode == .basic
 
                     LazyVStack(alignment: .leading, spacing: 16) {
                         header(plan: plan)
-                        linkedGoalsCard(plan: plan, isBasic: isBasic)
+                        linkedGoalsCard(plan: plan)
                         overallCard(overall)
                         if plan.builderProfile?.coachPreferences != nil {
                             coachGoalProgressCard(plan)
                         }
-                        if !isBasic || plan.builderProfile?.coachPreferences != nil {
                             let report = TrainingPlanStrengthReport.make(
                                 plan: plan, strengthHistory: strength.workoutHistory
                             )
@@ -51,7 +49,6 @@ struct TrainingPlanProgressDetailView: View {
                             muscleCard(report)
                             weeklyCard(report, currentWeek: overall.currentWeek)
                             sourceNote
-                        }
                     }
                     .padding(.horizontal, 18)
                     .padding(.vertical, 18)
@@ -176,7 +173,7 @@ struct TrainingPlanProgressDetailView: View {
     // Plan-specific goal evidence is kept separate from program completion.
     // A completed workout must never be presented as proof of a race time or 1RM.
     @ViewBuilder
-    private func linkedGoalsCard(plan: TrainingPlan, isBasic: Bool) -> some View {
+    private func linkedGoalsCard(plan: TrainingPlan) -> some View {
         let linkedGoals = goalStore.goals
             .filter { $0.linkedTrainingPlanID == plan.id && $0.status == .active }
             .sorted {
@@ -223,17 +220,7 @@ struct TrainingPlanProgressDetailView: View {
                                     .font(.caption2.weight(.medium))
                                     .foregroundStyle(ATHLTHTheme.mutedText)
                             }
-                            if isBasic {
-                                Text(
-                                    ATHLTHLocalization.choose(
-                                        english: "Keep following your planned sessions. ATHLTH checks recorded results as you train.",
-                                        norwegian: "Følg de planlagte øktene. ATHLTH følger med på registrerte resultater underveis."
-                                    )
-                                )
-                                .font(.caption)
-                                .foregroundStyle(ATHLTHTheme.mutedText)
-                            }
-                            if !isBasic, let target = goal.target {
+                            if let target = goal.target {
                                 Text(
                                     ATHLTHLocalization.choose(
                                         english: "Target", norwegian: "Målverdi"
@@ -242,7 +229,7 @@ struct TrainingPlanProgressDetailView: View {
                                 .font(.caption)
                                 .foregroundStyle(ATHLTHTheme.mutedText)
                             }
-                            if !isBasic, let fraction = evidence.completionFraction {
+                            if let fraction = evidence.completionFraction {
                                 ProgressView(value: fraction)
                                     .tint(ATHLTHTheme.accent)
                                 Text(
@@ -253,7 +240,7 @@ struct TrainingPlanProgressDetailView: View {
                                 )
                                 .font(.caption2)
                                 .foregroundStyle(ATHLTHTheme.mutedText)
-                            } else if !isBasic {
+                            } else {
                                 Text(
                                     ATHLTHLocalization.choose(
                                         english: "No comparable plan-specific result yet. The plan may still be progressing.",
@@ -263,7 +250,7 @@ struct TrainingPlanProgressDetailView: View {
                                 .font(.caption)
                                 .foregroundStyle(ATHLTHTheme.mutedText)
                             }
-                            if !isBasic, let deadline = goal.deadline {
+                            if let deadline = goal.deadline {
                                 Label(
                                     deadline.formatted(date: .abbreviated, time: .omitted),
                                     systemImage: "calendar"
