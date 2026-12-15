@@ -243,7 +243,7 @@ private struct ATHLTHPTProfileBadgeView: View {
     private struct Params: Encodable { let p_user: UUID }
     private struct Eligible: Decodable { let trainer_id: UUID }
     private struct ExistingRating: Decodable { let stars: Int }
-    private struct RatingWrite: Encodable { let trainer_id: UUID; let client_id: UUID; let stars: Int }
+    private struct RatingWrite: Encodable { let p_trainer: UUID; let p_stars: Int }
     private var target: UUID { profileUserID ?? session.profile.userID }
     var body: some View {
         Group {
@@ -323,8 +323,8 @@ private struct ATHLTHPTProfileBadgeView: View {
         saving = true
         defer { saving = false }
         do {
-            try await SupabaseEnvironment.client.from("athlth_pt_ratings")
-                .upsert(RatingWrite(trainer_id: trainer, client_id: owner, stars: stars), onConflict: "trainer_id,client_id").execute()
+            try await SupabaseEnvironment.client.rpc("record_athlth_pt_rating",
+                params: RatingWrite(p_trainer: trainer, p_stars: stars)).execute()
             guard owner == session.profile.userID, trainer == target else { return }
             showingRating = false
             await load()

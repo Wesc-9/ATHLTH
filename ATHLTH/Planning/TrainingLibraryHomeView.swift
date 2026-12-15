@@ -1150,9 +1150,10 @@ private struct ATHLTHMarketplaceDetailView: View {
                 RouteLibraryDetailLoader(routeID: item.itemID, sourceType: "community",
                     marketplaceRatingAction: canInteract ? { showingRating = true } : nil,
                     onMarketplaceDownload: canInteract ? { Task { await recordInteraction(download: true) } } : nil,
-                    marketplaceCreator: item.creatorUsername,
+                    marketplaceCreator: nil,
                     marketplaceExtraActions: AnyView(extraActions))
                     .id(session.profile.userID)
+                    .safeAreaInset(edge: .top, spacing: 0) { creatorLabel }
             } else if loadedOwner != session.profile.userID {
                 ProgressView()
             } else if unavailable {
@@ -1205,10 +1206,10 @@ private struct ATHLTHMarketplaceDetailView: View {
         .navigationTitle(item.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if canInteract && (item.kind == .plan || item.kind == .workout || item.kind == .recovery) && !unavailable {
+            if session.signedIn && !accessRevoked && !social.isMarketplaceCreatorBlocked(item.ownerID) && (item.kind == .plan || item.kind == .workout || item.kind == .recovery) && !unavailable {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Button(tr("Rate", "Gi vurdering"), systemImage: "star") { showingRating = true }
+                        if canInteract { Button(tr("Rate", "Gi vurdering"), systemImage: "star") { showingRating = true } }
                         extraActions
                     } label: { Image(systemName: "ellipsis.circle") }
                     .accessibilityLabel(tr("Marketplace actions", "Markedsplasshandlinger"))
@@ -1609,8 +1610,12 @@ private struct ATHLTHMarketplaceOwnPublication: Decodable, Identifiable {
     let kind: ATHLTHMarketplaceKind
     let title: String
     let visibility: String
+    let sourceType: String
+    let revision: Int
+    let status: String
     enum CodingKeys: String, CodingKey {
-        case id, kind, title, visibility
+        case id, kind, title, visibility, revision, status
+        case sourceType = "source_type"
         case sourceID = "source_id"
     }
 }
@@ -1642,13 +1647,21 @@ private struct ATHLTHMarketplacePublishView: View {
     @State private var publicationGoal: ATHLTHMarketplaceGoal?
     @State private var publicationLevel: ATHLTHMarketplaceLevel?
     @State private var publicationScope = "public"
+    @State private var previewConfirmed = false
 
     private struct PendingPublication: Identifiable {
         let id = UUID()
         let title: String
+        let preview: AnyView
         let action: @MainActor (String, ATHLTHMarketplaceGoal?, ATHLTHMarketplaceLevel?) async throws -> Void
     }
 
+    private var exercises: [ExerciseLibraryEntry] {
+        library.customExercises.filter { ATHLTHPersonalExerciseSharing.isEligible($0, ownerID: session.profile.userID) }
+    }
+    private var routes: [TrainingRoute] {
+        ATHLTHPersonalSharePolicy.savedRoutes(session.savedRoutes, ownerID: session.profile.userID)
+    }
     private var plans: [TrainingPlan] {
         ATHLTHPersonalSharePolicy.savedPlans(session.planTemplates + session.trainingPlans,
                                             ownerID: session.profile.userID)
@@ -1674,13 +1687,15 @@ private struct ATHLTHMarketplacePublishView: View {
                         Label(tr("My published content & statistics", "Mine publiseringer og statistikk"), systemImage: "chart.bar.xaxis")
                             .font(.subheadline.weight(.semibold))
                     }
-                    Text(tr("Published", "Publisert")).font(.headline)
+                    Text(tr("My publications", "Mine publiseringer")).font(.headline)
                     ForEach(publications) { item in
                         HStack {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(item.title).font(.subheadline.weight(.semibold))
-                                Text(item.kind.title + " · " + scopeTitle(item.visibility))
+                                Text(item.kind.title + " · " + scopeTitle(item.visibility) + " · v\(item.revision)")
                                     .font(.caption).foregroundStyle(.secondary)
+                                Text(reviewTitle(item.status)).font(.caption.weight(.medium))
+                                    .foregroundStyle(item.status == "approved" ? ATHLTHPlanDesign.accentInk : .secondary)
                             }
                             Spacer()
                             Button(tr("Withdraw", "Trekk tilbake"), role: .destructive) {
@@ -1692,13 +1707,14 @@ private struct ATHLTHMarketplacePublishView: View {
                         .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 12))
                     }
                     if publications.isEmpty {
-                        Text(tr("No plan or workout publications yet.", "Ingen publiserte planer eller økter ennå."))
+                        Text(tr("No publications yet.", "Ingen publiseringer ennå."))
                             .font(.caption).foregroundStyle(.secondary)
                     }
 
                     Text(tr("Your training plans", "Dine treningsplaner")).font(.headline)
                     ForEach(plans) { plan in
-                        publicationRow(title: plan.title, kind: .plan) { visibility, goal, level in
+                        publicationRow(title: plan.title, kind: .plan,
+                            preview: AnyView(ATHLTHReusablePlanLibraryPreview(plan: safePlanPreview(plan), onSchedule: nil))) { visibility, goal, level in
                             let draft = try ATHLTHShareDraftFactory.plan(plan, library: library.allExercises,
                                 ownerID: session.profile.userID, savedPlans: plans)
                             try await publish(draft, kind: .plan, visibility: visibility, goal: goal, level: level, durationValue: plan.weeks.count)
@@ -1706,15 +1722,44 @@ private struct ATHLTHMarketplacePublishView: View {
                     }
                     Text(tr("Your workouts & recovery", "Dine økter og restitusjon")).font(.headline)
                     ForEach(workouts) { workout in
-                        publicationRow(title: workout.title, kind: ATHLTHMarketplaceKind.workoutKind(workout)) { visibility, goal, level in
+                        publicationRow(title: workout.title, kind: ATHLTHMarketplaceKind.workoutKind(workout),
+                            preview: AnyView(ScrollView {
+                                let safe = ATHLTHShareDraftFactory.safeWorkout(workout, library: library.allExercises)
+                                ATHLTHWorkoutRecipePreview(title: safe.title, summary: safe.notes ?? "",
+                                    category: safe.workoutCategory ?? "custom", symbol: safe.kind.systemImage,
+                                    difficulty: nil, durationMinutes: safe.durationMinutes,
+                                    blocks: ATHLTHUnifiedWorkout.editorBlocks(from: safe)).padding(16)
+                            })) { visibility, goal, level in
                             let draft = try ATHLTHShareDraftFactory.workout(workout, library: library.allExercises,
                                 ownerID: session.profile.userID, savedWorkouts: workouts)
                             try await publish(draft, kind: ATHLTHMarketplaceKind.workoutKind(workout), visibility: visibility,
                                 activity: ATHLTHPlannedWorkoutType.from(workout).rawValue, goal: goal, level: level, durationValue: workout.durationMinutes)
                         }
                     }
-                    Text(tr("Exercises and routes are published from their own detail screens.",
-                            "Øvelser og ruter publiseres fra sine egne detaljvisninger."))
+                    Text(tr("Your exercises", "Dine øvelser")).font(.headline)
+                    ForEach(exercises) { entry in
+                        NavigationLink {
+                            ExerciseDetailView(entry: entry, selectionTitle: nil, onSelect: nil)
+                        } label: {
+                            Label(entry.canonicalName, systemImage: "dumbbell")
+                                .font(.subheadline.weight(.medium))
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Text(tr("Your routes", "Dine ruter")).font(.headline)
+                    ForEach(routes) { route in
+                        NavigationLink {
+                            RouteDetailView(route: route)
+                        } label: {
+                            Label(route.title, systemImage: "map")
+                                .font(.subheadline.weight(.medium))
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Text(tr("New or edited publications are hidden from other athletes until approved.",
+                            "Nye og endrede publiseringer er skjult for andre utøvere til de er godkjent."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -1747,11 +1792,22 @@ private struct ATHLTHMarketplacePublishView: View {
                             ForEach(ATHLTHMarketplaceLevel.allCases) { Text($0.title).tag(Optional($0)) }
                         }
                     }
-                    Button(tr("Publish", "Publiser")) {
+                    Section {
+                        NavigationLink {
+                            item.preview
+                                .navigationTitle(tr("Preview", "Forhåndsvisning"))
+                                .navigationBarTitleDisplayMode(.inline)
+                        } label: {
+                            Label(tr("Preview publication", "Forhåndsvis publiseringen"), systemImage: "eye")
+                        }
+                        Toggle(tr("I have reviewed the preview", "Jeg har gjennomgått forhåndsvisningen"), isOn: $previewConfirmed)
+                    }
+                    Button(tr("Submit for review", "Send til kontroll")) {
                         let scope = publicationScope; let goal = publicationGoal; let level = publicationLevel
                         pending = nil
                         run { try await item.action(scope, goal, level) }
                     }
+                    .disabled(!previewConfirmed)
                 }
                 .navigationTitle(tr("Publish content", "Publiser innhold"))
                 .navigationBarTitleDisplayMode(.inline)
@@ -1760,14 +1816,14 @@ private struct ATHLTHMarketplacePublishView: View {
         }
     }
 
-    private func publicationRow(title: String, kind: ATHLTHMarketplaceKind,
+    private func publicationRow(title: String, kind: ATHLTHMarketplaceKind, preview: AnyView,
                                 action: @escaping @MainActor (String, ATHLTHMarketplaceGoal?, ATHLTHMarketplaceLevel?) async throws -> Void) -> some View {
         HStack {
             Label(title, systemImage: kind.symbol).font(.subheadline.weight(.medium))
             Spacer()
             Button {
-                publicationGoal = nil; publicationLevel = nil; publicationScope = "public"
-                pending = PendingPublication(title: title, action: action)
+                publicationGoal = nil; publicationLevel = nil; publicationScope = "public"; previewConfirmed = false
+                pending = PendingPublication(title: title, preview: preview, action: action)
             } label: {
                 Text(tr("Publish", "Publiser")).font(.caption.weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
@@ -1816,8 +1872,31 @@ private struct ATHLTHMarketplacePublishView: View {
         busy = true
         defer { busy = false }
         do {
-            try await SupabaseEnvironment.client.from("athlth_library_publications")
-                .delete().eq("id", value: item.id.uuidString).eq("owner_id", value: owner.uuidString).execute()
+            switch item.sourceType {
+            case "exercise":
+                try await SupabaseEnvironment.client.from("exercise_marketplace").delete()
+                    .eq("id", value: item.id.uuidString).eq("creator_id", value: owner.uuidString).execute()
+                if var exercise = library.customExercises.first(where: { $0.id == item.id })?.exercise {
+                    exercise.visibility = .privateOnly
+                    exercise.isVisibleOutsideOwnerLibrary = false
+                    library.updateCustomExercise(exercise)
+                }
+            case "community_route":
+                try await SupabaseEnvironment.client.from("community_routes").update(["visibility": "private"])
+                    .eq("id", value: item.id.uuidString).eq("owner_id", value: owner.uuidString).execute()
+                session.updateSavedRoute(item.id, visibility: .privateOnly)
+            case "social_plan":
+                try await SupabaseEnvironment.client.from("social_training_plans").update(["visibility": "private"])
+                    .eq("id", value: item.id.uuidString).eq("owner_id", value: owner.uuidString).execute()
+                if let plan = plans.first(where: { $0.id == item.id }) {
+                    _ = session.updateTrainingPlanMetadata(planID: plan.id, title: plan.title, summary: plan.summary,
+                        visibility: .privateOnly, tags: plan.tags, startDate: plan.startDate ?? Date())
+                }
+            default:
+                try await SupabaseEnvironment.client.from("athlth_library_publications")
+                    .delete().eq("id", value: item.id.uuidString).eq("owner_id", value: owner.uuidString).execute()
+            }
+            guard owner == session.profile.userID else { return }
             await refresh()
         } catch { self.error = error.localizedDescription }
     }
@@ -1830,8 +1909,7 @@ private struct ATHLTHMarketplacePublishView: View {
         guard session.signedIn else { return }
         do {
             let rows: [ATHLTHMarketplaceOwnPublication] = try await SupabaseEnvironment.client
-                .from("athlth_library_publications").select("id,source_id,kind,title,visibility")
-                .eq("owner_id", value: owner.uuidString).order("title").execute().value
+                .rpc("athlth_my_marketplace_publications").execute().value
             guard !Task.isCancelled, session.profile.userID == owner else { return }
             publications = rows
             loadedOwner = owner
@@ -1840,6 +1918,20 @@ private struct ATHLTHMarketplacePublishView: View {
         }
     }
 
+    private func safePlanPreview(_ plan: TrainingPlan) -> TrainingPlan {
+        guard let draft = try? ATHLTHShareDraftFactory.plan(plan, library: library.allExercises,
+            ownerID: session.profile.userID, savedPlans: plans),
+              let copy = try? JSONDecoder().decode(TrainingPlan.self, from: Data(draft.payload.utf8)) else { return plan }
+        return copy
+    }
+    private func reviewTitle(_ status: String) -> String {
+        switch status {
+        case "approved": return tr("Approved", "Godkjent")
+        case "rejected": return tr("Rejected", "Avvist")
+        case "hidden": return tr("Hidden", "Skjult")
+        default: return tr("Pending review", "Til kontroll")
+        }
+    }
     private func scopeTitle(_ visibility: String) -> String {
         visibility == "friends" ? tr("Friends", "Venner") : tr("Public", "Offentlig")
     }

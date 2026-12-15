@@ -5,6 +5,7 @@ import SwiftUI
 /// action, while plan/workout previews never activate a session.
 struct ATHLTHReceivedTrainingPreview: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var social: SocialStore
     let message: DirectMessageRecord
     let sharedByUsername: String?
     let onSave: () -> Void
@@ -15,7 +16,9 @@ struct ATHLTHReceivedTrainingPreview: View {
 
     var body: some View {
         Group {
-            if message.attachmentKind == .marketplace,
+            if social.isMarketplaceCreatorBlocked(message.sourceOwnerID ?? message.senderID) {
+                unavailable
+            } else if message.attachmentKind == .marketplace,
                let reference = message.decodeSnapshot(ATHLTHMarketplaceMessageReference.self) {
                 NavigationStack {
                     ATHLTHMarketplaceMessageReferenceView(reference: reference)

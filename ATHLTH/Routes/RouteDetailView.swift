@@ -438,11 +438,13 @@ struct RouteDetailView: View {
         ))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if let marketplaceRatingAction {
+            if marketplaceRatingAction != nil || marketplaceExtraActions != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Button(ATHLTHLocalization.choose(english: "Rate", norwegian: "Gi vurdering"),
-                               systemImage: "star", action: marketplaceRatingAction)
+                        if let marketplaceRatingAction {
+                            Button(ATHLTHLocalization.choose(english: "Rate", norwegian: "Gi vurdering"),
+                                   systemImage: "star", action: marketplaceRatingAction)
+                        }
                         if let marketplaceExtraActions { marketplaceExtraActions }
                         Button {
                             if downloaded.has(currentRoute) {
