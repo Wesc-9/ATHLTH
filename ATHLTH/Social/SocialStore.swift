@@ -65,6 +65,12 @@ final class SocialStore: ObservableObject {
     private var ownPublishedWorkoutsOffset = 0
     private var ownPublishedWorkoutsGeneration = UUID()
     @Published private(set) var blockedUsers: [SocialBlockedUser] = []
+    @Published private(set) var marketplaceBlockedCreatorIDs: Set<UUID> = []
+
+    func isMarketplaceCreatorBlocked(_ id: UUID?) -> Bool {
+        guard let id else { return false }
+        return marketplaceBlockedCreatorIDs.contains(id)
+    }
     @Published private(set) var mutedUserIDs: Set<UUID> = []
     @Published private(set) var inboxEvents: [SocialInboxEvent] = []
     private var workoutLobbyCacheGeneration = UUID()
@@ -438,6 +444,8 @@ final class SocialStore: ObservableObject {
             if blockedUsers != blocked {
                 blockedUsers = blocked
             }
+            let creatorIDs = Set(blocked.map { $0.profile.userID })
+            if marketplaceBlockedCreatorIDs != creatorIDs { marketplaceBlockedCreatorIDs = creatorIDs }
             if mutedUserIDs != muted {
                 mutedUserIDs = muted
             }
@@ -1040,6 +1048,7 @@ final class SocialStore: ObservableObject {
 
         do {
             try await service.blockUser(userID)
+            marketplaceBlockedCreatorIDs.insert(userID)
             NotificationCenter.default.post(name: .athlthMarketplaceBlockDidChange, object: userID)
             profileCache[userID] = nil
             followerIDs.remove(userID)
@@ -1057,6 +1066,7 @@ final class SocialStore: ObservableObject {
 
         do {
             try await service.unblockUser(userID)
+            marketplaceBlockedCreatorIDs.remove(userID)
             await refresh()
             NotificationCenter.default.post(name: .athlthMarketplaceInteractionDidChange, object: nil)
         } catch {
@@ -4354,6 +4364,7 @@ final class SocialStore: ObservableObject {
         ownPublishedWorkoutsError = false
         ownPublishedWorkoutsHasMore = false
         blockedUsers = []
+        marketplaceBlockedCreatorIDs = []
         mutedUserIDs = []
         inboxEvents = []
         syncApplicationIconBadge()

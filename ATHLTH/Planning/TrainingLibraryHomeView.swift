@@ -500,6 +500,7 @@ private struct ATHLTHMarketplaceSearchParams: Encodable {
     let p_length: String
     let p_surface: String
     let p_shape: String
+    let p_favorites: Bool
 }
 
 struct ATHLTHUnifiedMarketplaceView: View {
@@ -513,6 +514,7 @@ struct ATHLTHUnifiedMarketplaceView: View {
     @State private var routeRange = 0
     @EnvironmentObject private var social: SocialStore
     @State private var scope: ATHLTHMarketplaceScope = .all
+    @State private var favoritesOnly = false
     @State private var activity = ""
     @State private var muscle: ExerciseMuscleGroup?
     @State private var sort: ATHLTHMarketplaceSort = .name
@@ -537,7 +539,7 @@ struct ATHLTHUnifiedMarketplaceView: View {
     }
 
     private var key: String {
-        "\(session.profile.userID)|\(session.signedIn)|\(kind.rawValue)|\(scope.rawValue)|\(activity)|\(muscle?.rawValue ?? "")|\(sort.rawValue)|\(query)|\(revision)|\(routeCriteria.key)|\(creatorID?.uuidString ?? "")"
+        "\(session.profile.userID)|\(session.signedIn)|\(kind.rawValue)|\(scope.rawValue)|\(activity)|\(muscle?.rawValue ?? "")|\(sort.rawValue)|\(query)|\(revision)|\(routeCriteria.key)|\(creatorID?.uuidString ?? "")|\(favoritesOnly)"
     }
     private var columns: [GridItem] {
         ATHLTHLibraryGridColumns.make(mode: mode, width: width, reservedHorizontalSpace: 32,
@@ -553,6 +555,14 @@ struct ATHLTHUnifiedMarketplaceView: View {
             if !exerciseOnly { categoryFilters }
             dependentFilters
             HStack(spacing: 8) {
+                Button { favoritesOnly.toggle() } label: {
+                    Image(systemName: favoritesOnly ? "star.fill" : "star")
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tr("Favorites", "Favoritter"))
+                .accessibilityAddTraits(favoritesOnly ? .isSelected : [])
                 Menu {
                     ForEach(ATHLTHMarketplaceScope.allCases) { item in
                         Button {
@@ -721,7 +731,7 @@ struct ATHLTHUnifiedMarketplaceView: View {
                                                  "Prøv en annen kategori eller et annet søk.")))
                     }
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
-                        ForEach(listings.filter { item in !social.blockedUsers.contains { $0.profile.userID == item.ownerID } }) { item in
+                        ForEach(listings.filter { item in !social.isMarketplaceCreatorBlocked(item.ownerID) }) { item in
                             NavigationLink {
                                 ATHLTHStudioLibraryDetailWorkspace {
                                     ATHLTHMarketplaceDetailView(item: item)
@@ -777,12 +787,13 @@ struct ATHLTHUnifiedMarketplaceView: View {
             p_query: String(query.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200)), p_offset: offset,
             p_activity: activity, p_muscle: muscle?.rawValue ?? "", p_sort: sort.rawValue,
             p_creator: creatorID, p_length: routeCriteria.length?.rawValue ?? "",
-            p_surface: routeCriteria.surface?.rawValue ?? "", p_shape: routeCriteria.direction?.rawValue ?? "")
+            p_surface: routeCriteria.surface?.rawValue ?? "", p_shape: routeCriteria.direction?.rawValue ?? "",
+            p_favorites: favoritesOnly)
         defer { if requestID == token { loading = false } }
         do {
             if reset { try await Task.sleep(for: .milliseconds(200)) }
             let fetched: [ATHLTHMarketplaceListing] = try await SupabaseEnvironment.client
-                .rpc("search_athlth_library_marketplace_v3", params: params).execute().value
+                .rpc("search_athlth_library_marketplace_v4", params: params).execute().value
             guard !Task.isCancelled, requestID == token, key == requestKey,
                   session.profile.userID == owner else { return }
             let existingIDs = Set(listings.map(\.id))
@@ -896,6 +907,8 @@ private struct ATHLTHMarketplaceDetailView: View {
     @State private var showingCreator = false
     @State private var showingReport = false
     @State private var reported = false
+    @State private var favorited = false
+    @State private var favoriteBusy = false
     @State private var exercise: ATHLTHMarketplaceExercise?
     @State private var plan: TrainingPlan?
     @State private var workout: PlannedSession?
@@ -910,7 +923,7 @@ private struct ATHLTHMarketplaceDetailView: View {
 
     var body: some View {
         Group {
-            if accessRevoked || social.blockedUsers.contains(where: { $0.profile.userID == item.ownerID }) {
+            if accessRevoked || social.isMarketplaceCreatorBlocked(item.ownerID) {
                 ContentUnavailableView(tr("Content unavailable", "Innholdet er ikke tilgjengelig"), systemImage: "lock")
             } else if !session.signedIn {
                 ContentUnavailableView(tr("Sign in to view", "Logg inn for å se innholdet"), systemImage: "lock")
@@ -1024,11 +1037,11 @@ private struct ATHLTHMarketplaceDetailView: View {
             isPresented: Binding(get: { interactionError != nil }, set: { if !$0 { interactionError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(interactionError ?? "") }
-        .task(id: session.profile.userID) { saved = false; rating = 0; await load(); await loadOwnRating() }
+        .task(id: session.profile.userID) { saved = false; rating = 0; await load(); await loadOwnRating(); await loadFavorite() }
 
     }
 
-    private var canInteract: Bool { session.signedIn && !accessRevoked && item.ownerID != session.profile.userID && !social.blockedUsers.contains { $0.profile.userID == item.ownerID } }
+    private var canInteract: Bool { session.signedIn && !accessRevoked && item.ownerID != session.profile.userID && !social.isMarketplaceCreatorBlocked(item.ownerID) }
 
     @ViewBuilder
     private var extraActions: some View {
@@ -1039,9 +1052,50 @@ private struct ATHLTHMarketplaceDetailView: View {
             ShareLink(item: item.title + " · ATHLTH" + (item.creatorUsername.isEmpty ? "" : " @" + item.creatorUsername))
         }
         if canInteract {
+            Button(favorited ? tr("Remove favorite", "Fjern fra favoritter") : tr("Add to favorites", "Legg til i favoritter"),
+                   systemImage: favorited ? "star.fill" : "star") { Task { await toggleFavorite() } }
+                .disabled(favoriteBusy)
             Button(tr("Report content", "Rapporter innhold"), systemImage: "flag") { showingReport = true }
                 .disabled(reported)
         }
+    }
+
+    private struct FavoriteWrite: Codable {
+        let user_id: UUID
+        let source_type: String
+        let item_id: UUID
+    }
+    @MainActor private func loadFavorite() async {
+        favorited = false
+        guard canInteract else { return }
+        let owner = session.profile.userID
+        do {
+            let rows: [FavoriteWrite] = try await SupabaseEnvironment.client.from("athlth_marketplace_favorites")
+                .select().eq("user_id", value: owner.uuidString)
+                .eq("source_type", value: item.sourceType).eq("item_id", value: item.itemID.uuidString)
+                .limit(1).execute().value
+            guard owner == session.profile.userID, !Task.isCancelled else { return }
+            favorited = !rows.isEmpty
+        } catch { }
+    }
+    @MainActor private func toggleFavorite() async {
+        guard canInteract, !favoriteBusy else { return }
+        favoriteBusy = true
+        defer { favoriteBusy = false }
+        let owner = session.profile.userID
+        do {
+            if favorited {
+                try await SupabaseEnvironment.client.from("athlth_marketplace_favorites").delete()
+                    .eq("user_id", value: owner.uuidString).eq("source_type", value: item.sourceType)
+                    .eq("item_id", value: item.itemID.uuidString).execute()
+            } else {
+                try await SupabaseEnvironment.client.from("athlth_marketplace_favorites")
+                    .insert(FavoriteWrite(user_id: owner, source_type: item.sourceType, item_id: item.itemID)).execute()
+            }
+            guard owner == session.profile.userID else { return }
+            favorited.toggle()
+            NotificationCenter.default.post(name: .athlthMarketplaceInteractionDidChange, object: owner)
+        } catch { if owner == session.profile.userID { interactionError = error.localizedDescription } }
     }
 
     private struct ReportWrite: Encodable {
