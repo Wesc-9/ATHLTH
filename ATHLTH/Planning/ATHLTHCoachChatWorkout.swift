@@ -717,7 +717,8 @@ enum ATHLTHCoachChatWorkoutFactory {
             source: intake.ownOnly && !shared ? .mine : .library,
             focuses: groups.isEmpty ? (intake.focus == .arms ? ["Biceps", "Triceps"] : intake.focus.muscle.map { [$0] } ?? []) : [], equipment: nil, includeTimed: intake.focus == .core || groups.contains(.core), primaryOnly: true,
             additionalFilter: { entry in
-                guard !excludedByName.contains(entry.id), groups.isEmpty || groups.contains(where: { $0.matches(entry) }) else { return false }
+                // Community imports are intentionally not automatic Coach recommendations.
+                guard entry.exercise.sharedSourceExerciseID == nil, !excludedByName.contains(entry.id), groups.isEmpty || groups.contains(where: { $0.matches(entry) }) else { return false }
                 guard !bodyweight || (!entry.exercise.equipment.isEmpty && entry.exercise.equipment.allSatisfy({
                     ["bodyweight", "body weight", "none", "no equipment", "kroppsvekt"].contains($0.lowercased())
                 })) else { return false }

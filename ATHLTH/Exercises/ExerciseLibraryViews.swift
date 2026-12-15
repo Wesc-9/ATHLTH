@@ -703,7 +703,9 @@ struct ExerciseLibraryView: View {
         guard (onSelect == nil || unifiedPicker), !scannerResultsActive, selectedSection != .marketplace,
               browseActivity != .strength, selectedBodyPart == "All", selectedEquipment == "All", browseFilters.trainingUse == nil else { return single }
         let clean = ATHLTHWorkoutLibraryExerciseIndex.normalize(query)
+        let blockedWorkouts = Set(session.savedWorkoutTemplates.filter { social.isMarketplaceCreatorBlocked($0.sharedSourceOwnerID) }.map(\.id))
         let compound = compoundRecords.filter { item in
+            guard blockedWorkouts.isDisjoint(with: item.sourceIDs) else { return false }
             let activity = ATHLTHExerciseBrowseActivity.compound(item)
             let sourceMatches = standaloneFavorites
                 ? favorites.isFavorite(.exercise, itemID: item.id)

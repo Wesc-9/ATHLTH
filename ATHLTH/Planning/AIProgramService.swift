@@ -2428,8 +2428,10 @@ final class AIProgramService {
         let allowedDays = Set(request.preferredDays.filter { (1...7).contains($0) })
         guard !allowedDays.isEmpty else { throw AIProgramError.invalidRequest }
         let excludedIDs = Set(excludedExerciseIDs.map { ATHLTHCoachPreferences.canonicalExerciseID($0) })
+        // Imported community content is available for explicit editing, but
+        // is never silently promoted into an automatically generated recipe.
         let availableIDs = Set(library.filter {
-            !excludedIDs.contains(ATHLTHCoachPreferences.canonicalExerciseID($0.id))
+            $0.exercise.sharedSourceExerciseID == nil && !excludedIDs.contains(ATHLTHCoachPreferences.canonicalExerciseID($0.id))
         }.map(\.id))
         let excluded = Set((request.excludedMovements ?? []).map(ATHLTHExerciseReferenceResolver.key))
         let unavailable = Set((request.unavailableEquipment ?? []).map(ATHLTHExerciseReferenceResolver.key))
@@ -2732,7 +2734,7 @@ final class AIProgramService {
         // Keep the main-actor library access and recipe validation intact,
         // but give UI rendering and cancellation a chance between batches.
         if !composeSingleWorkout && !sessionFocus.isSpecific {
-            for (index, workout) in savedWorkouts.enumerated() {
+            for (index, workout) in savedWorkouts.enumerated() where workout.sharedSourceOwnerID == nil && workout.sharedSourceSessionID == nil {
                 if index.isMultiple(of: 8) {
                     try await Task.sleep(nanoseconds: 1_000_000)
                 }

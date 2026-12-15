@@ -7083,8 +7083,10 @@ struct LibraryFavoritesView: View {
             workoutCatalog: workoutLibrary.entries,
             saved: ATHLTHWorkoutMainSectionLibrary.explicitExercises(userID: owner)
         )
-        eligibleCompoundIDs = Set(items.map(\.id))
-        ownedCompoundIDs = Set(items.filter(\.isPersonal).map(\.id))
+        let blockedWorkouts = Set(session.savedWorkoutTemplates.filter { social.isMarketplaceCreatorBlocked($0.sharedSourceOwnerID) }.map(\.id))
+        let allowed = items.filter { blockedWorkouts.isDisjoint(with: $0.sourceIDs) }
+        eligibleCompoundIDs = Set(allowed.map(\.id))
+        ownedCompoundIDs = Set(allowed.filter(\.isPersonal).map(\.id))
         compoundAccount = owner
     }
 

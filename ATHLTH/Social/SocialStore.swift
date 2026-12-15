@@ -66,9 +66,20 @@ final class SocialStore: ObservableObject {
     private var ownPublishedWorkoutsGeneration = UUID()
     @Published private(set) var blockedUsers: [SocialBlockedUser] = []
     @Published private(set) var marketplaceBlockedCreatorIDs: Set<UUID> = []
+    private var marketplaceBlockAccountID: UUID?
+
+    private func loadMarketplaceBlockCache(_ owner: UUID) {
+        guard marketplaceBlockAccountID != owner else { return }
+        marketplaceBlockAccountID = owner
+        marketplaceBlockedCreatorIDs = AccountLocalStorage.read(Set<UUID>.self, name: "marketplaceBlockedCreators.v1", userID: owner) ?? []
+    }
+    private func persistMarketplaceBlockCache(_ owner: UUID) {
+        guard marketplaceBlockAccountID == owner, service.currentUserID == owner else { return }
+        AccountLocalStorage.write(marketplaceBlockedCreatorIDs, name: "marketplaceBlockedCreators.v1", userID: owner)
+    }
 
     func isMarketplaceCreatorBlocked(_ id: UUID?) -> Bool {
-        guard let id else { return false }
+        guard let id, marketplaceBlockAccountID == service.currentUserID else { return false }
         return marketplaceBlockedCreatorIDs.contains(id)
     }
     @Published private(set) var mutedUserIDs: Set<UUID> = []
@@ -364,6 +375,7 @@ final class SocialStore: ObservableObject {
             return
         }
 
+        loadMarketplaceBlockCache(currentUserID)
         guard !isRefreshing else { return }
 
         isRefreshing = true
@@ -445,7 +457,10 @@ final class SocialStore: ObservableObject {
                 blockedUsers = blocked
             }
             let creatorIDs = Set(blocked.map { $0.profile.userID })
-            if marketplaceBlockedCreatorIDs != creatorIDs { marketplaceBlockedCreatorIDs = creatorIDs }
+            if marketplaceBlockAccountID == currentUserID, service.currentUserID == currentUserID {
+                if marketplaceBlockedCreatorIDs != creatorIDs { marketplaceBlockedCreatorIDs = creatorIDs }
+                persistMarketplaceBlockCache(currentUserID)
+            }
             if mutedUserIDs != muted {
                 mutedUserIDs = muted
             }
@@ -1048,7 +1063,11 @@ final class SocialStore: ObservableObject {
 
         do {
             try await service.blockUser(userID)
-            marketplaceBlockedCreatorIDs.insert(userID)
+            if let owner = service.currentUserID {
+                loadMarketplaceBlockCache(owner)
+                marketplaceBlockedCreatorIDs.insert(userID)
+                persistMarketplaceBlockCache(owner)
+            }
             NotificationCenter.default.post(name: .athlthMarketplaceBlockDidChange, object: userID)
             profileCache[userID] = nil
             followerIDs.remove(userID)
@@ -1066,7 +1085,11 @@ final class SocialStore: ObservableObject {
 
         do {
             try await service.unblockUser(userID)
-            marketplaceBlockedCreatorIDs.remove(userID)
+            if let owner = service.currentUserID {
+                loadMarketplaceBlockCache(owner)
+                marketplaceBlockedCreatorIDs.remove(userID)
+                persistMarketplaceBlockCache(owner)
+            }
             await refresh()
             NotificationCenter.default.post(name: .athlthMarketplaceInteractionDidChange, object: nil)
         } catch {
@@ -4365,6 +4388,7 @@ final class SocialStore: ObservableObject {
         ownPublishedWorkoutsHasMore = false
         blockedUsers = []
         marketplaceBlockedCreatorIDs = []
+        marketplaceBlockAccountID = nil
         mutedUserIDs = []
         inboxEvents = []
         syncApplicationIconBadge()

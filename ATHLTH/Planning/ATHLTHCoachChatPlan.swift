@@ -217,7 +217,7 @@ enum ATHLTHCoachChatPlanFactory {
         let weekdays = intake.sessionsPerWeek == 2 ? [1, 4] : intake.sessionsPerWeek == 3 ? [1, 3, 5] : [1, 3, 5, 7]
         let allowedIDs = library.map { Set($0.map(\.id)) }
         let blocked = Set(excludedExerciseIDs.map { ATHLTHCoachPreferences.canonicalExerciseID($0) })
-        let eligibleLibrary = library?.filter { !blocked.contains(ATHLTHCoachPreferences.canonicalExerciseID($0.id)) }
+        let eligibleLibrary = library?.filter { $0.exercise.sharedSourceExerciseID == nil && !blocked.contains(ATHLTHCoachPreferences.canonicalExerciseID($0.id)) }
         let custom = eligibleLibrary?.filter { $0.source == .custom } ?? []
         let favorites = eligibleLibrary?.filter { favoriteExerciseIDs.contains($0.id) } ?? []
         let names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
