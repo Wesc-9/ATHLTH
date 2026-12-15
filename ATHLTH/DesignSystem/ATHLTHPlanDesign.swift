@@ -85,7 +85,7 @@ extension View {
 /// content and accessibility contrast always take priority over blur effects.
 struct ATHLTHPlanSurface<Content: View>: View {
     var highlighted = false
-    var ghost = true
+    var ghost = false
     var density: ATHLTHPlanDesign.Density = .comfortable
     @ViewBuilder var content: Content
 
@@ -101,7 +101,7 @@ struct ATHLTHPlanSurface<Content: View>: View {
                     LinearGradient(
                         colors: [
                             ATHLTHPlanDesign.surface,
-                            ghost ? ATHLTHTheme.cardWarm.opacity(0.38) : .white
+                            ghost ? ATHLTHTheme.cardWarm : ATHLTHPlanDesign.surface
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
