@@ -488,3 +488,5 @@ ATHLTH 3.2.4 build 165 — user-authorized overnight TestFlight upload 2026-12-1
 ATHLTH 3.2.4 build 165 — authorized retry 2026-12-15 after confirmed Swift catch shadowing in TrainingLibraryHomeView.refreshListing (iPhone and hybrid compile failures). Prior TestFlight run 49442199879 failed release checks and skipped upload. Keep all six exact-commit gates, signing and archive validation; no build bump or bypass.
 
 ATHLTH 3.2.4 build 165 — user-authorized gated retry 2026-12-15 after correcting legacy gait, Coach native cardio validation, relay recovery, preview parity and personal target reset; update verified design fixtures and inject real profile dependencies. Earlier runs 49442199879 and 49446958545 skipped upload. Preserve all six exact-commit gates, full UI performance coverage, archive, signing and Apple validation. No bypass or public release.
+
+ATHLTH 3.3.0 build 166 — user-authorized TestFlight upload 2026-12-15. Preserve all six exact-commit release gates, signing, archive and Apple validation; no bypass or public release. Keep earlier releases unchanged.
