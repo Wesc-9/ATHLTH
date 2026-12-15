@@ -1919,7 +1919,7 @@ struct DirectMessageThreadView: View {
             if let target = replyTarget {
                 HStack(spacing: 10) {
                     RoundedRectangle(cornerRadius: 2)
-                        .fill(ATHLTHTheme.accentDeep).frame(width: 3)
+                        .fill(ATHLTHTheme.accentDeep).frame(width: 3, height: 32)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(target.senderID == draftOwner
                             ? ATHLTHLocalization.choose(english: "Reply to yourself", norwegian: "Svar til deg selv")
@@ -4441,7 +4441,7 @@ private struct MessageBubble: View {
                                 HStack(spacing: 8) {
                                     RoundedRectangle(cornerRadius: 2)
                                         .fill(isMine ? Color.white.opacity(0.7) : ATHLTHTheme.accentDeep)
-                                        .frame(width: 3)
+                                        .frame(width: 3, height: 32)
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(label).font(.caption.weight(.semibold))
                                         Text(replyOriginal.map(ATHLTHDirectMessagePresentationPolicy.replyExcerpt)
