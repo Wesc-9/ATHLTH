@@ -1024,24 +1024,20 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
     /// An explicit inactive Watch response also ends a stale live mirror.
     /// Ignore inactive messages from before this workout started.
     func reconcileInactiveWatchActivity(_ activity: WatchWorkoutActivityState) {
-        guard var current = snapshot,
-              hasActiveMirroredWorkout,
-              ATHLTHWorkoutMirrorContinuity.acceptsInactiveWatchActivity(
-                  snapshot: current, activity: activity
-              )
-        else { return }
+        guard var current = snapshot, hasActiveMirroredWorkout else { return }
+        let discarded = ATHLTHWorkoutMirrorContinuity.acceptsDiscardedWatchActivity(snapshot: current, activity: activity)
+        guard discarded || (activity.discardedWorkoutID == nil &&
+              ATHLTHWorkoutMirrorContinuity.acceptsInactiveWatchActivity(snapshot: current, activity: activity)) else { return }
         // Activity state proves the Watch is no longer recording, not that
         // the final HealthKit workout was persisted. Do not turn a pending
         // mirror into a completed workout or accidentally finish the
         // corresponding iPhone strength log before its Watch result.
-        current.state =
-            ATHLTHWorkoutMirrorContinuity.stateAfterInactiveWatchActivity(current)
-        current.capturedAt = activity.updatedAt
+        current.state = discarded ? .failed : ATHLTHWorkoutMirrorContinuity.stateAfterInactiveWatchActivity(current)
+        current.capturedAt = max(current.capturedAt, activity.updatedAt)
         snapshot = current
-        connectionText = ATHLTHLocalization.choose(
-            english: "Finishing Apple Watch workout",
-            norwegian: "Avslutter Apple Watch-økt"
-        )
+        connectionText = discarded
+            ? ATHLTHLocalization.choose(english: "Workout discarded", norwegian: "Økten er forkastet")
+            : ATHLTHLocalization.choose(english: "Finishing Apple Watch workout", norwegian: "Avslutter Apple Watch-økt")
         // Ending also dismisses the exact matching Live Activity so that
         // the lock screen never shows a workout timer still running.
         ATHLTHSurfaceCoordinator.syncLiveActivity(with: current)

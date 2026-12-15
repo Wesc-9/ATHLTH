@@ -278,25 +278,21 @@ struct WatchRunWorkoutExperienceView: View {
             }
         }
         .confirmationDialog(
-            "End workout?",
+            ATHLTHLocalization.choose(english: "Finish workout?", norwegian: "Avslutte økten?"),
             isPresented: $confirmingEnd,
             titleVisibility: .visible
         ) {
-            Button(
-                "End Workout",
-                role: .destructive
-            ) {
+            Button(ATHLTHLocalization.choose(english: "Finish and save", norwegian: "Avslutt og lagre")) {
                 workoutManager.end()
             }
-
-            Button(
-                "Keep Going",
-                role: .cancel
-            ) {}
+            if workoutManager.canDiscardIndependentWorkout {
+                Button(ATHLTHLocalization.choose(english: "Discard workout", norwegian: "Forkast økten"), role: .destructive) {
+                    workoutManager.discardIndependentWorkout()
+                }
+            }
+            Button(ATHLTHLocalization.choose(english: "Keep going", norwegian: "Fortsett økten"), role: .cancel) {}
         } message: {
-            Text(
-                "ATHLTH will finish and save the workout to Apple Health."
-            )
+            Text(ATHLTHLocalization.choose(english: "Choose whether to save your workout.", norwegian: "Velg om du vil lagre treningsøkten."))
         }
     }
 

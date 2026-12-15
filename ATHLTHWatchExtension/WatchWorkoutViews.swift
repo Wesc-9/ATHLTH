@@ -175,6 +175,7 @@ struct WatchActiveWorkoutView: View {
     @State private var showingStrengthSetOptions = false
     @State private var showingStrengthSkipConfirmation = false
     @State private var showingStrengthWholeWorkoutPauseConfirmation = false
+    @State private var showingIndependentFinishConfirmation = false
 
     var body: some View {
         Group {
@@ -378,6 +379,16 @@ struct WatchActiveWorkoutView: View {
                 $showingStrengthSetOptions
         ) {
             strengthSetOptionsSheet
+        }
+        .confirmationDialog(
+            ATHLTHLocalization.choose(english: "Finish workout?", norwegian: "Avslutte økten?"),
+            isPresented: $showingIndependentFinishConfirmation, titleVisibility: .visible
+        ) {
+            Button(ATHLTHLocalization.choose(english: "Finish and save", norwegian: "Avslutt og lagre")) { workoutManager.end() }
+            if workoutManager.canDiscardIndependentWorkout {
+                Button(ATHLTHLocalization.choose(english: "Discard workout", norwegian: "Forkast økten"), role: .destructive) { workoutManager.discardIndependentWorkout() }
+            }
+            Button(ATHLTHLocalization.choose(english: "Keep going", norwegian: "Fortsett økten"), role: .cancel) {}
         }
         .confirmationDialog(
             ATHLTHLocalization.choose(
@@ -1490,7 +1501,8 @@ struct WatchActiveWorkoutView: View {
             }
 
             Button {
-                workoutManager.end()
+                if workoutManager.canDiscardIndependentWorkout { showingIndependentFinishConfirmation = true }
+                else { workoutManager.end() }
             } label: {
                 Label(
                     "End Workout",

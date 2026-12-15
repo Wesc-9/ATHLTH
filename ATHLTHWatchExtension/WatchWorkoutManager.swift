@@ -60,6 +60,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         WatchWorkoutActivityState?
     private var lastReportedWorkoutActivity:
         WatchWorkoutActivityState?
+    private var lastDiscardedWorkoutID: UUID?
     @Published private(set) var elapsedTime: TimeInterval = 0
     @Published private(set) var heartRate: Double = 0
     @Published private(set) var activeCalories: Double = 0
@@ -4205,7 +4206,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             updatedAt: Date(),
             // Only an actually running/paused HealthKit session proves
             // the remote start, not an allocated but unstarted session.
-            relayRequestID: healthKitActive ? activeRelayRequestID : nil
+            relayRequestID: healthKitActive ? activeRelayRequestID : nil,
+            discardedWorkoutID: active ? nil : lastDiscardedWorkoutID
         )
     }
 
@@ -4321,7 +4323,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 relayRequestID: (
                     workoutSession?.state == .running ||
                     workoutSession?.state == .paused
-                ) ? activeRelayRequestID : nil
+                ) ? activeRelayRequestID : nil,
+                discardedWorkoutID: active ? nil : lastDiscardedWorkoutID
             )
 
         if !force,
@@ -4330,7 +4333,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
            previous.isActive ==
                 activity.isActive,
            previous.title == activity.title,
-           previous.relayRequestID == activity.relayRequestID {
+           previous.relayRequestID == activity.relayRequestID,
+           previous.discardedWorkoutID == activity.discardedWorkoutID {
             return
         }
 
@@ -5078,6 +5082,35 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         workoutSession?.resume()
     }
 
+    /// Only independent Watch recordings can be discarded locally. A linked
+    /// strength journal or remote/social launch requires a coordinated cancel.
+    var canDiscardIndependentWorkout: Bool {
+        isActive && !finishing && !saveNeedsRetry && !recoveryInProgress &&
+        workoutInitiatedLocallyOnWatch && kind != .strength && strengthSession == nil &&
+        activeRelayRequestID == nil && plannedCalendarSessionID == nil &&
+        ghostRaceConfiguration == nil && liveSurfaceContext.challenge == nil &&
+        liveSurfaceContext.liveGhost == nil && liveSurfaceContext.liveShare == nil &&
+        universalWorkoutID != nil && workoutBuilder != nil && workoutSession != nil
+    }
+
+    func discardIndependentWorkout() {
+        guard canDiscardIndependentWorkout, let id = universalWorkoutID,
+              let session = workoutSession, let builder = workoutBuilder,
+              session.state == .running || session.state == .paused else { return }
+        // Detach the original capture first: queued HealthKit callbacks must
+        // not enter the normal finishWorkout/finishRoute persistence path.
+        workoutSession = nil
+        workoutBuilder = nil
+        stopTimer()
+        locationManager.stopUpdatingLocation()
+        locationManager.allowsBackgroundLocationUpdates = false
+        session.end()
+        builder.discardWorkout()
+        lastDiscardedWorkoutID = id
+        self.state = .idle
+        reset()
+    }
+
     func end() {
         // Ignore repeated end taps while HealthKit is finishing the same
         // workout. Finishing and route persistence remain owned by the
@@ -5277,6 +5310,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             errorMessage = WatchWorkoutError.accountSetupRequired.localizedDescription
             return nil
         }
+        lastDiscardedWorkoutID = nil
         if workoutInitiatedLocallyOnWatch {
             activeRelayRequestID = nil
         } else if let staged = pendingRemoteLaunchIdentity(),

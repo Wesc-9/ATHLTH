@@ -197,7 +197,7 @@ struct ATHLTHWorkoutFinishSheet: View {
         } message: {
             Text(ATHLTHLocalization.choose(english: "This workout will not be saved.", norwegian: "Økten blir ikke lagret."))
         }
-        .presentationDetents((simpleMode && dynamicTypeSize.isAccessibilitySize) || onDiscard != nil ? [.large] : [.medium, .large])
+        .presentationDetents(simpleMode && dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .presentationDragIndicator(.visible)
     }
 

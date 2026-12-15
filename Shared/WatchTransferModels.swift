@@ -3151,6 +3151,9 @@ struct WatchWorkoutActivityState: Codable, Hashable {
     let updatedAt: Date
     // Optional for older Watch installations and locally started workouts.
     var relayRequestID: UUID? = nil
+    // Explicit no-save terminal proof for the original Watch recording.
+    // Older Watch installations omit this field.
+    var discardedWorkoutID: UUID? = nil
 
     /// A saved result is authoritative completion evidence. Never clear a
     /// newer recording when an older result arrives late.

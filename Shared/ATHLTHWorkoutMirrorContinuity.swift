@@ -149,6 +149,18 @@ enum ATHLTHWorkoutMirrorContinuity {
         return incoming.capturedAt >= previous.capturedAt
     }
 
+    /// Explicit discard is terminal without ever implying a saved workout.
+    static func acceptsDiscardedWatchActivity(
+        snapshot: WatchWorkoutLiveSnapshot, activity: WatchWorkoutActivityState
+    ) -> Bool {
+        guard !activity.isActive, snapshot.kind != .strength,
+              snapshot.state != .completed, let discardedID = activity.discardedWorkoutID,
+              snapshot.universalWorkoutID == discardedID,
+              let startedAt = snapshot.startedAt,
+              activity.updatedAt.timeIntervalSince1970.isFinite else { return false }
+        return activity.updatedAt >= startedAt
+    }
+
     /// A watch-inactive state ends the visible timer, but it is NOT proof
     /// that HealthKit has finished saving the workout. Only the correlated
     /// terminal Watch result can move the mirrored session to completed.
