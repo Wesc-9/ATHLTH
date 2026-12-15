@@ -52,8 +52,6 @@ final class MessagingStore: ObservableObject {
     private static let maximumMessageWindow = 900
     @Published private(set) var messageWindowLimits: [UUID: Int] = [:]
     private var conversationRefreshInFlight: Set<UUID> = []
-    // Account-scoped, in-memory reading position.
-    private var threadReadingPositions: [UUID: (anchor: String, count: Int)] = [:]
     // Personal reminder only; do not rewrite server read receipts.
     @Published private(set) var manuallyUnreadConversationIDs: Set<UUID> = []
 
@@ -74,20 +72,6 @@ final class MessagingStore: ObservableObject {
         let text: String
     }
     @Published private(set) var composerPreviews: [UUID: ComposerPreview] = [:]
-
-    func threadReadingPosition(in conversationID: UUID, owner: UUID) -> (anchor: String, count: Int)? {
-        guard preferenceAccountID == owner, currentUserID == owner else { return nil }
-        return threadReadingPositions[conversationID]
-    }
-
-    func setThreadReadingPosition(_ anchor: String?, count: Int, in conversationID: UUID, owner: UUID) {
-        guard preferenceAccountID == owner, currentUserID == owner else { return }
-        if let anchor {
-            threadReadingPositions[conversationID] = (anchor, count)
-        } else {
-            threadReadingPositions.removeValue(forKey: conversationID)
-        }
-    }
 
     func observeThreadChanges(owner: UUID, conversation: UUID,
                               onChange: @escaping @MainActor @Sendable () -> Void,
@@ -186,7 +170,6 @@ final class MessagingStore: ObservableObject {
         pendingDirectSends.removeAll()
         directSendsInFlight.removeAll()
         messageWindowLimits.removeAll()
-        threadReadingPositions.removeAll()
         manuallyUnreadConversationIDs.removeAll()
         composerPreviews.removeAll()
         conversationRefreshInFlight.removeAll()
@@ -1081,7 +1064,6 @@ final class MessagingStore: ObservableObject {
     }
 
     func reset() {
-        threadReadingPositions.removeAll()
         manuallyUnreadConversationIDs.removeAll()
         composerPreviews.removeAll()
         conversations = []
