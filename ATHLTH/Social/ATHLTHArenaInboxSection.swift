@@ -21,6 +21,7 @@ struct ATHLTHArenaInboxSection: View {
 
     @State private var entries: [Entry] = []
     @State private var isLoading = false
+    @State private var reloadQueued = false
     @State private var error: String?
 
     private let cloud = ATHLTHArenaCloudService()
@@ -129,6 +130,21 @@ struct ATHLTHArenaInboxSection: View {
             guard filterKey == "all" || filterKey == "groups" else { return }
             await reload()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .athlthCompetitionInvitationConfirmed)) { event in
+            guard event.userInfo?["owner"] as? UUID == session.profile.userID,
+                  event.userInfo?["kind"] as? String == "arena",
+                  let id = event.userInfo?["id"] as? UUID,
+                  let response = event.userInfo?["response"] as? String else { return }
+            if let index = entries.firstIndex(where: { $0.id == id }),
+               let member = entries[index].membership {
+                let old = entries[index]
+                let confirmed = ATHLTHArenaRemoteMember(slotID: member.slotID, seriesID: member.seriesID,
+                    userID: member.userID, response: response, points: member.points, createdAt: member.createdAt)
+                entries[index] = Entry(series: old.series, membership: confirmed,
+                    isGroup: old.isGroup, isReplacement: old.isReplacement)
+            }
+            Task { await reload() }
+        }
         .onChange(of: visible.count) { _, next in
             onVisibleCountChanged(next)
         }
@@ -136,9 +152,16 @@ struct ATHLTHArenaInboxSection: View {
 
     @MainActor
     private func reload() async {
-        guard !isLoading else { return }
+        guard !isLoading else { reloadQueued = true; return }
         isLoading = true
-        defer { isLoading = false }
+        defer {
+            isLoading = false
+            if reloadQueued {
+                reloadQueued = false
+                Task { await reload() }
+            }
+        }
+        let owner = session.profile.userID
         do {
             let series = try await cloud.loadSeries()
             var next: [Entry] = []
@@ -164,6 +187,7 @@ struct ATHLTHArenaInboxSection: View {
                     isReplacement: nominated
                 ))
             }
+            guard !Task.isCancelled, session.profile.userID == owner, !reloadQueued else { return }
             entries = next
             onVisibleCountChanged(visible.count)
             error = nil
