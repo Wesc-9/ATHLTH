@@ -178,6 +178,41 @@ final class ATHLTHRunningLibraryExerciseAdapterTests: XCTestCase {
         }
     }
 
+    func testCanonicalCardioNormalizationPreservesExplicitGaitAndTargets() {
+        for choice in ATHLTHIntervalCardioExercise.allCases {
+            // Deliberately stale display title; authored gait is authoritative.
+            var source = libraryStep(choice.walking ? "Run" : "Walk")
+            source.kind = .run
+            source.phase = .recovery
+            source.activityTag = "active_recovery"
+            source.cardioActivity = choice.walking ? .walking : .running
+            source.treadmillInclinePercent = choice.treadmill ? 3 : nil
+            source.isIndoor = choice.treadmill
+            source.durationSeconds = 90
+            source.targetHeartRateZone = 2
+            source.groupID = UUID()
+            source.groupKind = .intervals
+            let normalized = ATHLTHCardioRecipePolicy.normalize(source)
+            var expected = source
+            expected.exerciseSlug = choice.slug
+            XCTAssertEqual(normalized, expected)
+            XCTAssertEqual(ATHLTHCardioRecipePolicy.normalize(normalized), normalized)
+        }
+    }
+
+    func testPassiveRecoveryDoesNotAcquireAnExerciseOrInventTime() {
+        var source = libraryStep("Recovery")
+        source.kind = .rest
+        source.phase = .recovery
+        source.durationSeconds = nil
+        source.repetitions = nil
+        source.exerciseSlug = nil
+        source.cardioActivity = .running
+        var expected = source
+        expected.cardioActivity = nil
+        XCTAssertEqual(ATHLTHCardioRecipePolicy.normalize(source), expected)
+    }
+
     func testNeverConvertsStrengthOrGroupedExercises() {
         XCTAssertEqual(ATHLTHRunningLibraryExerciseAdapter.adapt(
             libraryStep("Squat")).kind, .exercise)
