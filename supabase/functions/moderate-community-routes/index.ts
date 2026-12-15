@@ -1,0 +1,84 @@
+import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+
+type Review = { item_id: string; revision: number; content: Record<string, unknown> };
+type Decision = "approved" | "manual_review" | "retry";
+const json = (status: number, body: object) => new Response(JSON.stringify(body), {
+  status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+});
+
+function inputForReview(content: Record<string, unknown>): string | null {
+  const title = content.title;
+  if (typeof title !== "string" || !title.trim() || title.length > 300) return null;
+  const fields: string[] = [title];
+  for (const key of ["start_name", "end_name"]) {
+    const value = content[key];
+    if (value == null) continue;
+    if (typeof value !== "string" || value.length > 300) return null;
+    fields.push(value);
+  }
+  const tags = content.tags ?? [];
+  if (!Array.isArray(tags) || tags.length > 30 ||
+      tags.some(t => typeof t !== "string" || t.length > 100)) return null;
+  fields.push(...tags as string[]);
+  const coordinates = content.coordinates;
+  if (!Array.isArray(coordinates) || coordinates.length < 2 ||
+      coordinates.length > 50000 || !coordinates.every(p =>
+        p && typeof p.latitude === "number" && Number.isFinite(p.latitude) &&
+        Math.abs(p.latitude) <= 90 && typeof p.longitude === "number" &&
+        Number.isFinite(p.longitude) && Math.abs(p.longitude) <= 180)) return null;
+  const distance = content.distance_kilometers;
+  if (typeof distance !== "number" || !Number.isFinite(distance) || distance <= 0) return null;
+  // No GPS coordinates, account identifiers or private route data are sent.
+  return fields.join("\n").normalize("NFKC");
+}
+
+async function moderate(text: string, key: string): Promise<Decision> {
+  try {
+    const res = await fetch("https://api.openai.com/v1/moderations", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: "omni-moderation-latest", input: text }),
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!res.ok) return "retry";
+    const payload = await res.json();
+    const result = payload?.results?.[0];
+    if (result?.flagged === true) return "manual_review";
+    if (result?.flagged !== false || !result.categories ||
+        typeof result.categories !== "object" ||
+        Object.keys(result.categories).length < 5 ||
+        Object.values(result.categories).some(v => v !== false)) return "manual_review";
+    return "approved";
+  } catch { return "retry"; }
+}
+
+Deno.serve(async req => {
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+  const token = req.headers.get("x-athlth-worker-token");
+  if (!token || !/^[a-f0-9]{64}$/.test(token)) return json(401, { error: "unauthorized" });
+  const url = Deno.env.get("SUPABASE_URL"), service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const key = Deno.env.get("OPENAI_API_KEY");
+  if (!url || !service) return json(503, { error: "configuration_missing" });
+  const db = createClient(url, service, { auth: { persistSession: false } });
+  const auth = await db.rpc("athlth_route_worker_authorized", { p_token: token });
+  if (auth.error || auth.data !== true) return json(401, { error: "unauthorized" });
+  if (!key) return json(503, { error: "moderation_unavailable" });
+  const claim = await db.rpc("athlth_claim_route_reviews");
+  if (claim.error) return json(503, { error: "claim_failed" });
+  const counts = { approved: 0, manual_review: 0, retry: 0, write_failed: 0 };
+  await Promise.all(((claim.data ?? []) as Review[]).map(async row => {
+    const input = inputForReview(row.content);
+    const decision = input == null ? "manual_review" : await moderate(input, key);
+    const update = decision === "approved"
+      ? { status: "approved", reviewed_at: new Date().toISOString(), reviewer_id: null,
+          auto_review_state: "approved", auto_review_provider: "openai-omni-moderation" }
+      : { auto_review_state: decision, auto_review_provider: input == null ? "route-validation" : "openai-omni-moderation" };
+    const result = await db.from("athlth_marketplace_review_versions").update(update)
+      .eq("source_type", "community_route").eq("item_id", row.item_id)
+      .eq("revision", row.revision).eq("status", "pending").eq("auto_review_state", "processing")
+      .select("item_id");
+    if (result.error) counts.write_failed++;
+    else if (result.data?.length === 1) counts[decision]++;
+  }));
+  return json(200, counts);
+});
