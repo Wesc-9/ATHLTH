@@ -3146,7 +3146,6 @@ final class SocialStore: ObservableObject {
         }
     }
 
-    @discardableResult
     private var challengeInvitationResponsesInFlight: Set<UUID> = []
 
     func respondToChallengeInvitation(challengeID: UUID, participantID: UUID,
@@ -3174,6 +3173,7 @@ final class SocialStore: ObservableObject {
         }
     }
 
+    @discardableResult
     func syncChallenge(
         _ challenge: ATHLTHChallenge
     ) async -> Bool {
