@@ -27,6 +27,25 @@ enum ATHLTHCoachRunningIntelligence {
         let minutes: Int
         let keepDistance: Bool
         let reason: String
+        var purpose: ATHLTHUniversalCoachPolicy.EndurancePreference = .easy
+    }
+
+    /// Conservative product decision, not a biological cutoff. A short gap
+    /// does not erase established running exposure. Distinguish a normal
+    /// return from a harder session; neither is justified by readiness alone.
+    static func recommendedPurpose(experienced: Bool, completed: Int, daysSinceRun: Int?,
+                                   readiness: HomeDailyRecommendationPolicy.Readiness,
+                                   recentRun: Bool, budget: Int, familiarDistance: Bool,
+                                   recoveryUncertain: Bool) -> ATHLTHUniversalCoachPolicy.EndurancePreference {
+        guard experienced, let daysSinceRun, (0...14).contains(daysSinceRun),
+              readiness == .ready || readiness == .balanced,
+              !recentRun, !recoveryUncertain, familiarDistance else { return .easy }
+        // Allow moderate endurance after a short break. Harder controlled
+        // work needs stronger evidence and a more recent running rhythm.
+        if readiness == .ready && completed >= 8 && (3...5).contains(daysSinceRun) && budget >= 25 {
+            return .intervals
+        }
+        return budget >= 20 ? .steady : .easy
     }
 
     static func distanceRecommendation(kilometers: Double?, workouts: [WorkoutSummary],
@@ -94,15 +113,36 @@ enum ATHLTHCoachRunningIntelligence {
         let budget = ATHLTHUniversalCoachPolicy.aerobicBudget(requested: requestedMinutes, evidence: comparison)
         let familiar = comparison?.hasRegularExposure == true
         let keep = kilometers.map { ($0 * 1000) <= (comparison?.longestDistanceMeters ?? 0) } == true && familiar
-        let reason = !familiar
-            ? tr("Recorded running experience is limited, so start with an easy session and build gradually.",
-                 "Løpsgrunnlaget er begrenset, så start med en lett økt og bygg gradvis opp.")
-            : recentRun
-            ? tr("You have run in the last three days. Keep this session easy rather than increasing intensity.",
-                 "Du har løpt de siste tre dagene. Hold denne økten rolig fremfor å øke intensiteten.")
-            : tr("Your recorded running provides a starting point for a controlled easy session.",
-                 "Den registrerte løpserfaringen gir et utgangspunkt for en kontrollert rolig økt.")
-        return .init(walking: false, minutes: budget, keepDistance: keep, reason: reason)
+        let lastRun = workouts.filter {
+            $0.activity == .running && $0.endDate <= now &&
+            $0.startDate <= $0.endDate && $0.duration.isFinite && $0.duration >= 60 &&
+            (indoor == nil || $0.isIndoor == indoor)
+        }.map(\.endDate).max()
+        let daysSinceRun = lastRun.map { Int(now.timeIntervalSince($0) / 86400) }
+        let purpose = recommendedPurpose(experienced: familiar, completed: comparison?.completed ?? 0,
+            daysSinceRun: daysSinceRun, readiness: readiness, recentRun: recentRun,
+            budget: budget, familiarDistance: kilometers == nil || keep,
+            recoveryUncertain: context == nil)
+        let resolved = ATHLTHUniversalCoachPolicy.endurancePurpose(purpose, evidence: comparison)
+        let reason: String
+        switch resolved {
+        case .intervals:
+            reason = tr("Your established running history and recent recovery indicators support considering controlled faster efforts. Keep the efforts submaximal and adjust to how you feel.",
+                "Du har et etablert løpsgrunnlag, og de nyere restitusjonsindikatorene taler for at du kan vurdere kontrollerte fartsdrag. Hold igjen fra maks innsats og tilpass etter dagsformen.")
+        case .steady:
+            reason = tr("Your previous running still counts after a short break. A steady endurance session can be appropriate; you do not have to start over or make up missed training.",
+                "Løpsgrunnlaget ditt teller fortsatt etter en kort pause. En jevn utholdenhetsøkt kan passe; du trenger ikke begynne på nytt eller ta igjen tapt trening.")
+        default:
+            reason = !familiar
+                ? tr("Recorded running experience is limited, so build gradually.", "Løpsgrunnlaget er begrenset, så bygg gradvis opp.")
+                : recentRun
+                ? tr("You have run in the last three days. Consider keeping this session easy.", "Du har løpt de siste tre dagene. Vurder å holde denne økten lett.")
+                : tr("Your recorded running gives a starting point, but the available information does not justify increasing the effort today.", "Du har et registrert løpsgrunnlag, men informasjonen vi har gir ikke grunnlag for å øke intensiteten i dag.")
+        }
+        // Intervals are a separate time-based alternative. Do not silently
+        // change a distance target into a different distance prescription.
+        return .init(walking: false, minutes: budget, keepDistance: keep && resolved != .intervals,
+                     reason: reason, purpose: resolved)
     }
 
     static func distanceAssessment(kilometers: Double, history: [Exposure],

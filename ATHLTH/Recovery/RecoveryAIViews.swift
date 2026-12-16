@@ -2466,13 +2466,22 @@ struct RecoveryCoachView: View {
                 } else if !advice.keepDistance {
                     intake.cardioSetup?.distanceKilometers = nil
                 }
-                intake.enduranceGoal = "easy"
+                // Preserve the shared policy's chosen intensity, except for
+                // incline requests (whose workload is not comparable).
+                intake.enduranceGoal = advice.walking || intake.cardioSetup?.setting == .inclinedTreadmill
+                    ? "easy" : advice.purpose.rawValue
+                if advice.purpose == .intervals && !advice.walking &&
+                    intake.cardioSetup?.setting != .inclinedTreadmill {
+                    intake.cardioSetup?.warmup = true
+                    intake.cardioSetup?.cooldown = true
+                }
                 intake.minutes = max(intake.durationRange.lowerBound, advice.minutes)
                 intake.alternatives = 1
                 recommendationReason = advice.reason
             }
             if intake.cardioSetup?.distanceKilometers != nil {
-                intake.enduranceGoal = "easy"; intake.alternatives = 1
+                if action != .recommended { intake.enduranceGoal = "easy" }
+                intake.alternatives = 1
             }
             messages.append(RecoveryCoachMessage(role: .user, text: action.title))
             var reply = recoveryAIText("Review the workout details. I’ll create a proposal from your choices; nothing is added until you confirm.",
@@ -2483,6 +2492,10 @@ struct RecoveryCoachView: View {
             }
             if let recommendationReason {
                 reply = recommendationReason + " " + recoveryAIText("Confirm the workout setting below.", "Bekreft treningsstedet under.")
+                if intake.enduranceGoal == "intervals" {
+                    reply += " " + recoveryAIText("The recommended intervals are time-based; your original distance remains available through Build workout.",
+                        "De anbefalte dragene er tidsbaserte. Den opprinnelige distansen kan fortsatt velges via Bygg økt.")
+                }
             } else if previous == nil && !source.isEmpty {
                 // Preserve the original user requirement visibly, even if the
                 // deterministic prefill cannot represent every constraint.

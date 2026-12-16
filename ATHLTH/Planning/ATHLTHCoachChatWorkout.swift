@@ -747,8 +747,10 @@ enum ATHLTHCoachChatWorkoutFactory {
                           let evidence = aerobicEvidence[.running],
                           evidence.hasRegularExposure, !evidence.reviewBeforeExtending,
                           km * 1000 <= evidence.longestDistanceMeters else { return [] }
+                    let distancePurpose: ATHLTHUniversalCoachPolicy.EndurancePreference =
+                        intake.enduranceGoal == "steady" ? .steady : .easy
                     var blocks = ATHLTHUniversalCoachPolicy.runningRecipe(requested: intake.minutes,
-                        evidence: evidence, speedFocus: false, purpose: .easy, outdoorsConfirmed: setting == .outdoor)
+                        evidence: evidence, speedFocus: false, purpose: distancePurpose, outdoorsConfirmed: setting == .outdoor)
                     let mains = blocks.indices.filter { blocks[$0].resolvedPhase == .main && blocks[$0].cardioActivity != .walking }
                     guard mains.count == 1, let index = mains.first else { return [] }
                     blocks[index].durationSeconds = nil
@@ -763,7 +765,10 @@ enum ATHLTHCoachChatWorkoutFactory {
                     var workout = PlannedSession(id: UUID(), title: intake.focus.title, kind: .running,
                         scheduledStart: nil, durationMinutes: minutes, targetDistanceKilometers: nil,
                         targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: [], notes: nil)
-                    ATHLTHUnifiedWorkout.apply(blocks: blocks, title: ATHLTHLocalization.choose(english: "Easy distance run", norwegian: "Rolig distanseløp") + " · " + String(format: "%g", km) + " km",
+                    let distanceTitle = distancePurpose == .steady
+                        ? ATHLTHLocalization.choose(english: "Steady distance run", norwegian: "Jevnt distanseløp")
+                        : ATHLTHLocalization.choose(english: "Easy distance run", norwegian: "Rolig distanseløp")
+                    ATHLTHUnifiedWorkout.apply(blocks: blocks, title: distanceTitle + " · " + String(format: "%g", km) + " km",
                         routeID: nil, estimatedMinutes: minutes, to: &workout)
                     guard ATHLTHUniversalCoachPolicy.passesRecipeQualityGate(workout, libraryIDs: Set(library.map(\.id)), maximumMinutes: intake.minutes) else { return [] }
                     return [ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, forTogether: intake.forTogether, requestedMinutes: nil)]

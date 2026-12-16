@@ -213,6 +213,26 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertEqual(intake.cardioSetup?.warmup, false)
     }
 
+    @MainActor func testCoachIntensityRespectsEstablishedFitnessAfterShortBreak() {
+        func purpose(_ days: Int?, _ readiness: HomeDailyRecommendationPolicy.Readiness,
+                     _ recent: Bool = false, _ experienced: Bool = true,
+                     _ uncertain: Bool = false, _ familiarDistance: Bool = true) -> ATHLTHUniversalCoachPolicy.EndurancePreference {
+            ATHLTHCoachRunningIntelligence.recommendedPurpose(experienced: experienced,
+                completed: 10, daysSinceRun: days, readiness: readiness, recentRun: recent,
+                budget: 30, familiarDistance: familiarDistance, recoveryUncertain: uncertain)
+        }
+        XCTAssertEqual(purpose(7, .ready), .steady)
+        XCTAssertEqual(purpose(4, .ready), .intervals)
+        XCTAssertEqual(purpose(4, .balanced), .steady)
+        XCTAssertEqual(purpose(21, .ready), .easy)
+        XCTAssertEqual(purpose(7, .takeItEasy), .easy)
+        XCTAssertEqual(purpose(7, .unavailable), .easy)
+        XCTAssertEqual(purpose(7, .ready, false, false), .easy)
+        XCTAssertEqual(purpose(7, .ready, false, true, true), .easy)
+        XCTAssertEqual(purpose(7, .ready, false, true, false, false), .easy)
+        XCTAssertEqual(purpose(1, .ready, true), .easy)
+    }
+
     @MainActor func testDistanceRecommendationUsesPlannedLoadAndDoesNotExposeMuscleNumbers() {
         let advice = ATHLTHCoachRunningIntelligence.distanceRecommendation(kilometers: 5,
             workouts: [], context: nil, indoor: false, plannedToday: 1, norwegian: true)
