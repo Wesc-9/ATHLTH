@@ -80,3 +80,8 @@ Wang et al. (2023), PMID 37163550, systematic review/meta-analysis of endurance 
 
 ### Muscle-load allocation and missing evidence
 - The existing 14-day display and 42-day baseline retain recorded-session duration and actual completed primary-muscle sets. Allocate exercise minutes by completed-set count, retaining unmapped sets in the denominator; secondary muscle groups receive half the allocation weight of a primary group and never add completed-set counts. Normalize overlapping anatomy labels to one group. This is a conservative app heuristic, not a validated measure of activation, tissue recovery, or injury risk. A neutral soreness entry alone does not imply measured readiness. No changes to clinical thresholds or the reviewed evidence registry.
+
+
+## Coach chat — research-grounded education and proposals
+
+General on-device chat receives the same approved evidence registry principles and limitations as the existing planners. Narrow reviewed distance and resistance-training education replies have deterministic fallback wording and allowlisted source IDs. Other free-text model replies are not independently verified or automatically cited. No live literature fetch, new health upload, or automatic prescription. The existing workout factory and quality gate remain authoritative; limited aerobic evidence may yield fewer distinct alternatives rather than an invented harder workout. The chat and workout preview expose relevant registry references as general principles, not validation of the particular recipe. Registry updates still require maintainer approval and regression tests. Independent professional review and real-device validation remain pending.

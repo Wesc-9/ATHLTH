@@ -229,6 +229,10 @@ enum ATHLTHPrivateHealthInsights {
         let alternate = tr(norwegian,
             "For questions about symptoms, pain or illness, seek qualified healthcare advice. For exercise planning, use ATHLTH's plan tools and adjust intensity to how you feel.",
             "Ved spørsmål om symptomer, smerter eller sykdom, søk råd fra kvalifisert helsepersonell. Bruk planverktøyene i ATHLTH til treningsplanlegging og tilpass intensiteten etter dagsformen.")
+        if context == nil, let reviewed = ATHLTHUniversalCoachPolicy.educationAnswer(question, norwegian: norwegian) {
+            return RecoveryCoachReply(answer: reviewed.answer, quickQuestions: reviewed.questions,
+                                      proposal: nil, evidenceIDs: reviewed.ids)
+        }
         if context == nil, let answer = try await ATHLTHIntelligenceEngine.localGeneralCoachAnswer(
             question: question, norwegian: norwegian, recentQuestions: recentQuestions) {
             return RecoveryCoachReply(answer: answer, quickQuestions: [], proposal: nil)

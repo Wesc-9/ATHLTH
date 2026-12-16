@@ -884,7 +884,15 @@ enum ATHLTHIntelligenceEngine {
                 For medical questions or pain, recommend qualified healthcare advice;
                 for potentially urgent symptoms recommend emergency help.
                 Do not provide extreme exercise or dieting instructions.
+                Use the approved ATHLTH research principles and limitations below.
+                Distinguish general evidence from individual readiness and from product heuristics.
+                If the supplied evidence cannot answer the question, say so rather than inventing a study, citation, dose or certainty.
+                Do not invent links, DOI, study names, or claim that an individual workout is scientifically optimal.
+                Do not prescribe a specific workout or change the user's plan; offer the existing workout builder.
                 Answer concisely in the requested language.
+
+                Approved ATHLTH evidence:
+                \(ATHLTHUniversalCoachPolicy.coachEducationContext)
                 """)
             let context = recentQuestions.suffix(3).map { String($0.prefix(350)) }.joined(separator: "\n")
             let prompt = (norwegian ? "Svar på norsk bokmål. " : "Answer in English. ")

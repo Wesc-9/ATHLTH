@@ -1488,6 +1488,52 @@ enum ATHLTHUniversalCoachPolicy {
             limitation: "Weekly public-health guidance is not a prescription for one workout.")
     ]
 
+    /// Approved principles, not new literature or executable remote instructions.
+    /// Used by general education as well as candidate ranking.
+    static var coachEducationContext: String {
+        evidenceSources.map { source in
+            source.id + ": " + source.principle + " Limitation: " + source.limitation
+        }.joined(separator: "\n")
+    }
+
+    static func references(ids: [String]) -> [EvidenceSource] {
+        let allowed = Set(ids)
+        return evidenceSources.filter { allowed.contains($0.id) }
+    }
+
+    static func generalReferences(mode: ATHLTHCoachMode) -> [String] {
+        switch mode {
+        case .strength: return ["acsm-rt-2026", "exercise-variation-2022"]
+        case .running: return ["running-exposure-2025", "who-activity"]
+        case .walking, .cycling, .rowing, .stairClimber: return ["who-activity"]
+        case .circuit: return ["acsm-rt-2026", "advanced-rt-2026"]
+        default: return []
+        }
+    }
+
+    /// Narrow education fallback. No personal inference or numeric prescription.
+    /// Only attach references to these reviewed, deterministic explanations.
+    static func educationAnswer(_ question: String, norwegian: Bool) -> (answer: String, ids: [String], questions: [String])? {
+        let q = question.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        func tr(_ en: String, _ no: String) -> String { norwegian ? no : en }
+        guard !["skad", "smerte", "vondt", "syk", "feber", "svimmel", "gravid", "injur", "pain", "illness", "dizzy", "pregnan", "chest pain", "brystsmer", "besvim", "faint", "medisin", "medication", "operasjon", "surgery"].contains(where: { q.contains($0) }) else { return nil }
+        let distance = q.range(of: #"\b\d+(?:[.,]\d+)?\s*km\b"#, options: .regularExpression) != nil
+        let running = ["løp", "jogg", "running", "run "].contains { q.contains($0) }
+        if distance && running && !["historikk", "statistikk", "snittpuls", "average heart rate", "history", "report", "rapport"].contains(where: { q.contains($0) }) {
+            return (tr("A run at that distance can be an option if it matches your recent completed running and current capacity. If it is substantially longer than your familiar runs, consider a shorter easy run or run/walk. Without your training history I cannot determine whether that distance suits you today. An easy conversational effort is a reasonable starting option.",
+                       "En løpetur på den distansen kan være et alternativ dersom den passer med det du nylig har løpt og kapasiteten din nå. Hvis den er vesentlig lengre enn de vanlige turene dine, vurder en kortere rolig tur eller en kombinasjon av løp og gange. Uten treningshistorikken din kan jeg ikke avgjøre om distansen passer i dag. Rolig pratetempo kan være et godt utgangspunkt."),
+                    ["running-exposure-2025", "who-activity"],
+                    [tr("How should I adapt the intensity?", "Hvordan bør jeg tilpasse intensiteten?")])
+        }
+        if ["til utmattelse", "til failure", "muskelutmattelse", "training to failure", "train to failure"].contains(where: { q.contains($0) }) {
+            return (tr("Training to muscular failure is not required for strength or muscle growth. Choose repeatable working sets, appropriate effort and enough rest for the goal. More fatigue is not automatically a better workout.",
+                       "Du trenger ikke trene til muskulær utmattelse for å øke styrke eller muskelmasse. Velg arbeidssett du kan gjennomføre med god kvalitet, passende innsats og nok pause for målet ditt. Mer utmattelse gir ikke automatisk en bedre økt."),
+                    ["acsm-rt-2026"],
+                    [tr("How can I choose the right rest?", "Hvordan velger jeg riktig pause?")])
+        }
+        return nil
+    }
+
     static var rankingContext: String {
         "Use athlete-specific goals, repeatable movements, suitable volume, intensity and recovery. Choose appropriate rather than maximal difficulty. " +
         evidenceSources.map(\.principle).joined(separator: " ") +

@@ -139,6 +139,8 @@ struct RecoveryCoachMessage:
     var workoutDrafts: [ATHLTHCoachChatWorkoutDraft]? = nil
     var localPlanReview: ATHLTHCoachLocalPlanReview? = nil
     var followUpQuestions: [String]? = nil
+    var evidenceIDs: [String]? = nil
+    var evidencePolicyVersion: String? = nil
 
     init(
         id: UUID = UUID(),
@@ -153,7 +155,9 @@ struct RecoveryCoachMessage:
         workoutIntake: ATHLTHCoachChatWorkoutIntake? = nil,
         workoutDrafts: [ATHLTHCoachChatWorkoutDraft]? = nil,
         localPlanReview: ATHLTHCoachLocalPlanReview? = nil,
-        followUpQuestions: [String]? = nil
+        followUpQuestions: [String]? = nil,
+        evidenceIDs: [String]? = nil,
+        evidencePolicyVersion: String? = nil
     ) {
         self.id = id
         self.role = role
@@ -168,6 +172,8 @@ struct RecoveryCoachMessage:
         self.workoutDrafts = workoutDrafts
         self.localPlanReview = localPlanReview
         self.followUpQuestions = followUpQuestions
+        self.evidenceIDs = evidenceIDs
+        self.evidencePolicyVersion = evidencePolicyVersion
     }
 }
 
@@ -175,6 +181,7 @@ struct RecoveryCoachReply: Hashable {
     let answer: String
     let quickQuestions: [String]
     let proposal: RecoveryCoachProposal?
+    var evidenceIDs: [String]? = nil
 }
 
 struct RecoveryCoachConversationState:

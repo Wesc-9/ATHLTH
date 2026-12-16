@@ -202,6 +202,20 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         intake.alternatives = 3
         XCTAssertTrue(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: []).isEmpty)
     }
+    @MainActor func testReviewedCoachEducationUsesExistingRegistry() throws {
+        let answer = try XCTUnwrap(ATHLTHUniversalCoachPolicy.educationAnswer("Hva om jeg løper 5 km?", norwegian: true))
+        XCTAssertEqual(Set(answer.ids), Set(["running-exposure-2025", "who-activity"]))
+        XCTAssertTrue(answer.answer.contains("Uten treningshistorikken"))
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.references(ids: answer.ids).count, 2)
+        XCTAssertTrue(ATHLTHUniversalCoachPolicy.references(ids: ["invented-study"]).isEmpty)
+        XCTAssertNil(ATHLTHUniversalCoachPolicy.educationAnswer("Jeg har smerter når jeg løper 5 km", norwegian: true))
+        let message = RecoveryCoachMessage(role: .assistant, text: answer.answer, evidenceIDs: answer.ids,
+            evidencePolicyVersion: ATHLTHUniversalCoachPolicy.evidenceVersion)
+        let decoded = try JSONDecoder().decode(RecoveryCoachMessage.self, from: JSONEncoder().encode(message))
+        XCTAssertEqual(decoded.evidenceIDs, answer.ids)
+        XCTAssertEqual(decoded.evidencePolicyVersion, ATHLTHUniversalCoachPolicy.evidenceVersion)
+    }
+
     @MainActor func testContextualCoachFollowUpsForRunningAdvice() {
         let reply = RecoveryCoachMessage(role: .assistant, text: "En rolig løpetur kan passe.")
         XCTAssertEqual(ATHLTHCoachFollowUpAction.suggestions(for: reply, question: "Hva om jeg løper 5 km?", previousIntake: nil),

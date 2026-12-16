@@ -2342,6 +2342,10 @@ struct RecoveryCoachView: View {
                     )
                 }
 
+                if let ids = message.evidenceIDs, !ids.isEmpty, message.role == .assistant {
+                    ATHLTHCoachEvidenceDisclosure(ids: ids, version: message.evidencePolicyVersion)
+                }
+
                 if message.role == .assistant, messages.last?.id == message.id,
                    !isAsking, !contextualActions(for: message).isEmpty {
                     ATHLTHCoachFollowUpChips(actions: contextualActions(for: message),
@@ -2823,7 +2827,9 @@ struct RecoveryCoachView: View {
                     role: .assistant,
                     text: reply.answer,
                     proposal: reply.proposal,
-                    followUpQuestions: normalizedQuestions(reply.quickQuestions)
+                    followUpQuestions: normalizedQuestions(reply.quickQuestions),
+                    evidenceIDs: reply.evidenceIDs,
+                    evidencePolicyVersion: reply.evidenceIDs == nil ? nil : ATHLTHUniversalCoachPolicy.evidenceVersion
                 )
             )
 
@@ -2991,7 +2997,11 @@ struct RecoveryCoachView: View {
               !historyAllowed || CoachHistoryPermission.isEnabled(userID: owner),
               let index = messages.firstIndex(where: { $0.id == messageID }),
               messages[index].workoutIntake == intake else { return }
-        guard drafts.count == intake.alternatives else {
+        // Evidence-limited cardio may legitimately collapse distinct requests
+        // to the same easy recipe. Show the available valid option rather than
+        // force extra intensity merely to fill the requested number.
+        let isCardio = intake.focus == .running || intake.focus == .walking
+        guard drafts.count == intake.alternatives || (isCardio && !drafts.isEmpty) else {
             errorMessage = intake.treadmillMinutes != nil
                 ? recoveryAIText("Could not build a launchable treadmill and strength combination within your choices.", "Kunne ikke bygge en startklar kombinasjon av tredemølle og styrke innenfor valgene dine.")
                 : intake.hasExerciseConstraints || !intake.activeMuscleGroups.isEmpty
@@ -3020,6 +3030,10 @@ struct RecoveryCoachView: View {
         if estimates.count > 1 {
             reply = recoveryAIText("I prepared \(drafts.count) alternatives. Estimated durations: \(estimates.map(String.init).joined(separator: ", ")) min.",
                 "Jeg har laget \(drafts.count) alternativer. Estimert varighet: \(estimates.map(String.init).joined(separator: ", ")) min.")
+        }
+        if drafts.count < intake.alternatives {
+            reply += "\n\n" + recoveryAIText("The shared training rules only produced \(drafts.count) distinct suitable options for these choices. I have not added harder alternatives just to fill the list.",
+                "De felles treningsreglene fant bare \(drafts.count) ulike passende forslag med disse valgene. Jeg legger ikke til hardere alternativer bare for å fylle listen.")
         }
         if estimates.contains(where: { $0 < intake.minutes - 3 }) {
             let explanation: String
@@ -3090,7 +3104,12 @@ struct RecoveryCoachView: View {
                     "Ingen internettforbindelse. Økten ble laget lokalt på denne enheten."))
         }
         reply += "\n\n" + recoveryAIText("Open the workout to review or customize the actual recipe.", "Åpne økten for å se eller tilpasse det faktiske innholdet.")
-        messages.append(RecoveryCoachMessage(role: .assistant, text: reply, workoutDrafts: drafts))
+        let evidenceIDs = Set(drafts.flatMap { draft in
+            ATHLTHUniversalCoachPolicy.generalReferences(mode: ATHLTHCoachMode.classify(
+                blocks: draft.workout.resolvedWorkoutBlocks, kind: draft.workout.kind))
+        })
+        messages.append(RecoveryCoachMessage(role: .assistant, text: reply, workoutDrafts: drafts,
+            evidenceIDs: evidenceIDs.sorted(), evidencePolicyVersion: ATHLTHUniversalCoachPolicy.evidenceVersion))
         errorMessage = nil
         persistConversation()
     }

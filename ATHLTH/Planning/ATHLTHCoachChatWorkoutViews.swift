@@ -15,6 +15,51 @@ struct ATHLTHCoachWorkoutEvidenceReader<Content: View>: View {
     }
 }
 
+/// Sources refer to reviewed principles, not validation of an individual workout.
+struct ATHLTHCoachEvidenceDisclosure: View {
+    let ids: [String]
+    var version: String? = nil
+
+    var body: some View {
+        let sources = ATHLTHUniversalCoachPolicy.references(ids: ids)
+        if !sources.isEmpty {
+            DisclosureGroup {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(workoutText("Relevant reviewed principles, not proof that this exact workout is optimal or safe for you.",
+                                     "Relevante gjennomgåtte prinsipper, ikke bevis for at akkurat denne økten er optimal eller trygg for deg."))
+                        .font(.caption)
+                    ForEach(sources, id: \.id) { source in
+                        if let url = URL(string: source.url) {
+                            Link(destination: url) {
+                                HStack(alignment: .top, spacing: 8) {
+                                    Text(source.reference + " (\(source.year))")
+                                        .font(.caption.weight(.medium))
+                                    Spacer(minLength: 4)
+                                    Image(systemName: "arrow.up.right").font(.caption2)
+                                }
+                            }
+                        }
+                    }
+                    if let version {
+                        Text(workoutText("Evidence register: ", "Forskningsregister: ") + version)
+                            .font(.caption2)
+                    }
+                    Text(workoutText("Independent professional validation is pending.", "Uavhengig faglig validering gjenstår."))
+                        .font(.caption2)
+                }
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .padding(.top, 8)
+            } label: {
+                Label(workoutText("Research basis", "Forskningsgrunnlag"), systemImage: "book.closed")
+                    .font(.caption.weight(.semibold))
+            }
+            .tint(ATHLTHPlanDesign.accentInk)
+            .padding(10)
+            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
+        }
+    }
+}
+
 /// One presentation for actual workout metadata and optional generated
 /// selection reasoning, used by both guided and standalone proposal review.
 struct ATHLTHCoachWorkoutRationale: View {
@@ -305,6 +350,8 @@ struct ATHLTHCoachChatWorkoutPreview: View {
                     Text(draft.workout.title).font(.system(.largeTitle, design: .serif))
                     Text("\(draft.workout.durationMinutes ?? 0) min").foregroundStyle(.secondary)
                     ATHLTHCoachWorkoutRationale(blocks: draft.workout.resolvedWorkoutBlocks, kind: draft.workout.kind, reason: draft.recipeReason)
+                    ATHLTHCoachEvidenceDisclosure(ids: ATHLTHUniversalCoachPolicy.generalReferences(
+                        mode: ATHLTHCoachMode.classify(blocks: draft.workout.resolvedWorkoutBlocks, kind: draft.workout.kind)))
                     if let durationDescription = draft.durationDescription {
                         Text(durationDescription).font(.subheadline.weight(.medium))
                             .foregroundStyle(ATHLTHTrainDesign.bronze)
