@@ -207,7 +207,7 @@ struct ATHLTHCoachProposalCard: View {
 /// Only the latest answer gets contextual actions. Suggestions are requests,
 /// not permission to mutate the calendar, save a plan or share health data.
 enum ATHLTHCoachFollowUpAction: Hashable, Identifiable {
-    case build, alternatives, adjust, easier, explain, otherIdeas
+    case build, alternatives, adjust, easier, explain, otherIdeas, assessDistance, findRoute
     case question(String)
 
     var id: Self { self }
@@ -219,6 +219,8 @@ enum ATHLTHCoachFollowUpAction: Hashable, Identifiable {
         case .easier: return ATHLTHLocalization.choose(english: "Easier workout", norwegian: "Roligere økt")
         case .explain: return ATHLTHLocalization.choose(english: "Explain more", norwegian: "Fortell mer")
         case .otherIdeas: return ATHLTHLocalization.choose(english: "Other ideas", norwegian: "Andre forslag")
+        case .assessDistance: return ATHLTHLocalization.choose(english: "Use my training data", norwegian: "Vurder med mine data")
+        case .findRoute: return ATHLTHLocalization.choose(english: "Find route", norwegian: "Finn rute")
         case .question(let text): return text
         }
     }
@@ -228,6 +230,8 @@ enum ATHLTHCoachFollowUpAction: Hashable, Identifiable {
         case .alternatives, .otherIdeas: return "square.stack"
         case .adjust: return "slider.horizontal.3"
         case .easier: return "figure.walk"
+        case .assessDistance: return "chart.bar"
+        case .findRoute: return "map"
         case .explain, .question: return "arrow.turn.down.right"
         }
     }
@@ -254,6 +258,11 @@ enum ATHLTHCoachFollowUpAction: Hashable, Identifiable {
                                 "snittpuls", "average heart rate", "rapport", "report",
                                 "utsett", "flytt", "postpone", "reschedule", "slett", "delete"]
             .contains { text.contains($0) }
+        if ATHLTHCoachRunningIntelligence.proposedDistance(question) != nil {
+            return answer.personalDistanceAssessment == true
+                ? [.build, .easier, .findRoute]
+                : [.assessDistance, .build, .findRoute]
+        }
         if training && !unsafeOrReadOnly {
             let cardio = ["løp", "running", " run ", "jogg", "gåtur", "walking"].contains { text.contains($0) }
             let hybrid = ATHLTHCoachChatWorkoutIntake.explicitHybridSplit(question) != nil

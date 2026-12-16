@@ -141,6 +141,7 @@ struct RecoveryCoachMessage:
     var followUpQuestions: [String]? = nil
     var evidenceIDs: [String]? = nil
     var evidencePolicyVersion: String? = nil
+    var personalDistanceAssessment: Bool? = nil
 
     init(
         id: UUID = UUID(),
@@ -157,7 +158,8 @@ struct RecoveryCoachMessage:
         localPlanReview: ATHLTHCoachLocalPlanReview? = nil,
         followUpQuestions: [String]? = nil,
         evidenceIDs: [String]? = nil,
-        evidencePolicyVersion: String? = nil
+        evidencePolicyVersion: String? = nil,
+        personalDistanceAssessment: Bool? = nil
     ) {
         self.id = id
         self.role = role
@@ -174,6 +176,7 @@ struct RecoveryCoachMessage:
         self.followUpQuestions = followUpQuestions
         self.evidenceIDs = evidenceIDs
         self.evidencePolicyVersion = evidencePolicyVersion
+        self.personalDistanceAssessment = personalDistanceAssessment
     }
 }
 

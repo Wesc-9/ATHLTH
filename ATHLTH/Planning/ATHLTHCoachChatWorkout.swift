@@ -307,6 +307,40 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
         }
     }
     // Optional for older persisted chat intake records.
+    enum CardioSetting: String, Codable, CaseIterable {
+        case outdoor, treadmill, inclinedTreadmill
+        var title: String {
+            switch self {
+            case .outdoor: return ATHLTHLocalization.choose(english: "Outdoors", norwegian: "Utendørs")
+            case .treadmill: return ATHLTHLocalization.choose(english: "Treadmill", norwegian: "Tredemølle")
+            case .inclinedTreadmill: return ATHLTHLocalization.choose(english: "Inclined treadmill", norwegian: "Tredemølle med stigning")
+            }
+        }
+    }
+
+    struct CardioSetup: Codable, Hashable {
+        var setting: CardioSetting?
+        var distanceKilometers: Double?
+        var warmup = true
+        var cooldown = true
+        var inclinePercent: Double?
+    }
+    var cardioSetup: CardioSetup? = nil
+
+    mutating func prepareCardioSetup(from question: String) {
+        guard focus == .running || focus == .walking else { cardioSetup = nil; return }
+        guard cardioSetup == nil else { return }
+        let q = question.lowercased()
+        var setup = CardioSetup()
+        if ["tredemølle", "mølle", "treadmill"].contains(where: { q.contains($0) }) {
+            setup.setting = q.contains("stigning") || q.contains("incline") ? .inclinedTreadmill : .treadmill
+        } else if ["utendørs", " ute", "outdoors", "outside"].contains(where: { q.contains($0) }) { setup.setting = .outdoor }
+        setup.distanceKilometers = ATHLTHCoachRunningIntelligence.proposedDistance(question)
+        if q.contains("uten oppvarming") || q.contains("without warmup") { setup.warmup = false }
+        if q.contains("uten avslutning") || q.contains("without cooldown") { setup.cooldown = false }
+        cardioSetup = setup
+    }
+
     var method: Method? = nil
     // Optional and backwards-compatible; stores only the requested goal.
     var strengthGoal: String? = nil
@@ -458,7 +492,7 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
         else if text.contains("arm") || text.contains("biceps") || text.contains("triceps") { intake.focus = .arms }
         else if ["kjerne", "core", "mage", "abs", "abdominal"].contains(where: { text.contains($0) }) { intake.focus = .core }
         else if ["lår", "bein", "legs", "thigh"].contains(where: { text.contains($0) }) { intake.focus = .legs }
-        else if text.contains("løp") || text.contains("running") { intake.focus = .running }
+        else if text.contains("løp") || text.contains("spring") || text.contains("jogg") || text.contains("running") { intake.focus = .running }
         else if text.contains("gåtur") || text.contains("walking") { intake.focus = .walking }
         else if text.contains("helkropp") || text.contains("full body") { intake.focus = .fullBody }
         // Conservative offline fallback for explicit joined muscle names.
@@ -697,6 +731,40 @@ enum ATHLTHCoachChatWorkoutFactory {
             !blocked.contains(ATHLTHCoachPreferences.canonicalExerciseID($0.id))
         }
         if intake.focus == .running || intake.focus == .walking {
+            if let setup = intake.cardioSetup {
+                guard let setting = setup.setting,
+                      setting != .inclinedTreadmill || setup.inclinePercent.map({ $0.isFinite && (0...20).contains($0) }) == true else { return [] }
+                // Exact continuous distance is a separate request, not a time
+                // recipe silently relabelled as kilometers. The shared exposure
+                // gate still controls automatic recommendations.
+                if let km = setup.distanceKilometers {
+                    guard intake.focus == .running, (0.5...50).contains(km),
+                          setting != .inclinedTreadmill,
+                          let evidence = aerobicEvidence[.running],
+                          evidence.hasRegularExposure, !evidence.reviewBeforeExtending,
+                          km * 1000 <= evidence.longestDistanceMeters else { return [] }
+                    var blocks = ATHLTHUniversalCoachPolicy.runningRecipe(requested: intake.minutes,
+                        evidence: evidence, speedFocus: false, purpose: .easy, outdoorsConfirmed: setting == .outdoor)
+                    let mains = blocks.indices.filter { blocks[$0].resolvedPhase == .main && blocks[$0].cardioActivity != .walking }
+                    guard mains.count == 1, let index = mains.first else { return [] }
+                    blocks[index].durationSeconds = nil
+                    blocks[index].distanceMeters = km * 1000
+                    blocks = blocks.filter { (setup.warmup || $0.resolvedPhase != .warmup) && (setup.cooldown || $0.resolvedPhase != .cooldown) }
+                    for i in blocks.indices { blocks[i].isIndoor = setting != .outdoor }
+                    blocks = blocks.enumerated().map { ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1) }
+                    guard let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks),
+                          seconds.isFinite, seconds > 0,
+                          seconds <= Double(ATHLTHUniversalCoachPolicy.aerobicBudget(requested: intake.minutes, evidence: evidence) * 60) else { return [] }
+                    let minutes = Int(ceil(seconds / 60))
+                    var workout = PlannedSession(id: UUID(), title: intake.focus.title, kind: .running,
+                        scheduledStart: nil, durationMinutes: minutes, targetDistanceKilometers: nil,
+                        targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: [], notes: nil)
+                    ATHLTHUnifiedWorkout.apply(blocks: blocks, title: ATHLTHLocalization.choose(english: "Easy distance run", norwegian: "Rolig distanseløp") + " · " + String(format: "%g", km) + " km",
+                        routeID: nil, estimatedMinutes: minutes, to: &workout)
+                    guard ATHLTHUniversalCoachPolicy.passesRecipeQualityGate(workout, libraryIDs: Set(library.map(\.id)), maximumMinutes: intake.minutes) else { return [] }
+                    return [ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, forTogether: intake.forTogether, requestedMinutes: nil)]
+                }
+            }
             // Multiple options are independently generated by the same
             // evidence-limited policy, with distinct recipes only.
             if intake.alternatives > 1 {
@@ -747,6 +815,23 @@ enum ATHLTHCoachChatWorkoutFactory {
                     purpose: ATHLTHUniversalCoachPolicy.endurancePurpose(preference, evidence: aerobicEvidence[mode]))
                 ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title, routeID: nil,
                     estimatedMinutes: minutes, to: &workout)
+            }
+            if let setup = intake.cardioSetup, let setting = setup.setting {
+                var blocks = workout.resolvedWorkoutBlocks.filter {
+                    (setup.warmup || $0.resolvedPhase != .warmup) && (setup.cooldown || $0.resolvedPhase != .cooldown)
+                }
+                for i in blocks.indices where blocks[i].kind == .run {
+                    blocks[i].isIndoor = setting != .outdoor
+                    // Never invent an incline or increase intensity. Apply
+                    // the user's explicit grade only to continuous easy work.
+                    if setting == .inclinedTreadmill && blocks[i].resolvedPhase == .main {
+                        blocks[i].treadmillInclinePercent = setup.inclinePercent
+                    } else { blocks[i].treadmillInclinePercent = nil }
+                }
+                blocks = blocks.enumerated().map { ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1) }
+                guard let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks), seconds.isFinite, seconds > 0 else { return [] }
+                ATHLTHUnifiedWorkout.apply(blocks: blocks, title: workout.title, routeID: nil,
+                    estimatedMinutes: Int(ceil(seconds / 60)), to: &workout)
             }
             guard ATHLTHUniversalCoachPolicy.passesRecipeQualityGate(workout, libraryIDs: Set(library.map(\.id)),
                 maximumMinutes: intake.minutes) else { return [] }

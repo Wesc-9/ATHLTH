@@ -550,6 +550,12 @@ struct RecoveryCoachView: View {
     @State private var selectedCoachProposal: RecoveryCoachProposal?
     @State private var selectedChatPlan: ATHLTHCoachChatPlanDraft?
     @State private var selectedChatWorkout: ATHLTHCoachChatWorkoutDraft?
+    @State private var routeRequest: CoachChatRouteRequest?
+    private struct CoachChatRouteRequest: Identifiable {
+        let id = UUID()
+        let owner: UUID
+        let brief: ATHLTHCoachRouteBrief
+    }
     @State private var selectedLocalPlanReview: ATHLTHCoachLocalPlanReview?
     @State private var showingCoachWorkoutBuilder = false
     @State private var showingCoachPlanBuilder = false
@@ -829,6 +835,7 @@ struct RecoveryCoachView: View {
             selectedCoachProposal = nil
             selectedChatPlan = nil
             selectedChatWorkout = nil
+            routeRequest = nil
             selectedLocalPlanReview = nil
             loadConversationIfNeeded()
             loadCoachConsent()
@@ -839,6 +846,11 @@ struct RecoveryCoachView: View {
                 messages.append(RecoveryCoachMessage(role: .assistant, text: notice))
                 persistConversation()
                 selectedLocalPlanReview = nil
+            }
+        }
+        .sheet(item: $routeRequest.keepingPresentedItemWhenInactive(scenePhase)) { request in
+            if session.signedIn, session.profile.userID == request.owner {
+                ATHLTHCoachRouteGeneratorView(initialBrief: request.brief)
             }
         }
         .sheet(item: $selectedChatWorkout.keepingPresentedItemWhenInactive(scenePhase)) { draft in
@@ -2288,6 +2300,10 @@ struct RecoveryCoachView: View {
                         Task { await generateChatWorkout(confirmed, messageID: message.id) }
                     }, onGenerateWithCloud: { confirmed in
                         Task { await generateChatWorkout(confirmed, messageID: message.id, preferCloud: true) }
+                    }, onFindRoute: { confirmed in
+                        guard session.signedIn, conversationOwnerID == session.profile.userID,
+                              messages.last?.id == message.id else { return }
+                        openCoachRoute(distance: confirmed.cardioSetup?.distanceKilometers, walking: confirmed.focus == .walking)
                     })
                     .disabled(isAsking || intake.submitted)
                 }
@@ -2393,6 +2409,11 @@ struct RecoveryCoachView: View {
               contextualActions(for: answer).contains(action) else { return }
         let source = messages.dropLast().last(where: { $0.role == .user })?.text ?? ""
         switch action {
+        case .assessDistance:
+            shareHealthForNextQuestion = true
+            requestAnswer(source)
+        case .findRoute:
+            openCoachRoute(distance: ATHLTHCoachRunningIntelligence.proposedDistance(source), walking: false)
         case .question(let question):
             requestAnswer(question)
         case .explain:
@@ -2411,6 +2432,10 @@ struct RecoveryCoachView: View {
                 ? messages.dropLast().last?.workoutIntake : nil
             var intake = previous ?? ATHLTHCoachChatWorkoutIntake.prefilled(from: source,
                 preferences: ATHLTHTrainingProfile.load(userID: session.profile.userID).activeCoachPreferences)
+            intake.prepareCardioSetup(from: source)
+            if let setting = intake.cardioSetup?.setting {
+                intake.place = setting == .outdoor ? .outdoors : .gym
+            }
             intake.submitted = false
             intake.rememberPreferences = nil
             intake.date = max(intake.date, Calendar.current.startOfDay(for: Date()))
@@ -2420,7 +2445,12 @@ struct RecoveryCoachView: View {
             if action == .easier {
                 if intake.focus == .running || intake.focus == .walking {
                     intake.enduranceGoal = "easy"
+                    intake.cardioSetup?.distanceKilometers = nil
+                    intake.minutes = max(intake.durationRange.lowerBound, intake.minutes - 10)
                 }
+            }
+            if intake.cardioSetup?.distanceKilometers != nil {
+                intake.enduranceGoal = "easy"; intake.alternatives = 1
             }
             messages.append(RecoveryCoachMessage(role: .user, text: action.title))
             var reply = recoveryAIText("Review the workout details. I’ll create a proposal from your choices; nothing is added until you confirm.",
@@ -2434,15 +2464,27 @@ struct RecoveryCoachView: View {
                 // deterministic prefill cannot represent every constraint.
                 reply += "\n\n" + recoveryAIText("Your request: ", "Utgangspunkt: ") + String(source.prefix(280))
             }
-            if source.range(of: #"\b\d+(?:[.,]\d+)?\s*km\b"#, options: [.regularExpression, .caseInsensitive]) != nil,
-               intake.focus == .running || intake.focus == .walking {
-                reply += "\n\n" + recoveryAIText("This setup uses time. Set the exact distance in the workout editor before starting.",
-                    "Dette oppsettet bruker tid. Legg inn nøyaktig distanse i øktbyggeren før du starter.")
+            if intake.cardioSetup?.distanceKilometers != nil {
+                reply += "\n\n" + recoveryAIText("Choose the setting and whether you want preparation and cooldown. The distance target is retained; the coach checks your permitted training evidence before recommending it.",
+                    "Velg treningssted, oppvarming og avslutning. Distansemålet beholdes, og coachen kontrollerer tilgjengelig treningsgrunnlag før den anbefaler økten.")
             }
             messages.append(RecoveryCoachMessage(role: .assistant, text: reply, workoutIntake: intake))
             errorMessage = nil
             persistConversation()
         }
+    }
+
+    private func openCoachRoute(distance: Double?, walking: Bool) {
+        guard session.signedIn, conversationOwnerID == session.profile.userID else { return }
+        var brief = ATHLTHCoachRouteBrief()
+        brief.selectActivity(walking ? .walking : .running)
+        brief.startMode = .nearby
+        if let distance, (0.8...30).contains(distance) {
+            brief.useDistance = true
+            brief.distanceKilometers = distance
+            brief.maximumDistanceKilometers = nil
+        }
+        routeRequest = CoachChatRouteRequest(owner: session.profile.userID, brief: brief)
     }
 
     private func memoryBinding<T>(_ keyPath: WritableKeyPath<ATHLTHCoachPreferences, T?>) -> Binding<T?> {
@@ -2679,6 +2721,35 @@ struct RecoveryCoachView: View {
                 persistConversation()
                 return
             }
+            if selectedScope == nil, let distance = ATHLTHCoachRunningIntelligence.proposedDistance(clean),
+               !ATHLTHCoachChatWorkoutIntake.isRequest(clean), !ATHLTHCoachRouteIntent.isRequest(clean) {
+                if shareHealthData {
+                    let q = clean.lowercased()
+                    let indoor: Bool? = ["mølle", "innendørs", "treadmill", "indoor"].contains(where: { q.contains($0) }) ? true :
+                        (["utendørs", " ute", "outdoors", "outside"].contains(where: { q.contains($0) }) ? false : nil)
+                    let runs = health.workouts.filter { $0.activity == .running }.map(ATHLTHCoachRunningIntelligence.Exposure.init)
+                    let scheduled = session.standalonePlannedSessions.filter {
+                        $0.cancelledAt == nil && $0.scheduledStart.map { Calendar.current.isDateInToday($0) } == true
+                    }.count
+                    let review = ATHLTHCoachRunningIntelligence.distanceAssessment(kilometers: distance,
+                        history: runs, context: context, indoor: indoor, plannedToday: scheduled,
+                        norwegian: ATHLTHCoachMessageLanguage.responseCode(for: clean) != "en")
+                    messages.append(RecoveryCoachMessage(role: .assistant, text: review,
+                        evidenceIDs: ["running-exposure-2025", "who-activity"],
+                        evidencePolicyVersion: ATHLTHUniversalCoachPolicy.evidenceVersion, personalDistanceAssessment: true))
+                } else {
+                    let norwegian = ATHLTHCoachMessageLanguage.responseCode(for: clean) != "en"
+                    let reviewed = ATHLTHUniversalCoachPolicy.educationAnswer(clean, norwegian: norwegian)
+                    let answer = reviewed?.answer ?? recoveryAIText("The distance may be suitable depending on your recent running and current capacity.", "Distansen kan passe, avhengig av nylig løping og kapasitet.")
+                    messages.append(RecoveryCoachMessage(role: .assistant,
+                        text: answer + "\n\n" + recoveryAIText("Choose Use my training data for a local assessment of your recent running, muscle estimates and available recovery information.",
+                            "Velg Vurder med mine data for en lokal vurdering av løpshistorikk, muskelestimater og tilgjengelig restitusjonsinformasjon."),
+                        evidenceIDs: ["running-exposure-2025", "who-activity"],
+                        evidencePolicyVersion: ATHLTHUniversalCoachPolicy.evidenceVersion))
+                }
+                persistConversation()
+                return
+            }
             let priorPlanQuestion = priorHistory.last(where: { $0.role == .user })?.text
             let continuingPlanQuestion = priorHistory.last?.role == .assistant &&
                 priorHistory.last?.planIntake == nil && priorHistory.last?.chatPlanDraft == nil &&
@@ -2750,13 +2821,19 @@ struct RecoveryCoachView: View {
                         reply += "\n\n" + recoveryAIText("Some requested details cannot be represented automatically. Check the choices and add any missing constraints in the workout editor before training.",
                             "Noen av ønskene kan ikke legges inn automatisk. Kontroller valgene og legg inn eventuelle manglende krav i øktbyggeren før du trener.")
                     }
+                    intake.prepareCardioSetup(from: clean)
+                    if let setting = intake.cardioSetup?.setting { intake.place = setting == .outdoor ? .outdoors : .gym }
+                    if intake.cardioSetup?.distanceKilometers != nil { intake.enduranceGoal = "easy"; intake.alternatives = 1 }
                     messages.append(RecoveryCoachMessage(role: .assistant, text: reply, workoutIntake: intake))
                     persistConversation()
                     return
                 }
             } else if explicitWorkout && !planAdjustment {
-                let intake = ATHLTHCoachChatWorkoutIntake.prefilled(from: clean,
+                var intake = ATHLTHCoachChatWorkoutIntake.prefilled(from: clean,
                     preferences: ATHLTHTrainingProfile.load(userID: requestOwnerID).activeCoachPreferences)
+                intake.prepareCardioSetup(from: clean)
+                if let setting = intake.cardioSetup?.setting { intake.place = setting == .outdoor ? .outdoors : .gym }
+                if intake.cardioSetup?.distanceKilometers != nil { intake.enduranceGoal = "easy"; intake.alternatives = 1 }
                 messages.append(RecoveryCoachMessage(role: .assistant,
                     text: recoveryAIText("Review the workout choices before generating.", "Se gjennom øktvalgene før jeg lager et forslag."),
                     workoutIntake: intake))
@@ -2931,7 +3008,11 @@ struct RecoveryCoachView: View {
         // PCC is a separately confirmed, non-history-based request.
         let cloudRequested = preferCloud && ATHLTHNetworkAvailability.permitsNetworkAttempt
         let historyAllowed = !preferCloud && intake.forTogether != true && CoachHistoryPermission.isEnabled(userID: owner)
-        let evidence = historyAllowed ? ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: health.workouts) : [:]
+        let eligibleWorkouts = historyAllowed ? health.workouts.filter { workout in
+            guard let setting = intake.cardioSetup?.setting, workout.activity == .running || workout.activity == .walking else { return true }
+            return workout.isIndoor == (setting != .outdoor)
+        } : []
+        let evidence = ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: eligibleWorkouts)
         let library = exerciseLibrary.selectableExercises
         let favorites = coachFavorites.coachExerciseIDs(for: owner)
         let exclusions = ATHLTHCoachPreferences.excludedIDs(for: owner)
@@ -3002,7 +3083,10 @@ struct RecoveryCoachView: View {
         // force extra intensity merely to fill the requested number.
         let isCardio = intake.focus == .running || intake.focus == .walking
         guard drafts.count == intake.alternatives || (isCardio && !drafts.isEmpty) else {
-            errorMessage = intake.treadmillMinutes != nil
+            errorMessage = intake.cardioSetup?.distanceKilometers != nil
+                ? recoveryAIText("The exact distance did not fit the recorded exposure and estimated time budget. Enable Coach History if desired, increase the time budget if appropriate, or choose an easier time-based workout. Route discovery is also available for self-directed routes.",
+                    "Distansen passet ikke med registrert løpserfaring og tidsrammen. Aktiver Coach-historikk om ønskelig, juster tidsrammen dersom det passer, eller velg en roligere tidsbasert økt. Du kan også finne en rute for selvvalgt trening.")
+                : intake.treadmillMinutes != nil
                 ? recoveryAIText("Could not build a launchable treadmill and strength combination within your choices.", "Kunne ikke bygge en startklar kombinasjon av tredemølle og styrke innenfor valgene dine.")
                 : intake.hasExerciseConstraints || !intake.activeMuscleGroups.isEmpty
                 ? recoveryAIText("The requested exercises or muscle groups could not all be included within the confirmed time, equipment and quality rules. Check exact library names or change the choices.",

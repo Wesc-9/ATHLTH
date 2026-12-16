@@ -6,6 +6,86 @@ import Foundation
 enum ATHLTHCoachRunningIntelligence {
     /// Recorded exposure only. Similar environment does not establish
     /// equivalent terrain, effort, weather, route or fitness.
+    /// Recognize one explicit distance, not a range, pace or medical question.
+    static func proposedDistance(_ question: String) -> Double? {
+        let q = question.lowercased()
+        guard ["løp", "spring", "jogg", "running", "run "].contains(where: { q.contains($0) }),
+              !["skad", "smerte", "vondt", "syk", "feber", "svimmel", "gravid", "injur", "pain", "illness", "dizzy", "pregnan", "history", "historikk", "statistikk", "rapport", "report", "snittpuls", "average heart rate"].contains(where: { q.contains($0) }),
+              q.range(of: #"\d\s*[-–—]\s*\d"#, options: .regularExpression) == nil,
+              let regex = try? NSRegularExpression(pattern: #"(?<![/\d:])\b(\d+(?:[.,]\d+)?)\s*km\b(?!/)"#) else { return nil }
+        let matches = regex.matches(in: q, range: NSRange(q.startIndex..., in: q))
+        guard matches.count == 1, let range = Range(matches[0].range(at: 1), in: q),
+              let distance = Double(q[range].replacingOccurrences(of: ",", with: ".")),
+              distance.isFinite, (0.5...50).contains(distance) else { return nil }
+        return distance
+    }
+
+    static func distanceAssessment(kilometers: Double, history: [Exposure],
+                                   context: RecoveryAIContext, indoor: Bool?,
+                                   plannedToday: Int, norwegian: Bool, now: Date = Date()) -> String {
+        func tr(_ en: String, _ no: String) -> String { norwegian ? no : en }
+        let format = NumberFormatter()
+        format.locale = Locale(identifier: norwegian ? "nb_NO" : "en_US")
+        format.maximumFractionDigits = 1
+        func km(_ value: Double) -> String { format.string(from: NSNumber(value: value)) ?? String(value) }
+        var seen = Set<UUID>()
+        let recent = history.filter {
+            $0.valid && $0.end <= now && $0.start >= now.addingTimeInterval(-28 * 86_400) &&
+            (indoor == nil || $0.indoor == indoor) && seen.insert($0.id).inserted
+        }
+        var paragraphs = [tr("Here's how a \(km(kilometers)) km run compares with your available records.",
+                             "Slik ser en løpetur på \(km(kilometers)) km ut sammenlignet med registreringene dine.")]
+        if let longest = recent.compactMap(\.validDistance).max() {
+            paragraphs.append(tr("Last 28 days: \(recent.count) recorded runs; longest recorded distance \(km(longest / 1000)) km.",
+                                 "Siste 28 dager: \(recent.count) registrerte løpeturer. Lengste registrerte distanse: \(km(longest / 1000)) km.") +
+                (kilometers * 1000 > longest
+                 ? tr(" This would exceed your recorded longest run. I would consider a shorter easy session first.", " Dette er lengre enn den lengste registrerte turen. Jeg ville vurdert en kortere rolig økt først.")
+                 : tr(" The distance is within your recorded range, but that does not establish readiness today.", " Distansen er innenfor det du har registrert, men det betyr ikke at du nødvendigvis er klar i dag.")))
+        } else {
+            paragraphs.append(tr("I have no usable recent distance records for this setting. I cannot establish that this distance is familiar.",
+                                 "Jeg har ingen brukbare nyere distanseregistreringer for dette treningsstedet. Jeg kan ikke fastslå om distansen er kjent for deg."))
+        }
+        let environments = indoor.map { [$0] } ?? [false, true]
+        for setting in environments {
+            if let baseline = environmentBaseline(history: recent, indoor: setting, now: now),
+               let pace = baseline.medianObservedPace {
+                let label = setting ? tr("Indoor", "Innendørs") : tr("Outdoor", "Utendørs")
+                paragraphs.append(label + ": " + tr("about \(Int((pace * kilometers / 60).rounded())) min at your median recorded pace (\(baseline.recordedRuns) runs). This is an estimate, not a pace target.",
+                    "ca. \(Int((pace * kilometers / 60).rounded())) min ved medianfarten du har registrert (\(baseline.recordedRuns) turer). Dette er et estimat, ikke et fartsmål."))
+            }
+        }
+        let lowerBody = ["leg", "bein", "ben", "lår", "quadr", "hamstring", "calf", "calves", "legg", "glut", "sete", "hofte", "hip", "adductor"]
+        let relevant = context.muscles.filter { item in
+            lowerBody.contains { item.name.lowercased().contains($0) } &&
+            (0...100).contains(item.recoveryPercent) && item.completedSets > 0
+        }.sorted { $0.recoveryPercent < $1.recoveryPercent }
+        if !relevant.isEmpty {
+            let details = relevant.prefix(3).map { "\($0.name): \($0.recoveryPercent) %" }.joined(separator: " · ")
+            paragraphs.append(tr("Muscle recovery estimates: ", "Estimert muskelrestitusjon: ") + details +
+                tr(". Running primarily loads the legs, calves and hips. These values describe the app’s model, not a direct measurement of muscle fatigue.",
+                   ". Løping belaster særlig bein, legger og hofter. Verdiene er appens estimater, ikke direkte måling av muskeltretthet."))
+        } else {
+            paragraphs.append(tr("No relevant recent lower-body strength-load estimate is available. Running also loads muscles, and missing strength data does not establish recovery.",
+                                 "Jeg har ingen relevant nyere styrkebelastning for beina å vise. Løping belaster også musklene, og manglende styrkedata betyr ikke at du er restituert."))
+        }
+        let iso = ISO8601DateFormatter()
+        if let stamp = context.evidence?.sleepEndedAt.flatMap({ iso.date(from: $0) }),
+           ATHLTHCoachHealthEvidence.valid(stamp, now: now, maxAgeHours: 36),
+           let sleep = context.sleepSeconds, sleep.isFinite, (0...86400).contains(sleep) {
+            paragraphs.append(tr("Recent recorded sleep: \(Int(sleep / 3600)) h \(Int(sleep / 60) % 60) min.",
+                                 "Sist registrerte søvn: \(Int(sleep / 3600)) t \(Int(sleep / 60) % 60) min."))
+        }
+        if let soreness = context.checkIn.overallSoreness, soreness >= 4 {
+            paragraphs.append(tr("You reported substantial soreness. Consider easy movement or rest instead of demanding running.", "Du har rapportert betydelig stølhet. Vurder rolig aktivitet eller hvile fremfor krevende løping."))
+        }
+        if plannedToday > 0 {
+            paragraphs.append(tr("You have \(plannedToday) other planned sessions today. Consider the combined load before adding a run.", "Du har \(plannedToday) andre planlagte økter i dag. Vurder samlet belastning før du legger til en løpetur."))
+        }
+        paragraphs.append(tr("A controlled conversational pace is a reasonable option if you feel well. Stop for concerning symptoms; I cannot confirm medical readiness or predict exactly how your muscles will respond.",
+                             "Rolig pratetempo er et mulig utgangspunkt dersom du føler deg i form. Stopp ved bekymringsfulle symptomer. Jeg kan ikke fastslå medisinsk treningsklarhet eller forutsi nøyaktig hvordan musklene reagerer."))
+        return paragraphs.joined(separator: "\n\n")
+    }
+
     struct Exposure: Equatable {
         let id: UUID
         let start: Date

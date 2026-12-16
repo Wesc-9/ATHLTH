@@ -202,6 +202,17 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         intake.alternatives = 3
         XCTAssertTrue(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: []).isEmpty)
     }
+    func testDistanceSetupKeepsExplicitUserTargetAndEnvironment() {
+        XCTAssertEqual(ATHLTHCoachRunningIntelligence.proposedDistance("Hva om jeg springer 5 km?"), 5)
+        XCTAssertNil(ATHLTHCoachRunningIntelligence.proposedDistance("Hva om jeg løper 3–5 km?"))
+        XCTAssertNil(ATHLTHCoachRunningIntelligence.proposedDistance("Vondt når jeg løper 5 km"))
+        var intake = ATHLTHCoachChatWorkoutIntake.prefilled(from: "Planlegg løping 5 km på tredemølle uten oppvarming")
+        intake.prepareCardioSetup(from: "Planlegg løping 5 km på tredemølle uten oppvarming")
+        XCTAssertEqual(intake.cardioSetup?.setting, .treadmill)
+        XCTAssertEqual(intake.cardioSetup?.distanceKilometers, 5)
+        XCTAssertEqual(intake.cardioSetup?.warmup, false)
+    }
+
     @MainActor func testReviewedCoachEducationUsesExistingRegistry() throws {
         let answer = try XCTUnwrap(ATHLTHUniversalCoachPolicy.educationAnswer("Hva om jeg løper 5 km?", norwegian: true))
         XCTAssertEqual(Set(answer.ids), Set(["running-exposure-2025", "who-activity"]))
@@ -219,7 +230,7 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
     @MainActor func testContextualCoachFollowUpsForRunningAdvice() {
         let reply = RecoveryCoachMessage(role: .assistant, text: "En rolig løpetur kan passe.")
         XCTAssertEqual(ATHLTHCoachFollowUpAction.suggestions(for: reply, question: "Hva om jeg løper 5 km?", previousIntake: nil),
-                       [.build, .alternatives, .easier])
+                       [.assessDistance, .build, .findRoute])
         XCTAssertFalse(ATHLTHCoachFollowUpAction.suggestions(for: reply, question: "Jeg har smerter når jeg løper", previousIntake: nil).contains(.build))
         let form = RecoveryCoachMessage(role: .assistant, text: "Bekreft", workoutIntake: ATHLTHCoachChatWorkoutIntake())
         XCTAssertTrue(ATHLTHCoachFollowUpAction.suggestions(for: form, question: "Løp", previousIntake: nil).isEmpty)
