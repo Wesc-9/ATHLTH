@@ -701,7 +701,7 @@ enum ATHLTHCoachChatWorkoutFactory {
             // evidence-limited policy, with distinct recipes only.
             if intake.alternatives > 1 {
                 let choices = [intake.enduranceGoal ?? "automatic", "easy", "steady", "intervals", "longEasy"]
-                var titles = Set<String>()
+                var signatures = Set<String>()
                 var drafts: [ATHLTHCoachChatWorkoutDraft] = []
                 for purpose in choices {
                     var option = intake
@@ -709,8 +709,14 @@ enum ATHLTHCoachChatWorkoutFactory {
                     option.enduranceGoal = purpose == "automatic" ? nil : purpose
                     if let draft = makeDrafts(option, library: library, history: history,
                         aerobicEvidence: aerobicEvidence, favoriteExerciseIDs: favoriteExerciseIDs,
-                        excludedExerciseIDs: excludedExerciseIDs, recoveryMuscles: recoveryMuscles).first,
-                       titles.insert(draft.workout.title).inserted {
+                        excludedExerciseIDs: excludedExerciseIDs, recoveryMuscles: recoveryMuscles).first {
+                        let signature = draft.workout.resolvedWorkoutBlocks.map { block in
+                            [String(describing: block.kind), block.exerciseSlug ?? "",
+                             String(describing: block.durationSeconds),
+                             String(describing: block.targetEffortRPE),
+                             String(describing: block.groupKind)].joined(separator: "|")
+                        }.joined(separator: ";")
+                        guard signatures.insert(signature).inserted else { continue }
                         drafts.append(draft)
                         if drafts.count == intake.alternatives { break }
                     }

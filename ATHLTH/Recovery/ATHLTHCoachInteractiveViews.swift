@@ -239,7 +239,8 @@ enum ATHLTHCoachFollowUpAction: Hashable, Identifiable {
               answer.planReviewPlanID == nil else { return [] }
         if answer.workoutDrafts?.isEmpty == false {
             guard answer.workoutDrafts?.contains(where: { !$0.used }) == true else { return [] }
-            return previousIntake?.treadmillMinutes != nil ? [.adjust, .explain] : [.alternatives, .adjust, .explain]
+            guard let previousIntake else { return [.explain] }
+            return previousIntake.treadmillMinutes != nil ? [.adjust, .explain] : [.alternatives, .adjust, .explain]
         }
         if answer.proposal != nil { return [.explain] }
         let text = question.lowercased()
@@ -254,7 +255,10 @@ enum ATHLTHCoachFollowUpAction: Hashable, Identifiable {
                                 "utsett", "flytt", "postpone", "reschedule", "slett", "delete"]
             .contains { text.contains($0) }
         if training && !unsafeOrReadOnly {
-            return [.build, .alternatives, .easier]
+            let cardio = ["løp", "running", " run ", "jogg", "gåtur", "walking"].contains { text.contains($0) }
+            let hybrid = ATHLTHCoachChatWorkoutIntake.explicitHybridSplit(question) != nil
+            if hybrid { return [.build, .explain] }
+            return [.build, .alternatives, cardio ? .easier : .explain]
         }
         var result: [Self] = []
         var seen = Set<String>()
@@ -275,7 +279,7 @@ struct ATHLTHCoachFollowUpChips: View {
     var disabled = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        ATHLTHCoachChipLayout(spacing: 6, rowSpacing: 6) {
             ForEach(actions) { action in
                 Button { onSelect(action) } label: {
                     HStack(spacing: 6) {
@@ -286,10 +290,9 @@ struct ATHLTHCoachFollowUpChips: View {
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44, alignment: .leading)
-                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
+                    .background(ATHLTHPlanDesign.surface, in: Capsule())
                     .overlay {
-                        RoundedRectangle(cornerRadius: 14)
-                            .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 1)
+                        Capsule().strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 1)
                     }
                     .contentShape(Rectangle())
                 }

@@ -2379,7 +2379,7 @@ struct RecoveryCoachView: View {
         let history = messages.prefix(index)
         let source = history.last(where: { $0.role == .user })?.text ?? ""
         return ATHLTHCoachFollowUpAction.suggestions(for: answer, question: source,
-            previousIntake: history.reversed().compactMap(\.workoutIntake).first)
+            previousIntake: history.last?.workoutIntake)
     }
 
     @MainActor
@@ -2404,7 +2404,7 @@ struct RecoveryCoachView: View {
             // Clone only the intake that belongs to the displayed workout drafts.
             // For ordinary advice derive a fresh editable intake from the user's words.
             let previous = answer.workoutDrafts?.isEmpty == false
-                ? messages.dropLast().reversed().compactMap(\.workoutIntake).first : nil
+                ? messages.dropLast().last?.workoutIntake : nil
             var intake = previous ?? ATHLTHCoachChatWorkoutIntake.prefilled(from: source,
                 preferences: ATHLTHTrainingProfile.load(userID: session.profile.userID).activeCoachPreferences)
             intake.submitted = false
@@ -2416,13 +2416,20 @@ struct RecoveryCoachView: View {
             if action == .easier {
                 if intake.focus == .running || intake.focus == .walking {
                     intake.enduranceGoal = "easy"
-                } else {
-                    intake.minutes = max(intake.durationRange.lowerBound, intake.minutes - 10)
                 }
             }
             messages.append(RecoveryCoachMessage(role: .user, text: action.title))
             var reply = recoveryAIText("Review the workout details. I’ll create a proposal from your choices; nothing is added until you confirm.",
                 "Se over øktvalgene. Jeg lager forslag ut fra det du velger – ingenting legges til før du bekrefter.")
+            if action == .alternatives {
+                reply = recoveryAIText("Compare two workout proposals based on these choices. Review the setup before I build them.",
+                    "Sammenlign to øktforslag ut fra disse valgene. Se over oppsettet før jeg bygger dem.")
+            }
+            if previous == nil && !source.isEmpty {
+                // Preserve the original user requirement visibly, even if the
+                // deterministic prefill cannot represent every constraint.
+                reply += "\n\n" + recoveryAIText("Your request: ", "Utgangspunkt: ") + String(source.prefix(280))
+            }
             if source.range(of: #"\b\d+(?:[.,]\d+)?\s*km\b"#, options: [.regularExpression, .caseInsensitive]) != nil,
                intake.focus == .running || intake.focus == .walking {
                 reply += "\n\n" + recoveryAIText("This setup uses time. Set the exact distance in the workout editor before starting.",

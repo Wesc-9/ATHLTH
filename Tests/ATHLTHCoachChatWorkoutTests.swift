@@ -202,7 +202,7 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         intake.alternatives = 3
         XCTAssertTrue(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: []).isEmpty)
     }
-    func testContextualCoachFollowUpsForRunningAdvice() {
+    @MainActor func testContextualCoachFollowUpsForRunningAdvice() {
         let reply = RecoveryCoachMessage(role: .assistant, text: "En rolig løpetur kan passe.")
         XCTAssertEqual(ATHLTHCoachFollowUpAction.suggestions(for: reply, question: "Hva om jeg løper 5 km?", previousIntake: nil),
                        [.build, .alternatives, .easier])
@@ -211,7 +211,7 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertTrue(ATHLTHCoachFollowUpAction.suggestions(for: form, question: "Løp", previousIntake: nil).isEmpty)
     }
 
-    func testCoachFollowUpQuestionsRemainAttachedToAnswer() throws {
+    @MainActor func testCoachFollowUpQuestionsRemainAttachedToAnswer() throws {
         let answer = RecoveryCoachMessage(role: .assistant, text: "Hei", followUpQuestions: ["Hva er målet ditt?"])
         let decoded = try JSONDecoder().decode(RecoveryCoachMessage.self, from: JSONEncoder().encode(answer))
         XCTAssertEqual(decoded.followUpQuestions, answer.followUpQuestions)
