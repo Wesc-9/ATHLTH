@@ -1,5 +1,6 @@
 import AVFoundation
 import SwiftUI
+import Combine
 
 @MainActor
 final class ATHLTHAudioCoachPreviewSpeaker:
@@ -200,8 +201,8 @@ struct ATHLTHAudioCoachSettingsView: View {
     }
 }
 
-/// Lists installed high-quality system narrators. Never invents a voice
-/// that iOS cannot play.
+/// Installed high-quality narrators are selectable; known download suggestions
+/// only show system installation guidance and never pretend to be playable.
 struct ATHLTHCoachVoiceChoices: View {
     @Binding var selectedIdentifier: String?
     @Environment(\.scenePhase) private var scenePhase
@@ -237,6 +238,22 @@ struct ATHLTHCoachVoiceChoices: View {
             languageCode: code,
             selectedIdentifier: selectedIdentifier
         )
+    }
+
+    private var missingNorwegianVoices: [String] {
+        let norwegian: Bool
+        switch language {
+        case .norwegian: norwegian = true
+        case .english: norwegian = false
+        case .system:
+            norwegian = ["nb", "nn", "no"].contains(
+                Locale.autoupdatingCurrent.language.languageCode?.identifier.lowercased() ?? ""
+            )
+        }
+        guard norwegian else { return [] }
+        return ["Henrik", "Nora"].filter { name in
+            !voices.contains { $0.name.localizedCaseInsensitiveContains(name) }
+        }
     }
 
     /// Migrate retired provider selections and obsolete local voices to Automatic.
@@ -311,6 +328,41 @@ struct ATHLTHCoachVoiceChoices: View {
                     }
                 )
                 .accessibilityIdentifier("athlth-coach-voice-apple")
+            }
+
+            ForEach(missingNorwegianVoices, id: \.self) { name in
+                Button {
+                    showingVoiceDownloadHelp = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "person.wave.2")
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(name).font(.subheadline.weight(.semibold))
+                                .foregroundStyle(ATHLTHPlanDesign.ink)
+                            Text(ATHLTHLocalization.choose(
+                                english: "Enhanced · Not installed", norwegian: "Forbedret · Ikke installert"
+                            ))
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
+                        Spacer()
+                        Image(systemName: "icloud.and.arrow.down")
+                            .font(.title3)
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    }
+                    .padding(12)
+                    .frame(minHeight: 52)
+                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 14).strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 1)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(ATHLTHLocalization.choose(
+                    english: "Shows system installation instructions", norwegian: "Viser hvordan stemmen installeres i telefoninnstillingene"
+                ))
             }
 
             Button {
@@ -415,7 +467,7 @@ struct ATHLTHCoachVoiceRow: View {
                                 .font(.title2)
                         }
                     }
-                    .frame(width: 40, height: 40)
+                    .frame(width: 44, height: 44)
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
                 }
                 .buttonStyle(.plain)
@@ -431,7 +483,7 @@ struct ATHLTHCoachVoiceRow: View {
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, minHeight: 66)
         .background(
-            selected ? ATHLTHPlanDesign.selectedSurface : Color.white,
+            selected ? ATHLTHPlanDesign.selectedSurface : ATHLTHPlanDesign.surface,
             in: RoundedRectangle(cornerRadius: 14, style: .continuous)
         )
         .overlay {
