@@ -31,19 +31,19 @@ values
 -- discover the same public route until an independent moderator approves it.
 set local role authenticated;
 set local request.jwt.claim.sub='19550000-0000-0000-0000-000000000001';
-do $ begin
+do $route_test$ begin
   if not exists(select 1 from public.athlth_marketplace_review_versions
     where source_type='community_route' and item_id='19550000-0000-0000-0000-000000000011'
     and status='pending')
   then raise exception 'Owner cannot read pending publication status'; end if;
-end $;
+end $route_test$;
 set local request.jwt.claim.sub='19550000-0000-0000-0000-000000000002';
-do $ begin
+do $route_test$ begin
   if exists(select 1 from public.community_routes where id='19550000-0000-0000-0000-000000000011')
   or exists(select 1 from public.explore_route_overviews(63.39,63.41,10.39,10.41,100) x
     where x->>'id'='19550000-0000-0000-0000-000000000011')
   then raise exception 'Pending public route leaked in Explore'; end if;
-end $;
+end $route_test$;
 reset role;
 
 -- Approve disposable fixtures before exercising the visibility policies.
