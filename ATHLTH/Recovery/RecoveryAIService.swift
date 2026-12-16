@@ -138,6 +138,7 @@ struct RecoveryCoachMessage:
     var workoutIntake: ATHLTHCoachChatWorkoutIntake? = nil
     var workoutDrafts: [ATHLTHCoachChatWorkoutDraft]? = nil
     var localPlanReview: ATHLTHCoachLocalPlanReview? = nil
+    var followUpQuestions: [String]? = nil
 
     init(
         id: UUID = UUID(),
@@ -151,7 +152,8 @@ struct RecoveryCoachMessage:
         chatPlanDraft: ATHLTHCoachChatPlanDraft? = nil,
         workoutIntake: ATHLTHCoachChatWorkoutIntake? = nil,
         workoutDrafts: [ATHLTHCoachChatWorkoutDraft]? = nil,
-        localPlanReview: ATHLTHCoachLocalPlanReview? = nil
+        localPlanReview: ATHLTHCoachLocalPlanReview? = nil,
+        followUpQuestions: [String]? = nil
     ) {
         self.id = id
         self.role = role
@@ -165,6 +167,7 @@ struct RecoveryCoachMessage:
         self.workoutIntake = workoutIntake
         self.workoutDrafts = workoutDrafts
         self.localPlanReview = localPlanReview
+        self.followUpQuestions = followUpQuestions
     }
 }
 

@@ -91,7 +91,7 @@ struct ATHLTHCoachStarterActions: View {
                         .padding(.horizontal, 11)
                         .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
                         .background(
-                            .white.opacity(0.94),
+                            ATHLTHPlanDesign.surface,
                             in: RoundedRectangle(cornerRadius: 14)
                         )
                         .overlay {
@@ -200,5 +200,103 @@ struct ATHLTHCoachProposalCard: View {
             RoundedRectangle(cornerRadius: 20)
                 .stroke(ATHLTHPlanDesign.accentInk.opacity(0.18), lineWidth: 1)
         }
+    }
+}
+
+
+/// Only the latest answer gets contextual actions. Suggestions are requests,
+/// not permission to mutate the calendar, save a plan or share health data.
+enum ATHLTHCoachFollowUpAction: Hashable, Identifiable {
+    case build, alternatives, adjust, easier, explain, otherIdeas
+    case question(String)
+
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .build: return ATHLTHLocalization.choose(english: "Build workout", norwegian: "Bygg økt")
+        case .alternatives: return ATHLTHLocalization.choose(english: "Show alternatives", norwegian: "Vis alternativer")
+        case .adjust: return ATHLTHLocalization.choose(english: "Adjust workout", norwegian: "Tilpass økten")
+        case .easier: return ATHLTHLocalization.choose(english: "Easier workout", norwegian: "Roligere økt")
+        case .explain: return ATHLTHLocalization.choose(english: "Explain more", norwegian: "Fortell mer")
+        case .otherIdeas: return ATHLTHLocalization.choose(english: "Other ideas", norwegian: "Andre forslag")
+        case .question(let text): return text
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .build: return "plus.circle"
+        case .alternatives, .otherIdeas: return "square.stack"
+        case .adjust: return "slider.horizontal.3"
+        case .easier: return "figure.walk"
+        case .explain, .question: return "arrow.turn.down.right"
+        }
+    }
+
+    static func suggestions(for answer: RecoveryCoachMessage, question: String,
+                            previousIntake: ATHLTHCoachChatWorkoutIntake?) -> [Self] {
+        guard answer.role == .assistant, answer.workoutIntake == nil, answer.planIntake == nil,
+              answer.chatPlanDraft == nil, answer.localPlanReview == nil,
+              answer.planReviewPlanID == nil else { return [] }
+        if answer.workoutDrafts?.isEmpty == false {
+            guard answer.workoutDrafts?.contains(where: { !$0.used }) == true else { return [] }
+            return previousIntake?.treadmillMinutes != nil ? [.adjust, .explain] : [.alternatives, .adjust, .explain]
+        }
+        if answer.proposal != nil { return [.explain] }
+        let text = question.lowercased()
+        // Classify the user's actual request, not arbitrary AI output.
+        let workoutWords = ["løp", "running", " run ", "jogg", "gåtur", "walking",
+                            "styrke", "strength", "treningsøkt", "workout", "intervall",
+                            "knebøy", "benkpress", "bryst", "leg day", "restitusjonsøkt"]
+        let training = workoutWords.contains { text.contains($0) }
+        let unsafeOrReadOnly = ["skade", "smerte", "brystsmer", "injury", "pain", "dizzy", "svimmel",
+                                "sykdom", "feber", "gravid", "pregnan", "statistikk", "historikk",
+                                "snittpuls", "average heart rate", "rapport", "report",
+                                "utsett", "flytt", "postpone", "reschedule", "slett", "delete"]
+            .contains { text.contains($0) }
+        if training && !unsafeOrReadOnly {
+            return [.build, .alternatives, .easier]
+        }
+        var result: [Self] = []
+        var seen = Set<String>()
+        for raw in answer.followUpQuestions ?? [] {
+            let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard (5...90).contains(text.count), !text.contains("\n"),
+                  text.hasSuffix("?"), seen.insert(text.lowercased()).inserted else { continue }
+            result.append(.question(text))
+            if result.count == 2 { break }
+        }
+        return result.isEmpty ? [.explain, .otherIdeas] : result + [.explain]
+    }
+}
+
+struct ATHLTHCoachFollowUpChips: View {
+    let actions: [ATHLTHCoachFollowUpAction]
+    let onSelect: (ATHLTHCoachFollowUpAction) -> Void
+    var disabled = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(actions) { action in
+                Button { onSelect(action) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: action.symbol).font(.caption.weight(.semibold))
+                        Text(action.title).font(.caption.weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44, alignment: .leading)
+                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 14)
+                            .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 1)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(disabled)
+            }
+        }
+        .accessibilityIdentifier("athlth-coach-contextual-actions")
     }
 }

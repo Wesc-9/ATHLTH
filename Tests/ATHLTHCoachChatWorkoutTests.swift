@@ -202,6 +202,23 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         intake.alternatives = 3
         XCTAssertTrue(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: []).isEmpty)
     }
+    func testContextualCoachFollowUpsForRunningAdvice() {
+        let reply = RecoveryCoachMessage(role: .assistant, text: "En rolig løpetur kan passe.")
+        XCTAssertEqual(ATHLTHCoachFollowUpAction.suggestions(for: reply, question: "Hva om jeg løper 5 km?", previousIntake: nil),
+                       [.build, .alternatives, .easier])
+        XCTAssertFalse(ATHLTHCoachFollowUpAction.suggestions(for: reply, question: "Jeg har smerter når jeg løper", previousIntake: nil).contains(.build))
+        let form = RecoveryCoachMessage(role: .assistant, text: "Bekreft", workoutIntake: ATHLTHCoachChatWorkoutIntake())
+        XCTAssertTrue(ATHLTHCoachFollowUpAction.suggestions(for: form, question: "Løp", previousIntake: nil).isEmpty)
+    }
+
+    func testCoachFollowUpQuestionsRemainAttachedToAnswer() throws {
+        let answer = RecoveryCoachMessage(role: .assistant, text: "Hei", followUpQuestions: ["Hva er målet ditt?"])
+        let decoded = try JSONDecoder().decode(RecoveryCoachMessage.self, from: JSONEncoder().encode(answer))
+        XCTAssertEqual(decoded.followUpQuestions, answer.followUpQuestions)
+        XCTAssertEqual(ATHLTHCoachFollowUpAction.suggestions(for: decoded, question: "Hei", previousIntake: nil),
+                       [.question("Hva er målet ditt?"), .explain])
+    }
+
     @MainActor func testAlternativesUseOnlyAvailableDistinctLibraryIDs() {
         let entries = (1...5).map { number -> ExerciseLibraryEntry in
             let exercise = Exercise(id: UUID(), origin: .publicCatalog, ownerID: nil,

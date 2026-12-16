@@ -1969,7 +1969,9 @@ struct RecoveryCoachView: View {
     private var coachComposer:
         some View {
         VStack(spacing: 8) {
-            // Four quick actions remain visible even with a long chat history.
+            // Contextual next steps belong to the latest answer, not the keyboard.
+            // Keep the full starter grid for a new conversation.
+            if messages.isEmpty {
             ATHLTHCoachStarterActions(
                 onSelect: { action in
                     if action == .createPlan {
@@ -1980,6 +1982,27 @@ struct RecoveryCoachView: View {
                 },
                 isDisabled: isAsking
             )
+            } else {
+                Menu {
+                    ForEach(ATHLTHCoachQuickAction.allCases) { action in
+                        Button {
+                            if action == .createPlan {
+                                requestAnswer(recoveryAIText("Create a training plan for me", "Lag en treningsplan til meg"))
+                            } else if action == .createWorkout {
+                                requestAnswer(recoveryAIText("Plan a workout for me today", "Planlegg en treningsøkt for meg i dag"))
+                            } else { activeQuickWizard = action }
+                        } label: { Label(action.title, systemImage: action.symbol) }
+                    }
+                } label: {
+                    Label(recoveryAIText("Quick actions", "Snarveier"), systemImage: "plus.circle")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .frame(minHeight: 44)
+                }
+                .disabled(isAsking)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+            }
 
             HStack(spacing: 9) {
                 TextField(
@@ -2319,6 +2342,13 @@ struct RecoveryCoachView: View {
                     )
                 }
 
+                if message.role == .assistant, messages.last?.id == message.id,
+                   !isAsking, !contextualActions(for: message).isEmpty {
+                    ATHLTHCoachFollowUpChips(actions: contextualActions(for: message),
+                        onSelect: { action in performFollowUp(action, answerID: message.id) },
+                        disabled: !session.signedIn || conversationOwnerID != session.profile.userID)
+                }
+
                 Text(
                     message.createdAt
                         .formatted(
@@ -2341,6 +2371,66 @@ struct RecoveryCoachView: View {
         .frame(
             maxWidth: .infinity
         )
+        }
+    }
+
+    private func contextualActions(for answer: RecoveryCoachMessage) -> [ATHLTHCoachFollowUpAction] {
+        guard let index = messages.firstIndex(where: { $0.id == answer.id }) else { return [] }
+        let history = messages.prefix(index)
+        let source = history.last(where: { $0.role == .user })?.text ?? ""
+        return ATHLTHCoachFollowUpAction.suggestions(for: answer, question: source,
+            previousIntake: history.reversed().compactMap(\.workoutIntake).first)
+    }
+
+    @MainActor
+    private func performFollowUp(_ action: ATHLTHCoachFollowUpAction, answerID: UUID) {
+        guard !isAsking, session.signedIn, conversationOwnerID == session.profile.userID,
+              let answer = messages.last, answer.id == answerID,
+              contextualActions(for: answer).contains(action) else { return }
+        let source = messages.dropLast().last(where: { $0.role == .user })?.text ?? ""
+        switch action {
+        case .question(let question):
+            requestAnswer(question)
+        case .explain:
+            requestAnswer(recoveryAIText("Explain your last answer in more detail.", "Forklar det siste svaret ditt litt nærmere."))
+        case .otherIdeas:
+            requestAnswer(recoveryAIText("Give me two other relevant suggestions for what we just discussed.", "Gi meg to andre relevante forslag til det vi nettopp snakket om."))
+        case .build, .alternatives, .adjust, .easier:
+            guard aiConsentApproved,
+                  RecoveryCoachConsentPreferences.load(userID: session.profile.userID) != nil else {
+                requestAnswer(recoveryAIText("Plan a workout for me", "Planlegg en økt for meg"))
+                return
+            }
+            // Clone only the intake that belongs to the displayed workout drafts.
+            // For ordinary advice derive a fresh editable intake from the user's words.
+            let previous = answer.workoutDrafts?.isEmpty == false
+                ? messages.dropLast().reversed().compactMap(\.workoutIntake).first : nil
+            var intake = previous ?? ATHLTHCoachChatWorkoutIntake.prefilled(from: source,
+                preferences: ATHLTHTrainingProfile.load(userID: session.profile.userID).activeCoachPreferences)
+            intake.submitted = false
+            intake.rememberPreferences = nil
+            intake.date = max(intake.date, Calendar.current.startOfDay(for: Date()))
+            if action == .alternatives && intake.treadmillMinutes == nil {
+                intake.alternatives = 2
+            } else if action != .adjust { intake.alternatives = 1 }
+            if action == .easier {
+                if intake.focus == .running || intake.focus == .walking {
+                    intake.enduranceGoal = "easy"
+                } else {
+                    intake.minutes = max(intake.durationRange.lowerBound, intake.minutes - 10)
+                }
+            }
+            messages.append(RecoveryCoachMessage(role: .user, text: action.title))
+            var reply = recoveryAIText("Review the workout details. I’ll create a proposal from your choices; nothing is added until you confirm.",
+                "Se over øktvalgene. Jeg lager forslag ut fra det du velger – ingenting legges til før du bekrefter.")
+            if source.range(of: #"\b\d+(?:[.,]\d+)?\s*km\b"#, options: [.regularExpression, .caseInsensitive]) != nil,
+               intake.focus == .running || intake.focus == .walking {
+                reply += "\n\n" + recoveryAIText("This setup uses time. Set the exact distance in the workout editor before starting.",
+                    "Dette oppsettet bruker tid. Legg inn nøyaktig distanse i øktbyggeren før du starter.")
+            }
+            messages.append(RecoveryCoachMessage(role: .assistant, text: reply, workoutIntake: intake))
+            errorMessage = nil
+            persistConversation()
         }
     }
 
@@ -2725,7 +2815,8 @@ struct RecoveryCoachView: View {
                 RecoveryCoachMessage(
                     role: .assistant,
                     text: reply.answer,
-                    proposal: reply.proposal
+                    proposal: reply.proposal,
+                    followUpQuestions: normalizedQuestions(reply.quickQuestions)
                 )
             )
 
