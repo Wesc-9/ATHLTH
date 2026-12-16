@@ -186,6 +186,12 @@ function localizedAlert(
   actorName?: string | null,
   actorUnreadCount = 1,
 ): { title: string; body: string } {
+  if (event.kind === "support_crash_report") {
+    return languageCode === "nb" ? {
+      title: "Ny krasjrapport i ATHLTH",
+      body: "Åpne Rapporter i kontrollsenteret for å undersøke feilen."
+    } : { title: event.title, body: event.message };
+  }
   if (event.kind === "account_new_sign_in") {
     return languageCode === "nb" ? {
       title: "Ny innlogging i ATHLTH",
@@ -691,7 +697,7 @@ Deno.serve(async (req: Request) => {
   // A paid feature access change is an account notice, not social activity.
   // Friend, message and challenge notification mutes must not suppress it.
   const mandatoryPlusGrant = event.kind === "athlth_plus_granted" ||
-    event.kind === "account_new_sign_in";
+    event.kind === "account_new_sign_in" || event.kind === "support_crash_report";
 
   if (
     !mandatoryCommunityEventCancellation &&

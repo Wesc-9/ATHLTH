@@ -2342,7 +2342,9 @@ struct ATHLTHNotificationCenterView: View {
     private func notificationDestination(
         _ item: ATHLTHNotificationItem
     ) -> some View {
-        if item.socialEventKind == ATHLTHPlusGrantNotificationCopy.eventKind {
+        if item.socialEventKind == "support_crash_report" {
+            ATHLTHAdminSupportReportsView()
+        } else if item.socialEventKind == ATHLTHPlusGrantNotificationCopy.eventKind {
             VStack(alignment: .leading, spacing: 18) {
                 Label(
                     ATHLTHLocalization.choose(
