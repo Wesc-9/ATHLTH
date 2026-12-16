@@ -10,6 +10,18 @@ struct ATHLTHCoachVoiceDescriptor: Identifiable, Hashable {
 }
 
 enum ATHLTHCoachVoiceCatalog {
+    /// Coach messages are currently authored in Norwegian and English only.
+    static func supportedLanguageCode(_ code: String) -> String {
+        let base = code.lowercased().split(separator: "-").first.map(String.init) ?? ""
+        return ["nb", "nn", "no"].contains(base) ? "nb" : "en"
+    }
+
+    static func matchesLanguage(_ locale: String, code: String) -> Bool {
+        let base = locale.lowercased().split(separator: "-").first.map(String.init) ?? ""
+        return supportedLanguageCode(code) == "nb"
+            ? ["nb", "nn", "no"].contains(base)
+            : base == "en"
+    }
     /// Premium/enhanced Apple voices only. Basic and novelty/effect voices are
     /// deliberately hidden; Automatic speech remains available independently.
     static func featured(
@@ -17,15 +29,11 @@ enum ATHLTHCoachVoiceCatalog {
         languageCode: String,
         selectedIdentifier: String? = nil
     ) -> [ATHLTHCoachVoiceDescriptor] {
-        let code = languageCode.lowercased()
-        let norwegian = ["nb", "nn", "no"].contains(code)
-        let prefixes = norwegian ? ["nb", "nn", "no"] : [code]
         var shownNames = Set<String>()
 
         let eligible = installed
             .filter { voice in
-                let locale = voice.language.lowercased()
-                return prefixes.contains(where: { locale.hasPrefix($0) })
+                return matchesLanguage(voice.language, code: languageCode)
                     && voice.qualityRank >= 2
                     && !isNovelty(name: voice.name)
             }

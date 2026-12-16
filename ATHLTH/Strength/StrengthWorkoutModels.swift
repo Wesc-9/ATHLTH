@@ -87,6 +87,7 @@ struct StrengthAudioCoachConfiguration:
     var speechVolume: Double = 1.0
     var speechStyle: ATHLTHCoachSpeechStyle? = nil
     var duckOtherAudio = true
+    var muteOtherAudio: Bool? = nil
 
     var announceSetComplete = true
     var announceRestStarted = true
@@ -152,7 +153,8 @@ struct StrengthAudioCoachConfiguration:
         configuration.enabled = enabled
         configuration.language = language
         configuration.duckOtherAudio =
-            duckOtherAudio
+            duckOtherAudio && muteOtherAudio != true
+        configuration.muteOtherAudio = muteOtherAudio
         configuration.voiceIdentifier =
             voiceIdentifier
         configuration.speechRate =
@@ -257,7 +259,8 @@ extension StrengthAudioCoachConfiguration {
         value.speechRate = Double(source.resolvedSpeechRate)
         value.speechVolume = Double(source.resolvedSpeechVolume)
         value.speechStyle = source.speechStyle
-        value.duckOtherAudio = source.shouldDuckOtherAudio
+        value.duckOtherAudio = source.shouldDuckOtherAudio && !source.shouldMuteOtherAudio
+        value.muteOtherAudio = source.muteOtherAudio
         value.announceSetComplete = source.announceStrengthSetComplete ?? false
         value.announceRestStarted = source.announceStrengthRestStarted ?? false
         value.announceRestCountdown = source.announceStrengthRestCountdown ?? false

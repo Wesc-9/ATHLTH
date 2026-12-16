@@ -823,6 +823,8 @@ private struct ATHLTHCoachSettingsSheet: View {
     @State private var output: ATHLTHAudioCoachOutputPreference?
     @State private var page: Page?
     @State private var showingReset = false
+    @ObservedObject private var preview = ATHLTHAudioCoachPreviewSpeaker.shared
+    @Environment(\.scenePhase) private var scenePhase
     let globalScope: Bool
     let onSave: (AudioCoachDraft, ATHLTHAudioCoachOutputPreference?) -> Void
     let onCancel: () -> Void
@@ -920,10 +922,10 @@ private struct ATHLTHCoachSettingsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("Cancel", "Avbryt"), action: onCancel)
+                    Button(tr("Cancel", "Avbryt")) { preview.stop(); onCancel() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("Done", "Ferdig")) { onSave(draft, output) }
+                    Button(tr("Done", "Ferdig")) { preview.stop(); onSave(draft, output) }
                 }
             }
             .safeAreaInset(edge: .bottom) { testBar }
@@ -959,6 +961,9 @@ private struct ATHLTHCoachSettingsSheet: View {
             }
         }
         .tint(ATHLTHTheme.premiumGold)
+        .onDisappear { preview.stop() }
+        .onChange(of: scenePhase) { _, phase in if phase != .active { preview.stop() } }
+        .onChange(of: page) { _, _ in preview.stop() }
     }
 
     private var voiceSummary: String {
@@ -970,7 +975,8 @@ private struct ATHLTHCoachSettingsSheet: View {
 
     private var testBar: some View {
         Button(action: testCoach) {
-            Label(tr("Test Audio Coach", "Test Audio Coach"), systemImage: "speaker.wave.2")
+            Label(preview.isPlaying ? tr("Stop preview", "Stopp lydtest") : tr("Test Audio Coach", "Test Audio Coach"),
+                  systemImage: preview.isPlaying ? "stop.fill" : "speaker.wave.2")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.white)
                 .frame(maxWidth: .infinity, minHeight: 52)
@@ -1074,7 +1080,8 @@ private struct ATHLTHCoachSettingsSheet: View {
                     speechRate: draft.speechRate,
                     speechVolume: draft.speechVolume,
                     duckOtherAudio: draft.duckOtherAudio,
-                    speechStyle: draft.speechStyle
+                    speechStyle: draft.speechStyle,
+                    muteOtherAudio: draft.muteOtherAudio
                 )
                 .accessibilityIdentifier("athlth-coach-unified-voice-list")
             }
@@ -1169,6 +1176,16 @@ private struct ATHLTHCoachSettingsSheet: View {
     private var guidancePage: some View {
         VStack(alignment: .leading, spacing: 14) {
             talkFrequencyCard
+            section(tr("CONTEXTUAL GUIDANCE", "SITUASJONSBASERT VEILEDNING")) {
+                Toggle(tr("Contextual feedback", "Situasjonsbaserte tilbakemeldinger"), isOn: Binding(
+                    get: { draft.smartPrompts.isContextualFeedbackEnabled },
+                    set: { draft.smartPrompts.contextualFeedbackEnabled = $0 }
+                ))
+                .tint(ATHLTHTheme.premiumGold)
+                Text(tr("Optional feedback based on workout context. Planned cues and target alerts keep their own settings.",
+                        "Valgfrie tilbakemeldinger basert på treningssituasjonen. Planlagte beskjeder og målvarsler styres fortsatt separat."))
+                    .font(.caption).foregroundStyle(dim)
+            }
             section(tr("QUIET TIME AND PRIORITY", "STILLEPERIODE OG PRIORITERING")) {
                 Picker(tr("Quiet time after announcements",
                           "Stilleperiode etter varsler"),
@@ -1228,10 +1245,12 @@ private struct ATHLTHCoachSettingsSheet: View {
     }
 
     private func testCoach() {
-        ATHLTHAudioCoachPreviewSpeaker.shared.speak(
+        if preview.isPlaying { preview.stop(); return }
+        preview.speak(
             language: draft.language, voiceIdentifier: draft.voiceIdentifier,
             speechRate: draft.speechRate, speechVolume: draft.speechVolume,
-            duckOtherAudio: draft.duckOtherAudio, speechStyle: draft.speechStyle
+            duckOtherAudio: draft.duckOtherAudio, speechStyle: draft.speechStyle,
+            muteOtherAudio: draft.muteOtherAudio
         )
     }
 

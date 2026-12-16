@@ -9447,21 +9447,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 eventKind: event?.kind
             )
             : text
-        let utterance = AVSpeechUtterance(
-            string: spokenText
+        let utterance = ATHLTHCoachPreferredSystemVoice.utterance(
+            spokenText, selectedIdentifier: audioCoachConfiguration.voiceIdentifier,
+            language: audioCoachConfiguration.language, rate: audioCoachConfiguration.resolvedSpeechRate,
+            volume: audioCoachConfiguration.resolvedSpeechVolume
         )
-
-        utterance.voice = ATHLTHCoachPreferredSystemVoice.resolve(
-            selectedIdentifier: audioCoachConfiguration.voiceIdentifier,
-            language: audioCoachConfiguration.language
-        )
-
-        utterance.rate =
-            audioCoachConfiguration
-                .resolvedSpeechRate
-        utterance.volume =
-            audioCoachConfiguration
-                .resolvedSpeechVolume
 
         let activationGeneration = UUID()
         audioCoachActivationGeneration = activationGeneration

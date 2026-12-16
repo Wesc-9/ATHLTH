@@ -132,38 +132,28 @@ enum ATHLTHCoachSpeechStyle: String, Codable, CaseIterable, Identifiable, Hashab
 
 
 /// Uses the best compatible system voice installed on the actual speaker.
-/// User-selected voices are never overridden. No cloud request is required.
+/// A selected voice is honored when installed, natural and language-compatible.
 enum ATHLTHCoachPreferredSystemVoice {
     static func resolve(
         selectedIdentifier: String?,
         language: WatchAudioCoachLanguage
     ) -> AVSpeechSynthesisVoice? {
+        let code = languageCode(language)
         if let selectedIdentifier,
-           let preferred = AVSpeechSynthesisVoice(identifier: selectedIdentifier) {
+           let preferred = AVSpeechSynthesisVoice(identifier: selectedIdentifier),
+           ATHLTHCoachVoiceCatalog.matchesLanguage(preferred.language, code: code),
+           !ATHLTHCoachVoiceCatalog.isNovelty(name: preferred.name) {
             return preferred
         }
-        let code: String
-        switch language {
-        case .norwegian: code = "nb"
-        case .english: code = "en"
-        case .system:
-            code = Locale.autoupdatingCurrent.language.languageCode?
-                .identifier.lowercased() ?? "en"
+        let norwegian = code == "nb"
+        let preferredLocale = norwegian ? "nb-no" : "en-us"
+        let available = AVSpeechSynthesisVoice.speechVoices().filter {
+            ATHLTHCoachVoiceCatalog.matchesLanguage($0.language, code: code)
         }
-        let norwegian = ["nb", "nn", "no"].contains(code)
-        let prefixes = norwegian ? ["nb", "nn", "no"] : [code]
-        let preferredLocale = norwegian ? "nb-no" :
-            (code == "en" ? "en-us" : code)
-        let available = AVSpeechSynthesisVoice.speechVoices().filter { voice in
-            let locale = voice.language.lowercased()
-            return prefixes.contains { locale.hasPrefix($0) }
-        }
-        // Automatic coaching should never prefer a novelty/effect voice
-        // merely because its identifier sorts first on this iPhone or Watch.
         let natural = available.filter {
             !ATHLTHCoachVoiceCatalog.isNovelty(name: $0.name)
         }
-        let best = (natural.isEmpty ? available : natural).sorted { lhs, rhs in
+        let best = natural.sorted { lhs, rhs in
             if lhs.quality.rawValue != rhs.quality.rawValue {
                 return lhs.quality.rawValue > rhs.quality.rawValue
             }
@@ -172,11 +162,45 @@ enum ATHLTHCoachPreferredSystemVoice {
             if leftExact != rightExact { return leftExact }
             return lhs.identifier < rhs.identifier
         }.first
+        return best ?? AVSpeechSynthesisVoice(language: norwegian ? "nb-NO" : "en-US")
+    }
 
-        return best ?? AVSpeechSynthesisVoice(
-            language: norwegian ? "nb-NO" :
-                (code == "en" ? "en-US" : code)
-        )
+    static func languageCode(_ language: WatchAudioCoachLanguage) -> String {
+        let code: String
+        switch language {
+        case .norwegian: code = "nb"
+        case .english: code = "en"
+        case .system:
+            code = Locale.autoupdatingCurrent.language.languageCode?
+                .identifier.lowercased() ?? "en"
+        }
+        return ATHLTHCoachVoiceCatalog.supportedLanguageCode(code)
+    }
+
+    /// Shared utterance configuration; callers keep their existing event and audio leases.
+    static func utterance(_ text: String, selectedIdentifier: String?,
+                          language: WatchAudioCoachLanguage, rate: Float, volume: Float) -> AVSpeechUtterance {
+        let utterance = AVSpeechUtterance(string: spokenUnits(text, language: language))
+        utterance.voice = resolve(selectedIdentifier: selectedIdentifier, language: language)
+        utterance.rate = rate.isFinite ? min(max(rate, 0.35), 0.65) : 0.48
+        utterance.volume = volume.isFinite ? min(max(volume, 0.2), 1) : 1
+        return utterance
+    }
+
+    /// Expand numeric units for speech only. Do not change displayed/replayed data or cue identity.
+    static func spokenUnits(_ text: String, language: WatchAudioCoachLanguage) -> String {
+        let norwegian = languageCode(language) == "nb"
+        let units = norwegian
+            ? [("km", "kilometer"), ("min", "minutter"), ("s", "sekunder"), ("m", "meter")]
+            : [("km", "kilometers"), ("min", "minutes"), ("s", "seconds"), ("m", "meters")]
+        var result = text
+        for (unit, word) in units {
+            result = result.replacingOccurrences(
+                of: "(?<=\\d)\\s+" + unit + "\\b", with: " " + word,
+                options: [.regularExpression, .caseInsensitive]
+            )
+        }
+        return result
     }
 }
 

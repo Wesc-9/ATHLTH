@@ -2,6 +2,15 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHCoachVoiceCatalogTests: XCTestCase {
+    func testSupportedLanguageMatchesBilingualMessages() {
+        XCTAssertEqual(ATHLTHCoachVoiceCatalog.supportedLanguageCode("nb-NO"), "nb")
+        XCTAssertEqual(ATHLTHCoachVoiceCatalog.supportedLanguageCode("fr-FR"), "en")
+        XCTAssertTrue(ATHLTHCoachVoiceCatalog.matchesLanguage("nn-NO", code: "nb"))
+        XCTAssertTrue(ATHLTHCoachVoiceCatalog.matchesLanguage("en-GB", code: "en"))
+        XCTAssertFalse(ATHLTHCoachVoiceCatalog.matchesLanguage("en-US", code: "nb"))
+        XCTAssertFalse(ATHLTHCoachVoiceCatalog.matchesLanguage("fr-FR", code: "en"))
+    }
+
     private func voice(
         _ name: String, _ locale: String = "en-US",
         _ quality: Int = 2, id: String? = nil

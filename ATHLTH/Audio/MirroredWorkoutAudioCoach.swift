@@ -50,6 +50,7 @@ final class MirroredWorkoutAudioCoach:
 {
     private let synthesizer =
         AVSpeechSynthesizer()
+    private var activeLocalUtteranceID: ObjectIdentifier?
     private let audioOwner = "mirror-\(UUID().uuidString)"
 
     private var configuration:
@@ -451,6 +452,7 @@ final class MirroredWorkoutAudioCoach:
         // Revocation of the phone voice lease must invalidate callbacks from
         // already queued local speech, not merely stop the audio player.
         playbackGeneration = UUID()
+        activeLocalUtteranceID = nil
         pendingLocalReplay = nil
         pendingLocalSpokenEvent = nil
         localSpeechWatchdog?.cancel()
@@ -463,6 +465,7 @@ final class MirroredWorkoutAudioCoach:
     }
 
     func stop() {
+        activeLocalUtteranceID = nil
         localSpeechWatchdog?.cancel()
         localSpeechWatchdog = nil
 
@@ -548,23 +551,19 @@ final class MirroredWorkoutAudioCoach:
         // The countdown is an immediate, deadline-anchored replacement. Any
         // old local cue callbacks must lose their generation.
         playbackGeneration = UUID()
+        activeLocalUtteranceID = nil
         pendingLocalReplay = nil
         pendingLocalSpokenEvent = nil
 
         synthesizer.stopSpeaking(at: .immediate)
         guidanceGate.voiceDidFinish()
-        let utterance = AVSpeechUtterance(string: String(number))
-        utterance.voice = ATHLTHCoachPreferredSystemVoice.resolve(
-            selectedIdentifier: configuration.voiceIdentifier,
-            language: configuration.language
+        let utterance = ATHLTHCoachPreferredSystemVoice.utterance(
+            String(number), selectedIdentifier: configuration.voiceIdentifier,
+            language: configuration.language, rate: max(configuration.resolvedSpeechRate, 0.55),
+            volume: configuration.resolvedSpeechVolume
         )
-        utterance.rate = max(configuration.resolvedSpeechRate, 0.55)
-        utterance.volume = configuration.resolvedSpeechVolume
-        try? ATHLTHSpokenAudioSession.activate(
-            duckOtherAudio: configuration.shouldDuckOtherAudio,
-            muteOtherAudio: configuration.shouldMuteOtherAudio,
-            owner: audioOwner
-        )
+        guard activateLocalAudio() else { return }
+        activeLocalUtteranceID = ObjectIdentifier(utterance)
         synthesizer.speak(utterance)
         watchLocalSpeech(utterance)
     }
@@ -1393,31 +1392,14 @@ final class MirroredWorkoutAudioCoach:
                 eventKind: event?.kind
             )
             : text
-        let utterance =
-            AVSpeechUtterance(
-                string: spokenText
-            )
         let generation = playbackGeneration
-
-        // The mirrored iPhone coach uses the same selected/highest-quality
-        // local voice as live running and the settings preview.
-        utterance.voice = ATHLTHCoachPreferredSystemVoice.resolve(
-            selectedIdentifier: configuration.voiceIdentifier,
-            language: configuration.language
+        let utterance = ATHLTHCoachPreferredSystemVoice.utterance(
+            spokenText, selectedIdentifier: configuration.voiceIdentifier,
+            language: configuration.language, rate: configuration.resolvedSpeechRate,
+            volume: configuration.resolvedSpeechVolume
         )
-
-        utterance.rate =
-            configuration
-                .resolvedSpeechRate
-        utterance.volume =
-            configuration
-                .resolvedSpeechVolume
-
-        try? ATHLTHSpokenAudioSession.activate(
-            duckOtherAudio: configuration.shouldDuckOtherAudio,
-        muteOtherAudio: configuration.shouldMuteOtherAudio,
-            owner: audioOwner
-        )
+        guard activateLocalAudio() else { return }
+        activeLocalUtteranceID = ObjectIdentifier(utterance)
         pendingLocalSpokenEvent = event.map {
             (utterance: utterance, event: $0)
         }
@@ -1427,6 +1409,23 @@ final class MirroredWorkoutAudioCoach:
         )
         synthesizer.speak(utterance)
         watchLocalSpeech(utterance)
+    }
+
+    private func activateLocalAudio() -> Bool {
+        do {
+            try ATHLTHSpokenAudioSession.activate(
+                duckOtherAudio: configuration.shouldDuckOtherAudio,
+                muteOtherAudio: configuration.shouldMuteOtherAudio, owner: audioOwner
+            )
+            return true
+        } catch {
+            activeLocalUtteranceID = nil
+            pendingLocalReplay = nil
+            pendingLocalSpokenEvent = nil
+            guidanceGate.voiceDidFinish()
+            ATHLTHSpokenAudioSession.deactivate(owner: audioOwner)
+            return false
+        }
     }
 
     private func confirmSpokenReplay(
@@ -1502,7 +1501,7 @@ final class MirroredWorkoutAudioCoach:
         // Pass only the Sendable object identity into the actor-isolated Task.
         let utteranceID = ObjectIdentifier(utterance)
         Task { @MainActor [weak self] in
-            guard let self else { return }
+            guard let self, self.activeLocalUtteranceID == utteranceID else { return }
             if let pending = self.pendingLocalSpokenEvent,
                ObjectIdentifier(pending.utterance) == utteranceID {
                 self.pendingLocalSpokenEvent = nil
@@ -1528,7 +1527,7 @@ final class MirroredWorkoutAudioCoach:
     ) {
         let utteranceID = ObjectIdentifier(utterance)
         Task { @MainActor [weak self] in
-            guard let self else { return }
+            guard let self, self.activeLocalUtteranceID == utteranceID else { return }
             // AVFoundation may omit didStart for a very short utterance.
             // Successful didFinish is still verified playback, unlike cancel.
             if let pending = self.pendingLocalSpokenEvent,
@@ -1556,6 +1555,7 @@ final class MirroredWorkoutAudioCoach:
             else {
                 return
             }
+            self.activeLocalUtteranceID = nil
 
             self.guidanceGate
                 .voiceDidFinish()
@@ -1575,7 +1575,7 @@ final class MirroredWorkoutAudioCoach:
     ) {
         let utteranceID = ObjectIdentifier(utterance)
         Task { @MainActor [weak self] in
-            guard let self else { return }
+            guard let self, self.activeLocalUtteranceID == utteranceID else { return }
             if self.pendingLocalReplay.map({
                 ObjectIdentifier($0.utterance) == utteranceID
             }) == true {
@@ -1592,6 +1592,7 @@ final class MirroredWorkoutAudioCoach:
             else {
                 return
             }
+            self.activeLocalUtteranceID = nil
 
             self.guidanceGate
                 .voiceDidFinish()

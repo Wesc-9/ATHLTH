@@ -153,40 +153,11 @@ final class StrengthAudioCoachSpeaker:
                 eventKind: resolvedEvent.kind
             )
             : text
-        let utterance =
-            AVSpeechUtterance(
-                string: spokenText
-            )
-
-        // Use the highest-quality installed voice for this language unless
-        // the athlete selected a specific speaker.
-        utterance.voice = ATHLTHCoachPreferredSystemVoice.resolve(
-            selectedIdentifier: configuration.voiceIdentifier,
-            language: configuration.language
+        let utterance = ATHLTHCoachPreferredSystemVoice.utterance(
+            spokenText, selectedIdentifier: configuration.voiceIdentifier,
+            language: configuration.language, rate: Float(configuration.speechRate),
+            volume: Float(configuration.speechVolume)
         )
-
-        utterance.rate =
-            Float(
-                min(
-                    max(
-                        configuration
-                            .speechRate,
-                        0.35
-                    ),
-                    0.65
-                )
-            )
-        utterance.volume =
-            Float(
-                min(
-                    max(
-                        configuration
-                            .speechVolume,
-                        0.2
-                    ),
-                    1
-                )
-            )
 
         let generation = playbackGeneration
         let mayStart: () -> Bool = { [weak self] in
@@ -197,7 +168,7 @@ final class StrengthAudioCoachSpeaker:
                 self.eventLedger.canDeliver(resolvedEvent)
         }
         if mayStart() {
-            activateLocalAudio(duck: configuration.duckOtherAudio)
+            guard activateLocalAudio(configuration) else { return }
             pendingLocalSpokenEvent = (
                 utterance: utterance,
                 event: resolvedEvent,
@@ -205,7 +176,7 @@ final class StrengthAudioCoachSpeaker:
                 shouldRemember: rememberForReplay,
                 generation: generation
             )
-        playLocal(utterance)
+            playLocal(utterance)
         }
     }
 
@@ -284,14 +255,12 @@ final class StrengthAudioCoachSpeaker:
         cueQueue.reset()
 
         synthesizer.stopSpeaking(at: .immediate)
-        let utterance = AVSpeechUtterance(string: String(number))
-        utterance.voice = ATHLTHCoachPreferredSystemVoice.resolve(
-            selectedIdentifier: configuration.voiceIdentifier,
-            language: configuration.language
+        let utterance = ATHLTHCoachPreferredSystemVoice.utterance(
+            String(number), selectedIdentifier: configuration.voiceIdentifier,
+            language: configuration.language, rate: max(Float(configuration.speechRate), 0.55),
+            volume: Float(configuration.speechVolume)
         )
-        utterance.rate = Float(min(max(configuration.speechRate, 0.55), 0.65))
-        utterance.volume = Float(min(max(configuration.speechVolume, 0.2), 1))
-        activateLocalAudio(duck: configuration.duckOtherAudio)
+        guard activateLocalAudio(configuration) else { return }
         playLocal(utterance)
     }
 
@@ -436,8 +405,17 @@ final class StrengthAudioCoachSpeaker:
         }
     }
 
-    private func activateLocalAudio(duck: Bool) {
-        try? ATHLTHSpokenAudioSession.activate(duckOtherAudio: duck, owner: audioOwner)
+    private func activateLocalAudio(_ configuration: StrengthAudioCoachConfiguration) -> Bool {
+        do {
+            try ATHLTHSpokenAudioSession.activate(
+                duckOtherAudio: configuration.duckOtherAudio,
+                muteOtherAudio: configuration.muteOtherAudio == true, owner: audioOwner
+            )
+            return true
+        } catch {
+            deactivateAudioSession()
+            return false
+        }
     }
 
     private func deactivateAudioSession() {

@@ -5,7 +5,8 @@ import Combine
 @MainActor
 final class ATHLTHAudioCoachPreviewSpeaker:
     NSObject,
-    AVSpeechSynthesizerDelegate
+    AVSpeechSynthesizerDelegate,
+    ObservableObject
 {
     static let shared =
         ATHLTHAudioCoachPreviewSpeaker()
@@ -14,6 +15,9 @@ final class ATHLTHAudioCoachPreviewSpeaker:
         AVSpeechSynthesizer()
     private let audioOwner = "audio-coach-preview-\(UUID().uuidString)"
     private var restorationWatchdog: Task<Void, Never>?
+    private var activeUtteranceID: ObjectIdentifier?
+    @Published private(set) var isPlaying = false
+    @Published private(set) var currentVoiceIdentifier: String?
 
     private override init() {
         super.init()
@@ -27,19 +31,15 @@ final class ATHLTHAudioCoachPreviewSpeaker:
         speechVolume: Double,
         duckOtherAudio: Bool,
         speechStyle: ATHLTHCoachSpeechStyle,
-        sampleText: String? = nil
+        sampleText: String? = nil,
+        muteOtherAudio: Bool = false
     ) {
-        restorationWatchdog?.cancel()
-        restorationWatchdog = nil
-        synthesizer.stopSpeaking(
-            at: .immediate
-        )
-
-
-        try? ATHLTHSpokenAudioSession.activate(
-            duckOtherAudio: duckOtherAudio,
-            owner: audioOwner
-        )
+        stop()
+        do {
+            try ATHLTHSpokenAudioSession.activate(
+                duckOtherAudio: duckOtherAudio, muteOtherAudio: muteOtherAudio, owner: audioOwner
+            )
+        } catch { return }
 
         let useNorwegian: Bool
         switch language {
@@ -65,12 +65,12 @@ final class ATHLTHAudioCoachPreviewSpeaker:
         let sample: String
         if speechStyle == .motivating {
             sample = useNorwegian
-                ? "Du er godt i gang. Hold fokus på neste drag, du har dette!"
-                : "You're making progress. Focus on the next interval, you've got this!"
+                ? "Du er godt i gang. Hold en jevn rytme."
+                : "You're making progress. Keep a steady rhythm."
         } else {
             sample = useNorwegian
-                ? "Distanse 2 kilometer. Tid 12 minutter."
-                : "Distance 2 kilometers. Time 12 minutes."
+                ? "Du har løpt to kilometer på tolv minutter."
+                : "You've run two kilometers in twelve minutes."
         }
         let preview = speechStyle.render(
             sampleText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
@@ -96,70 +96,49 @@ final class ATHLTHAudioCoachPreviewSpeaker:
         speechRate: Double,
         speechVolume: Double
     ) {
-        let utterance = AVSpeechUtterance(string: preview)
-
-        utterance.voice = ATHLTHCoachPreferredSystemVoice.resolve(
-            selectedIdentifier: voiceIdentifier,
-            language: language
+        let utterance = ATHLTHCoachPreferredSystemVoice.utterance(
+            preview, selectedIdentifier: voiceIdentifier, language: language,
+            rate: Float(speechRate), volume: Float(speechVolume)
         )
-
-        utterance.rate =
-            Float(
-                min(
-                    max(
-                        speechRate,
-                        0.35
-                    ),
-                    0.65
-                )
-            )
-        utterance.volume =
-            Float(
-                min(
-                    max(
-                        speechVolume,
-                        0.2
-                    ),
-                    1.0
-                )
-            )
+        activeUtteranceID = ObjectIdentifier(utterance)
+        currentVoiceIdentifier = voiceIdentifier
+        isPlaying = true
         synthesizer.speak(utterance)
         restorationWatchdog = Task { @MainActor [weak self] in
             let seconds = max(12, min(40, Double(preview.count) / 8 + 10))
             try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled, let self else { return }
-            self.synthesizer.stopSpeaking(at: .immediate)
-            ATHLTHSpokenAudioSession.deactivate(owner: self.audioOwner)
-            self.restorationWatchdog = nil
+            self.stop()
         }
     }
 
-    nonisolated func speechSynthesizer(
-        _ synthesizer: AVSpeechSynthesizer,
-        didFinish utterance: AVSpeechUtterance
-    ) {
-        Task { @MainActor in
-            guard !self.synthesizer.isSpeaking else { return }
-            self.restorationWatchdog?.cancel()
-            self.restorationWatchdog = nil
-            ATHLTHSpokenAudioSession.deactivate(
-                owner: self.audioOwner
-            )
-        }
+    func stop() {
+        activeUtteranceID = nil
+        restorationWatchdog?.cancel()
+        restorationWatchdog = nil
+        isPlaying = false
+        currentVoiceIdentifier = nil
+        synthesizer.stopSpeaking(at: .immediate)
+        ATHLTHSpokenAudioSession.deactivate(owner: audioOwner)
+    }
+
+    private func finish(_ identity: ObjectIdentifier) {
+        guard activeUtteranceID == identity else { return }
+        stop()
     }
 
     nonisolated func speechSynthesizer(
-        _ synthesizer: AVSpeechSynthesizer,
-        didCancel utterance: AVSpeechUtterance
+        _ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance
     ) {
-        Task { @MainActor in
-            guard !self.synthesizer.isSpeaking else { return }
-            self.restorationWatchdog?.cancel()
-            self.restorationWatchdog = nil
-            ATHLTHSpokenAudioSession.deactivate(
-                owner: self.audioOwner
-            )
-        }
+        let identity = ObjectIdentifier(utterance)
+        Task { @MainActor [weak self] in self?.finish(identity) }
+    }
+
+    nonisolated func speechSynthesizer(
+        _ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance
+    ) {
+        let identity = ObjectIdentifier(utterance)
+        Task { @MainActor [weak self] in self?.finish(identity) }
     }
 }
 
@@ -206,23 +185,23 @@ struct ATHLTHAudioCoachSettingsView: View {
 struct ATHLTHCoachVoiceChoices: View {
     @Binding var selectedIdentifier: String?
     @Environment(\.scenePhase) private var scenePhase
-    @State private var voiceCatalogRevision = 0
+    @State private var voices: [ATHLTHCoachVoiceDescriptor] = []
+    @ObservedObject private var preview = ATHLTHAudioCoachPreviewSpeaker.shared
     @State private var showingVoiceDownloadHelp = false
     let language: WatchAudioCoachLanguage
     let speechRate: Double
     let speechVolume: Double
     let duckOtherAudio: Bool
     let speechStyle: ATHLTHCoachSpeechStyle
+    var muteOtherAudio = false
 
-    private var voices: [ATHLTHCoachVoiceDescriptor] {
-        _ = voiceCatalogRevision
+    private func refreshVoices() {
         let code: String
         switch language {
         case .norwegian: code = "nb"
         case .english: code = "en"
         case .system:
-            code = Locale.autoupdatingCurrent.language.languageCode?
-                .identifier.lowercased() ?? "en"
+            code = ATHLTHCoachPreferredSystemVoice.languageCode(.system)
         }
 
         let installed = AVSpeechSynthesisVoice.speechVoices().map {
@@ -233,7 +212,7 @@ struct ATHLTHCoachVoiceChoices: View {
                 qualityRank: $0.quality.rawValue
             )
         }
-        return ATHLTHCoachVoiceCatalog.featured(
+        voices = ATHLTHCoachVoiceCatalog.featured(
             from: installed,
             languageCode: code,
             selectedIdentifier: selectedIdentifier
@@ -266,7 +245,9 @@ struct ATHLTHCoachVoiceChoices: View {
         guard
               let installed = AVSpeechSynthesisVoice(identifier: identifier),
               installed.quality.rawValue < 2 ||
-                  ATHLTHCoachVoiceCatalog.isNovelty(name: installed.name)
+                  ATHLTHCoachVoiceCatalog.isNovelty(name: installed.name) ||
+                  !ATHLTHCoachVoiceCatalog.matchesLanguage(installed.language,
+                      code: ATHLTHCoachPreferredSystemVoice.languageCode(language))
         else { return }
         selectedIdentifier = nil
     }
@@ -289,16 +270,17 @@ struct ATHLTHCoachVoiceChoices: View {
                 ),
                 selected: selectedIdentifier == nil,
                 locked: false,
-                busy: false,
+                busy: preview.isPlaying && preview.currentVoiceIdentifier == nil,
                 onSelect: { selectedIdentifier = nil },
                 onPreview: {
-                    ATHLTHAudioCoachPreviewSpeaker.shared.speak(
+                    if preview.isPlaying && preview.currentVoiceIdentifier == nil { preview.stop(); return }
+                    preview.speak(
                         language: language,
                         voiceIdentifier: nil,
                         speechRate: speechRate,
                         speechVolume: speechVolume,
                         duckOtherAudio: duckOtherAudio,
-                        speechStyle: speechStyle
+                        speechStyle: speechStyle, muteOtherAudio: muteOtherAudio
                     )
                 }
             )
@@ -314,16 +296,17 @@ struct ATHLTHCoachVoiceChoices: View {
                         ),
                     selected: selectedIdentifier == voice.id,
                     locked: false,
-                    busy: false,
+                    busy: preview.isPlaying && preview.currentVoiceIdentifier == voice.id,
                     onSelect: { selectedIdentifier = voice.id },
                     onPreview: {
-                        ATHLTHAudioCoachPreviewSpeaker.shared.speak(
+                        if preview.isPlaying && preview.currentVoiceIdentifier == voice.id { preview.stop(); return }
+                        preview.speak(
                             language: language,
                             voiceIdentifier: voice.id,
                             speechRate: speechRate,
                             speechVolume: speechVolume,
                             duckOtherAudio: duckOtherAudio,
-                            speechStyle: speechStyle
+                            speechStyle: speechStyle, muteOtherAudio: muteOtherAudio
                         )
                     }
                 )
@@ -408,12 +391,16 @@ struct ATHLTHCoachVoiceChoices: View {
             ))
         }
         .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification)) { _ in
-            voiceCatalogRevision += 1
+            refreshVoices()
         }
-        .onAppear(perform: removeObsoleteLocalSelection)
+        .onAppear { removeObsoleteLocalSelection(); refreshVoices() }
+        .onChange(of: selectedIdentifier) { _, _ in refreshVoices() }
+        .onChange(of: language) { _, _ in preview.stop(); refreshVoices() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { voiceCatalogRevision += 1 }
+            if phase == .active { refreshVoices() }
+            else { preview.stop() }
         }
+        .onDisappear { preview.stop() }
     }
 }
 
@@ -461,7 +448,8 @@ struct ATHLTHCoachVoiceRow: View {
                 Button(action: onPreview) {
                     Group {
                         if busy {
-                            ProgressView()
+                            Image(systemName: "stop.circle.fill")
+                                .font(.title2)
                         } else {
                             Image(systemName: "play.circle.fill")
                                 .font(.title2)
@@ -471,11 +459,9 @@ struct ATHLTHCoachVoiceRow: View {
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
                 }
                 .buttonStyle(.plain)
-                .disabled(busy)
                 .accessibilityLabel(
-                    ATHLTHLocalization.choose(
-                        english: "Preview " + title, norwegian: "Forhåndslytt på " + title
-                    )
+                    busy ? ATHLTHLocalization.choose(english: "Stop preview", norwegian: "Stopp forhåndslytting")
+                         : ATHLTHLocalization.choose(english: "Preview " + title, norwegian: "Forhåndslytt på " + title)
                 )
             }
         }

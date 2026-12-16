@@ -2,6 +2,22 @@ import XCTest
 @testable import ATHLTH
 
 final class AudioCoachSpeechStyleTests: XCTestCase {
+    func testSpokenNumericUnitsAndStrengthMusicRoundTrip() throws {
+        XCTAssertEqual(ATHLTHCoachPreferredSystemVoice.spokenUnits("5 km. 12 min.", language: .norwegian),
+                       "5 kilometer. 12 minutter.")
+        XCTAssertEqual(ATHLTHCoachPreferredSystemVoice.spokenUnits("10 s.", language: .english),
+                       "10 seconds.")
+        var source = WatchAudioCoachConfiguration.disabled
+        source.muteOtherAudio = true
+        let strength = StrengthAudioCoachConfiguration.fromSharedCoach(source)
+        XCTAssertEqual(strength.muteOtherAudio, true)
+        XCTAssertTrue(strength.watchConfiguration.shouldMuteOtherAudio)
+        XCTAssertFalse(strength.watchConfiguration.shouldDuckOtherAudio)
+        let legacy = try JSONDecoder().decode(StrengthAudioCoachConfiguration.self,
+            from: JSONEncoder().encode(StrengthAudioCoachConfiguration()))
+        XCTAssertNil(legacy.muteOtherAudio)
+    }
+
     func testBalancedDoesNotAlterOriginalSpeech() {
         let sentence = "Distance 5 kilometers. Average pace 6 minutes per kilometer."
         XCTAssertEqual(
