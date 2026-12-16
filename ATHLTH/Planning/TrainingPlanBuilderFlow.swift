@@ -2155,8 +2155,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         case .approach:
             AnyView(buildApproachChoice)
         case .week:
-            AnyView(wizardScroll(AnyView(advancedWeekBuilderStep)
-                .id("advanced-week-overview")))
+            AnyView(wizardScroll(AnyView(advancedWeekBuilderStep
+                .id("advanced-week-overview"))))
         case .review:
             AnyView(wizardScroll(AnyView(reviewStep)))
         }
