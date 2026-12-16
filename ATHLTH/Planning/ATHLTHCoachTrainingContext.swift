@@ -14,7 +14,7 @@ enum ATHLTHCoachTrainingContext {
     struct Snapshot: Codable, Equatable {
         let planTitle: String?
         let planVersion: Int?
-        var dated: [(Date, PlannedSession)] = []
+        let upcoming: [UpcomingSession]
         let goalTitles: [String]
     }
 
@@ -73,7 +73,7 @@ enum ATHLTHCoachTrainingContext {
     ) -> Snapshot {
         let calendar = Calendar.current
         let iso = ISO8601DateFormatter()
-        let upcoming: [UpcomingSession]
+        var dated: [(Date, PlannedSession)] = []
         if let plan = activePlan, let startDate = plan.startDate {
             let start = calendar.startOfDay(for: startDate)
             dated = plan.weeks.flatMap { week in

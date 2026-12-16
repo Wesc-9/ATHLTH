@@ -2945,6 +2945,15 @@ final class AIProgramService {
                 ATHLTHUnifiedWorkout.apply(blocks: blocks, title: workout.title, routeID: workout.routeID,
                     estimatedMinutes: ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks).map { Int(ceil($0 / 60)) }, to: &workout)
             }
+            if composeSingleWorkout && (singleWorkoutIntensity == .easy || singleWorkoutIntensity == .moderate || request.extraRecovery) {
+                let mode = ATHLTHCoachMode.classify(workout)
+                // A HIIT recipe cannot be made easy by relabelling its RPE.
+                if mode == .hiit { return }
+                let cap = request.extraRecovery || singleWorkoutIntensity == .easy ? 6 : 7
+                if workout.resolvedWorkoutBlocks.contains(where: {
+                    $0.resolvedPhase == .main && ($0.targetEffortRPE ?? 0) > cap
+                }) { return }
+            }
             guard accepts(workout), executable(workout) else { return }
             let key = ATHLTHCoachMode.classify(workout).rawValue + ":" + ATHLTHExerciseReferenceResolver.key(workout.title)
             guard candidateKeys.insert(key).inserted else { return }
@@ -3452,7 +3461,8 @@ final class AIProgramService {
         }
         // HIIT requires a real activity, intervals and available equipment.
         // No generic bare timer or automatic all-out effort.
-        if distributed[.hiit] != nil && excluded.isEmpty {
+        if distributed[.hiit] != nil && excluded.isEmpty &&
+            !(composeSingleWorkout && (request.extraRecovery || singleWorkoutIntensity == .easy || singleWorkoutIntensity == .moderate)) {
             let bikeGear = ["stationary bike", "exercise bike", "ergometer bike", "bike", "bicycle", "ergometersykkel", "sykkel"].map(ATHLTHExerciseReferenceResolver.key)
             let confirmed = (bikeEquipmentConfirmed || bikeGear.contains { explicitGear.contains($0) })
                 && !bikeGear.contains { unavailable.contains($0) }
@@ -3502,7 +3512,9 @@ final class AIProgramService {
             ![ATHLTHCoachMode.strength, .running, .walking].contains(mode) &&
             !candidates.contains(where: { ATHLTHCoachMode.classify($0) == mode }) &&
             excluded.isEmpty {
-            let duration = [.mobility, .yoga, .meditation].contains(mode) ? min(minutes, 20) : minutes
+            let duration = [.mobility, .yoga, .meditation].contains(mode) ? min(minutes, 20) :
+                (composeSingleWorkout && [.cycling, .rowing, .stairClimber].contains(mode)
+                    ? ATHLTHUniversalCoachPolicy.aerobicBudget(requested: minutes, evidence: aerobicEvidence[mode]) : minutes)
             var block = WorkoutTemplateBlock(sequence: 1, kind: .note, title: mode.title,
                 exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
                 durationSeconds: Double(duration * 60), targetWeightKilograms: nil,

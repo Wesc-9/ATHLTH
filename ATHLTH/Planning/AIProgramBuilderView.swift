@@ -5154,6 +5154,66 @@ struct AIProgramBuilderView: View {
             let evidence = historyAllowed ? ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: health.workouts) : [:]
             let dated = ATHLTHUniversalCoachPolicy.datedStrengthEvidence(history: history, anchor: startDate)
             let selectedModes = isStandaloneCoachJourney ? standaloneIntake.sharedModeWeights : [:]
+            var resolvedIntensity = singleIntensity
+            var resolvedWeights = singleCoachWeightSuggestions
+            if historyAllowed, planUsesReadiness, isSingleWorkout,
+               Calendar.current.isDateInToday(singleWorkoutDate ?? startDate),
+               singleIntensity == .automatic, !selectedModes.isEmpty {
+                let now = Date()
+                let readiness: HomeDailyRecommendationPolicy.Readiness = {
+                    guard let fresh = planFreshReadiness else { return .unavailable }
+                    switch fresh.state {
+                    case .ready: return .ready
+                    case .balanced: return .balanced
+                    case .takeItEasy: return .takeItEasy
+                    case .recover: return .recover
+                    default: return .unavailable
+                    }
+                }()
+                let schedule = ATHLTHCoachTrainingContext.snapshot(activePlan: session.activePlan,
+                    goals: goalStore.activeGoals, standalone: session.standalonePlannedSessions)
+                let protect = ATHLTHUniversalCoachPolicy.protectsUpcomingTraining(schedule,
+                    eventDeadlines: goalStore.activeGoals.filter { $0.category == .event }.compactMap(\.deadline),
+                    on: now)
+                let iso = ISO8601DateFormatter()
+                let today = schedule.upcoming.contains { item in
+                    iso.date(from: item.date).map { Calendar.current.isDateInToday($0) } == true
+                }
+                let completed = WorkoutSummary.completedHistory(health.workouts,
+                    from: now.addingTimeInterval(-28 * 86400), through: now, minimumDuration: 5 * 60)
+                let strengthLogs = ATHLTHCoachStrengthComparableHistory.independentCompletedWorkouts(
+                    history, now: now, earliest: now.addingTimeInterval(-28 * 86400))
+                    .filter(ATHLTHCoachStrengthComparableHistory.hasWorkingSetExposure)
+                let review = ATHLTHCoachStrengthComparableHistory.latestReview(history: strengthLogs, now: now)
+                let fatigue = recoveryMuscles.contains { (0..<MuscleRecoveryStatus.readyPercent).contains($0.recoveryPercent) }
+                let levels = selectedModes.keys.map { mode -> ATHLTHUniversalCoachPolicy.DailyTrainingLevel in
+                    let resistance = mode == .strength || mode == .circuit
+                    let activity = mode == .hiit ? "cycling" : mode == .stairClimber ? "stairClimbing" : mode.rawValue
+                    let relevant = completed.filter {
+                        $0.activity.rawValue == activity || (mode == .walking && $0.activity == .hiking)
+                    }
+                    let last = resistance ? strengthLogs.first?.endedAt : relevant.map(\.endDate).max()
+                    let gap = last.map { Int(now.timeIntervalSince($0) / 86400) }
+                    return ATHLTHUniversalCoachPolicy.dailyTrainingLevel(readiness: readiness,
+                        sessions28: resistance ? strengthLogs.count : relevant.count,
+                        daysSinceRelevantSession: gap, recentRelevantLoad: gap.map { $0 < 2 } == true,
+                        recoveryWarning: fatigue || evidence[mode]?.reviewBeforeExtending == true,
+                        otherTrainingToday: today || completed.contains { Calendar.current.isDateInToday($0.startDate) },
+                        supportsProgression: resistance ? review.map { $0.comparedExercises > 0 && $0.needsReview == 0 } == true :
+                            [.running, .walking, .cycling, .rowing, .stairClimber, .hiit].contains(mode),
+                        protectsUpcoming: protect)
+                }
+                // A mixed session inherits the most conservative relevant
+                // mode; today's readiness is never used to prescribe future days.
+                if levels.contains(.recovery) || levels.contains(.easy) {
+                    resolvedIntensity = .easy
+                    resolvedWeights = false
+                } else if levels.contains(.normal) {
+                    resolvedIntensity = .moderate
+                } else if levels.allSatisfy({ $0 == .progression }) {
+                    resolvedIntensity = .demanding
+                }
+            }
             let selectedFocus = isStandaloneCoachJourney ? standaloneIntake.sharedSessionFocus : .automatic
             let priorityOutcomes = primaryPlanOutcome.map { Set([$0]) } ?? standaloneIntake.outcomes
             let explicitGoal = isStandaloneCoachJourney
@@ -5184,10 +5244,10 @@ struct AIProgramBuilderView: View {
                 singleWorkoutTraditionalOnly: isSingleWorkout && standaloneIntake.method == .traditional,
                 singleWorkoutWarmup: isSingleWorkout && warmupChoice == .yes,
                 singleWorkoutSkipWarmup: isSingleWorkout && warmupChoice == .no,
-                singleWorkoutSuggestWeights: !isSingleWorkout || singleCoachWeightSuggestions,
+                singleWorkoutSuggestWeights: !isSingleWorkout || resolvedWeights,
                 singleWorkoutSkipCooldown: isSingleWorkout && finishChoice == .no,
                 singleWorkoutPreviousTitle: isSingleWorkout ? previousTitle : nil,
-                singleWorkoutIntensity: isSingleWorkout ? singleIntensity : .automatic,
+                singleWorkoutIntensity: isSingleWorkout ? resolvedIntensity : .automatic,
                 singleWorkoutExercisePreference: isSingleWorkout ? singleExercisePreference : .balanced,
                 singleWorkoutVariation: isSingleWorkout ? singleVariation : .automatic,
                 singleWorkoutFlexibleDuration: isSingleWorkout && singleFlexibleDuration,
