@@ -2578,13 +2578,15 @@ struct RecoveryCoachView: View {
                 userID: session.profile.userID
               ) != nil
         else {
-            pendingShareAfterConsent = false
+            incomingQuestionAwaitingConsent = clean
+            pendingShareAfterConsent = shareHealthForNextQuestion
             draftHealthPermission = false
             showingCoachConsentSheet = true
             return
         }
 
         if shareHealthForNextQuestion && !healthConsentApproved {
+            incomingQuestionAwaitingConsent = clean
             pendingShareAfterConsent = true
             draftHealthPermission = false
             draftAutomaticHealthPermission = false
@@ -2728,9 +2730,15 @@ struct RecoveryCoachView: View {
                     let indoor: Bool? = ["mølle", "innendørs", "treadmill", "indoor"].contains(where: { q.contains($0) }) ? true :
                         (["utendørs", " ute", "outdoors", "outside"].contains(where: { q.contains($0) }) ? false : nil)
                     let runs = health.workouts.filter { $0.activity == .running }.map(ATHLTHCoachRunningIntelligence.Exposure.init)
-                    let scheduled = session.standalonePlannedSessions.filter {
+                    let standaloneCount = session.standalonePlannedSessions.filter {
                         $0.cancelledAt == nil && $0.scheduledStart.map { Calendar.current.isDateInToday($0) } == true
                     }.count
+                    let plan = ATHLTHCoachTrainingContext.snapshot(activePlan: session.activePlan, goals: [])
+                    let iso = ISO8601DateFormatter()
+                    let planCount = plan.upcoming.filter { item in
+                        iso.date(from: item.date).map { Calendar.current.isDateInToday($0) } == true
+                    }.count
+                    let scheduled = standaloneCount + planCount
                     let review = ATHLTHCoachRunningIntelligence.distanceAssessment(kilometers: distance,
                         history: runs, context: context, indoor: indoor, plannedToday: scheduled,
                         norwegian: ATHLTHCoachMessageLanguage.responseCode(for: clean) != "en")

@@ -128,7 +128,6 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
                                 updated.place = setting == .outdoor ? .outdoors : .gym
                                 if setting == .inclinedTreadmill {
                                     updated.enduranceGoal = "easy"
-                                    updated.cardioSetup?.distanceKilometers = nil
                                     updated.alternatives = 1
                                 } else { updated.cardioSetup?.inclinePercent = nil }
                                 onChange(updated)
@@ -147,7 +146,7 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
                             }
                         }
                     }
-                    if intake.focus == .running && setup.setting != .inclinedTreadmill {
+                    if intake.focus == .running && (setup.setting != .inclinedTreadmill || setup.distanceKilometers != nil) {
                         Toggle(workoutText("Distance target", "Distansemål"), isOn: Binding(
                             get: { setup.distanceKilometers != nil }, set: { enabled in
                                 var updated = intake
@@ -156,6 +155,11 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
                                 onChange(updated)
                             }))
                         if let km = setup.distanceKilometers {
+                            if setup.setting == .inclinedTreadmill {
+                                Text(workoutText("Exact-distance recommendations with incline are not available yet. Turn off the distance target to build a timed incline session, or select a flat treadmill.",
+                                    "Coach kan foreløpig ikke anbefale eksakt distanse med stigning. Slå av distansemålet for å bygge en tidsbasert mølleøkt, eller velg vanlig tredemølle."))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
                             Stepper(String(format: "%g km", km), value: Binding(get: { km }, set: { value in
                                 var updated = intake; updated.cardioSetup?.distanceKilometers = value; onChange(updated)
                             }), in: 0.5...50, step: 0.5)
@@ -351,7 +355,7 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
             }.buttonStyle(.borderedProminent).tint(ATHLTHTrainDesign.bronze)
              .disabled((intake.treadmillMinutes != nil && (intake.place != .gym || intake.forTogether == true || !intake.isStrengthFocus)) ||
                        (intake.cardioSetup != nil && intake.cardioSetup?.setting == nil) ||
-                       (intake.cardioSetup?.setting == .inclinedTreadmill && intake.cardioSetup?.inclinePercent == nil))
+                       (intake.cardioSetup?.setting == .inclinedTreadmill && (intake.cardioSetup?.inclinePercent == nil || intake.cardioSetup?.distanceKilometers != nil)))
             if let onGenerateWithCloud, intake.cardioSetup == nil,
                ATHLTHIntelligenceRoutingPolicy.supportsCloudWorkoutSelection(intake),
                ATHLTHIntelligenceEngine.isCloudAvailable {

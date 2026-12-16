@@ -336,6 +336,10 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
             setup.setting = q.contains("stigning") || q.contains("incline") ? .inclinedTreadmill : .treadmill
         } else if ["utendørs", " ute", "outdoors", "outside"].contains(where: { q.contains($0) }) { setup.setting = .outdoor }
         setup.distanceKilometers = ATHLTHCoachRunningIntelligence.proposedDistance(question)
+        if setup.setting == .inclinedTreadmill {
+            enduranceGoal = "easy"
+            alternatives = 1
+        }
         if q.contains("uten oppvarming") || q.contains("without warmup") { setup.warmup = false }
         if q.contains("uten avslutning") || q.contains("without cooldown") { setup.cooldown = false }
         cardioSetup = setup

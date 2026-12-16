@@ -75,6 +75,25 @@ enum ATHLTHCoachRunningIntelligence {
             paragraphs.append(tr("Recent recorded sleep: \(Int(sleep / 3600)) h \(Int(sleep / 60) % 60) min.",
                                  "Sist registrerte søvn: \(Int(sleep / 3600)) t \(Int(sleep / 60) % 60) min."))
         }
+        if let stamp = context.evidence?.hrvSampledAt.flatMap({ iso.date(from: $0) }),
+           ATHLTHCoachHealthEvidence.valid(stamp, now: now, maxAgeHours: 36),
+           let hrv = context.hrvMilliseconds, let baseline = context.baselineHRVMilliseconds,
+           hrv.isFinite, baseline.isFinite, hrv > 0, baseline > 0, hrv < 1000, baseline < 1000 {
+            paragraphs.append(tr("Recent HRV: \(Int(hrv.rounded())) ms; personal baseline \(Int(baseline.rounded())) ms. Individual readings vary and do not determine readiness alone.",
+                "Nyere HRV: \(Int(hrv.rounded())) ms, mot ditt normalnivå på \(Int(baseline.rounded())) ms. Enkeltmålinger varierer og avgjør ikke alene om du er klar."))
+        }
+        if let stamp = context.evidence?.restingPulseSampledAt.flatMap({ iso.date(from: $0) }),
+           ATHLTHCoachHealthEvidence.valid(stamp, now: now, maxAgeHours: 36),
+           let pulse = context.restingHeartRate, let baseline = context.baselineRestingHeartRate,
+           pulse.isFinite, baseline.isFinite, (20...250).contains(pulse), (20...250).contains(baseline) {
+            paragraphs.append(tr("Recent resting pulse: \(Int(pulse.rounded())) bpm; personal baseline \(Int(baseline.rounded())) bpm.",
+                "Nyere hvilepuls: \(Int(pulse.rounded())) slag/min, mot ditt normalnivå på \(Int(baseline.rounded()))."))
+        }
+        if let baseline = context.chronicWeeklyAverageMinutes, baseline.isFinite, (1...10080).contains(baseline),
+           context.acuteTrainingMinutes.isFinite, (0...10080).contains(context.acuteTrainingMinutes) {
+            paragraphs.append(tr("Recorded training volume: \(Int(context.acuteTrainingMinutes.rounded())) min compared with a weekly reference of \(Int(baseline.rounded())) min. Minutes describe exposure, not physiological load.",
+                "Registrert treningsmengde: \(Int(context.acuteTrainingMinutes.rounded())) min, mot en ukesreferanse på \(Int(baseline.rounded())) min. Minutter beskriver treningsmengde, ikke fysiologisk belastning."))
+        }
         if let soreness = context.checkIn.overallSoreness, soreness >= 4 {
             paragraphs.append(tr("You reported substantial soreness. Consider easy movement or rest instead of demanding running.", "Du har rapportert betydelig stølhet. Vurder rolig aktivitet eller hvile fremfor krevende løping."))
         }
