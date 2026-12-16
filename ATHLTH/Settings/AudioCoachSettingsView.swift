@@ -11,7 +11,6 @@ final class ATHLTHAudioCoachPreviewSpeaker:
 
     private let synthesizer =
         AVSpeechSynthesizer()
-    private let azureSpeech = ATHLTHAzureWorkoutSpeech()
     private let audioOwner = "audio-coach-preview-\(UUID().uuidString)"
     private var restorationWatchdog: Task<Void, Never>?
 
@@ -34,7 +33,7 @@ final class ATHLTHAudioCoachPreviewSpeaker:
         synthesizer.stopSpeaking(
             at: .immediate
         )
-        azureSpeech.stop()
+
 
         try? ATHLTHSpokenAudioSession.activate(
             duckOtherAudio: duckOtherAudio,
@@ -80,32 +79,6 @@ final class ATHLTHAudioCoachPreviewSpeaker:
             priority: .routineCoach,
             eventKind: .routineMilestone
         )
-        // Premium voices use their real configured Azure voice, not an
-        // unrelated local voice. If Azure is offline/denied, fallback to
-        // Apple's selected voice without delaying the UI.
-        // Azure's TTS request has a 220-character limit. Never cut off
-        // part of the athlete's group preview; for longer groups use the
-        // local voice for the complete message instead.
-        let startedAzure = preview.count <= 220 && azureSpeech.begin(
-            preview,
-            voiceIdentifier: voiceIdentifier,
-            duckMusic: duckOtherAudio,
-            onFallback: { [weak self] in
-                self?.speakLocally(
-                    preview,
-                    language: language,
-                    voiceIdentifier: voiceIdentifier,
-                    speechRate: speechRate,
-                    speechVolume: speechVolume
-                )
-            },
-            onStarted: {},
-            onFinished: { [weak self] in
-                guard let self else { return }
-                ATHLTHSpokenAudioSession.deactivate(owner: self.audioOwner)
-            }
-        )
-        if startedAzure { return }
         speakLocally(
             preview,
             language: language,
@@ -233,6 +206,7 @@ struct ATHLTHCoachVoiceChoices: View {
     @Binding var selectedIdentifier: String?
     @Environment(\.scenePhase) private var scenePhase
     @State private var voiceCatalogRevision = 0
+    @State private var showingVoiceDownloadHelp = false
     let language: WatchAudioCoachLanguage
     let speechRate: Double
     let speechVolume: Double
@@ -265,11 +239,14 @@ struct ATHLTHCoachVoiceChoices: View {
         )
     }
 
-    /// Old selections of basic/novelty voices become Automatic. Keep any
-    /// selected Azure voice or a voice installed only on another device.
+    /// Migrate retired provider selections and obsolete local voices to Automatic.
     private func removeObsoleteLocalSelection() {
-        guard let identifier = selectedIdentifier,
-              !identifier.hasPrefix(ATHLTHAzureCoachVoice.prefix),
+        guard let identifier = selectedIdentifier else { return }
+        if identifier.hasPrefix("azure:") {
+            selectedIdentifier = nil
+            return
+        }
+        guard
               let installed = AVSpeechSynthesisVoice(identifier: identifier),
               installed.quality.rawValue < 2 ||
                   ATHLTHCoachVoiceCatalog.isNovelty(name: installed.name)
@@ -336,19 +313,51 @@ struct ATHLTHCoachVoiceChoices: View {
                 .accessibilityIdentifier("athlth-coach-voice-apple")
             }
 
-            Label(
-                    ATHLTHLocalization.choose(
-                        english: "Download more voices in Settings → Accessibility → Read & Speak (or Spoken Content) → Voices. Choose your language and an Enhanced or Premium voice.",
-                        norwegian: "Last ned flere stemmer i Innstillinger → Tilgjengelighet → Les og snakk (eller Opplest innhold) → Stemmer. Velg norsk og en forbedret stemme eller Premium-stemme."
-                    ),
-                    systemImage: "info.circle"
-                )
-                .font(.caption)
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 4)
+            Button {
+                showingVoiceDownloadHelp = true
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.down.circle")
+                        .font(.title3)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(ATHLTHLocalization.choose(
+                            english: "Download more Apple voices",
+                            norwegian: "Last ned flere Apple-stemmer"
+                        ))
+                        .font(.subheadline.weight(.semibold))
+                        Text(ATHLTHLocalization.choose(
+                            english: "Install in system Settings · Free",
+                            norwegian: "Installer i telefoninnstillingene · Gratis"
+                        ))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .padding(.vertical, 8)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-coach-download-apple-voices")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .alert(
+            ATHLTHLocalization.choose(english: "Install Apple voices", norwegian: "Installer Apple-stemmer"),
+            isPresented: $showingVoiceDownloadHelp
+        ) {
+            Button(ATHLTHLocalization.choose(english: "OK", norwegian: "OK"), role: .cancel) {}
+        } message: {
+            Text(ATHLTHLocalization.choose(
+                english: "Open Settings → Accessibility → Read & Speak (or Spoken Content) → Voices. Choose your language and download an Enhanced or Premium voice. Return to ATHLTH to select and preview it. Apple requires downloads in system Settings.",
+                norwegian: "Åpne Innstillinger → Tilgjengelighet → Les og snakk (eller Opplest innhold) → Stemmer. Velg språk og last ned en forbedret stemme eller Premium-stemme. For norsk kan du se etter Henrik og Nora. Gå tilbake til ATHLTH for å velge og lytte. Apple krever nedlasting i systeminnstillingene."
+            ))
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification)) { _ in
+            voiceCatalogRevision += 1
+        }
         .onAppear(perform: removeObsoleteLocalSelection)
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { voiceCatalogRevision += 1 }
@@ -356,7 +365,7 @@ struct ATHLTHCoachVoiceChoices: View {
     }
 }
 
-/// Shared row for Apple, Azure and future voice providers.
+/// Shared row for Apple and future voice providers.
 /// Selection and preview share the same hit sizes and colors.
 struct ATHLTHCoachVoiceRow: View {
     let title: String

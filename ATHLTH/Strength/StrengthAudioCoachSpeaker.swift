@@ -10,7 +10,6 @@ final class StrengthAudioCoachSpeaker:
 {
     private let synthesizer =
         AVSpeechSynthesizer()
-    private let azureSpeech = ATHLTHAzureWorkoutSpeech()
     private let audioOwner = "strength-\(UUID().uuidString)"
     private var cueQueue = ATHLTHCoachCueQueue()
     private var localSpeechWatchdog: Task<Void, Never>?
@@ -60,7 +59,7 @@ final class StrengthAudioCoachSpeaker:
         localSpeechWatchdog = nil
         cueQueue.reset()
         priorityCountdownUntil = nil
-        azureSpeech.stop()
+
         synthesizer.stopSpeaking(at: .immediate)
         deactivateAudioSession()
     }
@@ -136,7 +135,7 @@ final class StrengthAudioCoachSpeaker:
             return
         }
 
-        if synthesizer.isSpeaking || azureSpeech.isBusy {
+        if synthesizer.isSpeaking {
             cueQueue.enqueue(
                 ATHLTHCoachQueuedCue(
                     event: resolvedEvent,
@@ -197,39 +196,7 @@ final class StrengthAudioCoachSpeaker:
                 self.latestConfiguration?.enabled == true &&
                 self.eventLedger.canDeliver(resolvedEvent)
         }
-        let routedToAzure = azureSpeech.begin(
-            spokenText,
-            voiceIdentifier: configuration.voiceIdentifier,
-            duckMusic: configuration.duckOtherAudio,
-            shouldStart: mayStart,
-            onFallback: { [weak self] in
-                guard let self, mayStart() else { return }
-                self.activateLocalAudio(duck: configuration.duckOtherAudio)
-                self.pendingLocalSpokenEvent = (
-                    utterance: utterance,
-                    event: resolvedEvent,
-                    text: spokenText,
-                    shouldRemember: rememberForReplay,
-                    generation: generation
-                )
-            self.playLocal(utterance)
-            },
-            onStarted: { [weak self] in
-                self?.markSpokenEventStarted(
-                    resolvedEvent,
-                    text: spokenText,
-                    shouldRemember: rememberForReplay,
-                    generation: generation
-                )
-            },
-            onFinished: { [weak self] in
-                guard let self,
-                      self.playbackGeneration == generation,
-                      !self.speechPaused else { return }
-                self.deliverNextQueuedCue()
-            }
-        )
-        if !routedToAzure, mayStart() {
+        if mayStart() {
             activateLocalAudio(duck: configuration.duckOtherAudio)
             pendingLocalSpokenEvent = (
                 utterance: utterance,
@@ -300,7 +267,7 @@ final class StrengthAudioCoachSpeaker:
         }
     }
 
-    /// Critical local numbers bypass Azure/network latency and do not enter the
+    /// Critical local numbers bypass queued speech and do not enter the
     /// generic coaching queue. On a delayed tick only the current number is said.
     func speakCountdownSecond(
         _ number: Int,
@@ -311,11 +278,11 @@ final class StrengthAudioCoachSpeaker:
               (1...30).contains(number), Date() < deadline else { return }
         priorityCountdownUntil = deadline
         latestConfiguration = configuration
-        // Critical local countdown supersedes any queued Azure result.
+        // Critical local countdown supersedes queued speech.
         playbackGeneration = UUID()
         pendingLocalSpokenEvent = nil
         cueQueue.reset()
-        azureSpeech.stop()
+
         synthesizer.stopSpeaking(at: .immediate)
         let utterance = AVSpeechUtterance(string: String(number))
         utterance.voice = ATHLTHCoachPreferredSystemVoice.resolve(
@@ -330,7 +297,6 @@ final class StrengthAudioCoachSpeaker:
 
     private func deliverNextQueuedCue() {
         guard !synthesizer.isSpeaking,
-              !azureSpeech.isBusy,
               let configuration = latestConfiguration,
               configuration.enabled,
               let next = cueQueue.popNext()
@@ -397,8 +363,7 @@ final class StrengthAudioCoachSpeaker:
                     generation: pending.generation
                 )
             }
-            guard !self.synthesizer.isSpeaking,
-                  !self.azureSpeech.isBusy
+            guard !self.synthesizer.isSpeaking
             else { return }
             self.localSpeechWatchdog?.cancel()
             self.localSpeechWatchdog = nil
@@ -422,8 +387,7 @@ final class StrengthAudioCoachSpeaker:
             }) == true {
                 self.pendingLocalSpokenEvent = nil
             }
-            guard !self.synthesizer.isSpeaking,
-                  !self.azureSpeech.isBusy
+            guard !self.synthesizer.isSpeaking
             else { return }
             self.localSpeechWatchdog?.cancel()
             self.localSpeechWatchdog = nil
@@ -453,7 +417,7 @@ final class StrengthAudioCoachSpeaker:
                 do { try await Task.sleep(for: .seconds(2)) }
                 catch { return }
                 guard !Task.isCancelled, let self else { return }
-                if !self.synthesizer.isSpeaking && !self.azureSpeech.isBusy {
+                if !self.synthesizer.isSpeaking {
                     self.activeLocalUtterance = nil
                     self.pendingLocalSpokenEvent = nil
                     self.localSpeechWatchdog = nil
@@ -462,8 +426,7 @@ final class StrengthAudioCoachSpeaker:
                     return
                 }
             }
-            guard !Task.isCancelled, let self,
-                  !self.azureSpeech.isBusy else { return }
+            guard !Task.isCancelled, let self else { return }
             self.activeLocalUtterance = nil
             self.pendingLocalSpokenEvent = nil
             self.synthesizer.stopSpeaking(at: .immediate)

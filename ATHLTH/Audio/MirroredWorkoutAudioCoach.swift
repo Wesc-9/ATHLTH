@@ -50,7 +50,6 @@ final class MirroredWorkoutAudioCoach:
 {
     private let synthesizer =
         AVSpeechSynthesizer()
-    private let azureCoachSpeech = ATHLTHAzureWorkoutSpeech()
     private let audioOwner = "mirror-\(UUID().uuidString)"
 
     private var configuration:
@@ -337,9 +336,7 @@ final class MirroredWorkoutAudioCoach:
                     averageHeartRateBPM: snapshot.averageHeartRate,
                     activity: snapshot.kind.rawValue
                 )
-                // Never rely on an Azure fallback after 'finished' becomes
-                // true: its asynchronous completion callback is deliberately
-                // suppressed after a stopped workout. Local speech is safe.
+                // Deliver the finished recap locally before releasing the audio session.
                 speakFinishedWorkoutRecap(
                     phrase(
                         english: highlights.english,
@@ -452,13 +449,13 @@ final class MirroredWorkoutAudioCoach:
     /// workout progress or queued configuration.
     func suspendForWatchFallback() {
         // Revocation of the phone voice lease must invalidate callbacks from
-        // already queued Azure/local speech, not merely stop the audio player.
+        // already queued local speech, not merely stop the audio player.
         playbackGeneration = UUID()
         pendingLocalReplay = nil
         pendingLocalSpokenEvent = nil
         localSpeechWatchdog?.cancel()
         localSpeechWatchdog = nil
-        azureCoachSpeech.stop()
+
         synthesizer.stopSpeaking(at: .immediate)
         ATHLTHSpokenAudioSession.deactivate(owner: audioOwner)
         guidanceGate.reset()
@@ -468,7 +465,7 @@ final class MirroredWorkoutAudioCoach:
     func stop() {
         localSpeechWatchdog?.cancel()
         localSpeechWatchdog = nil
-        azureCoachSpeech.stop()
+
         synthesizer.stopSpeaking(
             at: .immediate
         )
@@ -549,11 +546,11 @@ final class MirroredWorkoutAudioCoach:
         priorityCountdownUntil = Date().addingTimeInterval(remaining)
         cueQueue.reset()
         // The countdown is an immediate, deadline-anchored replacement. Any
-        // old Azure/local cue callbacks must lose their generation.
+        // old local cue callbacks must lose their generation.
         playbackGeneration = UUID()
         pendingLocalReplay = nil
         pendingLocalSpokenEvent = nil
-        azureCoachSpeech.stop()
+
         synthesizer.stopSpeaking(at: .immediate)
         guidanceGate.voiceDidFinish()
         let utterance = AVSpeechUtterance(string: String(number))
@@ -1350,7 +1347,7 @@ final class MirroredWorkoutAudioCoach:
                 .voiceDecision(
                     for: priority,
                     isSpeaking:
-                        synthesizer.isSpeaking || azureCoachSpeech.isBusy,
+                        synthesizer.isSpeaking,
                     quietPeriodSeconds:
                         configuration
                             .resolvedGuidanceQuietPeriodSeconds
@@ -1373,7 +1370,7 @@ final class MirroredWorkoutAudioCoach:
             playbackGeneration = UUID()
             pendingLocalReplay = nil
             pendingLocalSpokenEvent = nil
-            azureCoachSpeech.stop()
+
             synthesizer.stopSpeaking(
                 at: .immediate
             )
@@ -1416,72 +1413,20 @@ final class MirroredWorkoutAudioCoach:
             configuration
                 .resolvedSpeechVolume
 
-        let freshnessEvent = event ?? ATHLTHCoachEventFallback.event(for: priority)
-        let routedToAzure = !ATHLTHCoachEventFallback.prefersImmediateLocalSpeech(for: priority) &&
-            azureCoachSpeech.begin(
-            spokenText,
-            voiceIdentifier: configuration.voiceIdentifier,
-            duckMusic: configuration.shouldDuckOtherAudio,
-            muteMusic: configuration.shouldMuteOtherAudio,
-            shouldStart: { [weak self] in
-                guard let self,
-                      self.playbackGeneration == generation,
-                      self.configuration.enabled, !self.finished else { return false }
-                return freshnessEvent.isFresh() && (freshnessEvent.runningStepIndex == nil ||
-                    freshnessEvent.runningStepIndex == self.currentRunningStepIndex)
-            },
-            onFallback: { [weak self] in
-                guard let self,
-                      self.playbackGeneration == generation,
-                      self.configuration.enabled, !self.finished
-                else { return }
-                try? ATHLTHSpokenAudioSession.activate(
-                    duckOtherAudio: self.configuration.shouldDuckOtherAudio,
-                    muteOtherAudio: self.configuration.shouldMuteOtherAudio,
-                    owner: self.audioOwner
-                )
-                self.pendingLocalSpokenEvent = event.map {
-                    (utterance: utterance, event: $0)
-                }
-                self.pendingLocalReplay = (
-                    utterance, text, spokenText, priority,
-                    rememberForReplay, generation
-                )
-                self.synthesizer.speak(utterance)
-                self.watchLocalSpeech(utterance)
-            },
-            onStarted: { [weak self] in
-                guard let self,
-                      self.playbackGeneration == generation else { return }
-                if let event { self.markSpokenEventStarted(event) }
-                self.confirmSpokenReplay(
-                    rawText: text, spokenText: spokenText,
-                    priority: priority, remember: rememberForReplay
-                )
-            },
-            onFinished: { [weak self] in
-                guard let self,
-                      self.playbackGeneration == generation else { return }
-                self.guidanceGate.voiceDidFinish()
-                self.deliverNextQueuedCue()
-            }
+        try? ATHLTHSpokenAudioSession.activate(
+            duckOtherAudio: configuration.shouldDuckOtherAudio,
+        muteOtherAudio: configuration.shouldMuteOtherAudio,
+            owner: audioOwner
         )
-        if !routedToAzure {
-            try? ATHLTHSpokenAudioSession.activate(
-                duckOtherAudio: configuration.shouldDuckOtherAudio,
-            muteOtherAudio: configuration.shouldMuteOtherAudio,
-                owner: audioOwner
-            )
-            pendingLocalSpokenEvent = event.map {
-                (utterance: utterance, event: $0)
-            }
-            pendingLocalReplay = (
-                utterance, text, spokenText, priority,
-                rememberForReplay, generation
-            )
-            synthesizer.speak(utterance)
-            watchLocalSpeech(utterance)
+        pendingLocalSpokenEvent = event.map {
+            (utterance: utterance, event: $0)
         }
+        pendingLocalReplay = (
+            utterance, text, spokenText, priority,
+            rememberForReplay, generation
+        )
+        synthesizer.speak(utterance)
+        watchLocalSpeech(utterance)
     }
 
     private func confirmSpokenReplay(
@@ -1519,7 +1464,7 @@ final class MirroredWorkoutAudioCoach:
                 do { try await Task.sleep(for: .seconds(1)) }
                 catch { return }
                 guard !Task.isCancelled, let self else { return }
-                if !self.synthesizer.isSpeaking && !self.azureCoachSpeech.isBusy {
+                if !self.synthesizer.isSpeaking {
                     self.localSpeechWatchdog = nil
                     ATHLTHSpokenAudioSession.deactivate(owner: self.audioOwner)
                     self.guidanceGate.voiceDidFinish()
@@ -1527,8 +1472,7 @@ final class MirroredWorkoutAudioCoach:
                     return
                 }
             }
-            guard !Task.isCancelled, let self,
-                  !self.azureCoachSpeech.isBusy else { return }
+            guard !Task.isCancelled, let self else { return }
             self.synthesizer.stopSpeaking(at: .immediate)
             self.localSpeechWatchdog = nil
             ATHLTHSpokenAudioSession.deactivate(owner: self.audioOwner)
@@ -1541,7 +1485,6 @@ final class MirroredWorkoutAudioCoach:
         let currentIndex = currentRunningStepIndex
         cueQueue.discardObsoleteRunningSteps(currentIndex: currentIndex)
         guard !finished, !synthesizer.isSpeaking,
-              !azureCoachSpeech.isBusy,
               let next = cueQueue.popNext()
         else { return }
         speak(
@@ -1609,17 +1552,14 @@ final class MirroredWorkoutAudioCoach:
             }
             guard !self
                     .synthesizer
-                    .isSpeaking,
-                  !self.azureCoachSpeech.isBusy
+                    .isSpeaking
             else {
                 return
             }
 
             self.guidanceGate
                 .voiceDidFinish()
-            // A cancelled system utterance can finish its delegate callback
-            // after an Azure replacement has already started. Never release
-            // the ducking audio session while a second coach voice is active.
+            // Release ducking only after the current speech has finished.
             self.localSpeechWatchdog?.cancel()
             self.localSpeechWatchdog = nil
             ATHLTHSpokenAudioSession.deactivate(owner: audioOwner)
@@ -1648,17 +1588,14 @@ final class MirroredWorkoutAudioCoach:
             }
             guard !self
                     .synthesizer
-                    .isSpeaking,
-                  !self.azureCoachSpeech.isBusy
+                    .isSpeaking
             else {
                 return
             }
 
             self.guidanceGate
                 .voiceDidFinish()
-            // A cancelled system utterance can finish its delegate callback
-            // after an Azure replacement has already started. Never release
-            // the ducking audio session while a second coach voice is active.
+            // Release ducking only after the current speech has finished.
             self.localSpeechWatchdog?.cancel()
             self.localSpeechWatchdog = nil
             ATHLTHSpokenAudioSession.deactivate(owner: audioOwner)
