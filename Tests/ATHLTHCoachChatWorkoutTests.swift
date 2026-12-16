@@ -213,6 +213,20 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertEqual(intake.cardioSetup?.warmup, false)
     }
 
+    @MainActor func testDistanceRecommendationUsesPlannedLoadAndDoesNotExposeMuscleNumbers() {
+        let advice = ATHLTHCoachRunningIntelligence.distanceRecommendation(kilometers: 5,
+            workouts: [], context: nil, indoor: false, plannedToday: 1, norwegian: true)
+        XCTAssertTrue(advice.walking)
+        XCTAssertFalse(advice.keepDistance)
+        let unknown = ATHLTHCoachRunningIntelligence.distanceRecommendation(kilometers: 5,
+            workouts: [], context: nil, indoor: false, plannedToday: 0, norwegian: true)
+        XCTAssertFalse(unknown.keepDistance)
+        let assessment = ATHLTHCoachRunningIntelligence.distanceAssessment(kilometers: 5, history: [],
+            context: .withoutHealthData, indoor: false, plannedToday: 0, norwegian: true)
+        XCTAssertFalse(assessment.contains("Estimert muskelrestitusjon"))
+        XCTAssertTrue(assessment.contains("historikken kan være ufullstendig"))
+    }
+
     @MainActor func testReviewedCoachEducationUsesExistingRegistry() throws {
         let answer = try XCTUnwrap(ATHLTHUniversalCoachPolicy.educationAnswer("Hva om jeg løper 5 km?", norwegian: true))
         XCTAssertEqual(Set(answer.ids), Set(["running-exposure-2025", "who-activity"]))
@@ -232,6 +246,9 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertEqual(ATHLTHCoachFollowUpAction.suggestions(for: reply, question: "Hva om jeg løper 5 km?", previousIntake: nil),
                        [.assessDistance, .build, .findRoute])
         XCTAssertFalse(ATHLTHCoachFollowUpAction.suggestions(for: reply, question: "Jeg har smerter når jeg løper", previousIntake: nil).contains(.build))
+        let personal = RecoveryCoachMessage(role: .assistant, text: "Vurdert", personalDistanceAssessment: true)
+        XCTAssertEqual(ATHLTHCoachFollowUpAction.suggestions(for: personal, question: "Hva om jeg løper 5 km?", previousIntake: nil),
+                       [.recommended, .build, .findRoute])
         let form = RecoveryCoachMessage(role: .assistant, text: "Bekreft", workoutIntake: ATHLTHCoachChatWorkoutIntake())
         XCTAssertTrue(ATHLTHCoachFollowUpAction.suggestions(for: form, question: "Løp", previousIntake: nil).isEmpty)
     }

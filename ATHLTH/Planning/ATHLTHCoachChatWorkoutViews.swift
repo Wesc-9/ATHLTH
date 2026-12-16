@@ -94,6 +94,7 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
     var onGenerateWithCloud: ((ATHLTHCoachChatWorkoutIntake) -> Void)? = nil
     var onFindRoute: ((ATHLTHCoachChatWorkoutIntake) -> Void)? = nil
     @State private var confirmingCloud = false
+    @State private var showingMore = false
     private func binding<T>(_ key: WritableKeyPath<ATHLTHCoachChatWorkoutIntake, T>) -> Binding<T> {
         Binding(get: { intake[keyPath: key] }, set: { value in
             var updated = intake
@@ -102,6 +103,145 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
         })
     }
     var body: some View {
+        Group {
+            if let setup = intake.cardioSetup {
+                compactCardio(setup)
+            } else {
+                fullSetup
+            }
+        }
+    }
+
+    private func cardioBinding<T>(_ key: WritableKeyPath<ATHLTHCoachChatWorkoutIntake.CardioSetup, T>,
+                                  fallback: T) -> Binding<T> {
+        Binding(get: { intake.cardioSetup?[keyPath: key] ?? fallback }, set: { value in
+            var updated = intake
+            updated.cardioSetup?[keyPath: key] = value
+            onChange(updated)
+        })
+    }
+
+    private func compactCardio(_ setup: ATHLTHCoachChatWorkoutIntake.CardioSetup) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: intake.focus == .walking ? "figure.walk" : "figure.run")
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                Text(intake.focus.title).font(.headline)
+                Spacer()
+                Text(setup.distanceKilometers.map { String(format: "%g km", $0) } ?? "\(intake.minutes) min")
+                    .font(.subheadline.weight(.semibold))
+            }
+            Picker(workoutText("Setting", "Treningssted"), selection: Binding(
+                get: { setup.setting }, set: { setting in
+                    var updated = intake
+                    updated.cardioSetup?.setting = setting
+                    if let setting {
+                        updated.place = setting == .outdoor ? .outdoors : .gym
+                        if setting == .inclinedTreadmill {
+                            updated.enduranceGoal = "easy"
+                            updated.alternatives = 1
+                        } else { updated.cardioSetup?.inclinePercent = nil }
+                    }
+                    onChange(updated)
+                })) {
+                Text(workoutText("Choose", "Velg")).tag(nil as ATHLTHCoachChatWorkoutIntake.CardioSetting?)
+                ForEach(ATHLTHCoachChatWorkoutIntake.CardioSetting.allCases, id: \.self) { setting in
+                    Text(setting.title).tag(Optional(setting))
+                }
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("athlth-coach-cardio-setting")
+            if setup.setting == .inclinedTreadmill {
+                Stepper(workoutText("Incline", "Stigning") + ": " + (setup.inclinePercent.map { String(format: "%.1f %%", $0) } ?? "–"),
+                    value: Binding(get: { setup.inclinePercent ?? 0 }, set: { value in
+                        var updated = intake; updated.cardioSetup?.inclinePercent = value; onChange(updated)
+                    }), in: 0...20, step: 0.5)
+                if setup.inclinePercent == nil {
+                    Button(workoutText("Confirm 0% incline", "Bekreft 0 % stigning")) {
+                        var updated = intake; updated.cardioSetup?.inclinePercent = 0; onChange(updated)
+                    }.font(.caption)
+                }
+                if setup.distanceKilometers != nil {
+                    Button(workoutText("Use time instead of distance", "Bruk tid i stedet for distanse")) {
+                        var updated = intake; updated.cardioSetup?.distanceKilometers = nil; onChange(updated)
+                    }.font(.caption.weight(.medium))
+                    Text(workoutText("Exact distance with incline is not supported yet.", "Distanse med stigning støttes ikke ennå."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if setup.setting == .outdoor, let onFindRoute {
+                HStack {
+                    Text(workoutText("Free running", "Fri økt")).font(.subheadline)
+                    Spacer()
+                    Button { onFindRoute(intake) } label: {
+                        Label(workoutText("Find route", "Finn rute"), systemImage: "map")
+                            .font(.caption.weight(.semibold))
+                            .frame(minHeight: 36)
+                    }.buttonStyle(.bordered)
+                }
+            }
+            Toggle(workoutText("Warm-up", "Oppvarming"), isOn: cardioBinding(\.warmup, fallback: true))
+            Toggle(workoutText("Cooldown", "Avslutning"), isOn: cardioBinding(\.cooldown, fallback: true))
+            DisclosureGroup(workoutText("More options", "Flere valg"), isExpanded: $showingMore) {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let km = setup.distanceKilometers {
+                        Stepper(String(format: "%g km", km), value: Binding(get: { km }, set: { value in
+                            var updated = intake; updated.cardioSetup?.distanceKilometers = value; onChange(updated)
+                        }), in: 0.5...50, step: 0.5)
+                        Text(workoutText("Distance is for the main part; warm-up and cooldown are extra.", "Distansen gjelder hoveddelen; oppvarming og avslutning kommer i tillegg."))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button(workoutText("Use time instead", "Bruk tid i stedet")) {
+                            var updated = intake; updated.cardioSetup?.distanceKilometers = nil; onChange(updated)
+                        }.font(.caption)
+                    } else if intake.focus == .running && setup.setting != .inclinedTreadmill {
+                        Button(workoutText("Set distance target", "Sett distansemål")) {
+                            var updated = intake; updated.cardioSetup?.distanceKilometers = 5
+                            updated.enduranceGoal = "easy"; updated.alternatives = 1; onChange(updated)
+                        }.font(.caption)
+                    }
+                    Stepper(workoutText("Time budget", "Tidsramme") + ": \(intake.minutes) min",
+                        value: binding(\.minutes), in: intake.durationRange, step: 5)
+                    if setup.distanceKilometers == nil && setup.setting != .inclinedTreadmill {
+                        Picker(workoutText("Purpose", "Formål"), selection: Binding(
+                            get: { intake.enduranceGoal ?? "automatic" }, set: { value in
+                                var updated = intake; updated.enduranceGoal = value == "automatic" ? nil : value; onChange(updated)
+                            })) {
+                            ForEach(ATHLTHUniversalCoachPolicy.EndurancePreference.choices(running: intake.focus == .running, outdoors: setup.setting == .outdoor)) { choice in
+                                Text(choice.title).tag(choice.rawValue)
+                            }
+                        }
+                        Stepper(workoutText("Alternatives", "Alternativer") + ": \(intake.alternatives)",
+                            value: binding(\.alternatives), in: 1...3)
+                    }
+                    DatePicker(workoutText("Date", "Dato"), selection: binding(\.date),
+                        in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
+                    Picker(workoutText("Experience", "Erfaring"), selection: binding(\.experience)) {
+                        ForEach(ATHLTHCoachChatPlanIntake.Experience.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    Toggle(workoutText("Train together", "Tren sammen"), isOn: Binding(
+                        get: { intake.forTogether == true }, set: { value in var updated = intake; updated.forTogether = value; onChange(updated) }))
+                    Toggle(workoutText("Remember these preferences", "Husk disse preferansene"), isOn: Binding(
+                        get: { intake.rememberPreferences == true }, set: { value in var updated = intake; updated.rememberPreferences = value; onChange(updated) }))
+                }.padding(.top, 6)
+            }
+            .font(.subheadline)
+            Button { onGenerate(intake) } label: {
+                Text(workoutText("Build workout", "Bygg økt"))
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(ATHLTHPlanDesign.outgoingMessage, in: RoundedRectangle(cornerRadius: 13))
+            }.buttonStyle(.plain)
+            .disabled(setup.setting == nil ||
+                (setup.setting == .inclinedTreadmill && (setup.inclinePercent == nil || setup.distanceKilometers != nil)))
+            .opacity(setup.setting == nil ? 0.55 : 1)
+        }
+        .font(.subheadline)
+        .tint(ATHLTHTrainDesign.bronze)
+        .padding(12)
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private var fullSetup: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label(workoutText("Workout setup", "Sett opp økt"), systemImage: "dumbbell").font(.headline)
             Picker(workoutText("Focus", "Fokus"), selection: Binding(get: { intake.focus }, set: { focus in
@@ -116,73 +256,6 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
                 onChange(updated)
             })) {
                 ForEach(ATHLTHCoachChatWorkoutIntake.Focus.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            if let setup = intake.cardioSetup {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(workoutText("Where will you train?", "Hvor skal du trene?")).font(.subheadline.weight(.semibold))
-                    ATHLTHCoachChipLayout {
-                        ForEach(ATHLTHCoachChatWorkoutIntake.CardioSetting.allCases, id: \.self) { setting in
-                            ATHLTHCoachSelectChip(title: setting.title, selected: setup.setting == setting) {
-                                var updated = intake
-                                updated.cardioSetup?.setting = setting
-                                updated.place = setting == .outdoor ? .outdoors : .gym
-                                if setting == .inclinedTreadmill {
-                                    updated.enduranceGoal = "easy"
-                                    updated.alternatives = 1
-                                } else { updated.cardioSetup?.inclinePercent = nil }
-                                onChange(updated)
-                            }
-                        }
-                    }
-                    if setup.setting == .inclinedTreadmill {
-                        Text(workoutText("Choose incline yourself; the coach does not estimate it.", "Velg stigning selv. Coach gjetter ikke stigningen.")).font(.caption).foregroundStyle(.secondary)
-                        Stepper(workoutText("Incline", "Stigning") + ": " + (setup.inclinePercent.map { String(format: "%.1f %%", $0) } ?? "–"),
-                            value: Binding(get: { setup.inclinePercent ?? 0 }, set: { value in
-                                var updated = intake; updated.cardioSetup?.inclinePercent = value; onChange(updated)
-                            }), in: 0...20, step: 0.5)
-                        if setup.inclinePercent == nil {
-                            Button(workoutText("Confirm 0% incline", "Bekreft 0 % stigning")) {
-                                var updated = intake; updated.cardioSetup?.inclinePercent = 0; onChange(updated)
-                            }
-                        }
-                    }
-                    if intake.focus == .running && (setup.setting != .inclinedTreadmill || setup.distanceKilometers != nil) {
-                        Toggle(workoutText("Distance target", "Distansemål"), isOn: Binding(
-                            get: { setup.distanceKilometers != nil }, set: { enabled in
-                                var updated = intake
-                                updated.cardioSetup?.distanceKilometers = enabled ? 5 : nil
-                                if enabled { updated.enduranceGoal = "easy"; updated.alternatives = 1 }
-                                onChange(updated)
-                            }))
-                        if let km = setup.distanceKilometers {
-                            if setup.setting == .inclinedTreadmill {
-                                Text(workoutText("Exact-distance recommendations with incline are not available yet. Turn off the distance target to build a timed incline session, or select a flat treadmill.",
-                                    "Coach kan foreløpig ikke anbefale eksakt distanse med stigning. Slå av distansemålet for å bygge en tidsbasert mølleøkt, eller velg vanlig tredemølle."))
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            Stepper(String(format: "%g km", km), value: Binding(get: { km }, set: { value in
-                                var updated = intake; updated.cardioSetup?.distanceKilometers = value; onChange(updated)
-                            }), in: 0.5...50, step: 0.5)
-                            Text(workoutText("Distance applies to the main run; warm-up and cooldown are extra. A recommendation requires sufficient recorded exposure.",
-                                "Distansen gjelder hoveddelen; oppvarming og avslutning kommer i tillegg. Et anbefalt distanseforslag krever tilstrekkelig registrert løpserfaring."))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    Toggle(workoutText("Warm-up", "Oppvarming"), isOn: Binding(get: { setup.warmup }, set: { value in
-                        var updated = intake; updated.cardioSetup?.warmup = value; onChange(updated)
-                    }))
-                    Toggle(workoutText("Cooldown", "Avslutning"), isOn: Binding(get: { setup.cooldown }, set: { value in
-                        var updated = intake; updated.cardioSetup?.cooldown = value; onChange(updated)
-                    }))
-                    if setup.setting == .outdoor, let onFindRoute {
-                        Text(workoutText("Route", "Løype")).font(.subheadline.weight(.semibold))
-                        Text(workoutText("Build a free workout without a route, or open route discovery.", "Bygg en fri økt uten løype, eller åpne rutesøk.")).font(.caption).foregroundStyle(.secondary)
-                        Button { onFindRoute(intake) } label: {
-                            Label(workoutText("Find a nearby route", "Finn rute i nærområdet"), systemImage: "map")
-                                .frame(minHeight: 44)
-                        }.buttonStyle(.bordered)
-                    }
-                }
             }
             if (intake.focus == .running || intake.focus == .walking) &&
                 intake.cardioSetup?.distanceKilometers == nil && intake.cardioSetup?.setting != .inclinedTreadmill {
@@ -379,7 +452,7 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
-        }.padding(14).background(.white, in: RoundedRectangle(cornerRadius: 18))
+        }.padding(14).background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 18))
     }
 }
 
@@ -403,7 +476,7 @@ struct ATHLTHCoachChatWorkoutCard: View {
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").foregroundStyle(ATHLTHTrainDesign.bronze)
-        }.padding(14).background(.white, in: RoundedRectangle(cornerRadius: 18))
+        }.padding(14).background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 18))
     }
 }
 

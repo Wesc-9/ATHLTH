@@ -2420,7 +2420,7 @@ struct RecoveryCoachView: View {
             requestAnswer(recoveryAIText("Explain your last answer in more detail.", "Forklar det siste svaret ditt litt nærmere."))
         case .otherIdeas:
             requestAnswer(recoveryAIText("Give me two other relevant suggestions for what we just discussed.", "Gi meg to andre relevante forslag til det vi nettopp snakket om."))
-        case .build, .alternatives, .adjust, .easier:
+        case .build, .alternatives, .adjust, .recommended:
             guard aiConsentApproved,
                   RecoveryCoachConsentPreferences.load(userID: session.profile.userID) != nil else {
                 requestAnswer(recoveryAIText("Plan a workout for me", "Planlegg en økt for meg"))
@@ -2442,12 +2442,34 @@ struct RecoveryCoachView: View {
             if action == .alternatives && intake.treadmillMinutes == nil {
                 intake.alternatives = 2
             } else if action != .adjust { intake.alternatives = 1 }
-            if action == .easier {
-                if intake.focus == .running || intake.focus == .walking {
-                    intake.enduranceGoal = "easy"
+            var recommendationReason: String?
+            if action == .recommended && (intake.focus == .running || intake.focus == .walking) {
+                let allowed = CoachHistoryPermission.isEnabled(userID: session.profile.userID)
+                let setting = intake.cardioSetup?.setting
+                let advice = ATHLTHCoachRunningIntelligence.distanceRecommendation(
+                    kilometers: intake.cardioSetup?.distanceKilometers,
+                    workouts: allowed ? health.workouts : [],
+                    context: allowed ? context : nil,
+                    indoor: setting.map { $0 != .outdoor },
+                    plannedToday: allowed ? coachPlannedCountToday() : 0,
+                    requestedMinutes: intake.minutes,
+                    norwegian: ATHLTHLocalization.isNorwegian)
+                // A recommendation is explicitly a new option. The user's
+                // original requested distance remains available via Build.
+                if advice.walking {
+                    intake.focus = .walking
                     intake.cardioSetup?.distanceKilometers = nil
-                    intake.minutes = max(intake.durationRange.lowerBound, intake.minutes - 10)
+                    if setting == .inclinedTreadmill {
+                        intake.cardioSetup?.setting = .treadmill
+                        intake.cardioSetup?.inclinePercent = nil
+                    }
+                } else if !advice.keepDistance {
+                    intake.cardioSetup?.distanceKilometers = nil
                 }
+                intake.enduranceGoal = "easy"
+                intake.minutes = max(intake.durationRange.lowerBound, advice.minutes)
+                intake.alternatives = 1
+                recommendationReason = advice.reason
             }
             if intake.cardioSetup?.distanceKilometers != nil {
                 intake.enduranceGoal = "easy"; intake.alternatives = 1
@@ -2459,19 +2481,32 @@ struct RecoveryCoachView: View {
                 reply = recoveryAIText("Compare two workout proposals based on these choices. Review the setup before I build them.",
                     "Sammenlign to øktforslag ut fra disse valgene. Se over oppsettet før jeg bygger dem.")
             }
-            if previous == nil && !source.isEmpty {
+            if let recommendationReason {
+                reply = recommendationReason + " " + recoveryAIText("Confirm the workout setting below.", "Bekreft treningsstedet under.")
+            } else if previous == nil && !source.isEmpty {
                 // Preserve the original user requirement visibly, even if the
                 // deterministic prefill cannot represent every constraint.
                 reply += "\n\n" + recoveryAIText("Your request: ", "Utgangspunkt: ") + String(source.prefix(280))
             }
-            if intake.cardioSetup?.distanceKilometers != nil {
-                reply += "\n\n" + recoveryAIText("Choose the setting and whether you want preparation and cooldown. The distance target is retained; the coach checks your permitted training evidence before recommending it.",
-                    "Velg treningssted, oppvarming og avslutning. Distansemålet beholdes, og coachen kontrollerer tilgjengelig treningsgrunnlag før den anbefaler økten.")
+            if intake.cardioSetup?.distanceKilometers != nil && recommendationReason == nil {
+                reply = recoveryAIText("Confirm the setting and preparation for your run.", "Bekreft treningssted og oppvarming for løpeturen.")
             }
             messages.append(RecoveryCoachMessage(role: .assistant, text: reply, workoutIntake: intake))
             errorMessage = nil
             persistConversation()
         }
+    }
+
+    private func coachPlannedCountToday() -> Int {
+        let standalone = session.standalonePlannedSessions.filter {
+            $0.cancelledAt == nil && !$0.isExplicitRestDay &&
+                $0.scheduledStart.map { Calendar.current.isDateInToday($0) } == true
+        }.count
+        let plan = ATHLTHCoachTrainingContext.snapshot(activePlan: session.activePlan, goals: [])
+        let iso = ISO8601DateFormatter()
+        return standalone + plan.upcoming.filter { item in
+            iso.date(from: item.date).map { Calendar.current.isDateInToday($0) } == true
+        }.count
     }
 
     private func openCoachRoute(distance: Double?, walking: Bool) {
@@ -2730,18 +2765,10 @@ struct RecoveryCoachView: View {
                     let indoor: Bool? = ["mølle", "innendørs", "treadmill", "indoor"].contains(where: { q.contains($0) }) ? true :
                         (["utendørs", " ute", "outdoors", "outside"].contains(where: { q.contains($0) }) ? false : nil)
                     let runs = health.workouts.filter { $0.activity == .running }.map(ATHLTHCoachRunningIntelligence.Exposure.init)
-                    let standaloneCount = session.standalonePlannedSessions.filter {
-                        $0.cancelledAt == nil && $0.scheduledStart.map { Calendar.current.isDateInToday($0) } == true
-                    }.count
-                    let plan = ATHLTHCoachTrainingContext.snapshot(activePlan: session.activePlan, goals: [])
-                    let iso = ISO8601DateFormatter()
-                    let planCount = plan.upcoming.filter { item in
-                        iso.date(from: item.date).map { Calendar.current.isDateInToday($0) } == true
-                    }.count
-                    let scheduled = standaloneCount + planCount
+                    let scheduled = coachPlannedCountToday()
                     let review = ATHLTHCoachRunningIntelligence.distanceAssessment(kilometers: distance,
                         history: runs, context: context, indoor: indoor, plannedToday: scheduled,
-                        norwegian: ATHLTHCoachMessageLanguage.responseCode(for: clean) != "en")
+                        workouts: health.workouts, norwegian: ATHLTHCoachMessageLanguage.responseCode(for: clean) != "en")
                     messages.append(RecoveryCoachMessage(role: .assistant, text: review,
                         evidenceIDs: ["running-exposure-2025", "who-activity"],
                         evidencePolicyVersion: ATHLTHUniversalCoachPolicy.evidenceVersion, personalDistanceAssessment: true))

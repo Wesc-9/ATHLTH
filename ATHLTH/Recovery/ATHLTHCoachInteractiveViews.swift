@@ -207,7 +207,7 @@ struct ATHLTHCoachProposalCard: View {
 /// Only the latest answer gets contextual actions. Suggestions are requests,
 /// not permission to mutate the calendar, save a plan or share health data.
 enum ATHLTHCoachFollowUpAction: Hashable, Identifiable {
-    case build, alternatives, adjust, easier, explain, otherIdeas, assessDistance, findRoute
+    case build, alternatives, adjust, recommended, explain, otherIdeas, assessDistance, findRoute
     case question(String)
 
     var id: Self { self }
@@ -216,7 +216,7 @@ enum ATHLTHCoachFollowUpAction: Hashable, Identifiable {
         case .build: return ATHLTHLocalization.choose(english: "Build workout", norwegian: "Bygg økt")
         case .alternatives: return ATHLTHLocalization.choose(english: "Show alternatives", norwegian: "Vis alternativer")
         case .adjust: return ATHLTHLocalization.choose(english: "Adjust workout", norwegian: "Tilpass økten")
-        case .easier: return ATHLTHLocalization.choose(english: "Easier workout", norwegian: "Roligere økt")
+        case .recommended: return ATHLTHLocalization.choose(english: "Show recommended workout", norwegian: "Vis anbefalt økt")
         case .explain: return ATHLTHLocalization.choose(english: "Explain more", norwegian: "Fortell mer")
         case .otherIdeas: return ATHLTHLocalization.choose(english: "Other ideas", norwegian: "Andre forslag")
         case .assessDistance: return ATHLTHLocalization.choose(english: "Use my training data", norwegian: "Vurder med mine data")
@@ -229,7 +229,7 @@ enum ATHLTHCoachFollowUpAction: Hashable, Identifiable {
         case .build: return "plus.circle"
         case .alternatives, .otherIdeas: return "square.stack"
         case .adjust: return "slider.horizontal.3"
-        case .easier: return "figure.walk"
+        case .recommended: return "sparkles"
         case .assessDistance: return "chart.bar"
         case .findRoute: return "map"
         case .explain, .question: return "arrow.turn.down.right"
@@ -260,14 +260,14 @@ enum ATHLTHCoachFollowUpAction: Hashable, Identifiable {
             .contains { text.contains($0) }
         if ATHLTHCoachRunningIntelligence.proposedDistance(question) != nil {
             return answer.personalDistanceAssessment == true
-                ? [.build, .easier, .findRoute]
+                ? [.recommended, .build, .findRoute]
                 : [.assessDistance, .build, .findRoute]
         }
         if training && !unsafeOrReadOnly {
             let cardio = ["løp", "running", " run ", "jogg", "gåtur", "walking"].contains { text.contains($0) }
             let hybrid = ATHLTHCoachChatWorkoutIntake.explicitHybridSplit(question) != nil
             if hybrid { return [.build, .explain] }
-            return [.build, .alternatives, cardio ? .easier : .explain]
+            return [.build, .alternatives, cardio ? .recommended : .explain]
         }
         var result: [Self] = []
         var seen = Set<String>()
