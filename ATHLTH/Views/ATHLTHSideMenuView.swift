@@ -203,12 +203,31 @@ struct ATHLTHSideMenuView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 6) {
-            ATHLTHBrandMark(
-                size: .compact,
-                wordmarkWeight: .medium,
-                markStrokeScale: 0.70
-            )
-            .foregroundStyle(menuInk)
+            // Render the actual approved app-icon artwork, not the
+            // approximated pulse path or a locally redrawn logo.
+            VStack(spacing: 3) {
+                menuInk
+                    .frame(width: 44, height: 34)
+                    .mask {
+                        Image("ATHLTHOfficialBrandMaster")
+                            .resizable()
+                            .interpolation(.high)
+                            .scaledToFit()
+                            .frame(width: 56, height: 56)
+                            .colorInvert()
+                            .contrast(2)
+                            .luminanceToAlpha()
+                    }
+                    .accessibilityHidden(true)
+                Text("ATHLTH")
+                    .font(.system(size: 12, weight: .medium))
+                    .tracking(3.2)
+                    .fixedSize()
+                    .foregroundStyle(menuInk)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("ATHLTH")
+            .accessibilityIdentifier("athlth-side-menu-official-brand")
 
             Spacer(minLength: 0)
 
