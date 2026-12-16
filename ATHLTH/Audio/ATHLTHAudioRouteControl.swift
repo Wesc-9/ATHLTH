@@ -119,7 +119,7 @@ enum ATHLTHCoachMusicRouteRestorePolicy {
 @MainActor
 enum ATHLTHSpokenAudioSession {
     // Several independent speakers can coexist: a Watch mirror, local phone
-    // workout, strength coach and Azure fallback. One speaker must never
+    // workout, strength coach and local preview. One speaker must never
     // unduck another speaker's active cue. Owners identify an active voice,
     // not a workout; only release your own lease.
     private struct AudioChoice {
@@ -191,6 +191,13 @@ enum ATHLTHSpokenAudioSession {
     ) throws {
         installRestorationObserversIfNeeded()
         guard !interrupted, !externalVoiceActive else { throw CancellationError() }
+        let isPreview = owner.hasPrefix("audio-coach-preview-")
+        if isPreview {
+            // A settings preview must never take over an active workout cue.
+            guard owners.keys.allSatisfy({ $0 == owner }) else { throw CancellationError() }
+        } else if owners.keys.contains(where: { $0.hasPrefix("audio-coach-preview-") }) {
+            ATHLTHAudioCoachPreviewSpeaker.shared.stop()
+        }
         let session = AVAudioSession.sharedInstance()
         delayedRestoreTask?.cancel()
         delayedRestoreTask = nil

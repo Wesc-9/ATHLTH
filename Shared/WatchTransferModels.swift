@@ -933,6 +933,12 @@ struct ATHLTHAudioCoachVoiceLease {
     static let duration: TimeInterval = 6
     static let offerMaximumAge: TimeInterval = 4
 
+    /// The phone must stop before the Watch lease expires, even when an
+    /// acknowledgement spends several seconds in transport.
+    static func phoneRemainingTime(acknowledgedAt: Date, now: Date = Date()) -> TimeInterval {
+        max(0, min(4.5, acknowledgedAt.addingTimeInterval(duration - 1.5).timeIntervalSince(now)))
+    }
+
     private(set) var expiresAt: Date?
     private var latestOfferDate: Date?
 

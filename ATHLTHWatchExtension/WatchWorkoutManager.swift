@@ -11568,6 +11568,8 @@ extension WatchWorkoutManager:
                 ) {
                     let eligible =
                         self.mirroringActive &&
+                        !self.speechSynthesizer.isSpeaking &&
+                        self.audioCoachActivationTask == nil &&
                         self.audioCoachConfiguration.enabled &&
                         self.audioCoachConfiguration
                             .shouldPreferIPhoneAudioWhenReachable &&

@@ -5,6 +5,18 @@ import XCTest
 /// Stage 1 guardrail: iPhone mirroring must not silence cues it cannot
 /// reproduce, and ordinary run commentary must not play on both devices.
 final class AudioCoachVoiceRoutingTests: XCTestCase {
+    func testDelayedAcknowledgementCannotExtendPhoneLeaseBeyondWatch() {
+        let acknowledged = Date(timeIntervalSince1970: 100)
+        XCTAssertEqual(ATHLTHAudioCoachVoiceLease.phoneRemainingTime(
+            acknowledgedAt: acknowledged, now: acknowledged), 4.5)
+        XCTAssertEqual(ATHLTHAudioCoachVoiceLease.phoneRemainingTime(
+            acknowledgedAt: acknowledged, now: acknowledged.addingTimeInterval(3)), 1.5)
+        XCTAssertEqual(ATHLTHAudioCoachVoiceLease.phoneRemainingTime(
+            acknowledgedAt: acknowledged, now: acknowledged.addingTimeInterval(5)), 0)
+        XCTAssertEqual(ATHLTHAudioCoachVoiceLease.phoneRemainingTime(
+            acknowledgedAt: acknowledged, now: acknowledged.addingTimeInterval(-1)), 4.5)
+    }
+
     func testIdleAudioRouteChangeCannotRestoreReleasedSession() {
         XCTAssertFalse(ATHLTHCoachMusicRouteRestorePolicy.canRestore(
             hasOwners: false, restorationPending: false, interrupted: false, externalVoiceActive: false))

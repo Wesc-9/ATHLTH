@@ -196,7 +196,7 @@ enum ATHLTHCoachPreferredSystemVoice {
         var result = text
         for (unit, word) in units {
             result = result.replacingOccurrences(
-                of: "(?<=\\d)\\s+" + unit + "\\b", with: " " + word,
+                of: "(?<=\\d)\\s+" + unit + "\\b(?!/)", with: " " + word,
                 options: [.regularExpression, .caseInsensitive]
             )
         }

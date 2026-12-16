@@ -219,13 +219,17 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
             return
         }
 
+        let now = Date()
+        let remaining = ATHLTHAudioCoachVoiceLease.phoneRemainingTime(
+            acknowledgedAt: acknowledgement.acknowledgedAt, now: now
+        )
+        guard remaining > 0 else { return }
         let wasActive = hasAcknowledgedVoiceLease
-        voiceLeaseAcknowledgedUntil =
-            Date().addingTimeInterval(4.5)
+        voiceLeaseAcknowledgedUntil = now.addingTimeInterval(remaining)
         voiceLeaseExpiryTask?.cancel()
         let generationID = voiceLeaseGenerationID
         voiceLeaseExpiryTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(4.5))
+            try? await Task.sleep(for: .seconds(remaining))
             guard !Task.isCancelled,
                   let self,
                   self.voiceLeaseGenerationID == generationID,

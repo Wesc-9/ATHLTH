@@ -1464,6 +1464,9 @@ final class MirroredWorkoutAudioCoach:
                 catch { return }
                 guard !Task.isCancelled, let self else { return }
                 if !self.synthesizer.isSpeaking {
+                    self.activeLocalUtteranceID = nil
+                    self.pendingLocalReplay = nil
+                    self.pendingLocalSpokenEvent = nil
                     self.localSpeechWatchdog = nil
                     ATHLTHSpokenAudioSession.deactivate(owner: self.audioOwner)
                     self.guidanceGate.voiceDidFinish()
@@ -1472,6 +1475,9 @@ final class MirroredWorkoutAudioCoach:
                 }
             }
             guard !Task.isCancelled, let self else { return }
+            self.activeLocalUtteranceID = nil
+            self.pendingLocalReplay = nil
+            self.pendingLocalSpokenEvent = nil
             self.synthesizer.stopSpeaking(at: .immediate)
             self.localSpeechWatchdog = nil
             ATHLTHSpokenAudioSession.deactivate(owner: self.audioOwner)

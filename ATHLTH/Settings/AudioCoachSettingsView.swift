@@ -16,12 +16,20 @@ final class ATHLTHAudioCoachPreviewSpeaker:
     private let audioOwner = "audio-coach-preview-\(UUID().uuidString)"
     private var restorationWatchdog: Task<Void, Never>?
     private var activeUtteranceID: ObjectIdentifier?
+    private var interruptionObserver: AnyCancellable?
     @Published private(set) var isPlaying = false
     @Published private(set) var currentVoiceIdentifier: String?
 
     private override init() {
         super.init()
         synthesizer.delegate = self
+        interruptionObserver = NotificationCenter.default.publisher(
+            for: AVAudioSession.interruptionNotification
+        ).sink { [weak self] notification in
+            guard let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
+            Task { @MainActor [weak self] in self?.stop() }
+        }
     }
 
     func speak(
@@ -219,6 +227,18 @@ struct ATHLTHCoachVoiceChoices: View {
         )
     }
 
+    private var automaticVoiceDescription: String {
+        if let selectedIdentifier, !voices.contains(where: { $0.id == selectedIdentifier }) {
+            return ATHLTHLocalization.choose(
+                english: "Selected voice unavailable on this device · Using automatic",
+                norwegian: "Valgt stemme mangler på denne enheten · Bruker automatisk"
+            )
+        }
+        return ATHLTHLocalization.choose(
+            english: "Best installed voice", norwegian: "Beste installerte stemme"
+        )
+    }
+
     private var missingNorwegianVoices: [String] {
         let norwegian: Bool
         switch language {
@@ -265,10 +285,8 @@ struct ATHLTHCoachVoiceChoices: View {
                 title: ATHLTHLocalization.choose(
                     english: "Automatic", norwegian: "Automatisk"
                 ),
-                subtitle: ATHLTHLocalization.choose(
-                    english: "Best installed voice", norwegian: "Beste installerte stemme"
-                ),
-                selected: selectedIdentifier == nil,
+                subtitle: automaticVoiceDescription,
+                selected: selectedIdentifier == nil || !voices.contains { $0.id == selectedIdentifier },
                 locked: false,
                 busy: preview.isPlaying && preview.currentVoiceIdentifier == nil,
                 onSelect: { selectedIdentifier = nil },
