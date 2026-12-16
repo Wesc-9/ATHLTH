@@ -552,6 +552,16 @@ struct AdminCenterView: View {
                     .buttonStyle(.plain)
                 }
 
+                AdminSectionCard(title: "Rapporter", icon: "exclamationmark.bubble") {
+                    NavigationLink {
+                        ATHLTHAdminSupportReportsView()
+                    } label: {
+                        adminNavigationRow(title: "Feilrapporter og tilbakemeldinger",
+                                           subtitle: "Krasj, ytelse og rapportstatus", icon: "ladybug")
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 AdminSectionCard(title: "System", icon: "gearshape.2.fill") {
                     adminMetricRow("Marketing delivery", value: "Disabled")
                     adminMetricRow("Signed-in role", value: session.currentRole.title)

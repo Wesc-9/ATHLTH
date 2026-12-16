@@ -1,6 +1,7 @@
 import Foundation
 import Supabase
 import SwiftUI
+import UIKit
 
 /// A privacy-aware contact form: the authenticated account supplies the
 /// sender identity, not any editable sender/from address or mail client.
@@ -15,12 +16,19 @@ struct ATHLTHContactSupportView: View {
     @State private var sending = false
     @State private var sent = false
     @State private var errorMessage: String?
+    @State private var kind: String
+    @State private var attachDiagnostic = false
+    @State private var requestID = UUID()
+    @State private var receiptID: String?
+    @State private var diagnosticSnapshot = ATHLTHMetricDeliveryObserver.reportStack
+    @State private var diagnosticDate = ATHLTHMetricDeliveryObserver.reportStackDate
 
     private let isEquipmentFeedback: Bool
 
-    init(initialSubject: String = "", initialMessage: String = "", isEquipmentFeedback: Bool = false) {
+    init(initialSubject: String = "", initialMessage: String = "", isEquipmentFeedback: Bool = false, initialKind: String = "feedback") {
+        _kind = State(initialValue: initialKind)
         _subject = State(initialValue: initialSubject)
-        _message = State(initialValue: initialMessage)
+        _message = State(initialValue: String(initialMessage.prefix(5000)))
         self.isEquipmentFeedback = isEquipmentFeedback
     }
 
@@ -60,6 +68,26 @@ struct ATHLTHContactSupportView: View {
                         ), systemImage: "lock.shield")
                         .font(.subheadline)
                         .foregroundStyle(ATHLTHTheme.mutedText)
+                    }
+                    if !isEquipmentFeedback {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Picker(ATHLTHLocalization.choose(english: "Report type", norwegian: "Rapporttype"), selection: $kind) {
+                                Text(ATHLTHLocalization.choose(english: "Feedback", norwegian: "Tilbakemelding")).tag("feedback")
+                                Text(ATHLTHLocalization.choose(english: "Crash", norwegian: "Krasj")).tag("crash")
+                                Text(ATHLTHLocalization.choose(english: "Performance", norwegian: "Ytelse")).tag("performance")
+                            }
+                            .pickerStyle(.segmented)
+                            if diagnosticSnapshot != nil && kind != "feedback" {
+                                Toggle(ATHLTHLocalization.choose(english: "Attach latest technical stack", norwegian: "Legg ved siste tekniske krasj-/henglogg"), isOn: $attachDiagnostic)
+                                Text(ATHLTHLocalization.choose(english: "Optional Apple diagnostic stack. May refer to an older build. No automatic upload.", norwegian: "Valgfri teknisk logg fra Apple. Kan gjelde en eldre build. Sendes ikke automatisk."))
+                                    .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+                            } else if kind != "feedback" {
+                                Text(ATHLTHLocalization.choose(english: "Apple has not delivered a recent stack. You can still report the issue.", norwegian: "Apple har ikke levert en nylig teknisk logg. Du kan fortsatt melde inn feilen."))
+                                    .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+                            }
+                        }
+                        .padding(16)
+                        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 20))
                     }
                     formCard
                     if let email = accountService.currentEmail,
@@ -135,8 +163,8 @@ struct ATHLTHContactSupportView: View {
             }
         } message: {
             Text(ATHLTHLocalization.choose(
-                english: "Your message was accepted by our email provider. Thank you!",
-                norwegian: "Meldingen ble godkjent av e-postleverandøren. Takk for tilbakemeldingen!"
+                english: "Your report is securely stored in ATHLTH. Reference: " + (receiptID ?? ""),
+                norwegian: "Rapporten er lagret hos ATHLTH. Referanse: " + (receiptID ?? "")
             ))
         }
     }
@@ -347,29 +375,48 @@ struct ATHLTHContactSupportView: View {
         defer { sending = false }
 
         struct SupportRequest: Encodable {
+            let request_id: UUID
+            let kind: String
             let subject: String
             let message: String
             let allow_reply: Bool
+            let app_version: String
+            let build: String
+            let device: String
+            let os_version: String
+            let diagnostic: String?
+            let diagnostic_received_at: String?
         }
 
         struct SupportReceipt: Decodable {
-            let sent: Bool
+            let stored: Bool
+            let id: String
         }
 
         do {
             let response: SupportReceipt = try await SupabaseEnvironment.client.functions.invoke(
-                "submit-support-message",
+                "submit-support-report",
                 options: FunctionInvokeOptions(
                     body: SupportRequest(
+                        request_id: requestID,
+                        kind: kind,
                         subject: cleanSubject,
                         message: cleanMessage,
-                        allow_reply: allowEmailReply
+                        allow_reply: allowEmailReply,
+                        app_version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+                        build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "",
+                        device: UIDevice.current.model,
+                        os_version: UIDevice.current.systemVersion,
+                        diagnostic: attachDiagnostic && kind != "feedback" ? diagnosticSnapshot : nil,
+                        diagnostic_received_at: attachDiagnostic && kind != "feedback"
+                            ? diagnosticDate.map { ISO8601DateFormatter().string(from: $0) } : nil
                     )
                 )
             )
-            guard response.sent else {
+            guard response.stored else {
                 throw ContactError.notDelivered
             }
+            receiptID = response.id
             sent = true
         } catch {
             // Do not clear the draft or claim delivery when the provider,

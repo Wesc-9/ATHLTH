@@ -277,14 +277,17 @@ enum ATHLTHSystemResourcePolicy: Equatable, Sendable {
 }
 
 /// MetricKit owns the collection schedule. Retain only the latest delivery
-/// timestamps and aggregate counts, without stacks, account identifiers,
-/// health values, raw JSON, custom telemetry network requests or polling.
+/// timestamps and aggregate counts plus a bounded local stack for explicit
+/// user-approved support submissions. No automatic upload or raw error strings.
 final class ATHLTHMetricDeliveryObserver: NSObject, MXMetricManagerSubscriber, @unchecked Sendable {
     private static let shared = ATHLTHMetricDeliveryObserver()
     @MainActor private static var installed = false
     private static let metricDateKey = "athlth.diagnostics.metricKit.lastMetricDate"
     private static let diagnosticDateKey = "athlth.diagnostics.metricKit.lastDiagnosticDate"
     private static let crashKey = "athlth.diagnostics.metricKit.lastCrashCount"
+    private static let stackKey = "athlth.diagnostics.metricKit.lastCrashStack"
+    private static let stackDateKey = "athlth.diagnostics.metricKit.lastCrashStackDate"
+    private static let stackKindKey = "athlth.diagnostics.metricKit.lastStackKind"
     private static let hangKey = "athlth.diagnostics.metricKit.lastHangCount"
     private static let memoryKey = "athlth.diagnostics.metricKit.lastPeakMemoryMB"
     private static let cpuKey = "athlth.diagnostics.metricKit.lastCPUSeconds"
@@ -307,6 +310,13 @@ final class ATHLTHMetricDeliveryObserver: NSObject, MXMetricManagerSubscriber, @
     static var lastDiagnosticDate: Date? { UserDefaults.standard.object(forKey: diagnosticDateKey) as? Date }
     static var lastCrashCount: Int { UserDefaults.standard.integer(forKey: crashKey) }
     static var lastHangCount: Int { UserDefaults.standard.integer(forKey: hangKey) }
+
+    static var reportStack: String? {
+        guard let date = reportStackDate, Date().timeIntervalSince(date) < 7 * 86400 else { return nil }
+        return UserDefaults.standard.string(forKey: stackKey)
+    }
+    static var reportStackDate: Date? { UserDefaults.standard.object(forKey: stackDateKey) as? Date }
+    static var reportStackKind: String? { UserDefaults.standard.string(forKey: stackKindKey) }
 
     static var lastPeakMemoryMB: Double? { UserDefaults.standard.object(forKey: memoryKey) as? Double }
     static var lastCPUSeconds: Double? { UserDefaults.standard.object(forKey: cpuKey) as? Double }
@@ -331,6 +341,25 @@ final class ATHLTHMetricDeliveryObserver: NSObject, MXMetricManagerSubscriber, @
         defaults.set(payloads.reduce(0) { $0 + ($1.crashDiagnostics?.count ?? 0) }, forKey: Self.crashKey)
         defaults.set(payloads.reduce(0) { $0 + ($1.hangDiagnostics?.count ?? 0) }, forKey: Self.hangKey)
         defaults.set(Date(), forKey: Self.diagnosticDateKey)
+        // Only Apple's stack tree, never exception reason or the full diagnostic payload.
+        let latest = payloads.sorted { $0.timeStampEnd > $1.timeStampEnd }
+        var selected: (Data, String)?
+        for payload in latest {
+            if let crash = payload.crashDiagnostics?.first {
+                selected = (crash.callStackTree.jsonRepresentation(), "crash")
+                break
+            }
+            if let hang = payload.hangDiagnostics?.first {
+                selected = (hang.callStackTree.jsonRepresentation(), "performance")
+                break
+            }
+        }
+        if let (data, kind) = selected, data.count <= 65536,
+           let stack = String(data: data, encoding: .utf8) {
+            defaults.set(stack, forKey: Self.stackKey)
+            defaults.set(Date(), forKey: Self.stackDateKey)
+            defaults.set(kind, forKey: Self.stackKindKey)
+        }
         ATHLTHPerformance.event("MetricKitDiagnosticsReceived")
     }
 }

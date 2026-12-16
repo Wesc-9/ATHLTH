@@ -274,6 +274,13 @@ struct ATHLTHSystemDiagnosticsView: View {
             }
 
             Section {
+                NavigationLink {
+                    ATHLTHContactSupportView(initialSubject: ATHLTHLocalization.choose(english: "Technical issue", norwegian: "Teknisk feil"),
+                                             initialMessage: diagnosticReport(),
+                                             initialKind: ATHLTHMetricDeliveryObserver.reportStackKind ?? "performance")
+                } label: {
+                    Label(ATHLTHLocalization.choose(english: "Send technical report", norwegian: "Send teknisk rapport"), systemImage: "paperplane")
+                }
                 Button {
                     UIPasteboard.general.setItems(
                         [["public.utf8-plain-text": diagnosticReport()]],
