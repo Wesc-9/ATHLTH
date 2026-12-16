@@ -190,19 +190,20 @@ struct ATHLTHCommunityV5View: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         if let challenge = weekly.activeChallenge {
-                            weeklyTopHero(challenge, topInset: topInset, friends: friends)
+                            AnyView(weeklyTopHero(challenge, topInset: topInset, friends: friends))
                                 .frame(width: viewport.size.width)
                         } else {
                             VStack(alignment: .leading, spacing: 16) {
-                                cover(onArtwork: false)
-                                weeklyChallengeHighlight(friends)
+                                AnyView(cover(onArtwork: false))
+                                AnyView(weeklyChallengeHighlight(friends))
                             }
                             .padding(.horizontal, 14)
                         .frame(width: min(viewport.size.width, 760))
                             .frame(maxWidth: .infinity)
                         }
 
-                        overview(friends: friends, wide: wide)
+                        // Isolate the overview's generic metadata from the navigation root.
+                        AnyView(overview(friends: friends, wide: wide))
                             .padding(.horizontal, 14)
                             .padding(.top, 16)
                             .padding(.bottom, 112)
@@ -278,6 +279,8 @@ struct ATHLTHCommunityV5View: View {
         .accessibilityIdentifier("athlth-community-weekly-full-bleed")
     }
 
+    // Keep heavy destination types out of the overview's generic view tree.
+    // SwiftUI still owns presentation, identity and environment propagation.
     private func cover(onArtwork: Bool) -> some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 5) {
@@ -292,7 +295,7 @@ struct ATHLTHCommunityV5View: View {
             }
             Spacer(minLength: 0)
             NavigationLink {
-                MessageInboxDestinationView()
+                AnyView(MessageInboxDestinationView())
             } label: {
                 let count = unreadMessages
                 headerIcon("envelope", tr("Inbox", "Innboks"))
@@ -308,7 +311,7 @@ struct ATHLTHCommunityV5View: View {
                     .accessibilityValue(tr("\(count) unread or pending", "\(count) uleste eller ventende"))
             }.buttonStyle(.plain)
             NavigationLink {
-                ATHLTHNotificationCenterView()
+                AnyView(ATHLTHNotificationCenterView())
             } label: {
                 headerIcon("bell", tr("Notifications", "Varsler"))
             }.buttonStyle(.plain)
@@ -355,7 +358,7 @@ struct ATHLTHCommunityV5View: View {
                 tournamentRequests(invites)
             }
             CommunityFriendRail(friends: friends, isActive: isActive, refreshed: lastBackgroundRefreshAt)
-            liveLobbyLinks
+            AnyView(liveLobbyLinks)
             if !planned.delayed.isEmpty {
                 DisclosureGroup {
                     compactWorkouts(planned.delayed)
@@ -369,7 +372,7 @@ struct ATHLTHCommunityV5View: View {
                 .padding(14).communityReferenceCard()
             }
             if !planned.upcoming.isEmpty { sharedWorkoutsSection(planned.upcoming) }
-            communityShortcuts(wide: wide)
+            AnyView(communityShortcuts(wide: wide))
             if wide && !friends.isEmpty {
                 HStack(alignment: .top, spacing: 22) {
                     VStack(alignment: .leading, spacing: 20) {
@@ -397,7 +400,7 @@ struct ATHLTHCommunityV5View: View {
                    $0.id == selected.id && $0.participant.userID == session.profile.userID &&
                    $0.participant.state == .accepted && !$0.session.lobbyClosed
                }) {
-                WorkoutInviteLaunchSheet(invite: current)
+                AnyView(WorkoutInviteLaunchSheet(invite: current))
             } else {
                 Text(tr("Workout no longer available", "Økten er ikke lenger tilgjengelig"))
             }
@@ -410,10 +413,10 @@ struct ATHLTHCommunityV5View: View {
                 editorialHeading(tr("Explore", "Utforsk"))
                 Spacer()
                 Menu {
-                    NavigationLink { TrainTogetherMarketplaceView(initialCreationMode: .physical) } label: {
+                    NavigationLink { AnyView(TrainTogetherMarketplaceView(initialCreationMode: .physical)) } label: {
                         Label(tr("In person", "Fysisk sammen"), systemImage: "person.2")
                     }
-                    NavigationLink { TrainTogetherMarketplaceView(initialCreationMode: .remote) } label: {
+                    NavigationLink { AnyView(TrainTogetherMarketplaceView(initialCreationMode: .remote)) } label: {
                         Label(tr("In different places", "Hver for seg"), systemImage: "globe")
                     }
                 } label: {
@@ -441,16 +444,16 @@ struct ATHLTHCommunityV5View: View {
 
     @ViewBuilder
     private func destinations(wide: Bool) -> some View {
-        NavigationLink { TrainTogetherMarketplaceView() } label: {
+        NavigationLink { AnyView(TrainTogetherMarketplaceView()) } label: {
             destination(tr("Train together", "Tren sammen"), "ATHLTHTrackTeam", "person.2.fill", wide)
         }
-        NavigationLink { ATHLTHCompetitionEntryView() } label: {
+        NavigationLink { AnyView(ATHLTHCompetitionEntryView()) } label: {
             destination(tr("Compete", "Konkurranse"), "ATHLTHTrackRace", "trophy.fill", wide)
         }
-        NavigationLink { ATHLTHClubsHubView(showsNavigationBack: true) } label: {
+        NavigationLink { AnyView(ATHLTHClubsHubView(showsNavigationBack: true)) } label: {
             destination(tr("Clubs", "Klubber"), "CommunityClubsHero", "person.3.fill", wide)
         }
-        NavigationLink { CommunityEventsView() } label: {
+        NavigationLink { AnyView(CommunityEventsView()) } label: {
             destination(tr("Events", "Arrangementer"), "GoalAdventure", "calendar", wide)
         }
     }
@@ -565,7 +568,7 @@ struct ATHLTHCommunityV5View: View {
     private func lobbyLink<LabelContent: View>(_ workout: SocialWorkoutSessionRecord,
                                                 @ViewBuilder label: () -> LabelContent) -> some View {
         if workout.creatorID == session.profile.userID {
-            NavigationLink { TrainTogetherCreatorLobbyView(sessionID: workout.id) } label: { label() }
+            NavigationLink { AnyView(TrainTogetherCreatorLobbyView(sessionID: workout.id)) } label: { label() }
         } else if let invite = social.workoutInvites.first(where: {
             $0.session.id == workout.id && $0.participant.userID == session.profile.userID &&
             $0.participant.state == .accepted && !$0.session.lobbyClosed
@@ -573,7 +576,7 @@ struct ATHLTHCommunityV5View: View {
             Button { selectedWorkout = invite } label: { label() }
         } else {
             // An invitation may be refreshing or unavailable after a failed launch.
-            NavigationLink { TrainTogetherMarketplaceView() } label: { label() }
+            NavigationLink { AnyView(TrainTogetherMarketplaceView()) } label: { label() }
         }
     }
 
@@ -618,7 +621,7 @@ struct ATHLTHCommunityV5View: View {
 
     private func pendingActions(count: Int) -> some View {
         NavigationLink {
-            ATHLTHCommunityActionCenterView()
+            AnyView(ATHLTHCommunityActionCenterView())
         } label: {
             overviewRow(tr("Invitations and requests", "Invitasjoner og forespørsler"),
                         detail: count == 1 ? tr("One awaiting your reply", "Én venter på svar")
@@ -691,7 +694,7 @@ struct ATHLTHCommunityV5View: View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(invites) { tournament in
                 NavigationLink {
-                    ATHLTHTournamentLiveDetailView(tournament: tournament)
+                    AnyView(ATHLTHTournamentLiveDetailView(tournament: tournament))
                 } label: {
                     overviewRow(tournament.title,
                                 detail: tournament.displayFormatTitle + " · " + tr("Respond to invitation", "Svar på invitasjon"),
@@ -736,7 +739,7 @@ struct ATHLTHCommunityV5View: View {
                 editorialHeading(tr("My competitions", "Mine konkurranser"))
                 ForEach(Array(tournaments.prefix(3))) { tournament in
                     NavigationLink {
-                        ATHLTHTournamentLiveDetailView(tournament: tournament)
+                        AnyView(ATHLTHTournamentLiveDetailView(tournament: tournament))
                     } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             overviewRow(tournament.title,
@@ -753,7 +756,7 @@ struct ATHLTHCommunityV5View: View {
                 }
                 ForEach(Array(duels.prefix(3))) { challenge in
                     NavigationLink {
-                        ChallengeDetailView(challengeID: challenge.id)
+                        AnyView(ChallengeDetailView(challengeID: challenge.id))
                     } label: {
                         overviewRow(challenge.title,
                                     detail: duelDetail(challenge),
@@ -825,7 +828,7 @@ struct ATHLTHCommunityV5View: View {
                     editorialHeading(memberships.isEmpty ? tr("Discover clubs", "Oppdag klubber") : tr("My clubs", "Mine klubber"))
                     Spacer()
                     NavigationLink {
-                        ATHLTHClubsHubView(showsNavigationBack: true, startInDiscovery: memberships.isEmpty)
+                        AnyView(ATHLTHClubsHubView(showsNavigationBack: true, startInDiscovery: memberships.isEmpty))
                     } label: {
                         Label(tr("See all", "Se alle"), systemImage: "chevron.right")
                             .font(.caption.weight(.semibold)).foregroundStyle(CommunityReferenceStyle.darkGold)
@@ -833,7 +836,7 @@ struct ATHLTHCommunityV5View: View {
                     }.buttonStyle(.plain)
                 }
                 NavigationLink {
-                    ATHLTHClubsHubView(showsNavigationBack: true, startInDiscovery: true, nearby: true)
+                    AnyView(ATHLTHClubsHubView(showsNavigationBack: true, startInDiscovery: true, nearby: true))
                 } label: {
                     Label(tr("Find clubs nearby", "Finn klubber i nærheten"), systemImage: "location")
                         .font(.subheadline.weight(.medium)).foregroundStyle(CommunityReferenceStyle.darkGold)
@@ -843,7 +846,7 @@ struct ATHLTHCommunityV5View: View {
                         LazyHStack(spacing: 9) {
                         ForEach(clubs) { club in
                                 NavigationLink {
-                                    CommunityGroupDetailView(group: club)
+                                    AnyView(CommunityGroupDetailView(group: club))
                                 } label: {
                                     VStack(alignment: .leading, spacing: 6) {
                                         ATHLTHArtworkImage(reference: club.headerImageURL ?? club.imageURL,
@@ -873,7 +876,7 @@ struct ATHLTHCommunityV5View: View {
             VStack(alignment: .leading, spacing: 10) {
                 editorialHeading(tr("Next club event", "Neste klubbsamling"))
                 NavigationLink {
-                    CommunityGroupEventDetailView(group: club, event: event)
+                    AnyView(CommunityGroupEventDetailView(group: club, event: event))
                 } label: {
                     VStack(alignment: .leading, spacing: 12) {
                         if event.imageURL != nil {
@@ -1121,7 +1124,7 @@ private struct CommunityFriendActivity: View {
                 editorialHeading(tr("Activity", "Aktivitet"))
                 Spacer()
                 NavigationLink {
-                    SocialHubView(initialTab: .feed)
+                    AnyView(SocialHubView(initialTab: .feed))
                 } label: {
                     Label(tr("See all", "Se alle"), systemImage: "chevron.right")
                         .font(.caption.weight(.semibold))
@@ -1232,14 +1235,14 @@ private struct CommunityFriendRail: View {
                         .accessibilityIdentifier("athlth-community-live-friends")
                 }
                 Spacer(minLength: 4)
-                NavigationLink { SocialHubView(initialTab: .feed) } label: {
+                NavigationLink { AnyView(SocialHubView(initialTab: .feed)) } label: {
                     Label(tr("Feed", "Feed"), systemImage: "rectangle.stack")
                         .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
                 }
             }
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 10) {
-                    NavigationLink { SocialHubView(initialTab: .discover) } label: {
+                    NavigationLink { AnyView(SocialHubView(initialTab: .discover)) } label: {
                         VStack(spacing: 7) {
                             Image(systemName: "person.badge.plus").font(.title3)
                                 .foregroundStyle(CommunityReferenceStyle.darkGold)
@@ -1251,7 +1254,7 @@ private struct CommunityFriendRail: View {
                         }.frame(width: 76)
                     }.accessibilityLabel(tr("Add friend", "Legg til venn"))
                     if friends.isEmpty {
-                        NavigationLink { SocialHubView(initialTab: .discover) } label: {
+                        NavigationLink { AnyView(SocialHubView(initialTab: .discover)) } label: {
                             Text(tr("Find friends to train with", "Finn noen å trene med"))
                                 .font(.headline).multilineTextAlignment(.leading)
                                 .frame(width: 172, alignment: .leading)
@@ -1260,7 +1263,7 @@ private struct CommunityFriendRail: View {
                     }
                     ForEach(ordered, id: \.userID) { friend in
                         let training = active.contains(friend.userID)
-                        NavigationLink { FriendProfileView(userID: friend.userID) } label: {
+                        NavigationLink { AnyView(FriendProfileView(userID: friend.userID)) } label: {
                             VStack(spacing: 7) {
                                 ATHLTHSocialStatusAvatar(profile: friend, size: 54).frame(width: 58, height: 58)
                                 Text(friend.resolvedName).font(.caption.weight(.medium)).lineLimit(1)
@@ -1294,7 +1297,7 @@ private struct CommunityFriendRail: View {
                 await realtime.refreshVisibleLiveSessions()
             }
             if !friends.isEmpty {
-                NavigationLink { TrainTogetherMarketplaceView(openFriendsOnly: true) } label: {
+                NavigationLink { AnyView(TrainTogetherMarketplaceView(openFriendsOnly: true)) } label: {
                     HStack {
                         Label(tr("Open workouts with friends", "Åpne venneøkter"), systemImage: "person.2.badge.plus")
                         Spacer()
