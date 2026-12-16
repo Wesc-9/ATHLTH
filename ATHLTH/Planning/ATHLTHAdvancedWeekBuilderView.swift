@@ -52,7 +52,6 @@ struct ATHLTHAdvancedWeekBuilderView: View {
     var onDeleteWorkout: (Int, Int) -> Void = { _, _ in }
     var onDeleteBlock: (Int, Int, UUID) -> Void = { _, _, _ in }
     var onClearDay: (Int) -> Void = { _ in }
-    let onSwitchToDayView: () -> Void
 
     @State private var pendingDeleteAction: (() -> Void)?
     @State private var showingDeleteConfirmation = false
@@ -237,16 +236,6 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 Spacer()
                 historyButtons
-                Button(action: onSwitchToDayView) {
-                    Text(tr("Switch to daily plan", "Bytt til dagsplan"))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(gold)
-                        .padding(.horizontal, 8)
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("athlth-plan-switch-to-day")
             }
             weekSummary
             HStack {
