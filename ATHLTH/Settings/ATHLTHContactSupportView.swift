@@ -18,7 +18,8 @@ struct ATHLTHContactSupportView: View {
     @State private var errorMessage: String?
     @State private var kind: String
     @State private var attachDiagnostic = false
-    @State private var requestID = UUID()
+    @State private var pending: ATHLTHPendingSupportReport?
+    @State private var showingDiscard = false
     @State private var receiptID: String?
     @State private var diagnosticSnapshot = ATHLTHMetricDeliveryObserver.reportStack
     @State private var diagnosticDate = ATHLTHMetricDeliveryObserver.reportStackDate
@@ -48,7 +49,7 @@ struct ATHLTHContactSupportView: View {
     }
 
     private var canSend: Bool {
-        !sending && !sent &&
+        !sending && !sent && pending == nil &&
             accountService.currentUserID != nil &&
             (4...120).contains(cleanSubject.count) &&
             (12...5000).contains(cleanMessage.count)
@@ -61,6 +62,7 @@ struct ATHLTHContactSupportView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     intro
                     identityCard
+                    if let pending { pendingCard(pending) }
                     if isEquipmentFeedback {
                         Label(ATHLTHLocalization.choose(
                             english: "Review the scanner details and describe the error before sending. Your photo stays on this device.",
@@ -135,6 +137,22 @@ struct ATHLTHContactSupportView: View {
             norwegian: isEquipmentFeedback ? "Rapporter gjenkjenningsfeil" : "Kontakt oss"
         ))
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: accountService.currentUserID) {
+            pending = nil
+            if let owner = accountService.currentUserID {
+                pending = ATHLTHPendingSupportReport.load(owner: owner)
+            }
+        }
+        .confirmationDialog(ATHLTHLocalization.choose(english: "Discard unsent report?", norwegian: "Slette usendt rapport?"),
+                            isPresented: $showingDiscard, titleVisibility: .visible) {
+            Button(ATHLTHLocalization.choose(english: "Discard", norwegian: "Slett"), role: .destructive) {
+                if let owner = accountService.currentUserID {
+                    ATHLTHPendingSupportReport.remove(owner: owner)
+                    pending = nil
+                }
+            }
+            Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt"), role: .cancel) {}
+        }
         .alert(
             ATHLTHLocalization.choose(
                 english: "Could not send message",
@@ -367,68 +385,124 @@ struct ATHLTHContactSupportView: View {
         ))
     }
 
+    private func pendingCard(_ saved: ATHLTHPendingSupportReport) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(ATHLTHLocalization.choose(english: "Report waiting to send", norwegian: "Rapport venter på innsending"), systemImage: "clock")
+                .font(.headline)
+            Text(saved.subject).font(.subheadline)
+            Text(ATHLTHLocalization.choose(english: "The report is stored on this device for up to seven days. Retry with the same reference to avoid duplicates.", norwegian: "Rapporten er lagret på denne enheten i opptil sju dager. Prøv igjen med samme referanse for å unngå duplikater."))
+                .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+            HStack {
+                Button(ATHLTHLocalization.choose(english: "Retry", norwegian: "Prøv igjen")) {
+                    Task { await transmit(saved) }
+                }.buttonStyle(.borderedProminent).disabled(sending)
+                Button(ATHLTHLocalization.choose(english: "Discard", norwegian: "Slett"), role: .destructive) {
+                    showingDiscard = true
+                }.buttonStyle(.bordered).disabled(sending)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 20))
+    }
+
     @MainActor
     private func send() async {
-        guard canSend else { return }
+        guard canSend, let owner = accountService.currentUserID else { return }
+        let report = ATHLTHPendingSupportReport(
+            expected_user_id: owner,
+            request_id: UUID(),
+            created_at: Date(),
+            kind: kind,
+            subject: cleanSubject,
+            message: cleanMessage,
+            allow_reply: allowEmailReply,
+            app_version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+            build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "",
+            device: UIDevice.current.model,
+            os_version: UIDevice.current.systemVersion,
+            diagnostic: attachDiagnostic && kind != "feedback" ? diagnosticSnapshot : nil,
+            diagnostic_received_at: attachDiagnostic && kind != "feedback"
+                ? diagnosticDate.map { ISO8601DateFormatter().string(from: $0) } : nil
+        )
+        do { try report.save() } catch {
+            // Keep the form intact if protected local storage is unavailable.
+            errorMessage = ATHLTHLocalization.choose(english: "Could not save the report locally. Please try again.", norwegian: "Kunne ikke lagre rapporten lokalt. Prøv igjen.")
+            return
+        }
+        pending = report
+        await transmit(report)
+    }
+
+    @MainActor
+    private func transmit(_ report: ATHLTHPendingSupportReport) async {
+        guard !sending, accountService.currentUserID == report.expected_user_id else { return }
         sending = true
         errorMessage = nil
         defer { sending = false }
-
-        struct SupportRequest: Encodable {
-            let request_id: UUID
-            let kind: String
-            let subject: String
-            let message: String
-            let allow_reply: Bool
-            let app_version: String
-            let build: String
-            let device: String
-            let os_version: String
-            let diagnostic: String?
-            let diagnostic_received_at: String?
-        }
-
-        struct SupportReceipt: Decodable {
-            let stored: Bool
-            let id: String
-        }
-
+        struct SupportReceipt: Decodable { let stored: Bool; let id: String }
         do {
             let response: SupportReceipt = try await SupabaseEnvironment.client.functions.invoke(
-                "submit-support-report",
-                options: FunctionInvokeOptions(
-                    body: SupportRequest(
-                        request_id: requestID,
-                        kind: kind,
-                        subject: cleanSubject,
-                        message: cleanMessage,
-                        allow_reply: allowEmailReply,
-                        app_version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
-                        build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "",
-                        device: UIDevice.current.model,
-                        os_version: UIDevice.current.systemVersion,
-                        diagnostic: attachDiagnostic && kind != "feedback" ? diagnosticSnapshot : nil,
-                        diagnostic_received_at: attachDiagnostic && kind != "feedback"
-                            ? diagnosticDate.map { ISO8601DateFormatter().string(from: $0) } : nil
-                    )
-                )
-            )
-            guard response.stored else {
-                throw ContactError.notDelivered
-            }
+                "submit-support-report", options: FunctionInvokeOptions(body: report))
+            guard response.stored else { throw ContactError.notDelivered }
+            ATHLTHPendingSupportReport.remove(owner: report.expected_user_id)
+            guard accountService.currentUserID == report.expected_user_id else { return }
+            pending = nil
             receiptID = response.id
             sent = true
         } catch {
-            // Do not clear the draft or claim delivery when the provider,
-            // network, or server reports a failure.
+            guard accountService.currentUserID == report.expected_user_id else { return }
             errorMessage = ATHLTHLocalization.choose(
-                english: "Your message was not sent. Please try again later. You can also email contact@athlth.com.",
-                norwegian: "Meldingen ble ikke sendt. Prøv igjen senere. Du kan også skrive til contact@athlth.com."
+                english: "Delivery could not be confirmed. The report is saved on this device; retry when connected.",
+                norwegian: "Innsendingen kunne ikke bekreftes. Rapporten er lagret på denne enheten. Prøv igjen når du har nett."
             )
         }
     }
 
     private enum ContactError: Error {
         case notDelivered
+    }
+}
+
+
+/// A single explicitly submitted but unconfirmed report per account. Never
+/// automatically upload another account's draft or store it in iCloud backup.
+private struct ATHLTHPendingSupportReport: Codable {
+    let expected_user_id: UUID
+    let request_id: UUID
+    let created_at: Date
+    let kind: String
+    let subject: String
+    let message: String
+    let allow_reply: Bool
+    let app_version: String
+    let build: String
+    let device: String
+    let os_version: String
+    let diagnostic: String?
+    let diagnostic_received_at: String?
+
+    private static func url(owner: UUID) throws -> URL {
+        let directory = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask,
+                                                    appropriateFor: nil, create: true)
+        return directory.appendingPathComponent("ATHLTHPendingReport-" + owner.uuidString + ".json")
+    }
+    func save() throws {
+        let location = try Self.url(owner: expected_user_id)
+        try JSONEncoder().encode(self).write(to: location, options: [.atomic, .completeFileProtection])
+    }
+    static func load(owner: UUID) -> Self? {
+        guard let location = try? url(owner: owner),
+              let data = try? Data(contentsOf: location),
+              let report = try? JSONDecoder().decode(Self.self, from: data),
+              report.expected_user_id == owner else { return nil }
+        guard Date().timeIntervalSince(report.created_at) < 7 * 86400 else {
+            remove(owner: owner); return nil
+        }
+        return report
+    }
+    static func remove(owner: UUID) {
+        guard let location = try? url(owner: owner) else { return }
+        try? FileManager.default.removeItem(at: location)
     }
 }

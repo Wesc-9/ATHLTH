@@ -36,6 +36,7 @@ Deno.serve(async (req) => {
     return error || !data ? json({error:"Unable to update report"},503):json({updated:true});
   }
   if (action!=="submit") return json({error:"Invalid action"},400);
+  if (typeof input.expected_user_id !== "string" || input.expected_user_id.toLowerCase() !== user.id.toLowerCase()) return json({error:"Account changed"},403);
   const requestID=str(input.request_id,36);
   if (!uuid.test(requestID)) return json({error:"Invalid request ID"},422);
   const {data:existing,error:lookupError}=await db.from("athlth_support_reports").select("id,notification_status").eq("user_id",user.id).eq("request_id",requestID).maybeSingle();
