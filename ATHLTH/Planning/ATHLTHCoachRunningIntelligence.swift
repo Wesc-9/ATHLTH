@@ -54,9 +54,27 @@ enum ATHLTHCoachRunningIntelligence {
             $0.activity != .running || indoor == nil || $0.isIndoor == indoor
         }, now: now)[.running]
         let unusualRun = comparison?.reviewBeforeExtending == true
-        let cautious = lowRecovery || sore || unusualRun
+        // Match the existing daily readiness categories, and require fresh
+        // underlying observations rather than a cached score by itself.
+        let iso = ISO8601DateFormatter()
+        let hasFreshSource = [context?.evidence?.sleepEndedAt,
+                              context?.evidence?.hrvSampledAt,
+                              context?.evidence?.restingPulseSampledAt].contains { stamp in
+            ATHLTHCoachHealthEvidence.valid(stamp.flatMap { iso.date(from: $0) }, now: now, maxAgeHours: 36)
+        }
+        let readiness: HomeDailyRecommendationPolicy.Readiness = {
+            guard hasFreshSource, let score = context?.recoveryScore, (0...100).contains(score) else { return .unavailable }
+            switch score {
+            case 80...100: return .ready
+            case 65..<80: return .balanced
+            case 50..<65: return .takeItEasy
+            default: return .recover
+            }
+        }()
+        let recoveryWarning = readiness == .takeItEasy || readiness == .recover
+        let cautious = lowRecovery || sore || unusualRun || recoveryWarning
         let dailyAdvice = HomeDailyRecommendationPolicy.recommendation(
-            readiness: cautious ? .takeItEasy : .unavailable,
+            readiness: readiness == .recover ? .recover : cautious ? .takeItEasy : readiness,
             hasWorkoutToday: plannedToday > 0, trainingLoadRatio: ratio,
             trainingHistory: daily
         )
@@ -64,6 +82,8 @@ enum ATHLTHCoachRunningIntelligence {
         if cautious || loadWarning || daily.hasCompletedWorkoutToday || plannedToday > 0 {
             let reason = lowRecovery || sore
                 ? tr("Recent muscle load and recovery suggest keeping today's effort light.", "Samlet muskelbelastning og restitusjon taler for en lett økt i dag.")
+                : recoveryWarning
+                ? tr("Your recent recovery indicators suggest keeping the effort light.", "De nyeste restitusjonsindikatorene taler for en lett økt.")
                 : unusualRun || loadWarning
                 ? tr("Your recent recorded training is above familiar exposure.", "Den nylige registrerte treningsbelastningen er høyere enn det du er vant til.")
                 : tr("Leave room for recovery around today's other training.", "Ta hensyn til den andre treningen din i dag.")

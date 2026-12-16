@@ -3166,6 +3166,19 @@ struct RecoveryCoachView: View {
             }
             reply += "\n\n" + recoveryAIText("You requested \(intake.minutes) min. ", "Du ba om \(intake.minutes) min. ") + explanation
         }
+        if historyAllowed && intake.focus == .running && Calendar.current.isDateInToday(intake.date) {
+            let advice = ATHLTHCoachRunningIntelligence.distanceRecommendation(
+                kilometers: intake.cardioSetup?.distanceKilometers,
+                workouts: health.workouts, context: context,
+                indoor: intake.cardioSetup?.setting.map { $0 != .outdoor },
+                plannedToday: coachPlannedCountToday(), requestedMinutes: intake.minutes,
+                norwegian: ATHLTHLocalization.isNorwegian)
+            if advice.walking {
+                reply += "\n\n" + advice.reason + " " + recoveryAIText(
+                    "This is the running workout you requested, not today's preferred recommendation. Consider an easy walk or rest before confirming.",
+                    "Dette er løpeturen du ba om, ikke dagens foretrukne anbefaling. Vurder en rolig gåtur eller hvile før du godkjenner.")
+            }
+        }
         if historyAllowed && intake.forTogether != true && intake.focus != .running && intake.focus != .walking && intake.focus != .recovery &&
             context.muscles.contains(where: { $0.recoveryPercent < MuscleRecoveryStatus.readyPercent }) {
             reply += "\n\n" + recoveryAIText("Recent muscle load was considered in exercise ranking.", "Nyere muskelbelastning er tatt med i rangeringen av øvelser.")
