@@ -5598,7 +5598,7 @@ struct ActiveStrengthWorkoutView: View {
                 size: 190
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(ExerciseMuscleGalleryTile.skyBlue)
+            .background(ATHLTHTheme.card)
             .accessibilityIdentifier("athlth-live-strength-muscle-gallery")
         }
     }
