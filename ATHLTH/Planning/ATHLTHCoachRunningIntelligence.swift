@@ -28,6 +28,7 @@ enum ATHLTHCoachRunningIntelligence {
         let keepDistance: Bool
         let reason: String
         var purpose: ATHLTHUniversalCoachPolicy.EndurancePreference = .easy
+        var rest = false
     }
 
     /// Conservative product decision, not a biological cutoff. A short gap
@@ -77,6 +78,10 @@ enum ATHLTHCoachRunningIntelligence {
         // Match the existing daily readiness categories, and require fresh
         // underlying observations rather than a cached score by itself.
         let readiness = ATHLTHUniversalCoachPolicy.dailyReadiness(context: context, now: now)
+        if readiness == .recover {
+            return .init(walking: false, minutes: 0, keepDistance: false,
+                reason: tr("Today's recovery indicators suggest prioritizing rest.", "Dagens restitusjonsindikatorer tilsier at hvile bør prioriteres."), rest: true)
+        }
         let recoveryWarning = readiness == .takeItEasy || readiness == .recover
         let cautious = lowRecovery || sore || unusualRun || recoveryWarning
         let dailyAdvice = HomeDailyRecommendationPolicy.recommendation(
@@ -151,7 +156,9 @@ enum ATHLTHCoachRunningIntelligence {
         let latest = WorkoutSummary.completedHistory(workouts, from: now.addingTimeInterval(-72 * 3600),
             through: now, minimumDuration: 5 * 60)
         var paragraphs: [String] = []
-        if advice.walking {
+        if advice.rest {
+            paragraphs.append(advice.reason)
+        } else if advice.walking {
             paragraphs.append(tr("For today, I would consider an easy walk of around \(advice.minutes) minutes rather than a full \(km(kilometers)) km run. " ,
                                  "I dag ville jeg vurdert en rolig gåtur på rundt \(advice.minutes) minutter fremfor en full løpetur på \(km(kilometers)) km. ") + advice.reason)
         } else if let longest = recent.compactMap(\.validDistance).max(), longest >= kilometers * 1000 {
@@ -172,7 +179,7 @@ enum ATHLTHCoachRunningIntelligence {
             paragraphs.append(tr("Your longest recorded run in the last 28 days is \(km(longest / 1000)) km.",
                                  "Lengste registrerte løpetur de siste 28 dagene er \(km(longest / 1000)) km."))
         }
-        if !advice.walking {
+        if !advice.walking && !advice.rest {
             let estimates = (indoor.map { [$0] } ?? [false, true]).compactMap { setting -> String? in
                 guard let baseline = environmentBaseline(history: recent, indoor: setting, now: now),
                       let pace = baseline.medianObservedPace else { return nil }

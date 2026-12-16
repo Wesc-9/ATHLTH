@@ -2443,8 +2443,9 @@ struct RecoveryCoachView: View {
                 intake.alternatives = 2
             } else if action != .adjust { intake.alternatives = 1 }
             var recommendationReason: String?
-            if action == .recommended && (intake.focus == .running || intake.focus == .walking) {
-                let allowed = CoachHistoryPermission.isEnabled(userID: session.profile.userID)
+            if action == .recommended && intake.focus == .running {
+                let allowed = CoachHistoryPermission.isEnabled(userID: session.profile.userID) &&
+                    intake.forTogether != true && Calendar.current.isDateInToday(intake.date)
                 let setting = intake.cardioSetup?.setting
                 let advice = ATHLTHCoachRunningIntelligence.distanceRecommendation(
                     kilometers: intake.cardioSetup?.distanceKilometers,
@@ -2456,6 +2457,10 @@ struct RecoveryCoachView: View {
                     norwegian: ATHLTHLocalization.isNorwegian)
                 // A recommendation is explicitly a new option. The user's
                 // original requested distance remains available via Build.
+                if advice.rest {
+                    appendRestRecommendation(action)
+                    return
+                }
                 if advice.walking {
                     intake.focus = .walking
                     intake.cardioSetup?.distanceKilometers = nil
@@ -2478,6 +2483,84 @@ struct RecoveryCoachView: View {
                 intake.minutes = max(intake.durationRange.lowerBound, advice.minutes)
                 intake.alternatives = 1
                 recommendationReason = advice.reason
+            } else if action == .recommended {
+                let allowed = CoachHistoryPermission.isEnabled(userID: session.profile.userID) &&
+                    intake.forTogether != true && Calendar.current.isDateInToday(intake.date)
+                let now = Date()
+                let personal = allowed ? context : nil
+                let workouts = allowed ? health.workouts : []
+                let completed = WorkoutSummary.completedHistory(workouts,
+                    from: now.addingTimeInterval(-28 * 86400), through: now, minimumDuration: 5 * 60)
+                let readiness = ATHLTHUniversalCoachPolicy.dailyReadiness(context: personal, now: now)
+                let otherToday = completed.contains { Calendar.current.isDateInToday($0.startDate) } ||
+                    (allowed && coachPlannedCountToday() > 0)
+                let history = allowed ? ATHLTHCoachStrengthComparableHistory.independentCompletedWorkouts(
+                    strengthWorkout.workoutHistory, now: now, earliest: now.addingTimeInterval(-28 * 86400))
+                    .filter(ATHLTHCoachStrengthComparableHistory.hasWorkingSetExposure) : []
+                let walks = completed.filter { $0.activity == .walking || $0.activity == .hiking }
+                let relevant = intake.isStrengthFocus ? history.count : walks.count
+                let latest = intake.isStrengthFocus ? history.first.flatMap { $0.endedAt } : walks.map(\.endDate).max()
+                let gap = latest.map { Int(now.timeIntervalSince($0) / 86400) }
+                let review = ATHLTHCoachStrengthComparableHistory.latestReview(history: history, now: now)
+                let affectedMuscles = personal?.muscles.filter {
+                    (0..<MuscleRecoveryStatus.readyPercent).contains($0.recoveryPercent)
+                } ?? []
+                let focus = intake.focus
+                let groups = intake.activeMuscleGroups
+                let localFatigue: Bool
+                if intake.isStrengthFocus {
+                    localFatigue = exerciseLibrary.selectableExercises.contains { entry in
+                        let selected = !groups.isEmpty ? groups.contains { $0.matches(entry) } :
+                            focus == .fullBody || entry.exercise.primaryMuscles.contains { muscle in
+                                let normalized = ATHLTHExerciseReferenceResolver.key(muscle)
+                                return focus == .arms ? ["biceps","triceps","forearms"].contains(normalized) :
+                                    normalized.contains(ATHLTHExerciseReferenceResolver.key(focus.muscle ?? focus.rawValue))
+                            }
+                        return selected && ATHLTHCoachChatWorkoutFactory.recoveryPenalty(
+                            primary: entry.exercise.snapshot.primaryMuscles,
+                            secondary: entry.exercise.snapshot.secondaryMuscles ?? [], muscles: affectedMuscles) > 0
+                    }
+                } else {
+                    localFatigue = affectedMuscles.contains { muscle in
+                        ["leg","bein","ben","lår","quadr","hamstring","calf","legg","glut","sete","hofte","hip"].contains { key in
+                            muscle.name.lowercased().contains(key)
+                        }
+                    }
+                }
+                let level = ATHLTHUniversalCoachPolicy.dailyTrainingLevel(readiness: readiness,
+                    sessions28: relevant, daysSinceRelevantSession: gap,
+                    recentRelevantLoad: gap.map { $0 < 2 } == true && localFatigue,
+                    recoveryWarning: localFatigue || ATHLTHUniversalCoachPolicy.dailyLoadWarning(personal),
+                    otherTrainingToday: otherToday,
+                    supportsProgression: intake.isStrengthFocus
+                        ? review.map { $0.comparedExercises > 0 && $0.needsReview == 0 } == true : true)
+                if level == .recovery {
+                    appendRestRecommendation(action)
+                    return
+                }
+                intake.recommendedDailyLevel = level
+                intake.alternatives = 1
+                if intake.isStrengthFocus {
+                    if level == .easy {
+                        intake.method = .traditional
+                        intake.minutes = max(intake.durationRange.lowerBound, min(intake.minutes, 30))
+                    }
+                    recommendationReason = level == .progression ? recoveryAIText(
+                        "Your recent comparable strength sessions support considering progression within familiar loads. I will only suggest an additional repetition where the existing progression rules support it.",
+                        "Sammenlignbare styrkeøkter gir grunnlag for å vurdere progresjon med kjent belastning. Jeg foreslår bare en ekstra repetisjon der de eksisterende progresjonsreglene støtter det.") :
+                        level == .normal ? recoveryAIText("Your established training supports a normal strength session. A short break does not erase that foundation.",
+                        "Treningsgrunnlaget ditt støtter en normal styrkeøkt. En kort pause nullstiller ikke kapasiteten.") :
+                        recoveryAIText("I suggest a lighter strength session without automatic progression based on available recovery and training evidence.",
+                        "Jeg foreslår en lettere styrkeøkt uten automatisk progresjon, ut fra tilgjengelig restitusjon og treningsgrunnlag.")
+                } else if intake.focus == .walking {
+                    intake.enduranceGoal = level == .progression ? "intervals" : level == .normal ? "steady" : "easy"
+                    if intake.cardioSetup?.setting == .inclinedTreadmill { intake.enduranceGoal = "easy" }
+                    recommendationReason = level == .easy ? recoveryAIText("An easy walk fits the available information best.", "En rolig gåtur passer best med informasjonen vi har.") :
+                        recoveryAIText("Your walking history supports a controlled brisker session, within familiar duration.", "Gåhistorikken din gir grunnlag for en kontrollert, friskere økt innenfor vant varighet.")
+                } else {
+                    if level == .easy { intake.recoveryGoal = "calm"; intake.minutes = min(intake.minutes, 15) }
+                    recommendationReason = recoveryAIText("Recovery is optional and should not become another demanding workout.", "Restitusjonstrening er valgfritt og skal ikke bli en ny krevende økt.")
+                }
             }
             if intake.cardioSetup?.distanceKilometers != nil {
                 if action != .recommended { intake.enduranceGoal = "easy" }
@@ -2508,6 +2591,14 @@ struct RecoveryCoachView: View {
             errorMessage = nil
             persistConversation()
         }
+    }
+
+    private func appendRestRecommendation(_ action: ATHLTHCoachFollowUpAction) {
+        messages.append(RecoveryCoachMessage(role: .user, text: action.title))
+        messages.append(RecoveryCoachMessage(role: .assistant, text: recoveryAIText(
+            "Today's recovery indicators suggest prioritizing rest. Gentle activity is optional if you feel well; there is no need to make up training.",
+            "Dagens restitusjonsindikatorer tilsier at du bør prioritere hvile. Lett aktivitet er valgfritt hvis du føler deg i form; du trenger ikke ta igjen trening.")))
+        persistConversation()
     }
 
     private func coachPlannedCountToday() -> Int {

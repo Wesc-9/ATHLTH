@@ -264,10 +264,9 @@ enum ATHLTHCoachFollowUpAction: Hashable, Identifiable {
                 : [.assessDistance, .build, .findRoute]
         }
         if training && !unsafeOrReadOnly {
-            let cardio = ["løp", "running", " run ", "jogg", "gåtur", "walking"].contains { text.contains($0) }
             let hybrid = ATHLTHCoachChatWorkoutIntake.explicitHybridSplit(question) != nil
             if hybrid { return [.build, .explain] }
-            return [.build, .alternatives, cardio ? .recommended : .explain]
+            return [.recommended, .build, .alternatives]
         }
         var result: [Self] = []
         var seen = Set<String>()

@@ -244,9 +244,16 @@ struct ATHLTHCoachChatWorkoutIntakeCard: View {
     private var fullSetup: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label(workoutText("Workout setup", "Sett opp økt"), systemImage: "dumbbell").font(.headline)
+            if let level = intake.recommendedDailyLevel, intake.isStrengthFocus {
+                Text(level == .progression ? workoutText("Controlled progression", "Kontrollert progresjon") :
+                    level == .normal ? workoutText("Normal effort", "Normal innsats") :
+                    workoutText("Lighter effort", "Lettere innsats"))
+                    .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
+            }
             Picker(workoutText("Focus", "Fokus"), selection: Binding(get: { intake.focus }, set: { focus in
                 var updated = intake
                 updated.focus = focus
+                updated.recommendedDailyLevel = nil
                 updated.muscleGroups = nil
                 updated.regionalFocus = nil
                 updated.treadmillMinutes = nil
