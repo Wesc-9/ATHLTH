@@ -796,11 +796,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             guard !didApplySuggestedStartDate else { return }
             didApplySuggestedStartDate = true
 
-            if existing == nil,
-               let stored = UserDefaults.standard.string(forKey: planLayoutPreferenceKey),
-               let layout = ATHLTHPlanWeekPlanningApproach(rawValue: stored) {
-                weekPlanningApproach = layout
-            }
             if !resumesDraftOnAppear && existing == nil {
                 step = .goal
                 mode = .advanced
@@ -2158,34 +2153,10 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         case .profile:
             AnyView(wizardScroll(AnyView(profileStep))) // legacy only
         case .approach:
-            if mode == .advanced {
-                AnyView(buildApproachChoice)
-            } else {
-                AnyView(wizardScroll(AnyView(weekStep)))
-            }
+            AnyView(buildApproachChoice)
         case .week:
-            if usesPinnedGuidedDayLayout {
-                AnyView(pinnedGuidedDayPage)
-            } else {
-            AnyView(wizardScroll(AnyView(
-                Group {
-                    if mode == .advanced || isEditingExisting {
-                        switch weekPlanningApproach {
-                        case .none:
-                            AnyView(weekStep)
-                        case .some(.quick):
-                            AnyView(advancedWeekBuilderStep)
-                                .id("advanced-week-overview")
-                        case .some(.guided):
-                            AnyView(guidedWeekStep)
-                        }
-                    } else {
-                        AnyView(weekStep)
-                    }
-                }
-            ))
-            )
-            }
+            AnyView(wizardScroll(AnyView(advancedWeekBuilderStep)
+                .id("advanced-week-overview")))
         case .review:
             AnyView(wizardScroll(AnyView(reviewStep)))
         }
@@ -5977,17 +5948,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             onDeleteBlock: { day, workout, block in
                 deletePlanBlock(key: weekDayKey(day), workout: workout, block: block)
             },
-            onClearDay: { day in pendingClearDay = weekDayKey(day) },
-            onSwitchToDayView: {
-                let chosen = selectedAdvancedWeekDay ?? advancedWeekItems(for: selectedPlanWeekIndex).sorted { $0.date < $1.date }.first?.weekday ?? 1
-                let date = dateForWeekDay(chosen, weekIndex: selectedPlanWeekIndex)
-                guidedDayCursor = max(0, Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: startDate), to: date).day ?? 0)
-                guidedWeekAwaitingDecision = nil
-                selectedAdvancedWeekDay = nil
-                weekPlanningApproach = .guided
-                rememberPlanLayout(.guided)
-                saveResumableDraft()
-            }
+            onClearDay: { day in pendingClearDay = weekDayKey(day) }
         )
             if selectedPlanWeekIndex < weekCount - 1 {
                 HStack(spacing: 12) {
@@ -7540,10 +7501,11 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         let offset = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: startDate),
             to: Calendar.current.startOfDay(for: date)).day ?? 0
         reviewingGuidedDay = true
-        weekPlanningApproach = .guided
+        weekPlanningApproach = .quick
         guidedWeekAwaitingDecision = nil
         firstGuidedWeekDecisionMade = true
         selectedPlanWeekIndex = week
+        selectedAdvancedWeekDay = (Calendar.current.component(.weekday, from: date) + 5) % 7 + 1
         guidedDayCursor = min(max(0, offset), weekCount * 7 - 1)
         step = .week
         saveResumableDraft()
@@ -8141,14 +8103,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     )
                     .isEmpty
         case .week:
-            if mode != .advanced { return !selectedDays.isEmpty }
-            guard let weekPlanningApproach else { return false }
-            if weekPlanningApproach == .quick { return !selectedDays.isEmpty }
-            if guidedDayCursor >= weekCount * 7 {
-                return !guidedChosenDays.isEmpty
-            }
-            if guidedWeekDecisionSource != nil { return false }
-            return !isGuidedAIFilling
+            return !selectedDays.isEmpty && !isGuidedAIFilling
         case .review:
             return false
         }
@@ -8387,9 +8342,9 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             prefersAIPlanBuild = saved.buildWithCoach ?? false
         }
         weekDayEdits = draft.weekDayEdits ?? [:]
-        weekPlanningApproach = draft.planningApproach.flatMap(
-            ATHLTHPlanWeekPlanningApproach.init(rawValue:)
-        )
+        // Old daily checkpoints retain their content; map their cursor
+        // onto the same dated day in the single week workspace.
+        weekPlanningApproach = .quick
         guidedDayCursor = min(max(0, draft.guidedDayCursor ?? 0), weekCount * 7)
         firstGuidedWeekDecisionMade = draft.firstGuidedWeekDecisionMade ?? false
         guidedWeekAwaitingDecision = draft.guidedWeekAwaitingDecision
@@ -8415,11 +8370,13 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
               selectedGoalIDs.isEmpty)) {
             step = .goalDetails
         }
-        // Legacy drafts without a stored layout use the default day view.
-        // Existing dated edits and the saved weekly layout are kept.
-        if mode == .advanced && weekPlanningApproach == nil {
-            weekPlanningApproach = .quick
+        if draft.planningApproach == "guided", step == .week {
+            let offset = min(max(0, guidedDayCursor), weekCount * 7 - 1)
+            selectedPlanWeekIndex = offset / 7
+            let date = Calendar.current.date(byAdding: .day, value: offset, to: startDate) ?? startDate
+            selectedAdvancedWeekDay = (Calendar.current.component(.weekday, from: date) + 5) % 7 + 1
         }
+        guidedWeekAwaitingDecision = nil
     }
 
     private func schedulePlanCheckpoint() {
@@ -8556,8 +8513,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         if isEditingExisting && step == .review {
             guidedDayCursor = min(max(0, guidedDayCursor), weekCount * 7 - 1)
             selectedPlanWeekIndex = guidedDayCursor / 7
-            reviewingGuidedDay = true
-            weekPlanningApproach = .guided
+            reviewingGuidedDay = false
+            weekPlanningApproach = .quick
             step = .week
             return
         }
