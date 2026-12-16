@@ -213,6 +213,30 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertEqual(intake.cardioSetup?.warmup, false)
     }
 
+    @MainActor func testSharedTrainingLevelsAndStrengthCaps() {
+        func level(_ gap: Int?, _ readiness: HomeDailyRecommendationPolicy.Readiness,
+                   fatigue: Bool = false, today: Bool = false, progression: Bool = true)
+            -> ATHLTHUniversalCoachPolicy.DailyTrainingLevel {
+            ATHLTHUniversalCoachPolicy.dailyTrainingLevel(readiness: readiness, sessions28: 10,
+                daysSinceRelevantSession: gap, recentRelevantLoad: false, recoveryWarning: fatigue,
+                otherTrainingToday: today, supportsProgression: progression)
+        }
+        XCTAssertEqual(level(7, .ready), .normal)
+        XCTAssertEqual(level(3, .ready), .progression)
+        XCTAssertEqual(level(3, .ready, progression: false), .normal)
+        XCTAssertEqual(level(3, .ready, fatigue: true), .easy)
+        XCTAssertEqual(level(3, .ready, today: true), .easy)
+        XCTAssertEqual(level(3, .recover), .recovery)
+        XCTAssertEqual(level(3, .unavailable), .easy)
+        XCTAssertEqual(level(21, .ready), .easy)
+        let base = ATHLTHUniversalCoachPolicy.StrengthPrescription(sets: 3, reps: 8, rpe: 8, restSeconds: 120)
+        let easy = ATHLTHUniversalCoachPolicy.strengthPrescriptionForDailyLevel(base, level: .easy)
+        XCTAssertEqual(easy.sets, 2)
+        XCTAssertEqual(easy.rpe, 6)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.strengthPrescriptionForDailyLevel(base, level: .normal).rpe, 7)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.strengthPrescriptionForDailyLevel(base, level: .progression), base)
+    }
+
     @MainActor func testCoachIntensityRespectsEstablishedFitnessAfterShortBreak() {
         func purpose(_ days: Int?, _ readiness: HomeDailyRecommendationPolicy.Readiness,
                      _ recent: Bool = false, _ experienced: Bool = true,

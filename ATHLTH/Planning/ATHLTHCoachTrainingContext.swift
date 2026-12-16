@@ -111,3 +111,63 @@ enum ATHLTHCoachTrainingContext {
         )
     }
 }
+
+
+extension ATHLTHUniversalCoachPolicy {
+    /// Conservative product defaults, not validated physiological cutoffs.
+    enum DailyTrainingLevel: String, Codable, Equatable {
+        case recovery, easy, normal, progression
+    }
+
+    static func dailyTrainingLevel(readiness: HomeDailyRecommendationPolicy.Readiness,
+                                   sessions28: Int, daysSinceRelevantSession: Int?,
+                                   recentRelevantLoad: Bool, recoveryWarning: Bool,
+                                   otherTrainingToday: Bool, supportsProgression: Bool) -> DailyTrainingLevel {
+        if readiness == .recover { return .recovery }
+        if recoveryWarning || readiness == .takeItEasy || otherTrainingToday { return .easy }
+        guard sessions28 >= 4, let gap = daysSinceRelevantSession, (0...14).contains(gap),
+              readiness == .balanced || readiness == .ready else { return .easy }
+        if recentRelevantLoad { return .easy }
+        if readiness == .ready && sessions28 >= 8 && supportsProgression && (2...5).contains(gap) {
+            return .progression
+        }
+        return .normal
+    }
+
+    static func dailyReadiness(context: RecoveryAIContext?, now: Date = Date()) -> HomeDailyRecommendationPolicy.Readiness {
+        let iso = ISO8601DateFormatter()
+        let fresh = [context?.evidence?.sleepEndedAt, context?.evidence?.hrvSampledAt,
+                     context?.evidence?.restingPulseSampledAt].contains { stamp in
+            ATHLTHCoachHealthEvidence.valid(stamp.flatMap { iso.date(from: $0) }, now: now, maxAgeHours: 36)
+        }
+        let warning = (context?.checkIn.overallSoreness ?? 0) >= 4 ||
+            (context?.checkIn.stress ?? 0) >= 4 ||
+            context?.checkIn.energy.map { (1...2).contains($0) } == true
+        guard fresh, let score = context?.recoveryScore, (0...100).contains(score) else {
+            return warning ? .takeItEasy : .unavailable
+        }
+        if score < 50 { return .recover }
+        if warning || score < 65 { return .takeItEasy }
+        return score >= 80 ? .ready : .balanced
+    }
+
+    static func dailyLoadWarning(_ context: RecoveryAIContext?) -> Bool {
+        guard let context, let baseline = context.chronicWeeklyAverageMinutes,
+              baseline.isFinite, baseline > 0, context.acuteTrainingMinutes.isFinite,
+              context.acuteTrainingMinutes >= 0 else { return false }
+        return context.acuteTrainingMinutes / baseline >= 1.5
+    }
+
+    static func strengthPrescriptionForDailyLevel(_ original: StrengthPrescription,
+                                                   level: DailyTrainingLevel?) -> StrengthPrescription {
+        switch level {
+        case .recovery, .easy:
+            return .init(sets: min(2, original.sets), reps: original.reps,
+                         rpe: min(6, original.rpe), restSeconds: original.restSeconds)
+        case .normal:
+            return .init(sets: original.sets, reps: original.reps,
+                         rpe: min(7, original.rpe), restSeconds: original.restSeconds)
+        case .progression, nil: return original
+        }
+    }
+}

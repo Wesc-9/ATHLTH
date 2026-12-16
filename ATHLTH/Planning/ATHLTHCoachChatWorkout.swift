@@ -345,6 +345,7 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
         cardioSetup = setup
     }
 
+    var recommendedDailyLevel: ATHLTHUniversalCoachPolicy.DailyTrainingLevel? = nil
     var method: Method? = nil
     // Optional and backwards-compatible; stores only the requested goal.
     var strengthGoal: String? = nil
@@ -888,6 +889,17 @@ enum ATHLTHCoachChatWorkoutFactory {
               groups.allSatisfy({ group in eligible.contains(where: { group.matches($0) }) }),
               regions.allSatisfy({ region in eligible.contains(where: { region.matches($0) }) }) else { return [] }
         let recovery = shared ? [] : recoveryMuscles
+        let level = shared ? nil : intake.recommendedDailyLevel
+        guard level != .recovery else { return [] }
+        func prescriptionFor(_ entry: ExerciseLibraryEntry, experienced: Bool) -> ATHLTHUniversalCoachPolicy.StrengthPrescription {
+            let base = ATHLTHUniversalCoachPolicy.strengthPrescription(intent: intent,
+                hasRecordedExperience: experienced,
+                compound: ATHLTHUniversalCoachPolicy.compoundStrengthMovement(entry), minutes: intake.minutes)
+            let fatigued = recoveryPenalty(primary: entry.exercise.snapshot.primaryMuscles,
+                secondary: entry.exercise.snapshot.secondaryMuscles ?? [], muscles: recovery) > 0
+            return ATHLTHUniversalCoachPolicy.strengthPrescriptionForDailyLevel(base,
+                level: fatigued ? .easy : level)
+        }
         // A modest variety penalty only after repeated recorded exposure.
         // Never override explicit muscle/region coverage, required exercises
         // or the comparable-history progression checks.
@@ -935,9 +947,7 @@ enum ATHLTHCoachChatWorkoutFactory {
                 var estimated = 0.0
                 var desired = 0
                 for entry in candidates.prefix(eligibleCount) {
-                    let prescription = ATHLTHUniversalCoachPolicy.strengthPrescription(intent: intent,
-                        hasRecordedExperience: experienced,
-                        compound: ATHLTHUniversalCoachPolicy.compoundStrengthMovement(entry), minutes: intake.minutes)
+                    let prescription = prescriptionFor(entry, experienced: experienced)
                     let setSeconds = isStaticCore(entry) ? (shared || intake.experience == .beginner ? 20 : 30) : prescription.reps * 4 + 15
                     let cost = Double(prescription.sets * setSeconds + prescription.sets * prescription.restSeconds)
                     if desired >= 2 && estimated + cost - Double(prescription.restSeconds) > budget { break }
@@ -1045,14 +1055,13 @@ enum ATHLTHCoachChatWorkoutFactory {
             }.map(\.entry) : entries
             let exercises = orderedEntries.map { entry in
                 let snapshot = entry.exercise.snapshot
-                 let prescription = ATHLTHUniversalCoachPolicy.strengthPrescription(intent: intent,
-                    hasRecordedExperience: experienced,
-                    compound: ATHLTHUniversalCoachPolicy.compoundStrengthMovement(entry),
-                    minutes: intake.minutes)
-                let progression = method == .traditional && !isStaticCore(entry)
+                let prescription = prescriptionFor(entry, experienced: experienced)
+                let fatigue = recoveryPenalty(primary: snapshot.primaryMuscles,
+                    secondary: snapshot.secondaryMuscles ?? [], muscles: recovery) > 0
+                let progression = method == .traditional && !isStaticCore(entry) && !fatigue && level != .easy
                     ? ATHLTHCoachStrengthComparableHistory.nextRepetitionTarget(for: snapshot,
                         history: recent, sets: prescription.sets, reps: prescription.reps,
-                        allowAdditionalRep: intent != .maximalStrength) : nil
+                        allowAdditionalRep: intent != .maximalStrength && (level == nil || level == .progression)) : nil
                 return PlannedExercise(id: UUID(), exerciseID: entry.id, embeddedExercise: snapshot,
                     sets: method == .traditional ? prescription.sets : 1, reps: progression?.reps ?? prescription.reps,
                     targetWeightKilograms: progression?.weightKg, targetRPE: prescription.rpe,
@@ -1116,6 +1125,13 @@ enum ATHLTHCoachChatWorkoutFactory {
                 case .traditional: break
                 }
                 guard !blocks.isEmpty, ATHLTHPlanDraftValidator.timedGroupIssues(blocks).isEmpty else { return [] }
+            }
+            if level == .easy || level == .normal {
+                let ceiling = level == .easy ? 6 : 7
+                for index in blocks.indices where blocks[index].kind == .exercise {
+                    blocks[index].targetEffortRPE = min(blocks[index].targetEffortRPE ?? ceiling, ceiling)
+                    if level == .easy { blocks[index].targetWeightKilograms = nil }
+                }
             }
             let finalIDs = Set(blocks.compactMap(\.exerciseID))
             guard required.isSubset(of: finalIDs), excludedByName.isDisjoint(with: finalIDs),

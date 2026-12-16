@@ -37,15 +37,16 @@ enum ATHLTHCoachRunningIntelligence {
                                    readiness: HomeDailyRecommendationPolicy.Readiness,
                                    recentRun: Bool, budget: Int, familiarDistance: Bool,
                                    recoveryUncertain: Bool) -> ATHLTHUniversalCoachPolicy.EndurancePreference {
-        guard experienced, let daysSinceRun, (0...14).contains(daysSinceRun),
-              readiness == .ready || readiness == .balanced,
-              !recentRun, !recoveryUncertain, familiarDistance else { return .easy }
-        // Allow moderate endurance after a short break. Harder controlled
-        // work needs stronger evidence and a more recent running rhythm.
-        if readiness == .ready && completed >= 8 && (3...5).contains(daysSinceRun) && budget >= 25 {
-            return .intervals
+        guard experienced, familiarDistance, !recoveryUncertain else { return .easy }
+        let level = ATHLTHUniversalCoachPolicy.dailyTrainingLevel(readiness: readiness,
+            sessions28: completed, daysSinceRelevantSession: daysSinceRun,
+            recentRelevantLoad: recentRun, recoveryWarning: false, otherTrainingToday: false,
+            supportsProgression: (daysSinceRun.map { (3...5).contains($0) } ?? false) && budget >= 25)
+        switch level {
+        case .progression: return .intervals
+        case .normal: return budget >= 20 ? .steady : .easy
+        case .recovery, .easy: return .easy
         }
-        return budget >= 20 ? .steady : .easy
     }
 
     static func distanceRecommendation(kilometers: Double?, workouts: [WorkoutSummary],
@@ -75,21 +76,7 @@ enum ATHLTHCoachRunningIntelligence {
         let unusualRun = comparison?.reviewBeforeExtending == true
         // Match the existing daily readiness categories, and require fresh
         // underlying observations rather than a cached score by itself.
-        let iso = ISO8601DateFormatter()
-        let hasFreshSource = [context?.evidence?.sleepEndedAt,
-                              context?.evidence?.hrvSampledAt,
-                              context?.evidence?.restingPulseSampledAt].contains { stamp in
-            ATHLTHCoachHealthEvidence.valid(stamp.flatMap { iso.date(from: $0) }, now: now, maxAgeHours: 36)
-        }
-        let readiness: HomeDailyRecommendationPolicy.Readiness = {
-            guard hasFreshSource, let score = context?.recoveryScore, (0...100).contains(score) else { return .unavailable }
-            switch score {
-            case 80...100: return .ready
-            case 65..<80: return .balanced
-            case 50..<65: return .takeItEasy
-            default: return .recover
-            }
-        }()
+        let readiness = ATHLTHUniversalCoachPolicy.dailyReadiness(context: context, now: now)
         let recoveryWarning = readiness == .takeItEasy || readiness == .recover
         let cautious = lowRecovery || sore || unusualRun || recoveryWarning
         let dailyAdvice = HomeDailyRecommendationPolicy.recommendation(
