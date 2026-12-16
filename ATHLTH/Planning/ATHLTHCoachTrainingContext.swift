@@ -14,7 +14,7 @@ enum ATHLTHCoachTrainingContext {
     struct Snapshot: Codable, Equatable {
         let planTitle: String?
         let planVersion: Int?
-        let upcoming: [UpcomingSession]
+        var dated: [(Date, PlannedSession)] = []
         let goalTitles: [String]
     }
 
@@ -68,14 +68,15 @@ enum ATHLTHCoachTrainingContext {
     static func snapshot(
         activePlan: TrainingPlan?,
         goals: [ATHLTHGoal],
-        now: Date = Date()
+        now: Date = Date(),
+        standalone: [PlannedSession] = []
     ) -> Snapshot {
         let calendar = Calendar.current
         let iso = ISO8601DateFormatter()
         let upcoming: [UpcomingSession]
         if let plan = activePlan, let startDate = plan.startDate {
             let start = calendar.startOfDay(for: startDate)
-            upcoming = plan.weeks.flatMap { week in
+            dated = plan.weeks.flatMap { week in
                 week.days.flatMap { day -> [(Date, PlannedSession)] in
                     guard let date = calendar.date(
                         byAdding: .day,
@@ -85,12 +86,22 @@ enum ATHLTHCoachTrainingContext {
                     ) else { return [] }
                     return day.sessions.compactMap { session in
                         let scheduled = session.scheduledStart ?? date
-                        guard scheduled >= calendar.startOfDay(for: now) else { return nil }
+                        guard scheduled >= calendar.startOfDay(for: now),
+                              session.cancelledAt == nil, !session.isExplicitRestDay else { return nil }
                         return (scheduled, session)
                     }
                 }
             }
-            .sorted { $0.0 < $1.0 }
+        }
+        dated += standalone.compactMap { session in
+            guard session.cancelledAt == nil, !session.isExplicitRestDay,
+                  let date = session.scheduledStart,
+                  date >= calendar.startOfDay(for: now) else { return nil }
+            return (date, session)
+        }
+        var seen = Set<UUID>()
+        let upcoming = dated.sorted { $0.0 < $1.0 }
+            .filter { seen.insert($0.1.id).inserted }
             .prefix(12)
             .map { date, session in
                 UpcomingSession(
@@ -100,9 +111,6 @@ enum ATHLTHCoachTrainingContext {
                     durationMinutes: session.durationMinutes
                 )
             }
-        } else {
-            upcoming = []
-        }
         return Snapshot(
             planTitle: activePlan.map { String($0.title.prefix(100)) },
             planVersion: activePlan?.version,
@@ -119,15 +127,33 @@ extension ATHLTHUniversalCoachPolicy {
         case recovery, easy, normal, progression
     }
 
+    /// Protect nearby scheduled work or a dated event goal; never infer
+    /// race dates from titles or automatically edit the plan.
+    static func protectsUpcomingTraining(_ snapshot: ATHLTHCoachTrainingContext.Snapshot,
+                                         eventDeadlines: [Date], on date: Date,
+                                         calendar: Calendar = .current) -> Bool {
+        let start = calendar.startOfDay(for: date)
+        guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: start),
+              let after = calendar.date(byAdding: .day, value: 2, to: start) else { return false }
+        let iso = ISO8601DateFormatter()
+        let nextSession = snapshot.upcoming.contains { item in
+            guard let scheduled = iso.date(from: item.date) else { return false }
+            return scheduled >= tomorrow && scheduled < after &&
+                !["recovery", "rest", "mobility", "meditation", "walking"].contains(item.activity)
+        }
+        return nextSession || eventDeadlines.contains { $0 >= start && $0 < after }
+    }
+
     static func dailyTrainingLevel(readiness: HomeDailyRecommendationPolicy.Readiness,
                                    sessions28: Int, daysSinceRelevantSession: Int?,
                                    recentRelevantLoad: Bool, recoveryWarning: Bool,
-                                   otherTrainingToday: Bool, supportsProgression: Bool) -> DailyTrainingLevel {
+                                   otherTrainingToday: Bool, supportsProgression: Bool,
+                                   protectsUpcoming: Bool = false) -> DailyTrainingLevel {
         if readiness == .recover { return .recovery }
         if recoveryWarning || readiness == .takeItEasy || otherTrainingToday { return .easy }
         guard sessions28 >= 4, let gap = daysSinceRelevantSession, (0...14).contains(gap),
               readiness == .balanced || readiness == .ready else { return .easy }
-        if recentRelevantLoad { return .easy }
+        if recentRelevantLoad || protectsUpcoming { return .easy }
         if readiness == .ready && sessions28 >= 8 && supportsProgression && (2...5).contains(gap) {
             return .progression
         }

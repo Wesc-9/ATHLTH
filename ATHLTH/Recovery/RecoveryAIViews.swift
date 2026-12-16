@@ -2303,7 +2303,8 @@ struct RecoveryCoachView: View {
                     }, onFindRoute: { confirmed in
                         guard session.signedIn, conversationOwnerID == session.profile.userID,
                               messages.last?.id == message.id else { return }
-                        openCoachRoute(distance: confirmed.cardioSetup?.distanceKilometers, walking: confirmed.focus == .walking)
+                        openCoachRoute(distance: confirmed.cardioSetup?.distanceKilometers, walking: confirmed.focus == .walking,
+                            easy: confirmed.enduranceGoal == "easy")
                     })
                     .disabled(isAsking || intake.submitted)
                 }
@@ -2473,7 +2474,8 @@ struct RecoveryCoachView: View {
                 }
                 // Preserve the shared policy's chosen intensity, except for
                 // incline requests (whose workload is not comparable).
-                intake.enduranceGoal = advice.walking || intake.cardioSetup?.setting == .inclinedTreadmill
+                let protect = allowed && coachProtectsUpcoming(on: intake.date)
+                intake.enduranceGoal = advice.walking || protect || intake.cardioSetup?.setting == .inclinedTreadmill
                     ? "easy" : advice.purpose.rawValue
                 if advice.purpose == .intervals && !advice.walking &&
                     intake.cardioSetup?.setting != .inclinedTreadmill {
@@ -2482,7 +2484,10 @@ struct RecoveryCoachView: View {
                 }
                 intake.minutes = max(intake.durationRange.lowerBound, advice.minutes)
                 intake.alternatives = 1
-                recommendationReason = advice.reason
+                recommendationReason = protect && !advice.walking
+                    ? recoveryAIText("Keep this session easy to leave room for the upcoming training or event.",
+                        "Hold denne økten lett for å ha overskudd til kommende trening eller arrangement.")
+                    : advice.reason
             } else if action == .recommended {
                 let allowed = CoachHistoryPermission.isEnabled(userID: session.profile.userID) &&
                     intake.forTogether != true && Calendar.current.isDateInToday(intake.date)
@@ -2533,7 +2538,8 @@ struct RecoveryCoachView: View {
                     recoveryWarning: localFatigue || ATHLTHUniversalCoachPolicy.dailyLoadWarning(personal),
                     otherTrainingToday: otherToday,
                     supportsProgression: intake.isStrengthFocus
-                        ? review.map { $0.comparedExercises > 0 && $0.needsReview == 0 } == true : true)
+                        ? review.map { $0.comparedExercises > 0 && $0.needsReview == 0 } == true : true,
+                    protectsUpcoming: allowed && coachProtectsUpcoming(on: intake.date))
                 if level == .recovery {
                     appendRestRecommendation(action)
                     return
@@ -2601,23 +2607,30 @@ struct RecoveryCoachView: View {
         persistConversation()
     }
 
+    private func coachSchedule() -> ATHLTHCoachTrainingContext.Snapshot {
+        ATHLTHCoachTrainingContext.snapshot(activePlan: session.activePlan, goals: goalStore.activeGoals,
+            standalone: session.standalonePlannedSessions)
+    }
+
+    private func coachProtectsUpcoming(on date: Date) -> Bool {
+        ATHLTHUniversalCoachPolicy.protectsUpcomingTraining(coachSchedule(),
+            eventDeadlines: goalStore.activeGoals.filter { $0.category == .event }.compactMap(\.deadline),
+            on: date)
+    }
+
     private func coachPlannedCountToday() -> Int {
-        let standalone = session.standalonePlannedSessions.filter {
-            $0.cancelledAt == nil && !$0.isExplicitRestDay &&
-                $0.scheduledStart.map { Calendar.current.isDateInToday($0) } == true
-        }.count
-        let plan = ATHLTHCoachTrainingContext.snapshot(activePlan: session.activePlan, goals: [])
         let iso = ISO8601DateFormatter()
-        return standalone + plan.upcoming.filter { item in
+        return coachSchedule().upcoming.filter { item in
             iso.date(from: item.date).map { Calendar.current.isDateInToday($0) } == true
         }.count
     }
 
-    private func openCoachRoute(distance: Double?, walking: Bool) {
+    private func openCoachRoute(distance: Double?, walking: Bool, easy: Bool = true) {
         guard session.signedIn, conversationOwnerID == session.profile.userID else { return }
         var brief = ATHLTHCoachRouteBrief()
         brief.selectActivity(walking ? .walking : .running)
         brief.startMode = .nearby
+        brief.preferLessClimbing = easy
         if let distance, (0.8...30).contains(distance) {
             brief.useDistance = true
             brief.distanceKilometers = distance
@@ -2934,8 +2947,9 @@ struct RecoveryCoachView: View {
                       conversationOwnerID == requestOwnerID, aiConsentApproved,
                       RecoveryCoachConsentPreferences.load(userID: requestOwnerID) != nil else { return }
                 let resolved = patch?.resolve(source: clean, baseline: baseline, previous: recentWorkout)
+                let distanceRevision = recentWorkout.flatMap { ATHLTHCoachChatWorkoutIntake.cardioDistanceFollowUp(clean, previous: $0) }
                 let fallback = recentWorkout.flatMap { ATHLTHCoachChatWorkoutIntake.durationFollowUp(clean, previous: $0) }
-                if var intake = resolved?.intake ?? fallback ?? (explicitWorkout ? baseline : nil) {
+                if var intake = distanceRevision ?? resolved?.intake ?? fallback ?? (explicitWorkout ? baseline : nil) {
                     var keptOthers = false
                     if patch?.action == "revise", let old = patch?.excludeExercises, old.count == 1,
                        patch?.includeExercises?.count == 1, let singleRecentDraft,
@@ -2948,7 +2962,7 @@ struct RecoveryCoachView: View {
                             "Bekreft en fellesøkt som passer alle. Velg deltakere i øktbyggeren.")
                         : recoveryAIText("Review the interpreted workout details. I'll build a real workout using the available library.",
                             "Se gjennom øktønsket jeg har tolket. Jeg bygger en konkret økt med tilgjengelige bibliotekøvelser.")
-                    if patch?.action == "revise" || fallback != nil {
+                    if patch?.action == "revise" || fallback != nil || distanceRevision != nil {
                         reply = recoveryAIText("I've updated the workout choices. Review them before generating a new proposal.",
                             "Jeg har oppdatert øktvalgene. Se over dem før jeg lager et nytt forslag.")
                     }

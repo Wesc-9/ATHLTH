@@ -85,3 +85,8 @@ Wang et al. (2023), PMID 37163550, systematic review/meta-analysis of endurance 
 ## Coach chat — research-grounded education and proposals
 
 General on-device chat receives the same approved evidence registry principles and limitations as the existing planners. Narrow reviewed distance and resistance-training education replies have deterministic fallback wording and allowlisted source IDs. Other free-text model replies are not independently verified or automatically cited. No live literature fetch, new health upload, or automatic prescription. The existing workout factory and quality gate remain authoritative; limited aerobic evidence may yield fewer distinct alternatives rather than an invented harder workout. The chat and workout preview expose relevant registry references as general principles, not validation of the particular recipe. Registry updates still require maintainer approval and regression tests. Independent professional review and real-device validation remain pending.
+
+
+### Daily training recommendations and calendar protection
+
+The shared daily training level separates established activity-specific exposure from recent fatigue, uses only permitted current observations, and protects the next calendar day of scheduled training or an explicit dated event goal. The four levels are product heuristics, not research-derived thresholds. Missing data cannot authorize progression. A distance revision preserves existing settings and is revalidated by the existing recipe gate. Strength progression continues to require comparable completed sets, not a wearable score alone. No calendar changes are applied without confirmation.

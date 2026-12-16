@@ -213,6 +213,24 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertEqual(intake.cardioSetup?.warmup, false)
     }
 
+    @MainActor func testUpcomingEventProtectsTrainingAndDistanceCorrectionPreservesSetting() {
+        let now = Date(timeIntervalSince1970: 1800000000)
+        let empty = ATHLTHCoachTrainingContext.Snapshot(planTitle: nil, planVersion: nil, upcoming: [], goalTitles: [])
+        XCTAssertTrue(ATHLTHUniversalCoachPolicy.protectsUpcomingTraining(empty,
+            eventDeadlines: [now.addingTimeInterval(86400)], on: now))
+        XCTAssertFalse(ATHLTHUniversalCoachPolicy.protectsUpcomingTraining(empty, eventDeadlines: [], on: now))
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.dailyTrainingLevel(readiness: .ready, sessions28: 10,
+            daysSinceRelevantSession: 3, recentRelevantLoad: false, recoveryWarning: false,
+            otherTrainingToday: false, supportsProgression: true, protectsUpcoming: true), .easy)
+        var intake = ATHLTHCoachChatWorkoutIntake.prefilled(from: "Planlegg 5 km løping på tredemølle uten oppvarming")
+        intake.prepareCardioSetup(from: "Planlegg 5 km løping på tredemølle uten oppvarming")
+        let updated = ATHLTHCoachChatWorkoutIntake.cardioDistanceFollowUp("Hva med 8 km?", previous: intake)
+        XCTAssertEqual(updated?.cardioSetup?.distanceKilometers, 8)
+        XCTAssertEqual(updated?.cardioSetup?.setting, .treadmill)
+        XCTAssertEqual(updated?.cardioSetup?.warmup, false)
+        XCTAssertNil(ATHLTHCoachChatWorkoutIntake.cardioDistanceFollowUp("Smerter etter 8 km", previous: intake))
+    }
+
     @MainActor func testSharedTrainingLevelsAndStrengthCaps() {
         func level(_ gap: Int?, _ readiness: HomeDailyRecommendationPolicy.Readiness,
                    fatigue: Bool = false, today: Bool = false, progression: Bool = true)

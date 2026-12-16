@@ -433,6 +433,28 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
         return nil
     }
 
+    /// An explicit short correction only; keep the prior environment and
+    /// preparation. A harder request is an editable intent, never proof of capacity.
+    static func cardioDistanceFollowUp(_ source: String, previous: Self) -> Self? {
+        guard previous.focus == .running, previous.treadmillMinutes == nil else { return nil }
+        let text = source.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let pattern = #"^(?:(?:hva med|what about|heller|instead)\s+)?(\d+(?:[.,]\d+)?)\s*km(?:\s+(?:i stedet|instead))?[.!?]?$"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let range = Range(match.range(at: 1), in: text),
+              let km = Double(text[range].replacingOccurrences(of: ",", with: ".")),
+              (0.5...50).contains(km) else { return nil }
+        var next = previous
+        next.prepareCardioSetup(from: "")
+        next.cardioSetup?.distanceKilometers = km
+        next.enduranceGoal = "easy"
+        next.recommendedDailyLevel = nil
+        next.alternatives = 1
+        next.submitted = false
+        next.rememberPreferences = nil
+        return next
+    }
+
     static func durationFollowUp(_ source: String, previous: Self) -> Self? {
         let text = source.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         guard let minutes = requestedMinutes(in: text),
