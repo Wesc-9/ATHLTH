@@ -515,6 +515,8 @@ struct RecoveryCoachInboxDestinationView:
 }
 
 struct RecoveryCoachView: View {
+    @EnvironmentObject private var coachClubGroups: CommunityGroupStore
+    @EnvironmentObject private var coachTournamentCalendar: ATHLTHTournamentCalendarStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var session:
@@ -812,6 +814,13 @@ struct RecoveryCoachView: View {
             loadConversationIfNeeded()
             loadCoachConsent()
             receiveIncomingQuestionIfNeeded()
+        }
+        .task(id: session.profile.userID) {
+            guard session.signedIn else { return }
+            let owner = session.profile.userID
+            async let calendar: Bool = coachTournamentCalendar.refresh(for: owner)
+            async let club: Void = coachClubGroups.refreshCalendarContent()
+            _ = await (calendar, club)
         }
         .onChange(of: session.profile.userID) { _, _ in
             coachInsightExpanded = false
@@ -2608,8 +2617,28 @@ struct RecoveryCoachView: View {
     }
 
     private func coachSchedule() -> ATHLTHCoachTrainingContext.Snapshot {
-        ATHLTHCoachTrainingContext.snapshot(activePlan: session.activePlan, goals: goalStore.activeGoals,
-            standalone: session.standalonePlannedSessions)
+        let owner = session.profile.userID
+        let now = Date()
+        let responses = coachClubGroups.calendarEventRSVPs.filter { $0.userID == owner && $0.status == "going" }
+        let accepted = Set(responses.map(\.eventID))
+        var commitments: [ATHLTHCoachTrainingContext.Commitment] = []
+        if session.signedIn {
+            commitments = coachClubGroups.calendarEvents.compactMap { event in
+                guard accepted.contains(event.id), ["upcoming", "live"].contains(event.status),
+                      (event.endsAt ?? event.startsAt) >= now else { return nil }
+                let duration = event.endsAt.map { max(1, Int($0.timeIntervalSince(event.startsAt) / 60)) }
+                return .init(id: event.id, title: "Klubbøkt", activity: event.activityType,
+                             start: event.startsAt, durationMinutes: duration)
+            }
+            if coachTournamentCalendar.accountID == owner {
+                commitments += coachTournamentCalendar.items.filter { $0.deadlineAt >= now }.map {
+                    .init(id: $0.id, title: "Konkurranse", activity: "competition",
+                          start: max($0.opensAt, now), durationMinutes: nil)
+                }
+            }
+        }
+        return ATHLTHCoachTrainingContext.snapshot(activePlan: session.activePlan, goals: goalStore.activeGoals,
+            standalone: session.standalonePlannedSessions, commitments: commitments)
     }
 
     private func coachProtectsUpcoming(on date: Date) -> Bool {

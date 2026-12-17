@@ -6867,7 +6867,7 @@ struct CommunityGroupDetailView: View {
                             english:
                                 "The next event or challenge in the Club",
                             norwegian:
-                                "Neste event eller challenge i gruppen"
+                                "Neste fellesøkt eller utfordring i klubben"
                         ),
                 actionTitle:
                     ATHLTHLocalization
@@ -8201,7 +8201,7 @@ struct CommunityGroupDetailView: View {
                         english:
                             "Leaderboard activity will appear as members train and take part in the Club.",
                         norwegian:
-                            "Leaderboard fylles når medlemmer trener og deltar i Club-en."
+                            "Aktiviteten vises når medlemmer trener og deltar i klubben."
                     )
                 )
                 .font(.subheadline)

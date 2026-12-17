@@ -2492,7 +2492,8 @@ struct ATHLTHClubMatchHubView: View {
 
     private var manageable: [CommunityGroupRecord] {
         guard session.signedIn else { return [] }
-        return groups.groups.filter { $0.visibility == "public" && groups.canManage($0) }
+        return groups.groups.filter { $0.visibility == "public" && groups.canManage($0) &&
+            (initialClubID == nil || $0.id == initialClubID) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
     private var opponents: [CommunityGroupRecord] {
@@ -3527,7 +3528,7 @@ struct ATHLTHClubCaptainsView: View {
                 .from("community_group_captains").select().eq("group_id", value: group.id)
                 .order("starts_at").execute().value
             if !Task.isCancelled, session.profile.userID == account { rows = result; error = nil }
-        } catch { if session.profile.userID == account { self.error = "Kunne ikke hente kapteiner." } }
+        } catch { if session.profile.userID == account { self.error = "Kunne ikke hente trenere." } }
     }
     @MainActor private func assign() async {
         guard let selected, !saving, groups.canManage(group) else { return }
@@ -3537,7 +3538,7 @@ struct ATHLTHClubCaptainsView: View {
                 p_club: group.id, p_user: selected, p_exercise: exercise, p_starts: starts,
                 p_ends: limited ? ends : nil)).execute()
             await reload()
-        } catch { self.error = "Kunne ikke utnevne kaptein. Sjekk rettigheter og overlappende perioder." }
+        } catch { self.error = "Kunne ikke utnevne trener. Sjekk rettigheter og overlappende perioder." }
     }
     @MainActor private func remove(_ id: UUID) async {
         guard !saving, groups.canManage(group) else { return }
@@ -3545,7 +3546,7 @@ struct ATHLTHClubCaptainsView: View {
         do {
             try await SupabaseEnvironment.client.rpc("community_remove_captain", params: ATHLTHClubCaptainRemove(p_assignment: id)).execute()
             await reload()
-        } catch { self.error = "Kunne ikke fjerne kapteinen." }
+        } catch { self.error = "Kunne ikke fjerne treneren." }
     }
 }
 private struct ATHLTHClubRosterRow: Decodable {
@@ -3556,11 +3557,6 @@ private struct ATHLTHClubRosterRow: Decodable {
 }
 private struct ATHLTHClubRosterLock: Decodable {
     let club_id: UUID
-}
-private struct ATHLTHClubRosterParams: Encodable {
-    let p_match: UUID
-    let p_club: UUID
-    let p_users: [UUID?]
 }
 private struct ATHLTHClubRosterRespond: Encodable {
     let p_match: UUID
@@ -3626,7 +3622,8 @@ struct ATHLTHClubRosterView: View {
         }
     }
     private var canSelect: Bool {
-        guard let club = clubs.first(where: { $0.id == clubID }) else { return false }
+        guard session.signedIn, let club = clubs.first(where: { $0.id == clubID }),
+              representedClubID == nil || representedClubID == club.id else { return false }
         return groups.canManage(club) || captains.contains {
             $0.group_id == club.id && $0.user_id == session.profile.userID &&
             $0.starts_at <= Date() && ($0.ends_at.map { $0 > Date() } ?? true) &&
@@ -5264,8 +5261,10 @@ struct ATHLTHClubArenaOverviewCard: View {
                 }.buttonStyle(.plain)
             }
         }.padding(15).athlthPlanCard(radius: 20)
-        .task(id: session.profile.userID) { await load() }
-        .onChange(of: session.profile.userID) { _, _ in fixtures = []; loadedAccount = nil; failed = false }
+        .task(id: session.profile.userID) {
+            fixtures = []; loadedAccount = nil; failed = false
+            await load()
+        }
     }
     private func action(_ title: String, symbol: String) -> some View {
         HStack(spacing: 10) {
@@ -5277,9 +5276,9 @@ struct ATHLTHClubArenaOverviewCard: View {
     }
     @MainActor private func load() async {
         let account = session.profile.userID
-        guard session.signedIn, !loading else { return }
+        guard session.signedIn else { return }
         loading = true
-        defer { loading = false }
+        defer { if account == session.profile.userID { loading = false } }
         do {
             let data: [ATHLTHClubMatchProposal] = try await SupabaseEnvironment.client
                 .from("arena_club_match_proposals").select(ATHLTHClubMatchProposal.selectionColumns)

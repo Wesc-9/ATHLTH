@@ -41,7 +41,7 @@ REQUIRED = {
         r"GeometryReader\s*\{\s*viewport\s+in.*?\.frame\(width:\s*min\(viewport\.size\.width,\s*760\)\)",
         r"private func cover\(onArtwork:\s*Bool\)\s*->\s*some View\s*\{(?:(?!\n    private ).)*?\.accessibilityIdentifier\(\"athlth-community-header\"\)",
         r"private var myClubsSection: some View\s*\{(?:(?!\n    private ).)*?\.athlthBoundedFill\(\)\s*\.frame\(width:\s*146,\s*height:\s*62\)",
-        r"private func clubRow\((?:(?!\n    private ).)*?\.athlthBoundedFill\(\)\s*\.frame\(height:\s*96\)\s*\.frame\(maxWidth:\s*\.infinity\)",
+        r"private func clubRow\((?:(?!\n    private ).)*?\.athlthBoundedFill\(\)(?:(?!\n    private ).)*?\.frame\(width:\s*70,\s*height:\s*70\)\.clipped\(\)",
         r"private var nextGatheringCard: some View\s*\{(?:(?!\n    private ).)*?\.athlthBoundedFill\(\)\s*\.frame\(height:\s*61\)\s*\.frame\(maxWidth:\s*\.infinity\)",
     ),
     "ATHLTH/Social/SocialViews.swift": (

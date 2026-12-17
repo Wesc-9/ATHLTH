@@ -52,8 +52,17 @@ final class ATHLTHTournamentCalendarStore: ObservableObject {
     private let tournamentCloud = ATHLTHTournamentCloudService()
     private let lobbyCloud = ATHLTHTournamentLobbyCloudService()
     private var isRefreshing = false
+    private var refreshGeneration = UUID()
+
+    private struct LinkedClubRound: Decodable {
+        let match_id: UUID
+        let tournament_id: UUID
+        let approved_at: Date?
+    }
 
     func reset() {
+        refreshGeneration = UUID()
+        isRefreshing = false
         items = []
         tournaments = [:]
         accountID = nil
@@ -76,10 +85,15 @@ final class ATHLTHTournamentCalendarStore: ObservableObject {
         if !force, let lastRefreshedAt,
            Date().timeIntervalSince(lastRefreshedAt) < 90 { return true }
         isRefreshing = true
-        defer { isRefreshing = false }
+        let generation = refreshGeneration
+        func ownsRefresh() -> Bool {
+            !Task.isCancelled && accountID == userID && refreshGeneration == generation
+        }
+        defer { if refreshGeneration == generation { isRefreshing = false } }
 
         do {
             let ids = try await tournamentCloud.myTournamentIDs(userID: userID)
+            guard ownsRefresh() else { return false }
             if ids.isEmpty {
                 tournaments = [:]
                 items = []
@@ -95,10 +109,42 @@ final class ATHLTHTournamentCalendarStore: ObservableObject {
                 ids.contains($0.id) && $0.status == "active"
             }
             var newItems: [ATHLTHTournamentCalendarItem] = []
+            var scheduledClubEvents: [ATHLTHTournamentRemote] = []
             let now = Date()
             let windowEnd = Calendar.current.date(
                 byAdding: .day, value: 90, to: now
             ) ?? now.addingTimeInterval(90 * 86_400)
+
+            let upcoming = all.filter {
+                ids.contains($0.id) && $0.status == "inviting" &&
+                $0.startMode == "scheduled" && $0.singleEventMode &&
+                $0.plannedStartsAt.map { $0 >= now && $0 <= windowEnd } == true
+            }
+            if !upcoming.isEmpty {
+                let links: [LinkedClubRound] = try await SupabaseEnvironment.client
+                    .from("arena_club_event_links").select("match_id,tournament_id,approved_at")
+                    .in("tournament_id", values: upcoming.map { $0.id.uuidString }).execute().value
+                let approved = links.filter { $0.approved_at != nil }
+                if !approved.isEmpty {
+                    let rounds: [ATHLTHClubMatchProposal] = try await SupabaseEnvironment.client
+                        .from("arena_club_match_proposals").select(ATHLTHClubMatchProposal.selectionColumns)
+                        .in("id", values: approved.map { $0.match_id.uuidString }).execute().value
+                    for tournament in upcoming {
+                        guard let link = approved.first(where: { $0.tournament_id == tournament.id }),
+                              let round = rounds.first(where: { $0.id == link.match_id }),
+                              round.status == "accepted", round.scheduleState != "cancelled",
+                              tournament.plannedStartsAt == round.startsAt, round.endsAt > now else { continue }
+                        let entrants = try await tournamentCloud.entries(for: tournament.id)
+                        guard entrants.contains(where: { $0.userID == userID && $0.response == "accepted" && $0.removedAt == nil }) else { continue }
+                        let candidates = try await lobbyCloud.candidates(tournamentID: tournament.id).filter { $0.selectedPosition != nil }
+                        guard candidates.count == 1, let candidate = candidates.first else { continue }
+                        scheduledClubEvents.append(tournament)
+                        newItems.append(ATHLTHTournamentCalendarItem(id: candidate.id, tournamentID: tournament.id,
+                            tournamentTitle: round.seriesTitle ?? tournament.title, exerciseTitle: round.title,
+                            opensAt: round.startsAt, deadlineAt: round.endsAt, exerciseNumber: round.roundNumber ?? 1, phase: "club"))
+                    }
+                }
+            }
 
             for tournament in active {
                 let entrants = try await tournamentCloud.entries(for: tournament.id)
@@ -161,10 +207,11 @@ final class ATHLTHTournamentCalendarStore: ObservableObject {
                 }
             }
 
+            guard ownsRefresh() else { return false }
             tournaments = Dictionary(uniqueKeysWithValues:
-                active.map { ($0.id, $0) }
+                (active + scheduledClubEvents).map { ($0.id, $0) }
             )
-            items = Array(Dictionary(grouping: newItems, by: \.id)
+            let nextItems = Array(Dictionary(grouping: newItems, by: \.id)
                 .compactMap { $0.value.first }
                 .sorted {
                     $0.opensAt == $1.opensAt
@@ -172,6 +219,7 @@ final class ATHLTHTournamentCalendarStore: ObservableObject {
                         : $0.opensAt < $1.opensAt
                 }
                 .prefix(500))
+            if items != nextItems { items = nextItems }
             lastRefreshedAt = Date()
             errorMessage = nil
             await ATHLTHTournamentExerciseReminderScheduler.reconcile(
@@ -179,7 +227,7 @@ final class ATHLTHTournamentCalendarStore: ObservableObject {
             )
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            if ownsRefresh() { errorMessage = error.localizedDescription }
             return false
         }
     }

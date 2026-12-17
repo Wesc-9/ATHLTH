@@ -1,0 +1,7 @@
+# Club integration stabilization
+
+- Preserve the responsive artwork audit: club search result images use bounded 70×70 thumbnails, replacing the obsolete 96-point banner invariant. No test gate is disabled.
+- The club-scoped match hub offers proposals only for the selected public club to its administrators. A user who has chosen one side cannot use the roster editing UI for the other side. Existing RPC authorization remains authoritative.
+- A linked, mutually approved scheduled club round appears in the existing Arena calendar only for an accepted Arena athlete, with the same selected candidate UUID as the active round. Existing Home, Apple Calendar and device Arena reminders consume that one source. No synthetic workout or additional EventKit event is created. Unlinked rounds remain in Club until the Arena link is approved.
+- Local Coach takes confirmed club sessions and accepted competition windows into its existing upcoming-work protection. Tentative membership/RSVP is not treated as training. Generic schedule labels are used and the remote AI consent/scope path is unchanged. A current-account guard protects calendar refreshes. Existing calendar sync and local notifications keep their existing settings.
+- Full role/screen checks, pre-link schedule integration, club deadline notifications and performance verification are still required. No deployment or TestFlight upload is asserted.

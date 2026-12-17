@@ -11,6 +11,14 @@ enum ATHLTHCoachTrainingContext {
         let durationMinutes: Int?
     }
 
+    struct Commitment: Equatable {
+        let id: UUID
+        let title: String
+        let activity: String
+        let start: Date
+        let durationMinutes: Int?
+    }
+
     struct Snapshot: Codable, Equatable {
         let planTitle: String?
         let planVersion: Int?
@@ -69,7 +77,8 @@ enum ATHLTHCoachTrainingContext {
         activePlan: TrainingPlan?,
         goals: [ATHLTHGoal],
         now: Date = Date(),
-        standalone: [PlannedSession] = []
+        standalone: [PlannedSession] = [],
+        commitments: [Commitment] = []
     ) -> Snapshot {
         let calendar = Calendar.current
         let iso = ISO8601DateFormatter()
@@ -100,16 +109,17 @@ enum ATHLTHCoachTrainingContext {
             return (date, session)
         }
         var seen = Set<UUID>()
-        let upcoming = dated.sorted { $0.0 < $1.0 }
-            .filter { seen.insert($0.1.id).inserted }
+        let planned = dated.map { date, session in
+            Commitment(id: session.id, title: session.title, activity: session.kind.rawValue,
+                       start: date, durationMinutes: session.durationMinutes)
+        }
+        let upcoming = (planned + commitments.filter { $0.start >= calendar.startOfDay(for: now) })
+            .sorted { $0.start < $1.start }
+            .filter { seen.insert($0.id).inserted }
             .prefix(12)
-            .map { date, session in
-                UpcomingSession(
-                    title: String(session.title.prefix(100)),
-                    activity: session.kind.rawValue,
-                    date: iso.string(from: date),
-                    durationMinutes: session.durationMinutes
-                )
+            .map { item in
+                UpcomingSession(title: String(item.title.prefix(100)), activity: item.activity,
+                    date: iso.string(from: item.start), durationMinutes: item.durationMinutes)
             }
         return Snapshot(
             planTitle: activePlan.map { String($0.title.prefix(100)) },
