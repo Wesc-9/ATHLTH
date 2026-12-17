@@ -1,0 +1,3 @@
+# Club match scheduling
+
+Registration deadline < confirmed roster deadline < scheduled start < end. Both clubs approve the settings. Automatic selection requires explicit opt-in, prioritizes consented existing slots and remaining volunteers in registration order. Manual selection requires accepted invitations. Minimum two athletes per side; below the agreed minimum cancels. Handicap normalizes totals to the agreed team size, not averages/best. Existing Arena event must be linked and approved with exact roster and scheduled start; every athlete must approve Arena rules and be ready. The cron job runs once per minute, not at an exact second. League and cup remain proposal-only. Migration and integrated device tests required; no production deployment is asserted.

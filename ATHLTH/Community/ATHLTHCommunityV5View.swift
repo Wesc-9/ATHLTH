@@ -2310,8 +2310,23 @@ struct ATHLTHClubMatchProposal: Decodable, Identifiable {
     let metric: String
     let teamSize: Int
     let exerciseID: UUID?
+    let registrationDeadline: Date?
+    let lineupDeadline: Date?
+    let selectionMode: String?
+    let shortTeamPolicy: String?
+    let minimumTeamSize: Int?
+    let scheduleState: String?
+    var registrationCloses: Date { registrationDeadline ?? startsAt }
+    var lineupCloses: Date { lineupDeadline ?? startsAt }
+    var minimumPlayers: Int { minimumTeamSize ?? teamSize }
 
     enum CodingKeys: String, CodingKey {
+        case registrationDeadline = "registration_deadline"
+        case lineupDeadline = "lineup_deadline"
+        case selectionMode = "selection_mode"
+        case shortTeamPolicy = "short_team_policy"
+        case minimumTeamSize = "minimum_team_size"
+        case scheduleState = "schedule_state"
         case id, title, format, status, aggregation, metric
         case teamSize = "team_size"
         case exerciseID = "exercise_id"
@@ -2335,8 +2350,14 @@ private struct ATHLTHClubMatchCreateParams: Encodable {
     let p_metric: String
     let p_team_size: Int
     let p_exercise: UUID?
+    let p_registration_deadline: Date
+    let p_lineup_deadline: Date
+    let p_selection_mode: String
+    let p_short_team_policy: String
+    let p_minimum_team_size: Int
 
     enum CodingKeys: String, CodingKey {
+        case p_registration_deadline, p_lineup_deadline, p_selection_mode, p_short_team_policy, p_minimum_team_size
         case p_challenger, p_opponent, p_title, p_format, p_starts_at, p_ends_at
         case p_aggregation, p_metric, p_team_size, p_exercise
     }
@@ -2352,6 +2373,11 @@ private struct ATHLTHClubMatchCreateParams: Encodable {
         try c.encode(p_metric, forKey: .p_metric)
         try c.encode(p_team_size, forKey: .p_team_size)
         try c.encode(p_exercise, forKey: .p_exercise)
+        try c.encode(p_registration_deadline, forKey: .p_registration_deadline)
+        try c.encode(p_lineup_deadline, forKey: .p_lineup_deadline)
+        try c.encode(p_selection_mode, forKey: .p_selection_mode)
+        try c.encode(p_short_team_policy, forKey: .p_short_team_policy)
+        try c.encode(p_minimum_team_size, forKey: .p_minimum_team_size)
     }
 }
 
@@ -2374,6 +2400,11 @@ struct ATHLTHClubMatchHubView: View {
     @State private var aggregation = "average"
     @State private var metric = "repetitions"
     @State private var teamSize = 3
+    @State private var registrationDeadline = Date().addingTimeInterval(86400)
+    @State private var lineupDeadline = Date().addingTimeInterval(2 * 86400)
+    @State private var selectionMode = "manual"
+    @State private var shortTeamPolicy = "cancel"
+    @State private var minimumTeamSize = 2
     @State private var exerciseID: UUID?
     @State private var startsAt = Date().addingTimeInterval(86400)
     @State private var endsAt = Date().addingTimeInterval(8 * 86400)
@@ -2414,8 +2445,11 @@ struct ATHLTHClubMatchHubView: View {
                             source = manageable.first(where: { $0.id == initialClubID })?.id ?? manageable.first?.id
                             opponent = nil; search = ""; title = ""; creationError = nil
                             aggregation = "average"; metric = "repetitions"; teamSize = 3; exerciseID = nil
-                            startsAt = Date().addingTimeInterval(86400)
-                            endsAt = Date().addingTimeInterval(8 * 86400)
+                            registrationDeadline = Date().addingTimeInterval(86400)
+                            lineupDeadline = Date().addingTimeInterval(2 * 86400)
+                            startsAt = Date().addingTimeInterval(3 * 86400)
+                            endsAt = Date().addingTimeInterval(10 * 86400)
+                            selectionMode = "manual"; shortTeamPolicy = "cancel"; minimumTeamSize = 2
                             showingCreate = true
                         } label: {
                             Label(tr("Challenge a club", "Utfordre en klubb"), systemImage: "plus")
@@ -2487,6 +2521,15 @@ struct ATHLTHClubMatchHubView: View {
             Text(ATHLTHClubScoringRule.label(proposal.aggregation, metric: proposal.metric) +
                  " · " + "\(proposal.teamSize) " + tr("per team", "per lag"))
                 .font(.subheadline.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.ink)
+            if proposal.registrationDeadline != nil {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Påmelding: " + proposal.registrationCloses.formatted(date: .abbreviated, time: .shortened))
+                    Text("Lag klart: " + proposal.lineupCloses.formatted(date: .abbreviated, time: .shortened))
+                    Text("Start: " + proposal.startsAt.formatted(date: .abbreviated, time: .shortened))
+                    Text((proposal.selectionMode == "automatic" ? "Automatisk uttak" : "Kapteinsuttak") + " · " + ATHLTHClubSchedulePolicy.label(proposal.shortTeamPolicy))
+                    if proposal.scheduleState == "cancelled" { Text("Avlyst").fontWeight(.semibold) }
+                }.font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
             if proposal.status == "pending" && manageable.contains(where: { $0.id == proposal.opponentClubID }) {
                 HStack {
                     Button(tr("Decline", "Avslå"), role: .destructive) { Task { await respond(proposal, decision: "declined") } }
@@ -2559,11 +2602,34 @@ struct ATHLTHClubMatchHubView: View {
                 Stepper(tr("\(teamSize) athletes per team", "\(teamSize) utøvere per lag"),
                         value: $teamSize, in: 2...20)
                 ATHLTHClubExerciseSelector(selection: $exerciseID)
-                DatePicker(tr("Start", "Start"), selection: $startsAt, in: Date()...)
-                DatePicker(tr("End", "Slutt"), selection: $endsAt, in: startsAt...)
-                Text(tr("Only a proposal is sent. No athlete is enrolled automatically.",
-                        "Kun et forslag sendes. Ingen utøvere meldes på automatisk."))
+            }
+            Section("Tidslinje og laguttak") {
+                DatePicker("Påmeldingsfrist", selection: $registrationDeadline, in: Date()...)
+                DatePicker("Frist for godkjent lag", selection: $lineupDeadline, in: registrationDeadline...)
+                DatePicker("Planlagt start", selection: $startsAt, in: lineupDeadline...)
+                DatePicker("Slutt", selection: $endsAt, in: startsAt...)
+                Picker("Laguttak", selection: $selectionMode) {
+                    Text("Kapteinen velger").tag("manual")
+                    Text("Automatisk ved påmeldingsfrist").tag("automatic")
+                }
+                Text("Sett av tid mellom fristene. Automatisk uttak krever uttrykkelig samtykke. Arena-regler og klarstatus må fortsatt godkjennes.")
                     .font(.footnote)
+            }
+            Section("Hvis laget ikke blir fullt") {
+                Picker("Ved manglende utøvere", selection: $shortTeamPolicy) {
+                    Text("Avlys oppgjøret").tag("cancel")
+                    Text("Start som normalt").tag("normal")
+                    Text("Start med handicap").tag("handicap")
+                }
+                if shortTeamPolicy != "cancel" {
+                    Stepper("Minst \(min(minimumTeamSize, teamSize)) per lag", value: $minimumTeamSize, in: 2...max(2,teamSize))
+                }
+                Text(shortTeamPolicy == "handicap"
+                    ? "Totalsum × avtalt lagstørrelse / faktisk lagstørrelse. Gjennomsnitt og beste resultat justeres ikke."
+                    : shortTeamPolicy == "normal" ? "Kun bekreftede utøvere teller, uten kompensasjon."
+                    : "Begge lag må ha alle avtalte plasser godkjent innen lagfristen.")
+                    .font(.footnote)
+                Text("Begge klubber godkjenner frister og regler før påmelding.").font(.footnote)
             }
             if let creationError { Text(creationError).foregroundStyle(.secondary) }
         }
@@ -2577,7 +2643,8 @@ struct ATHLTHClubMatchHubView: View {
                 Button(tr("Send", "Send")) { Task { await create() } }
                     .disabled(saving || source == nil || opponent == nil || source == opponent ||
                               title.trimmingCharacters(in: .whitespacesAndNewlines).count < 3 ||
-                              title.count > 80 || endsAt <= startsAt)
+                              title.count > 80 || registrationDeadline <= Date() ||
+                              lineupDeadline <= registrationDeadline || startsAt <= lineupDeadline || endsAt <= startsAt)
             }
         }
         .task(id: search) {
@@ -2602,7 +2669,7 @@ struct ATHLTHClubMatchHubView: View {
         do {
             let rows: [ATHLTHClubMatchProposal] = try await SupabaseEnvironment.client
                 .from("arena_club_match_proposals")
-                .select("id,challenger_club_id,opponent_club_id,challenger_name,opponent_name,title,format,starts_at,ends_at,status,aggregation,metric,team_size,exercise_id")
+                .select("id,challenger_club_id,opponent_club_id,challenger_name,opponent_name,title,format,starts_at,ends_at,status,aggregation,metric,team_size,exercise_id,registration_deadline,lineup_deadline,selection_mode,short_team_policy,minimum_team_size,schedule_state")
                 .order("created_at", ascending: false).limit(100).execute().value
             guard !Task.isCancelled, session.profile.userID == account else { return }
             proposals = rows.filter { initialClubID == nil || $0.challengerClubID == initialClubID || $0.opponentClubID == initialClubID }
@@ -2621,11 +2688,13 @@ struct ATHLTHClubMatchHubView: View {
         defer { saving = false }
         do {
             let _: UUID = try await SupabaseEnvironment.client
-                .rpc("arena_propose_club_match_v2", params: ATHLTHClubMatchCreateParams(
+                .rpc("arena_propose_club_match_v3", params: ATHLTHClubMatchCreateParams(
                     p_challenger: source, p_opponent: opponent, p_title: title,
                     p_format: format, p_starts_at: startsAt, p_ends_at: endsAt,
                     p_aggregation: aggregation, p_metric: metric, p_team_size: teamSize,
-                    p_exercise: exerciseID)).execute().value
+                    p_exercise: exerciseID, p_registration_deadline: registrationDeadline,
+                    p_lineup_deadline: lineupDeadline, p_selection_mode: selectionMode,
+                    p_short_team_policy: shortTeamPolicy, p_minimum_team_size: shortTeamPolicy == "cancel" ? teamSize : min(teamSize, minimumTeamSize))).execute().value
             guard session.profile.userID == account else { return }
             showingCreate = false
             await reload()
@@ -3182,6 +3251,8 @@ struct ATHLTHClubRosterView: View {
     @State private var showingRepeatConfirmation = false
     @State private var showingSuggestionConfirmation = false
     @State private var availability: [ATHLTHClubAvailabilityRow] = []
+    @State private var schedule: ATHLTHClubScheduleSnapshot?
+    @State private var autoConsentClub: UUID?
     @State private var showingEventLink = false
     @State private var link: ATHLTHClubEventLink?
     @State private var result: ATHLTHClubEventResult?
@@ -3222,20 +3293,32 @@ struct ATHLTHClubRosterView: View {
         }
     }
     private var isLocked: Bool { locks.contains { $0.club_id == clubID } }
-    private var editable: Bool { proposal.startsAt > Date() && !isLocked && canSelect && !loading && !busy }
+    private var editable: Bool { proposal.lineupCloses > Date() && (schedule?.state ?? proposal.scheduleState) != "cancelled" && !isLocked && canSelect && !loading && !busy }
     var body: some View {
         Form {
             Section("Konkurranseregler") {
                 Text(ATHLTHClubScoringRule.label(proposal.aggregation, metric: proposal.metric))
                 Text("\(proposal.teamSize) utøvere per lag")
-                Text("Begge lag må ha fullt, godkjent laguttak. Ingen manglende resultater regnes som null.")
+                Text("Minst \(proposal.minimumPlayers) bekreftede utøvere per lag. " + ATHLTHClubSchedulePolicy.label(proposal.shortTeamPolicy))
                     .font(.footnote)
                 Text("\(locks.count) av 2 lag har låst uttaket").font(.subheadline)
+            }
+            if proposal.registrationDeadline != nil {
+                Section("Tidslinje") {
+                    LabeledContent("Påmelding", value: proposal.registrationCloses.formatted(date: .abbreviated, time: .shortened))
+                    LabeledContent("Lag klart", value: proposal.lineupCloses.formatted(date: .abbreviated, time: .shortened))
+                    LabeledContent("Oppstart", value: proposal.startsAt.formatted(date: .abbreviated, time: .shortened))
+                    Text(ATHLTHClubSchedulePolicy.stateLabel(schedule?.state ?? proposal.scheduleState ?? "planning"))
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    if let reason = schedule?.reason {
+                        Text(ATHLTHClubSchedulePolicy.reasonLabel(reason)).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
             }
             if let own = rows.first(where: { $0.user_id == session.profile.userID }) {
                 Section("Din invitasjon") {
                     Text(status(own.response))
-                    if !locks.contains(where: { $0.club_id == own.club_id }) && proposal.startsAt > Date() {
+                    if !locks.contains(where: { $0.club_id == own.club_id }) && proposal.lineupCloses > Date() {
                         Button("Godta lagplass") { Task { await respond(true) } }.disabled(busy)
                         Button("Avslå lagplass", role: .destructive) { Task { await respond(false) } }.disabled(busy)
                     }
@@ -3246,12 +3329,17 @@ struct ATHLTHClubRosterView: View {
                     ForEach(clubs) { club in
                         Toggle(isOn: Binding(
                             get: { availability.contains { $0.club_id == club.id && $0.user_id == session.profile.userID } },
-                            set: { available in Task { await setAvailability(club.id, available: available) } }
+                            set: { available in
+                                if available && proposal.selectionMode == "automatic" { autoConsentClub = club.id }
+                                else { Task { await setAvailability(club.id, available: available) } }
+                            }
                         )) {
                             Text("Jeg ønsker å delta · " + club.name)
-                        }.disabled(busy || loading || proposal.startsAt <= Date() || locks.contains { $0.club_id == club.id })
+                        }.disabled(busy || loading || proposal.registrationCloses <= Date() || schedule?.state == "cancelled" || locks.contains { $0.club_id == club.id })
                     }
-                    Text("Tilgjengelighet er frivillig. Lagforslaget bruker kun tilgjengelige klubbmedlemmer og tidligere godtatte uttak, ikke private helsedata.")
+                    Text(proposal.selectionMode == "automatic"
+                        ? "Ved påmeldingsfristen kan du bli valgt automatisk hvis du har godtatt dette. Du kan trekke tilgjengeligheten før fristen."
+                        : "Kapteinen velger laget. Du må godta en eventuell invitasjon.")
                         .font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
                 Section("Laguttak") {
@@ -3277,7 +3365,7 @@ struct ATHLTHClubRosterView: View {
                         Button("Lagre uttak og inviter") { Task { await save(clubID) } }
                             .disabled(!editable)
                         Button("Lås godkjent lag") { Task { await lock(clubID) } }
-                            .disabled(!editable || selected.count != proposal.teamSize ||
+                            .disabled(!editable || selected.count < proposal.minimumPlayers ||
                                       Set(rows.filter { $0.club_id == clubID && $0.response == "accepted" }.map(\.user_id)) != selected ||
                                       !sameSavedFormation)
                     } else {
@@ -3307,7 +3395,7 @@ struct ATHLTHClubRosterView: View {
         }
         .onChange(of: session.profile.userID) { _, _ in
             rows = []; locks = []; captains = []; slots = []; clubID = nil; pickingSlot = nil
-            reserves = []; availability = []; link = nil; result = nil; eventOptions = []; eventSelection = nil
+            reserves = []; availability = []; link = nil; result = nil; eventOptions = []; eventSelection = nil; schedule = nil; autoConsentClub = nil
             showingReservePicker = false; showingEventLink = false
         }
         .sheet(isPresented: Binding(get: { pickingSlot != nil }, set: { if !$0 { pickingSlot = nil } })) {
@@ -3326,6 +3414,16 @@ struct ATHLTHClubRosterView: View {
         } message: {
             Text("Kun medlemmer som fortsatt kan velges. De må godta en ny lagplass.")
         }
+        .confirmationDialog("Godta automatisk lagplass?", isPresented: Binding(
+            get: { autoConsentClub != nil }, set: { if !$0 { autoConsentClub = nil } }
+        ), titleVisibility: .visible) {
+            if let club = autoConsentClub {
+                Button("Jeg godtar automatisk uttak") { autoConsentClub = nil; Task { await setAvailability(club, available: true) } }
+            }
+            Button("Avbryt", role: .cancel) { autoConsentClub = nil }
+        } message: {
+            Text("Hvis du velges ved fristen, regnes lagplassen som godtatt. Du må fortsatt godkjenne Arena-reglene og trykke Klar.")
+        }
         .confirmationDialog("Lage nytt forslag til lag?", isPresented: $showingSuggestionConfirmation,
                             titleVisibility: .visible) {
             Button("Foreslå lag") { Task { await suggestLineup() } }
@@ -3337,7 +3435,7 @@ struct ATHLTHClubRosterView: View {
             guard scenePhase == .active else { return }
             while !Task.isCancelled {
                 await refreshResult()
-                guard link != nil, result?.state != "completed", result?.state != "invalid",
+                guard schedule?.state != "cancelled", (link != nil || (proposal.registrationDeadline != nil && Date() < proposal.endsAt)), result?.state != "completed", result?.state != "invalid",
                       result?.state != "cancelled", result?.state != "incomplete" else { break }
                 do { try await Task.sleep(for: .seconds(20)) } catch { break }
             }
@@ -3631,8 +3729,9 @@ struct ATHLTHClubRosterView: View {
         let account = session.profile.userID
         busy = true; defer { busy = false }
         do {
-            try await SupabaseEnvironment.client.rpc("arena_set_club_availability",
-                params: ATHLTHClubAvailabilityParams(p_match: proposal.id,p_club: club,p_available: available)).execute()
+            try await SupabaseEnvironment.client.rpc("arena_set_club_availability_v2",
+                params: ATHLTHClubAvailabilityParams(p_match: proposal.id,p_club: club,p_available: available,
+                    p_auto_consent: available && proposal.selectionMode == "automatic")).execute()
             guard account == session.profile.userID else { return }
             let data: [ATHLTHClubAvailabilityRow] = try await SupabaseEnvironment.client
                 .from("arena_club_match_availability").select("club_id,user_id").eq("match_id", value: proposal.id).execute().value
@@ -3786,6 +3885,10 @@ struct ATHLTHClubRosterView: View {
         guard session.signedIn else { link = nil; result = nil; return }
         let account = session.profile.userID
         do {
+            let snapshot: ATHLTHClubScheduleSnapshot = try await SupabaseEnvironment.client
+                .rpc("arena_club_schedule_snapshot", params: ATHLTHClubMatchIDParams(p_match: proposal.id)).execute().value
+            guard !Task.isCancelled, account == session.profile.userID else { return }
+            schedule = snapshot
             let links: [ATHLTHClubEventLink] = try await SupabaseEnvironment.client
                 .from("arena_club_event_links").select("tournament_id,event_title,definition,proposed_by_club,approved_at")
                 .eq("match_id", value: proposal.id).limit(1).execute().value
@@ -4048,4 +4151,17 @@ private struct ATHLTHClubSeasonOverview: View {
 }
 
 private struct ATHLTHClubAvailabilityRow: Decodable { let club_id: UUID; let user_id: UUID }
-private struct ATHLTHClubAvailabilityParams: Encodable { let p_match: UUID; let p_club: UUID; let p_available: Bool }
+private struct ATHLTHClubAvailabilityParams: Encodable { let p_match: UUID; let p_club: UUID; let p_available: Bool; let p_auto_consent: Bool }
+
+private struct ATHLTHClubScheduleSnapshot: Decodable { let state: String; let reason: String? }
+enum ATHLTHClubSchedulePolicy {
+    static func label(_ policy: String?) -> String {
+        switch policy { case "normal": return "Start som normalt"; case "handicap": return "Start med handicap"; default: return "Avlys ved ufullstendig lag" }
+    }
+    static func stateLabel(_ state: String) -> String {
+        switch state { case "registration": return "Påmelding åpen"; case "selection": return "Laguttak pågår"; case "ready": return "Lagene er låst · klargjør Arena"; case "waiting": return "Venter på Arena-klargjøring"; case "started": return "Oppgjøret er startet"; case "cancelled": return "Oppgjøret er avlyst"; case "completed": return "Oppgjøret er fullført"; default: return "Planlagt oppgjør" }
+    }
+    static func reasonLabel(_ reason: String) -> String {
+        switch reason { case "short_team": return "For få bekreftede utøvere innen lagfristen."; case "arena_not_ready": return "Arena-reglene, koblingen eller klarstatus var ikke godkjent innen start."; default: return "Oppgjøret kunne ikke startes." }
+    }
+}
