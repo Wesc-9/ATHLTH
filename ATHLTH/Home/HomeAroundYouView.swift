@@ -4526,6 +4526,258 @@ private enum ExploreFacilityCategory: String, CaseIterable, Identifiable {
     }
 }
 
+// The conditions panel loads only after an explicit request. Route samples
+// are approximate, never uploaded automatically during map rendering.
+enum ExploreRouteConditionsPolicy {
+    static func samples(_ route: TrainingRoute) -> [CLLocationCoordinate2D] {
+        let points = route.coordinates.sorted { $0.sequence < $1.sequence }
+            .map(\.coordinate).filter { CLLocationCoordinate2DIsValid($0) }
+        guard let first = points.first, let last = points.last else { return [] }
+        if points.count == 1 { return [first] }
+        var cumulative: [Double] = [0]
+        for (a, b) in zip(points, points.dropFirst()) {
+            cumulative.append((cumulative.last ?? 0) + MKMapPoint(a).distance(to: MKMapPoint(b)))
+        }
+        guard let distance = cumulative.last, distance.isFinite, distance > 0 else { return [first] }
+        let midpoint = cumulative.firstIndex { $0 >= distance / 2 } ?? points.count / 2
+        return [first, points[midpoint], last]
+    }
+
+    static func distance(_ coordinate: CLLocationCoordinate2D, to route: TrainingRoute) -> Double? {
+        let points = route.coordinates.sorted { $0.sequence < $1.sequence }
+            .map(\.coordinate).filter { CLLocationCoordinate2DIsValid($0) }
+        guard points.count >= 2, CLLocationCoordinate2DIsValid(coordinate) else { return nil }
+        let p = MKMapPoint(coordinate)
+        var best = Double.infinity
+        for (a, b) in zip(points, points.dropFirst()) {
+            let x = MKMapPoint(a), y = MKMapPoint(b)
+            let dx = y.x - x.x, dy = y.y - x.y
+            let denominator = dx * dx + dy * dy
+            let t = denominator > 0 ? max(0, min(1, ((p.x - x.x) * dx + (p.y - x.y) * dy) / denominator)) : 0
+            let closest = MKMapPoint(x: x.x + t * dx, y: x.y + t * dy)
+            best = min(best, p.distance(to: closest))
+        }
+        return best.isFinite ? best : nil
+    }
+}
+
+private struct ExploreRouteWeather: Decodable {
+    struct Current: Decodable {
+        let temperature_2m: Double?
+        let wind_speed_10m: Double?
+        let precipitation: Double?
+        let is_day: Int?
+    }
+    struct Daily: Decodable {
+        let sunset: [Double?]?
+    }
+    let current: Current?
+    let daily: Daily?
+    let timezone: String?
+}
+
+@MainActor
+private struct ExploreRouteConditionsView: View {
+    @Environment(\.dismiss) private var dismiss
+    let route: TrainingRoute
+    let allowNetwork: Bool
+    @State private var weather: [ExploreRouteWeather] = []
+    @State private var places: [Place] = []
+    @State private var weatherError = false
+    @State private var placesError = false
+    @State private var weatherRequest = 0
+    @State private var placeRequest = 0
+    @State private var weatherLoading = false
+    @State private var placesLoading = false
+
+    private struct Place: Identifiable {
+        let item: MKMapItem
+        let distance: Double
+        let category: String
+        var id: String {
+            let p = item.placemark.coordinate
+            return "\(item.name ?? "")|\(p.latitude)|\(p.longitude)"
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text(route.title).font(.headline)
+                    Text("Hent informasjon ved behov. Vær bruker omtrentlige rutepunkter hos Open-Meteo. Stedssøk bruker rutens områder i Apple Kart.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Vær og dagslys") {
+                    Button(weatherLoading ? "Henter vær…" : "Hent vær langs ruten") {
+                        weatherRequest += 1
+                    }.disabled(!allowNetwork || weatherLoading)
+                    if weatherLoading { ProgressView() }
+                    if weatherError { Text("Vær kunne ikke hentes. Prøv igjen.").foregroundStyle(.secondary) }
+                    ForEach(Array(weather.enumerated()), id: \.offset) { entry in
+                        weatherRow(entry.element, index: entry.offset)
+                    }
+                    if !weather.isEmpty {
+                        Text("Open-Meteo · Modellberegnet vær ved utvalgte punkter nå, ikke en prognose for hele økten. Solnedgang er ikke en garanti for lysforhold langs terrenget.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+                Section("Fasiliteter nær ruten") {
+                    Button(placesLoading ? "Søker…" : "Finn vann, toaletter og trening") {
+                        placeRequest += 1
+                    }.disabled(!allowNetwork || placesLoading)
+                    if placesLoading { ProgressView() }
+                    if placesError { Text("Stedssøket var helt eller delvis utilgjengelig.").foregroundStyle(.secondary) }
+                    if placeRequest > 0 && !placesLoading && places.isEmpty && !placesError {
+                        Text("Ingen treff ved de undersøkte rutepunktene.").foregroundStyle(.secondary)
+                    }
+                    ForEach(places) { place in
+                        Button { place.item.openInMaps() } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(place.item.name ?? place.category).font(.subheadline.weight(.semibold))
+                                Text("\(place.category) · ca. \(Int(place.distance.rounded())) m fra ruten i luftlinje")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }.buttonStyle(.plain)
+                    }
+                    Text("Utvalgte områder nær ruten, ikke fullstendig dekning. Tilgang, åpningstid og drikkevannskvalitet er ikke bekreftet.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Forhold langs ruten")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) {
+                Button("Lukk") { dismiss() }
+            } }
+            .task(id: weatherRequest) { if weatherRequest > 0 { await loadWeather() } }
+            .task(id: placeRequest) { if placeRequest > 0 { await loadPlaces() } }
+        }
+    }
+
+    private func weatherRow(_ value: ExploreRouteWeather, index: Int) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(weather.count == 1 ? "Ruteområdet" : index == 0 ? "Start" : index == weather.count - 1 ? "Mål" : "Midtveis")
+                .font(.subheadline.weight(.semibold))
+            if let current = value.current {
+                HStack(spacing: 14) {
+                    if let temperature = current.temperature_2m {
+                        Label(String(format: "%.0f °C", temperature), systemImage: "thermometer")
+                    }
+                    if let wind = current.wind_speed_10m {
+                        Label(String(format: "%.1f m/s", wind), systemImage: "wind")
+                    }
+                    if let precipitation = current.precipitation {
+                        Label(String(format: "%.1f mm", precipitation), systemImage: "drop")
+                    }
+                }.font(.caption)
+                if let isDay = current.is_day {
+                    Text(isDay == 1 ? "Dagslys nå" : "Mørkt nå").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if let values = value.daily?.sunset, let sunset = values.first ?? nil, sunset.isFinite, sunset > 0 {
+                let date = Date(timeIntervalSince1970: sunset)
+                let zone = value.timezone.flatMap { TimeZone(identifier: $0) }
+                let formatter = DateFormatter()
+                let _ = configure(formatter, zone: zone)
+                Text("Solnedgang: " + formatter.string(from: date)).font(.caption)
+                if date > Date(), value.current?.is_day == 1 {
+                    Text("Ca. \(max(0, Int(date.timeIntervalSinceNow / 60))) min til solnedgang")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            } else {
+                Text("Solnedgang ikke tilgjengelig").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func configure(_ formatter: DateFormatter, zone: TimeZone?) {
+        formatter.timeStyle = .short
+        formatter.dateStyle = .none
+        formatter.timeZone = zone ?? .current
+    }
+
+    private func loadWeather() async {
+        guard allowNetwork else { return }
+        let points = ExploreRouteConditionsPolicy.samples(route)
+        guard !points.isEmpty else { weatherError = true; return }
+        weatherLoading = true
+        weatherError = false
+        weather = []
+        defer { if !Task.isCancelled { weatherLoading = false } }
+        // Round to roughly a kilometre: no exact private start/end coordinates.
+        let locale = Locale(identifier: "en_US_POSIX")
+        func coordinates(_ values: [Double]) -> String {
+            values.map { String(format: "%.2f", locale: locale, $0) }.joined(separator: ",")
+        }
+        var url = URLComponents(string: "https://api.open-meteo.com/v1/forecast")
+        url?.queryItems = [
+            URLQueryItem(name: "latitude", value: coordinates(points.map(\.latitude))),
+            URLQueryItem(name: "longitude", value: coordinates(points.map(\.longitude))),
+            URLQueryItem(name: "current", value: "temperature_2m,wind_speed_10m,precipitation,is_day"),
+            URLQueryItem(name: "daily", value: "sunset"),
+            URLQueryItem(name: "wind_speed_unit", value: "ms"),
+            URLQueryItem(name: "timezone", value: "auto"),
+            URLQueryItem(name: "timeformat", value: "unixtime"),
+            URLQueryItem(name: "forecast_days", value: "1")
+        ]
+        guard let endpoint = url?.url else { weatherError = true; return }
+        do {
+            var request = URLRequest(url: endpoint)
+            request.timeoutInterval = 15
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard !Task.isCancelled else { return }
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                weatherError = true; return
+            }
+            let decoder = JSONDecoder()
+            if let values = try? decoder.decode([ExploreRouteWeather].self, from: data) {
+                weather = values
+            } else {
+                weather = [try decoder.decode(ExploreRouteWeather.self, from: data)]
+            }
+            weatherError = weather.isEmpty
+        } catch {
+            guard !Task.isCancelled else { return }
+            weatherError = true
+        }
+    }
+
+    private func loadPlaces() async {
+        guard allowNetwork else { return }
+        placesLoading = true
+        placesError = false
+        places = []
+        defer { if !Task.isCancelled { placesLoading = false } }
+        let samples = ExploreRouteConditionsPolicy.samples(route)
+        var seen = Set<String>()
+        var found: [Place] = []
+        for point in samples {
+            for category in ["Drikkevann", "Offentlig toalett", "Treningssenter"] {
+                guard !Task.isCancelled else { return }
+                let request = MKLocalSearch.Request()
+                request.naturalLanguageQuery = category
+                request.resultTypes = .pointOfInterest
+                request.region = MKCoordinateRegion(center: point,
+                    latitudinalMeters: 1400, longitudinalMeters: 1400)
+                do {
+                    let response = try await MKLocalSearch(request: request).start()
+                    guard !Task.isCancelled else { return }
+                    for item in response.mapItems.prefix(8) {
+                        guard let distance = ExploreRouteConditionsPolicy.distance(item.placemark.coordinate, to: route),
+                              distance <= 500 else { continue }
+                        let place = Place(item: item, distance: distance, category: category)
+                        if seen.insert(place.id).inserted { found.append(place) }
+                    }
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    placesError = true
+                }
+            }
+        }
+        places = Array(found.sorted { $0.distance < $1.distance }.prefix(20))
+    }
+}
+
 private enum ExploreRouteLineMode: String, CaseIterable, Identifiable {
     case standard, grade, surface
     var id: String { rawValue }
