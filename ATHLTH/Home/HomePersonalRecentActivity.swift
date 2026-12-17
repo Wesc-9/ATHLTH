@@ -1449,11 +1449,9 @@ struct HomePersonalRecentActivitySection:
     }
     #endif
     @State private var visibleItems: [HomeActivityStreamItem] = []
-    private struct OwnFeedIndexKey: Equatable {
-        let owner: UUID?
-        let feed: [SocialFeedItem]
-    }
-    @State private var ownFeedIndexMemo = ATHLTHProjectionMemo<OwnFeedIndexKey, HomeSocialWorkoutIdentity.Index>()
+    // Only retain the published post for each visible local workout.
+    // Never compare the entire social feed from a scrolling row body.
+    @State private var visibleOwnPosts: [UUID: SocialFeedItem] = [:]
     @State private var previewTask: Task<Void, Never>?
     @State private var recentRebuildTask: Task<Void, Never>?
     @State private var previewGeneration = UUID()
@@ -1565,7 +1563,7 @@ struct HomePersonalRecentActivitySection:
         .onChange(of: accountScope) { _, _ in
             recentRebuildTask?.cancel()
             recentRebuildTask = nil
-            ownFeedIndexMemo.clear()
+            visibleOwnPosts = [:]
             previewTask?.cancel()
             previewGeneration = UUID()
             visibleItems = []
@@ -1695,6 +1693,8 @@ struct HomePersonalRecentActivitySection:
             let refreshed = HomeActivityStreamBuilder.recentPreview(
                 mine: local, following: following
             )
+            let posts = projectOwnPosts(for: refreshed, feed: feed)
+            if visibleOwnPosts != posts { visibleOwnPosts = posts }
             if visibleItems != refreshed { visibleItems = refreshed }
             #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)
             let garminItems = privateGarminItems
@@ -1838,9 +1838,7 @@ struct HomePersonalRecentActivitySection:
                     .buttonStyle(.plain)
 
                     HomeCompactActivityEngagementRow(
-                        item: socialFeedItem(
-                            for: workout, strengthLog: strengthLog, phoneLog: phoneLog
-                        )
+                        item: visibleOwnPosts[workout.id]
                     )
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -2251,28 +2249,25 @@ struct HomePersonalRecentActivitySection:
             )
     }
 
-    private func socialFeedItem(
-        for workout: SocialPublishableWorkout,
-        strengthLog: StrengthWorkoutLog?,
-        phoneLog: PhoneWorkout?
-    ) -> SocialFeedItem? {
-        // The social strength publisher posts StrengthWorkoutLog.id,
-        // while the personal history prefers its HealthKit UUID. Include
-        // both IDs: otherwise the published strength post looks unlikable.
-        let IDs = HomeSocialWorkoutIdentity.allIDs(
-            visibleWorkoutID: workout.id,
-            originalStrengthID: strengthLog?.id,
-            originalPhoneID: phoneLog?.id
-        )
-
-        let key = OwnFeedIndexKey(owner: social.currentUserID, feed: social.feed)
-        let index = ownFeedIndexMemo.value(for: key) {
-            let signpost = ATHLTHPerformance.begin("HomeOwnFeedIndex")
-            defer { ATHLTHPerformance.end("HomeOwnFeedIndex", id: signpost) }
-            return HomeSocialWorkoutIdentity.Index(feed: key.feed, ownerID: key.owner)
+    private func projectOwnPosts(for items: [HomeActivityStreamItem], feed: [SocialFeedItem]) -> [UUID: SocialFeedItem] {
+        let signpost = ATHLTHPerformance.begin("HomeOwnFeedIndex")
+        defer { ATHLTHPerformance.end("HomeOwnFeedIndex", id: signpost) }
+        let index = HomeSocialWorkoutIdentity.Index(feed: feed, ownerID: social.currentUserID)
+        var posts: [UUID: SocialFeedItem] = [:]
+        for item in items {
+            guard case .mine(let workout) = item.source else { continue }
+            let ids = HomeSocialWorkoutIdentity.allIDs(
+                visibleWorkoutID: workout.id,
+                originalStrengthID: strengthWorkout(for: workout)?.id,
+                originalPhoneID: localPhoneWorkout(for: workout)?.id
+            )
+            if let post = index.first(matching: ids, in: feed) {
+                posts[workout.id] = post
+            }
         }
-        return index.first(matching: IDs, in: key.feed)
+        return posts
     }
+
 }
 
 /// Published workout IDs do not necessarily equal HealthKit UUIDs.
