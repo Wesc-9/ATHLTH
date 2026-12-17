@@ -1409,595 +1409,177 @@ private struct HomeFriendQuickActionsPopover: View {
     }
 }
 
-struct HomePersonalRecentActivitySection:
-    View {
-    @Environment(\.scenePhase) private var scenePhase
+/// Home shows the authorized social feed, not the user's private workout history.
+struct HomePersonalRecentActivitySection: View {
     @EnvironmentObject private var session: AppSessionStore
-    @EnvironmentObject private var health:
-        HealthKitManager
-    @EnvironmentObject private var strength:
-        StrengthWorkoutStore
-    @EnvironmentObject private var phoneWorkout:
-        IPhoneWorkoutStore
-    @EnvironmentObject private var social:
-        SocialStore
+    @EnvironmentObject private var social: SocialStore
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var items: [SocialFeedItem] = []
+    @State private var owner: UUID?
+    @State private var visibleLimit = 6
 
-    @State private var myWorkouts:
-        [SocialPublishableWorkout] = []
-    #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)
-    @ObservedObject private var garminStore = GarminPersonalLocalStore.shared
-    private var garminAccount: UUID? {
-        scenePhase == .active && session.signedIn && !session.previewModeEnabled &&
-            session.currentRole.canAccessControlCenter
-            ? session.profile.userID : nil
-    }
-    private var privateGarminItems: [HomeActivityStreamItem] {
-        guard let account = garminAccount, let snapshot = garminStore.snapshot(for: account) else { return [] }
-        return GarminHistoryMatchPolicy.unmatchedForDisplay(snapshot.workouts, local: myWorkouts)
-            .map { HomeActivityStreamItem(source: .garmin(account: account, activity: $0)) }
-    }
-    #endif
-    // A snapshot changes only when actual workout/feed sources publish.
-    // Do not sort the social feed from SwiftUI's scrolling/body path.
-    #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)
-    @State private var visibleGarminItems: [HomeActivityStreamItem] = []
-    @State private var visibleGarminOwner: UUID?
-    private var garminFeedRevision: String {
-        let owner = garminAccount
-        let available = owner.flatMap { garminStore.snapshot(for: $0) } != nil
-        return "\(owner?.uuidString ?? "")|\(available)|\(garminStore.lastRefresh?.timeIntervalSince1970 ?? 0)"
-    }
-    #endif
-    @State private var visibleItems: [HomeActivityStreamItem] = []
-    // Only retain the published post for each visible local workout.
-    // Never compare the entire social feed from a scrolling row body.
-    @State private var visibleOwnPosts: [UUID: SocialFeedItem] = [:]
-    @State private var previewTask: Task<Void, Never>?
-    @State private var recentRebuildTask: Task<Void, Never>?
-    @State private var previewGeneration = UUID()
-    @State private var visibleAccountScope = ""
-
-    private var accountScope: String {
-        "\(session.profile.userID)|\(session.signedIn)|\(social.currentUserID?.uuidString ?? "local")"
-    }
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var availableFeedWidth: CGFloat = 0
-    @State private var showingAllActivities = false
-
-    private var isWideRecentLayout: Bool {
-        ATHLTHRecentActivityLayoutPolicy.isHorizontal(
-            availableWidth: availableFeedWidth,
-            accessibilityText: dynamicTypeSize.isAccessibilitySize
-        )
+    private var accountID: UUID? {
+        session.signedIn && social.currentUserID == session.profile.userID ? session.profile.userID : nil
     }
 
-    private var recentArtworkHeight: CGFloat {
-        // Match the exact media slot; no centered, shorter image inside it.
-        ATHLTHRecentActivityLayoutPolicy.artworkHeight(
-            horizontal: isWideRecentLayout
-        )
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
     }
 
-    private var recentRevision:
-        HomeRecentActivityRevision {
-        HomeRecentActivityRevision(
-            strengthCount:
-                strength.workoutHistory.count,
-            strengthFirstID:
-                strength.workoutHistory.first?.id,
-            strengthFirstEnd:
-                strength.workoutHistory
-                    .first?
-                    .endedAt,
-            phoneCount:
-                phoneWorkout.history.count,
-            phoneFirstID:
-                phoneWorkout.history.first?.id,
-            phoneFirstEnd:
-                phoneWorkout.history.first?.end
-        )
+    private func project(_ feed: [SocialFeedItem]) {
+        guard let accountID else { items = []; owner = nil; return }
+        if owner != accountID { visibleLimit = 6; owner = accountID }
+        var seen = Set<UUID>()
+        let updated = feed.filter { item in
+            item.actor.userID != accountID &&
+            social.isMutualFollow(item.actor.userID) &&
+            !social.isMuted(item.actor.userID) &&
+            ["workout", "personal_record", "trophy_unlock", "goal_achieved"].contains(item.activity.kind) &&
+            seen.insert(item.id).inserted
+        }.sorted { $0.activity.createdAt > $1.activity.createdAt }
+        if items != updated { items = updated }
     }
 
     var body: some View {
-        #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)
-        let cached = visibleGarminOwner == garminAccount &&
-            garminAccount.flatMap({ garminStore.snapshot(for: $0) }) != nil &&
-            !visibleGarminItems.isEmpty ? visibleGarminItems : visibleItems
-        #else
-        let cached = visibleItems
-        #endif
-        let recent = visibleAccountScope == accountScope ? cached : []
-        return VStack(
-            alignment: .leading,
-            spacing: 12
-        ) {
-            // Keep See all above workout artwork links in the hit-test stack.
-            header
-                .zIndex(1)
-
-            if recent.isEmpty {
-                emptyState
-            } else {
-                // Only the six visible rows are materialized; the history screen
-                // still retains its full, independently sorted activity feed.
-                LazyVStack(spacing: 12) {
-                    ForEach(recent) { item in
-                        // Every lazy row has a single stable layout root.
-                        VStack(spacing: 0) { verticalItem(item) }
+        let authorized = owner == accountID && accountID != nil ? items.filter {
+            social.isMutualFollow($0.actor.userID) && !social.isMuted($0.actor.userID)
+        } : []
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(tr("Activity feed", "Aktivitetsfeed"))
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(ATHLTHTheme.primaryText)
+                Spacer()
+            }
+            if authorized.isEmpty {
+                HStack(spacing: 12) {
+                    Image(systemName: "person.2")
+                        .font(.title3)
+                        .foregroundStyle(ATHLTHTheme.accentDeep)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(tr("No shared activities yet", "Ingen delte aktiviteter ennå"))
+                            .font(.subheadline.weight(.semibold))
+                        Text(tr("Friends' shared workouts and achievements appear here. Your own workouts are in your profile.",
+                                "Venners delte økter og prestasjoner vises her. Dine egne økter finner du på profilen."))
+                            .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
                     }
+                    Spacer(minLength: 0)
                 }
-                .onGeometryChange(for: CGFloat.self) { geometry in
-                    geometry.size.width
-                } action: { width in
-                    if abs(availableFeedWidth - width) >= 0.5 {
-                        availableFeedWidth = width
+                .padding(14)
+                .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 19))
+            } else {
+                LazyVStack(spacing: 12) {
+                    ForEach(Array(authorized.prefix(visibleLimit))) { item in
+                        HomeSocialActivityCard(item: item, viewerID: accountID)
+                            .equatable()
+                    }
+                    if authorized.count > visibleLimit {
+                        Button {
+                            visibleLimit += 6
+                        } label: {
+                            Label(tr("Show more", "Vis flere"), systemImage: "chevron.down")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(ATHLTHTheme.accentDeep)
+                        .onAppear { visibleLimit += 6 }
                     }
                 }
                 .accessibilityIdentifier("athlth-home-recent-vertical-feed")
-                .zIndex(0)
             }
         }
-        .navigationDestination(isPresented: $showingAllActivities) {
-            HomePersonalActivityHistoryView()
+        .onAppear { project(social.feed) }
+        .onChange(of: accountID) { _, _ in
+            items = []; owner = nil; visibleLimit = 6
+            project(social.feed)
         }
-        #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)
-        .onChange(of: garminFeedRevision) { _, _ in
-            rebuildVisibleItems(feed: social.feed)
-        }
-        #endif
-        .onChange(of: recentRevision) { _, _ in
-            scheduleRecentWorkoutRebuild()
-        }
-        .onAppear {
-            rebuildRecentWorkouts()
-            rebuildVisibleItems(feed: social.feed)
-            // One initial/returning refresh is sufficient. The former
-            // additional .task also launched this HealthKit query when Home
-            // mounted, creating duplicate work on first display.
-            Task { await refreshRecentWorkouts() }
-        }
-        .onChange(of: scenePhase) { _, newPhase in
-            guard newPhase == .active else { return }
-            Task { await refreshRecentWorkouts() }
-        }
-        .onChange(of: accountScope) { _, _ in
-            recentRebuildTask?.cancel()
-            recentRebuildTask = nil
-            visibleOwnPosts = [:]
-            previewTask?.cancel()
-            previewGeneration = UUID()
-            visibleItems = []
-            myWorkouts = []
-            #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)
-            visibleGarminItems = []
-            visibleGarminOwner = nil
-            #endif
-            rebuildRecentWorkouts()
-            rebuildVisibleItems(feed: social.feed)
-        }
-        .onDisappear {
-            recentRebuildTask?.cancel()
-            recentRebuildTask = nil
-            previewTask?.cancel()
-            previewGeneration = UUID()
-        }
-        .onReceive(
-            social.$feed.removeDuplicates()
-                .combineLatest(social.$workoutSessions.removeDuplicates())
-                .receive(on: DispatchQueue.main)
-        ) { _ in
-            // @Published emits before assignment. Read both committed values
-            // after delivery so shared-session grouping cannot use stale data.
-            rebuildVisibleItems(feed: social.feed)
-        }
-        .onReceive(health.$workouts.removeDuplicates()) { _ in
-            // Also observes edits that retain the same workout ID and count.
-            // Health refresh and strength/phone revisions no longer both
-            // rebuild for the same HealthKit publication.
-            scheduleRecentWorkoutRebuild()
-        }
-        .onReceive(
-            NotificationCenter.default.publisher(
-                for: .athlthTrainingDataDidChange
-            )
-        ) { _ in
-            scheduleRecentWorkoutRebuild()
-            Task { await refreshRecentWorkouts(force: true) }
-        }
-        .onReceive(
-            NotificationCenter.default.publisher(
-                for:
-                    HomeActivityVisibilityStore
-                        .changed
-            )
-            .receive(on: DispatchQueue.main)
-        ) { _ in
-            scheduleRecentWorkoutRebuild()
+        .onChange(of: social.mutualFollows.map(\.userID)) { _, _ in project(social.feed) }
+        .onChange(of: social.mutedUserIDs) { _, _ in project(social.feed) }
+        .onReceive(social.$feed.removeDuplicates().receive(on: DispatchQueue.main)) { _ in
+            project(social.feed)
         }
     }
 
-    @MainActor
-    private func scheduleRecentWorkoutRebuild() {
-        guard recentRebuildTask == nil else { return }
-        let scope = accountScope
-        recentRebuildTask = Task { @MainActor in
-            // Batch publications from HealthKit, phone history and strength.
-            do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
-            recentRebuildTask = nil
-            guard !Task.isCancelled, accountScope == scope else { return }
-            rebuildRecentWorkouts()
-        }
-    }
-
-    @MainActor
-    private func refreshRecentWorkouts(force: Bool = false) async {
-        guard scenePhase == .active else { return }
-        // A narrow workout-only Health query is much cheaper than
-        // refreshAll(), which also fetches sleep, readiness, HRV, etc.
-        _ = await health.refreshRecentWorkoutsForHome(force: force)
-        // HealthKit's published workout collection drives the rebuild.
-        // A no-change refresh must not reconstruct all six cards.
-    }
-
-    private func rebuildRecentWorkouts() {
-        let signpost = ATHLTHPerformance.begin("HomeRecentWorkoutProjection")
-        defer { ATHLTHPerformance.end("HomeRecentWorkoutProjection", id: signpost) }
-        let sportCategories = ATHLTHSportCategory.load(userID: session.profile.userID)
-        let refreshed =
-            HomePersonalWorkoutCatalog
-                .mergeRecent(
-                    healthSummaries:
-                        health.workouts,
-                    strengthHistory:
-                        strength
-                            .workoutHistory,
-                    phoneHistory:
-                        phoneWorkout
-                            .history,
-                    excludedIDs:
-                        HomeActivityVisibilityStore
-                            .hiddenWorkoutIDs(
-                                userID:
-                                    social.currentUserID
-                            )
-                )
-
-        .map { workout in
-            sportCategories[workout.id.uuidString].map { workout.categorizedSport($0) } ?? workout
+    private struct HomeSocialActivityCard: View, Equatable {
+        let item: SocialFeedItem
+        let viewerID: UUID?
+        private var isWorkout: Bool { item.activity.kind == "workout" }
+        private var activity: WorkoutActivity { HomeFollowingWorkoutPresentation.activity(for: item) }
+        private var caption: String? {
+            guard let value = item.activity.metadata?["caption"] ?? item.activity.metadata?["note"],
+                  !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            return value
         }
 
-        if refreshed != myWorkouts {
-            myWorkouts = refreshed
-            rebuildVisibleItems(mine: refreshed, feed: social.feed)
-        }
-    }
-
-    private func rebuildVisibleItems(
-        mine: [SocialPublishableWorkout]? = nil,
-        feed: [SocialFeedItem]
-    ) {
-        previewTask?.cancel()
-        let generation = UUID()
-        previewGeneration = generation
-        let scope = accountScope
-        let local = mine ?? myWorkouts
-        previewTask = Task { @MainActor in
-            // Coalesce consecutive store publications before doing the work.
-            await Task.yield()
-            guard !Task.isCancelled, previewGeneration == generation else { return }
-            let following = await HomeActivityStreamBuilder.recentFollowing(
-                mine: local, social: social, feed: feed
-            )
-            guard !Task.isCancelled, previewGeneration == generation,
-                  accountScope == scope else { return }
-            let refreshed = HomeActivityStreamBuilder.recentPreview(
-                mine: local, following: following
-            )
-            let posts = projectOwnPosts(for: refreshed, feed: feed)
-            if visibleOwnPosts != posts { visibleOwnPosts = posts }
-            if visibleItems != refreshed { visibleItems = refreshed }
-            #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)
-            let garminItems = privateGarminItems
-            let owner = garminAccount
-            let garminPreview = garminItems.isEmpty ? [] : HomeActivityStreamBuilder.recentPreview(
-                mine: local, following: following,
-                privateGarmin: Array(garminItems.prefix(6))
-            )
-            if visibleGarminOwner != owner { visibleGarminOwner = owner }
-            if visibleGarminItems != garminPreview { visibleGarminItems = garminPreview }
-            #endif
-            if visibleAccountScope != scope { visibleAccountScope = scope }
-        }
-    }
-
-    private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Text(
-                ATHLTHLocalization.choose(
-                    english: "Recent activity",
-                    norwegian: "Siste aktivitet"
-                )
-            )
-            .font(.headline.weight(.bold))
-            .foregroundStyle(ATHLTHTheme.primaryText)
-
-            Spacer()
-
-            Button {
-                showingAllActivities = true
-            } label: {
-                HStack(spacing: 5) {
-                    Text(
-                        ATHLTHLocalization.choose(
-                            english: "See all",
-                            norwegian: "Se alle"
-                        )
-                    )
-
-                    Image(
-                        systemName:
-                            "chevron.right"
-                    )
-                    .font(
-                        .system(
-                            size: 10,
-                            weight: .bold
-                        )
-                    )
-                }
-                .font(
-                    .caption.weight(
-                        .semibold
-                    )
-                )
-                .foregroundStyle(
-                    ATHLTHTheme.accentDeep
-                )
-                .padding(.horizontal, 12)
-                .frame(minHeight: 32)
-                .background(
-                    ATHLTHTheme.accentSoft,
-                    in: Capsule()
-                )
-                // Keep the visible capsule compact without shrinking
-                // the accessible touch target.
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("athlth-home-recent-see-all")
-            .accessibilityHint(ATHLTHLocalization.choose(
-                english: "Open full activity history",
-                norwegian: "Åpne hele aktivitetshistorikken"
-            ))
-        }
-    }
-
-    // Same lightweight author and metric hierarchy for my workouts and
-    // friends' workouts. Do not duplicate either the feed data or route image.
-    @ViewBuilder
-    private func verticalItem(_ item: HomeActivityStreamItem) -> some View {
-        switch item.source {
-        case .mine(let workout):
-            let strengthLog = strengthWorkout(for: workout)
-            let phoneLog = localPhoneWorkout(for: workout)
-            ATHLTHRecentActivityCardLayout(
-                availableWidth: availableFeedWidth
-            ) {
+        var body: some View {
+            VStack(alignment: .leading, spacing: 0) {
                 NavigationLink {
-                    HomePersonalActivityDestination(
-                        workout: workout,
-                        strengthWorkout: strengthLog,
-                        phoneWorkout: phoneLog
-                    )
+                    FriendProfileView(userID: item.actor.userID)
                 } label: {
-                    HomePersonalWorkoutVisual(
-                        health: health,
-                        workout: workout,
-                        strengthWorkout: strengthLog,
-                        phoneWorkout: phoneLog,
-                        height: recentArtworkHeight,
-                        recentActivityStrip: true,
-                        summaryOnly: true
+                    HomeRecentAuthorLine(
+                        avatar: SocialAvatar(profile: item.actor, size: 34),
+                        username: item.actor.usernameLabel,
+                        displayName: item.actor.resolvedName,
+                        partnerNames: item.activity.metadata?["with_names"],
+                        partnerUsernames: item.activity.metadata?["with_usernames"],
+                        date: item.activity.createdAt
                     )
-                    .frame(maxWidth: .infinity)
-                    .clipped()
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            } details: {
-                VStack(alignment: .leading, spacing: 7) {
-                    HomeRecentActivityMetricLine(
-                        title: ATHLTHCompletedWorkoutNames.name(for: workout.id, userID: session.profile.userID).map { workout.isSports && ATHLTHSportCategory.isGenericTitle($0) ? workout.feedTitle : $0 } ?? workout.feedTitle,
-                        activity: workout.activity,
-                        distanceMeters: workout.distanceMeters,
-                        durationSeconds: workout.duration,
-                        exerciseCount: workout.strengthExerciseCount,
-                        volumeKilograms: workout.strengthTotalVolumeKilograms
-                    )
+                    .padding(.horizontal, 13).padding(.vertical, 9)
+                }.buttonStyle(.plain)
 
+                if isWorkout {
                     NavigationLink {
-                        ATHLTHProfileView()
+                        HomeFollowingWorkoutDetailView(item: item)
                     } label: {
-                        HomeRecentAuthorLine(
-                            avatar: ownRecentAvatar,
-                            username: session.profile.username.isEmpty
-                                ? (session.profile.displayName.isEmpty
-                                    ? ATHLTHLocalization.choose(
-                                        english: "My activity", norwegian: "Min aktivitet"
-                                      )
-                                    : session.profile.displayName)
-                                : "@\(session.profile.username)",
-                            displayName: session.profile.displayName,
-                            partnerNames: social.acceptedTrainingPartnerNames(for: workout.id)
-                                .joined(separator: ", "),
-                            partnerUsernames: homePartnerUsernames(for: workout.id),
-                            date: workout.endDate
-                        )
-                    }
-                    .buttonStyle(.plain)
-
-                    HomeCompactActivityEngagementRow(
-                        item: visibleOwnPosts[workout.id]
-                    )
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .accessibilityIdentifier("athlth-home-recent-own-card")
-
-        case .garmin(let account, let activity):
-            #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)
-            if garminAccount == account {
-                NavigationLink {
-                    GarminReadOnlyWorkoutDetail(accountID: account, activityID: activity.workout.id)
-                } label: {
-                    ATHLTHRecentActivityCardLayout(availableWidth: availableFeedWidth) {
-                        Image(systemName: GarminHistoryMatchPolicy.activity(for: activity).icon)
-                            .font(.system(size: 34, weight: .medium))
-                            .foregroundStyle(ATHLTHTheme.accentDeep)
+                        HomeFollowingWorkoutArtwork(item: item, activity: activity, height: 132,
+                            embeddedInFeedCard: true, summaryOnly: true)
+                            .equatable()
                             .frame(maxWidth: .infinity)
-                            .frame(height: recentArtworkHeight)
-                            .background(ATHLTHTheme.accentSoft)
-                    } details: {
-                        VStack(alignment: .leading, spacing: 7) {
-                            HomeRecentActivityMetricLine(
-                                title: activity.originalActivityType.replacingOccurrences(of: "_", with: " ").capitalized,
-                                activity: GarminHistoryMatchPolicy.activity(for: activity),
-                                distanceMeters: activity.workout.distanceMeters,
-                                durationSeconds: activity.workout.duration,
-                                exerciseCount: nil, volumeKilograms: nil
-                            )
-                            Text("Garmin · " + activity.workout.startedAt.formatted(date: .abbreviated, time: .shortened))
-                                .font(.caption).foregroundStyle(.secondary)
+                            .clipped()
+                    }.buttonStyle(.plain)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    if isWorkout {
+                        Text(ATHLTHSportCategory.feedTitle(item.activity.title, metadata: item.activity.metadata))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHTheme.primaryText)
+                            .lineLimit(2)
+                        if let caption {
+                            Text(caption).font(.subheadline).lineLimit(3)
+                                .foregroundStyle(ATHLTHTheme.primaryText)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        HStack(spacing: 10) {
+                            Image(systemName: item.activity.kind == "personal_record" ? "medal" : "trophy")
+                                .font(.title2.weight(.medium))
+                                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(item.activity.title).font(.subheadline.weight(.semibold))
+                                if let detail = item.activity.subtitle, !detail.isEmpty {
+                                    Text(detail).font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+                                }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(ATHLTHTheme.primaryText)
                     }
+                    HomeCompactActivityEngagementRow(item: item, snapshotOnly: true, showsShare: true)
                 }
-                .buttonStyle(.plain)
+                .padding(.horizontal, 13).padding(.vertical, 9)
             }
-            #else
-            EmptyView()
-            #endif
-        case .following(let feedItem):
-            ATHLTHRecentActivityCardLayout(
-                availableWidth: availableFeedWidth
-            ) {
-                NavigationLink {
-                    HomeFollowingWorkoutDetailView(item: feedItem)
-                } label: {
-                    HomeFollowingWorkoutArtwork(
-                        item: feedItem,
-                        activity: HomeFollowingWorkoutPresentation.activity(for: feedItem),
-                        height: recentArtworkHeight,
-                        embeddedInFeedCard: true,
-                        summaryOnly: true
-                    )
-                    .equatable()
-                    .frame(maxWidth: .infinity)
-                    .clipped()
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            } details: {
-                VStack(alignment: .leading, spacing: 7) {
-                    HomeRecentActivityMetricLine(
-                        title: ATHLTHSportCategory.feedTitle(feedItem.activity.title, metadata: feedItem.activity.metadata),
-                        activity: HomeFollowingWorkoutPresentation.activity(for: feedItem),
-                        distanceMeters: HomeRecentCardFormat.number(
-                            feedItem, key: "distance_meters"
-                        ),
-                        durationSeconds: HomeRecentCardFormat.number(
-                            feedItem, key: "duration_seconds"
-                        ),
-                        exerciseCount: HomeRecentCardFormat.integer(
-                            feedItem, key: "exercise_count"
-                        ),
-                        volumeKilograms: HomeRecentCardFormat.number(
-                            feedItem, key: "volume_kg"
-                        )
-                    )
-
-                    NavigationLink {
-                        FriendProfileView(userID: feedItem.actor.userID)
-                    } label: {
-                        HomeRecentAuthorLine(
-                            avatar: SocialAvatar(profile: feedItem.actor, size: 30),
-                            username: feedItem.actor.usernameLabel.isEmpty
-                                ? feedItem.actor.resolvedName
-                                : feedItem.actor.usernameLabel,
-                            displayName: feedItem.actor.resolvedName,
-                            partnerNames: feedItem.activity.metadata?["with_names"],
-                            partnerUsernames: feedItem.activity.metadata?["with_usernames"],
-                            date: feedItem.activity.createdAt
-                        )
-                    }
-                    .buttonStyle(.plain)
-
-                    HomeCompactActivityEngagementRow(item: feedItem)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 19))
+            .clipShape(RoundedRectangle(cornerRadius: 19))
+            .overlay {
+                RoundedRectangle(cornerRadius: 19)
+                    .strokeBorder(ATHLTHTrainDesign.rule.opacity(0.35), lineWidth: 0.8)
+                    .allowsHitTesting(false)
             }
             .accessibilityIdentifier("athlth-home-recent-following-card")
         }
     }
 
-    // Resolve only handles we actually have permission to see. A partner's
-    // display name is never guessed into a username.
-    private func homePartnerUsernames(for workoutID: UUID) -> String? {
-        guard let sessionID = social.workoutSessions.first(where: {
-            $0.creatorID == social.currentUserID &&
-            $0.sourceWorkoutID == workoutID
-        })?.id else { return nil }
-
-        let handles = social.workoutParticipants.compactMap { participant -> String? in
-            guard participant.sessionID == sessionID,
-                  participant.userID != social.currentUserID,
-                  participant.state == .accepted,
-                  let profile = social.profile(for: participant.userID),
-                  !profile.usernameLabel.isEmpty
-            else { return nil }
-            return profile.usernameLabel
-        }
-        return handles.isEmpty ? nil : handles.joined(separator: " · ")
-    }
-
-    // The account avatar comes from the same verified profile image source
-    // used elsewhere in ATHLTH. A missing image never leaves an empty circle.
-    private var ownRecentAvatar: some View {
-        Group {
-            if let url = session.profile.avatarURL {
-                ATHLTHStorageImage(url: url, maxPixelSize: 160) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                    default:
-                        ownRecentAvatarFallback
-                    }
-                }
-            } else {
-                ownRecentAvatarFallback
-            }
-        }
-        .frame(width: 30, height: 30)
-        .clipShape(Circle())
-        .overlay {
-            Circle()
-                .strokeBorder(ATHLTHTrainDesign.rule.opacity(0.38), lineWidth: 0.65)
-        }
-    }
-
-    private var ownRecentAvatarFallback: some View {
-        Circle()
-            .fill(ATHLTHTheme.accent.opacity(0.10))
-            .overlay {
-                Image(systemName: "person.crop.circle.fill")
-                    .font(.system(size: 20, weight: .regular))
-                    .foregroundStyle(ATHLTHTheme.accentDeep)
-            }
-    }
-
-    /// Use two readable name lines, genuine handles, and a compact timestamp.
-    /// The whole author area remains a single profile navigation target.
     private struct HomeRecentAuthorLine<Avatar: View>: View {
         let avatar: Avatar
         let username: String
@@ -2149,125 +1731,6 @@ struct HomePersonalRecentActivitySection:
 
 
 
-    private var emptyState: some View {
-        HStack(spacing: 13) {
-            Image(
-                systemName:
-                    "figure.run.circle.fill"
-            )
-            .font(.title2)
-            .foregroundStyle(
-                ATHLTHTheme.accentDeep
-            )
-            .frame(
-                width: 48,
-                height: 48
-            )
-            .background(
-                ATHLTHTheme.accentSoft,
-                in:
-                    RoundedRectangle(
-                        cornerRadius: 15,
-                        style: .continuous
-                    )
-            )
-
-            VStack(
-                alignment: .leading,
-                spacing: 3
-            ) {
-                Text(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "No recent workouts yet",
-                        norwegian:
-                            "Ingen nye økter ennå"
-                    )
-                )
-                .font(
-                    .subheadline.weight(
-                        .semibold
-                    )
-                )
-
-                Text(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "Your workouts and shared workouts from people you follow will appear here.",
-                        norwegian:
-                            "Dine økter og delte økter fra de du følger vises her."
-                    )
-                )
-                .font(.caption)
-                .foregroundStyle(
-                    ATHLTHTheme.mutedText
-                )
-            }
-
-            Spacer()
-        }
-        .padding(14)
-        .background(
-            Color.white.opacity(0.88),
-            in:
-                RoundedRectangle(
-                    cornerRadius: 22,
-                    style: .continuous
-                )
-        )
-    }
-
-    private func strengthWorkout(
-        for workout:
-            SocialPublishableWorkout
-    ) -> StrengthWorkoutLog? {
-        HomePersonalWorkoutCatalog
-            .strengthWorkout(
-                for: workout,
-                in:
-                    Array(
-                        strength
-                            .workoutHistory
-                            .prefix(32)
-                    )
-            )
-    }
-
-    private func localPhoneWorkout(
-        for workout:
-            SocialPublishableWorkout
-    ) -> PhoneWorkout? {
-        HomePersonalWorkoutCatalog
-            .phoneWorkout(
-                for: workout,
-                in:
-                    Array(
-                        phoneWorkout
-                            .history
-                            .prefix(32)
-                    )
-            )
-    }
-
-    private func projectOwnPosts(for items: [HomeActivityStreamItem], feed: [SocialFeedItem]) -> [UUID: SocialFeedItem] {
-        let signpost = ATHLTHPerformance.begin("HomeOwnFeedIndex")
-        defer { ATHLTHPerformance.end("HomeOwnFeedIndex", id: signpost) }
-        let index = HomeSocialWorkoutIdentity.Index(feed: feed, ownerID: social.currentUserID)
-        var posts: [UUID: SocialFeedItem] = [:]
-        for item in items {
-            guard case .mine(let workout) = item.source else { continue }
-            let ids = HomeSocialWorkoutIdentity.allIDs(
-                visibleWorkoutID: workout.id,
-                originalStrengthID: strengthWorkout(for: workout)?.id,
-                originalPhoneID: localPhoneWorkout(for: workout)?.id
-            )
-            if let post = index.first(matching: ids, in: feed) {
-                posts[workout.id] = post
-            }
-        }
-        return posts
-    }
-
 }
 
 /// Published workout IDs do not necessarily equal HealthKit UUIDs.
@@ -2339,6 +1802,8 @@ private struct HomeCompactActivityEngagementRow:
         SocialStore
 
     let item: SocialFeedItem?
+    var snapshotOnly = false
+    var showsShare = false
 
     @State private var showingComments = false
     @State private var pendingLiked: Bool?
@@ -2350,6 +1815,7 @@ private struct HomeCompactActivityEngagementRow:
             return nil
         }
 
+        if snapshotOnly { return item }
         return social.ownPublishedWorkouts.first { $0.id == item.id } ??
             social.feed.first { $0.id == item.id } ?? item
     }
@@ -2448,6 +1914,14 @@ private struct HomeCompactActivityEngagementRow:
             .disabled(current == nil)
 
             Spacer(minLength: 0)
+            if showsShare, let current {
+                ShareLink(item: current.activity.title) {
+                    Image(systemName: "square.and.arrow.up")
+                        .foregroundStyle(ATHLTHTheme.mutedText)
+                        .frame(width: 44, height: 38)
+                }
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Share activity title", norwegian: "Del aktivitetstittel"))
+            }
         }
         .font(
             .system(
@@ -2455,7 +1929,7 @@ private struct HomeCompactActivityEngagementRow:
                 weight: .semibold
             )
         )
-        .frame(height: 25)
+        .frame(minHeight: showsShare ? 44 : 25)
         .overlay(alignment: .top) {
             Rectangle()
                 .fill(
