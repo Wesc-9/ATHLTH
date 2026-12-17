@@ -12,4 +12,13 @@ final class ATHLTHClubFormationTests: XCTestCase {
     func testElevenPlayerFormation() {
         XCTAssertEqual(ATHLTHClubFormation.rows(for: 11).map { $0.count }, [3,3,4,1])
     }
+    func testClubAggregationRequiresCompleteTeamAndUsesCorrectDirection() {
+        XCTAssertEqual(ATHLTHClubScoringRule.aggregate([10, 20, 30], teamSize: 3, mode: "average", metric: "repetitions"), 20)
+        XCTAssertEqual(ATHLTHClubScoringRule.aggregate([10, 20, 30], teamSize: 3, mode: "total", metric: "repetitions"), 60)
+        XCTAssertEqual(ATHLTHClubScoringRule.aggregate([10, 20, 30], teamSize: 3, mode: "best", metric: "repetitions"), 30)
+        XCTAssertEqual(ATHLTHClubScoringRule.aggregate([10, 20, 30], teamSize: 3, mode: "best", metric: "time"), 10)
+        XCTAssertNil(ATHLTHClubScoringRule.aggregate([10, 20], teamSize: 3, mode: "average", metric: "time"))
+        XCTAssertNil(ATHLTHClubScoringRule.aggregate([0, 20, 30], teamSize: 3, mode: "best", metric: "time"))
+        XCTAssertNil(ATHLTHClubScoringRule.aggregate([.nan, 20, 30], teamSize: 3, mode: "best", metric: "repetitions"))
+    }
 }
