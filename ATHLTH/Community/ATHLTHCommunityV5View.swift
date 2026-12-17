@@ -3180,6 +3180,8 @@ struct ATHLTHClubRosterView: View {
     @State private var reserves: Set<UUID> = []
     @State private var showingReservePicker = false
     @State private var showingRepeatConfirmation = false
+    @State private var showingSuggestionConfirmation = false
+    @State private var availability: [ATHLTHClubAvailabilityRow] = []
     @State private var showingEventLink = false
     @State private var link: ATHLTHClubEventLink?
     @State private var result: ATHLTHClubEventResult?
@@ -3240,6 +3242,18 @@ struct ATHLTHClubRosterView: View {
                 }
             }
             if !clubs.isEmpty {
+                Section("Tilgjengelighet") {
+                    ForEach(clubs) { club in
+                        Toggle(isOn: Binding(
+                            get: { availability.contains { $0.club_id == club.id && $0.user_id == session.profile.userID } },
+                            set: { available in Task { await setAvailability(club.id, available: available) } }
+                        )) {
+                            Text("Jeg ønsker å delta · " + club.name)
+                        }.disabled(busy || loading || proposal.startsAt <= Date() || locks.contains { $0.club_id == club.id })
+                    }
+                    Text("Tilgjengelighet er frivillig. Lagforslaget bruker kun tilgjengelige klubbmedlemmer og tidligere godtatte uttak, ikke private helsedata.")
+                        .font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
                 Section("Laguttak") {
                     Picker("Klubb", selection: $clubID) {
                         Text("Velg klubb").tag(UUID?.none)
@@ -3251,6 +3265,9 @@ struct ATHLTHClubRosterView: View {
                             .listRowBackground(Color.clear)
                         reserveBench
                         if editable {
+                            Button("Foreslå lag", systemImage: "sparkles") {
+                                showingSuggestionConfirmation = true
+                            }
                             Button("Gjenbruk forrige lag", systemImage: "arrow.clockwise") {
                                 showingRepeatConfirmation = true
                             }
@@ -3290,7 +3307,7 @@ struct ATHLTHClubRosterView: View {
         }
         .onChange(of: session.profile.userID) { _, _ in
             rows = []; locks = []; captains = []; slots = []; clubID = nil; pickingSlot = nil
-            reserves = []; link = nil; result = nil; eventOptions = []; eventSelection = nil
+            reserves = []; availability = []; link = nil; result = nil; eventOptions = []; eventSelection = nil
             showingReservePicker = false; showingEventLink = false
         }
         .sheet(isPresented: Binding(get: { pickingSlot != nil }, set: { if !$0 { pickingSlot = nil } })) {
@@ -3309,7 +3326,14 @@ struct ATHLTHClubRosterView: View {
         } message: {
             Text("Kun medlemmer som fortsatt kan velges. De må godta en ny lagplass.")
         }
-        .task(id: scenePhase) {
+        .confirmationDialog("Lage nytt forslag til lag?", isPresented: $showingSuggestionConfirmation,
+                            titleVisibility: .visible) {
+            Button("Foreslå lag") { Task { await suggestLineup() } }
+            Button("Avbryt", role: .cancel) {}
+        } message: {
+            Text("Forslaget erstatter utkastet, men sender ingen invitasjoner før du lagrer.")
+        }
+        .task(id: "\(scenePhase)-\(session.profile.userID)-\(link?.tournament_id.uuidString ?? "")") {
             guard scenePhase == .active else { return }
             while !Task.isCancelled {
                 await refreshResult()
@@ -3515,7 +3539,12 @@ struct ATHLTHClubRosterView: View {
                     } label: {
                         HStack(spacing: 12) {
                             personAvatar(member.userID, size: 38)
-                            Text(memberName(member.userID)).foregroundStyle(ATHLTHPlanDesign.ink)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(memberName(member.userID)).foregroundStyle(ATHLTHPlanDesign.ink)
+                                if availability.contains(where: { $0.club_id == clubID && $0.user_id == member.userID }) {
+                                    Text("Tilgjengelig").font(.caption).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                }
+                            }
                             if captain?.user_id == member.userID { captainBand }
                             Spacer()
                             if selected.contains(member.userID) { Image(systemName: "checkmark") }
@@ -3596,6 +3625,34 @@ struct ATHLTHClubRosterView: View {
             guard !Task.isCancelled, self.clubID == clubID, account == session.profile.userID else { return }
             reserves = Set(rows.map(\.user_id)).subtracting(selected)
         } catch { if self.clubID == clubID && account == session.profile.userID { self.error = "Kunne ikke hente reserver." } }
+    }
+    @MainActor private func setAvailability(_ club: UUID, available: Bool) async {
+        guard !busy else { return }
+        let account = session.profile.userID
+        busy = true; defer { busy = false }
+        do {
+            try await SupabaseEnvironment.client.rpc("arena_set_club_availability",
+                params: ATHLTHClubAvailabilityParams(p_match: proposal.id,p_club: club,p_available: available)).execute()
+            guard account == session.profile.userID else { return }
+            let data: [ATHLTHClubAvailabilityRow] = try await SupabaseEnvironment.client
+                .from("arena_club_match_availability").select("club_id,user_id").eq("match_id", value: proposal.id).execute().value
+            if account == session.profile.userID { availability = data }
+        } catch { if account == session.profile.userID { error = "Kunne ikke oppdatere tilgjengelighet." } }
+    }
+    @MainActor private func suggestLineup() async {
+        guard let clubID, editable else { return }
+        let account = session.profile.userID
+        busy = true; defer { busy = false }
+        do {
+            let suggestions: [ATHLTHClubPreviousSlot] = try await SupabaseEnvironment.client
+                .rpc("arena_suggest_club_lineup", params: ATHLTHClubSideParams(p_match: proposal.id,p_club: clubID)).execute().value
+            guard account == session.profile.userID, self.clubID == clubID else { return }
+            guard !suggestions.isEmpty else { error = "Ingen tilgjengelige medlemmer ennå. Medlemmer kan melde interesse i klubboppgjøret."; return }
+            slots = Array<UUID?>(repeating: nil, count: proposal.teamSize)
+            for item in suggestions where slots.indices.contains(item.slot - 1) { slots[item.slot - 1] = item.user_id }
+            reserves.subtract(selected)
+            error = nil
+        } catch { if account == session.profile.userID { error = "Kunne ikke lage lagforslag." } }
     }
     @MainActor private func reuseLineup() async {
         guard let clubID, editable else { return }
@@ -3776,9 +3833,11 @@ struct ATHLTHClubRosterView: View {
                 .from("arena_club_match_locks").select("club_id").eq("match_id", value: proposal.id).execute().value
             async let captainRows: [ATHLTHClubCaptain] = SupabaseEnvironment.client
                 .from("community_group_captains").select().in("group_id", values: [proposal.challengerClubID, proposal.opponentClubID]).execute().value
-            let (r,l,c) = try await (roster,locked,captainRows)
+            async let volunteers: [ATHLTHClubAvailabilityRow] = SupabaseEnvironment.client
+                .from("arena_club_match_availability").select("club_id,user_id").eq("match_id", value: proposal.id).execute().value
+            let (r,l,c,v) = try await (roster,locked,captainRows,volunteers)
             guard !Task.isCancelled, session.profile.userID == account else { return }
-            rows = r; locks = l; captains = c
+            rows = r; locks = l; captains = c; availability = v
             restoreFormation(); error = nil
             await loadReserves()
             await refreshResult()
@@ -3922,7 +3981,7 @@ private struct ATHLTHClubSeasonOverview: View {
                     }
                     Spacer()
                     Picker("Sesong", selection: $year) {
-                        ForEach((Calendar.current.component(.year, from: Date())-4...Calendar.current.component(.year, from: Date())).reversed(), id: \.self) { y in
+                        ForEach((2026...max(2026, Calendar.current.component(.year, from: Date()))).reversed(), id: \.self) { y in
                             Text(String(y)).tag(y)
                         }
                     }
@@ -3987,3 +4046,6 @@ private struct ATHLTHClubSeasonOverview: View {
         } catch { if !Task.isCancelled, request == key { failed = true } }
     }
 }
+
+private struct ATHLTHClubAvailabilityRow: Decodable { let club_id: UUID; let user_id: UUID }
+private struct ATHLTHClubAvailabilityParams: Encodable { let p_match: UUID; let p_club: UUID; let p_available: Bool }
