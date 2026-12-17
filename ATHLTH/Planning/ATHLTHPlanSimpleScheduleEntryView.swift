@@ -17,12 +17,12 @@ struct ATHLTHPlanSetupFields: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var customWeekCount = false
 
-    private let canvas = ATHLTHTrainDesign.canvas
-    private let ink = ATHLTHTrainDesign.ink
-    private let muted = ATHLTHTrainDesign.secondary
-    private let bronze = ATHLTHTrainDesign.bronze
-    private let gold = ATHLTHTrainDesign.gold
-    private let border = ATHLTHTrainDesign.rule
+    private var canvas: Color { ATHLTHPlanDesign.canvas }
+    private var ink: Color { ATHLTHPlanDesign.ink }
+    private var muted: Color { ATHLTHPlanDesign.secondaryInk }
+    private var bronze: Color { ATHLTHTheme.primaryAction }
+    private var gold: Color { ATHLTHPlanDesign.accent }
+    private var border: Color { ATHLTHPlanDesign.outline }
 
     private let weekdays: [(index: Int, en: String, no: String)] = [
         (1,"Mon","Man"), (2,"Tue","Tir"), (3,"Wed","Ons"),
@@ -120,7 +120,7 @@ struct ATHLTHPlanSetupFields: View {
                     .font(.title3)
                     .foregroundStyle(bronze)
                     .frame(width: 39, height: 39)
-                    .background(ATHLTHTrainDesign.paleGold.opacity(0.50),
+                    .background(ATHLTHTheme.planPaleGold.opacity(0.50),
                                 in: RoundedRectangle(cornerRadius: 12))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
@@ -141,7 +141,7 @@ struct ATHLTHPlanSetupFields: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: 70, alignment: .leading)
-            .background(selected ? ATHLTHTrainDesign.paleGold.opacity(0.28)
+            .background(selected ? ATHLTHTheme.planPaleGold.opacity(0.28)
                                  : canvas.opacity(0.50),
                         in: RoundedRectangle(cornerRadius: 13))
             .overlay {
@@ -162,10 +162,10 @@ struct ATHLTHPlanSetupFields: View {
         VStack(alignment: .leading, spacing: 9, content: contents)
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white.opacity(0.94), in: RoundedRectangle(cornerRadius: 17))
+            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 17))
             .overlay {
                 RoundedRectangle(cornerRadius: 17)
-                    .strokeBorder(border.opacity(0.33), lineWidth: 0.7)
+                    .strokeBorder(border, lineWidth: 0.8)
                     .allowsHitTesting(false)
             }
             .shadow(color: bronze.opacity(0.035), radius: 7, y: 3)
@@ -178,7 +178,7 @@ struct ATHLTHPlanSetupFields: View {
                 .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(bronze)
                 .frame(width: 35, height: 35)
-                .background(ATHLTHTrainDesign.paleGold.opacity(0.45), in: Circle())
+                .background(ATHLTHTheme.planPaleGold.opacity(0.45), in: Circle())
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(text)
@@ -202,7 +202,7 @@ struct ATHLTHPlanSetupFields: View {
                 .font(.system(size: 12))
                 .foregroundStyle(ink)
                 .padding(.horizontal, 10)
-                .frame(height: 37)
+                .frame(minHeight: 44)
                 .background(canvas.opacity(0.70), in: RoundedRectangle(cornerRadius: 10))
                 .overlay {
                     RoundedRectangle(cornerRadius: 10)
@@ -279,7 +279,7 @@ struct ATHLTHPlanSetupFields: View {
             ZStack {
                 Circle()
                     .fill(selected
-                          ? ATHLTHTrainDesign.paleGold.opacity(0.74)
+                          ? ATHLTHTheme.planPaleGold.opacity(0.74)
                           : canvas.opacity(0.74))
                 Circle()
                     .strokeBorder(
@@ -368,7 +368,7 @@ struct ATHLTHPlanSetupFields: View {
                             Text(tr("weeks", "uker")).font(.system(size: 9))
                         }
                         .foregroundStyle(weekCount == value ? .white : ink)
-                        .frame(maxWidth: .infinity, minHeight: 41)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .background(weekCount == value ? bronze : canvas,
                                     in: RoundedRectangle(cornerRadius: 9))
                     }
@@ -389,7 +389,7 @@ struct ATHLTHPlanSetupFields: View {
                         .foregroundStyle((customWeekCount || ![4,8,12].contains(weekCount))
                                          ? .white : ink)
                         .lineLimit(1).minimumScaleFactor(0.75)
-                        .frame(maxWidth: .infinity, minHeight: 41)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .background((customWeekCount || ![4,8,12].contains(weekCount))
                                     ? bronze : canvas,
                                     in: RoundedRectangle(cornerRadius: 9))
