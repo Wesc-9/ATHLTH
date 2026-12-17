@@ -265,6 +265,25 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
             )).firstMatch
             XCTAssertTrue(title.waitForExistence(timeout: 60),
                           "Route preview did not render on launch \(iteration)")
+            if iteration == 1 {
+                let size = app.descendants(matching: .any)["athlth-explore-route-preview-size"].firstMatch
+                XCTAssertTrue(size.waitForExistence(timeout: 15) && size.isHittable)
+                // Standard -> expanded -> compact -> standard. Only the
+                // handle owns the resize gesture, not the scroll content.
+                for _ in 0..<3 {
+                    XCTAssertTrue(size.isHittable)
+                    size.tap()
+                    XCTAssertEqual(app.state, .runningForeground)
+                }
+                let search = app.buttons["athlth-explore-search"].firstMatch
+                XCTAssertTrue(search.waitForExistence(timeout: 15) && search.isHittable)
+                search.tap()
+                let closeSearch = app.buttons["athlth-explore-search-close"].firstMatch
+                XCTAssertTrue(closeSearch.waitForExistence(timeout: 15))
+                XCTAssertTrue(app.staticTexts["ATHLTH route preview regression"].firstMatch.waitForExistence(timeout: 15))
+                closeSearch.tap()
+                XCTAssertTrue(closeSearch.waitForNonExistence(timeout: 15))
+            }
             let challenge = app.buttons.matching(NSPredicate(
                 format: "identifier == %@ OR label == %@",
                 "athlth-explore-route-challenge", "Utfordre venner"
