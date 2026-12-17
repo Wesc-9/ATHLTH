@@ -46,6 +46,21 @@ final class ATHLTHAIProgramIntakeTests: XCTestCase {
             reportedWeeklySessions: 0), 2)
     }
 
+    func testConfirmedRoutinePreservesFiveDaysWithoutHealthKitEvidence() {
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.automaticWeeklyFrequency(
+            available: 5, recentStrengthDays: 0, recentAerobicSessions: 0,
+            experience: "intermediate", sessionMinutes: 60, reportedWeeklySessions: 5), 5)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.automaticWeeklyFrequency(
+            available: 4, recentStrengthDays: 0, recentAerobicSessions: 0,
+            reportedWeeklySessions: 5), 4)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.automaticWeeklyFrequency(
+            available: 5, recentStrengthDays: 0, recentAerobicSessions: 0,
+            reportedWeeklySessions: 5, extraRecovery: true), 3)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.automaticWeeklyFrequency(
+            available: 5, recentStrengthDays: 0, recentAerobicSessions: 0,
+            experience: "beginner", reportedWeeklySessions: 5), 3)
+    }
+
     func testWeekdayRotationHandlesNegativeOffsetWithoutChangingAvailability() {
         let days = [1, 3, 5, 7]
         let negative = ATHLTHUniversalCoachPolicy.spacedWeekdays(days, count: 2, rotation: -1)
