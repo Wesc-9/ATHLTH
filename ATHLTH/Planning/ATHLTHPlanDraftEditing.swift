@@ -182,6 +182,6 @@ struct ATHLTHPlanDraftWorkoutEditor: View {
                 english: "Save to Coach draft", norwegian: "Lagre i Coach-utkast"
             )
         )
-        .preferredColorScheme(.light)
+        .interactiveDismissDisabled()
     }
 }
