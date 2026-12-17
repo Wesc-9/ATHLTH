@@ -6170,8 +6170,7 @@ struct CommunityGroupDetailView: View {
     }
 
     private var overview: some View {
-        LazyVStack(alignment: .leading, spacing: 14) {
-            ATHLTHClubArenaOverviewCard(club: currentGroup)
+        LazyVStack(alignment: .leading, spacing: 16) {
             if nextGroupEvent != nil || referenceSecondaryChallenge != nil {
                 referenceComingUpSection
             } else if groups.canCreateGroupContent(currentGroup) {
@@ -6183,39 +6182,98 @@ struct CommunityGroupDetailView: View {
                         .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 15))
                 }.buttonStyle(.plain)
             }
+
             if let challenge = featuredClubChallenge {
                 referenceClubChallengeCard(challenge)
             } else if groups.canPublishUpdates(currentGroup) && !dismissedEmptyWeeklyChallenge {
                 referenceEmptyChallengeCard
             }
+
+            clubResources
+
             if !groups.announcements(in: group.id).isEmpty {
                 referenceClubPostsSection
+            } else if groups.canPublishUpdates(currentGroup) {
+                referenceClubComposer
             }
-            NavigationLink {
-                ATHLTHClubLibraryView(group: currentGroup)
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "books.vertical").font(.title2)
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(ATHLTHLocalization.choose(english: "Club library", norwegian: "Klubbibliotek"))
-                            .font(.headline).foregroundStyle(ATHLTHPlanDesign.ink)
-                        Text(ATHLTHLocalization.choose(english: "Shared plans, workouts and routes", norwegian: "Felles planer, økter og ruter"))
-                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right").foregroundStyle(ATHLTHPlanDesign.accentInk)
-                }.padding(14).athlthPlanCard()
-            }.buttonStyle(.plain)
-            Button { selectTab(.activities) } label: {
-                Label(ATHLTHLocalization.choose(english: "Club activity", norwegian: "Klubbaktivitet"),
-                      systemImage: "bolt")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }.buttonStyle(.plain)
-            clubLeaderboardCard
+
+            let latest = (groups.activityByGroup[group.id] ?? []).sorted { $0.createdAt > $1.createdAt }.prefix(2)
+            if !latest.isEmpty {
+                VStack(alignment: .leading, spacing: 9) {
+                    referenceClubSectionHeader(
+                        icon: "bolt", title: ATHLTHLocalization.choose(english: "Club activity", norwegian: "Klubbaktivitet"),
+                        subtitle: ATHLTHLocalization.choose(english: "Latest from the community", norwegian: "Siste fra fellesskapet"),
+                        actionTitle: ATHLTHLocalization.choose(english: "See all", norwegian: "Se alle"),
+                        action: { selectTab(.activities) })
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(Array(latest)) { item in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.headline).font(.subheadline.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.ink)
+                                Text(item.createdAt.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                            if item.id != latest.last?.id { Divider() }
+                        }
+                    }.padding(14).athlthPlanCard()
+                }
+            }
+
+            ATHLTHClubArenaOverviewCard(club: currentGroup, compact: true)
+
+            if !groups.leaderboard(in: group.id).isEmpty {
+                clubLeaderboardCard
+            }
         }
+    }
+
+    private var clubResources: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(ATHLTHLocalization.choose(english: "Your club", norwegian: "Din klubb"))
+                .font(.system(.title2, design: .serif).weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+            VStack(spacing: 0) {
+                NavigationLink { ATHLTHClubLibraryView(group: currentGroup) } label: {
+                    clubResourceRow("books.vertical", title: ATHLTHLocalization.choose(english: "Club library", norwegian: "Klubbibliotek"),
+                        subtitle: ATHLTHLocalization.choose(english: "Shared plans, workouts and routes", norwegian: "Felles planer, økter og ruter"))
+                }.buttonStyle(.plain)
+                Divider()
+                Button { selectTab(.events) } label: {
+                    clubResourceRow("calendar", title: ATHLTHLocalization.choose(english: "Calendar", norwegian: "Kalender"),
+                        subtitle: ATHLTHLocalization.choose(english: "Club sessions and events", norwegian: "Fellesøkter og arrangementer"))
+                }.buttonStyle(.plain)
+                Divider()
+                Button { selectTab(.chat) } label: {
+                    clubResourceRow("bubble.left.and.bubble.right", title: ATHLTHLocalization.choose(english: "Club chat", norwegian: "Klubbchat"),
+                        subtitle: ATHLTHLocalization.choose(english: "Talk with your club", norwegian: "Snakk med treningsfellesskapet"))
+                }.buttonStyle(.plain)
+                Divider()
+                Button { selectTab(.members) } label: {
+                    clubResourceRow("person.2", title: ATHLTHLocalization.choose(english: "Members", norwegian: "Medlemmer"), subtitle: nil)
+                }.buttonStyle(.plain)
+                Divider()
+                NavigationLink { ATHLTHClubCaptainsView(group: currentGroup) } label: {
+                    clubResourceRow("clipboard", title: ATHLTHLocalization.choose(english: "Coaches", norwegian: "Trenere"),
+                        subtitle: ATHLTHLocalization.choose(english: "Coaching roles and assignments", norwegian: "Trenerroller og ansvarsområder"))
+                }.buttonStyle(.plain)
+            }.padding(.horizontal, 14).padding(.vertical, 4).athlthPlanCard()
+        }
+    }
+
+    private func clubResourceRow(_ symbol: String, title: String, subtitle: String?) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.title3).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .frame(width: 38, height: 38)
+                .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 10))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.ink)
+                if let subtitle {
+                    Text(subtitle).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+        }.padding(.vertical, 8).frame(minHeight: 44).contentShape(Rectangle())
     }
 
     private var referenceClubComposer: some View {

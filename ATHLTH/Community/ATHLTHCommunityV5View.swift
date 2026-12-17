@@ -1881,9 +1881,9 @@ struct ATHLTHClubsHubView: View {
                 }.buttonStyle(.plain)
                 Divider().frame(height: 20)
                 NavigationLink {
-                    ATHLTHClubPlayerStatisticsView(initialClubID: club.id)
+                    CommunityGroupDetailView(group: club, initialTab: .events)
                 } label: {
-                    Label(tr("Statistics", "Statistikk"), systemImage: "chart.bar.xaxis")
+                    Label(tr("Club sessions", "Fellesøkter"), systemImage: "calendar")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }.buttonStyle(.plain)
             }.font(.caption.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
@@ -5171,6 +5171,7 @@ private struct ATHLTHClubMeasurementSelection: View {
  // All result visibility and roster permissions remain in the existing screens.
 struct ATHLTHClubArenaOverviewCard: View {
     let club: CommunityGroupRecord
+    var compact = false
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var groups: CommunityGroupStore
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -5182,7 +5183,7 @@ struct ATHLTHClubArenaOverviewCard: View {
     private var upcoming: ATHLTHClubMatchProposal? {
         guard loadedAccount == session.profile.userID, session.signedIn else { return nil }
         let now = Date()
-        return fixtures.filter { $0.endsAt > now && $0.status == "accepted" && $0.scheduleState != "cancelled" }
+        return fixtures.filter { $0.endsAt > now && $0.status == "accepted" && !["cancelled", "completed"].contains($0.scheduleState ?? "") }
             .min { $0.startsAt < $1.startsAt }
     }
     private var pending: ATHLTHClubMatchProposal? {
@@ -5246,20 +5247,22 @@ struct ATHLTHClubArenaOverviewCard: View {
             } else if failed {
                 Button("Kunne ikke hente oppgjør · Prøv igjen") { Task { await load() } }
                     .font(.caption).foregroundStyle(ATHLTHPlanDesign.accentInk)
-            } else if loadedAccount == session.profile.userID {
+            } else if loadedAccount == session.profile.userID && !compact {
                 Text("Ingen kommende klubboppgjør").font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
             NavigationLink { ATHLTHClubMatchHubView(initialClubID: club.id) } label: {
                 action("Alle klubboppgjør", symbol: "flag.checkered")
             }.buttonStyle(.plain)
-            Divider()
-            NavigationLink { ATHLTHClubPlayerStatisticsView(initialClubID: club.id) } label: {
-                action("Spillerstatistikk", symbol: "person.3.sequence.fill")
-            }.buttonStyle(.plain)
-            Divider()
-            NavigationLink { ATHLTHClubSeasonOverview(initialClubID: club.id) } label: {
-                action("Klubbstatistikk", symbol: "chart.bar.xaxis")
-            }.buttonStyle(.plain)
+            if !compact {
+                Divider()
+                NavigationLink { ATHLTHClubPlayerStatisticsView(initialClubID: club.id) } label: {
+                    action("Spillerstatistikk", symbol: "person.3.sequence.fill")
+                }.buttonStyle(.plain)
+                Divider()
+                NavigationLink { ATHLTHClubSeasonOverview(initialClubID: club.id) } label: {
+                    action("Klubbstatistikk", symbol: "chart.bar.xaxis")
+                }.buttonStyle(.plain)
+            }
         }.padding(15).athlthPlanCard(radius: 20)
         .task(id: session.profile.userID) { await load() }
         .onChange(of: session.profile.userID) { _, _ in fixtures = []; loadedAccount = nil; failed = false }
