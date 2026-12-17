@@ -152,6 +152,7 @@ struct TrainingLibraryHomeView: View {
 
     @State private var showingRecoveryRestPlanner = false
     @State private var query = ""
+    @State private var searchExpanded = false
     @State private var hubWidth: CGFloat = 390
 
     private let ink = ATHLTHPlanDesign.ink
@@ -165,23 +166,42 @@ struct TrainingLibraryHomeView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            introduction
-            ATHLTHLibrarySearchField(text: $query, englishPlaceholder: "Search the library",
-                                    norwegianPlaceholder: "Søk i treningsbiblioteket")
-                .accessibilityIdentifier("athlth-library-hub-search")
-
-            if cleanQuery.isEmpty {
-                featuredPlan
-                exploreSection
-                personalSection
-            } else {
-                searchSection
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if searchExpanded || !query.isEmpty {
+                    hubSearch
+                }
+                if cleanQuery.isEmpty {
+                    featuredPlan
+                    exploreSection
+                    personalSection
+                } else {
+                    searchSection
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { hubWidth = $0 }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            // Preserve room for the floating Train tab bar.
+            .padding(.bottom, 118)
+            .frame(maxWidth: 900)
+            .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.always)
+        .scrollDismissesKeyboard(.interactively)
+        // Match the existing library catalog pull-down search gesture.
+        // Observe a threshold rather than every scroll offset.
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top < -28
+        } action: { _, isPulling in
+            if isPulling { searchExpanded = true }
+        }
+        .accessibilityAction(named: Text(tr("Show search", "Vis søk"))) {
+            searchExpanded = true
+        }
         .buttonStyle(.plain)
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { hubWidth = $0 }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if let onClose {
@@ -214,14 +234,22 @@ struct TrainingLibraryHomeView: View {
         }
     }
 
-    private var introduction: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ATHLTHBrandMark(size: .compact)
-            Text(tr("Find your next challenge.", "Finn din neste utfordring."))
-                .font(.system(.largeTitle, design: .serif).weight(.semibold))
-                .foregroundStyle(ink)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
+    private var hubSearch: some View {
+        HStack(spacing: 10) {
+            ATHLTHLibrarySearchField(text: $query, englishPlaceholder: "Search the library",
+                                    norwegianPlaceholder: "Søk i treningsbiblioteket")
+                .accessibilityIdentifier("athlth-library-hub-search")
+            Button {
+                query = ""
+                searchExpanded = false
+            } label: {
+                Text(tr("Cancel", "Avbryt"))
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(gold)
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-library-hub-search-cancel")
         }
     }
 

@@ -5089,17 +5089,7 @@ struct ATHLTHTrainView: View {
         .navigationDestination(
             isPresented: $showingLibrary
         ) {
-            ScrollView {
-                libraryContent
-                    .padding(.horizontal, 16)
-                    .padding(.top, 14)
-                    // Leave room for the floating Train tab bar, including
-                    // the last item of the user's personal library.
-                    .padding(.bottom, 118)
-                    .frame(maxWidth: 900)
-                    .frame(maxWidth: .infinity)
-            }
-            .scrollIndicators(.hidden)
+            libraryContent
             .background(
                 ATHLTHPremiumCanvas(
                     accent: ATHLTHTheme.premiumGold.opacity(0.10)
