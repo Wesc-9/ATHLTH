@@ -57,6 +57,11 @@ struct ATHLTHTournamentLiveDetailView: View {
     @State private var exerciseNames: [UUID: String] = [:]
     @State private var exerciseActivities: [UUID: ATHLTHTournamentActivity] = [:]
     @State private var exerciseLoadFailed = false
+    @State private var unreadLobbyMessages = 0
+    @State private var reviewedExerciseSignatures: [UUID: String]? = nil
+    @State private var changedCompetitionExercises: Set<UUID> = []
+    @State private var removedCompetitionExercises = 0
+    @State private var exerciseReviewAccount: UUID? = nil
     @State private var paceGate: ATHLTHCompetitionPaceGate = .unavailable
     @State private var selection: ATHLTHTournamentDetailTab = .overview
     @State private var requestedLobbySection: String? = nil
@@ -220,6 +225,9 @@ struct ATHLTHTournamentLiveDetailView: View {
                                     overviewShortcut("Regler", symbol: "checkmark.seal", section: "rules", proxy: proxy)
                                     overviewShortcut("Øvelser", symbol: "list.bullet.rectangle", section: "exercises", proxy: proxy)
                                     overviewShortcut("Deltakere", symbol: "person.2", section: "members", proxy: proxy)
+                                    if myEntry?.removedAt == nil && ["invited", "accepted"].contains(myEntry?.response ?? "") {
+                                        overviewShortcut("Chat", symbol: "bubble.left.and.bubble.right", section: "chat", proxy: proxy)
+                                    }
                                 }
                             }
                             if calendarOverview {
@@ -372,6 +380,9 @@ struct ATHLTHTournamentLiveDetailView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await reload() } }
+        }
+        .onChange(of: selection) { _, selected in
+            if selected == .overview { Task { await reload() } }
         }
         .fullScreenCover(item: $nextSeasonDraft) { draft in
             ATHLTHTournamentCreator(
@@ -534,12 +545,9 @@ struct ATHLTHTournamentLiveDetailView: View {
             selection = .lobby
             proxy.scrollTo("competition-lobby-navigation", anchor: .top)
         } label: {
-            VStack(spacing: 6) {
-                Image(systemName: symbol).font(.headline)
-                Text(title).font(.caption.weight(.semibold))
-            }.foregroundStyle(ATHLTHArenaV3Style.gold)
-                .frame(maxWidth: .infinity, minHeight: 62)
-                .background(ATHLTHArenaV3Style.cream, in: RoundedRectangle(cornerRadius: 12))
+            ATHLTHLobbyShortcutLabel(title: title, symbol: symbol,
+                detail: section == "members" ? "\(confirmedEntries.count) av \(confirmedEntries.count + pendingCount)" : nil,
+                unread: section == "chat" ? unreadLobbyMessages : 0)
         }.buttonStyle(.plain)
     }
 
@@ -554,6 +562,9 @@ struct ATHLTHTournamentLiveDetailView: View {
                     .font(.system(size: 33, weight: .regular, design: .serif))
                     .foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true)
+                ATHLTHLobbyScheduleHint(date: current.startMode == "scheduled" ? current.plannedStartsAt : nil,
+                    terminalLabel: current.status == "cancelled" ? "Avlyst" : current.status == "completed" ? "Fullført" : nil,
+                    started: current.status == "active")
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -749,11 +760,11 @@ struct ATHLTHTournamentLiveDetailView: View {
                          metric: exerciseTotal > 0 ? "\(done)/\(exerciseTotal) avgjort" : activity?.label,
                          approvedForStart: current.rulesConfirmedAt != nil && current.exerciseSelectionFinalizedAt != nil
                             ? entry.agreedRuleVersion == current.ruleVersion : nil,
-                         readyForStart: entry.isReady)
+                         readyForStart: entry.isReady && entry.agreedRuleVersion == current.ruleVersion && paceGate.permitsStart)
         }
         return ATHLTHLobbyStatusCard(phase: phase, total: total, accepted: accepted.count, approved: effectiveApproved, ready: ready,
                                      detail: current.status == "inviting" && myEntry?.response == "accepted" ? paceGate.detail : nil,
-                                     markers: markers)
+                                     markers: markers, viewerID: userID)
     }
 
     private var statusLabel: String {
@@ -1249,6 +1260,13 @@ struct ATHLTHTournamentLiveDetailView: View {
             sectionTitle("Konkurranseøvelser")
             Text("\(current.exerciseCount) øvelser · " + (current.exerciseSelectionFinalizedAt == nil ? "Utvalg ikke endelig" : "Bekreftet oppsett"))
                 .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+            if !changedCompetitionExercises.isEmpty || removedCompetitionExercises > 0 {
+                Label("Endret siden sist gjennomgåtte oppsett", systemImage: "asterisk")
+                    .font(.caption).foregroundStyle(.red)
+                if removedCompetitionExercises > 0 {
+                    Text("\(removedCompetitionExercises) øvelser fjernet").font(.caption).foregroundStyle(.secondary)
+                }
+            }
             if exerciseLoadFailed {
                 Text("Kunne ikke hente alle øvelsesdetaljene. Dra ned for å oppdatere.")
                     .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
@@ -1313,9 +1331,16 @@ struct ATHLTHTournamentLiveDetailView: View {
         HStack(spacing: 12) {
             competitionExerciseThumbnail(candidate)
             VStack(alignment: .leading, spacing: 4) {
-                Text(exerciseNames[candidate.lookupID] ?? "Øvelse")
-                    .font(.subheadline.weight(.semibold))
+                HStack(spacing: 4) {
+                    Text(exerciseNames[candidate.lookupID] ?? "Øvelse")
+                        .font(.subheadline.weight(.semibold))
+                    if changedCompetitionExercises.contains(candidate.id) {
+                        Image(systemName: "asterisk").font(.caption2.weight(.bold))
+                            .foregroundStyle(.red).accessibilityLabel("Endret")
+                    }
+                }
                 Text(candidate.selectedPosition == nil ? "Foreslått" : "Valgt øvelse")
+                    .italic(changedCompetitionExercises.contains(candidate.id))
                     .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
             }
             Spacer()
@@ -1870,8 +1895,36 @@ struct ATHLTHTournamentLiveDetailView: View {
                 names.merge(updatedNames) { _, new in new }
             }
             let lobby = ATHLTHTournamentLobbyCloudService()
+            let viewer = userID
+            let roomID = current.id
+            if myEntry?.removedAt == nil, ["accepted", "invited"].contains(myEntry?.response ?? ""),
+               let messages = try? await lobby.messages(tournamentID: roomID),
+               !Task.isCancelled, session.profile.userID == viewer, current.id == roomID {
+                let cursor = ATHLTHLobbyReadCursor.lastRead(room: roomID, viewer: viewer, competition: true)
+                unreadLobbyMessages = messages.filter { $0.authorID != viewer && $0.createdAt > cursor }.count
+            }
             do {
                 let candidates = try await lobby.candidates(tournamentID: current.id)
+                guard !Task.isCancelled, session.profile.userID == viewer, current.id == roomID else { return }
+                let signatures = Dictionary(candidates.map { candidate in
+                    (candidate.id, [candidate.lookupID.uuidString,
+                        candidate.selectedPosition.map { String($0) } ?? "proposed",
+                        String(describing: current.raceRules.goal(for: candidate.lookupID)),
+                        String(describing: current.raceRules.weight(for: candidate.lookupID)),
+                        String(current.completionHours)].joined(separator: "|"))
+                }, uniquingKeysWith: { first, _ in first })
+                if exerciseReviewAccount != viewer {
+                    exerciseReviewAccount = viewer
+                    reviewedExerciseSignatures = nil
+                }
+                if reviewedExerciseSignatures == nil ||
+                    (current.rulesConfirmedAt != nil && current.exerciseSelectionFinalizedAt != nil &&
+                    myEntry?.agreedRuleVersion == current.ruleVersion) {
+                    reviewedExerciseSignatures = signatures
+                }
+                let baseline = reviewedExerciseSignatures ?? signatures
+                changedCompetitionExercises = Set(signatures.keys.filter { baseline[$0] != signatures[$0] })
+                removedCompetitionExercises = baseline.keys.filter { signatures[$0] == nil }.count
                 exerciseCandidates = candidates
                 exerciseNames = try await lobby.candidateNames(candidates)
                 exerciseActivities = (try? await lobby.exerciseActivities(ids: candidates.map(\.lookupID))) ?? [:]
