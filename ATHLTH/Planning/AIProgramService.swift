@@ -510,12 +510,12 @@ enum ATHLTHUniversalCoachPolicy {
               seconds.isFinite else { return blocks }
         let remaining = Double(minutes * 60) - seconds
         guard remaining >= 60 else { return blocks }
-        let preparation = min(240, floor(remaining / 30) * 30)
+        let preparation = min(minutes >= 45 ? 300 : 240, floor(remaining / 30) * 30)
         let warmup = WorkoutTemplateBlock(sequence: 1, kind: .note,
-            title: ATHLTHLocalization.choose(english: "Easy movement and light practice sets", norwegian: "Rolig oppvarming og lette oppvarmingssett"),
+            title: ATHLTHLocalization.choose(english: "General warm-up", norwegian: "Generell oppvarming"),
             exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: preparation,
             targetWeightKilograms: nil, loadNote: nil,
-            notes: ATHLTHLocalization.choose(english: "Practise the first movements with a comfortable load before working sets.", norwegian: "Øv på de første bevegelsene med komfortabel belastning før arbeidssettene."), phase: .warmup)
+            notes: ATHLTHLocalization.choose(english: "Choose easy walking, rowing, jogging, dynamic movement or a light resistance band as available. Gradually prepare today's muscle groups.", norwegian: "Velg rolig gange, roing, jogging, dynamiske bevegelser eller lett strikk etter tilgjengelig utstyr. Forbered dagens muskelgrupper gradvis."), phase: .warmup)
         return ([warmup] + blocks).enumerated().map {
             ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1)
         }
@@ -553,10 +553,10 @@ enum ATHLTHUniversalCoachPolicy {
         } else {
             guard seconds >= 60 else { return nil }
             let warmup = WorkoutTemplateBlock(sequence: 1, kind: .note,
-                title: ATHLTHLocalization.choose(english: "Easy movement and light practice sets", norwegian: "Rolig oppvarming og lette oppvarmingssett"),
+                title: ATHLTHLocalization.choose(english: "General warm-up", norwegian: "Generell oppvarming"),
                 exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: seconds,
                 targetWeightKilograms: nil, loadNote: nil,
-                notes: ATHLTHLocalization.choose(english: "Practise the first movements with a comfortable load before working sets.", norwegian: "Øv på de første bevegelsene med komfortabel belastning før arbeidssettene."), phase: .warmup)
+                notes: ATHLTHLocalization.choose(english: "Choose easy walking, rowing, jogging, dynamic movement or a light resistance band as available. Gradually prepare today's muscle groups.", norwegian: "Velg rolig gange, roing, jogging, dynamiske bevegelser eller lett strikk etter tilgjengelig utstyr. Forbered dagens muskelgrupper gradvis."), phase: .warmup)
             result.insert(warmup, at: 0)
         }
         return result.enumerated().map { ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1) }
@@ -610,8 +610,8 @@ enum ATHLTHUniversalCoachPolicy {
     }
 
     /// Single-session choice is enforced on the executable timeline before ranking.
-    /// For strength, replace generic warm-up notes with an actual practice set
-    /// of a library movement already selected for the main session.
+    /// For conventional strength, preserve general warm-up and place optional
+    /// light practice directly before the corresponding main exercise.
     static func singleWorkoutPreparation(_ blocks: [WorkoutTemplateBlock], kind: WorkoutKind,
                                          include: Bool, skip: Bool,
                                          maximumMinutes: Int?) -> [WorkoutTemplateBlock]? {
@@ -627,24 +627,37 @@ enum ATHLTHUniversalCoachPolicy {
         guard kind == .strength else {
             return include ? explicitSingleWorkoutWarmup(blocks, kind: kind, maximumMinutes: maximumMinutes) : blocks
         }
-        let generic = blocks.contains { $0.resolvedPhase == .warmup && $0.kind == .note }
-        var result = blocks.filter { !($0.resolvedPhase == .warmup && $0.kind == .note) }
-        let hasPreparation = result.contains { $0.resolvedPhase == .warmup && ($0.kind == .exercise || $0.kind == .run) }
-        if !hasPreparation && (include || generic) {
+        let hasWarmup = blocks.contains { $0.resolvedPhase == .warmup }
+        var result = blocks
+        if include && !hasWarmup {
+            guard let prepared = explicitSingleWorkoutWarmup(result, kind: kind, maximumMinutes: maximumMinutes) else { return nil }
+            result = prepared
+        }
+        // Preserve an explicitly authored library warm-up or grouped format.
+        // Coach-built general preparation has no exercise-specific targets yet.
+        let hasSpecificPreparation = result.contains {
+            $0.resolvedPhase == .warmup && $0.kind == .exercise
+        }
+        let hasGeneralPreparation = result.contains {
+            $0.resolvedPhase == .warmup && ($0.kind == .note || $0.kind == .run)
+        }
+        if hasGeneralPreparation && !hasSpecificPreparation {
             var seen = Set<UUID>()
-            let sources = result.filter { block in
+            let sources = result.indices.filter { index in
+                let block = result[index]
                 guard block.resolvedPhase == .main, block.kind == .exercise,
-                      let id = block.exerciseID, block.exerciseSnapshot != nil,
-                      (block.repetitions ?? 0) > 0 else { return false }
+                      block.groupID == nil, block.individualSetTargets?.isEmpty != false,
+                      block.durationSeconds == nil, let id = block.exerciseID,
+                      block.exerciseSnapshot != nil, (block.repetitions ?? 0) > 0,
+                      (block.targetEffortRPE ?? 6) >= 6 else { return false }
                 return seen.insert(id).inserted
             }
-            guard let first = sources.first else { return nil }
             func practice(_ source: WorkoutTemplateBlock, sets: Int) -> WorkoutTemplateBlock {
                 var block = WorkoutTemplateBlock(sequence: 1, kind: .exercise,
                     title: source.title, exerciseSlug: source.exerciseSlug,
                     distanceMeters: nil, repetitions: 8, durationSeconds: nil,
                     targetWeightKilograms: nil, loadNote: nil,
-                    notes: ATHLTHLocalization.choose(english: "Use a light, comfortable load.", norwegian: "Velg en lett, komfortabel belastning."),
+                    notes: ATHLTHLocalization.choose(english: "Use a light, comfortable load. Rest as needed before working sets.", norwegian: "Velg en lett, komfortabel belastning. Ta nødvendig pause før arbeidssettene."),
                     phase: .warmup)
                 block.exerciseID = source.exerciseID
                 block.exerciseSnapshot = source.exerciseSnapshot
@@ -653,44 +666,28 @@ enum ATHLTHUniversalCoachPolicy {
                 block.restBetweenSetsSeconds = sets > 1 ? 45 : nil
                 return block
             }
-            func fits(_ preparation: [WorkoutTemplateBlock]) -> Bool {
-                guard let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: preparation + result) else { return false }
+            func fits(_ candidate: [WorkoutTemplateBlock]) -> Bool {
+                guard let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: candidate) else { return false }
                 return maximumMinutes.map { seconds <= Double($0 * 60) } ?? true
             }
-            var preparation = [practice(first, sets: 1)]
-            // A longer strength session can benefit from preparation for
-            // two different movements. Rehearse only verified selected
-            // exercises and never displace working sets or their recovery.
             let mainSeconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: result) ?? 0
-            if mainSeconds >= 15 * 60 || (maximumMinutes ?? 0) >= 20 {
-                if let second = sources.dropFirst().first,
-                   fits(preparation + [practice(second, sets: 1)]) {
-                    preparation.append(practice(second, sets: 1))
+            let limit = (mainSeconds >= 15 * 60 || (maximumMinutes ?? 0) >= 20) ? 2 : 1
+            // Track inserted rows so the original work order is retained.
+            // Prioritize the first movement if the budget can only fit one.
+            var inserted = 0
+            for index in sources.prefix(limit) {
+                let position = index + inserted
+                let source = result[position]
+                var candidate = result
+                candidate.insert(practice(source, sets: 1), at: position)
+                guard fits(candidate) else { continue }
+                if (source.targetEffortRPE ?? 0) >= 8 {
+                    var extended = candidate
+                    extended[position] = practice(source, sets: 2)
+                    if fits(extended) { candidate = extended }
                 }
-                if (first.targetEffortRPE ?? 0) >= 8 {
-                    var extended = preparation
-                    extended[0] = practice(first, sets: 2)
-                    if fits(extended) { preparation = extended }
-                }
-            }
-            guard fits(preparation) else { return nil }
-            result.insert(contentsOf: preparation, at: 0)
-            // Keep a timed general warm-up in addition to movement-specific
-            // practice sets when the requested window permits it.
-            if generic || include {
-                let available = maximumMinutes.map {
-                    Double($0 * 60) - (ATHLTHWorkoutDurationEstimator.previewSeconds(for: result) ?? .infinity)
-                } ?? 240
-                let seconds = min(240, floor(available / 30) * 30)
-                if seconds >= 120 {
-                    let movement = WorkoutTemplateBlock(sequence: 1, kind: .note,
-                        title: ATHLTHLocalization.choose(english: "Easy movement and joint warm-up", norwegian: "Rolig bevegelse og leddoppvarming"),
-                        exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
-                        durationSeconds: seconds, targetWeightKilograms: nil, loadNote: nil,
-                        notes: ATHLTHLocalization.choose(english: "Move comfortably and gradually prepare the joints for today's exercises.", norwegian: "Beveg deg rolig og forbered leddene gradvis på dagens øvelser."),
-                        phase: .warmup)
-                    result.insert(movement, at: 0)
-                }
+                result = candidate
+                inserted += 1
             }
         }
         guard let duration = ATHLTHWorkoutDurationEstimator.previewSeconds(for: result),
@@ -3400,7 +3397,7 @@ final class AIProgramService {
                         ? ATHLTHUniversalCoachPolicy.uniformStrengthBlocks(exercises)
                         : ATHLTHUnifiedWorkout.editorBlocks(from: workout)
                     if composeSingleWorkout && !request.aiChoosesDuration && minutes >= 45 {
-                        let warmupBudget = singleWorkoutSkipWarmup ? 0 : (minutes >= 45 ? 420 : 180)
+                        let warmupBudget = singleWorkoutSkipWarmup ? 0 : (minutes >= 45 ? 480 : 180)
                         let cooldownBudget = singleWorkoutSkipCooldown ? 0 : (minutes >= 45 ? 180 : 0)
                         conventional = ATHLTHUniversalCoachPolicy.fitSingleStrengthWork(
                             conventional, minutes: minutes, reserveSeconds: warmupBudget + cooldownBudget,

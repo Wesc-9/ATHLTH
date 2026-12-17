@@ -1181,7 +1181,7 @@ struct AIProgramBuilderView: View {
                     opensLibraryExerciseDetails: true,
                     showsPhaseLabels: true,
                     showsCoachWeightSuggestions: true,
-                    keepsPreparationSeparate: true))
+                    keepsPreparationSeparate: false))
                 if singleCoachAlternativeUnavailable {
                     Text(ATHLTHLocalization.choose(english: "No different validated workout fits these choices. Adjust the setup for more options.", norwegian: "Ingen annen kvalitetssikret økt passer disse valgene. Juster oppsettet for flere alternativer."))
                         .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)

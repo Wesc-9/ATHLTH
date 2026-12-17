@@ -182,4 +182,41 @@ final class ATHLTHAIProgramWorkoutStepsTests: XCTestCase {
             reserveSeconds: 600, allowThirdSet: false)
         XCTAssertTrue(easy.filter { $0.kind == .exercise }.allSatisfy { $0.setCount == 2 })
     }
+    @MainActor
+    func testCoachGeneralWarmupAndAdjacentPracticePreserveWorkingOrder() throws {
+        func exercise(_ title: String) -> WorkoutTemplateBlock {
+            var block = WorkoutTemplateBlock(sequence: 1, kind: .exercise, title: title,
+                exerciseSlug: nil, distanceMeters: nil, repetitions: 10, durationSeconds: nil,
+                targetWeightKilograms: 25, loadNote: nil, notes: nil, phase: .main)
+            block.exerciseID = UUID()
+            block.exerciseSnapshot = ExerciseSnapshot(name: title, instructions: [],
+                primaryMuscles: ["Back"], equipment: [], imageURL: nil)
+            block.setCount = 3
+            block.restBetweenSetsSeconds = 120
+            block.targetEffortRPE = 7
+            return block
+        }
+        let first = exercise("Row")
+        let second = exercise("Press")
+        let general = ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation([first,second], minutes: 60)
+        let prepared = try XCTUnwrap(ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
+            general, kind: .strength, include: true, skip: false, maximumMinutes: 60))
+        XCTAssertEqual(prepared.first?.kind, .note)
+        XCTAssertEqual(prepared.first?.durationSeconds, 300)
+        XCTAssertEqual(prepared.dropFirst().map(\.exerciseID), [first.exerciseID,first.exerciseID,second.exerciseID,second.exerciseID])
+        XCTAssertEqual(prepared.dropFirst().map(\.resolvedPhase), [.warmup,.main,.warmup,.main])
+        XCTAssertEqual(prepared.filter { $0.resolvedPhase == .main }.map(\.setCount), [3,3])
+        XCTAssertTrue(prepared.filter { $0.kind == .exercise && $0.resolvedPhase == .warmup }.allSatisfy { $0.targetWeightKilograms == nil })
+        let associations = ATHLTHCoachPreparationProjection.byMainIndex(prepared)
+        let inline = ATHLTHCoachPreparationProjection.inlineIndices(associations)
+        XCTAssertEqual(inline, Set([1,3]))
+        XCTAssertEqual(ATHLTHWorkoutCompactOutlineView.visiblePhaseStarts(blocks: prepared, inlineIndices: inline),
+                       [0:.warmup,2:.main])
+        XCTAssertEqual(ATHLTHWorkoutPhaseDeletionPolicy.presentedPhases(for: prepared,
+            visiblePhases: [.warmup,.main,.cooldown]), [.warmup,.main,.main,.main,.main])
+        let skipped = try XCTUnwrap(ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
+            prepared, kind: .strength, include: false, skip: true, maximumMinutes: 60))
+        XCTAssertEqual(skipped.map(\.exerciseID), [first.exerciseID,second.exerciseID])
+        XCTAssertEqual(skipped.map(\.setCount), [3,3])
+    }
 }

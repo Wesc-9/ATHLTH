@@ -432,10 +432,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
             ? ATHLTHCoachPreparationProjection.byMainIndex(blocks) : [:]
         let inlineIndices = ATHLTHCoachPreparationProjection.inlineIndices(preparations)
         let visibleItems = items.filter { !inlineIndices.contains($0.id) }
-        let phaseStarts = Dictionary(uniqueKeysWithValues: ATHLTHWorkoutPhaseOutline.sections(for: blocks).compactMap { section -> (Int, WorkoutPhaseKind)? in
-            guard let first = section.indices.first(where: { !inlineIndices.contains($0) }) else { return nil }
-            return (first, section.phase)
-        })
+        let phaseStarts = Self.visiblePhaseStarts(blocks: blocks, inlineIndices: inlineIndices)
         VStack(alignment: .leading, spacing: 12) {
             if showsOverviewHeading {
                 Text(tr("WORKOUT OVERVIEW", "ØKTOVERSIKT"))
@@ -495,6 +492,18 @@ struct ATHLTHWorkoutCompactOutlineView: View {
 
     /// The same source-range projection used in the Simple recipe preview.
     /// Expand only the selected item after an explicit tap.
+    static func visiblePhaseStarts(blocks: [WorkoutTemplateBlock], inlineIndices: Set<Int>) -> [Int: WorkoutPhaseKind] {
+        var result: [Int: WorkoutPhaseKind] = [:]
+        var last: WorkoutPhaseKind?
+        for section in ATHLTHWorkoutPhaseOutline.sections(for: blocks) {
+            guard let first = section.indices.first(where: { !inlineIndices.contains($0) }),
+                  section.phase != last else { continue }
+            result[first] = section.phase
+            last = section.phase
+        }
+        return result
+    }
+
     private func compactItem(_ item: ATHLTHBasicFormatProjection.Item,
                              preparation: [WorkoutTemplateBlock], inlinePreparation: Bool) -> some View {
         let members = portion(item)

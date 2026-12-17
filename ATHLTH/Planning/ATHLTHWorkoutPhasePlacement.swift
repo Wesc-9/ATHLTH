@@ -232,8 +232,9 @@ enum ATHLTHWorkoutPhaseDeletionPolicy {
                 ? blocks.first(where: { $0.groupID == id && !$0.isRestOrActiveRecovery })?.resolvedPhase
                 : nil
         }
+        let inline = ATHLTHCoachPreparationProjection.inlineIndices(ATHLTHCoachPreparationProjection.byMainIndex(blocks))
         return presentedPhase(at: index, in: blocks, visiblePhases: visiblePhases,
-                              groupPhase: groupPhase)
+                              groupPhase: groupPhase, inlinePreparation: inline.contains(index))
     }
 
     /// Classify the complete recipe in linear time. Keep the first
@@ -248,20 +249,23 @@ enum ATHLTHWorkoutPhaseDeletionPolicy {
                 firstEffortPhase[id] = block.resolvedPhase
             }
         }
+        let inline = ATHLTHCoachPreparationProjection.inlineIndices(ATHLTHCoachPreparationProjection.byMainIndex(blocks))
         return blocks.indices.map { index in
             let block = blocks[index]
             let groupPhase = block.groupKind == .intervals
                 ? block.groupID.flatMap { firstEffortPhase[$0] } : nil
             return presentedPhase(at: index, in: blocks,
-                                  visiblePhases: visiblePhases, groupPhase: groupPhase)
+                                  visiblePhases: visiblePhases, groupPhase: groupPhase,
+                                  inlinePreparation: inline.contains(index))
         }
     }
 
     private static func presentedPhase(
         at index: Int, in blocks: [WorkoutTemplateBlock],
-        visiblePhases: Set<WorkoutPhaseKind>, groupPhase: WorkoutPhaseKind?
+        visiblePhases: Set<WorkoutPhaseKind>, groupPhase: WorkoutPhaseKind?, inlinePreparation: Bool
     ) -> WorkoutPhaseKind {
         let block = blocks[index]
+        if inlinePreparation { return .main }
         // Group membership takes precedence over individual recovery phase.
         if let groupPhase { return groupPhase }
         guard block.isRestOrActiveRecovery else {
