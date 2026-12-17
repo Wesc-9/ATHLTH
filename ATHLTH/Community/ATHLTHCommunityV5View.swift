@@ -1,4 +1,5 @@
 import SwiftUI
+import Supabase
 @preconcurrency import CoreLocation
 
 // MARK: - Fellesskap · native premium 2.0.6 rebuild
@@ -2262,5 +2263,309 @@ enum ATHLTHClubHubPolicy {
             ATHLTHCommunityDiscoveryPolicy.matches(place, in: [club.locationName]) &&
             interest.matchesClub(club)
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+}
+
+
+// MARK: - Inter-club match invitations. Acceptance is not a scored result.
+struct ATHLTHClubMatchProposal: Decodable, Identifiable {
+    let id: UUID
+    let challengerClubID: UUID
+    let opponentClubID: UUID
+    let challengerName: String
+    let opponentName: String
+    let title: String
+    let format: String
+    let startsAt: Date
+    let endsAt: Date
+    let status: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, format, status
+        case challengerClubID = "challenger_club_id"
+        case opponentClubID = "opponent_club_id"
+        case challengerName = "challenger_name"
+        case opponentName = "opponent_name"
+        case startsAt = "starts_at"
+        case endsAt = "ends_at"
+    }
+}
+
+private struct ATHLTHClubMatchCreateParams: Encodable {
+    let p_challenger: UUID
+    let p_opponent: UUID
+    let p_title: String
+    let p_format: String
+    let p_starts_at: Date
+    let p_ends_at: Date
+}
+
+private struct ATHLTHClubMatchResponseParams: Encodable {
+    let p_match: UUID
+    let p_decision: String
+}
+
+struct ATHLTHClubMatchHubView: View {
+    let initialClubID: UUID?
+    @EnvironmentObject private var groups: CommunityGroupStore
+    @EnvironmentObject private var session: AppSessionStore
+    @State private var proposals: [ATHLTHClubMatchProposal] = []
+    @State private var showingCreate = false
+    @State private var source: UUID?
+    @State private var opponent: UUID?
+    @State private var search = ""
+    @State private var title = ""
+    @State private var format = "team"
+    @State private var startsAt = Date().addingTimeInterval(86400)
+    @State private var endsAt = Date().addingTimeInterval(8 * 86400)
+    @State private var loading = false
+    @State private var saving = false
+    @State private var error: String?
+    @State private var creationError: String?
+    @State private var searchLoading = false
+
+    private var manageable: [CommunityGroupRecord] {
+        groups.groups.filter { $0.visibility == "public" && groups.canManage($0) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+    private var opponents: [CommunityGroupRecord] {
+        var seen = Set<UUID>()
+        return (groups.groups + groups.searchResults).filter {
+            $0.visibility == "public" && $0.id != source && seen.insert($0.id).inserted &&
+                ATHLTHCommunityDiscoveryPolicy.matches(search, in: [$0.name, $0.locationName])
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("ATHLTH ARENA", systemImage: "shield.lefthalf.filled")
+                        .font(.caption.weight(.semibold)).tracking(1.8)
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    Text(tr("Club vs club", "Klubb mot klubb"))
+                        .font(.system(.largeTitle, design: .serif).weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    Text(tr("Agree on a shared challenge with another club. Both administrators must approve before planning the competition.",
+                            "Avtal en felles utfordring med en annen klubb. Begge klubbenes administratorer må godkjenne før konkurransen planlegges."))
+                        .font(.subheadline).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    if !manageable.isEmpty {
+                        Button {
+                            source = manageable.first(where: { $0.id == initialClubID })?.id ?? manageable.first?.id
+                            opponent = nil; search = ""; title = ""; creationError = nil
+                            startsAt = Date().addingTimeInterval(86400)
+                            endsAt = Date().addingTimeInterval(8 * 86400)
+                            showingCreate = true
+                        } label: {
+                            Label(tr("Challenge a club", "Utfordre en klubb"), systemImage: "plus")
+                                .font(.headline).foregroundStyle(.white)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .background(ATHLTHTheme.primaryAction, in: RoundedRectangle(cornerRadius: 14))
+                        }.buttonStyle(.plain)
+                    }
+                }.padding(18).athlthPlanCard()
+                if loading { ProgressView().frame(maxWidth: .infinity) }
+                if let error {
+                    Text(error).font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    Button(tr("Retry", "Prøv igjen")) { Task { await reload() } }
+                } else if !loading && proposals.isEmpty {
+                    ContentUnavailableView(tr("No club match proposals", "Ingen klubboppgjør ennå"),
+                        systemImage: "shield",
+                        description: Text(tr("Agreed challenges will appear here.", "Forslag og avtalte utfordringer vises her.")))
+                }
+                ForEach(proposals) { proposal in proposalCard(proposal) }
+            }.padding(16).frame(maxWidth: 760).frame(maxWidth: .infinity)
+        }
+        .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+        .navigationTitle(tr("Club vs club", "Klubb mot klubb"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .task(id: session.profile.userID) { await reload() }
+        .refreshable { await reload() }
+        .sheet(isPresented: $showingCreate) {
+            NavigationStack { createPage }
+        }
+    }
+
+    private func proposalCard(_ proposal: ATHLTHClubMatchProposal) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(statusTitle(proposal.status))
+                    .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                Spacer()
+                Text(proposal.startsAt.formatted(date: .abbreviated, time: .omitted))
+                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+            Text(proposal.title).font(.headline).foregroundStyle(ATHLTHPlanDesign.ink)
+            HStack(alignment: .center, spacing: 10) {
+                teamName(proposal.challengerName)
+                Text("VS").font(.caption.weight(.bold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                teamName(proposal.opponentName)
+            }
+            Text(formatTitle(proposal.format) + " · " + proposal.endsAt.formatted(date: .abbreviated, time: .omitted))
+                .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            if proposal.status == "pending" && manageable.contains(where: { $0.id == proposal.opponentClubID }) {
+                HStack {
+                    Button(tr("Decline", "Avslå"), role: .destructive) { Task { await respond(proposal, decision: "declined") } }
+                    Spacer()
+                    Button(tr("Approve", "Godkjenn")) { Task { await respond(proposal, decision: "accepted") } }
+                        .buttonStyle(.borderedProminent).tint(ATHLTHTheme.primaryAction)
+                }.disabled(saving || proposal.startsAt <= Date())
+            }
+            if proposal.status == "pending" && manageable.contains(where: { $0.id == proposal.challengerClubID }) {
+                Button(tr("Withdraw proposal", "Trekk forslag"), role: .destructive) {
+                    Task { await respond(proposal, decision: "cancelled") }
+                }.font(.subheadline).disabled(saving)
+            }
+            if proposal.status == "accepted" {
+                Text(tr("Agreed proposal. Athlete selection and competition scoring are not available yet.",
+                        "Godkjent avtale. Deltakeruttak og resultatberegning er ikke tilgjengelig ennå."))
+                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+        }.padding(16).athlthPlanCard()
+    }
+
+    private func teamName(_ name: String) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: "shield").font(.title2).foregroundStyle(ATHLTHPlanDesign.accentInk)
+            Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.ink)
+                .multilineTextAlignment(.center)
+        }.frame(maxWidth: .infinity).padding(10)
+            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private var createPage: some View {
+        Form {
+            Section(tr("Clubs", "Klubber")) {
+                Picker(tr("Your club", "Din klubb"), selection: $source) {
+                    Text(tr("Choose club", "Velg klubb")).tag(UUID?.none)
+                    ForEach(manageable) { club in Text(club.name).tag(Optional(club.id)) }
+                }
+                .onChange(of: source) { _, _ in opponent = nil }
+                TextField(tr("Search public clubs", "Søk etter offentlige klubber"), text: $search)
+                if searchLoading { ProgressView() }
+                Picker(tr("Opponent", "Motstander"), selection: $opponent) {
+                    Text(tr("Choose opponent", "Velg motstander")).tag(UUID?.none)
+                    ForEach(opponents) { club in Text(club.name).tag(Optional(club.id)) }
+                }
+            }
+            Section(tr("Proposal", "Forslag")) {
+                TextField(tr("Competition name", "Navn på oppgjøret"), text: $title)
+                Picker(tr("Format", "Format"), selection: $format) {
+                    Text(tr("Team competition", "Lagkonkurranse")).tag("team")
+                    Text(tr("League", "Liga")).tag("league")
+                    Text(tr("Cup", "Cup")).tag("cup")
+                }
+                DatePicker(tr("Start", "Start"), selection: $startsAt, in: Date()...)
+                DatePicker(tr("End", "Slutt"), selection: $endsAt, in: startsAt...)
+                Text(tr("Only a proposal is sent. No athlete is enrolled automatically.",
+                        "Kun et forslag sendes. Ingen utøvere meldes på automatisk."))
+                    .font(.footnote)
+            }
+            if let creationError { Text(creationError).foregroundStyle(.secondary) }
+        }
+        .navigationTitle(tr("New club match", "Nytt klubboppgjør"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(tr("Cancel", "Avbryt")) { showingCreate = false }.disabled(saving)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(tr("Send", "Send")) { Task { await create() } }
+                    .disabled(saving || source == nil || opponent == nil || source == opponent ||
+                              title.trimmingCharacters(in: .whitespacesAndNewlines).count < 3 ||
+                              title.count > 80 || endsAt <= startsAt)
+            }
+        }
+        .task(id: search) {
+            guard search.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 else {
+                searchLoading = false; return
+            }
+            searchLoading = true
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            guard !Task.isCancelled else { return }
+            await groups.search(search)
+            if !Task.isCancelled { searchLoading = false }
+        }
+        .interactiveDismissDisabled(saving)
+    }
+
+    @MainActor
+    private func reload() async {
+        let account = session.profile.userID
+        loading = true; error = nil; proposals = []
+        defer { if session.profile.userID == account { loading = false } }
+        guard session.signedIn else { return }
+        do {
+            let rows: [ATHLTHClubMatchProposal] = try await SupabaseEnvironment.client
+                .from("arena_club_match_proposals")
+                .select("id,challenger_club_id,opponent_club_id,challenger_name,opponent_name,title,format,starts_at,ends_at,status")
+                .order("created_at", ascending: false).limit(100).execute().value
+            guard !Task.isCancelled, session.profile.userID == account else { return }
+            proposals = rows.filter { initialClubID == nil || $0.challengerClubID == initialClubID || $0.opponentClubID == initialClubID }
+        } catch {
+            guard !Task.isCancelled, session.profile.userID == account else { return }
+            self.error = tr("Club matches could not be loaded.", "Kunne ikke hente klubboppgjør.")
+        }
+    }
+
+    @MainActor
+    private func create() async {
+        guard !saving, let source, let opponent, source != opponent,
+              manageable.contains(where: { $0.id == source }) else { return }
+        saving = true; creationError = nil
+        let account = session.profile.userID
+        defer { saving = false }
+        do {
+            let _: UUID = try await SupabaseEnvironment.client
+                .rpc("arena_propose_club_match", params: ATHLTHClubMatchCreateParams(
+                    p_challenger: source, p_opponent: opponent, p_title: title,
+                    p_format: format, p_starts_at: startsAt, p_ends_at: endsAt)).execute().value
+            guard session.profile.userID == account else { return }
+            showingCreate = false
+            await reload()
+        } catch {
+            if session.profile.userID == account {
+                creationError = tr("Could not send the proposal. Check the clubs, dates and permissions.",
+                                   "Kunne ikke sende forslaget. Kontroller klubbene, datoene og rettighetene.")
+            }
+        }
+    }
+
+    @MainActor
+    private func respond(_ proposal: ATHLTHClubMatchProposal, decision: String) async {
+        guard !saving else { return }
+        saving = true
+        let account = session.profile.userID
+        defer { saving = false }
+        do {
+            try await SupabaseEnvironment.client.rpc("arena_respond_club_match",
+                params: ATHLTHClubMatchResponseParams(p_match: proposal.id, p_decision: decision)).execute()
+            guard session.profile.userID == account else { return }
+            await reload()
+        } catch {
+            if session.profile.userID == account {
+                self.error = tr("Could not update the proposal. Refresh and try again.", "Kunne ikke oppdatere forslaget. Oppdater og prøv igjen.")
+            }
+        }
+    }
+
+    private func formatTitle(_ value: String) -> String {
+        switch value {
+        case "league": return tr("League", "Liga")
+        case "cup": return tr("Cup", "Cup")
+        default: return tr("Team competition", "Lagkonkurranse")
+        }
+    }
+    private func statusTitle(_ value: String) -> String {
+        switch value {
+        case "accepted": return tr("Agreed", "Godkjent avtale")
+        case "declined": return tr("Declined", "Avslått")
+        case "cancelled": return tr("Withdrawn", "Trukket")
+        default: return tr("Awaiting approval", "Venter på godkjenning")
+        }
+    }
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
     }
 }
