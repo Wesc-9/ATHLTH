@@ -3031,7 +3031,7 @@ struct TrainingPlanManagerView: View {
                 onStarted: onOpenCalendar
             )
         }
-        .sheet(item: $aiMode) { mode in
+        .fullScreenCover(item: $aiMode) { mode in
             AIProgramBuilderView(mode: mode)
         }
         .sheet(isPresented: $showingPlanAdaptation) {
