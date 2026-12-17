@@ -1,6 +1,7 @@
 import Foundation
 import Supabase
 import SwiftUI
+import UIKit
 
 /// A content-first Library for ATHLTH.
 /// The Library discovers, creates and organizes reusable training content.
@@ -173,10 +174,10 @@ struct TrainingLibraryHomeView: View {
                 }
                 if cleanQuery.isEmpty {
                     featuredPlan
-                    exploreSection
                     personalSection
+                    exploreSection
                 } else {
-                    searchSection
+                    ATHLTHLibraryHubSearchResults(query: cleanQuery, onStartRunning: onStartRunning)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -203,7 +204,15 @@ struct TrainingLibraryHomeView: View {
         }
         .buttonStyle(.plain)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                NavigationLink {
+                    LibraryFavoritesView(onStartRunning: onStartRunning)
+                } label: {
+                    Image(systemName: "star").foregroundStyle(gold)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel(tr("Favorites", "Favoritter"))
+                .accessibilityIdentifier("athlth-library-hub-favorites")
                 if let onClose {
                     Button(action: onClose) {
                         Image(systemName: "xmark")
@@ -213,16 +222,6 @@ struct TrainingLibraryHomeView: View {
                     }
                     .accessibilityLabel(tr("Close library", "Lukk bibliotek"))
                     .accessibilityIdentifier("athlth-library-hub-close")
-                } else {
-                    NavigationLink {
-                        LibraryFavoritesView(onStartRunning: onStartRunning)
-                    } label: {
-                        Image(systemName: "star")
-                            .foregroundStyle(gold)
-                            .frame(minWidth: 44, minHeight: 44)
-                    }
-                    .accessibilityLabel(tr("Favorites", "Favoritter"))
-                    .accessibilityIdentifier("athlth-library-hub-favorites")
                 }
             }
         }
@@ -291,12 +290,12 @@ struct TrainingLibraryHomeView: View {
                 NavigationLink { destination(.workout) } label: {
                     LibraryHubCategoryTile(title: tr("Workouts", "Treningsøkter"),
                         detail: tr("Find your next workout", "Finn din neste økt"),
-                        artwork: "StrengthQuickHero")
+                        artwork: "ATHLTHStrengthTeam")
                 }
                 NavigationLink { destination(.exercise) } label: {
                     LibraryHubCategoryTile(title: tr("Exercises", "Øvelser"),
                         detail: tr("Technique and movement", "Teknikk og bevegelse"),
-                        artwork: "GoalStrengthThumbnail")
+                        artwork: "StrengthQuickHero")
                 }
                 NavigationLink { destination(.route) } label: {
                     LibraryHubCategoryTile(title: tr("Routes", "Ruter"),
@@ -314,45 +313,25 @@ struct TrainingLibraryHomeView: View {
     }
 
     private var personalSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            sectionTitle(tr("Your library", "Ditt bibliotek"))
-            VStack(spacing: 0) {
-                NavigationLink {
-                    LibraryFavoritesView(onStartRunning: onStartRunning)
-                } label: {
-                    shortcut(tr("Favorites", "Favoritter"), icon: "star")
-                }
-                Divider().padding(.leading, 48)
-                NavigationLink {
-                    collectionPage(title: tr("My content", "Mitt innhold"), scope: .mine, search: "")
-                } label: {
-                    shortcut(tr("My content", "Mitt innhold"), icon: "folder")
-                }
-                Divider().padding(.leading, 48)
-                NavigationLink {
-                    ATHLTHUnifiedMarketplaceView()
-                } label: {
-                    shortcut(tr("Marketplace", "Markedsplass"), icon: "storefront")
-                }
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            NavigationLink {
+                collectionPage(title: tr("My content", "Mitt innhold"), scope: .mine, search: "")
+            } label: {
+                shortcut(tr("My content", "Mitt innhold"), icon: "folder")
+                    .padding(.horizontal, 12)
+                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
             }
-            .padding(.horizontal, 12)
-            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 18))
-        }
-    }
-
-    private var searchSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            sectionTitle(tr("Search by collection", "Søk i en kategori"))
-            Text(tr("Choose where to search for your term.", "Velg hvor du vil søke etter det du skrev."))
-                .font(.footnote)
-                .foregroundStyle(muted)
-            ForEach(LibraryFavoriteKind.allCases) { kind in
-                NavigationLink { destination(kind, search: cleanQuery) } label: {
-                    shortcut(kind.title, icon: kind.systemImage)
-                        .padding(.horizontal, 12)
-                        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
-                }
+            .accessibilityIdentifier("athlth-library-hub-my-content")
+            NavigationLink {
+                ATHLTHUnifiedMarketplaceView()
+            } label: {
+                shortcut(tr("Marketplace", "Markedsplass"), icon: "storefront")
+                    .padding(.horizontal, 12)
+                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
             }
+            .accessibilityIdentifier("athlth-library-hub-marketplace")
         }
     }
 
@@ -427,6 +406,212 @@ struct TrainingLibraryHomeView: View {
     }
 }
 
+
+/// Mounted only for a nonempty search. The landing does not instantiate or
+/// refresh the catalogs. Public route search reuses the existing catalog RPC.
+private struct ATHLTHLibraryHubSearchResults: View {
+    let query: String
+    let onStartRunning: (RunningWorkoutTemplate) -> Void
+    @EnvironmentObject private var library: ExerciseLibraryStore
+    @EnvironmentObject private var session: AppSessionStore
+    @StateObject private var plans = TrainingPlanLibraryStore()
+    @State private var planMatches: [TrainingPlanCatalogEntry] = []
+    @State private var workoutMatches: [WorkoutTemplateCatalogEntry] = []
+    @State private var runningMatches: [RunningWorkoutTemplate] = []
+    @State private var exerciseMatches: [ExerciseLibraryEntry] = []
+    @State private var routeMatches: [RouteLibraryEntry] = []
+    @State private var resultKey: String?
+    @State private var loading = false
+    @State private var routeLoading = false
+    @State private var routeUnavailable = false
+    private let limit = 5
+    private var key: String { session.profile.userID.uuidString + "|" + query }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if resultKey != key {
+                ProgressView().frame(maxWidth: .infinity, minHeight: 60)
+            } else {
+                if !planMatches.isEmpty { planSection }
+                if !workoutMatches.isEmpty || !runningMatches.isEmpty { workoutSection }
+                if !exerciseMatches.isEmpty { exerciseSection }
+                if !routeMatches.isEmpty || routeLoading || routeUnavailable { routeSection }
+                if loading {
+                    ProgressView().frame(maxWidth: .infinity)
+                } else if planMatches.isEmpty && workoutMatches.isEmpty && runningMatches.isEmpty &&
+                            exerciseMatches.isEmpty && routeMatches.isEmpty && !routeUnavailable {
+                    ContentUnavailableView(tr("No results", "Ingen treff"),
+                        systemImage: "magnifyingglass",
+                        description: Text(tr("Try another search term.", "Prøv et annet søkeord.")))
+                }
+            }
+        }
+        .task(id: key) { await search(query: query, key: key) }
+        .accessibilityIdentifier("athlth-library-hub-results")
+    }
+
+    private var planSection: some View {
+        section(tr("Training plans", "Treningsplaner"), count: planMatches.count) {
+            ATHLTHStudioLibraryDetailWorkspace { ATHLTHUnifiedPlansLibraryView(initialQuery: query) }
+        } rows: {
+            ForEach(planMatches.prefix(limit)) { entry in
+                NavigationLink { TrainingPlanCatalogDetailView(entry: entry) } label: {
+                    resultRow(entry.title, detail: "\(entry.durationWeeks) " + tr("weeks", "uker"), icon: "calendar")
+                }
+            }
+        }
+    }
+
+    private var workoutSection: some View {
+        section(tr("Workouts", "Treningsøkter"), count: workoutMatches.count + runningMatches.count) {
+            ATHLTHUnifiedWorkoutsLibraryView(onStartRunning: onStartRunning, initialQuery: query)
+        } rows: {
+            ForEach(workoutMatches.prefix(limit)) { entry in
+                NavigationLink { WorkoutTemplateDetailView(entry: entry) } label: {
+                    resultRow(entry.title, detail: entry.localizedCategoryTitle, icon: entry.systemImage)
+                }
+            }
+            ForEach(runningMatches.prefix(max(0, limit - workoutMatches.count))) { entry in
+                NavigationLink {
+                    RunningWorkoutDetailView(workout: entry, selectionTitle: nil, onSelect: nil, onStart: onStartRunning)
+                } label: {
+                    resultRow(entry.title, detail: tr("Running", "Løping"), icon: "figure.run")
+                }
+            }
+        }
+    }
+
+    private var exerciseSection: some View {
+        section(tr("Exercises", "Øvelser"), count: exerciseMatches.count) {
+            ExerciseLibraryView(source: .library, initialQuery: query)
+        } rows: {
+            ForEach(exerciseMatches.prefix(limit)) { entry in
+                NavigationLink { ExerciseDetailView(entry: entry, selectionTitle: nil, onSelect: nil) } label: {
+                    resultRow(library.localizedExerciseName(entry), detail: "", icon: "dumbbell")
+                }
+            }
+        }
+    }
+
+    private var routeSection: some View {
+        section(tr("Routes", "Ruter"), count: routeMatches.count) {
+            ATHLTHStudioLibraryDetailWorkspace { RouteLibraryListView(source: .database, initialQuery: query) }
+        } rows: {
+            ForEach(routeMatches.prefix(limit)) { entry in
+                NavigationLink { RouteLibraryDetailLoader(routeID: entry.id, sourceType: "public_trail") } label: {
+                    resultRow(entry.title, detail: entry.distanceKilometers.formatted(.number.precision(.fractionLength(0...1))) + " km", icon: "map")
+                }
+            }
+            if routeLoading { ProgressView().frame(maxWidth: .infinity, minHeight: 44) }
+            if routeUnavailable {
+                NavigationLink { RouteLibraryListView(source: .database, initialQuery: query) } label: {
+                    resultRow(tr("Search routes", "Søk i ruter"),
+                              detail: tr("Route search is temporarily unavailable.", "Rutesøk er midlertidig utilgjengelig."), icon: "map")
+                }
+            }
+        }
+    }
+
+    private func section<More: View, Rows: View>(_ title: String, count: Int,
+        @ViewBuilder more: () -> More, @ViewBuilder rows: () -> Rows) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(title).font(.system(.title3, design: .serif).weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if count > limit {
+                    NavigationLink { more() } label: {
+                        Text(tr("See all", "Se alle")).font(.subheadline.weight(.medium))
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk).frame(minHeight: 44)
+                    }
+                }
+            }
+            VStack(spacing: 2, content: rows).padding(.horizontal, 12)
+                .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 15))
+        }
+    }
+
+    private func resultRow(_ title: String, detail: String, icon: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .frame(width: 32).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.ink)
+                if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk) }
+            }
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right").font(.caption)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk).accessibilityHidden(true)
+        }
+        .padding(.vertical, 6).frame(minHeight: 48).contentShape(Rectangle())
+    }
+
+    @MainActor
+    private func projectLocal(_ query: String) {
+        let needle = ATHLTHWorkoutSearch.normalized(query)
+        guard !needle.isEmpty else {
+            planMatches = []; workoutMatches = []; runningMatches = []; exerciseMatches = []
+            return
+        }
+        planMatches = plans.entries.filter {
+            ATHLTHWorkoutSearch.matches(query, texts: [$0.title, $0.summary, $0.goal,
+                $0.level, $0.categoryTitle, $0.tags.joined(separator: " ")])
+        }.sorted { rank($0.title, before: $1.title, needle: needle) }
+        let catalog = WorkoutTemplateCatalogStore.shared
+        workoutMatches = catalog.entries.filter { catalog.matchesSearch($0, normalizedNeedle: needle) }
+            .sorted { rank($0.title, before: $1.title, needle: needle) }
+        let existingTitles = Set(workoutMatches.map { ATHLTHWorkoutSearch.normalized($0.title) })
+        runningMatches = RunningWorkoutLibraryStore.builtInTemplates.filter {
+            !existingTitles.contains(ATHLTHWorkoutSearch.normalized($0.title)) &&
+                ATHLTHWorkoutSearch.matches(query, texts: [$0.title])
+        }.sorted { rank($0.title, before: $1.title, needle: needle) }
+        exerciseMatches = library.search(query: query).filter { $0.source != .custom }
+    }
+
+    private func rank(_ lhs: String, before rhs: String, needle: String) -> Bool {
+        func score(_ title: String) -> Int {
+            let normalized = ATHLTHWorkoutSearch.normalized(title)
+            if normalized == needle { return 0 }
+            if normalized.hasPrefix(needle) { return 1 }
+            if normalized.contains(needle) { return 2 }
+            return 3
+        }
+        let left = score(lhs), right = score(rhs)
+        return left == right ? lhs.localizedStandardCompare(rhs) == .orderedAscending : left < right
+    }
+
+    @MainActor
+    private func search(query: String, key requestKey: String) async {
+        do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+        guard !Task.isCancelled, requestKey == key else { return }
+        routeMatches = []; routeUnavailable = false; routeLoading = true; loading = true
+        projectLocal(query)
+        resultKey = requestKey
+        async let planRefresh: Void = plans.refresh()
+        async let workoutRefresh: Void = WorkoutTemplateCatalogStore.shared.refresh()
+        async let exerciseRefresh: Void = library.refresh()
+        do {
+            let params = RouteCatalogSearchParameters(
+                p_query: String(query.prefix(200)), p_sort: "Name A–Z",
+                p_length: 0, p_latitude: nil, p_longitude: nil, p_offset: 0,
+                p_friends_only: false, p_min_length: 0, p_max_length: 1000)
+            let page: [RouteLibraryEntry] = try await SupabaseEnvironment.client
+                .rpc("search_athlth_route_library", params: params).execute().value
+            if !Task.isCancelled, requestKey == key { routeMatches = page.filter { $0.isPublicTrail } }
+        } catch {
+            if !Task.isCancelled, requestKey == key { routeUnavailable = true }
+        }
+        if !Task.isCancelled, requestKey == key { routeLoading = false }
+        _ = await (planRefresh, workoutRefresh, exerciseRefresh)
+        guard !Task.isCancelled, requestKey == key else { return }
+        projectLocal(query)
+        loading = false
+    }
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+}
 
 /// Marketplace uses the same account-scoped display preference and lightweight
 /// paged library layout. It never loads private training backup documents.
@@ -2131,13 +2316,38 @@ private struct ATHLTHMarketplacePublishView: View {
     }
 }
 
+/// Small, memory-pressure-aware cache for the bundled hub artworks.
+@MainActor
+private final class LibraryHubArtworkCache {
+    static let shared = LibraryHubArtworkCache()
+    private let images = NSCache<NSString, UIImage>()
+
+    private init() {
+        images.countLimit = 8
+        images.totalCostLimit = 16 * 1024 * 1024
+    }
+
+    func image(named name: String) -> UIImage? {
+        let key = name as NSString
+        if let existing = images.object(forKey: key) { return existing }
+        guard let source = UIImage(named: name) else { return nil }
+        let width = min(source.size.width * source.scale, 1200)
+        let height = width * source.size.height / max(1, source.size.width)
+        let thumbnail = source.preparingThumbnail(of: CGSize(width: width, height: height)) ?? source
+        let cost = Int(thumbnail.size.width * thumbnail.scale * thumbnail.size.height * thumbnail.scale * 4)
+        images.setObject(thumbnail, forKey: key, cost: cost)
+        return thumbnail
+    }
+}
+
 private struct LibraryHubArtwork: View {
     let name: String
     let height: CGFloat
 
     var body: some View {
         GeometryReader { geometry in
-            Image(name)
+            let image = LibraryHubArtworkCache.shared.image(named: name)
+            (image.map { Image(uiImage: $0) } ?? Image(name))
                 .resizable()
                 .scaledToFill()
                 .frame(width: geometry.size.width, height: geometry.size.height)
