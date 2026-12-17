@@ -3763,7 +3763,7 @@ struct AroundYouExploreView: View {
 
     private var mapSearchRoutes: [TrainingRoute] {
         var seen = Set<UUID>()
-        return (session.savedRoutes + nearbyRoutes.map(\.trainingRoute))
+        return ((selectedRoute.map { [$0] } ?? []) + session.savedRoutes + nearbyRoutes.map(\.trainingRoute))
             .filter { seen.insert($0.id).inserted }
     }
 
@@ -4493,6 +4493,7 @@ private struct ExploreMapSearchView: View {
     let onRoute: (TrainingRoute) -> Void
     let onPlace: (MKMapItem) -> Void
     @State private var query = ""
+    @State private var placeQuery = ""
     @State private var searchingPlaces = false
     @State private var places: [MKMapItem] = []
     @State private var searching = false
@@ -4530,8 +4531,10 @@ private struct ExploreMapSearchView: View {
                                 if let estimates = ATHLTHExploreRouteMapPolicy.estimatedTimes(
                                     distanceKilometers: route.distanceKilometers, publicWalkSeconds: nil, publicRunSeconds: nil) {
                                     Text(ATHLTHLocalization.choose(english: "Estimated", norwegian: "Estimert") +
-                                         " · " + String(Int((estimates.walk / 60).rounded())) + " min 🚶 · " +
-                                         String(Int((estimates.run / 60).rounded())) + " min 🏃")
+                                         " · " + ATHLTHLocalization.choose(english: "Walk", norwegian: "Gå") +
+                                         " " + String(Int((estimates.walk / 60).rounded())) + " min · " +
+                                         ATHLTHLocalization.choose(english: "Run", norwegian: "Løp") +
+                                         " " + String(Int((estimates.run / 60).rounded())) + " min")
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                             }
@@ -4579,7 +4582,7 @@ private struct ExploreMapSearchView: View {
                     if searching { ProgressView() }
                     else if searchFailed { Text(ATHLTHLocalization.choose(english: "Search unavailable. Try again.", norwegian: "Søket er utilgjengelig. Prøv igjen.")) }
                     else if !allowNetwork { Text(ATHLTHLocalization.choose(english: "Place search is unavailable in preview", norwegian: "Stedssøk er utilgjengelig i forhåndsvisning")).foregroundStyle(.secondary) }
-                    else if query.trimmingCharacters(in: .whitespacesAndNewlines).count < 3 { Text(ATHLTHLocalization.choose(english: "Enter at least three characters", norwegian: "Skriv minst tre tegn")).foregroundStyle(.secondary) }
+                    else if placeQuery.trimmingCharacters(in: .whitespacesAndNewlines).count < 3 { Text(ATHLTHLocalization.choose(english: "Enter at least three characters", norwegian: "Skriv minst tre tegn")).foregroundStyle(.secondary) }
                     else if places.isEmpty { Text(ATHLTHLocalization.choose(english: "No places found", norwegian: "Ingen steder funnet")).foregroundStyle(.secondary) }
                     ForEach(Array(places.enumerated()), id: \.offset) { entry in
                         Button {
@@ -4597,19 +4600,20 @@ private struct ExploreMapSearchView: View {
                 }
                 }
             }
-            .searchable(text: $query, prompt: searchingPlaces
+            .searchable(text: searchingPlaces ? $placeQuery : $query, prompt: searchingPlaces
                 ? ATHLTHLocalization.choose(english: "Place or address", norwegian: "Sted eller adresse")
                 : ATHLTHLocalization.choose(english: "Route name", norwegian: "Rutenavn"))
             .navigationTitle(ATHLTHLocalization.choose(english: "Explore", norwegian: "Utforsk"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) {
                 Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) { dismiss() }
+                    .accessibilityIdentifier("athlth-explore-search-close")
             } }
-            .task(id: "\(searchingPlaces)|\(query)") {
+            .task(id: "\(searchingPlaces)|\(placeQuery)") {
                 places = []
                 searchFailed = false
                 searching = false
-                let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                let term = placeQuery.trimmingCharacters(in: .whitespacesAndNewlines)
                 // Private route titles stay on device. Only the explicitly
                 // selected place-search mode sends the entered text to MapKit.
                 guard searchingPlaces, allowNetwork, term.count >= 3 else { return }
