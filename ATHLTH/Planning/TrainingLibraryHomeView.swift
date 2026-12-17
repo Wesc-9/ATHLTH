@@ -520,7 +520,7 @@ private struct ATHLTHLibraryHubSearchResults: View {
                     .foregroundStyle(ATHLTHPlanDesign.ink).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if count > limit {
-                    NavigationLink { more() } label: {
+                    NavigationLink(destination: more()) {
                         Text(tr("See all", "Se alle")).font(.subheadline.weight(.medium))
                             .foregroundStyle(ATHLTHPlanDesign.accentInk).frame(minHeight: 44)
                     }
@@ -2345,8 +2345,8 @@ private struct LibraryHubArtwork: View {
     let height: CGFloat
 
     var body: some View {
-        GeometryReader { geometry in
-            let image = LibraryHubArtworkCache.shared.image(named: name)
+        let image = LibraryHubArtworkCache.shared.image(named: name)
+        return GeometryReader { geometry in
             (image.map { Image(uiImage: $0) } ?? Image(name))
                 .resizable()
                 .scaledToFill()
