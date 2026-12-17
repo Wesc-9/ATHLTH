@@ -8038,6 +8038,13 @@ struct ATHLTHTrainView: View {
         social.prepareForAnotherWorkout()
         pendingPlannedEnduranceWorkout = nil
 
+        // The Home Free Training shortcut shares Train's existing iPhone
+        // open-timer entry; explicit Watch launches retain native handoff.
+        if category == .freeTraining && device == .iPhone {
+            startFreeTrainingQuick()
+            return
+        }
+
         if category == .sports || category == .freeTraining || category == .custom {
             var configuration = CustomQuickWorkoutConfiguration.openTimed(
                 activity: category == .sports ? .sports : .other
