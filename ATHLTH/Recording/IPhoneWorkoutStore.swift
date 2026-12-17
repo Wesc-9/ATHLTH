@@ -743,7 +743,6 @@ final class IPhoneWorkoutStore:
 
     private let speechSynthesizer =
         AVSpeechSynthesizer()
-    private let azureCoachSpeech = ATHLTHAzureWorkoutSpeech()
     private let audioOwner = "phone-workout-\(UUID().uuidString)"
     private var localSpeechWatchdog: Task<Void, Never>?
     private var guidancePriorityGate =
@@ -753,7 +752,7 @@ final class IPhoneWorkoutStore:
         utterance: AVSpeechUtterance, event: ATHLTHCoachEvent
     )?
     // The "last spoken" action must reflect actual audio, not a queued
-    // Azure synthesis request or an AVSpeech utterance never played.
+    // queued AVSpeech utterance that never played.
     private var coachPlaybackGeneration = UUID()
     private var pendingLocalCoachReplay: (
         utterance: AVSpeechUtterance,
@@ -3802,7 +3801,6 @@ final class IPhoneWorkoutStore:
         coachSpeechPaused = false
         coachReplayMemory.reset()
         lastCoachMessage = nil
-        azureCoachSpeech.stop()
         speechSynthesizer.stopSpeaking(
             at: .immediate
         )
@@ -5066,13 +5064,12 @@ final class IPhoneWorkoutStore:
         criticalCountdownKey = key
         criticalCountdownEndsAt = deadline
         coachCueQueue.reset()
-        // A second-accurate countdown supersedes any previous asynchronous
-        // Azure response or local cue; stale callbacks must not create a
+        // A second-accurate countdown supersedes any previous local cue;
+        // stale callbacks must not create a
         // false spoken receipt or consume the next interval's voice gate.
         coachPlaybackGeneration = UUID()
         pendingLocalCoachReplay = nil
         pendingLocalCoachEvent = nil
-        azureCoachSpeech.stop()
         speechSynthesizer.stopSpeaking(at: .immediate)
         guidancePriorityGate.voiceDidFinish()
         let utterance = AVSpeechUtterance(string: String(number))
@@ -5950,8 +5947,7 @@ final class IPhoneWorkoutStore:
                 .voiceDecision(
                     for: priority,
                     isSpeaking:
-                        speechSynthesizer.isSpeaking ||
-                        azureCoachSpeech.isBusy,
+                        speechSynthesizer.isSpeaking,
                     quietPeriodSeconds:
                         configuration
                             .resolvedGuidanceQuietPeriodSeconds
@@ -5974,7 +5970,6 @@ final class IPhoneWorkoutStore:
             coachPlaybackGeneration = UUID()
             pendingLocalCoachReplay = nil
             pendingLocalCoachEvent = nil
-            azureCoachSpeech.stop()
             speechSynthesizer
                 .stopSpeaking(
                     at: .immediate
@@ -6011,67 +6006,16 @@ final class IPhoneWorkoutStore:
             configuration
                 .resolvedSpeechVolume
 
-        let routedToAzure = azureCoachSpeech.begin(
-            spokenPhrase,
-            voiceIdentifier: configuration.voiceIdentifier,
-            duckMusic: configuration.shouldDuckOtherAudio,
-            muteMusic: configuration.shouldMuteOtherAudio,
-            shouldStart: { [weak self] in
-                guard let self, self.active != nil,
-                      self.coachPlaybackGeneration == generation,
-                      ATHLTHCoachVoicePausePolicy.allowsSpeech(
-                          coachEnabled: self.active?.audioCoachConfiguration?.enabled == true,
-                          speechPaused: self.coachSpeechPaused, priority: priority
-                      ) else { return false }
-                guard let event else { return true }
-                return event.isFresh() && (event.runningStepIndex == nil ||
-                    event.runningStepIndex == self.currentCoachRunningStepIndex)
-            },
-            onFallback: { [weak self] in
-                guard let self,
-                      self.coachPlaybackGeneration == generation,
-                      self.active != nil,
-                      !self.coachSpeechPaused else { return }
-                guard self.activatePhoneCoachSpeech(configuration) else { return }
-                self.pendingLocalCoachEvent = event.map {
-                    (utterance: utterance, event: $0)
-                }
-                self.pendingLocalCoachReplay = (
-                    utterance, spokenPhrase, priority,
-                    rememberForReplay, generation
-                )
-                self.speechSynthesizer.speak(utterance)
-                self.watchLocalCoachSpeech(utterance)
-            },
-            // Standalone iPhone speech has its own local event ledger.
-            onStarted: { [weak self] in
-                guard let self,
-                      self.coachPlaybackGeneration == generation else { return }
-                if let event { self.markLocalCoachEventStarted(event) }
-                self.confirmLocalCoachReplay(
-                    spokenPhrase, priority: priority,
-                    remember: rememberForReplay
-                )
-            },
-            onFinished: { [weak self] in
-                guard let self,
-                      self.coachPlaybackGeneration == generation else { return }
-                self.guidancePriorityGate.voiceDidFinish()
-                self.deliverNextQueuedCoachCue()
-            }
-        )
-        if !routedToAzure {
-            guard activatePhoneCoachSpeech(configuration) else { return }
-            pendingLocalCoachEvent = event.map {
-                (utterance: utterance, event: $0)
-            }
-            pendingLocalCoachReplay = (
-                utterance, spokenPhrase, priority,
-                rememberForReplay, generation
-            )
-            speechSynthesizer.speak(utterance)
-            watchLocalCoachSpeech(utterance)
+        guard activatePhoneCoachSpeech(configuration) else { return }
+        pendingLocalCoachEvent = event.map {
+            (utterance: utterance, event: $0)
         }
+        pendingLocalCoachReplay = (
+            utterance, spokenPhrase, priority,
+            rememberForReplay, generation
+        )
+        speechSynthesizer.speak(utterance)
+        watchLocalCoachSpeech(utterance)
     }
 
     private func confirmLocalCoachReplay(
@@ -6101,7 +6045,6 @@ final class IPhoneWorkoutStore:
     private func deliverNextQueuedCoachCue() {
         coachCueQueue.discardObsoleteRunningSteps(currentIndex: currentCoachRunningStepIndex)
         guard !speechSynthesizer.isSpeaking,
-              !azureCoachSpeech.isBusy,
               let next = coachCueQueue.popNext()
         else { return }
         speak(
@@ -6138,8 +6081,7 @@ final class IPhoneWorkoutStore:
                 do { try await Task.sleep(for: .seconds(1)) }
                 catch { return }
                 guard let self, !Task.isCancelled else { return }
-                if !self.speechSynthesizer.isSpeaking &&
-                    !self.azureCoachSpeech.isBusy {
+                if !self.speechSynthesizer.isSpeaking {
                     self.localSpeechWatchdog = nil
                     ATHLTHSpokenAudioSession.deactivate(owner: self.audioOwner)
                     self.guidancePriorityGate.voiceDidFinish()
@@ -6147,8 +6089,7 @@ final class IPhoneWorkoutStore:
                     return
                 }
             }
-            guard let self, !Task.isCancelled,
-                  !self.azureCoachSpeech.isBusy else { return }
+            guard let self, !Task.isCancelled else { return }
             self.speechSynthesizer.stopSpeaking(at: .immediate)
             self.localSpeechWatchdog = nil
             ATHLTHSpokenAudioSession.deactivate(owner: self.audioOwner)
@@ -6164,7 +6105,6 @@ final class IPhoneWorkoutStore:
         pendingLocalCoachEvent = nil
         localSpeechWatchdog?.cancel()
         localSpeechWatchdog = nil
-        azureCoachSpeech.stop()
         speechSynthesizer.stopSpeaking(
             at: .immediate
         )
@@ -6225,11 +6165,8 @@ final class IPhoneWorkoutStore:
             }) == true {
                 self.pendingLocalCoachEvent = nil
             }
-            guard !self.speechSynthesizer.isSpeaking,
-                  !self.azureCoachSpeech.isBusy
-            else {
-                // A delayed AVSpeechSynthesizer completion must not release
-                // the audio session while a newer Azure cue is playing.
+            guard !self.speechSynthesizer.isSpeaking else {
+                // Do not release the audio session while a newer cue is playing.
                 return
             }
 
@@ -6260,11 +6197,8 @@ final class IPhoneWorkoutStore:
             }) == true {
                 self.pendingLocalCoachEvent = nil
             }
-            guard !self.speechSynthesizer.isSpeaking,
-                  !self.azureCoachSpeech.isBusy
-            else {
-                // A delayed AVSpeechSynthesizer completion must not release
-                // the audio session while a newer Azure cue is playing.
+            guard !self.speechSynthesizer.isSpeaking else {
+                // Do not release the audio session while a newer cue is playing.
                 return
             }
 
