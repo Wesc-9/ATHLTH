@@ -4385,7 +4385,11 @@ private struct MessageBubble: View {
                                             in: RoundedRectangle(cornerRadius: 10))
                             }.buttonStyle(.plain).disabled(replyOriginal == nil)
                         }
-                        Text(body).font(.body)
+                        if let activityID = ATHLTHSharedActivityReference.parse(body) {
+                            ATHLTHSharedActivityMessageLink(activityID: activityID)
+                        } else {
+                            Text(body).font(.body)
+                        }
                     }
                         .foregroundStyle(
                             isMine

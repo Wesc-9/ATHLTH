@@ -1771,6 +1771,7 @@ private struct HomeCompactActivityEngagementRow:
     var showsShare = false
 
     @State private var showingComments = false
+    @State private var showingForward = false
     @State private var pendingLiked: Bool?
     @State private var isSendingLike = false
 
@@ -1879,14 +1880,14 @@ private struct HomeCompactActivityEngagementRow:
             .disabled(current == nil)
 
             Spacer(minLength: 0)
-            // A friends-only post must not be forwarded to an external app.
-            if showsShare, let current, current.activity.visibility == "public" {
-                ShareLink(item: current.activity.title) {
-                    Image(systemName: "square.and.arrow.up")
+            if showsShare, let current, ["friends", "public"].contains(current.activity.visibility) {
+                Button { showingForward = true } label: {
+                    Image(systemName: "paperplane")
                         .foregroundStyle(ATHLTHTheme.mutedText)
-                        .frame(width: 44, height: 38)
+                        .frame(width: 44, height: 44)
                 }
-                .accessibilityLabel(ATHLTHLocalization.choose(english: "Share activity title", norwegian: "Del aktivitetstittel"))
+                .buttonStyle(.plain)
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Send activity in a message", norwegian: "Send aktivitet i melding"))
             }
         }
         .font(
@@ -1914,9 +1915,190 @@ private struct HomeCompactActivityEngagementRow:
                 )
             }
         }
+        .sheet(isPresented: $showingForward) {
+            if let currentItem { ATHLTHActivityForwardSheet(activityID: currentItem.id) }
+        }
         .accessibilityElement(
             children: .contain
         )
+    }
+}
+
+/// The message contains a reference only: never copy workout details, names,
+/// health information or route metadata into a recipient's permanent chat.
+enum ATHLTHSharedActivityReference {
+    private static let prefix = "ATHLTH-ACTIVITY:"
+    static func body(for id: UUID) -> String { prefix + id.uuidString }
+    static func parse(_ body: String) -> UUID? {
+        guard body.hasPrefix(prefix) else { return nil }
+        let value = String(body.dropFirst(prefix.count))
+        guard value.count == 36 else { return nil }
+        return UUID(uuidString: value)
+    }
+
+    @MainActor
+    static func authorized(_ item: SocialFeedItem, social: SocialStore, owner: UUID) -> Bool {
+        guard social.currentUserID == owner, item.actor.userID == item.activity.actorID,
+              ["friends", "public"].contains(item.activity.visibility),
+              !social.isMuted(item.actor.userID),
+              !social.blockedUsers.contains(where: { $0.profile.userID == item.actor.userID })
+        else { return false }
+        return item.actor.userID == owner || item.activity.visibility == "public" ||
+            social.isMutualFollow(item.actor.userID)
+    }
+}
+
+private struct ATHLTHActivityForwardSheet: View {
+    let activityID: UUID
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var social: SocialStore
+    @EnvironmentObject private var messaging: MessagingStore
+    @State private var recipientID: UUID?
+    @State private var sending = false
+    @State private var error: String?
+    @State private var sent = false
+    private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text(tr("Only a reference is sent. The recipient must have access to the original activity.",
+                            "Kun en lenke til innlegget sendes. Mottakeren må ha tilgang til originalaktiviteten."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Section(tr("Choose friend", "Velg venn")) {
+                    ForEach(social.mutualFollows.filter { !social.isMuted($0.userID) }) { friend in
+                        Button {
+                            recipientID = friend.userID
+                        } label: {
+                            HStack {
+                                SocialAvatar(profile: friend, size: 34)
+                                Text(friend.resolvedName)
+                                Spacer()
+                                Image(systemName: recipientID == friend.userID ? "checkmark.circle.fill" : "circle")
+                            }.foregroundStyle(ATHLTHTheme.primaryText)
+                        }.buttonStyle(.plain)
+                        .disabled(sending || sent)
+                    }
+                }
+                if let error { Text(error).font(.caption).foregroundStyle(.red) }
+                if sent { Label(tr("Sent", "Sendt"), systemImage: "checkmark.circle").foregroundStyle(.green) }
+            }
+            .navigationTitle(tr("Share activity", "Del aktivitet"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Close", "Lukk")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr("Send", "Send")) { Task { await send() } }
+                        .disabled(recipientID == nil || sending || sent)
+                }
+            }
+        }
+    }
+
+    private func send() async {
+        guard !sending, !sent, let owner = social.currentUserID, messaging.currentUserID == owner,
+              let recipientID, social.isMutualFollow(recipientID), !social.isMuted(recipientID),
+              !social.blockedUsers.contains(where: { $0.profile.userID == recipientID }) else { return }
+        sending = true; error = nil
+        defer { sending = false }
+        do {
+            guard let item = try await SupabaseSocialService().loadActivityFeedItem(id: activityID),
+                  ATHLTHSharedActivityReference.authorized(item, social: social, owner: owner) else {
+                error = tr("This activity is no longer available.", "Aktiviteten er ikke lenger tilgjengelig.")
+                return
+            }
+            let conversation = try await messaging.openConversation(with: recipientID)
+            guard social.currentUserID == owner, messaging.currentUserID == owner,
+                  social.isMutualFollow(recipientID), !social.isMuted(recipientID),
+                  !social.blockedUsers.contains(where: { $0.profile.userID == recipientID }) else { return }
+            sent = await messaging.send(to: recipientID, conversationID: conversation,
+                body: ATHLTHSharedActivityReference.body(for: activityID))
+            if !sent { error = messaging.errorMessage ?? tr("Could not send.", "Kunne ikke sende.") }
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+/// Used only when a shared activity message is opened. The recipient's
+/// credentials and RLS resolve the reference, not the sender's snapshot.
+struct ATHLTHSharedActivityMessageLink: View {
+    let activityID: UUID
+    @State private var showing = false
+
+    var body: some View {
+        Button { showing = true } label: {
+            HStack(spacing: 9) {
+                Image(systemName: "figure.run.circle")
+                    .font(.title2)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(ATHLTHLocalization.choose(english: "Shared activity", norwegian: "Delt aktivitet"))
+                        .font(.subheadline.weight(.semibold))
+                    Text(ATHLTHLocalization.choose(english: "Open original", norwegian: "Åpne original"))
+                        .font(.caption)
+                }
+                Spacer(minLength: 5)
+                Image(systemName: "chevron.right").font(.caption)
+            }
+        }
+        .buttonStyle(.plain)
+        .sheet(isPresented: $showing) { ATHLTHSharedActivityReferenceSheet(activityID: activityID) }
+    }
+}
+
+private struct ATHLTHSharedActivityReferenceSheet: View {
+    let activityID: UUID
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var social: SocialStore
+    @EnvironmentObject private var session: AppSessionStore
+    @State private var item: SocialFeedItem?
+    @State private var loading = true
+    @State private var error = false
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let item, let owner = social.currentUserID, session.signedIn,
+                   session.profile.userID == owner,
+                   ATHLTHSharedActivityReference.authorized(item, social: social, owner: owner) {
+                    if item.activity.kind == "workout" {
+                        AnyView(HomeFollowingWorkoutDetailView(item: item))
+                    } else {
+                        VStack(spacing: 10) {
+                            Image(systemName: "medal").font(.largeTitle)
+                            Text(item.activity.title).font(.headline)
+                            if let subtitle = item.activity.subtitle { Text(subtitle).font(.subheadline) }
+                            HomeCompactActivityEngagementRow(item: item)
+                        }.padding()
+                    }
+                } else if loading {
+                    ProgressView()
+                } else {
+                    Text(ATHLTHLocalization.choose(english: "This activity is unavailable or you do not have access.",
+                        norwegian: "Aktiviteten er utilgjengelig, eller du har ikke tilgang."))
+                        .multilineTextAlignment(.center).padding()
+                    if error { Button(ATHLTHLocalization.choose(english: "Try again", norwegian: "Prøv igjen")) { Task { await load() } } }
+                }
+            }
+            .toolbar { ToolbarItem(placement: .confirmationAction) {
+                Button(ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig")) { dismiss() }
+            } }
+            .task(id: session.profile.userID) { await load() }
+            .onChange(of: session.signedIn) { _, signedIn in if !signedIn { item = nil; dismiss() } }
+        }
+    }
+
+    private func load() async {
+        item = nil; loading = true; error = false
+        defer { loading = false }
+        guard let owner = social.currentUserID, session.signedIn, session.profile.userID == owner else { return }
+        do {
+            let resolved = try await SupabaseSocialService().loadActivityFeedItem(id: activityID)
+            guard !Task.isCancelled, social.currentUserID == owner,
+                  let resolved, ATHLTHSharedActivityReference.authorized(resolved, social: social, owner: owner)
+            else { return }
+            item = resolved
+        } catch is CancellationError { } catch { self.error = true }
     }
 }
 
