@@ -32,6 +32,8 @@ struct ATHLTHTournamentLobbyView: View {
     var requestedSection: String? = nil
     var navigationRequest = UUID()
     var paceGate: ATHLTHCompetitionPaceGate = .unavailable
+    var changedExerciseIDs: Set<UUID> = []
+    var removedExerciseCount = 0
     let onChange: @MainActor () async -> Void
 
     @State private var tab: ATHLTHTournamentLobbyTab = .rules
@@ -499,6 +501,13 @@ struct ATHLTHTournamentLobbyView: View {
                 .background(ATHLTHArenaV3Style.panel())
             }
 
+            if !changedExerciseIDs.isEmpty || removedExerciseCount > 0 {
+                Label("Endret siden sist gjennomgåtte oppsett", systemImage: "asterisk")
+                    .font(.caption).foregroundStyle(.red)
+                if removedExerciseCount > 0 {
+                    Text("\(removedExerciseCount) øvelser fjernet").font(.caption).foregroundStyle(.secondary)
+                }
+            }
             if candidates.isEmpty {
                 Text(tournament.rulesConfirmedAt == nil
                  ? "Godkjenn regelsettet før dere kan velge øvelser."
@@ -519,15 +528,21 @@ struct ATHLTHTournamentLobbyView: View {
                                 .foregroundStyle(ATHLTHArenaV3Style.gold)
                                 .frame(width: 29)
                             VStack(alignment: .leading,spacing: 4) {
-                                Text(exerciseNames[candidate.lookupID] ??
-                                     "Øvelse")
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(ATHLTHArenaV3Style.ink)
+                                HStack(spacing: 4) {
+                                    Text(exerciseNames[candidate.lookupID] ?? "Øvelse")
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(ATHLTHArenaV3Style.ink)
+                                    if changedExerciseIDs.contains(candidate.id) {
+                                        Image(systemName: "asterisk").font(.caption2.weight(.bold))
+                                            .foregroundStyle(.red).accessibilityLabel("Endret")
+                                    }
+                                }
                                 Text(candidate.selectedPosition.map {
                                     "Øvelse \($0) · valgt"
                                 } ?? (tournament.exerciseMode == .vote
                                        ? "\(totalVotes) stemmer"
                                        : "Foreslått av " + name(candidate.suggestedBy)))
+                                    .italic(changedExerciseIDs.contains(candidate.id))
                                     .font(.caption2)
                                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
                             }
