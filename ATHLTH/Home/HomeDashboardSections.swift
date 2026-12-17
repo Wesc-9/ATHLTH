@@ -6032,10 +6032,10 @@ struct ATHLTHHomeQuickStartCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 2) {
                 Text(ATHLTHLocalization.choose(english: "Train now", norwegian: "Tren nå"))
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(ATHLTHTrainDesign.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
@@ -6101,8 +6101,8 @@ struct ATHLTHHomeQuickStartCard: View {
             Image(systemName: "square.grid.2x2")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(ATHLTHTrainDesign.bronze)
-                .frame(width: 28, height: 26)
-                .background(ATHLTHTrainDesign.canvas.opacity(0.55), in: Capsule())
+                .frame(width: 28, height: 28)
+                .background(ATHLTHTrainDesign.canvas.opacity(0.45), in: Circle())
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -6123,8 +6123,8 @@ struct ATHLTHHomeQuickStartCard: View {
             Image(systemName: selectedDevice == .appleWatch ? "applewatch" : "iphone")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(ATHLTHTrainDesign.bronze)
-                .frame(width: 28, height: 26)
-                .background(ATHLTHTrainDesign.canvas.opacity(0.55), in: Capsule())
+                .frame(width: 28, height: 28)
+                .background(ATHLTHTrainDesign.canvas.opacity(0.45), in: Circle())
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -6148,14 +6148,20 @@ struct ATHLTHHomeQuickStartCard: View {
     }
 
     private func shortcut(title: String, icon: String) -> some View {
-        HStack(spacing: 7) {
+        let midnight = ATHLTHTheme.isMidnight
+        let base = midnight ? Color(red: 0.10, green: 0.17, blue: 0.24)
+            : Color(red: 0.25, green: 0.20, blue: 0.15)
+        let highlight = midnight ? Color(red: 0.19, green: 0.27, blue: 0.35)
+            : Color(red: 0.36, green: 0.29, blue: 0.21)
+        let champagne = Color(red: 0.94, green: 0.86, blue: 0.70)
+        return HStack(spacing: 7) {
             Image(systemName: icon)
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(midnight ? Color.white.opacity(0.92) : champagne)
                 .accessibilityHidden(true)
             Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(ATHLTHTrainDesign.ink)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 .minimumScaleFactor(0.85)
                 .fixedSize(horizontal: false, vertical: true)
@@ -6163,14 +6169,23 @@ struct ATHLTHHomeQuickStartCard: View {
             Spacer(minLength: 2)
             Image(systemName: "arrow.right")
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .foregroundStyle(.white.opacity(0.76))
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .background(ATHLTHTrainDesign.canvas.opacity(0.65),
-                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(LinearGradient(colors: [highlight, base],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(LinearGradient(colors: [.white.opacity(0.20), .white.opacity(0.035)],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.7)
+                .allowsHitTesting(false)
+        }
         .contentShape(Rectangle())
     }
 }
