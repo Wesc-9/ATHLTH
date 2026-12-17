@@ -1,5 +1,6 @@
 import SwiftUI
 import MapKit
+import CryptoKit
 
 /// One visual language for Train Together discovery, scheduling, invitations,
 /// lobby, live progress, meetup and chat. Presentation-only; no state changes.
@@ -508,6 +509,48 @@ enum ATHLTHLobbyReadCursor {
     }
 }
 
+/// Store only recipe fingerprints, never workout descriptions or chat bodies.
+struct ATHLTHLobbyRecipeReview: Codable, Equatable {
+    let revision: Int
+    let fingerprints: [String]
+
+    static func make(revision: Int, blocks: [WorkoutTemplateBlock]) -> Self? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        var fingerprints: [String] = []
+        for block in blocks {
+            guard let data = try? encoder.encode(block) else { return nil }
+            fingerprints.append(digest(data))
+        }
+        return Self(revision: revision, fingerprints: fingerprints)
+    }
+
+    static func digest(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    func changes(from previous: Self?) -> (indices: Set<Int>, removed: Int) {
+        guard let previous, previous.revision < revision else { return ([], 0) }
+        let old = previous.fingerprints
+        return (Set(fingerprints.indices.filter { !old.indices.contains($0) || old[$0] != fingerprints[$0] }),
+                max(0, old.count - fingerprints.count))
+    }
+}
+
+enum ATHLTHLobbyReviewCache {
+    private static func key(room: UUID, viewer: UUID, competition: Bool) -> String {
+        "athlth.lobby.review." + (competition ? "competition." : "together.") + viewer.uuidString + "." + room.uuidString
+    }
+    static func load<Value: Decodable>(_ type: Value.Type, room: UUID, viewer: UUID, competition: Bool) -> Value? {
+        guard let data = UserDefaults.standard.data(forKey: key(room: room, viewer: viewer, competition: competition)) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+    static func save<Value: Encodable>(_ value: Value, room: UUID, viewer: UUID, competition: Bool) {
+        guard let data = try? JSONEncoder().encode(value) else { return }
+        UserDefaults.standard.set(data, forKey: key(room: room, viewer: viewer, competition: competition))
+    }
+}
+
 struct ATHLTHLobbyShortcutLabel: View {
     let title: String
     let symbol: String
@@ -612,7 +655,7 @@ struct ATHLTHLobbyStatusCard: View {
                     .foregroundStyle(phase == .cancelled ? Color.red : phase == .completed ? Color.green : ATHLTHTrainTogetherDesign.ink)
                 Spacer()
                 Image(systemName: phase.symbol).font(compactSharedStyle ? .body.weight(.medium) : .title2)
-                    .foregroundStyle(phase == .cancelled ? Color.red : ATHLTHTrainTogetherDesign.accent)
+                    .foregroundStyle(phase == .cancelled ? Color.red : phase == .completed ? Color.green : ATHLTHTrainTogetherDesign.accent)
             }
             if phase == .cancelled {
                 HStack(spacing: 0) {
