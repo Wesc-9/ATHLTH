@@ -4205,7 +4205,7 @@ struct ATHLTHClubRosterView: View {
                 Button("Opprett Arena-oppgjør", systemImage: "bolt") {
                     Task { await prepareArenaEvent(club.id) }
                 }.disabled(busy)
-                Text("Bruker avtalt øvelse, låste lag og planlagt start. Deltakerne må fortsatt godta Arena-reglene og gjøre seg klare.")
+                Text("Bruker avtalt øvelse, låste lag og planlagt start. Alle må godta Arena-reglene. Uteblitt oppmøte registreres som stryk når øvelsesfristen utløper.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Button("Koble til eksisterende Arena-oppgjør", systemImage: "link") {
@@ -4267,7 +4267,7 @@ struct ATHLTHClubRosterView: View {
         }
     }
     @MainActor private func refreshResult() async {
-        guard session.signedIn else { link = nil; result = nil; return }
+        guard session.signedIn else { link = nil; result = nil; schedule = nil; representedClubID = nil; return }
         let account = session.profile.userID
         do {
             let snapshot: ATHLTHClubScheduleSnapshot = try await SupabaseEnvironment.client
@@ -4287,7 +4287,11 @@ struct ATHLTHClubRosterView: View {
                 result = snapshot
             } else { result = nil }
             resultError = false
-        } catch { if account == session.profile.userID && !Task.isCancelled { resultError = true } }
+        } catch {
+            if account == session.profile.userID && !Task.isCancelled {
+                result = nil; resultError = true
+            }
+        }
     }
     @MainActor private func prepareArenaEvent(_ club: UUID) async {
         guard !busy, link == nil else { return }
