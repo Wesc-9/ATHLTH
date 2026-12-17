@@ -351,7 +351,8 @@ struct ATHLTHCompetitionEntryView: View {
 
     /// Shared original 3.3.0 artwork, also used as a noninteractive setup preview.
     static func compactArtworkCard(artwork: String, participants: String, symbol: String,
-                                   title: String, subtitle: String, showsArrow: Bool = true) -> some View {
+                                   title: String, subtitle: String, showsArrow: Bool = true,
+                                   selected: Bool? = nil) -> some View {
         ZStack(alignment: .bottomLeading) {
             GeometryReader { geometry in
                 Image(artwork)
@@ -380,7 +381,14 @@ struct ATHLTHCompetitionEntryView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                if showsArrow {
+                if let selected {
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 23, weight: .medium))
+                        .foregroundStyle(.white)
+                        .frame(width: 34, height: 34)
+                        .background(.black.opacity(0.28), in: Circle())
+                        .accessibilityHidden(true)
+                } else if showsArrow {
                     Image(systemName: "arrow.up.right")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(.white)
@@ -396,7 +404,8 @@ struct ATHLTHCompetitionEntryView: View {
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(.white.opacity(0.15), lineWidth: 1)
+                .strokeBorder(selected == true ? ATHLTHTrainDesign.bronze : Color.white.opacity(0.15),
+                              lineWidth: selected == true ? 2 : 1)
                 .allowsHitTesting(false)
         }
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))

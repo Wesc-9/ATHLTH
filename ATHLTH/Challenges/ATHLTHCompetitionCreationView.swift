@@ -567,15 +567,21 @@ struct ATHLTHCompetitionCreationView: View {
                                     restoredRuleScrollID = nil
                                     liveRuleCheckpoint.reset()
                                 } label: {
-                                    HStack {
-                                        Label(item.title, systemImage: item.symbol)
-                                        Spacer()
-                                        Image(systemName: format == item ? "checkmark.circle.fill" : "circle")
-                                    }
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                                    .padding(12).athlthTrainEditorialCard(compact: true, selected: format == item)
-                                }.buttonStyle(.plain)
+                                    ATHLTHCompetitionEntryView.compactArtworkCard(
+                                        artwork: ATHLTHCompetitionEntryView.artworkName(for: item),
+                                        participants: item == .duel ? "2 deltakere" :
+                                            "Minst \(ATHLTHCompetitionCreationPolicy.minOpponents(item) + 1) deltakere",
+                                        symbol: item.symbol,
+                                        title: item.title,
+                                        subtitle: item.subtitle,
+                                        showsArrow: false,
+                                        selected: format == item
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(Text(item.title + ", " + item.subtitle))
+                                .accessibilityAddTraits(format == item ? .isSelected : [])
+                                .accessibilityIdentifier("athlth-competition-setup-format-\(item.rawValue)")
                             }
                         }
                     }
