@@ -691,8 +691,21 @@ struct ATHLTHWorkoutCompactOutlineView: View {
         return " · " + durations.map { ATHLTHWorkoutCompactOutline.timeText($0) }.joined(separator: " / ")
     }
 
+    private func changedExerciseRow(_ row: ATHLTHWorkoutSelectionOverview.Row) -> Bool {
+        guard !changedStepIndices.isEmpty else { return false }
+        return changedStepIndices.contains { index in
+            guard blocks.indices.contains(index) else { return false }
+            let source = blocks[index]
+            return row.steps.contains { step in
+                if let stableID = source.measurementStepID, step.measurementStepID == stableID { return true }
+                return step.editorDragID == source.editorDragID || step == source
+            }
+        }
+    }
+
     private func exerciseRow(_ row: ATHLTHWorkoutSelectionOverview.Row) -> some View {
-        HStack(alignment: .top, spacing: 9) {
+        let changed = changedExerciseRow(row)
+        return HStack(alignment: .top, spacing: 9) {
             if showsExerciseArtwork && !row.isPause {
                 ATHLTHCompactOutlineArtwork(block: row.first, routes: previewRoutes)
                     .accessibilityHidden(true)
@@ -708,10 +721,16 @@ struct ATHLTHWorkoutCompactOutlineView: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(row.title)
-                    .font(row.isPause ? .caption.weight(.medium) : .subheadline.weight(.semibold))
-                    .foregroundStyle(row.isPause ? muted : ink)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 4) {
+                    Text(row.title)
+                        .font(row.isPause ? .caption.weight(.medium) : .subheadline.weight(.semibold))
+                        .foregroundStyle(row.isPause ? muted : ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if changed {
+                        Image(systemName: "asterisk").font(.caption2.weight(.bold))
+                            .foregroundStyle(.red).accessibilityLabel(tr("Changed", "Endret"))
+                    }
+                }
                 if let round = row.first.executionRound,
                    let total = row.first.executionTotalRounds, total > 1 {
                     Text(tr("Round \(round) of \(total)", "Runde \(round) av \(total)"))
@@ -733,6 +752,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(row.prescription)
+                .italic(changed)
                 .font(.caption.weight(.semibold).monospacedDigit())
                 .foregroundStyle(row.isPause ? muted : tint)
                 .multilineTextAlignment(.trailing)
