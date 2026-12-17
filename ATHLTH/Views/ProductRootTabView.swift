@@ -1493,12 +1493,7 @@ struct ATHLTHHomeView: View {
 
     var body: some View {
         NavigationStack {
-            ATHLTHPinnedHeroLayout(
-                accent: ATHLTHTrainDesign.gold.opacity(0.16),
-                pullDownFadeBridge: true,
-                warmHomePalette: true,
-                performanceArea: .home
-            ) {
+            ATHLTHHomeScrollingLayout {
                 ZStack(alignment: .topTrailing) {
                     let activeAction = homeActiveActionTitle
                     let displayed = activeAction == nil ? homeTodayPlanWorkout : nil
@@ -1655,9 +1650,8 @@ struct ATHLTHHomeView: View {
                 .frame(maxWidth: 900)
                 .frame(maxWidth: .infinity)
             }
-            // Home should underlap the native floating tab bar just like the
-            // other root tabs. Only the scrolling sheet moves behind it; the
-            // system tab bar itself remains unchanged.
+            // The hero and feed share one scrolling surface. Keep the native
+            // floating tab bar unchanged, with content underneath it.
             .ignoresSafeArea(.container, edges: .bottom)
             // Recognize a deliberate swipe from the screen's left edge,
             // without stealing vertical scrolling or changing how the menu
