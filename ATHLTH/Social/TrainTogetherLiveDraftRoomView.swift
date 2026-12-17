@@ -658,7 +658,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             ?? tr("Name unavailable", "Navn ikke tilgjengelig")
     }
     private var canEdit: Bool {
-        guard !openedFromReady, session.signedIn, SupabaseEnvironment.client.auth.currentUser?.id == session.profile.userID,
+        guard !isRoomCancelled, !openedFromReady, session.signedIn, SupabaseEnvironment.client.auth.currentUser?.id == session.profile.userID,
               let draft = live.draft, draft.cancelledAt == nil,
               !live.isWithdrawn(sourceWorkoutID),
               draft.ownerID == session.profile.userID || draft.partnerID == session.profile.userID else { return false }
@@ -668,11 +668,36 @@ struct TrainTogetherLiveDraftRoomView: View {
         return isOwner || draft.isCollaborative
     }
 
-    private var matchingSession: SocialWorkoutSessionRecord? {
+    private var latestMatchingSession: SocialWorkoutSessionRecord? {
         social.workoutSessions.filter {
             $0.invitePayload?.workout.id == sourceWorkoutID &&
-                $0.creatorID == live.draft?.ownerID && $0.resolvedWorkoutPhase != .cancelled
+                $0.creatorID == live.draft?.ownerID
         }.max { $0.createdAt < $1.createdAt }
+    }
+
+    private var matchingSession: SocialWorkoutSessionRecord? {
+        guard let room = latestMatchingSession, room.resolvedWorkoutPhase != .cancelled else { return nil }
+        return room
+    }
+
+    private var cancelledLocalWorkout: PlannedSession? {
+        let candidates = session.standalonePlannedSessions + (fallbackWorkout.map { [$0] } ?? [])
+        return candidates.first {
+            $0.cancelledAt != nil && ($0.id == sourceWorkoutID || $0.sharedSourceSessionID == sourceWorkoutID)
+        }
+    }
+
+    private var isRoomCancelled: Bool {
+        if live.isWithdrawn(sourceWorkoutID) || live.draft?.cancelledAt != nil ||
+            live.workout?.cancelledAt != nil || cancelledLocalWorkout != nil ||
+            latestMatchingSession?.resolvedWorkoutPhase == .cancelled { return true }
+        if let draft = live.draft {
+            return PlannedWorkoutWithdrawalPolicy.cancellation(
+                in: messaging.plannedInvitationMessages[sourceWorkoutID] ?? [],
+                sourceID: sourceWorkoutID, organizerID: draft.ownerID,
+                recipientID: draft.partnerID) != nil
+        }
+        return false
     }
     private var hasEnteredWorkoutExecution: Bool {
         guard let room = matchingSession else { return false }
@@ -713,7 +738,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     private var needsApprovalAction: Bool {
-        guard let draft = live.draft, draft.cancelledAt == nil, !live.isWithdrawn(sourceWorkoutID),
+        guard !isRoomCancelled, let draft = live.draft, draft.cancelledAt == nil, !live.isWithdrawn(sourceWorkoutID),
               matchingSession?.resolvedWorkoutPhase != .completed,
               draft.ownerID == session.profile.userID || draft.partnerID == session.profile.userID else { return false }
         let mineApproved = isOwner ? draft.ownerApproved : draft.partnerApproved
@@ -739,7 +764,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     private var canTrainSolo: Bool {
-        !openedFromReady && isOwner && live.draft?.cancelledAt == nil && !live.isWithdrawn(sourceWorkoutID) &&
+        !isRoomCancelled && !openedFromReady && isOwner && live.draft?.cancelledAt == nil && !live.isWithdrawn(sourceWorkoutID) &&
         live.errorMessage == nil && matchingSession == nil && social.coordinatedLobbySessionID == nil &&
         social.currentJoinedWorkoutSessionID == nil && social.recordingWorkoutSessionID == nil &&
         session.recordedTimes(for: sourceWorkoutID) == nil &&
@@ -805,7 +830,9 @@ struct TrainTogetherLiveDraftRoomView: View {
     var body: some View {
         ScrollViewReader { proxy in
         ATHLTHLobbyPage(maxWidth: selectedTab == .overview && showsLobbyRail ? 1120 : 720, sectionSpacing: 16) {
-                if let draft = live.draft, let workout = live.workout {
+                if isRoomCancelled {
+                    cancelledRoom
+                } else if let draft = live.draft, let workout = live.workout {
                     Color.clear.frame(height: 1).id("shared-lobby-navigation").accessibilityHidden(true)
                     if selectedTab != .overview {
                         Button {
@@ -972,7 +999,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             proxy.scrollTo("shared-lobby-navigation", anchor: .top)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let draft = live.draft, live.workout != nil {
+            if !isRoomCancelled, let draft = live.draft, live.workout != nil {
                 if selectedTab == .overview {
                     togetherPrimaryAction(draft)
                 } else if readinessContent != nil {
@@ -992,7 +1019,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
             if ATHLTHDeviceRole.isIPad { lobbyWidth = width }
         }
-        .navigationTitle(selectedTab == .overview ? "ATHLTH Together" : tabTitle(selectedTab))
+        .navigationTitle(isRoomCancelled || selectedTab == .overview ? "ATHLTH Together" : tabTitle(selectedTab))
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(showsClose)
         .refreshable {
@@ -1006,7 +1033,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button {
                         if let readinessClose { readinessClose() }
-                        else if !openedFromReady, let workout = live.workout, !live.isWithdrawn(sourceWorkoutID),
+                        else if !isRoomCancelled, !openedFromReady, let workout = live.workout, !live.isWithdrawn(sourceWorkoutID),
                                 matchingSession?.resolvedWorkoutPhase != .completed {
                             social.minimizePlannedLobby(sourceID: sourceWorkoutID, title: workout.title)
                             dismiss()
@@ -1019,8 +1046,10 @@ struct TrainTogetherLiveDraftRoomView: View {
                     .disabled(readinessCloseDisabled || cancellingLobby || convertingToSolo || openingReady)
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                togetherMenu
+            if !isRoomCancelled {
+                ToolbarItem(placement: .topBarTrailing) {
+                    togetherMenu
+                }
             }
         }
         .confirmationDialog(tr("Cancel the shared workout?", "Avlyse fellesøkten?"), isPresented: $confirmingLobbyCancellation, titleVisibility: .visible) {
@@ -1263,6 +1292,21 @@ struct TrainTogetherLiveDraftRoomView: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// Terminal, read-only presentation; never offer approval or start
+    /// from a withdrawn draft or cancelled calendar/room record.
+    private var cancelledRoom: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let workout = live.workout ?? cancelledLocalWorkout {
+                togetherHero(workout)
+            }
+            ATHLTHLobbyStatusCard(phase: .cancelled, total: 0, accepted: 0,
+                                 approved: 0, ready: 0, compactSharedStyle: true)
+            if let draft = live.draft, !live.isWithdrawn(sourceWorkoutID) {
+                togetherParticipants(draft, showAvatars: true, cancelled: true)
+            }
+        }
+    }
+
     private func togetherContext(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             if let active = matchingSession, hasEnteredWorkoutExecution {
@@ -1271,10 +1315,8 @@ struct TrainTogetherLiveDraftRoomView: View {
                 SharedWorkoutExerciseOverview(states: lobbyCompanion.liveStates.filter { $0.sessionID == active.id },
                                               viewerID: session.profile.userID)
             } else {
-                Text(tr("Your training room", "Deres treningsrom"))
-                    .font(.title3.weight(.semibold)).foregroundStyle(ink)
                 lobbyStatus(draft)
-                togetherParticipants(draft)
+                togetherParticipants(draft, showAvatars: false)
             }
             Divider()
             togetherMeeting(workout, draft: draft)
@@ -1308,7 +1350,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         }
     }
 
-    private func togetherParticipants(_ draft: TrainTogetherLiveDraft) -> some View {
+    private func togetherParticipants(_ draft: TrainTogetherLiveDraft, showAvatars: Bool = true, cancelled: Bool = false) -> some View {
         let people = peopleMarkers(draft)
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
@@ -1317,26 +1359,29 @@ struct TrainTogetherLiveDraftRoomView: View {
             ForEach(people) { marker in
                 Button { selectedTab = .participants } label: {
                     VStack(spacing: 6) {
-                        Group {
-                            if let profile = marker.profile { SocialAvatar(profile: profile, size: 54) }
-                            else {
-                                Text(String(marker.name.prefix(1)).uppercased()).font(.title2.weight(.medium))
-                                    .frame(width: 54, height: 54)
-                                    .background(ATHLTHTrainTogetherDesign.accentSoft, in: Circle())
+                        if showAvatars {
+                            Group {
+                                if let profile = marker.profile { SocialAvatar(profile: profile, size: 40) }
+                                else {
+                                    Text(String(marker.name.prefix(1)).uppercased()).font(.headline)
+                                        .frame(width: 40, height: 40)
+                                        .background(ATHLTHTrainTogetherDesign.accentSoft, in: Circle())
+                                }
                             }
-                        }
-                        .overlay {
-                            Circle().strokeBorder(marker.accepted ? accent : ATHLTHTrainTogetherDesign.outline, lineWidth: 1.5)
+                            .overlay {
+                                Circle().strokeBorder(cancelled ? Color.red.opacity(0.65) : marker.accepted ? accent : ATHLTHTrainTogetherDesign.outline, lineWidth: 1.5)
+                            }
                         }
                         Text(marker.name).font(.subheadline.weight(.semibold))
                             .foregroundStyle(ink).multilineTextAlignment(.center)
                         Text(marker.id == draft.ownerID ? tr("Organizer", "Arrangør") :
                              marker.accepted ? tr("Participant", "Deltaker") : tr("Invited", "Invitert"))
                             .font(.caption).foregroundStyle(.secondary)
-                        Text(marker.status ?? "–").font(.caption).foregroundStyle(accent)
+                        Text(cancelled ? tr("Cancelled", "Avlyst") : marker.status ?? "–")
+                            .font(.caption).foregroundStyle(cancelled ? Color.red : accent)
                             .multilineTextAlignment(.center)
                     }.frame(maxWidth: .infinity)
-                }.buttonStyle(.plain)
+                }.buttonStyle(.plain).disabled(cancelled)
             }
         }
     }
@@ -1436,7 +1481,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     @ViewBuilder private func togetherPrimaryAction(_ draft: TrainTogetherLiveDraft) -> some View {
-        if draft.cancelledAt == nil && !live.isWithdrawn(sourceWorkoutID) {
+        if !isRoomCancelled && draft.cancelledAt == nil && !live.isWithdrawn(sourceWorkoutID) {
             VStack(spacing: 6) {
                 if matchingSession?.resolvedWorkoutPhase == .completed {
                     togetherAction(tr("See summary", "Se sammendrag"), icon: "chart.bar") { selectedTab = .recap }
@@ -1799,7 +1844,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             ready: ready, started: hasEnteredWorkoutExecution,
             training: people.contains(where: \.isTraining),
             completed: current?.resolvedWorkoutPhase == .completed || (people.count == 2 && people.allSatisfy { $0.workoutFinishedAt != nil }),
-            cancelled: draft.cancelledAt != nil || current?.resolvedWorkoutPhase == .cancelled
+            cancelled: isRoomCancelled
         )
         let target = live.workout?.targetDistanceKilometers
         let markers = [draft.ownerID, draft.partnerID].map { id -> ATHLTHLobbyTrackMarker in
