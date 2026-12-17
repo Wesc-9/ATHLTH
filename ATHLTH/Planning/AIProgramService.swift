@@ -3912,6 +3912,12 @@ final class AIProgramService {
         let recipePreferences = selected.map {
             ATHLTHUniversalCoachPolicy.strengthRecipePreference($0, dose: observedDose, successfulKeys: successfulKeys)
         }
+        let personalTiming = ATHLTHCoachStrengthComparableHistory.measuredTiming(strengthHistory)
+        let personalDurations = selected.map { workout in
+            workout.kind == .strength
+                ? ATHLTHCoachStrengthComparableHistory.personalizedSeconds(workout.resolvedWorkoutBlocks, timing: personalTiming)
+                    .map { Int(ceil($0 / 60)) } : nil
+        }
         let volumeTargets = hasSpecificMuscleGoal ? targetMuscles :
             (selectedMuscleGroups.contains("Full body") ? Set(["Legs", "Glutes", "Chest", "Back", "Shoulders", "Arms", "Core"]) : [])
         let directTargetSets = selected.map { workout in
@@ -4053,7 +4059,11 @@ final class AIProgramService {
                             let durationPenalty = request.aiChoosesDuration || (goalFocusedPlan && !composeSingleWorkout) ? 0 :
                                 max(0, durationTarget - actualMinutes - 5) * (composeSingleWorkout ? 12 : 5) +
                                 max(0, actualMinutes - durationTarget) * 3
-                            return durationPenalty + intensityPenalty + initialRecoveryPenalty + phasePenalty + adaptivePenalty + volumePenalty - recipePreferences[index] - goalDoseBonus + index * 2 + runLoadPenalty[index] - continuity - goalBonuses[index] - familiarityBonuses[index] - favoriteBonuses[index] - muscleFocusBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
+                            // Only penalize likely time overruns. A slower personal
+                            // pace must not reward an otherwise underfilled recipe.
+                            let personalOverrun = composeSingleWorkout && !request.aiChoosesDuration
+                                ? min(60, max(0, (personalDurations[index] ?? actualMinutes) - minutes) * 3) : 0
+                            return personalOverrun + durationPenalty + intensityPenalty + initialRecoveryPenalty + phasePenalty + adaptivePenalty + volumePenalty - recipePreferences[index] - goalDoseBonus + index * 2 + runLoadPenalty[index] - continuity - goalBonuses[index] - familiarityBonuses[index] - favoriteBonuses[index] - muscleFocusBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
                                 title: workout.title, exerciseNames: candidateNames[index],
                                 at: datePosition, history: history)
                                 + ATHLTHCoachScheduleVariety.musclePenalty(candidateMuscles[index],
@@ -4249,6 +4259,13 @@ final class AIProgramService {
                         ? ATHLTHLocalization.choose(english: "Composed from eligible library exercises or activities.", norwegian: "Satt sammen av aktuelle øvelser eller aktiviteter fra biblioteket.")
                         : ATHLTHLocalization.choose(english: "Selected an existing compatible library recipe.", norwegian: "Valgt blant kompatible treningsøkter i biblioteket.")]
                     if let durationReason { reasons.insert(durationReason, at: 0) }
+                    if composeSingleWorkout, let personal = ATHLTHCoachStrengthComparableHistory.personalizedSeconds(
+                        workout.resolvedWorkoutBlocks, timing: personalTiming).map({ Int(ceil($0 / 60)) }),
+                       personal != workout.durationMinutes {
+                        reasons.append(ATHLTHLocalization.choose(
+                            english: "Estimated from your recorded training pace: about \(personal) min. Planned targets are unchanged.",
+                            norwegian: "Estimert fra ditt registrerte treningstempo: ca. \(personal) min. Planlagte mål er uendret."))
+                    }
                     if goalFocusedPlan, strengthIntent == .hypertrophy, workout.kind == .strength, !volumeTargets.isEmpty {
                         let dose = volumeTargets.sorted().compactMap { muscle -> String? in
                             let sets = ATHLTHUniversalCoachPolicy.directGoalSets(workout.resolvedWorkoutBlocks, muscle: muscle)

@@ -293,6 +293,135 @@ enum ATHLTHCoachStrengthComparableHistory {
         return successful
     }
 
+    /// Timing is an estimate from recorded measurements, not a prescription.
+    /// Do not alter the canonical player clock, rest targets or saved plan.
+    struct TimingProfile {
+        var secondsPerRep: [String: Double] = [:]
+        var betweenSetSeconds: Double?
+        var transitionSeconds: Double?
+
+        var hasEvidence: Bool {
+            !secondsPerRep.isEmpty || betweenSetSeconds != nil || transitionSeconds != nil
+        }
+    }
+
+    static func measuredTiming(_ history: [StrengthWorkoutLog], now: Date = Date()) -> TimingProfile {
+        let recent = independentCompletedWorkouts(history, now: now,
+            earliest: now.addingTimeInterval(-56 * 86_400))
+        var rates: [String: [Double]] = [:]
+        var rateSessions: [String: Set<UUID>] = [:]
+        var rests: [Double] = [], transitions: [Double] = []
+        var restSessions = Set<UUID>(), transitionSessions = Set<UUID>()
+        for workout in recent.prefix(24) {
+            var seen = Set<UUID>()
+            for exercise in workout.exercises where !exercise.isWarmUpExercise &&
+                exercise.isEmbeddedRunningInterval != true && exercise.groupID == nil && exercise.groupStyle == nil {
+                let work = exercise.sets.filter { set in
+                    set.countsTowardTrainingLoad && set.isWarmUp != true &&
+                    set.plannedSetType != .warmUp && set.hybridPhaseKind == nil &&
+                    set.resolvedTargetKind == .reps && set.effortSegments?.isEmpty != false &&
+                    (set.resolvedCompletedReps ?? 0) > 0 && seen.insert(set.id).inserted
+                }.sorted { ($0.completedAt ?? .distantPast) < ($1.completedAt ?? .distantPast) }
+                if let key = identityKey(for: exercise.exercise) {
+                    for set in work {
+                        guard let elapsed = set.actualSetElapsedSeconds, elapsed.isFinite,
+                              (5...180).contains(elapsed), let reps = set.resolvedCompletedReps,
+                              (3...30).contains(reps) else { continue }
+                        let rate = elapsed / Double(reps)
+                        guard (1...12).contains(rate) else { continue }
+                        rates[key, default: []].append(rate)
+                        rateSessions[key, default: []].insert(workout.id)
+                    }
+                }
+                // Final-set rest and transition may describe the same time.
+                // Only use explicitly measured intervals, never planned values.
+                for set in work.dropLast() {
+                    if let seconds = set.actualRestAfterSeconds, seconds.isFinite,
+                       (15...600).contains(seconds) {
+                        rests.append(seconds)
+                        restSessions.insert(workout.id)
+                    }
+                }
+                if !work.isEmpty, exercise.isCompleted,
+                   let seconds = exercise.transitionToNextExerciseSeconds, seconds.isFinite,
+                   (5...600).contains(seconds) {
+                    transitions.append(seconds)
+                    transitionSessions.insert(workout.id)
+                }
+            }
+        }
+        func median(_ values: [Double]) -> Double? {
+            guard values.count >= 4 else { return nil }
+            let sorted = values.sorted()
+            let middle = sorted.count / 2
+            return sorted.count.isMultiple(of: 2)
+                ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
+        }
+        var result = TimingProfile()
+        for (key, values) in rates where (rateSessions[key]?.count ?? 0) >= 2 {
+            result.secondsPerRep[key] = median(values)
+        }
+        if restSessions.count >= 2 { result.betweenSetSeconds = median(rests) }
+        if transitionSessions.count >= 2 { result.transitionSeconds = median(transitions) }
+        return result
+    }
+
+    /// A second estimate for conventional strength only. Never shorten
+    /// planned rest or add transition time twice. Unsupported group clocks
+    /// and mixed sessions retain the standard estimator.
+    static func personalizedSeconds(_ blocks: [WorkoutTemplateBlock], timing: TimingProfile) -> Double? {
+        guard timing.hasEvidence, !blocks.isEmpty, !blocks.exceedsExecutionLimit,
+              blocks.allSatisfy({ $0.groupID == nil && $0.groupKind == nil && $0.kind != .run }),
+              let baseline = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) else { return nil }
+        let steps = blocks.expandedForExecution()
+        var delta = 0.0
+        var usedEvidence = false
+        for (index, step) in steps.enumerated() {
+            if step.kind == .exercise, step.resolvedPhase == .main,
+               step.durationSeconds == nil, let reps = step.repetitions, reps > 0,
+               let snapshot = step.exerciseSnapshot, let key = identityKey(for: snapshot),
+               let rate = timing.secondsPerRep[key] {
+                delta += Double(reps) * (rate - 4)
+                usedEvidence = true
+            }
+            if step.kind == .rest, let planned = step.durationSeconds, index > 0,
+               steps.indices.contains(index + 1), steps[index - 1].kind == .exercise,
+               steps[index + 1].kind == .exercise,
+               steps[index - 1].resolvedPhase == .main, steps[index + 1].resolvedPhase == .main {
+                let same = steps[index - 1].exerciseSnapshot.flatMap { a in
+                    steps[index + 1].exerciseSnapshot.map { isSameExercise(a, $0) }
+                } ?? false
+                if let measured = same ? timing.betweenSetSeconds : timing.transitionSeconds {
+                    delta += max(0, measured - planned)
+                    usedEvidence = true
+                }
+            }
+        }
+        // Keep an estimate bounded; incomplete logs are not exact time data.
+        guard usedEvidence else { return nil }
+        return max(baseline * 0.75, min(baseline * 1.5, baseline + delta))
+    }
+
+    /// Nonintrusive advice for the next conventional set after two
+    /// comparable shortfalls. No automatic weight change or invented plates.
+    static func shouldReviewLiveLoad(_ exercise: StrengthExerciseLog, next: StrengthSetLog) -> Bool {
+        guard exercise.groupID == nil, exercise.groupStyle == nil,
+              !exercise.isWarmUpExercise, exercise.isEmbeddedRunningInterval != true,
+              next.skippedAt == nil, !next.isCompleted, next.isWarmUp != true,
+              next.plannedSetType != .warmUp, next.resolvedTargetKind == .reps,
+              next.resolvedLoadKind == .weightKilograms,
+              let target = next.plannedReps, target > 0,
+              let load = next.plannedWeightKilograms, load.isFinite, load > 0 else { return false }
+        let prior = exercise.sets.filter {
+            $0.setNumber < next.setNumber && $0.isWarmUp != true && $0.plannedSetType != .warmUp
+        }.sorted { $0.setNumber > $1.setNumber }.prefix(2)
+        return prior.count == 2 && prior.allSatisfy {
+            isComparableWorkingSet($0) && $0.plannedReps == target &&
+                abs(($0.completedWeightKilograms ?? 0) - load) <= 0.01 &&
+                ($0.resolvedCompletedReps ?? 0) < target
+        }
+    }
+
     struct RecentReview: Equatable {
         let comparedExercises: Int
         let metTargets: Int

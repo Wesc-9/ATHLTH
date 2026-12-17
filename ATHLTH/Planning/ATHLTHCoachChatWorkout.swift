@@ -593,6 +593,7 @@ struct ATHLTHCoachChatWorkoutDraft: Codable, Hashable, Identifiable {
     var used = false
     var forTogether: Bool? = nil
     var requestedMinutes: Int? = nil
+    var personalEstimateMinutes: Int? = nil
 
     /// Ground the explanation in the executable recipe, never a generated
     /// health claim or an assumed personal training load.
@@ -915,6 +916,7 @@ enum ATHLTHCoachChatWorkoutFactory {
         guard level != .recovery else { return [] }
         let recordedDose = ATHLTHCoachStrengthComparableHistory.recentMuscleDose(history)
         let successfulKeys = ATHLTHCoachStrengthComparableHistory.successfulExerciseKeys(history)
+        let timing = ATHLTHCoachStrengthComparableHistory.measuredTiming(history)
         func prescriptionFor(_ entry: ExerciseLibraryEntry, experienced: Bool) -> ATHLTHUniversalCoachPolicy.StrengthPrescription {
             let base = ATHLTHUniversalCoachPolicy.strengthPrescription(intent: intent,
                 hasRecordedExperience: experienced,
@@ -1192,7 +1194,11 @@ enum ATHLTHCoachChatWorkoutFactory {
                   ATHLTHWorkoutExerciseBinding.bind(&workout, library: library).isReady,
                   ATHLTHUniversalCoachPolicy.passesRecipeQualityGate(workout, libraryIDs: libraryIDs,
                     maximumMinutes: intake.minutes) else { return [] }
-            drafts.append(ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, forTogether: intake.forTogether, requestedMinutes: intake.minutes))
+            let personalMinutes = method == .traditional
+                ? ATHLTHCoachStrengthComparableHistory.personalizedSeconds(workout.resolvedWorkoutBlocks, timing: timing)
+                    .map { Int(ceil($0 / 60)) } : nil
+            drafts.append(ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date,
+                forTogether: intake.forTogether, requestedMinutes: intake.minutes, personalEstimateMinutes: personalMinutes))
         }
         return drafts
     }

@@ -81,6 +81,39 @@ final class ATHLTHCoachStrengthComparableHistoryTests: XCTestCase {
         XCTAssertNil(dose.direct["Biceps"])
     }
 
+    func testMeasuredTimingRequiresIndependentRecordedSessions() {
+        var first = workingSet()
+        first.actualSetElapsedSeconds = 40
+        first.actualRestAfterSeconds = 150
+        var second = workingSet()
+        second.setNumber = 2
+        second.actualSetElapsedSeconds = 48
+        let a = workout(daysAgo: 1, exercises: [exercise(sets: [first, second])])
+        XCTAssertFalse(ATHLTHCoachStrengthComparableHistory.measuredTiming([a, a], now: now).hasEvidence)
+        let b = workout(daysAgo: 3, exercises: [exercise(sets: [first, second])])
+        let timing = ATHLTHCoachStrengthComparableHistory.measuredTiming([a, b], now: now)
+        XCTAssertEqual(timing.secondsPerRep.values.first, 5.5)
+        XCTAssertNil(timing.betweenSetSeconds)
+    }
+
+    func testLiveLoadReviewNeedsTwoComparableShortfalls() {
+        var first = workingSet()
+        first.completedReps = 6
+        var second = workingSet()
+        second.setNumber = 2
+        second.completedReps = 7
+        var next = workingSet()
+        next.setNumber = 3
+        next.completedAt = nil
+        next.completedReps = nil
+        next.completedWeightKilograms = nil
+        XCTAssertTrue(ATHLTHCoachStrengthComparableHistory.shouldReviewLiveLoad(
+            exercise(sets: [first, second, next]), next: next))
+        second.completedReps = 8
+        XCTAssertFalse(ATHLTHCoachStrengthComparableHistory.shouldReviewLiveLoad(
+            exercise(sets: [first, second, next]), next: next))
+    }
+
     func testRecentExposureCountsOnlyCompletedMatchingSessionsInLastWeek() {
         let target = exercise()
         let history = [

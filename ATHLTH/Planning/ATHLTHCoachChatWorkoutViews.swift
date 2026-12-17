@@ -513,6 +513,12 @@ struct ATHLTHCoachChatWorkoutPreview: View {
                         Text(durationDescription).font(.subheadline.weight(.medium))
                             .foregroundStyle(ATHLTHTrainDesign.bronze)
                     }
+                    if let estimate = draft.personalEstimateMinutes, estimate != draft.workout.durationMinutes,
+                       CoachHistoryPermission.isEnabled(userID: ownerID) {
+                        Label(workoutText("Based on your recorded training pace: about \(estimate) min",
+                            "Basert på ditt registrerte treningstempo: ca. \(estimate) min"), systemImage: "clock.arrow.circlepath")
+                            .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                    }
                     ATHLTHWorkoutCompactOutlineView(
                         blocks: ATHLTHUnifiedWorkout.editorBlocks(from: draft.workout),
                         isRunning: draft.workout.kind == .running || draft.workout.kind == .walking,

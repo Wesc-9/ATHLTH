@@ -3061,9 +3061,22 @@ struct ActiveStrengthWorkoutView: View {
                         }
                     }
                 } else if strength.isResting {
-                    // Rest countdown and continuation stay visible in the
-                    // bottom dock even when the athlete scrolls the hero.
-                    EmptyView()
+                    // Quiet, read-only recommendation. Never interrupt rest,
+                    // mutate the prescription or speak unsolicited advice.
+                    if workout.advancedConfiguration?.audioCoach.enabled == true,
+                       let next = strength.currentSet,
+                       ATHLTHCoachStrengthComparableHistory.shouldReviewLiveLoad(exercise, next: next) {
+                        Label(ATHLTHLocalization.choose(
+                            english: "Two sets below target at this load. Consider a longer rest or reduce the load before the next set.",
+                            norwegian: "To sett under målet med denne vekten. Vurder lengre pause eller lavere belastning før neste sett."),
+                            systemImage: "sparkles")
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10)
+                            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 12))
+                            .accessibilityIdentifier("athlth-live-coach-load-review")
+                    }
                 } else {
                     // Live set registration is now anchored outside ScrollView
                     // to keep the current set visible at every scroll offset.
