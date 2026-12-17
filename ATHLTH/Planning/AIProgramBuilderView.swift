@@ -714,6 +714,8 @@ struct AIProgramBuilderView: View {
     }
 
     private func requestCloseCoach() {
+        // Only an explicit close of the root journey may discard its draft.
+        guard editingDraftWorkout == nil else { return }
         guard isStandaloneCoachJourney, hasCoachIntakeChanges,
               coachJourneyStage != .ready else {
             closeCoachExplicitly()
@@ -796,6 +798,11 @@ struct AIProgramBuilderView: View {
                     AnyView(compactCoachFooter)
                 } else if isSingleWorkout && coachJourneyStage == .preview, let draft = preview {
                     AnyView(compactCoachPreviewFooter(draft))
+                } else if isStandaloneCoachJourney && !isSingleWorkout && coachJourneyStage == .preview, let draft = preview {
+                    AnyView(ATHLTHCoachPlanActionDock(
+                        onRegenerate: { Task { await generatePreview() } },
+                        onApprove: { applyPreview(draft) }
+                    ))
                 } else if isStandaloneCoachJourney && !isSingleWorkout &&
                     (coachJourneyStage == .intake || (coachJourneyStage == .preview && preview == nil)) {
                     AnyView(planIntakeFooter)
@@ -926,6 +933,18 @@ struct AIProgramBuilderView: View {
                         requestCloseCoach()
                     }
                 }
+                if isStandaloneCoachJourney && !isSingleWorkout && coachJourneyStage == .preview &&
+                    preview != nil && mode == .generate && !saveAsTemplateOnly {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { saveToLibrary.toggle() } label: {
+                            Image(systemName: saveToLibrary ? "bookmark.fill" : "bookmark")
+                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        }
+                        .accessibilityLabel(ATHLTHLocalization.choose(english: "Save to My plans", norwegian: "Lagre i Mine planer"))
+                        .accessibilityAddTraits(saveToLibrary ? .isSelected : [])
+                        .accessibilityIdentifier("athlth-coach-save-to-library")
+                    }
+                }
             }
             .task {
                 if let stage = simulatorCoachStage {
@@ -996,28 +1015,17 @@ struct AIProgramBuilderView: View {
         .onDisappear { checkpointPlanCoach() }
         .interactiveDismissDisabled(isSingleWorkout || (isStandaloneCoachJourney &&
                                     hasCoachIntakeChanges))
-        .confirmationDialog(
-            ATHLTHLocalization.choose(
-                english: isSingleWorkout ? "Leave ATHLTH Coach workout builder?" : "Leave ATHLTH Coach plan builder?",
-                norwegian: isSingleWorkout ? "Forlate øktbyggeren?" : "Forlate ATHLTH Coach-planleggeren?"
-            ),
-            isPresented: $showingCoachExitConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button(ATHLTHLocalization.choose(
-                english: "Keep editing", norwegian: "Fortsett redigering"
-            ), role: .cancel) {}
-            Button(ATHLTHLocalization.choose(
-                english: "Discard answers and close",
-                norwegian: "Forkast valgene og lukk"
-            ), role: .destructive) {
-                closeCoachExplicitly()
+        .overlay {
+            if showingCoachExitConfirmation {
+                ATHLTHCoachPlanExitDecision(
+                    singleWorkout: isSingleWorkout,
+                    onKeepEditing: { showingCoachExitConfirmation = false },
+                    onDiscard: {
+                        showingCoachExitConfirmation = false
+                        closeCoachExplicitly()
+                    }
+                )
             }
-        } message: {
-            Text(ATHLTHLocalization.choose(
-                english: isSingleWorkout ? "Your workout choices will be lost if you leave." : "Your selected plan details will be lost if you leave.",
-                norwegian: isSingleWorkout ? "Valgene for økten går tapt hvis du lukker." : "Valgene du har gjort i planen går tapt hvis du lukker."
-            ))
         }
         .sheet(isPresented: $showingSinglePlacePicker) {
             ATHLTHPlanTrainingPlacePicker(initial: singleTrainingPlace) { place in
@@ -1106,23 +1114,15 @@ struct AIProgramBuilderView: View {
                         editingDraftWorkout = ATHLTHPlanDraftWorkoutSelection(
                             weekNumber: week, dayIndex: day, sessionIndex: index
                         )
-                    },
-                    onRegenerate: {
-                        Task { await generatePreview() }
-                    },
-                    onApprove: {
-                        applyPreview(preview)
                     }
                 )
-                .safeAreaInset(edge: .top) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        AnyView(librarySaveChoice)
-                        if let previewCloudRankingMessage {
-                            Label(previewCloudRankingMessage, systemImage: "info.circle")
-                                .font(.caption)
-                                .foregroundStyle(ATHLTHTrainDesign.secondary)
-                        }
-                    }.padding(.horizontal, 20).padding(.vertical, 8)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if let previewCloudRankingMessage {
+                        Label(previewCloudRankingMessage, systemImage: "info.circle")
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            .padding(8)
+                    }
                 })
             }
             return makeCoachIntake()
