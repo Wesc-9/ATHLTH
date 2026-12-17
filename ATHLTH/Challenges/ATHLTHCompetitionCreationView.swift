@@ -324,6 +324,7 @@ struct ATHLTHCompetitionCreationView: View {
     var preselectedDistanceKM: Double? = nil
     var preselectedExerciseID: UUID? = nil
     var choosesActivityInRules = false
+    var weeklyFriendChallenge = false
 
     @State private var format: ATHLTHCompetitionFormat = .duel
     @State private var leagueStyle: ATHLTHTournamentFormat = .league
@@ -343,7 +344,8 @@ struct ATHLTHCompetitionCreationView: View {
     private var checkpointEntry: String {
         (initialFormat?.rawValue ?? "any") + "." + (preselectedFriend?.userID.uuidString ?? "none") + "." +
             String(describing: initialActivity) + "." + String(choosesActivityInRules) +
-            (preselectedExerciseID.map { ".exercise." + $0.uuidString } ?? "")
+            (preselectedExerciseID.map { ".exercise." + $0.uuidString } ?? "") +
+            (weeklyFriendChallenge ? ".weeklyFriend" : "")
     }
     private var suggestedTitle: String {
         if format == .duel {
@@ -464,6 +466,7 @@ struct ATHLTHCompetitionCreationView: View {
                 initialActivity: choosesActivityInRules ? nil :
                     ATHLTHCompetitionCreationPolicy.tournamentActivity(initialActivity),
                 initialExerciseIDs: preselectedExerciseID.map { [$0] },
+                weeklyFriendChallenge: weeklyFriendChallenge,
                 onBack: { draft in
                     ruleDraft = draft
                     if liveRuleCheckpoint.draft != nil { restoredRuleScrollID = liveRuleCheckpoint.scrollID }
@@ -494,7 +497,9 @@ struct ATHLTHCompetitionCreationView: View {
             guard !didInitialize else { return }
             didInitialize = true
             format = initialFormat ?? .duel
-            competitionTitle = format == .duel ? "" : format.title
+            competitionTitle = weeklyFriendChallenge ?
+                ATHLTHLocalization.choose(english: "Weekly friend challenge", norwegian: "Ukens venneutfordring") :
+                (format == .duel ? "" : format.title)
             checkpointOwner = session.signedIn ? session.profile.userID : nil
             if let owner = checkpointOwner,
                let saved = ATHLTHCompetitionCreationCheckpoint.load(owner: owner, entry: checkpointEntry),

@@ -1409,6 +1409,47 @@ enum ATHLTHHomeSocialFeedPolicy {
     }
 }
 
+/// A single calm entry point. No automatic challenge, invitation or
+/// recurring backend job is created by displaying or opening this shortcut.
+struct HomeWeeklyFriendChallengeShortcut: View {
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var social: SocialStore
+    @State private var showing = false
+    private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
+
+    var body: some View {
+        if session.signedIn && social.currentUserID == session.profile.userID &&
+            social.mutualFollows.contains(where: { !social.isMuted($0.userID) }) {
+            Button { showing = true } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "trophy")
+                        .font(.title3.weight(.medium))
+                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(tr("Weekly friend challenge", "Ukens venneutfordring"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHTheme.primaryText)
+                        Text(tr("Create a seven-day competition", "Opprett en konkurranse over sju dager"))
+                            .font(.caption2).foregroundStyle(ATHLTHTheme.mutedText)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right").font(.caption.weight(.medium))
+                        .foregroundStyle(ATHLTHTheme.mutedText)
+                }
+                .padding(.horizontal, 13).padding(.vertical, 9)
+                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 15))
+                .contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-home-weekly-friend-challenge")
+            .sheet(isPresented: $showing) {
+                AnyView(ATHLTHCompetitionCreationView(initialActivity: .running, advanced: true,
+                    initialFormat: .league, choosesActivityInRules: true, weeklyFriendChallenge: true))
+            }
+        }
+    }
+}
+
 /// Home shows the authorized social feed, not the user's private workout history.
 struct HomePersonalRecentActivitySection: View {
     @EnvironmentObject private var session: AppSessionStore

@@ -327,6 +327,7 @@ struct ATHLTHTournamentCreator: View {
         fixedStartDate: Date? = nil,
         initialActivity: ATHLTHTournamentActivity? = nil,
         initialExerciseIDs: [UUID]? = nil,
+        weeklyFriendChallenge: Bool = false,
         onBack: ((ATHLTHTournamentDraft) -> Void)? = nil,
         automaticDuelName: Bool = false,
         restoredScrollID: String? = nil,
@@ -391,6 +392,17 @@ struct ATHLTHTournamentCreator: View {
             initialSettings.unansweredPolicy = .cancel
             initialSettings.invitationPermission = .admin
             initialSettings.joinApproval = .admin
+        }
+        if weeklyFriendChallenge && continuation == nil {
+            let calendar = Calendar.current
+            let start = calendar.date(byAdding: .day, value: 2, to: Date()) ?? Date().addingTimeInterval(172_800)
+            initialSettings.startMode = .scheduled
+            initialSettings.startsAt = start
+            initialSettings.endsAt = calendar.date(byAdding: .day, value: 7, to: start)
+            initialSettings.invitationDays = 1
+            if ATHLTHTournamentCadence.completionHours.contains(168) {
+                initialSettings.completionHours = 168
+            }
         }
         if let fixedStartMode {
             initialSettings.startMode = fixedStartMode
