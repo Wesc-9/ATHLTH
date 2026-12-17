@@ -430,26 +430,29 @@ enum ATHLTHUniversalCoachPolicy {
         func estimate() -> Double {
             ATHLTHWorkoutDurationEstimator.previewSeconds(for: result) ?? .infinity
         }
-        if estimate() > budget {
+        func totalWorkingSets() -> Int {
+            result.filter { $0.kind == .exercise && $0.resolvedPhase == .main }
+                .reduce(0) { $0 + ($1.setCount ?? 1) }
+        }
+        if estimate() > budget || totalWorkingSets() > 18 {
             for index in result.indices.reversed() where result[index].kind == .exercise &&
                 (result[index].setCount ?? 1) > 2 {
                 changeSets(index, to: 2)
-                if estimate() <= budget { break }
+                if estimate() <= budget && totalWorkingSets() <= 18 { break }
             }
         }
-        while estimate() > budget, result.filter({ $0.kind == .exercise }).count > 2 {
+        while (estimate() > budget || totalWorkingSets() > 18), result.filter({ $0.kind == .exercise }).count > 2 {
             guard let last = result.lastIndex(where: { $0.kind == .exercise }) else { break }
             result.removeSubrange(last..<result.endIndex)
             while result.last?.kind == .rest { result.removeLast() }
         }
-        guard estimate() <= budget else { return [] }
+        guard estimate() <= budget, totalWorkingSets() <= 18 else { return [] }
         if allowThirdSet, minutes >= 45 {
             // Bounded dose, no filler or automatic fourth/fifth sets.
             // Keep a complete session <= 18 conventional working sets.
             for index in result.indices where result[index].kind == .exercise &&
                 result[index].resolvedPhase == .main && result[index].setCount == 2 {
-                let total = result.filter { $0.kind == .exercise }.reduce(0) { $0 + ($1.setCount ?? 1) }
-                guard total < 18 else { break }
+                guard totalWorkingSets() < 18 else { break }
                 let previous = result[index]
                 changeSets(index, to: 3)
                 if estimate() > budget { result[index] = previous }
@@ -3154,7 +3157,7 @@ final class AIProgramService {
             let narrowDirectLimit = weeklyTarget >= 5 ? 1 : 2
             let requestedMuscles = selectedMuscleGroups.subtracting(["Full body"])
             let explicitMuscles = (composeSingleWorkout || hasSpecificMuscleGoal) && !selectedMuscleGroups.contains("Full body") && !requestedMuscles.isEmpty
-            let maximumExercises = composeSingleWorkout
+            let maximumExercises = composeSingleWorkout && minutes >= 45
                 ? ATHLTHUniversalCoachPolicy.singleSessionStrengthExerciseCount(minutes: minutes,
                     fullBody: !explicitMuscles && (!sessionFocus.isSpecific || sessionFocus == .fullBody),
                     broadFocus: requestedMuscles.count >= 2 || sessionFocus == .upperBody || sessionFocus == .lowerBody,
@@ -3396,7 +3399,7 @@ final class AIProgramService {
                     var conventional = composeSingleWorkout
                         ? ATHLTHUniversalCoachPolicy.uniformStrengthBlocks(exercises)
                         : ATHLTHUnifiedWorkout.editorBlocks(from: workout)
-                    if composeSingleWorkout && !request.aiChoosesDuration {
+                    if composeSingleWorkout && !request.aiChoosesDuration && minutes >= 45 {
                         let warmupBudget = singleWorkoutSkipWarmup ? 0 : (minutes >= 45 ? 420 : 180)
                         let cooldownBudget = singleWorkoutSkipCooldown ? 0 : (minutes >= 45 ? 180 : 0)
                         conventional = ATHLTHUniversalCoachPolicy.fitSingleStrengthWork(
