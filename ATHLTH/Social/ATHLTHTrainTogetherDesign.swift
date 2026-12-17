@@ -492,6 +492,83 @@ struct ATHLTHLobbyTrackMarker: Identifiable {
     }
 }
 
+/// Local read cursor, scoped to the signed-in viewer and exact room.
+enum ATHLTHLobbyReadCursor {
+    static func key(room: UUID, viewer: UUID, competition: Bool) -> String {
+        "athlth.lobby.read." + (competition ? "competition." : "together.") + viewer.uuidString + "." + room.uuidString
+    }
+
+    static func lastRead(room: UUID, viewer: UUID, competition: Bool) -> Date {
+        Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: key(room: room, viewer: viewer, competition: competition)))
+    }
+
+    static func markRead(room: UUID, viewer: UUID, competition: Bool, through date: Date?) {
+        guard let date, date > lastRead(room: room, viewer: viewer, competition: competition) else { return }
+        UserDefaults.standard.set(date.timeIntervalSince1970, forKey: key(room: room, viewer: viewer, competition: competition))
+    }
+}
+
+struct ATHLTHLobbyShortcutLabel: View {
+    let title: String
+    let symbol: String
+    var detail: String? = nil
+    var unread = 0
+
+    var body: some View {
+        VStack(spacing: 5) {
+            Image(systemName: symbol).font(.title3.weight(.medium))
+                .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+            Text(title).font(.caption.weight(.medium))
+                .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
+                .lineLimit(1).minimumScaleFactor(0.75)
+            if unread > 0 {
+                Label(unread > 99 ? "99+" : String(unread), systemImage: "bell.fill")
+                    .font(.caption2.weight(.semibold)).foregroundStyle(.red)
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Unread messages: ", norwegian: "Uleste meldinger: ") + String(unread))
+            } else {
+                Text(detail ?? " ").font(.caption2).foregroundStyle(.secondary)
+                    .accessibilityHidden(detail == nil)
+            }
+        }
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 68)
+        .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct ATHLTHLobbyScheduleHint: View {
+    let date: Date?
+    var terminalLabel: String? = nil
+    var started = false
+
+    var body: some View {
+        if let terminalLabel {
+            Text(terminalLabel).font(.caption.weight(.semibold)).foregroundStyle(.white)
+        } else if !started, let date {
+            TimelineView(.periodic(from: .now, by: 60)) { clock in
+                let seconds = date.timeIntervalSince(clock.date)
+                let label: String = {
+                    if seconds < 0 { return ATHLTHLocalization.choose(english: "Scheduled time has passed", norwegian: "Planlagt tidspunkt passert") }
+                    if seconds < 3600 {
+                        let minutes = max(1, Int(ceil(seconds / 60)))
+                        return ATHLTHLocalization.choose(english: "Starts in \(minutes) min", norwegian: "Starter om \(minutes) min")
+                    }
+                    if Calendar.current.isDate(date, inSameDayAs: clock.date) {
+                        return ATHLTHLocalization.choose(english: "Starts today", norwegian: "Starter i dag")
+                    }
+                    if let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: clock.date),
+                       Calendar.current.isDate(date, inSameDayAs: tomorrow) {
+                        return ATHLTHLocalization.choose(english: "Starts tomorrow", norwegian: "Starter i morgen")
+                    }
+                    return ATHLTHLocalization.choose(english: "Starts ", norwegian: "Starter ") + date.formatted(date: .abbreviated, time: .omitted)
+                }()
+                Text(label).font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.85))
+            }
+        }
+    }
+}
+
 struct ATHLTHLobbyStatusCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let phase: ATHLTHLobbyPhase
@@ -503,6 +580,15 @@ struct ATHLTHLobbyStatusCard: View {
     var markers: [ATHLTHLobbyTrackMarker] = []
     var finishLabel: String? = nil
     var compactSharedStyle = false
+    var viewerID: UUID? = nil
+
+    private var personalizedTitle: String {
+        guard phase == .waitingApproval, let viewerID else { return phase.title }
+        let waiting = markers.filter { $0.waiting(for: phase) }
+        if waiting.contains(where: { $0.id == viewerID }) { return tr("Waiting for your approval", "Venter på din godkjenning") }
+        if waiting.count == 1, let person = waiting.first { return tr("Waiting for ", "Venter på ") + person.name }
+        return phase.title
+    }
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -522,8 +608,8 @@ struct ATHLTHLobbyStatusCard: View {
 
     @ViewBuilder private var statusContent: some View {
             HStack {
-                Text(phase.title).font(compactSharedStyle ? .title3.weight(.semibold) : .headline)
-                    .foregroundStyle(phase == .cancelled ? Color.red : ATHLTHTrainTogetherDesign.ink)
+                Text(personalizedTitle).font(compactSharedStyle ? .title3.weight(.semibold) : .headline)
+                    .foregroundStyle(phase == .cancelled ? Color.red : phase == .completed ? Color.green : ATHLTHTrainTogetherDesign.ink)
                 Spacer()
                 Image(systemName: phase.symbol).font(compactSharedStyle ? .body.weight(.medium) : .title2)
                     .foregroundStyle(phase == .cancelled ? Color.red : ATHLTHTrainTogetherDesign.accent)
@@ -536,9 +622,14 @@ struct ATHLTHLobbyStatusCard: View {
                         .foregroundStyle(.red)
                 }
                 .accessibilityHidden(true)
+            } else if phase == .completed {
+                HStack(spacing: 0) {
+                    Capsule().fill(Color.green.opacity(0.8)).frame(height: 3)
+                    Image(systemName: "checkmark.circle.fill").font(.title3.weight(.semibold)).foregroundStyle(.green)
+                }.accessibilityHidden(true)
             } else if phase == .training && markers.count == 2 && markers.allSatisfy(\.accepted) {
                 pairProgress
-            } else if compactSharedStyle && [.waitingAcceptance, .waitingApproval, .waitingReady, .ready].contains(phase) {
+            } else if [.waitingAcceptance, .waitingApproval, .waitingReady, .ready].contains(phase) {
                 sharedPreparationTrack
             } else if phase != .cancelled {
                 let visible = Array(markers.prefix(8))
@@ -620,7 +711,7 @@ struct ATHLTHLobbyStatusCard: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             let waiting = markers.filter { $0.waiting(for: phase) }
-            if !waiting.isEmpty {
+            if !waiting.isEmpty && !(phase == .waitingApproval && waiting.count == 1 && viewerID != nil) {
                 let names = waiting.prefix(3).map(\.name).joined(separator: ", ")
                 let extra = waiting.count > 3 ? " +\(waiting.count - 3)" : ""
                 Label(tr("Waiting for ", "Venter på ") + names + extra, systemImage: "hourglass")
@@ -1180,6 +1271,8 @@ struct ATHLTHLobbyExerciseCard<Actions: View>: View {
     var collapsible = false
     var showsPhaseLabels = true
     var flatPresentation = false
+    var changedStepIndices: Set<Int> = []
+    var removedStepCount = 0
     @ViewBuilder let actions: Actions
     @State private var expanded = false
 
@@ -1229,13 +1322,24 @@ struct ATHLTHLobbyExerciseCard<Actions: View>: View {
                 .clipShape(RoundedRectangle(cornerRadius: 16))
                 .accessibilityLabel(ATHLTHLocalization.choose(english: "Route preview", norwegian: "Rutebilde"))
         }
+        if !changedStepIndices.isEmpty || removedStepCount > 0 {
+            HStack(spacing: 5) {
+                Image(systemName: "asterisk").foregroundStyle(.red)
+                Text(ATHLTHLocalization.choose(english: "Changed since the last reviewed version", norwegian: "Endret siden sist gjennomgåtte versjon")).italic()
+            }.font(.caption).foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
+            if removedStepCount > 0 {
+                Text(ATHLTHLocalization.choose(english: "\(removedStepCount) steps removed", norwegian: "\(removedStepCount) øktdeler fjernet"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
         ATHLTHWorkoutCompactOutlineView(
             blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout),
             isRunning: workout.kind == .running || workout.kind == .walking,
             showsExerciseArtwork: true,
             previewRoutes: routes,
             showsPhaseLabels: showsPhaseLabels,
-            showsOverviewHeading: false
+            showsOverviewHeading: false,
+            changedStepIndices: changedStepIndices
         )
     }
 }
