@@ -1225,8 +1225,6 @@ struct TrainTogetherLiveDraftRoomView: View {
             ($0.usesEstimatedDistance || $0.usesAssumedPace ? "~" : "") +
                 $0.kilometers.formatted(.number.precision(.fractionLength(0...1))) + " km"
         } ?? workout.targetDistanceKilometers.map { $0.formatted(.number.precision(.fractionLength(0...1))) + " km" }
-        let background = ATHLTHTheme.isMidnight ? Color(red: 0.12, green: 0.20, blue: 0.29)
-            : Color(red: 0.24, green: 0.20, blue: 0.15)
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(tr("SHARED WORKOUT", "FELLESØKT") + " · " + workout.kind.title.uppercased())
@@ -1252,7 +1250,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             }
         }
         .padding(20).frame(maxWidth: .infinity, alignment: .leading)
-        .background(background, in: RoundedRectangle(cornerRadius: 24))
+        .background { ATHLTHLobbyHeroBackground() }
         .accessibilityIdentifier("athlth-together-hero")
     }
 

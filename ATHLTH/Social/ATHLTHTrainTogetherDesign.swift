@@ -16,6 +16,46 @@ enum ATHLTHTrainTogetherDesign {
     static let touchTarget: CGFloat = ATHLTHPlanDesign.minTapHeight
 }
 
+/// A single local, high-resolution photograph shared by the two lobby headers.
+/// Source: StrengthFeedGym (2400 x 1350 px). No remote image, animation,
+/// duplicate asset, or view-dependent image decoding task.
+struct ATHLTHLobbyHeroBackground: View {
+    @Environment(\.accessibilityContrast) private var contrast
+
+    private var base: Color {
+        ATHLTHTheme.isMidnight ? Color(red: 0.12, green: 0.20, blue: 0.29)
+            : Color(red: 0.24, green: 0.20, blue: 0.15)
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                base
+                Image("StrengthFeedGym")
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
+                    .frame(width: geometry.size.width, height: geometry.size.height,
+                           alignment: .trailing)
+                    .clipped()
+                    .saturation(0.45)
+                    .mask {
+                        LinearGradient(stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .clear, location: 0.20),
+                            .init(color: .black.opacity(0.30), location: 0.53),
+                            .init(color: .black, location: 1)
+                        ], startPoint: .leading, endPoint: .trailing)
+                    }
+                    .opacity(contrast == .increased ? 0.08 : 0.23)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+}
+
 private struct ATHLTHTrainTogetherCardChrome: ViewModifier {
     @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
 

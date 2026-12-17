@@ -545,14 +545,19 @@ struct ATHLTHTournamentLiveDetailView: View {
 
     private var heading: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text((current.displayFormatTitle + " · " + statusLabel).uppercased())
-                .font(.system(size: 10, weight: .semibold))
-                .tracking(1.8)
-                .foregroundStyle(ATHLTHArenaV3Style.gold)
-            Text(current.title)
-                .font(.system(size: 33, weight: .regular, design: .serif))
-                .foregroundStyle(ATHLTHArenaV3Style.ink)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 9) {
+                Text((current.displayFormatTitle + " · " + statusLabel).uppercased())
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(1.8)
+                    .foregroundStyle(Color(red: 0.92, green: 0.83, blue: 0.65))
+                Text(current.title)
+                    .font(.system(size: 33, weight: .regular, design: .serif))
+                    .foregroundStyle(.white)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background { ATHLTHLobbyHeroBackground() }
             if hasLoaded { lobbyStatus }
             ATHLTHLobbyScheduleCard(
                 date: current.startedAt ?? (current.startMode == "scheduled" ? current.plannedStartsAt : nil),
