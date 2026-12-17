@@ -585,6 +585,8 @@ struct AroundYouExploreView: View {
     @State private var is3DMapEnabled = false
     @State private var hasCenteredOnUser = false
     @State private var selectedRoute: TrainingRoute?
+    @State private var routePreviewLevel: ExploreRoutePreviewLevel = .standard
+    @State private var showMapSearch = false
     @State private var selectedRouteIsOverview = false
     @State private var hydrationFailed = false
     @State private var hydrationRetry = 0
@@ -780,6 +782,14 @@ struct AroundYouExploreView: View {
         return AnyView(EmptyView())
     }
 
+    private var routePreviewHeightFraction: CGFloat {
+        switch routePreviewLevel {
+        case .compact: 0.30
+        case .standard: 0.62
+        case .expanded: 0.82
+        }
+    }
+
     private var selectionPreview: some View {
         Group {
             if selectedRoute != nil {
@@ -787,7 +797,7 @@ struct AroundYouExploreView: View {
                     selectionPreviewContent.fixedSize(horizontal: false, vertical: true)
                     ScrollView { selectionPreviewContent }
                 }
-                .frame(maxHeight: studioMapHeight > 0 ? max(180, studioMapHeight * 0.62) : 500,
+                .frame(maxHeight: studioMapHeight > 0 ? max(180, studioMapHeight * routePreviewHeightFraction) : 500,
                        alignment: .bottom)
             } else {
                 selectionPreviewContent
@@ -811,7 +821,7 @@ struct AroundYouExploreView: View {
                 ScrollView { selectionPreviewContent }
             }
             .frame(maxWidth: ATHLTHExploreStudioLayoutPolicy.previewWidth(width: studioMapWidth) ?? .infinity)
-            .frame(maxHeight: max(160, studioMapHeight * 0.68), alignment: .bottom)
+            .frame(maxHeight: max(160, studioMapHeight * routePreviewHeightFraction), alignment: .bottom)
             .padding(.horizontal, studioWideMap ? 16 : 12)
             .padding(.bottom, 32)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
@@ -825,8 +835,9 @@ struct AroundYouExploreView: View {
     private var mapAndLifecycleContent: some View {
         ZStack {
             MapReader { proxy in
-                let displayFacilities = nonoverlappingFacilityPins(using: proxy)
-                let facilityLabels = facilityLabelIDs(using: proxy, pins: displayFacilities)
+                let projectedFacilities = projectedFacilityLayout(using: proxy)
+                let displayFacilities = projectedFacilities.map(\.facility)
+                let facilityLabels = facilityLabelIDs(projectedFacilities)
                 Map(position: $mapPosition) {
                     if locationStore.canShowUserLocation {
                         if selectedRoute == nil,
@@ -924,9 +935,9 @@ struct AroundYouExploreView: View {
                                             : route.isPublicTrail ? ATHLTHTheme.vitality
                                             : ATHLTHTheme.accent,
                                         style: StrokeStyle(
-                                            lineWidth: isDimmed ? 2.5 :
+                                            lineWidth: backgroundRouteWidth(isDimmed ? 2.5 :
                                                 route.isMine ? 5 : route.isSaved ? 4.6 :
-                                                route.isPublicTrail ? 4 : 3.8,
+                                                route.isPublicTrail ? 4 : 3.8),
                                             lineCap: .round, lineJoin: .round
                                         )
                                     )
@@ -996,30 +1007,9 @@ struct AroundYouExploreView: View {
                             Button {
                                 selectedFacility = facility
                             } label: {
-                            VStack(spacing: 1) {
-                                if facilityLabels.contains(facility.id) {
-                                    Text(facility.name)
-                                        .font(.system(size: 8, weight: .medium))
-                                        .foregroundStyle(ATHLTHTheme.primaryText)
-                                        .lineLimit(1)
-                                        .padding(.horizontal, 3)
-                                        .frame(maxWidth: 94)
-                                        .frame(height: 11)
-                                } else {
-                                    Color.clear.frame(width: 1, height: 11)
-                                }
-                                Image(systemName: facility.symbol)
-                                    .font(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(ATHLTHTheme.primaryText)
-                                    .frame(width: 17, height: 17)
-                                    .background(Color.white, in: Circle())
-                                    .overlay { Circle().stroke(Color.black.opacity(0.12), lineWidth: 0.5) }
-                                // Balance the label above the icon so the icon stays
-                                // centered at its coordinate, even when labels change.
-                                Color.clear.frame(width: 1, height: 11)
-                            }
-                            .frame(minWidth: 32, minHeight: 44)
-                            .contentShape(Rectangle())
+                                ExploreFacilityMapSymbol(name: facility.name, symbol: facility.symbol,
+                                    showsLabel: facilityLabels.contains(facility.id),
+                                    isFavorite: isFavoriteFacility(facility), satellite: mapLayer == .satellite)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(facility.name)
@@ -1081,17 +1071,13 @@ struct AroundYouExploreView: View {
                         return
                     }
 
-                    // Select passive place symbols using a single map tap, not
-                    // individual buttons that compete with pan and pinch.
-                    let nearestFacility = displayFacilities.compactMap { facility -> (ExploreFacilityPin, CGFloat)? in
-                        guard let screen = proxy.convert(facility.item.placemark.coordinate, to: .local) else { return nil }
-                        let distance = hypot(screen.x - point.x, screen.y - point.y)
-                        return distance <= 18 ? (facility, distance) : nil
-                    }.min { $0.1 < $1.1 }
-                    if let nearestFacility {
-                        selectedFacility = nearestFacility.0
-                        return
-                    }
+                    // Annotation buttons own facility selection. Reuse the
+                    // projection to prevent their taps selecting a route too.
+                    if projectedFacilities.contains(where: {
+                        (abs($0.point.x - point.x) <= 16 && abs($0.point.y - point.y) <= 22) ||
+                        (facilityLabels.contains($0.facility.id) && abs($0.point.x - point.x) <= 47 &&
+                         point.y >= $0.point.y - 25 && point.y <= $0.point.y - 8)
+                    }) { return }
                     guard filter == .all || filter == .routes else { return }
 
                     // Convert 16 screen points to actual map meters at
@@ -2357,6 +2343,7 @@ struct AroundYouExploreView: View {
     ) {
         selectedEvent = nil
         selectedPublicWorkout = nil
+        if selectedRoute?.id != route.id { routePreviewLevel = .standard }
         routeFocusRequest = UUID()
         routeCardRevision = UUID()
         selectedRouteIsOverview = !fullyLoaded &&
@@ -2512,6 +2499,7 @@ struct AroundYouExploreView: View {
             alignment: .leading,
             spacing: 7
         ) {
+            ExploreRoutePreviewSizeControl(level: $routePreviewLevel)
             AnyView(HStack(
                 alignment: .top,
                 spacing: 10
@@ -2660,6 +2648,7 @@ struct AroundYouExploreView: View {
                 }
             })
 
+            if routePreviewLevel != .compact {
             AnyView(VStack(alignment: .leading, spacing: 8) {
                 // Distinct walking/running times, never the one ambiguous
                 // expectedTravelTimeSeconds from the old map card.
@@ -2699,6 +2688,9 @@ struct AroundYouExploreView: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
 
+            }
+
+            if routePreviewLevel != .compact {
             AnyView(HStack(spacing: 8) {
                 Text(activity == "walking"
                      ? ATHLTHLocalization.choose(english: "Walking times", norwegian: "Gangtider")
@@ -2750,9 +2742,19 @@ struct AroundYouExploreView: View {
                 )
             }
             .fixedSize(horizontal: false, vertical: true))
+            }
 
             AnyView(HStack(spacing: 8) {
                 Menu {
+                    if let start = routeForWorkout(route).coordinates.first {
+                        Button {
+                            let destination = MKMapItem(placemark: MKPlacemark(coordinate: start.coordinate))
+                            destination.name = route.title
+                            destination.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
+                        } label: {
+                            Label(ATHLTHLocalization.choose(english: "Directions to start", norwegian: "Veien til start"), systemImage: "location")
+                        }
+                    }
                     Button {
                         routeToStart = routeForWorkout(route)
                     } label: {
@@ -3374,6 +3376,12 @@ struct AroundYouExploreView: View {
     /// Render only routes crossing the visible viewport before applying the
     /// 60-route drawing limit. Previously nearby off-screen routes consumed
     /// the first 35 slots and hid real trails in towns like Bodø.
+    private func backgroundRouteWidth(_ base: CGFloat) -> CGFloat {
+        guard let span = visibleRegion?.span.latitudeDelta, span.isFinite else { return base }
+        let scale: CGFloat = span < 0.015 ? 1.15 : span > 0.08 ? 0.82 : 1
+        return max(2, base * scale)
+    }
+
     private var shouldClusterMapRoutes: Bool {
         guard selectedRoute == nil, let region = visibleRegion else {
             return false
@@ -4309,37 +4317,42 @@ struct AroundYouExploreView: View {
         }
     }
 
-    private func nonoverlappingFacilityPins(using proxy: MapProxy) -> [ExploreFacilityPin] {
-        var points: [CGPoint] = []
-        var result: [ExploreFacilityPin] = []
-        for facility in visibleFacilityPins {
-            guard let point = proxy.convert(facility.item.placemark.coordinate, to: .local) else { continue }
-            guard !points.contains(where: { hypot($0.x - point.x, $0.y - point.y) < 22 }) else { continue }
-            points.append(point)
-            result.append(facility)
+    private struct ProjectedFacility {
+        let facility: ExploreFacilityPin
+        let point: CGPoint
+    }
+
+    private func projectedFacilityLayout(using proxy: MapProxy) -> [ProjectedFacility] {
+        let pins = visibleFacilityPins
+        let favorites = Set(facilityFavorites.split(separator: "\n").map(String.init))
+        // Stable partition: favorites win collisions, others keep distance order.
+        let prioritized = pins.filter { favorites.contains(favoriteFacilityKey($0)) } +
+            pins.filter { !favorites.contains(favoriteFacilityKey($0)) }
+        var result: [ProjectedFacility] = []
+        for facility in prioritized {
+            guard let point = proxy.convert(facility.item.placemark.coordinate, to: .local),
+                  point.x.isFinite, point.y.isFinite else { continue }
+            guard !result.contains(where: { hypot($0.point.x - point.x, $0.point.y - point.y) < 26 }) else { continue }
+            result.append(ProjectedFacility(facility: facility, point: point))
         }
         return result
     }
 
-    private func facilityLabelIDs(using proxy: MapProxy, pins: [ExploreFacilityPin]) -> Set<String> {
+    private func facilityLabelIDs(_ projected: [ProjectedFacility]) -> Set<String> {
         guard let region = visibleRegion,
               region.span.latitudeDelta <= 0.045, region.span.longitudeDelta <= 0.10 else { return [] }
-        let projected = pins.compactMap { facility -> (ExploreFacilityPin, CGPoint)? in
-            guard let point = proxy.convert(facility.item.placemark.coordinate, to: .local) else { return nil }
-            return (facility, point)
-        }
-        let icons = projected.map { facility, point in
-            CGRect(x: point.x - 10, y: point.y - 10, width: 20, height: 20)
+        let icons = projected.map {
+            CGRect(x: $0.point.x - 10, y: $0.point.y - 10, width: 20, height: 20)
         }
         var accepted: [CGRect] = []
         var ids = Set<String>()
-        for (facility, point) in projected {
-            let width = min(94.0, max(20.0, CGFloat(facility.name.count) * 4.5 + 8))
-            let label = CGRect(x: point.x - width / 2, y: point.y - 24, width: width, height: 13)
+        for item in projected {
+            let width = min(94.0, max(20.0, CGFloat(item.facility.name.count) * 4.5 + 8))
+            let label = CGRect(x: item.point.x - width / 2, y: item.point.y - 24, width: width, height: 13)
             guard !icons.contains(where: { $0.intersects(label) }),
                   !accepted.contains(where: { $0.insetBy(dx: -3, dy: -2).intersects(label) }) else { continue }
             accepted.append(label)
-            ids.insert(facility.id)
+            ids.insert(item.facility.id)
         }
         return ids
     }
@@ -4497,6 +4510,86 @@ private enum ExploreFacilityCategory: String, CaseIterable, Identifiable {
     static var defaultSelection: String { selectionString(Set(allCases)) }
     static func selectionString(_ categories: Set<Self>) -> String {
         allCases.filter { categories.contains($0) }.map(\.rawValue).joined(separator: ",")
+    }
+}
+
+private enum ExploreRoutePreviewLevel: Int, CaseIterable, Identifiable {
+    case compact, standard, expanded
+    var id: Int { rawValue }
+    var title: String {
+        switch self {
+        case .compact: ATHLTHLocalization.choose(english: "Compact", norwegian: "Kompakt")
+        case .standard: ATHLTHLocalization.choose(english: "Standard", norwegian: "Standard")
+        case .expanded: ATHLTHLocalization.choose(english: "Expanded", norwegian: "Utvidet")
+        }
+    }
+}
+
+private struct ExploreRoutePreviewSizeControl: View {
+    @Binding var level: ExploreRoutePreviewLevel
+    var body: some View {
+        Button {
+            change(by: level == .expanded ? -2 : 1)
+        } label: {
+            Capsule().fill(Color.secondary.opacity(0.48))
+                .frame(width: 34, height: 4)
+                .frame(maxWidth: .infinity, minHeight: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .gesture(DragGesture(minimumDistance: 14).onEnded { value in
+            guard abs(value.translation.height) > abs(value.translation.width) else { return }
+            change(by: value.translation.height < 0 ? 1 : -1)
+        })
+        .accessibilityLabel(ATHLTHLocalization.choose(english: "Route card size", norwegian: "Størrelse på rutekort"))
+        .accessibilityValue(level.title)
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: change(by: 1)
+            case .decrement: change(by: -1)
+            @unknown default: break
+            }
+        }
+        .accessibilityIdentifier("athlth-explore-route-preview-size")
+    }
+
+    private func change(by delta: Int) {
+        let next = max(0, min(2, level.rawValue + delta))
+        withAnimation(.easeInOut(duration: 0.22)) {
+            level = ExploreRoutePreviewLevel(rawValue: next) ?? .standard
+        }
+    }
+}
+
+private struct ExploreFacilityMapSymbol: View {
+    let name: String
+    let symbol: String
+    let showsLabel: Bool
+    let isFavorite: Bool
+    let satellite: Bool
+
+    var body: some View {
+        VStack(spacing: 1) {
+            Text(name)
+                .font(.system(size: 8, weight: .medium))
+                .foregroundStyle(satellite ? Color.white : Color.black.opacity(0.82))
+                .lineLimit(1)
+                .padding(.horizontal, 3)
+                .frame(maxWidth: 94)
+                .frame(height: 11)
+                .shadow(color: satellite ? .black : .white, radius: 1, x: 0, y: 0)
+                .opacity(showsLabel ? 1 : 0)
+                .animation(.easeInOut(duration: 0.16), value: showsLabel)
+            Image(systemName: symbol)
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(isFavorite ? ATHLTHTheme.accentDeep : Color.black.opacity(0.82))
+                .frame(width: 17, height: 17)
+                .background(Color.white, in: Circle())
+                .overlay { Circle().stroke(isFavorite ? ATHLTHTheme.premiumGold : Color.black.opacity(0.12), lineWidth: isFavorite ? 1.2 : 0.5) }
+            Color.clear.frame(width: 1, height: 11)
+        }
+        .frame(minWidth: 32, minHeight: 44)
+        .contentShape(Rectangle())
     }
 }
 
