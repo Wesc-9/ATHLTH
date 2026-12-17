@@ -4,6 +4,47 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHExploreRoutePolicyTests: XCTestCase {
+
+    func testGradeColorsUseMeasuredAltitudeAndReverseDirection() {
+        let points = [
+            RouteCoordinate(latitude: 63.43, longitude: 10.39, altitude: 20, sequence: 0),
+            RouteCoordinate(latitude: 63.431, longitude: 10.39, altitude: 30, sequence: 1),
+            RouteCoordinate(latitude: 63.432, longitude: 10.39, altitude: 40, sequence: 2)
+        ]
+        var route = TrainingRoute(id: UUID(), ownerID: UUID(), title: "Grade",
+            visibility: .privateOnly, coordinates: points, distanceKilometers: 0.22,
+            elevationGainMeters: 20, importedFilename: nil, createdAt: Date())
+        let forward = ExploreRouteMapStylePolicy.gradeSegments(route, reversed: false)
+        let reverse = ExploreRouteMapStylePolicy.gradeSegments(route, reversed: true)
+        XCTAssertEqual(forward.count, 2)
+        XCTAssertEqual(reverse.count, 2)
+        XCTAssertTrue(forward.allSatisfy { $0.gradient > 6 })
+        XCTAssertTrue(reverse.allSatisfy { $0.gradient < -6 })
+        route.coordinates = [
+            points[0],
+            RouteCoordinate(latitude: 63.431, longitude: 10.39, altitude: nil, sequence: 1),
+            points[2]
+        ]
+        XCTAssertTrue(ExploreRouteMapStylePolicy.gradeSegments(route, reversed: false).isEmpty)
+    }
+
+    func testRouteConditionsSampleEndpointsAndDistanceAlongSegments() throws {
+        let route = TrainingRoute(id: UUID(), ownerID: UUID(), title: "Conditions",
+            visibility: .privateOnly, coordinates: [
+                RouteCoordinate(latitude: 63.43, longitude: 10.39, altitude: nil, sequence: 0),
+                RouteCoordinate(latitude: 63.431, longitude: 10.39, altitude: nil, sequence: 1),
+                RouteCoordinate(latitude: 63.432, longitude: 10.39, altitude: nil, sequence: 2)
+            ], distanceKilometers: 0.22, elevationGainMeters: nil, importedFilename: nil, createdAt: Date())
+        let samples = ExploreRouteConditionsPolicy.samples(route)
+        XCTAssertEqual(samples.count, 3)
+        XCTAssertEqual(samples.first?.latitude, 63.43)
+        XCTAssertEqual(samples.last?.latitude, 63.432)
+        let onRoute = CLLocationCoordinate2D(latitude: 63.4305, longitude: 10.39)
+        XCTAssertLessThan(try XCTUnwrap(ExploreRouteConditionsPolicy.distance(onRoute, to: route)), 2)
+        let away = CLLocationCoordinate2D(latitude: 63.4305, longitude: 10.41)
+        XCTAssertGreaterThan(try XCTUnwrap(ExploreRouteConditionsPolicy.distance(away, to: route)), 500)
+    }
+
     func testSelectedPolylineRejectsCollapsedLoopButAcceptsClosedTrack() {
         let start = CLLocationCoordinate2D(latitude: 63.43, longitude: 10.39)
         let turn = CLLocationCoordinate2D(latitude: 63.44, longitude: 10.40)
