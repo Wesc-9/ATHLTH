@@ -738,12 +738,11 @@ final class SupabaseSocialService: Sendable {
         guard let owner = currentUserID else { throw SocialServiceError.notAuthenticated }
         let count = min(max(limit, 1), 36)
         let start = max(0, offset)
-        guard !friends.subtracting(excluded).subtracting([owner]).isEmpty else {
-            return ([], start, false)
-        }
+        let allowedActors = friends.subtracting(excluded).subtracting([owner])
+        guard !allowedActors.isEmpty else { return ([], start, false) }
         let rows: [SocialActivityRecord] = try await client.from("social_activities")
             .select()
-            .neq("actor_id", value: owner)
+            .in("actor_id", values: allowedActors.map { $0.uuidString }.sorted())
             .in("kind", values: ["workout", "personal_record", "trophy", "goal"])
             .in("visibility", values: ["friends", "public"])
             .order("created_at", ascending: false)

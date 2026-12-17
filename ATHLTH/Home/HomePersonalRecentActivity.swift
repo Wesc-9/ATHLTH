@@ -1791,7 +1791,6 @@ private struct HomeCompactActivityEngagementRow:
     var showsShare = false
 
     @State private var showingComments = false
-    @State private var showingForward = false
     @State private var pendingLiked: Bool?
     @State private var isSendingLike = false
 
@@ -1901,15 +1900,7 @@ private struct HomeCompactActivityEngagementRow:
             .disabled(current == nil)
 
             Spacer(minLength: 0)
-            if showsShare, let current, ["friends", "public"].contains(current.activity.visibility) {
-                Button { showingForward = true } label: {
-                    Image(systemName: "paperplane")
-                        .foregroundStyle(ATHLTHTheme.mutedText)
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(ATHLTHLocalization.choose(english: "Send activity in a message", norwegian: "Send aktivitet i melding"))
-            }
+            if showsShare, let current { ATHLTHSharedPostSendButton(item: current) }
         }
         .font(
             .system(
@@ -1935,9 +1926,6 @@ private struct HomeCompactActivityEngagementRow:
                     item: currentItem
                 )
             }
-        }
-        .sheet(isPresented: $showingForward) {
-            if let currentItem { ATHLTHActivityForwardSheet(activityID: currentItem.id) }
         }
         .accessibilityElement(
             children: .contain
@@ -1969,7 +1957,29 @@ enum ATHLTHSharedActivityReference {
     }
 }
 
-private struct ATHLTHActivityForwardSheet: View {
+/// Reused across the Home, community and profile feed. A friend's post
+/// can only be forwarded as an authorized reference, not as exported health data.
+struct ATHLTHSharedPostSendButton: View {
+    let item: SocialFeedItem
+    @State private var showing = false
+    @EnvironmentObject private var social: SocialStore
+
+    var body: some View {
+        if let owner = social.currentUserID,
+           ATHLTHSharedActivityReference.authorized(item, social: social, owner: owner) {
+            Button { showing = true } label: {
+                Image(systemName: "square.and.arrow.up")
+                    .foregroundStyle(ATHLTHTheme.mutedText)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "Share activity", norwegian: "Del aktivitet"))
+            .sheet(isPresented: $showing) { ATHLTHActivityForwardSheet(activityID: item.id) }
+        }
+    }
+}
+
+struct ATHLTHActivityForwardSheet: View {
     let activityID: UUID
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var social: SocialStore
@@ -3978,14 +3988,7 @@ private struct HomeFollowingSocialFeedCard: View {
 
                     Spacer()
 
-                    ShareLink(
-                        item: ATHLTHSportCategory.feedTitle(item.activity.title, metadata: item.activity.metadata)
-                    ) {
-                        Image(
-                            systemName:
-                                "square.and.arrow.up"
-                        )
-                    }
+                    ATHLTHSharedPostSendButton(item: item)
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(ATHLTHTheme.primaryText)

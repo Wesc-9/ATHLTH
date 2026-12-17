@@ -32,8 +32,8 @@ final class ATHLTHWorkoutShareComposerTests: XCTestCase {
         let data = try XCTUnwrap(ATHLTHWorkoutShareRenderer.png(payload: payload,
             selected: payload.defaultFields, format: .sticker, ink: .light))
         let cg = try XCTUnwrap(UIImage(data: data)?.cgImage)
-        XCTAssertEqual(cg.width, 1440)
-        XCTAssertEqual(cg.height, 1280)
+        XCTAssertEqual(cg.width, 1320)
+        XCTAssertEqual(cg.height, 768)
         XCTAssertTrue([CGImageAlphaInfo.first, .last, .premultipliedFirst, .premultipliedLast].contains(cg.alphaInfo))
         let corner = try XCTUnwrap(cg.cropping(to: CGRect(x: 0, y: 0, width: 1, height: 1)))
         var pixel = [UInt8](repeating: 255, count: 4)
@@ -47,6 +47,26 @@ final class ATHLTHWorkoutShareComposerTests: XCTestCase {
         }
         XCTAssertTrue(success)
         XCTAssertEqual(pixel[3], 0)
+    }
+
+    func testPlacementClampsAndKeepsContentWithinSafeArea() {
+        let p = ATHLTHWorkoutSharePlacement(x: -2, y: 3, scale: 2)
+        XCTAssertEqual(p.normalized.x, 0)
+        XCTAssertEqual(p.normalized.y, 1)
+        XCTAssertEqual(p.normalized.scale, 1)
+        let center = p.center(canvasHeight: 640, contentHeight: 180, story: true)
+        XCTAssertGreaterThanOrEqual(center.x - 155, 12)
+        XCTAssertLessThanOrEqual(center.y + 90, 586)
+    }
+
+    @MainActor
+    func testSquarePNGUsesSquareDimensions() throws {
+        let payload = runningPayload()
+        let data = try XCTUnwrap(ATHLTHWorkoutShareRenderer.png(payload: payload,
+            selected: payload.defaultFields, format: .square, ink: .light))
+        let cg = try XCTUnwrap(UIImage(data: data)?.cgImage)
+        XCTAssertEqual(cg.width, 1080)
+        XCTAssertEqual(cg.height, 1080)
     }
 
     @MainActor
