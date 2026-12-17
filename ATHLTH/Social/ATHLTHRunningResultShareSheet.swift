@@ -16,6 +16,7 @@ struct ATHLTHRunningResultShareSheet: View {
     var intervalPerformance: ATHLTHCompletedRunningPerformance? = nil
 
     @State private var includeRoute = false
+    @State private var includePulseInMapCard = false
     @State private var hideStartAndEnd = true
     @State private var mapSnapshot: UIImage?
     @State private var loadingMap = false
@@ -74,6 +75,9 @@ struct ATHLTHRunningResultShareSheet: View {
                         .font(.caption)
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
 
+                    ATHLTHWorkoutShareButton(payload: .init(workout: workout,
+                        averageHeartRate: averageHeartRateBPM), prominent: true)
+
                     resultCard
                         .padding(.horizontal, 2)
 
@@ -81,6 +85,10 @@ struct ATHLTHRunningResultShareSheet: View {
                         Toggle(tr("Include GPS route in image", "Vis GPS-rute i bildet"),
                                isOn: $includeRoute)
                             .disabled(workout.isIndoor == true || rawRoute.count < 2)
+                        if heartRate != nil {
+                            Toggle(tr("Include heart rate in result card", "Vis puls i resultatkortet"),
+                                   isOn: $includePulseInMapCard)
+                        }
                         if includeRoute {
                             Toggle(tr("Hide start and finish (250 m)",
                                       "Skjul start og mål (250 m)"), isOn: $hideStartAndEnd)
@@ -121,7 +129,7 @@ struct ATHLTHRunningResultShareSheet: View {
                     Button {
                         exportResultImage()
                     } label: {
-                        Label(tr("Share image with friends", "Del bilde med venner"),
+                        Label(tr("Share detailed result card", "Del detaljert resultatkort"),
                               systemImage: "square.and.arrow.up")
                             .font(.headline)
                             .frame(maxWidth: .infinity, minHeight: 51)
@@ -200,7 +208,7 @@ struct ATHLTHRunningResultShareSheet: View {
             HStack(spacing: 8) {
                 shareValue(tr("Time", "Tid"), duration)
                 shareValue(tr("Pace", "Tempo"), pace)
-                if let heartRate { shareValue(tr("Avg HR", "Snittpuls"), heartRate) }
+                if includePulseInMapCard, let heartRate { shareValue(tr("Avg HR", "Snittpuls"), heartRate) }
             }
             if let intervalPerformance {
                 let efforts = intervalPerformance.workSteps.sorted {

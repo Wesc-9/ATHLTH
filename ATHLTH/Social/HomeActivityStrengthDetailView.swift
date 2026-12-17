@@ -159,6 +159,12 @@ struct HomeActivityStrengthDetailView: View {
         .navigationBarTitleDisplayMode(
             .inline
         )
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                ATHLTHWorkoutShareButton(payload: .init(workout: workout,
+                    completedSets: resolvedStrengthWorkout?.totalCompletedSets))
+            }
+        }
         .task(id: workout.id) {
             await loadCoachInsight()
         }

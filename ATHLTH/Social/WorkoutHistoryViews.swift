@@ -461,6 +461,12 @@ struct WorkoutHistoryDetailView: View {
         .background(ATHLTHUnifiedDesign.canvas.ignoresSafeArea())
         .navigationTitle("Workout")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                ATHLTHWorkoutShareButton(payload: .init(workout: workout,
+                    averageHeartRate: healthDetail.averageHeartRate))
+            }
+        }
         .task(id: workout.id) {
             cachedSoloGhostResult = nil
             healthDetailLoaded = false
@@ -1471,6 +1477,11 @@ struct PostWorkoutReviewView: View {
             ScrollView {
                 LazyVStack(spacing: 14) {
                     summaryCard
+                    ATHLTHWorkoutShareButton(payload: .init(
+                        workout: reviewName.map { workout.renamed($0) } ?? workout,
+                        averageHeartRate: replayContext?.averageHeartRateBPM,
+                        completedSets: completedStrengthLog?.totalCompletedSets),
+                        prominent: true)
                     if workout.isSports {
                         ATHLTHUnifiedCard {
                             Picker(ATHLTHLocalization.choose(english: "Sport", norwegian: "Idrett"), selection: $selectedSportCategory) {
