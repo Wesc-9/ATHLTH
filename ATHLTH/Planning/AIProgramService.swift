@@ -3017,7 +3017,7 @@ final class AIProgramService {
                 blocks = prepared
                 if composeSingleWorkout && composed && workout.kind == .strength &&
                     minutes >= 45 && !singleWorkoutSkipCooldown && !singleWorkoutStretching &&
-                    !blocks.contains(where: { $0.resolvedPhase == .cooldown }) &&
+                    !blocks.contains(where: { $0.resolvedPhase == .cooldown }),
                     let used = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) {
                     let finish = min(180, floor((Double(minuteCeiling * 60) - used) / 30) * 30)
                     if finish >= 120 {
