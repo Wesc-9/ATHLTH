@@ -1967,7 +1967,7 @@ struct ATHLTHHomeView: View {
                 async let groupRefresh: Void =
                     refreshHomeGroupCalendar()
                 async let activityRefresh: Void =
-                    social.refreshHomeFeed(force: true)
+                    social.refreshHomeFriendFeed(force: true)
                 async let friendsRefresh: Void =
                     social.refreshHomeFriends(force: true)
                 async let socialStatusRefresh: Void =
@@ -2180,7 +2180,7 @@ struct ATHLTHHomeView: View {
                 defer { ATHLTHPerformance.end("HomeSecondaryData", id: signpost) }
                 async let communityRefresh: Void = community.refresh()
                 async let groupRefresh: Void = refreshHomeGroupCalendar()
-                async let activityRefresh: Void = social.refreshHomeFeed()
+                async let activityRefresh: Void = social.refreshHomeFriendFeed()
                 async let friendsRefresh: Void = social.refreshHomeFriends()
                 async let socialStatusRefresh: Void =
                     social.refreshHomeSocialStatus(challengeStore: challenges)

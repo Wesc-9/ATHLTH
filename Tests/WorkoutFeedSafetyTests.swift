@@ -142,3 +142,21 @@ final class ATHLTHHomeSocialFeedPolicyTests: XCTestCase {
         XCTAssertNil(WorkoutFeedSafety.sanitizedMetadata(["is_indoor": "private location"])["is_indoor"])
     }
 }
+
+
+final class ATHLTHSharedActivityReferenceTests: XCTestCase {
+    func testReferenceContainsOnlyIdentifierAndRoundTrips() {
+        let id = UUID()
+        let body = ATHLTHSharedActivityReference.body(for: id)
+        XCTAssertEqual(ATHLTHSharedActivityReference.parse(body), id)
+        XCTAssertEqual(body, "ATHLTH-ACTIVITY:" + id.uuidString)
+    }
+
+    func testRejectsMalformedOrMixedContent() {
+        let body = ATHLTHSharedActivityReference.body(for: UUID())
+        XCTAssertNil(ATHLTHSharedActivityReference.parse("hello " + body))
+        XCTAssertNil(ATHLTHSharedActivityReference.parse(body + " more"))
+        XCTAssertNil(ATHLTHSharedActivityReference.parse("ATHLTH-ACTIVITY:invalid"))
+        XCTAssertNil(ATHLTHSharedActivityReference.parse(""))
+    }
+}

@@ -1455,8 +1455,6 @@ struct HomePersonalRecentActivitySection: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var social: SocialStore
     @Environment(\.scenePhase) private var scenePhase
-    @State private var items: [SocialFeedItem] = []
-    @State private var owner: UUID?
     @State private var visibleLimit = 6
 
     private var accountID: UUID? {
@@ -1467,26 +1465,13 @@ struct HomePersonalRecentActivitySection: View {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
 
-    private func project(_ feed: [SocialFeedItem]) {
-        guard let accountID else { items = []; owner = nil; return }
-        if owner != accountID { visibleLimit = 6; owner = accountID }
-        let mutual = social.followingIDs.intersection(social.followerIDs)
-        let excluded = social.mutedUserIDs.union(social.blockedUsers.map { $0.profile.userID })
-        var seen = Set<UUID>()
-        let updated = feed.filter { item in
-            item.actor.userID == item.activity.actorID &&
-            ATHLTHHomeSocialFeedPolicy.includes(item.activity, owner: accountID, mutualFriends: mutual, excluded: excluded) &&
-            seen.insert(item.id).inserted
-        }.sorted { $0.activity.createdAt > $1.activity.createdAt }
-        if items != updated { items = updated }
-    }
-
     var body: some View {
         let mutual = social.followingIDs.intersection(social.followerIDs)
         let excluded = social.mutedUserIDs.union(social.blockedUsers.map { $0.profile.userID })
-        let authorized = owner == accountID && accountID != nil ? items.filter {
+        let authorized = social.homeFriendFeedSnapshot(for: accountID).filter {
+            $0.actor.userID == $0.activity.actorID &&
             ATHLTHHomeSocialFeedPolicy.includes($0.activity, owner: accountID, mutualFriends: mutual, excluded: excluded)
-        } : []
+        }
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(tr("Activity feed", "Aktivitetsfeed"))
@@ -1533,7 +1518,10 @@ struct HomePersonalRecentActivitySection: View {
                 ProgressView().frame(maxWidth: .infinity).padding(8)
             } else if accountID != nil && (social.homeFriendFeedHasMore || social.homeFriendFeedFailed) {
                 Button {
-                    Task { await social.refreshHomeFriendFeed(loadMore: true) }
+                    Task {
+                        if social.homeFriendFeedFailed { await social.refreshHomeFriendFeed(force: true) }
+                        else { await social.refreshHomeFriendFeed(loadMore: true) }
+                    }
                 } label: {
                     Label(social.homeFriendFeedFailed ? tr("Try again", "Prøv igjen") : tr("Load older activities", "Last eldre aktiviteter"),
                           systemImage: "chevron.down")
@@ -1545,30 +1533,21 @@ struct HomePersonalRecentActivitySection: View {
             }
         }
         .task(id: accountID) {
-            project(social.homeFriendFeed)
+            guard accountID != nil else { return }
             await social.refreshHomeFriendFeed()
         }
-        .onChange(of: accountID) { _, _ in
-            items = []; owner = nil; visibleLimit = 6
-        }
+        .onChange(of: accountID) { _, _ in visibleLimit = 6 }
         .onChange(of: social.followingIDs.intersection(social.followerIDs)) { _, _ in
-            project(social.homeFriendFeed)
             Task { await social.refreshHomeFriendFeed(force: true) }
         }
         .onChange(of: social.mutedUserIDs) { _, _ in
-            project(social.homeFriendFeed)
             Task { await social.refreshHomeFriendFeed(force: true) }
         }
         .onChange(of: social.blockedUsers.map { $0.profile.userID }) { _, _ in
-            project(social.homeFriendFeed)
             Task { await social.refreshHomeFriendFeed(force: true) }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await social.refreshHomeFriendFeed() } }
-        }
-        .refreshable { await social.refreshHomeFriendFeed(force: true) }
-        .onReceive(social.$homeFriendFeed.removeDuplicates().receive(on: DispatchQueue.main)) { _ in
-            project(social.homeFriendFeed)
         }
     }
 
@@ -1824,6 +1803,7 @@ private struct HomeCompactActivityEngagementRow:
 
         if snapshotOnly { return item }
         return social.ownPublishedWorkouts.first { $0.id == item.id } ??
+            social.homeFriendFeedSnapshot(for: social.currentUserID).first { $0.id == item.id } ??
             social.feed.first { $0.id == item.id } ?? item
     }
 
@@ -4085,7 +4065,7 @@ private struct HomeActivityCommentsSheet: View {
 
     private var currentItem: SocialFeedItem {
         social.ownPublishedWorkouts.first(where: { $0.id == item.id }) ??
-        social.homeFriendFeed.first(where: { $0.id == item.id }) ??
+        social.homeFriendFeedSnapshot(for: social.currentUserID).first(where: { $0.id == item.id }) ??
         social.feed.first(where: { $0.id == item.id }) ?? item
     }
 
