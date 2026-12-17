@@ -1191,7 +1191,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         .onChange(of: session.profile.userID) { _, _ in dismiss() }
         .onChange(of: session.signedIn) { _, signedIn in if !signedIn { dismiss() } }
         .onChange(of: live.draft?.revision) { _, _ in
-            guard session.signedIn, SupabaseEnvironment.client.auth.currentUser?.id == session.profile.userID,
+            guard !isRoomCancelled, session.signedIn, SupabaseEnvironment.client.auth.currentUser?.id == session.profile.userID,
                   let draft = live.draft,
                   draft.ownerID == session.profile.userID || draft.partnerID == session.profile.userID,
                   let updated = live.workout,
