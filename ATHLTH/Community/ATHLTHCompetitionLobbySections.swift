@@ -164,6 +164,12 @@ struct ATHLTHTournamentLobbyView: View {
                 }
             }
         }
+        .onChange(of: messages.last?.id) { _, _ in
+            markChatRead()
+        }
+        .onChange(of: tab) { _, _ in
+            markChatRead()
+        }
         .task(id: tab) {
             if tab == .chat, hasLoaded,
                let updated = try? await cloud.messages(tournamentID: tournament.id),
@@ -235,6 +241,12 @@ struct ATHLTHTournamentLobbyView: View {
                     .foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
             }
         }
+    }
+
+    private func markChatRead() {
+        guard tab == .chat, scenePhase == .active, session.signedIn else { return }
+        ATHLTHLobbyReadCursor.markRead(room: tournament.id, viewer: userID, competition: true,
+            through: messages.filter { $0.authorID != userID }.map(\.createdAt).max())
     }
 
     private var participantsContent: some View {
@@ -992,7 +1004,7 @@ struct ATHLTHTournamentLobbyView: View {
             inviteRequests = extraInvites
             candidates = candidateRows
             votes = voteRows
-            if fetchMessages { messages = messageRows }
+            if fetchMessages { messages = messageRows; markChatRead() }
             replacements = changes
             exerciseNames = resolvedNames
             replacementVotes = resolvedApprovals
