@@ -284,6 +284,25 @@ enum ATHLTHUniversalCoachPolicy {
         return true
     }
 
+    /// Shared deterministic preference between already validated strength
+    /// recipes. This is an editorial comparison, not a physiological score.
+    /// Count warm-up separately and never reward artificial rest or extra
+    /// work simply for its duration.
+    static func strengthRecipePreference(_ workout: PlannedSession,
+        dose: ATHLTHCoachStrengthComparableHistory.MuscleDose,
+        successfulKeys: Set<String>) -> Int {
+        guard workout.kind == .strength else { return 0 }
+        let blocks = workout.resolvedWorkoutBlocks
+        let working = blocks.filter { $0.kind == .exercise && $0.resolvedPhase == .main }
+        let snapshots = working.compactMap(\.exerciseSnapshot)
+        let primary = Set(snapshots.flatMap { ATHLTHCoachStrengthComparableHistory.doseMuscleKeys($0.primaryMuscles) })
+        let secondary = Set(snapshots.flatMap { ATHLTHCoachStrengthComparableHistory.doseMuscleKeys($0.secondaryMuscles ?? []) })
+        let success = Set(snapshots.compactMap { ATHLTHCoachStrengthComparableHistory.identityKey(for: $0) })
+            .intersection(successfulKeys).count
+        let doseCost = dose.penalty(primary: primary, secondary: secondary)
+        return min(12, success * 4) - doseCost
+    }
+
     /// Exact primary muscle match and family similarity are preferable to
     /// unrelated exercises that merely share one secondary muscle.
     static func substitutionScore(original: ExerciseLibraryEntry, candidate: ExerciseLibraryEntry,
@@ -3888,6 +3907,11 @@ final class AIProgramService {
         }
         let libraryByID = Dictionary(library.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let candidateVolumes = selected.map { ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts: [$0]) }
+        let observedDose = ATHLTHCoachStrengthComparableHistory.recentMuscleDose(strengthHistory)
+        let successfulKeys = ATHLTHCoachStrengthComparableHistory.successfulExerciseKeys(strengthHistory)
+        let recipePreferences = selected.map {
+            ATHLTHUniversalCoachPolicy.strengthRecipePreference($0, dose: observedDose, successfulKeys: successfulKeys)
+        }
         let volumeTargets = hasSpecificMuscleGoal ? targetMuscles :
             (selectedMuscleGroups.contains("Full body") ? Set(["Legs", "Glutes", "Chest", "Back", "Shoulders", "Arms", "Core"]) : [])
         let directTargetSets = selected.map { workout in
@@ -4029,7 +4053,7 @@ final class AIProgramService {
                             let durationPenalty = request.aiChoosesDuration || (goalFocusedPlan && !composeSingleWorkout) ? 0 :
                                 max(0, durationTarget - actualMinutes - 5) * (composeSingleWorkout ? 12 : 5) +
                                 max(0, actualMinutes - durationTarget) * 3
-                            return durationPenalty + intensityPenalty + initialRecoveryPenalty + phasePenalty + adaptivePenalty + volumePenalty - goalDoseBonus + index * 2 + runLoadPenalty[index] - continuity - goalBonuses[index] - familiarityBonuses[index] - favoriteBonuses[index] - muscleFocusBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
+                            return durationPenalty + intensityPenalty + initialRecoveryPenalty + phasePenalty + adaptivePenalty + volumePenalty - recipePreferences[index] - goalDoseBonus + index * 2 + runLoadPenalty[index] - continuity - goalBonuses[index] - familiarityBonuses[index] - favoriteBonuses[index] - muscleFocusBonuses[index] + ATHLTHCoachScheduleVariety.penalty(
                                 title: workout.title, exerciseNames: candidateNames[index],
                                 at: datePosition, history: history)
                                 + ATHLTHCoachScheduleVariety.musclePenalty(candidateMuscles[index],

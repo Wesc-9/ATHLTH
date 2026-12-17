@@ -1682,7 +1682,8 @@ struct RecoveryCoachView: View {
     @MainActor
     private func addCoachWorkout(dayOffset: Int) {
         guard let proposal = selectedCoachProposal,
-              var workout = ATHLTHCoachProposalBridge.workout(proposal) else {
+              var workout = ATHLTHCoachProposalBridge.validatedWorkout(proposal,
+                  library: exerciseLibrary.selectableExercises) else {
             proposalActionNotice = recoveryAIText(
                 "Review the proposal in the editor before adding.",
                 "Gjennomgå forslaget i øktbyggeren før du legger det til."
@@ -2349,7 +2350,8 @@ struct RecoveryCoachView: View {
                             selectedCoachProposal = proposal
                             proposalActionNotice = nil
                             if proposal.isWorkout {
-                                if let workout = ATHLTHCoachProposalBridge.workout(proposal) {
+                                if let workout = ATHLTHCoachProposalBridge.validatedWorkout(proposal,
+                                    library: exerciseLibrary.selectableExercises) {
                                     _ = session.saveSharedWorkout(workout)
                                     proposalActionNotice = recoveryAIText(
                                         "Saved in My Workouts.", "Lagret i Mine økter."
@@ -3215,8 +3217,7 @@ struct RecoveryCoachView: View {
         // Compare only valid complete recipes; deterministic selection is
         // the fallback if model availability, quota or generation fails.
         if drafts.count == 1, intake.alternatives == 1, intake.forTogether != true, intake.treadmillMinutes == nil,
-           intake.focus != .recovery, intake.focus != .running, intake.focus != .walking,
-           selectionProviders.contains(where: { $0 != .rules }) {
+           intake.focus != .recovery, intake.focus != .running, intake.focus != .walking {
             var exploration = intake
             exploration.alternatives = 3
             let extra = build(exploration)
@@ -3227,12 +3228,22 @@ struct RecoveryCoachView: View {
             }
             let comparable = ATHLTHCoachWorkoutIntentPatch.durationComparableIndices(
                 pool.map { $0.workout.durationMinutes }, requested: intake.minutes).map { pool[$0] }
-            // Prefer the closest valid duration even if the local model
-            // cannot respond. A 36-minute candidate must not beat a 58-minute
-            // candidate for a confirmed 60-minute request.
-            if let closest = comparable.max(by: { ($0.workout.durationMinutes ?? 0) < ($1.workout.durationMinutes ?? 0) }) {
-                drafts = [closest]
-            }
+            // Compare viable options even when no AI model is available.
+            // Time compatibility is established above; then use shared
+            // history-based recipe preferences before a deterministic tie.
+            let dose = ATHLTHCoachStrengthComparableHistory.recentMuscleDose(history)
+            let successful = ATHLTHCoachStrengthComparableHistory.successfulExerciseKeys(history)
+            let ordered = comparable.enumerated().sorted { lhs, rhs in
+                let a = ATHLTHUniversalCoachPolicy.strengthRecipePreference(lhs.element.workout,
+                    dose: dose, successfulKeys: successful)
+                let b = ATHLTHUniversalCoachPolicy.strengthRecipePreference(rhs.element.workout,
+                    dose: dose, successfulKeys: successful)
+                if a != b { return a > b }
+                let aTime = abs((lhs.element.workout.durationMinutes ?? 0) - intake.minutes)
+                let bTime = abs((rhs.element.workout.durationMinutes ?? 0) - intake.minutes)
+                return aTime == bTime ? lhs.offset < rhs.offset : aTime < bTime
+            }.map(\.element)
+            if let best = ordered.first { drafts = [best] }
             for provider in selectionProviders where provider != .rules {
                 guard !Task.isCancelled, session.signedIn, session.profile.userID == owner,
                       conversationOwnerID == owner, aiConsentApproved,

@@ -95,14 +95,14 @@ enum ATHLTHTournamentLocalCoachPolicy {
             let keywords = tokens.filter { name.contains($0) }.count * 20
             return keywords + (preference.contains { name.replacingOccurrences(of: "-", with: " ").contains($0) } ? 5 : 0)
         }
-        // Shuffle ties for a fresh, varied suggestion. Explicit prompt matches
-        // and familiar exercise preferences still rank first.
-        let shuffled = focus == .free || focus == .fun ? eligible.shuffled() : eligible
-        let sorted = shuffled.enumerated().sorted {
-            let left = score($0.element), right = score($1.element)
+        // Shared competition recipes are not personal training prescriptions.
+        // Keep selection reproducible; the organizer can explicitly revise it.
+        let sorted = eligible.sorted {
+            let left = score($0), right = score($1)
             if left != right { return left > right }
-            return $0.offset < $1.offset
-        }.map(\.element)
+            let a = $0.name.lowercased(), b = $1.name.lowercased()
+            return a == b ? $0.id.uuidString < $1.id.uuidString : a < b
+        }
         // Every selected branch gets a supported exercise first, when the
         // requested count permits it. Then fill with distinct catalog IDs.
         var selected: [ATHLTHTournamentExerciseSearchResult] = []

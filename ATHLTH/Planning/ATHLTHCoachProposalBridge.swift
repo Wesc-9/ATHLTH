@@ -111,6 +111,22 @@ enum ATHLTHCoachProposalBridge {
         return result
     }
 
+    /// Legacy text proposals may be inspected in the editor, but direct
+    /// acceptance must bind actual library movements and pass the same
+    /// executable-recipe gate as the modern Coach composers.
+    static func validatedWorkout(_ proposal: RecoveryCoachProposal,
+                                 library: [ExerciseLibraryEntry]) -> PlannedSession? {
+        guard var workout = self.workout(proposal),
+              ATHLTHWorkoutExerciseBinding.bind(&workout, library: library).isReady,
+              ATHLTHUniversalCoachPolicy.passesRecipeQualityGate(workout,
+                  libraryIDs: Set(library.map(\.id)), maximumMinutes: proposal.durationMinutes),
+              let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: workout.resolvedWorkoutBlocks,
+                  defaultActivity: workout.kind == .walking ? .walking : .running),
+              seconds.isFinite, seconds > 0 else { return nil }
+        workout.durationMinutes = Int(ceil(seconds / 60))
+        return workout
+    }
+
     static func planSeed(_ proposal: RecoveryCoachProposal) -> AIProgramBuilderSeed? {
         guard proposal.isPlan,
               (1...52).contains(proposal.weekCount),

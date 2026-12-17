@@ -55,6 +55,17 @@ final class ATHLTHTournamentLocalCoachPolicyTests: XCTestCase {
         XCTAssertEqual(patterns, ["push", "knee", "pull"])
     }
 
+    func testFreeCompetitionSelectionIsReproducible() throws {
+        let catalog = ["Bench press", "Shoulder press", "Goblet squat", "Cable row"].map {
+            ATHLTHTournamentExerciseSearchResult(id: UUID(), name: $0, isActivityTemplate: false)
+        }
+        let first = try XCTUnwrap(ATHLTHTournamentLocalCoachPolicy.suggest(prompt: "",
+            activities: [.strength], exerciseCount: 3, catalog: catalog))
+        let second = try XCTUnwrap(ATHLTHTournamentLocalCoachPolicy.suggest(prompt: "",
+            activities: [.strength], exerciseCount: 3, catalog: Array(catalog.reversed())))
+        XCTAssertEqual(first.exerciseIDs, second.exerciseIDs)
+    }
+
     func testTogetherIntentDoesNotNeedPartnerHealthData() {
         let intake = ATHLTHCoachChatWorkoutIntake.prefilled(from: "Lag en fellesøkt for rygg i morgen")
         XCTAssertTrue(ATHLTHCoachChatWorkoutIntake.isRequest("Lag en fellesøkt for rygg i morgen"))
