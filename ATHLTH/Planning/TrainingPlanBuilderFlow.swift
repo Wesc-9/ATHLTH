@@ -1775,7 +1775,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         .sheet(isPresented: $showingPlanDesignLab.keepingPresentedWhenInactive(scenePhase)) {
             ATHLTHPlanDesignLabView()
         }
-        .sheet(isPresented: $showingAIBuilder.keepingPresentedWhenInactive(scenePhase), onDismiss: {
+        .fullScreenCover(isPresented: $showingAIBuilder.keepingPresentedWhenInactive(scenePhase), onDismiss: {
             // Coach-created plans use exactly the same persisted preview
             // and navigation flow as manually created plans.
             if createdPlanID != nil {
