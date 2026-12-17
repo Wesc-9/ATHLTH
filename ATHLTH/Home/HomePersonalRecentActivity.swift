@@ -1434,15 +1434,17 @@ struct HomePersonalRecentActivitySection: View {
             item.actor.userID != accountID &&
             social.isMutualFollow(item.actor.userID) &&
             !social.isMuted(item.actor.userID) &&
-            ["workout", "personal_record", "trophy_unlock", "goal_achieved"].contains(item.activity.kind) &&
+            !social.blockedUsers.contains(where: { $0.profile.userID == item.actor.userID }) &&
+            ["workout", "personal_record", "trophy", "goal"].contains(item.activity.kind) &&
             seen.insert(item.id).inserted
         }.sorted { $0.activity.createdAt > $1.activity.createdAt }
         if items != updated { items = updated }
     }
 
     var body: some View {
-        let authorized = owner == accountID && accountID != nil ? items.filter {
-            social.isMutualFollow($0.actor.userID) && !social.isMuted($0.actor.userID)
+        let authorized = owner == accountID && accountID != nil ? items.filter { item in
+            social.isMutualFollow(item.actor.userID) && !social.isMuted(item.actor.userID) &&
+                !social.blockedUsers.contains(where: { blocked in blocked.profile.userID == item.actor.userID })
         } : []
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -1496,6 +1498,7 @@ struct HomePersonalRecentActivitySection: View {
         }
         .onChange(of: social.mutualFollows.map(\.userID)) { _, _ in project(social.feed) }
         .onChange(of: social.mutedUserIDs) { _, _ in project(social.feed) }
+        .onChange(of: social.blockedUsers.map { $0.profile.userID }) { _, _ in project(social.feed) }
         .onReceive(social.$feed.removeDuplicates().receive(on: DispatchQueue.main)) { _ in
             project(social.feed)
         }
@@ -2569,6 +2572,15 @@ private struct HomeFollowingWorkoutArtwork:
             ATHLTHHomeSportsFeedPhoto(height: height)
         } else if activity == .strength && summaryOnly {
             HomeFeedStrengthSummaryArtwork(height: height)
+                .overlay(alignment: .trailing) {
+                    HomeCachedMuscleThumbnail(groups: item.activity.metadata?["muscle_groups"])
+                        .frame(width: min(150, height * 1.1), height: height - 12)
+                        .padding(.trailing, 8)
+                }
+        } else if activity == .running && item.activity.metadata?["is_indoor"] == "true" {
+            HomeFeedBundledPhoto(name: HomeTreadmillRecentArtwork.backgroundAssetName, height: height)
+        } else if summaryOnly && (activity == .walking || activity == .hiking) {
+            HomeFeedBundledPhoto(name: "GoalWalking", height: height)
         } else if activity == .strength {
             ATHLTHStrengthCompletedHeroCard(
                 profile: strengthMuscleProfile,
@@ -4039,6 +4051,88 @@ enum HomeStrengthRecentCardMetrics {
 
 // Home must never render anatomy or create a map merely because a card
 // becomes visible. Reuse the existing bundled gym photo behind the metric overlay.
+/// Feed muscle illustrations are small raster previews, keyed only by
+/// the already shared muscle groups. No exercise, account or health record
+/// is stored in this bounded, in-memory cache.
+@MainActor
+private struct HomeCachedMuscleThumbnail: View {
+    let groups: String?
+    @State private var rendered: UIImage?
+    @State private var renderedKey: String?
+    private static let cache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 48
+        cache.totalCostLimit = 8 * 1024 * 1024
+        return cache
+    }()
+
+    private var key: String {
+        (groups ?? "").split(separator: "|").prefix(8).map(String.init).sorted().joined(separator: "|")
+    }
+
+    var body: some View {
+        Group {
+            if renderedKey == key, let rendered {
+                Image(uiImage: rendered).resizable().scaledToFit()
+            }
+        }
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+        .task(id: key) {
+            let requested = key
+            rendered = nil
+            renderedKey = nil
+            guard !requested.isEmpty else { return }
+            if let cached = Self.cache.object(forKey: requested as NSString) {
+                rendered = cached; renderedKey = requested; return
+            }
+            // Let rapidly scrolled-off rows cancel before expensive rendering.
+            do { try await Task.sleep(for: .milliseconds(220)) } catch { return }
+            guard !Task.isCancelled, key == requested else { return }
+            if let cached = Self.cache.object(forKey: requested as NSString) {
+                rendered = cached; renderedKey = requested; return
+            }
+            var scores: [StrengthMuscleRegion: Double] = [:]
+            for group in requested.split(separator: "|") {
+                for region in StrengthMuscleResolver.regions(for: String(group)) {
+                    scores[region, default: 0] += 1
+                }
+            }
+            guard !scores.isEmpty else { return }
+            let profile = StrengthMuscleProfile(activations: scores.map {
+                StrengthMuscleActivation(region: $0.key, score: $0.value)
+            })
+            let tints = Dictionary(uniqueKeysWithValues: scores.keys.map {
+                ($0, ATHLTHStrengthFocusTint.color(for: profile.intensity(for: $0)))
+            })
+            let renderer = ImageRenderer(content:
+                StrengthMuscleMapView(profile: profile, compact: true, style: .activation,
+                    presentation: .home, activationTint: Color(red: 0.82, green: 0.44, blue: 0.22),
+                    regionTints: tints, warmIvoryBase: true)
+                    .frame(width: 150, height: 120)
+            )
+            renderer.scale = 2
+            guard let image = renderer.uiImage, !Task.isCancelled, key == requested else { return }
+            Self.cache.setObject(image, forKey: requested as NSString, cost: 300 * 240 * 4)
+            rendered = image; renderedKey = requested
+        }
+    }
+}
+
+private struct HomeFeedBundledPhoto: View {
+    let name: String
+    let height: CGFloat
+    var body: some View {
+        GeometryReader { geometry in
+            Image(name).resizable().scaledToFill()
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .clipped()
+        }
+        .frame(height: height)
+        .accessibilityHidden(true)
+    }
+}
+
 private struct HomeFeedStrengthSummaryArtwork: View {
     let height: CGFloat
 
