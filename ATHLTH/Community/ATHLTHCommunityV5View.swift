@@ -4195,17 +4195,23 @@ struct ATHLTHClubRosterView: View {
                 }
                 Button("Godkjenn Arena-oppgjør") { Task { await approveLink(club.id) } }.disabled(busy)
             }
-            if link.approved_at != nil {
-                NavigationLink { ATHLTHClubLinkedEventView(eventID: link.tournament_id) } label: {
-                    Label("Åpne Arena-oppgjør", systemImage: "flag.checkered")
-                }
+            NavigationLink { ATHLTHClubLinkedEventView(eventID: link.tournament_id) } label: {
+                Label(link.approved_at == nil ? "Åpne lobby · godta og gjør klar" : "Åpne Arena-oppgjør",
+                      systemImage: "flag.checkered")
             }
         } else if locks.count == 2 && proposal.format == "team" && proposal.startsAt > Date(),
                   let club = clubs.first(where: { $0.id == clubID }), groups.canManage(club) {
-            Button("Koble til Arena-konkurranse", systemImage: "link") {
+            if proposal.metric == "repetitions", proposal.exerciseID != nil {
+                Button("Opprett Arena-oppgjør", systemImage: "bolt") {
+                    Task { await prepareArenaEvent(club.id) }
+                }.disabled(busy)
+                Text("Bruker avtalt øvelse, låste lag og planlagt start. Deltakerne må fortsatt godta Arena-reglene og gjøre seg klare.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Button("Koble til eksisterende Arena-oppgjør", systemImage: "link") {
                 eventSelection = nil; showingEventLink = true
             }.disabled(busy)
-            Text("Opprett først en enkeltkonkurranse i Arena med nøyaktig de to godkjente lagene og én øvelse. Motstanderen må godkjenne koblingen før start.")
+            Text("For målinger som krever et eget mål eller måleoppsett, bruk Arena-konkurransen med de avtalte lagene. Motstanderen godkjenner koblingen før start.")
                 .font(.caption).foregroundStyle(.secondary)
         } else if proposal.format != "team" {
             Text("Liga og cup er foreløpig avtaler. Resultatkoblingen støtter enkeltstående lagoppgjør.")
@@ -4282,6 +4288,20 @@ struct ATHLTHClubRosterView: View {
             } else { result = nil }
             resultError = false
         } catch { if account == session.profile.userID && !Task.isCancelled { resultError = true } }
+    }
+    @MainActor private func prepareArenaEvent(_ club: UUID) async {
+        guard !busy, link == nil else { return }
+        let account = session.profile.userID
+        busy = true; defer { busy = false }
+        do {
+            let _: UUID = try await SupabaseEnvironment.client.rpc("arena_prepare_club_event",
+                params: ATHLTHClubSideParams(p_match: proposal.id,p_club: club)).execute().value
+            if session.profile.userID == account { await refreshResult() }
+        } catch {
+            if session.profile.userID == account {
+                self.error = "Kunne ikke opprette Arena-oppgjør automatisk. Kontroller øvelsen, invitasjonsrettigheter og tidsfristene."
+            }
+        }
     }
     @MainActor private func proposeLink() async {
         guard let eventSelection, let clubID, !busy else { return }
