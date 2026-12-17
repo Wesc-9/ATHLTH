@@ -846,15 +846,15 @@ enum ATHLTHUniversalCoachPolicy {
         // Self-reported experience alone never increases the history-based dose.
         let experienceLimit = experience == "beginner" ? 3 : 5
         let durationLimit = sessionMinutes >= 90 ? 3 : 5
-        // The athlete may report training that HealthKit cannot see. Use
-        // this as a ceiling against recorded evidence, never proof of extra capacity.
-        // One reported weekly session is a real ceiling, not two.
-        // Zero means no current routine: retain the conservative starter
-        // default rather than generating an empty plan.
-        let reportedLimit = reportedWeeklySessions.map { $0 == 1 ? 1 : max(2, min(5, $0)) } ?? 5
+        // A confirmed current routine can include sessions outside HealthKit.
+        // Use it for scheduling frequency, not as evidence of load tolerance,
+        // specific exercise experience, pace, or high-intensity capacity.
+        // Prescription and recovery safeguards still apply independently.
+        let routine = reportedWeeklySessions.map { max(0, min(5, $0)) } ?? 0
+        let schedulingTarget = routine > 0 ? routine : target
         let recoveryLimit = extraRecovery ? 3 : 5
-        return min(max(0, available), min(target, min(experienceLimit,
-            min(durationLimit, min(reportedLimit, recoveryLimit)))))
+        return min(max(0, available), min(schedulingTarget, min(experienceLimit,
+            min(durationLimit, recoveryLimit))))
     }
 
     /// Choose the most evenly spaced permitted weekdays across the repeating
@@ -3162,7 +3162,7 @@ final class AIProgramService {
                 }
                 // Keep a familiar progression candidate plus a complementary
                 // alternative; do not swap every exercise on every date.
-                for variant in 0..<2 {
+                for variant in 0..<(composeSingleWorkout ? 2 : 3) {
                     try await Task.sleep(nanoseconds: 1_000_000)
                     var picked: [ExerciseLibraryEntry] = []
                     var seen = Set<UUID>()
@@ -3209,7 +3209,13 @@ final class AIProgramService {
                     for pattern in patterns {
                         if picked.contains(where: { movement($0) == pattern }) { continue }
                         let matches = ordered.filter { movement($0) == pattern && !seen.contains($0.id) }
-                        if !matches.isEmpty { add(matches[min(variant, matches.count - 1)]) }
+                        if let best = matches.first {
+                            // Rotate only among similarly suitable movements. Keep
+                            // the best choice when alternatives are materially worse.
+                            let threshold = suitabilityByID[best.id, default: 0] - 15
+                            let comparable = matches.filter { suitabilityByID[$0.id, default: 0] >= threshold }
+                            add(comparable[min(variant, comparable.count - 1)])
+                        }
                     }
                     var families = Set(picked.map { ATHLTHUniversalCoachPolicy.strengthFamily($0) })
                     if !(composeSingleWorkout && profile == .fullBody) {
@@ -3270,9 +3276,15 @@ final class AIProgramService {
                         let focusTitle = requestedMuscles.sorted().map { group in
                             ATHLTHLocalization.choose(english: group, norwegian: names[group] ?? group)
                         }.joined(separator: " / ")
-                        title = profile.title + " · " + focusTitle + (variant == 0 ? "" : " · 2")
+                        let purpose = intent == .hypertrophy ? ATHLTHLocalization.choose(english: "Muscle growth", norwegian: "Muskelvekst") :
+                            intent == .maximalStrength ? ATHLTHLocalization.choose(english: "Strength", norwegian: "Styrke") :
+                            ATHLTHLocalization.choose(english: "Controlled strength", norwegian: "Kontrollert styrke")
+                        title = focusTitle + " · " + purpose
                     } else {
-                        title = profile.title + (variant == 0 ? " · A" : " · B")
+                        let purpose = intent == .hypertrophy ? ATHLTHLocalization.choose(english: "Muscle growth", norwegian: "Muskelvekst") :
+                            intent == .maximalStrength ? ATHLTHLocalization.choose(english: "Strength development", norwegian: "Styrkeutvikling") :
+                            ATHLTHLocalization.choose(english: "Foundational strength", norwegian: "Basisstyrke")
+                        title = profile.title + " · " + purpose
                     }
                     var workout = PlannedSession(id: UUID(), title: title,
                         kind: .strength, scheduledStart: nil, durationMinutes: minutes,
@@ -3784,7 +3796,8 @@ final class AIProgramService {
                             // Favor Coach-composed cardio in multi-week plans
                             // so the weekly role can be adapted without editing
                             // the original library workout or route.
-                            let adaptivePenalty = !composeSingleWorkout && aerobic && !composedIDs.contains(workout.id) ? 45 : 0
+                            let adaptivePenalty = !composeSingleWorkout && !composedIDs.contains(workout.id)
+                                ? (aerobic ? 45 : (workout.kind == .strength ? 24 : 0)) : 0
                             let continuity = ATHLTHUniversalCoachPolicy.strengthContinuityBonus(
                                 previous: previousStrengthAnchors[weekday, default: []],
                                 candidate: candidateAnchors[index], varyWeeks: request.varyWeeks)
