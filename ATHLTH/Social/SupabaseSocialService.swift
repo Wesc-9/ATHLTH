@@ -731,6 +731,44 @@ final class SupabaseSocialService: Sendable {
         return try await projectFeed(activities)
     }
 
+    /// Page through RLS-visible records in stable order. Filter authorization
+    /// before projecting profile cards, reactions or comments.
+    func loadHomeFriendFeedPage(friends: Set<UUID>, excluded: Set<UUID>, offset: Int, limit: Int = 18)
+        async throws -> (items: [SocialFeedItem], nextOffset: Int, hasMore: Bool) {
+        guard let owner = currentUserID else { throw SocialServiceError.notAuthenticated }
+        let count = min(max(limit, 1), 36)
+        let start = max(0, offset)
+        guard !friends.subtracting(excluded).subtracting([owner]).isEmpty else {
+            return ([], start, false)
+        }
+        let rows: [SocialActivityRecord] = try await client.from("social_activities")
+            .select()
+            .neq("actor_id", value: owner)
+            .in("kind", values: ["workout", "personal_record", "trophy", "goal"])
+            .in("visibility", values: ["friends", "public"])
+            .order("created_at", ascending: false)
+            .order("id", ascending: false)
+            .range(from: start, to: start + count - 1)
+            .execute().value
+        guard !Task.isCancelled, currentUserID == owner else { throw CancellationError() }
+        let allowed = rows.filter {
+            ATHLTHHomeSocialFeedPolicy.includes($0, owner: owner, mutualFriends: friends, excluded: excluded)
+        }
+        let items = try await projectFeed(allowed)
+        guard !Task.isCancelled, currentUserID == owner else { throw CancellationError() }
+        return (items, start + rows.count, rows.count == count)
+    }
+
+    func loadActivityFeedItem(id: UUID) async throws -> SocialFeedItem? {
+        guard let owner = currentUserID else { throw SocialServiceError.notAuthenticated }
+        let rows: [SocialActivityRecord] = try await client.from("social_activities")
+            .select().eq("id", value: id).limit(1).execute().value
+        guard currentUserID == owner, !Task.isCancelled else { throw CancellationError() }
+        let items = try await projectFeed(rows)
+        guard currentUserID == owner, !Task.isCancelled else { throw CancellationError() }
+        return items.first
+    }
+
     private func projectFeed(_ activities: [SocialActivityRecord]) async throws -> [SocialFeedItem] {
         guard !activities.isEmpty else {
             return []

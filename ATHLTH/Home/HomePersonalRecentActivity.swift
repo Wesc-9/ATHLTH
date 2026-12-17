@@ -1476,9 +1476,7 @@ struct HomePersonalRecentActivitySection: View {
                             .equatable()
                     }
                     if authorized.count > visibleLimit {
-                        Button {
-                            visibleLimit += 6
-                        } label: {
+                        Button { visibleLimit += 6 } label: {
                             Label(tr("Show more", "Vis flere"), systemImage: "chevron.down")
                                 .font(.subheadline.weight(.semibold))
                                 .frame(maxWidth: .infinity, minHeight: 44)
@@ -1490,17 +1488,46 @@ struct HomePersonalRecentActivitySection: View {
                 }
                 .accessibilityIdentifier("athlth-home-recent-vertical-feed")
             }
+            if social.homeFriendFeedLoading {
+                ProgressView().frame(maxWidth: .infinity).padding(8)
+            } else if accountID != nil && (social.homeFriendFeedHasMore || social.homeFriendFeedFailed) {
+                Button {
+                    Task { await social.refreshHomeFriendFeed(loadMore: true) }
+                } label: {
+                    Label(social.homeFriendFeedFailed ? tr("Try again", "Prøv igjen") : tr("Load older activities", "Last eldre aktiviteter"),
+                          systemImage: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(ATHLTHTheme.accentDeep)
+            }
         }
-        .onAppear { project(social.feed) }
+        .task(id: accountID) {
+            project(social.homeFriendFeed)
+            await social.refreshHomeFriendFeed()
+        }
         .onChange(of: accountID) { _, _ in
             items = []; owner = nil; visibleLimit = 6
-            project(social.feed)
         }
-        .onChange(of: social.followingIDs.intersection(social.followerIDs)) { _, _ in project(social.feed) }
-        .onChange(of: social.mutedUserIDs) { _, _ in project(social.feed) }
-        .onChange(of: social.blockedUsers.map { $0.profile.userID }) { _, _ in project(social.feed) }
-        .onReceive(social.$feed.removeDuplicates().receive(on: DispatchQueue.main)) { _ in
-            project(social.feed)
+        .onChange(of: social.followingIDs.intersection(social.followerIDs)) { _, _ in
+            project(social.homeFriendFeed)
+            Task { await social.refreshHomeFriendFeed(force: true) }
+        }
+        .onChange(of: social.mutedUserIDs) { _, _ in
+            project(social.homeFriendFeed)
+            Task { await social.refreshHomeFriendFeed(force: true) }
+        }
+        .onChange(of: social.blockedUsers.map { $0.profile.userID }) { _, _ in
+            project(social.homeFriendFeed)
+            Task { await social.refreshHomeFriendFeed(force: true) }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await social.refreshHomeFriendFeed() } }
+        }
+        .refreshable { await social.refreshHomeFriendFeed(force: true) }
+        .onReceive(social.$homeFriendFeed.removeDuplicates().receive(on: DispatchQueue.main)) { _ in
+            project(social.homeFriendFeed)
         }
     }
 
@@ -3835,6 +3862,7 @@ private struct HomeActivityCommentsSheet: View {
 
     private var currentItem: SocialFeedItem {
         social.ownPublishedWorkouts.first(where: { $0.id == item.id }) ??
+        social.homeFriendFeed.first(where: { $0.id == item.id }) ??
         social.feed.first(where: { $0.id == item.id }) ?? item
     }
 

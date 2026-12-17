@@ -57,6 +57,15 @@ final class SocialStore: ObservableObject {
     @Published private(set) var challengeSearchResults: [ATHLTHChallenge] = []
     @Published private(set) var visibleProfiles: [SocialProfileCard] = []
     @Published private(set) var feed: [SocialFeedItem] = []
+    @Published private(set) var homeFriendFeed: [SocialFeedItem] = []
+    @Published private(set) var homeFriendFeedLoading = false
+    @Published private(set) var homeFriendFeedHasMore = true
+    @Published private(set) var homeFriendFeedFailed = false
+    private var homeFriendFeedOwner: UUID?
+    private var homeFriendFeedScope: Set<UUID> = []
+    private var homeFriendFeedOffset = 0
+    private var homeFriendFeedGeneration = UUID()
+    private var homeFriendFeedRefreshedAt: Date?
     @Published private(set) var ownPublishedWorkouts: [SocialFeedItem] = []
     @Published private(set) var ownPublishedWorkoutsLoading = false
     @Published private(set) var ownPublishedWorkoutsError = false
@@ -860,6 +869,72 @@ final class SocialStore: ObservableObject {
         }
     }
 
+    /// A separate, bounded Home timeline. General inbox/feed refreshes
+    /// cannot truncate older pages or overwrite the Home pagination cursor.
+    func refreshHomeFriendFeed(loadMore: Bool = false, force: Bool = false) async {
+        guard let owner = currentUserID else { return }
+        let excluded = mutedUserIDs.union(blockedUsers.map { $0.profile.userID })
+        let friends = followingIDs.intersection(followerIDs).subtracting(excluded).subtracting([owner])
+        if homeFriendFeedOwner != owner || homeFriendFeedScope != friends {
+            homeFriendFeedGeneration = UUID()
+            homeFriendFeedOwner = owner
+            homeFriendFeedScope = friends
+            homeFriendFeed = []
+            homeFriendFeedOffset = 0
+            homeFriendFeedRefreshedAt = nil
+            homeFriendFeedLoading = false
+            homeFriendFeedHasMore = true
+        }
+        guard !homeFriendFeedLoading else { return }
+        if loadMore {
+            guard homeFriendFeedHasMore else { return }
+        } else if !force, let refreshed = homeFriendFeedRefreshedAt,
+                  Date().timeIntervalSince(refreshed) < 120 { return }
+        let generation = UUID()
+        homeFriendFeedGeneration = generation
+        homeFriendFeedLoading = true
+        homeFriendFeedFailed = false
+        defer {
+            if homeFriendFeedGeneration == generation { homeFriendFeedLoading = false }
+        }
+        do {
+            let page = try await service.loadHomeFriendFeedPage(friends: friends, excluded: excluded,
+                offset: loadMore ? homeFriendFeedOffset : 0)
+            guard !Task.isCancelled, currentUserID == owner,
+                  homeFriendFeedGeneration == generation,
+                  friends == followingIDs.intersection(followerIDs)
+                      .subtracting(mutedUserIDs.union(blockedUsers.map { $0.profile.userID })).subtracting([owner])
+            else { return }
+            var seen = Set<UUID>()
+            homeFriendFeed = ((loadMore ? homeFriendFeed : []) + page.items)
+                .filter { seen.insert($0.id).inserted }
+            homeFriendFeedOffset = page.nextOffset
+            homeFriendFeedHasMore = page.hasMore
+            homeFriendFeedRefreshedAt = Date()
+        } catch {
+            guard !Task.isCancelled, currentUserID == owner, homeFriendFeedGeneration == generation else { return }
+            homeFriendFeedFailed = true
+        }
+    }
+
+    /// Re-fetch one post only, retaining the existing page cursor and
+    /// dropping a post that has been deleted or made inaccessible.
+    private func refreshHomeFriendPost(_ id: UUID) async {
+        guard let owner = currentUserID, homeFriendFeedOwner == owner,
+              homeFriendFeed.contains(where: { $0.id == id }) else { return }
+        do {
+            let updated = try await service.loadActivityFeedItem(id: id)
+            guard currentUserID == owner, homeFriendFeedOwner == owner, !Task.isCancelled else { return }
+            let excluded = mutedUserIDs.union(blockedUsers.map { $0.profile.userID })
+            if let updated, ATHLTHHomeSocialFeedPolicy.includes(updated.activity, owner: owner,
+                mutualFriends: followingIDs.intersection(followerIDs), excluded: excluded) {
+                homeFriendFeed = homeFriendFeed.map { $0.id == id ? updated : $0 }
+            } else {
+                homeFriendFeed.removeAll { $0.id == id }
+            }
+        } catch { /* Retain the last authorized snapshot on transient failure. */ }
+    }
+
     func refreshOwnPublishedWorkouts(loadMore: Bool = false) async {
         guard let owner = currentUserID else { return }
         if ownPublishedWorkoutsOwner != owner {
@@ -1255,7 +1330,9 @@ final class SocialStore: ObservableObject {
         errorMessage = nil
         pendingReactionIDs.insert(activityID)
 
-        let previous = feed.first { $0.id == activityID } ?? ownPublishedWorkouts.first { $0.id == activityID }
+        let previous = feed.first { $0.id == activityID } ?? ownPublishedWorkouts.first { $0.id == activityID } ??
+            homeFriendFeed.first { $0.id == activityID }
+        let isHomePost = homeFriendFeed.contains { $0.id == activityID }
         if let currentUserID, let previous {
             let updated = previous.replacingReaction(
                 from: currentUserID,
@@ -1263,6 +1340,7 @@ final class SocialStore: ObservableObject {
             )
             feed = feed.map { $0.id == activityID ? updated : $0 }
             ownPublishedWorkouts = ownPublishedWorkouts.map { $0.id == activityID ? updated : $0 }
+            homeFriendFeed = homeFriendFeed.map { $0.id == activityID ? updated : $0 }
         }
 
         do {
@@ -1273,13 +1351,16 @@ final class SocialStore: ObservableObject {
             pendingReactionIDs.remove(activityID)
             // A successful write is never rolled back just because a feed
             // refresh temporarily fails. Retry on normal foreground refresh.
-            if let refreshed = try? await service.loadFeed() {
+            if isHomePost {
+                await refreshHomeFriendPost(activityID)
+            } else if let refreshed = try? await service.loadFeed() {
                 feed = scopedFeed(refreshed)
             }
         } catch {
             if let previous {
                 feed = feed.map { $0.id == activityID ? previous : $0 }
                 ownPublishedWorkouts = ownPublishedWorkouts.map { $0.id == activityID ? previous : $0 }
+                homeFriendFeed = homeFriendFeed.map { $0.id == activityID ? previous : $0 }
             }
             pendingReactionIDs.remove(activityID)
             errorMessage = error.localizedDescription
@@ -1300,9 +1381,11 @@ final class SocialStore: ObservableObject {
             if ownPublishedWorkouts.contains(where: { $0.id == activityID }) {
                 await refreshOwnPublishedWorkouts()
             }
-            feed = scopedFeed(
-                try await service.loadFeed()
-            )
+            if homeFriendFeed.contains(where: { $0.id == activityID }) {
+                await refreshHomeFriendPost(activityID)
+            } else {
+                feed = scopedFeed(try await service.loadFeed())
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -4406,6 +4489,15 @@ final class SocialStore: ObservableObject {
         isHomeSocialStatusRefreshing = false
         isHomeFriendsRefreshing = false
         feed = []
+        homeFriendFeedGeneration = UUID()
+        homeFriendFeedOwner = nil
+        homeFriendFeedScope = []
+        homeFriendFeed = []
+        homeFriendFeedOffset = 0
+        homeFriendFeedRefreshedAt = nil
+        homeFriendFeedLoading = false
+        homeFriendFeedHasMore = true
+        homeFriendFeedFailed = false
         ownPublishedWorkouts = []
         ownPublishedWorkoutsOwner = nil
         ownPublishedWorkoutsOffset = 0
