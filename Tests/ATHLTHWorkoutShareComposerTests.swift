@@ -55,8 +55,11 @@ final class ATHLTHWorkoutShareComposerTests: XCTestCase {
         XCTAssertEqual(p.normalized.y, 1)
         XCTAssertEqual(p.normalized.scale, 1)
         let center = p.center(canvasHeight: 640, contentHeight: 180, story: true)
-        XCTAssertGreaterThanOrEqual(center.x - 155, 12)
+        XCTAssertGreaterThanOrEqual(center.x - 163, 12)
         XCTAssertLessThanOrEqual(center.y + 90, 586)
+        let fitted = ATHLTHWorkoutSharePlacement().fitted(canvasHeight: 360, contentHeight: 384, story: false)
+        XCTAssertLessThan(fitted.scale, 1)
+        XCTAssertLessThanOrEqual(fitted.scale * 384, 336.001)
     }
 
     @MainActor

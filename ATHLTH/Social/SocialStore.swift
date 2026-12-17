@@ -891,6 +891,11 @@ final class SocialStore: ObservableObject {
             homeFriendFeedHasMore = true
         }
         guard !homeFriendFeedLoading else { return }
+        if !loadMore && !force && ATHLTHOptionalScrollWork.isScrolling {
+            guard await ATHLTHOptionalScrollWork.waitForQuiet(),
+                  !Task.isCancelled, currentUserID == owner, homeFriendFeedScope == friends,
+                  !homeFriendFeedLoading else { return }
+        }
         if loadMore {
             guard homeFriendFeedHasMore else { return }
         } else if !force, let refreshed = homeFriendFeedRefreshedAt,

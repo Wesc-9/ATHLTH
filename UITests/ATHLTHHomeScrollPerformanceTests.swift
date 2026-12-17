@@ -6,11 +6,22 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
     func testHomeScrollingPerformance() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--athlth-compatibility-preview", "--athlth-compatibility-tab=0"]
+        app.launchArguments = ["--athlth-compatibility-preview", "--athlth-compatibility-tab=0",
+                               "--athlth-home-social-scroll-fixture"]
         app.launch()
         let scroll = UIDevice.current.userInterfaceIdiom == .pad
             ? app.scrollViews["athlth-ipad-home-scroll"]
-            : app.scrollViews.firstMatch
+            : app.scrollViews["athlth-home-dashboard-scroll"].firstMatch
+        if UIDevice.current.userInterfaceIdiom != .pad {
+            XCTAssertTrue(scroll.waitForExistence(timeout: 60))
+            let feed = app.descendants(matching: .any)["athlth-home-recent-vertical-feed"].firstMatch
+            for _ in 0..<10 {
+                if feed.exists && feed.isHittable { break }
+                scroll.swipeUp()
+            }
+            XCTAssertTrue(feed.exists && feed.isHittable, "Mixed social activity feed was not exercised")
+            for _ in 0..<10 { scroll.swipeDown() }
+        }
         try measureScrolling(app, scroll: scroll, area: "HOME")
     }
 

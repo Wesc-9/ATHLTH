@@ -1457,6 +1457,33 @@ struct HomePersonalRecentActivitySection: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var visibleLimit = 6
 
+    // Explicit simulator preview flag only. No backend reads or actions are
+    // performed for this deterministic mixed feed performance workload.
+    private var usesScrollFixture: Bool {
+        session.previewModeEnabled && ProcessInfo.processInfo.arguments.contains("--athlth-home-social-scroll-fixture")
+    }
+
+    private static let scrollFixture: [SocialFeedItem] = (0..<24).map { index in
+        let actorID = UUID()
+        let actor = SocialProfileCard(userID: actorID, username: "fixture\(index)",
+            displayName: "Test Athlete \(index + 1)", bio: nil, avatarURL: nil,
+            profileVisibility: "friends", createdAt: nil, updatedAt: nil)
+        let type = index % 4
+        let kind = type == 0 ? "strength" : type == 3 ? "walking" : "running"
+        var metadata = ["kind": kind, "duration_seconds": "1800"]
+        if type == 0 {
+            metadata["muscle_groups"] = index % 8 == 0 ? "chest|triceps" : "quadriceps|glutes"
+            metadata["exercise_count"] = "5"
+        } else {
+            metadata["distance_meters"] = "4000"
+            if type == 2 { metadata["is_indoor"] = "true" }
+        }
+        let activity = SocialActivityRecord(id: UUID(), actorID: actorID, kind: "workout",
+            title: kind.capitalized, subtitle: nil, metadata: metadata, visibility: "friends",
+            eventKey: nil, workoutSessionID: nil, createdAt: Date(timeIntervalSince1970: 1_780_000_000 - Double(index * 3600)))
+        return SocialFeedItem(activity: activity, actor: actor, reactions: [])
+    }
+
     private var accountID: UUID? {
         session.signedIn && social.currentUserID == session.profile.userID ? session.profile.userID : nil
     }
@@ -1468,7 +1495,7 @@ struct HomePersonalRecentActivitySection: View {
     var body: some View {
         let mutual = social.followingIDs.intersection(social.followerIDs)
         let excluded = social.mutedUserIDs.union(social.blockedUsers.map { $0.profile.userID })
-        let authorized = social.homeFriendFeedSnapshot(for: accountID).filter {
+        let authorized = usesScrollFixture ? Self.scrollFixture : social.homeFriendFeedSnapshot(for: accountID).filter {
             $0.actor.userID == $0.activity.actorID &&
             ATHLTHHomeSocialFeedPolicy.includes($0.activity, owner: accountID, mutualFriends: mutual, excluded: excluded)
         }
@@ -1500,6 +1527,7 @@ struct HomePersonalRecentActivitySection: View {
                     ForEach(Array(authorized.prefix(visibleLimit))) { item in
                         HomeSocialActivityCard(item: item, viewerID: accountID)
                             .equatable()
+                            .allowsHitTesting(!usesScrollFixture)
                     }
                     if authorized.count > visibleLimit {
                         Button { visibleLimit += 6 } label: {
@@ -1514,9 +1542,9 @@ struct HomePersonalRecentActivitySection: View {
                 }
                 .accessibilityIdentifier("athlth-home-recent-vertical-feed")
             }
-            if social.homeFriendFeedLoading {
+            if !usesScrollFixture && social.homeFriendFeedLoading {
                 ProgressView().frame(maxWidth: .infinity).padding(8)
-            } else if accountID != nil && (social.homeFriendFeedHasMore || social.homeFriendFeedFailed) {
+            } else if !usesScrollFixture && accountID != nil && (social.homeFriendFeedHasMore || social.homeFriendFeedFailed) {
                 Button {
                     Task {
                         if social.homeFriendFeedFailed { await social.refreshHomeFriendFeed(force: true) }
@@ -1533,21 +1561,21 @@ struct HomePersonalRecentActivitySection: View {
             }
         }
         .task(id: accountID) {
-            guard accountID != nil else { return }
+            guard !session.previewModeEnabled, accountID != nil else { return }
             await social.refreshHomeFriendFeed()
         }
         .onChange(of: accountID) { _, _ in visibleLimit = 6 }
         .onChange(of: social.followingIDs.intersection(social.followerIDs)) { _, _ in
-            Task { await social.refreshHomeFriendFeed(force: true) }
+            if !session.previewModeEnabled { Task { await social.refreshHomeFriendFeed(force: true) } }
         }
         .onChange(of: social.mutedUserIDs) { _, _ in
-            Task { await social.refreshHomeFriendFeed(force: true) }
+            if !session.previewModeEnabled { Task { await social.refreshHomeFriendFeed(force: true) } }
         }
         .onChange(of: social.blockedUsers.map { $0.profile.userID }) { _, _ in
-            Task { await social.refreshHomeFriendFeed(force: true) }
+            if !session.previewModeEnabled { Task { await social.refreshHomeFriendFeed(force: true) } }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await social.refreshHomeFriendFeed() } }
+            if phase == .active && !session.previewModeEnabled { Task { await social.refreshHomeFriendFeed() } }
         }
     }
 
@@ -4229,12 +4257,6 @@ private struct HomeCachedMuscleThumbnail: View {
     let groups: String?
     @State private var rendered: UIImage?
     @State private var renderedKey: String?
-    private static let cache: NSCache<NSString, UIImage> = {
-        let cache = NSCache<NSString, UIImage>()
-        cache.countLimit = 48
-        cache.totalCostLimit = 8 * 1024 * 1024
-        return cache
-    }()
 
     private var key: String {
         (groups ?? "").split(separator: "|").prefix(8).map(String.init).sorted().joined(separator: "|")
@@ -4253,37 +4275,16 @@ private struct HomeCachedMuscleThumbnail: View {
             rendered = nil
             renderedKey = nil
             guard !requested.isEmpty else { return }
-            if let cached = Self.cache.object(forKey: requested as NSString) {
-                rendered = cached; renderedKey = requested; return
+            // No rasterization while the scroll surface is interactive.
+            // The task cancels on disappearing or a changed recipe.
+            do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
+            while ATHLTHOptionalScrollWork.isScrolling {
+                guard !Task.isCancelled else { return }
+                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
             }
-            // Let rapidly scrolled-off rows cancel before expensive rendering.
-            do { try await Task.sleep(for: .milliseconds(220)) } catch { return }
             guard !Task.isCancelled, key == requested else { return }
-            if let cached = Self.cache.object(forKey: requested as NSString) {
-                rendered = cached; renderedKey = requested; return
-            }
-            var scores: [StrengthMuscleRegion: Double] = [:]
-            for group in requested.split(separator: "|") {
-                for region in StrengthMuscleResolver.regions(for: String(group)) {
-                    scores[region, default: 0] += 1
-                }
-            }
-            guard !scores.isEmpty else { return }
-            let profile = StrengthMuscleProfile(activations: scores.map {
-                StrengthMuscleActivation(region: $0.key, score: $0.value)
-            })
-            let tints = Dictionary(uniqueKeysWithValues: scores.keys.map {
-                ($0, ATHLTHStrengthFocusTint.color(for: profile.intensity(for: $0)))
-            })
-            let renderer = ImageRenderer(content:
-                StrengthMuscleMapView(profile: profile, compact: true, style: .activation,
-                    presentation: .home, activationTint: Color(red: 0.82, green: 0.44, blue: 0.22),
-                    regionTints: tints, warmIvoryBase: true)
-                    .frame(width: 150, height: 120)
-            )
-            renderer.scale = 2
-            guard let image = renderer.uiImage, !Task.isCancelled, key == requested else { return }
-            Self.cache.setObject(image, forKey: requested as NSString, cost: 300 * 240 * 4)
+            let image = ATHLTHShareMusclePreview.image(groups: requested.split(separator: "|").map(String.init))
+            guard !Task.isCancelled, key == requested else { return }
             rendered = image; renderedKey = requested
         }
     }

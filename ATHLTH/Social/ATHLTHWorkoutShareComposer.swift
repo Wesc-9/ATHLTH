@@ -169,9 +169,16 @@ struct ATHLTHWorkoutSharePlacement: Equatable {
               scale: min(max(scale.isFinite ? scale : 1, 0.45), 1))
     }
 
+    func fitted(canvasHeight: CGFloat, contentHeight: CGFloat, story: Bool) -> Self {
+        var result = normalized
+        let available = canvasHeight - (story ? 96 : 24)
+        result.scale = min(result.scale, available / max(contentHeight, 1), 336 / 326)
+        return result
+    }
+
     func center(canvasHeight: CGFloat, contentHeight: CGFloat, story: Bool) -> CGPoint {
-        let value = normalized
-        let halfWidth = 155 * value.scale
+        let value = fitted(canvasHeight: canvasHeight, contentHeight: contentHeight, story: story)
+        let halfWidth = 163 * value.scale
         let halfHeight = contentHeight * value.scale / 2
         let top: CGFloat = story ? 42 : 12
         let bottom: CGFloat = story ? 54 : 12
@@ -214,7 +221,7 @@ private struct ATHLTHWorkoutShareCanvas: View {
                 statistics
                     .padding(8)
                     .background(Color.black.opacity(0.42), in: RoundedRectangle(cornerRadius: 14))
-                    .scaleEffect(placement.normalized.scale)
+                    .scaleEffect(placement.fitted(canvasHeight: height, contentHeight: contentHeight + 16, story: format == .story).scale)
                     .position(placement.center(canvasHeight: height, contentHeight: contentHeight + 16, story: format == .story))
             } else {
                 statistics
@@ -264,9 +271,20 @@ private struct ATHLTHWorkoutShareCanvas: View {
 
 @MainActor
 enum ATHLTHShareMusclePreview {
+    private static let cache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 48
+        cache.totalCostLimit = 8 * 1024 * 1024
+        return cache
+    }()
+
     static func image(groups: [String]) -> UIImage? {
+        let normalized = Set(groups.filter { !$0.isEmpty }).sorted().prefix(8)
+        guard !normalized.isEmpty else { return nil }
+        let key = normalized.joined(separator: "|") as NSString
+        if let cached = cache.object(forKey: key) { return cached }
         var scores: [StrengthMuscleRegion: Double] = [:]
-        for group in Set(groups) {
+        for group in normalized {
             for region in StrengthMuscleResolver.regions(for: group) { scores[region, default: 0] += 1 }
         }
         guard !scores.isEmpty else { return nil }
@@ -282,8 +300,10 @@ enum ATHLTHShareMusclePreview {
                 regionTints: tints, warmIvoryBase: true)
                 .frame(width: 150, height: 120)
                 .environment(\.colorScheme, .light))
-        renderer.scale = 3
-        return renderer.uiImage
+        renderer.scale = 2
+        guard let image = renderer.uiImage else { return nil }
+        cache.setObject(image, forKey: key, cost: 300 * 240 * 4)
+        return image
     }
 }
 
@@ -343,6 +363,7 @@ struct ATHLTHWorkoutShareComposer: View {
     @AppStorage("athlth.share.ink") private var savedInk = ATHLTHWorkoutShareInk.light.rawValue
     @State private var showingPublish = false
     @State private var forwardReference: UUID?
+    @State private var forwarding = false
 
     private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
 
@@ -433,7 +454,7 @@ struct ATHLTHWorkoutShareComposer: View {
                         Button { Task { await findForwardReference() } } label: {
                             Label(tr("Send to friend", "Send til venn"), systemImage: "paperplane")
                                 .frame(maxWidth: .infinity, minHeight: 44)
-                        }.buttonStyle(.bordered)
+                        }.buttonStyle(.bordered).disabled(forwarding)
                     }
                     Text(tr("The iOS sharing menu shows installed apps that accept images. Story sticker paste support depends on the destination app.",
                             "iOS-delingsmenyen viser installerte apper som tar imot bilder. Støtte for innliming av Story-sticker varierer mellom appene."))
@@ -466,7 +487,10 @@ struct ATHLTHWorkoutShareComposer: View {
                 Button("OK", role: .cancel) { notice = nil }
             }
             .onChange(of: session.profile.userID) { _, _ in cleanup(); photo = nil; dismiss() }
-            .onChange(of: session.signedIn) { _, signedIn in if !signedIn { dismiss() } }
+            .onChange(of: session.signedIn) { _, signedIn in
+                if !signedIn { cleanup(); photo = nil; dismiss() }
+            }
+            .onDisappear { if exported == nil { cleanup() } }
         }
         .presentationDetents([.large])
     }
@@ -509,7 +533,10 @@ struct ATHLTHWorkoutShareComposer: View {
     }
 
     @MainActor private func findForwardReference() async {
-        guard let owner = SupabaseSocialService().currentUserID, owner == session.profile.userID else { return }
+        guard !forwarding, session.signedIn, let owner = SupabaseSocialService().currentUserID,
+              owner == session.profile.userID else { return }
+        forwarding = true
+        defer { forwarding = false }
         do {
             guard let record = try await SupabaseSocialService().workoutActivity(for: payload.workoutID),
                   record.actorID == owner, ["friends", "public"].contains(record.visibility),
@@ -527,7 +554,7 @@ struct ATHLTHWorkoutShareComposer: View {
     }
 
     private func sharePNG() {
-        guard !saving, exported == nil, let data = png() else {
+        guard !saving, !photoLoading, exported == nil, let data = png() else {
             notice = tr("Could not create image.", "Kunne ikke lage bildet."); return
         }
         cleanup()
@@ -550,14 +577,14 @@ struct ATHLTHWorkoutShareComposer: View {
     }
 
     private func copyPNG() {
-        guard let data = png() else { notice = tr("Could not create image.", "Kunne ikke lage bildet."); return }
+        guard !saving, !photoLoading, let data = png() else { notice = tr("Could not create image.", "Kunne ikke lage bildet."); return }
         UIPasteboard.general.setItems([[UTType.png.identifier: data]],
             options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(900)])
         notice = tr("PNG copied. Paste in an app that supports images.", "PNG kopiert. Lim inn i en app som støtter bilder.")
     }
 
     @MainActor private func savePNG() async {
-        guard !saving else { return }
+        guard !saving, !photoLoading else { return }
         saving = true
         defer { saving = false }
         guard let data = png() else { notice = tr("Could not create image.", "Kunne ikke lage bildet."); return }
