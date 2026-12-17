@@ -574,8 +574,8 @@ struct TrainTogetherLiveDraftRoomView: View {
     @State private var presence: [RoomPresence] = []
     @State private var history: [RoomRevision] = []
     @State private var unreadRoomMessages = 0
-    @State private var reviewedRecipe: PlannedSession?
-    @State private var reviewedRevision: Int?
+    @State private var reviewedRecipe: ATHLTHLobbyRecipeReview?
+    @State private var currentRecipeReview: ATHLTHLobbyRecipeReview?
     @State private var reviewedAccount: UUID?
     @State private var finalResults: [RoomFinalResult] = []
     @State private var finalResultsSessionID: UUID?
@@ -901,6 +901,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                                     .font(.headline).foregroundStyle(ink)
                                     .frame(minHeight: 44)
                             }.tint(accent)
+                            revisionNotice(draft)
                             approvalCard(draft)
                         }
                     } else if selectedTab == .settings {
@@ -1200,14 +1201,17 @@ struct TrainTogetherLiveDraftRoomView: View {
             guard let draft, let workout = live.workout, !isRoomCancelled else { return }
             let viewer = session.profile.userID
             if reviewedAccount != viewer {
-                reviewedRecipe = nil
-                reviewedRevision = nil
+                reviewedRecipe = ATHLTHLobbyReviewCache.load(ATHLTHLobbyRecipeReview.self,
+                    room: sourceWorkoutID, viewer: viewer, competition: false)
                 reviewedAccount = viewer
             }
+            guard let current = ATHLTHLobbyRecipeReview.make(revision: draft.revision,
+                blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout)) else { return }
+            currentRecipeReview = current
             let approved = draft.ownerID == viewer ? draft.ownerApproved : draft.partnerApproved
             if reviewedRecipe == nil || approved {
-                reviewedRecipe = workout
-                reviewedRevision = draft.revision
+                reviewedRecipe = current
+                ATHLTHLobbyReviewCache.save(current, room: sourceWorkoutID, viewer: viewer, competition: false)
             }
         }
         .onChange(of: session.profile.userID) { _, _ in dismiss() }
@@ -1478,10 +1482,9 @@ struct TrainTogetherLiveDraftRoomView: View {
 
     /// Compare authored steps, not their transient editor IDs or measured samples.
     private func recipeChanges(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> (indices: Set<Int>, removed: Int) {
-        guard let reviewedRecipe, let reviewedRevision, reviewedRevision < draft.revision else { return ([], 0) }
-        let old = ATHLTHUnifiedWorkout.editorBlocks(from: reviewedRecipe)
-        let new = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
-        return (Set(new.indices.filter { !old.indices.contains($0) || old[$0] != new[$0] }), max(0, old.count - new.count))
+        guard let currentRecipeReview, currentRecipeReview.revision == draft.revision,
+              reviewedAccount == session.profile.userID else { return ([], 0) }
+        return currentRecipeReview.changes(from: reviewedRecipe)
     }
 
     private func togetherWorkout(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
@@ -1500,6 +1503,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                 }
             }
             if canEdit { presenceStrip(draft) }
+            revisionNotice(draft)
             let changes = recipeChanges(workout, draft: draft)
             ATHLTHLobbyExerciseCard(workout: workout, routes: lobbyPreviewRoutes, flatPresentation: true,
                 changedStepIndices: changes.indices, removedStepCount: changes.removed) {
@@ -1982,6 +1986,8 @@ struct TrainTogetherLiveDraftRoomView: View {
         case "title": return tr("Name", "Øktnavn")
         case "workoutBlocks", "exercises", "runningWorkout", "runningWorkouts": return tr("Workout contents", "Øktinnhold")
         case "durationMinutes": return tr("Duration", "Varighet")
+        case "targetDistanceKilometers": return tr("Distance", "Distanse")
+        case "targetPaceSecondsPerKilometer": return tr("Pace", "Tempo")
         case "scheduledStart": return tr("Start time", "Starttid")
         case "meetingPoint": return tr("Meeting point", "Møtested")
         case "audioCoachConfiguration": return "Audio Coach"
@@ -2461,7 +2467,8 @@ struct TrainTogetherLiveDraftRoomView: View {
                 updatedPresence = nil
             }
             let updatedHistory: [RoomRevision]?
-            if selectedTab == .history || selectedTab == .overview || selectedTab == .approvals {
+            if selectedTab == .history || ((selectedTab == .overview || selectedTab == .approvals) &&
+                (live.draft?.revision ?? 1) > 1 && history.first?.revision != live.draft?.revision) {
                 updatedHistory = try? await client.from("social_workout_room_history").select()
                     .eq("source_workout_id", value: sourceWorkoutID).order("revision", ascending: false).limit(100).execute().value
             } else {
@@ -2529,6 +2536,23 @@ struct TrainTogetherLiveDraftRoomView: View {
             .foregroundStyle(accent)
             .frame(maxWidth: .infinity, minHeight: 35)
             .background(ATHLTHTrainTogetherDesign.accentSoft, in: Capsule())
+    }
+
+    @ViewBuilder private func revisionNotice(_ draft: TrainTogetherLiveDraft) -> some View {
+        let approved = draft.ownerID == session.profile.userID ? draft.ownerApproved : draft.partnerApproved
+        let approvedRevision = (draft.ownerID == session.profile.userID ? draft.ownerApprovedRevision : draft.partnerApprovedRevision) ?? 1
+        let changes = history.filter { $0.revision > approvedRevision && $0.revision <= draft.revision }
+        if !approved && !changes.isEmpty {
+            let fields = Array(Set(changes.flatMap(\.changedFields).map(fieldTitle))).sorted()
+            Label(tr("Updated: ", "Endret: ") + fields.joined(separator: " · "), systemImage: "asterisk")
+                .font(.caption).foregroundStyle(.secondary)
+            if changes.contains(where: { $0.changedFields.contains("workoutBlocks") }),
+               currentRecipeReview?.changes(from: reviewedRecipe).indices.isEmpty != false {
+                Text(tr("Previous exercise version unavailable. Review the updated recipe.",
+                        "Tidligere øvelsesversjon er ikke tilgjengelig. Se over oppdatert øktinnhold."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
     }
 
     private func workoutContent(_ workout: PlannedSession, draft: TrainTogetherLiveDraft, showsActions: Bool = true) -> some View {
