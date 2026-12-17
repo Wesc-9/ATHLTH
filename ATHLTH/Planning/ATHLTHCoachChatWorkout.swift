@@ -1113,11 +1113,20 @@ enum ATHLTHCoachChatWorkoutFactory {
                     // Fit the actual executable session rather than the calendar
                     // duration. Preserve rest and intensity; remove whole lower
                     // priority movements if the longer prescription exceeds time.
+                    let reserve = 480 + 180
+                    blocks = ATHLTHUniversalCoachPolicy.fitSingleStrengthWork(
+                        blocks, minutes: intake.minutes, reserveSeconds: reserve,
+                        allowThirdSet: experienced && level != .easy)
+                    guard !blocks.isEmpty else { return [] }
                     blocks = ATHLTHUniversalCoachPolicy.fitLongStrengthSession(
                         blocks, minutes: intake.minutes, fullBody: intake.focus == .fullBody && groups.isEmpty)
                 } else {
                     blocks = ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation(blocks, minutes: intake.minutes)
                 }
+                guard let prepared = ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
+                    blocks, kind: .strength, include: false, skip: false,
+                    maximumMinutes: intake.minutes) else { return [] }
+                blocks = prepared
             }
             if method != .traditional {
                 let stations = blocks.filter { $0.kind == .exercise }
@@ -1155,7 +1164,8 @@ enum ATHLTHCoachChatWorkoutFactory {
                     if level == .easy { blocks[index].targetWeightKilograms = nil }
                 }
             }
-            let finalIDs = Set(blocks.compactMap(\.exerciseID))
+            // Warm-up must not satisfy the requested working-muscle coverage.
+            let finalIDs = Set(blocks.filter { $0.resolvedPhase == .main }.compactMap(\.exerciseID))
             guard required.isSubset(of: finalIDs), excludedByName.isDisjoint(with: finalIDs),
                   groups.allSatisfy({ group in entries.contains(where: { finalIDs.contains($0.id) && group.matches($0) }) }),
                   regions.allSatisfy({ region in entries.contains(where: { finalIDs.contains($0.id) && region.matches($0) }) }),

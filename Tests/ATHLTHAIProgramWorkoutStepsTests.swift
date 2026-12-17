@@ -219,4 +219,10 @@ final class ATHLTHAIProgramWorkoutStepsTests: XCTestCase {
         XCTAssertEqual(skipped.map(\.exerciseID), [first.exerciseID,second.exerciseID])
         XCTAssertEqual(skipped.map(\.setCount), [3,3])
     }
+    func testFocusedCoachCoverageRecognizesRhomboidsAndRejectsUnrelatedWorkingMuscles() {
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.selectedMuscleMatches("rhomboids", groups: ["Back", "Chest"]), ["Back"])
+        XCTAssertTrue(ATHLTHUniversalCoachPolicy.selectedMuscleMatches("quadriceps gluteus maximus", groups: ["Back", "Chest"]).isEmpty)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.selectedMuscleMatches("biceps brachii", groups: ["Biceps", "Triceps"]), ["Biceps"])
+    }
+
 }

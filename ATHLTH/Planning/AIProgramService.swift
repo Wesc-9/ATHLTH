@@ -1679,7 +1679,7 @@ enum ATHLTHUniversalCoachPolicy {
         let keys: [String: [String]] = [
             "Legs": ["quadriceps", "quads", "hamstring", "calf", "gastrocnemius", "soleus", "adductor", "leg", "lår", "legg", "bein"],
             "Glutes": ["glute", "sete"], "Chest": ["chest", "pector", "bryst"],
-            "Back": ["back", "latissimus", "trapezius", "rygg"],
+            "Back": ["back", "latissimus", "trapezius", "rhomboid", "rygg"],
             "Shoulders": ["shoulder", "deltoid", "skulder"],
             "Arms": ["biceps", "triceps", "forearm", "upper arm", "arms", "armer", "underarm", "overarm"],
             "Biceps": ["biceps"],
@@ -2854,11 +2854,12 @@ final class AIProgramService {
                 guard ATHLTHUniversalCoachPolicy.matchesExclusiveMuscleGoal(blocks, targets: requested) else { return false }
             }
             if composeSingleWorkout && kind == .strength && !requested.isEmpty && !selectedMuscleGroups.contains("Full body") {
-                let coverage = blocks.filter { $0.kind == .exercise }.reduce(into: Set<String>()) { result, block in
+                let coverage = blocks.filter { $0.kind == .exercise && $0.resolvedPhase == .main }.reduce(into: Set<String>()) { result, block in
                     let primary = ATHLTHExerciseReferenceResolver.key(block.exerciseSnapshot?.primaryMuscles.joined(separator: " ") ?? "")
                     result.formUnion(ATHLTHUniversalCoachPolicy.selectedMuscleMatches(primary, groups: requested))
                 }
-                guard requested.isSubset(of: coverage) else { return false }
+                guard requested.isSubset(of: coverage),
+                      ATHLTHUniversalCoachPolicy.matchesExclusiveMuscleGoal(blocks, targets: requested) else { return false }
             }
             guard ATHLTHUniversalCoachPolicy.passesRecipeQualityGate(workout, libraryIDs: availableIDs,
                 maximumMinutes: request.aiChoosesDuration ? nil : minuteCeiling) else { return false }
@@ -3329,6 +3330,22 @@ final class AIProgramService {
                                 if picked.count > before { families.insert(family) }
                             }
                         }
+                        // For a long broad session, allow a bounded second
+                        // member of an already covered family (e.g. row and
+                        // another row with different equipment), but never
+                        // add an off-target movement or repeat the same ID.
+                        // Isolated muscle sessions must not be padded.
+                        if composeSingleWorkout && minutes >= 45 &&
+                            (requestedMuscles.count >= 2 || profile == .fullBody ||
+                             profile == .upperBody || profile == .lowerBody) {
+                            for entry in ordered where picked.count < maximumExercises {
+                                let family = ATHLTHUniversalCoachPolicy.strengthFamily(entry)
+                                let familyCount = picked.filter {
+                                    ATHLTHUniversalCoachPolicy.strengthFamily($0) == family
+                                }.count
+                                if familyCount < 2 { add(entry) }
+                            }
+                        }
                         // A narrow focus or limited equipment may genuinely
                         // require two variants; retain the compatible fallback.
                         if picked.count < min(2, maximumExercises) {
@@ -3408,8 +3425,16 @@ final class AIProgramService {
                     let fitted = !goalFocusedPlan && !composeSingleWorkout && minutes >= 45 && !request.aiChoosesDuration
                         ? ATHLTHUniversalCoachPolicy.fitLongStrengthSession(conventional, minutes: minutes, fullBody: profile == .fullBody)
                         : []
-                    let prepared = fitted.isEmpty ? ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation(
+                    var prepared = fitted.isEmpty ? ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation(
                         conventional, minutes: minutes) : fitted
+                    if !composeSingleWorkout {
+                        // Coach-authored conventional plan workouts use the
+                        // same adjacent light practice as single workouts.
+                        guard let withPractice = ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
+                            prepared, kind: .strength, include: false, skip: false,
+                            maximumMinutes: request.aiChoosesDuration ? nil : minuteCeiling) else { continue }
+                        prepared = withPractice
+                    }
                     let estimated = ATHLTHWorkoutDurationEstimator.previewSeconds(for: prepared).map { Int(ceil($0 / 60)) } ?? minutes
                     let anchorNames = prepared.filter { $0.resolvedPhase == .main && $0.kind == .exercise }
                         .map(\.title)

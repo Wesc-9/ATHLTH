@@ -75,7 +75,8 @@ struct ATHLTHCoachWorkoutRationale: View {
                 if let method = blocks.compactMap(\.groupKind).first {
                     Text(workoutText("Method: ", "Treningsmetode: ") + method.title)
                 }
-                let muscles = ATHLTHCoachScheduleVariety.muscleKeys(blocks)
+                let muscles = ATHLTHCoachScheduleVariety.muscleKeys(
+                    blocks.filter { $0.resolvedPhase == .main })
                 if !muscles.isEmpty {
                     Text(workoutText("Primary muscle metadata: ", "Registrerte primære muskler: ") + muscles.sorted().joined(separator: ", "))
                 }
@@ -498,8 +499,7 @@ struct ATHLTHCoachChatWorkoutPreview: View {
     @State private var error: String?
     @State private var saving = false
     @State private var showingTogetherEditor = false
-    @State private var advancedPreview = true
-
+ 
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -513,17 +513,14 @@ struct ATHLTHCoachChatWorkoutPreview: View {
                         Text(durationDescription).font(.subheadline.weight(.medium))
                             .foregroundStyle(ATHLTHTrainDesign.bronze)
                     }
-                    Picker(workoutText("View", "Visning"), selection: $advancedPreview) {
-                        Text(workoutText("Compact", "Kompakt")).tag(false)
-                        Text(workoutText("Exercises", "Øvelser")).tag(true)
-                    }.pickerStyle(.segmented)
-                    ATHLTHWorkoutRecipePreview(title: draft.workout.title,
-                        summary: "", category: draft.workout.kind.rawValue,
-                        symbol: draft.workout.kind.systemImage, difficulty: nil,
-                        durationMinutes: draft.workout.durationMinutes,
+                    ATHLTHWorkoutCompactOutlineView(
                         blocks: ATHLTHUnifiedWorkout.editorBlocks(from: draft.workout),
-                        embeddedInDetails: true, detailAdvancedMode: $advancedPreview,
-                        initiallyExpandedPhases: true)
+                        isRunning: draft.workout.kind == .running || draft.workout.kind == .walking,
+                        showsExerciseArtwork: true,
+                        opensLibraryExerciseDetails: true,
+                        showsPhaseLabels: true,
+                        showsCoachWeightSuggestions: true,
+                        keepsPreparationSeparate: false)
                     DatePicker(workoutText("Date and time", "Dato og klokkeslett"), selection: $date)
                     if let error { Text(error).foregroundStyle(.red).font(.caption) }
                     if !draft.used {
