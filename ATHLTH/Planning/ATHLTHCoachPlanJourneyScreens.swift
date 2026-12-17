@@ -578,7 +578,7 @@ struct ATHLTHCoachPlanActionDock: View {
                     .overlay { RoundedRectangle(cornerRadius: 15).strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 1) }
             }.buttonStyle(.plain)
             Button(action: onApprove) {
-                Label(ATHLTHLocalization.choose(english: "Approve plan", norwegian: "Godkjenn planen"), systemImage: "arrow.right")
+                Label(ATHLTHLocalization.choose(english: "This plan works for me", norwegian: "Denne planen passer"), systemImage: "arrow.right")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 50)
