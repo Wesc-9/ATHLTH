@@ -70,4 +70,26 @@ final class ATHLTHTournamentCalendarIntegrationTests: XCTestCase {
         XCTAssertFalse(results.contains { $0.slotID == expired.id })
         XCTAssertLessThanOrEqual(results.count, 24)
     }
+    func testScheduledAndActiveClubRoundKeepSameReminderIdentity() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let item = example(opensAt: start.addingTimeInterval(3600), deadlineAt: start.addingTimeInterval(7200))
+        let scheduled = ATHLTHTournamentCalendarItem(id: item.id, tournamentID: item.tournamentID,
+            tournamentTitle: item.tournamentTitle, exerciseTitle: item.exerciseTitle,
+            opensAt: item.opensAt, deadlineAt: item.deadlineAt, exerciseNumber: 1, phase: "club")
+        let account = UUID()
+        let pending = ATHLTHTournamentExerciseReminderPolicy.reminders(for: [scheduled], accountID: account, now: start)
+        let active = ATHLTHTournamentExerciseReminderPolicy.reminders(for: [item], accountID: account, now: start)
+        XCTAssertEqual(pending.map(\.id), active.map(\.id))
+    }
+
+    func testCoachIncludesConfirmedCommitmentsWithoutDuplicateIDs() {
+        let id = UUID()
+        let start = Date().addingTimeInterval(3600)
+        let commitment = ATHLTHCoachTrainingContext.Commitment(id: id, title: "Klubbøkt", activity: "strength",
+            start: start, durationMinutes: 45)
+        let result = ATHLTHCoachTrainingContext.snapshot(activePlan: nil, goals: [], commitments: [commitment, commitment])
+        XCTAssertEqual(result.upcoming.count, 1)
+        XCTAssertEqual(result.upcoming.first?.title, "Klubbøkt")
+        XCTAssertEqual(result.upcoming.first?.durationMinutes, 45)
+    }
 }

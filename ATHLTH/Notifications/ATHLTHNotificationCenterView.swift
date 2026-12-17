@@ -70,6 +70,7 @@ struct ATHLTHNotificationCenterView: View {
     @EnvironmentObject private var communityGroups: CommunityGroupStore
 
     @State private var selectedScope: ATHLTHNotificationScope = .all
+    @State private var clubRefreshVersion = 0
     @State private var permissionBannerDismissed = false
     @State private var showingOlderWorkoutDismissConfirmation = false
     @State private var olderWorkoutIDsPendingDismissal: Set<UUID> = []
@@ -95,6 +96,9 @@ struct ATHLTHNotificationCenterView: View {
                     workoutImportSection
                 }
 
+                if selectedScope == .all || selectedScope == .social || selectedScope == .challenges {
+                    ATHLTHClubActionInboxSection(refreshVersion: clubRefreshVersion)
+                }
                 inboxSection
             }
             .padding(.horizontal, 16)
@@ -110,6 +114,7 @@ struct ATHLTHNotificationCenterView: View {
             )
         )
         .refreshable {
+            clubRefreshVersion += 1
             // A lightweight status refresh, not an entire social feed reload.
             await social.refreshHomeSocialStatus(
                 challengeStore: challenges, force: true
