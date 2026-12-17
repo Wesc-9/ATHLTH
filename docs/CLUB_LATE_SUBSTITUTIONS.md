@@ -1,0 +1,3 @@
+# Late club substitutions
+
+A member opts into reserve selection explicitly after choosing representation. The trainer can swap a consenting reserve into an accepted slot before the exercise start, including after the lineup deadline. The captain must be reassigned before substitution. If an Arena event was already linked, it must still be inviting; it is cancelled, audited and unlinked atomically so neither club's prior approval carries over. A new Arena event and rule agreement are necessary. A private transaction-bound permit limits the deadline exception to precisely the two roster rows. Existing locks, representation, membership and consent rules stay enforced. No changes during an active exercise.

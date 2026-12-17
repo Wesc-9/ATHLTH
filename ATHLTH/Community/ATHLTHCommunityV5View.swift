@@ -3519,6 +3519,8 @@ struct ATHLTHClubRosterView: View {
     @State private var reserves: Set<UUID> = []
     @State private var showingReservePicker = false
     @State private var showingReopenConfirmation = false
+    @State private var lateSwap: ATHLTHClubLateSwap?
+    @State private var reserveConsents: [ATHLTHClubReserveConsentRow] = []
     @State private var showingRepeatConfirmation = false
     @State private var showingSuggestionConfirmation = false
     @State private var availability: [ATHLTHClubAvailabilityRow] = []
@@ -3628,6 +3630,18 @@ struct ATHLTHClubRosterView: View {
                         ? "Ved påmeldingsfristen kan du bli valgt automatisk, også som reserve før lagfristen. Du kan trekke tilgjengeligheten før påmeldingsfristen."
                         : "Treneren velger laget. Du må godta en eventuell invitasjon.")
                         .font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    ForEach(clubs) { club in
+                        if representedClubID == club.id {
+                            Toggle(isOn: Binding(
+                                get: { reserveConsents.contains { $0.club_id == club.id && $0.user_id == session.profile.userID } },
+                                set: { value in Task { await updateReserveConsent(club.id, consent: value) } }
+                            )) {
+                                Text("Jeg kan tre inn som reserve · " + club.name)
+                            }.disabled(busy || proposal.startsAt <= Date() || schedule?.state == "cancelled")
+                        }
+                    }
+                    Text("Reservegodkjenning gir treneren lov til å sette deg inn før øvelsesstart. Du må fortsatt godta Arena-reglene.")
+                        .font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
                 Section("Laguttak") {
                     Picker("Klubb", selection: $clubID) {
@@ -3701,6 +3715,7 @@ struct ATHLTHClubRosterView: View {
         }
         .onChange(of: session.profile.userID) { _, _ in
             rows = []; locks = []; captains = []; teamCaptains = []; slots = []; clubID = nil; pickingSlot = nil
+            reserveConsents = []; lateSwap = nil
             reserves = []; availability = []; link = nil; result = nil; eventOptions = []; eventSelection = nil; schedule = nil; autoConsentClub = nil; representedClubID = nil
             showingReservePicker = false; showingEventLink = false
         }
@@ -3712,6 +3727,16 @@ struct ATHLTHClubRosterView: View {
         }
         .sheet(isPresented: $showingEventLink) {
             NavigationStack { eventPicker }
+        }
+        .confirmationDialog("Bekreft spillerbytte", isPresented: Binding(
+            get: { lateSwap != nil }, set: { if !$0 { lateSwap = nil } }
+        ), titleVisibility: .visible) {
+            if let swap = lateSwap {
+                Button("Gjennomfør bytte") { lateSwap = nil; Task { await performLateSwap(swap) } }
+            }
+            Button("Avbryt", role: .cancel) { lateSwap = nil }
+        } message: {
+            Text("Spillerbyttet gjelder kun denne øvelsen. Et allerede koblet Arena-oppgjør avlyses og må opprettes og godkjennes på nytt før start.")
         }
         .confirmationDialog("Åpne laguttaket på nytt?", isPresented: $showingReopenConfirmation,
                             titleVisibility: .visible) {
@@ -4012,14 +4037,32 @@ struct ATHLTHClubRosterView: View {
                     HStack(spacing: 12) {
                         ForEach(reserves.subtracting(selected).sorted(by: { memberName($0) < memberName($1) }), id: \.self) { user in
                             VStack(spacing: 4) {
-                                personAvatar(user, size: 40)
+                                if isLocked && canSelect && proposal.startsAt > Date() && schedule?.state != "cancelled" &&
+                                    reserveConsents.contains(where: { $0.club_id == clubID && $0.user_id == user }) {
+                                    Menu {
+                                        ForEach(rows.filter { $0.club_id == clubID && $0.response == "accepted" && $0.user_id != matchCaptain }, id: \.user_id) { row in
+                                            Button("Bytt ut " + memberName(row.user_id)) {
+                                                lateSwap = ATHLTHClubLateSwap(outgoing: row.user_id, incoming: user)
+                                            }
+                                        }
+                                    } label: {
+                                        personAvatar(user, size: 40)
+                                            .overlay(alignment: .bottomTrailing) {
+                                                Image(systemName: "arrow.left.arrow.right.circle.fill")
+                                                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                                    .background(ATHLTHPlanDesign.surface, in: Circle())
+                                            }
+                                    }.disabled(busy).accessibilityLabel("Bytt inn " + memberName(user))
+                                } else {
+                                    personAvatar(user, size: 40)
+                                }
                                 Text(memberName(user)).font(.caption2).lineLimit(1)
                             }.frame(width: 72)
                         }
                     }
                 }
             }
-            Text("Reserver er kandidater. Flytt en reserve inn i laget før låsing og send ny invitasjon.")
+            Text("Før låsing kan du velge fritt. Etter låsing kan en reserve som har samtykket, byttes inn frem til øvelsesstart. Bytt kaptein først dersom kapteinen skal ut.")
                 .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
         }.padding(.vertical, 6)
     }
@@ -4046,6 +4089,34 @@ struct ATHLTHClubRosterView: View {
         .toolbar { ToolbarItem(placement: .confirmationAction) {
             Button("Ferdig") { showingReservePicker = false }
         } }
+    }
+    @MainActor private func reloadReserveConsents() async {
+        let account = session.profile.userID
+        do {
+            let consent: [ATHLTHClubReserveConsentRow] = try await SupabaseEnvironment.client
+                .from("arena_club_reserve_consents").select("club_id,user_id").eq("match_id", value: proposal.id).execute().value
+            if !Task.isCancelled, account == session.profile.userID { reserveConsents = consent }
+        } catch { if account == session.profile.userID { reserveConsents = [] } }
+    }
+    @MainActor private func updateReserveConsent(_ club: UUID, consent: Bool) async {
+        guard !busy else { return }
+        let account = session.profile.userID
+        busy = true; defer { busy = false }
+        do {
+            try await SupabaseEnvironment.client.rpc("arena_set_club_reserve_consent",
+                params: ATHLTHClubReserveConsentParams(p_match: proposal.id,p_club: club,p_consent: consent)).execute()
+            if account == session.profile.userID { await reloadReserveConsents() }
+        } catch { if account == session.profile.userID { error = "Kunne ikke oppdatere reservegodkjenning." } }
+    }
+    @MainActor private func performLateSwap(_ swap: ATHLTHClubLateSwap) async {
+        guard let clubID, canSelect, isLocked, !busy, proposal.startsAt > Date() else { return }
+        let account = session.profile.userID
+        busy = true; defer { busy = false }
+        do {
+            try await SupabaseEnvironment.client.rpc("arena_substitute_club_reserve",
+                params: ATHLTHClubLateSwapParams(p_match: proposal.id,p_club: clubID,p_outgoing: swap.outgoing,p_incoming: swap.incoming)).execute()
+            if account == session.profile.userID { await reload() }
+        } catch { if account == session.profile.userID { error = "Kunne ikke bytte. Reserven må ha godtatt reserveplass, kapteinen må flyttes først, og øvelsen må ikke ha startet." } }
     }
     @MainActor private func loadReserves() async {
         guard let clubID, canSelect else { reserves = []; return }
@@ -4347,6 +4418,7 @@ struct ATHLTHClubRosterView: View {
             let (r,l,c,v,tc) = try await (roster,locked,captainRows,volunteers,chosen)
             guard !Task.isCancelled, session.profile.userID == account else { return }
             rows = r; locks = l; captains = c; availability = v; teamCaptains = tc
+            await reloadReserveConsents()
             restoreFormation(); error = nil
             await loadReserves()
             await refreshResult()
@@ -4944,3 +5016,8 @@ private struct ATHLTHClubSeriesOverview: View {
         } catch { if !Task.isCancelled, account == session.profile.userID { summary = nil; failed = true } }
     }
 }
+
+private struct ATHLTHClubLateSwap { let outgoing: UUID; let incoming: UUID }
+private struct ATHLTHClubLateSwapParams: Encodable { let p_match: UUID; let p_club: UUID; let p_outgoing: UUID; let p_incoming: UUID }
+private struct ATHLTHClubReserveConsentRow: Decodable { let club_id: UUID; let user_id: UUID }
+private struct ATHLTHClubReserveConsentParams: Encodable { let p_match: UUID; let p_club: UUID; let p_consent: Bool }
