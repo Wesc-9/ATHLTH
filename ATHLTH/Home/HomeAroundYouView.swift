@@ -586,6 +586,9 @@ struct AroundYouExploreView: View {
     @State private var hasCenteredOnUser = false
     @State private var selectedRoute: TrainingRoute?
     @State private var routePreviewLevel: ExploreRoutePreviewLevel = .standard
+    @State private var routeLineMode: ExploreRouteLineMode = .standard
+    @State private var routeGradeMemo = ExploreRouteRevisionMemo<[ExploreRouteGradeSegment]>()
+    @State private var routeContext: TrainingRoute?
     @State private var showMapSearch = false
     @State private var selectedRouteIsOverview = false
     @State private var hydrationFailed = false
@@ -1345,6 +1348,8 @@ struct AroundYouExploreView: View {
             routePresentationCache.clear()
             routeCatalogRevision &+= 1
             showMapSearch = false
+            routeContext = nil
+            routeGradeMemo.clear()
             selectedRoute = nil
             selectedGeometry = nil
             routeCardMemo.clear()
@@ -1480,6 +1485,10 @@ struct AroundYouExploreView: View {
                     filter = .routes
                 }
             }
+        }
+        .sheet(item: $routeContext) { route in
+            ExploreRouteConditionsView(route: route, allowNetwork: !session.previewModeEnabled)
+                .presentationDetents([.large])
         }
         .sheet(isPresented: $showMapSearch) {
             ExploreMapSearchView(routes: mapSearchRoutes, region: visibleRegion,
@@ -2161,10 +2170,17 @@ struct AroundYouExploreView: View {
                     ))
                     .mapOverlayLevel(level: .aboveLabels)
                 MapPolyline(coordinates: points)
-                    .stroke(Color(red: 0.64, green: 0.43, blue: 0.19), style: StrokeStyle(
+                    .stroke(selectedRouteLineColor, style: StrokeStyle(
                         lineWidth: 6.5, lineCap: .round, lineJoin: .round
                     ))
                     .mapOverlayLevel(level: .aboveLabels)
+                if routeLineMode == .grade {
+                    ForEach(selectedGradeSegments) { segment in
+                        MapPolyline(coordinates: segment.points)
+                            .stroke(segment.color, style: StrokeStyle(lineWidth: 6.5, lineCap: .round, lineJoin: .round))
+                            .mapOverlayLevel(level: .aboveLabels)
+                    }
+                }
             let loop = CLLocation(
                 latitude: start.latitude,
                 longitude: start.longitude
@@ -2225,7 +2241,7 @@ struct AroundYouExploreView: View {
                 .annotationTitles(.hidden)
             }
 
-            ForEach(selectedDirectionCues) { cue in
+            ForEach(visibleDirectionCues) { cue in
                 Annotation(cue.id == -1 ? "Løp denne veien først" : "Retning",
                            coordinate: cue.coordinate, anchor: .center) {
                     Image(systemName: "chevron.up")
@@ -2259,6 +2275,38 @@ struct AroundYouExploreView: View {
         guard let selectedRoute, let selectedGeometry,
               selectedGeometry.routeID == selectedRoute.id else { return [] }
         return reverseSelectedRoute ? selectedGeometry.reverseCues : selectedGeometry.forwardCues
+    }
+
+    private var visibleDirectionCues: [ATHLTHExploreRouteMapPolicy.Cue] {
+        let cues = selectedDirectionCues
+        guard let camera = lastObservedMapCamera, studioMapHeight > 0 else { return cues }
+        let spacing = max(25, camera.distance / Double(studioMapHeight) * 48)
+        var retained: [ATHLTHExploreRouteMapPolicy.Cue] = []
+        for cue in cues {
+            let location = CLLocation(latitude: cue.coordinate.latitude, longitude: cue.coordinate.longitude)
+            if cue.id == -1 || !retained.contains(where: {
+                location.distance(from: CLLocation(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude)) < spacing
+            }) { retained.append(cue) }
+        }
+        return retained
+    }
+
+    private var selectedRouteLineColor: Color {
+        switch routeLineMode {
+        case .standard: Color(red: 0.64, green: 0.43, blue: 0.19)
+        case .grade: Color.gray
+        case .surface:
+            if let route = selectedRoute, let surface = ExploreRouteMapStylePolicy.dominantSurface(route) {
+                surface.color
+            } else { Color.gray }
+        }
+    }
+
+    private var selectedGradeSegments: [ExploreRouteGradeSegment] {
+        guard let route = selectedRoute else { return [] }
+        return routeGradeMemo.value(for: "\(route.id)|\(routeCardRevision)|\(reverseSelectedRoute)") {
+            ExploreRouteMapStylePolicy.gradeSegments(route, reversed: reverseSelectedRoute)
+        }
     }
 
     private func scheduleSelectedRoute(_ route: TrainingRoute) {
@@ -2295,7 +2343,7 @@ struct AroundYouExploreView: View {
     ) {
         selectedEvent = nil
         selectedPublicWorkout = nil
-        if selectedRoute?.id != route.id { routePreviewLevel = .standard }
+        if selectedRoute?.id != route.id { routePreviewLevel = .standard; routeLineMode = .standard }
         routeFocusRequest = UUID()
         routeCardRevision = UUID()
         selectedRouteIsOverview = !fullyLoaded &&
@@ -2601,6 +2649,8 @@ struct AroundYouExploreView: View {
             })
 
             if routePreviewLevel != .compact {
+            ExploreRouteMapStyleControl(mode: $routeLineMode, route: route,
+                hasGrade: routeLineMode == .grade && !selectedGradeSegments.isEmpty)
             AnyView(VStack(alignment: .leading, spacing: 8) {
                 // Distinct walking/running times, never the one ambiguous
                 // expectedTravelTimeSeconds from the old map card.
@@ -2698,6 +2748,11 @@ struct AroundYouExploreView: View {
 
             AnyView(HStack(spacing: 8) {
                 Menu {
+                    Button {
+                        routeContext = routeForWorkout(route)
+                    } label: {
+                        Label(ATHLTHLocalization.choose(english: "Weather and places along route", norwegian: "Vær og steder langs ruten"), systemImage: "cloud.sun")
+                    }
                     if let start = routeForWorkout(route).coordinates.first {
                         Button {
                             let destination = MKMapItem(placemark: MKPlacemark(coordinate: start.coordinate))
@@ -4468,6 +4523,108 @@ private enum ExploreFacilityCategory: String, CaseIterable, Identifiable {
     static var defaultSelection: String { selectionString(Set(allCases)) }
     static func selectionString(_ categories: Set<Self>) -> String {
         allCases.filter { categories.contains($0) }.map(\.rawValue).joined(separator: ",")
+    }
+}
+
+private enum ExploreRouteLineMode: String, CaseIterable, Identifiable {
+    case standard, grade, surface
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .standard: ATHLTHLocalization.choose(english: "Standard", norwegian: "Standard")
+        case .grade: ATHLTHLocalization.choose(english: "Gradient", norwegian: "Stigning")
+        case .surface: ATHLTHLocalization.choose(english: "Surface", norwegian: "Underlag")
+        }
+    }
+}
+
+struct ExploreRouteGradeSegment: Identifiable {
+    let id: Int
+    let points: [CLLocationCoordinate2D]
+    let gradient: Double
+    var color: Color {
+        if gradient >= 6 { return .red }
+        if gradient >= 2 { return .orange }
+        if gradient <= -2 { return .blue }
+        return ATHLTHTheme.premiumGold
+    }
+}
+
+enum ExploreRouteMapStylePolicy {
+    struct Surface {
+        let name: String
+        let percent: Int
+        var color: Color {
+            let value = name.lowercased()
+            if value.contains("asphalt") || value.contains("asfalt") || value.contains("paved") { return .gray }
+            if value.contains("gravel") || value.contains("grus") { return .orange }
+            if value.contains("trail") || value.contains("sti") || value.contains("dirt") { return .brown }
+            return ATHLTHTheme.premiumGold
+        }
+    }
+
+    static func dominantSurface(_ route: TrainingRoute) -> Surface? {
+        let surfaces = ATHLTHRouteDetailsPolicy.cleanedSurfaces(route.surfacePercentages ?? [:])
+        guard let top = surfaces.sorted(by: {
+            $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value
+        }).first, top.value > 50 else { return nil }
+        return Surface(name: top.key, percent: top.value)
+    }
+
+    static func gradeSegments(_ route: TrainingRoute, reversed: Bool) -> [ExploreRouteGradeSegment] {
+        let sorted = route.coordinates.sorted { $0.sequence < $1.sequence }
+        let points = reversed ? Array(sorted.reversed()) : sorted
+        guard points.count >= 2 else { return [] }
+        let strideSize = max(1, Int(ceil(Double(points.count - 1) / 48)))
+        var result: [ExploreRouteGradeSegment] = []
+        var start = 0
+        while start < points.count - 1 {
+            let end = min(points.count - 1, start + strideSize)
+            let section = Array(points[start...end])
+            if let first = section.first?.altitude, let last = section.last?.altitude,
+               first.isFinite, last.isFinite,
+               section.allSatisfy({ $0.altitude?.isFinite == true && CLLocationCoordinate2DIsValid($0.coordinate) }) {
+                var distance: Double = 0
+                for (a, b) in zip(section, section.dropFirst()) {
+                    distance += MKMapPoint(a.coordinate).distance(to: MKMapPoint(b.coordinate))
+                }
+                if distance >= 10, distance.isFinite {
+                    let gradient = (last - first) / distance * 100
+                    if gradient.isFinite {
+                        result.append(ExploreRouteGradeSegment(id: start,
+                            points: ATHLTHExploreRoutePolicy.quickDisplayPoints(section.map(\.coordinate), maximum: 32),
+                            gradient: gradient))
+                    }
+                }
+            }
+            start = end
+        }
+        return result
+    }
+}
+
+private struct ExploreRouteMapStyleControl: View {
+    @Binding var mode: ExploreRouteLineMode
+    let route: TrainingRoute
+    let hasGrade: Bool
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Picker(ATHLTHLocalization.choose(english: "Route colors", norwegian: "Rutefarger"), selection: $mode) {
+                ForEach(ExploreRouteLineMode.allCases) { option in Text(option.title).tag(option) }
+            }.pickerStyle(.segmented)
+            if mode == .grade {
+                Text(hasGrade ? "Gull: flat · Oransje/rød: opp · Blå: ned · Grå: ukjent" : "Ingen tilstrekkelige høydedata for stigningsfarger.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            } else if mode == .surface {
+                if let surface = ExploreRouteMapStylePolicy.dominantSurface(route) {
+                    Text("Dominerende underlag: \(surface.name) · \(surface.percent) %. Gjelder hele ruten.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                } else {
+                    Text("Blandet eller ukjent underlag. Ingen data per delstrekning.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+        }
     }
 }
 
