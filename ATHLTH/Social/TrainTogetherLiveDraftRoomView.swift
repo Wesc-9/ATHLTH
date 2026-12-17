@@ -573,6 +573,10 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
     @State private var presence: [RoomPresence] = []
     @State private var history: [RoomRevision] = []
+    @State private var unreadRoomMessages = 0
+    @State private var reviewedRecipe: PlannedSession?
+    @State private var reviewedRevision: Int?
+    @State private var reviewedAccount: UUID?
     @State private var finalResults: [RoomFinalResult] = []
     @State private var finalResultsSessionID: UUID?
     @State private var roomDataError: String?
@@ -940,6 +944,9 @@ struct TrainTogetherLiveDraftRoomView: View {
                     } else if selectedTab == .history {
                         historyCard
                     } else if selectedTab == .recap {
+                        togetherHero(workout)
+                        lobbyStatus(draft)
+                        togetherParticipants(draft)
                         recapCard(draft)
                         if let active = matchingSession, hasEnteredWorkoutExecution,
                            partnerAccepted(draft), draft.cancelledAt == nil {
@@ -952,7 +959,8 @@ struct TrainTogetherLiveDraftRoomView: View {
                     } else {
                         TrainTogetherRoomChat(
                             sourceID: sourceWorkoutID, userID: session.profile.userID,
-                            partnerName: name(otherID(draft)), canSend: !live.isWithdrawn(sourceWorkoutID))
+                            partnerName: name(otherID(draft)), canSend: !live.isWithdrawn(sourceWorkoutID),
+                            onRead: { unreadRoomMessages = 0 })
                     }
                 } else if live.isLoading {
                     ProgressView(tr("Loading shared workout…", "Henter fellesøkten…"))
@@ -1131,7 +1139,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             }
         }
         .task(id: selectedTab) {
-            if selectedTab == .history || selectedTab == .recap || selectedTab == .overview { await refreshRoomData() }
+            if selectedTab == .history || selectedTab == .recap || selectedTab == .overview || selectedTab == .approvals { await refreshRoomData() }
             if selectedTab == .approvals || selectedTab == .recap { await refreshPace() }
         }
         .task(id: liveRefreshSessionID) {
@@ -1185,7 +1193,21 @@ struct TrainTogetherLiveDraftRoomView: View {
         }
         .onChange(of: matchingSession?.resolvedWorkoutPhase) { _, phase in
             if phase == .completed && selectedTab == .overview {
-                selectedTab = .recap
+                Task { await refreshRoomData() }
+            }
+        }
+        .onChange(of: live.draft, initial: true) { _, draft in
+            guard let draft, let workout = live.workout, !isRoomCancelled else { return }
+            let viewer = session.profile.userID
+            if reviewedAccount != viewer {
+                reviewedRecipe = nil
+                reviewedRevision = nil
+                reviewedAccount = viewer
+            }
+            let approved = draft.ownerID == viewer ? draft.ownerApproved : draft.partnerApproved
+            if reviewedRecipe == nil || approved {
+                reviewedRecipe = workout
+                reviewedRevision = draft.revision
             }
         }
         .onChange(of: session.profile.userID) { _, _ in dismiss() }
@@ -1267,6 +1289,10 @@ struct TrainTogetherLiveDraftRoomView: View {
             Label(workout.scheduledStart?.formatted(date: .abbreviated, time: .shortened)
                   ?? tr("Time not agreed", "Tidspunkt ikke avtalt"), systemImage: "calendar")
                 .font(.subheadline).foregroundStyle(.white.opacity(0.83))
+            ATHLTHLobbyScheduleHint(date: workout.scheduledStart,
+                terminalLabel: isRoomCancelled ? tr("Cancelled", "Avlyst") :
+                    matchingSession?.resolvedWorkoutPhase == .completed ? tr("Completed", "Fullført") : nil,
+                started: hasEnteredWorkoutExecution)
             Rectangle().fill(.white.opacity(0.2)).frame(height: 1)
             let metricsLayout = dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
@@ -1309,7 +1335,11 @@ struct TrainTogetherLiveDraftRoomView: View {
 
     private func togetherContext(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            if let active = matchingSession, hasEnteredWorkoutExecution {
+            if matchingSession?.resolvedWorkoutPhase == .completed {
+                lobbyStatus(draft)
+                togetherParticipants(draft)
+                recapCard(draft)
+            } else if let active = matchingSession, hasEnteredWorkoutExecution {
                 lobbyStatus(draft)
                 liveOverview(draft, active: active)
                 SharedWorkoutExerciseOverview(states: lobbyCompanion.liveStates.filter { $0.sessionID == active.id },
@@ -1438,15 +1468,20 @@ struct TrainTogetherLiveDraftRoomView: View {
         HStack(spacing: 8) {
             ForEach([RoomTab.chat, .participants, .settings], id: \.self) { tab in
                 Button { selectedTab = tab } label: {
-                    VStack(spacing: 6) {
-                        Image(systemName: tabIcon(tab)).font(.title3.weight(.medium)).foregroundStyle(accent)
-                        Text(tabTitle(tab)).font(.caption.weight(.medium)).foregroundStyle(ink)
-                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.8)
-                    }.padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 58)
-                        .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 14))
+                    ATHLTHLobbyShortcutLabel(title: tabTitle(tab), symbol: tabIcon(tab),
+                        detail: tab == .participants ? "\(live.draft.map { 1 + (partnerAccepted($0) ? 1 : 0) } ?? 0) av 2" : nil,
+                        unread: tab == .chat ? unreadRoomMessages : 0)
                 }.buttonStyle(.plain)
             }
         }
+    }
+
+    /// Compare authored steps, not their transient editor IDs or measured samples.
+    private func recipeChanges(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> (indices: Set<Int>, removed: Int) {
+        guard let reviewedRecipe, let reviewedRevision, reviewedRevision < draft.revision else { return ([], 0) }
+        let old = ATHLTHUnifiedWorkout.editorBlocks(from: reviewedRecipe)
+        let new = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
+        return (Set(new.indices.filter { !old.indices.contains($0) || old[$0] != new[$0] }), max(0, old.count - new.count))
     }
 
     private func togetherWorkout(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
@@ -1465,7 +1500,9 @@ struct TrainTogetherLiveDraftRoomView: View {
                 }
             }
             if canEdit { presenceStrip(draft) }
-            ATHLTHLobbyExerciseCard(workout: workout, routes: lobbyPreviewRoutes, flatPresentation: true) {
+            let changes = recipeChanges(workout, draft: draft)
+            ATHLTHLobbyExerciseCard(workout: workout, routes: lobbyPreviewRoutes, flatPresentation: true,
+                changedStepIndices: changes.indices, removedStepCount: changes.removed) {
                 if canEdit {
                     Button {
                         editor = EditorSelection(workout: workout, revision: draft.revision, partnerName: name(otherID(draft)), opensCoach: true)
@@ -1863,7 +1900,8 @@ struct TrainTogetherLiveDraftRoomView: View {
         }
         return ATHLTHLobbyStatusCard(phase: phase, total: 2, accepted: accepted, approved: effectiveApprovals, ready: ready,
                                      detail: phase == .waitingApproval ? paceGate.detail : nil,
-                                     markers: annotated, finishLabel: target.map { $0.formatted(.number.precision(.fractionLength(0...1))) + " km" }, compactSharedStyle: true)
+                                     markers: annotated, finishLabel: target.map { $0.formatted(.number.precision(.fractionLength(0...1))) + " km" }, compactSharedStyle: true,
+                                     viewerID: session.profile.userID)
     }
 
     private func peopleMarkers(_ draft: TrainTogetherLiveDraft) -> [ATHLTHLobbyTrackMarker] {
@@ -2383,7 +2421,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     private var hasCompleteRecap: Bool {
-        guard selectedTab == .recap, session.signedIn, let room = matchingSession, room.resolvedWorkoutPhase == .completed,
+        guard session.signedIn, let room = matchingSession, room.resolvedWorkoutPhase == .completed,
               let draft = live.draft, [draft.ownerID, draft.partnerID].contains(session.profile.userID),
               finalResultsSessionID == room.id, finalResults.count == 2,
               Set(finalResults.map(\.userID)) == Set([draft.ownerID, draft.partnerID]) else { return false }
@@ -2423,8 +2461,8 @@ struct TrainTogetherLiveDraftRoomView: View {
                 updatedPresence = nil
             }
             let updatedHistory: [RoomRevision]?
-            if selectedTab == .history {
-                updatedHistory = try await client.from("social_workout_room_history").select()
+            if selectedTab == .history || selectedTab == .overview || selectedTab == .approvals {
+                updatedHistory = try? await client.from("social_workout_room_history").select()
                     .eq("source_workout_id", value: sourceWorkoutID).order("revision", ascending: false).limit(100).execute().value
             } else {
                 updatedHistory = nil
@@ -2437,7 +2475,8 @@ struct TrainTogetherLiveDraftRoomView: View {
                 if presence != orderedPresence { presence = orderedPresence }
             }
             if let updatedHistory, history != updatedHistory { history = updatedHistory }
-            if selectedTab == .recap, let sessionID = matchingSession?.id {
+            if [.overview, .recap].contains(selectedTab), matchingSession?.resolvedWorkoutPhase == .completed,
+               let sessionID = matchingSession?.id {
                 // A failed read is not an authoritative empty result.
                 // Keep the previous recap for the same session and show
                 // the existing retry/error state instead.
@@ -2454,10 +2493,24 @@ struct TrainTogetherLiveDraftRoomView: View {
                 if finalResults != orderedResults { finalResults = orderedResults }
                 if finalResultsSessionID != sessionID { finalResultsSessionID = sessionID }
             }
+            if selectedTab != .chat, !isRoomCancelled {
+                let cursor = ATHLTHLobbyReadCursor.lastRead(room: sourceWorkoutID, viewer: owner, competition: false)
+                if let messages: [TrainTogetherRoomMessage] = try? await client.from("social_workout_room_messages")
+                    .select("id,source_workout_id,sender_id,body,created_at")
+                    .eq("source_workout_id", value: sourceWorkoutID)
+                    .neq("sender_id", value: owner)
+                    .gt("created_at", value: ISO8601DateFormatter().string(from: cursor))
+                    .order("created_at", ascending: false).limit(100).execute().value,
+                    !Task.isCancelled, session.profile.userID == owner, client.auth.currentUser?.id == owner,
+                    selectedTab != .chat {
+                    let latestCursor = ATHLTHLobbyReadCursor.lastRead(room: sourceWorkoutID, viewer: owner, competition: false)
+                    unreadRoomMessages = messages.filter { $0.createdAt > latestCursor }.count
+                }
+            }
             if roomDataError != nil { roomDataError = nil }
             if let sessionID = matchingSession?.id {
                 try await social.refreshWorkoutLobby(sessionID: sessionID, promoteToActive: false)
-                if selectedTab == .recap && !hasCompleteRecap {
+                if [.overview, .recap].contains(selectedTab) && matchingSession?.resolvedWorkoutPhase == .completed && !hasCompleteRecap {
                     await lobbyCompanion.refresh(sessionID: sessionID, includeChat: false)
                 }
             } else {
@@ -2479,7 +2532,9 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     private func workoutContent(_ workout: PlannedSession, draft: TrainTogetherLiveDraft, showsActions: Bool = true) -> some View {
-        ATHLTHLobbyExerciseCard(workout: workout, routes: lobbyPreviewRoutes, revision: draft.revision) {
+        let changes = recipeChanges(workout, draft: draft)
+        return ATHLTHLobbyExerciseCard(workout: workout, routes: lobbyPreviewRoutes, revision: draft.revision,
+            changedStepIndices: changes.indices, removedStepCount: changes.removed) {
             if canEdit && showsActions {
                 Button {
                     editor = EditorSelection(workout: workout, revision: draft.revision,
@@ -2937,6 +2992,7 @@ struct TrainTogetherRoomChat: View {
     let userID: UUID
     let partnerName: String
     let canSend: Bool
+    var onRead: (() -> Void)? = nil
     @State private var messages: [TrainTogetherRoomMessage] = []
     @State private var input = ""
     @State private var sending = false
@@ -3092,6 +3148,11 @@ struct TrainTogetherRoomChat: View {
             guard !Task.isCancelled, client.auth.currentUser?.id == userID else { return }
             let updated = Array(rows.reversed())
             if messages != updated { messages = updated }
+            if scenePhase == .active {
+                ATHLTHLobbyReadCursor.markRead(room: sourceID, viewer: userID, competition: false,
+                    through: updated.filter { $0.senderID != userID }.map(\.createdAt).max())
+                onRead?()
+            }
         } catch is CancellationError {
         } catch { self.error = error.localizedDescription }
     }
