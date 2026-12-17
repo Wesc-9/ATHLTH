@@ -7892,6 +7892,22 @@ struct CommunityGroupDetailView: View {
             if !groups.announcements(in: group.id).isEmpty {
                 referenceClubPostsSection
             }
+            NavigationLink {
+                ATHLTHClubLibraryView(group: currentGroup)
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "books.vertical").font(.title2)
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(ATHLTHLocalization.choose(english: "Club library", norwegian: "Klubbibliotek"))
+                            .font(.headline).foregroundStyle(ATHLTHPlanDesign.ink)
+                        Text(ATHLTHLocalization.choose(english: "Shared plans, workouts and routes", norwegian: "Felles planer, økter og ruter"))
+                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(ATHLTHPlanDesign.accentInk)
+                }.padding(14).athlthPlanCard()
+            }.buttonStyle(.plain)
             Button { selectTab(.activities) } label: {
                 Label(ATHLTHLocalization.choose(english: "Club activity", norwegian: "Klubbaktivitet"),
                       systemImage: "bolt")

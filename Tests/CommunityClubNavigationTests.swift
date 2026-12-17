@@ -2,13 +2,14 @@ import XCTest
 @testable import ATHLTH
 
 final class CommunityClubNavigationTests: XCTestCase {
-    func testOnlyFourMainClubTabsAreShown() {
+    func testClubSectionsHaveDirectDestinations() {
         XCTAssertEqual(
             CommunityGroupsTab.visibleTabs,
-            [.overview, .activities, .chat, .members]
+            [.overview, .activities, .events, .challenges, .chat, .members]
         )
-        XCTAssertFalse(CommunityGroupsTab.visibleTabs.contains(.events))
-        XCTAssertFalse(CommunityGroupsTab.visibleTabs.contains(.challenges))
+        XCTAssertEqual(Set(CommunityGroupsTab.visibleTabs).count, 6)
+        XCTAssertEqual(CommunityGroupsTab(rawValue: "Events"), .events)
+        XCTAssertEqual(CommunityGroupsTab(rawValue: "Challenges"), .challenges)
     }
 
     func testClubActivitiesHaveDistinctSections() {

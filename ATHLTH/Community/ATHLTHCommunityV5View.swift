@@ -1451,6 +1451,8 @@ struct ATHLTHClubsHubView: View {
     @State private var searchExpanded = false
     @State private var leavingClub: CommunityGroupRecord?
     @State private var notificationClub: CommunityGroupRecord?
+    @State private var settingsClub: CommunityGroupRecord?
+    @State private var membersClub: CommunityGroupRecord?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var social: SocialStore
     @StateObject private var locationStore = ChallengeLocationStore()
@@ -1603,6 +1605,12 @@ struct ATHLTHClubsHubView: View {
         .sheet(item: $notificationClub) { club in
             CommunityGroupNotificationSettingsView(group: club)
         }
+        .navigationDestination(item: $settingsClub) { club in
+            CommunityGroupSettingsView(group: club)
+        }
+        .navigationDestination(item: $membersClub) { club in
+            CommunityGroupMembersView(group: club, managementMode: manages(club))
+        }
         .confirmationDialog(tr("Leave club?", "Forlate klubben?"), isPresented: Binding(
             get: { leavingClub != nil }, set: { if !$0 { leavingClub = nil } }
         ), titleVisibility: .visible) {
@@ -1662,7 +1670,7 @@ struct ATHLTHClubsHubView: View {
         }
         .onChange(of: session.profile.userID) { _, _ in
             query = ""; place = ""; interest = .all; discovery = false; searchExpanded = false
-            leavingClub = nil; notificationClub = nil
+            leavingClub = nil; notificationClub = nil; settingsClub = nil; membersClub = nil
             pinnedClubID = nil; preferredInterest = .all
             distances = [:]; locationNotice = nil; adminRequests = []
             busyGroup = nil; requestError = nil; loadingRequests = false
@@ -1856,16 +1864,14 @@ struct ATHLTHClubsHubView: View {
                    systemImage: pinnedClubID == club.id ? "pin.slash" : "pin") { togglePinned(club) }
             if manages(club) {
                 Button(tr("Invite members", "Inviter medlemmer"), systemImage: "person.badge.plus") { invitationClub = club }
-                NavigationLink { CommunityGroupSettingsView(group: club) } label: {
-                    Label(tr("Club settings", "Klubbinnstillinger"), systemImage: "gearshape")
+                Button(tr("Club settings", "Klubbinnstillinger"), systemImage: "gearshape") {
+                    settingsClub = club
                 }
                 Button(tr("Membership requests", "Medlemsforespørsler"), systemImage: "person.badge.key") {
                     showingAdministration = true
                 }
             }
-            NavigationLink { CommunityGroupMembersView(group: club, managementMode: manages(club)) } label: {
-                Label(tr("Members", "Medlemmer"), systemImage: "person.2")
-            }
+            Button(tr("Members", "Medlemmer"), systemImage: "person.2") { membersClub = club }
             Button(tr("Notifications", "Varslinger"), systemImage: "bell") { notificationClub = club }
             if club.creatorID != session.profile.userID {
                 Button(role: .destructive) { leavingClub = club } label: {
@@ -2325,7 +2331,8 @@ struct ATHLTHClubMatchHubView: View {
     @State private var searchLoading = false
 
     private var manageable: [CommunityGroupRecord] {
-        groups.groups.filter { $0.visibility == "public" && groups.canManage($0) }
+        guard session.signedIn else { return [] }
+        return groups.groups.filter { $0.visibility == "public" && groups.canManage($0) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
     private var opponents: [CommunityGroupRecord] {
@@ -2381,6 +2388,10 @@ struct ATHLTHClubMatchHubView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .task(id: session.profile.userID) { await reload() }
+        .onChange(of: session.profile.userID) { _, _ in
+            proposals = []; showingCreate = false; source = nil; opponent = nil
+            search = ""; title = ""; error = nil; creationError = nil
+        }
         .refreshable { await reload() }
         .sheet(isPresented: $showingCreate) {
             NavigationStack { createPage }
@@ -2410,7 +2421,8 @@ struct ATHLTHClubMatchHubView: View {
                     Spacer()
                     Button(tr("Approve", "Godkjenn")) { Task { await respond(proposal, decision: "accepted") } }
                         .buttonStyle(.borderedProminent).tint(ATHLTHTheme.primaryAction)
-                }.disabled(saving || proposal.startsAt <= Date())
+                        .disabled(proposal.startsAt <= Date())
+                }.disabled(saving)
             }
             if proposal.status == "pending" && manageable.contains(where: { $0.id == proposal.challengerClubID }) {
                 Button(tr("Withdraw proposal", "Trekk forslag"), role: .destructive) {
@@ -2567,5 +2579,307 @@ struct ATHLTHClubMatchHubView: View {
     }
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+}
+
+// MARK: - Club library. Store catalog references, never member health data.
+private enum ATHLTHClubLibraryKind: String, CaseIterable, Identifiable, Codable {
+    case plan, workout, route
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .plan: return ATHLTHLocalization.choose(english: "Plans", norwegian: "Treningsplaner")
+        case .workout: return ATHLTHLocalization.choose(english: "Workouts", norwegian: "Treningsøkter")
+        case .route: return ATHLTHLocalization.choose(english: "Routes", norwegian: "Ruter")
+        }
+    }
+    var icon: String {
+        switch self {
+        case .plan: return "calendar"
+        case .workout: return "dumbbell"
+        case .route: return "map"
+        }
+    }
+}
+
+private struct ATHLTHClubLibraryItem: Identifiable, Decodable {
+    let id: UUID
+    let kind: ATHLTHClubLibraryKind
+    let catalogID: UUID
+    let title: String
+    enum CodingKeys: String, CodingKey {
+        case id, kind, title
+        case catalogID = "catalog_id"
+    }
+}
+
+private struct ATHLTHClubLibraryCandidate: Identifiable, Decodable {
+    let id: UUID
+    let title: String
+}
+private struct ATHLTHClubLibraryAddParams: Encodable {
+    let p_club: UUID
+    let p_kind: String
+    let p_catalog: UUID
+}
+private struct ATHLTHClubLibraryRemoveParams: Encodable {
+    let p_item: UUID
+}
+
+struct ATHLTHClubLibraryView: View {
+    let group: CommunityGroupRecord
+    @EnvironmentObject private var groups: CommunityGroupStore
+    @EnvironmentObject private var session: AppSessionStore
+    @State private var items: [ATHLTHClubLibraryItem] = []
+    @State private var kind: ATHLTHClubLibraryKind = .plan
+    @State private var showAdd = false
+    @State private var query = ""
+    @State private var candidates: [ATHLTHClubLibraryCandidate] = []
+    @State private var loading = false
+    @State private var searching = false
+    @State private var saving = false
+    @State private var error: String?
+    @State private var searchError: String?
+    private var canManage: Bool { session.signedIn && groups.canManage(group) }
+    private var taskKey: String { session.profile.userID.uuidString + "|" + kind.rawValue + "|" + query }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                Text(group.name).font(.system(.largeTitle, design: .serif).weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                Text(tr("Recommended content from the club. Add a plan to your own schedule only if it suits you.",
+                        "Anbefalt innhold fra klubben. Legg en plan i din egen kalender bare hvis den passer deg."))
+                    .font(.subheadline).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                if canManage {
+                    Button { kind = .plan; query = ""; showAdd = true } label: {
+                        Label(tr("Add from ATHLTH library", "Legg til fra ATHLTH-biblioteket"), systemImage: "plus")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(ATHLTHTheme.primaryAction, in: RoundedRectangle(cornerRadius: 14))
+                    }.buttonStyle(.plain)
+                }
+                if loading { ProgressView().frame(maxWidth: .infinity) }
+                if let error {
+                    Text(error).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    Button(tr("Retry", "Prøv igjen")) { Task { await reload() } }
+                } else if !loading && items.isEmpty {
+                    ContentUnavailableView(tr("No shared content", "Ingen delt trening ennå"),
+                        systemImage: "books.vertical")
+                }
+                ForEach(ATHLTHClubLibraryKind.allCases) { category in
+                    let matching = items.filter { $0.kind == category }
+                    if !matching.isEmpty {
+                        Text(category.title).font(.system(.title2, design: .serif).weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.ink).accessibilityAddTraits(.isHeader)
+                        ForEach(matching) { item in
+                            HStack(spacing: 10) {
+                                NavigationLink { ATHLTHClubLibraryDetail(item: item) } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: category.icon).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                            .frame(width: 36, height: 44)
+                                        Text(item.title).font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                                        Spacer()
+                                        Image(systemName: "chevron.right").font(.caption)
+                                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                    }.contentShape(Rectangle())
+                                }.buttonStyle(.plain)
+                                if canManage {
+                                    Menu {
+                                        Button(role: .destructive) { Task { await remove(item) } } label: {
+                                            Label(tr("Remove from club library", "Fjern fra klubbibliotek"), systemImage: "trash")
+                                        }
+                                    } label: {
+                                        Image(systemName: "ellipsis").frame(width: 44, height: 44)
+                                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                    }.disabled(saving)
+                                }
+                            }.padding(12).athlthPlanCard(radius: 15)
+                        }
+                    }
+                }
+            }.padding(16).frame(maxWidth: 760).frame(maxWidth: .infinity)
+        }
+        .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+        .navigationTitle(tr("Club library", "Klubbibliotek"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .task(id: session.profile.userID) { await reload() }
+        .onChange(of: session.profile.userID) { _, _ in items = []; showAdd = false; candidates = [] }
+        .refreshable { await reload() }
+        .sheet(isPresented: $showAdd) {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Picker(tr("Type", "Type"), selection: $kind) {
+                            ForEach(ATHLTHClubLibraryKind.allCases) { value in
+                                Text(value.title).tag(value)
+                            }
+                        }.pickerStyle(.segmented)
+                        ATHLTHLibrarySearchField(text: $query, englishPlaceholder: "Search catalog", norwegianPlaceholder: "Søk i biblioteket")
+                        if searching { ProgressView().frame(maxWidth: .infinity) }
+                        if let searchError {
+                            Text(searchError).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
+                        ForEach(candidates) { candidate in
+                            Button { Task { await add(candidate, category: kind) } } label: {
+                                HStack {
+                                    Text(candidate.title).font(.subheadline.weight(.semibold))
+                                    Spacer()
+                                    Image(systemName: items.contains { $0.catalogID == candidate.id && $0.kind == kind } ? "checkmark" : "plus")
+                                }.padding(12).athlthPlanCard(radius: 14)
+                            }.buttonStyle(.plain)
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                            .disabled(saving || items.contains { $0.catalogID == candidate.id && $0.kind == kind })
+                        }
+                        if !searching && candidates.isEmpty && searchError == nil {
+                            Text(tr("No matching catalog entries.", "Ingen treff i biblioteket."))
+                                .font(.subheadline).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
+                    }.padding(16)
+                }
+                .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+                .navigationTitle(tr("Add shared content", "Legg til felles innhold"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) {
+                    Button(tr("Done", "Ferdig")) { showAdd = false }.disabled(saving)
+                } }
+                .task(id: taskKey) { await searchCatalog() }
+                .interactiveDismissDisabled(saving)
+            }
+        }
+    }
+
+    @MainActor private func reload() async {
+        let account = session.profile.userID
+        guard session.signedIn else { items = []; return }
+        loading = true; error = nil
+        defer { if session.profile.userID == account { loading = false } }
+        do {
+            let rows: [ATHLTHClubLibraryItem] = try await SupabaseEnvironment.client
+                .from("community_group_library_items").select("id,kind,catalog_id,title")
+                .eq("group_id", value: group.id).order("created_at", ascending: false).limit(100).execute().value
+            guard !Task.isCancelled, session.profile.userID == account else { return }
+            items = rows
+        } catch {
+            if !Task.isCancelled, session.profile.userID == account {
+                self.error = tr("Could not load the club library.", "Kunne ikke hente klubbiblioteket.")
+            }
+        }
+    }
+
+    @MainActor private func searchCatalog() async {
+        let request = taskKey
+        let category = kind
+        candidates = []; searching = true; searchError = nil
+        defer { if request == taskKey { searching = false } }
+        do {
+            try await Task.sleep(for: .milliseconds(300))
+            let rows: [ATHLTHClubLibraryCandidate]
+            let clean = String(query.trimmingCharacters(in: .whitespacesAndNewlines).prefix(100))
+            switch category {
+            case .plan, .workout:
+                let table = category == .plan ? "training_plan_catalog" : "workout_template_catalog"
+                rows = try await SupabaseEnvironment.client.from(table).select("id,title")
+                    .eq("is_published", value: true).ilike("title", pattern: "%" + clean + "%")
+                    .order("title", ascending: true).limit(30).execute().value
+            case .route:
+                // Reuse the official trail RPC; no GPS geometry or private routes.
+                let params = RouteCatalogSearchParameters(
+                    p_query: clean, p_sort: "Name A–Z", p_length: 0,
+                    p_latitude: nil, p_longitude: nil, p_offset: 0, p_friends_only: false,
+                    p_min_length: 0, p_max_length: 1000)
+                let routes: [RouteLibraryEntry] = try await SupabaseEnvironment.client
+                    .rpc("search_athlth_route_library", params: params).execute().value
+                rows = routes.filter(\.isPublicTrail).map { ATHLTHClubLibraryCandidate(id: $0.id, title: $0.title) }
+            }
+            guard !Task.isCancelled, request == taskKey else { return }
+            candidates = Array(rows.prefix(30))
+        } catch {
+            if !Task.isCancelled, request == taskKey {
+                searchError = tr("Could not search the catalog.", "Kunne ikke søke i biblioteket.")
+            }
+        }
+    }
+
+    @MainActor private func add(_ candidate: ATHLTHClubLibraryCandidate, category: ATHLTHClubLibraryKind) async {
+        guard !saving, canManage else { return }
+        saving = true; searchError = nil
+        let account = session.profile.userID
+        defer { saving = false }
+        do {
+            try await SupabaseEnvironment.client.rpc("community_group_add_library_item",
+                params: ATHLTHClubLibraryAddParams(p_club: group.id, p_kind: category.rawValue, p_catalog: candidate.id)).execute()
+            if session.profile.userID == account { await reload() }
+        } catch {
+            if session.profile.userID == account {
+                searchError = tr("Could not add content. Check your permissions.", "Kunne ikke legge til innhold. Kontroller rettighetene.")
+            }
+        }
+    }
+
+    @MainActor private func remove(_ item: ATHLTHClubLibraryItem) async {
+        guard !saving, canManage else { return }
+        saving = true
+        let account = session.profile.userID
+        defer { saving = false }
+        do {
+            try await SupabaseEnvironment.client.rpc("community_group_remove_library_item",
+                params: ATHLTHClubLibraryRemoveParams(p_item: item.id)).execute()
+            if session.profile.userID == account { await reload() }
+        } catch {
+            if session.profile.userID == account { self.error = tr("Could not remove content.", "Kunne ikke fjerne innhold.") }
+        }
+    }
+
+    private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
+}
+
+private struct ATHLTHClubLibraryDetail: View {
+    let item: ATHLTHClubLibraryItem
+    @EnvironmentObject private var session: AppSessionStore
+    @State private var plan: TrainingPlanCatalogEntry?
+    @State private var workout: WorkoutTemplateCatalogEntry?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if item.kind == .route {
+                RouteLibraryDetailLoader(routeID: item.catalogID, sourceType: "public_trail")
+            } else if let plan {
+                TrainingPlanCatalogDetailView(entry: plan)
+            } else if let workout {
+                WorkoutTemplateDetailView(entry: workout)
+            } else if failed {
+                ContentUnavailableView(ATHLTHLocalization.choose(english: "Content unavailable", norwegian: "Innhold utilgjengelig"),
+                                       systemImage: "books.vertical")
+            } else {
+                ProgressView()
+            }
+        }
+        .task(id: session.profile.userID.uuidString + "|" + item.id.uuidString) {
+            plan = nil; workout = nil; failed = false
+            let account = session.profile.userID
+            do {
+                switch item.kind {
+                case .plan:
+                    let entry: TrainingPlanCatalogEntry = try await SupabaseEnvironment.client
+                        .from("training_plan_catalog")
+                        .select("id,slug,title,summary,category,goal,level,duration_weeks,sessions_per_week,workout_pattern,tags,sort_order,catalog_version")
+                        .eq("id", value: item.catalogID).eq("is_published", value: true).single().execute().value
+                    if !Task.isCancelled, session.profile.userID == account { plan = entry }
+                case .workout:
+                    let entry: WorkoutTemplateCatalogEntry = try await SupabaseEnvironment.client
+                        .from("workout_template_catalog")
+                        .select("id,slug,title,summary,category,difficulty,estimated_duration_minutes,tags,source_label,source_url,blocks,sort_order")
+                        .eq("id", value: item.catalogID).eq("is_published", value: true).single().execute().value
+                    if !Task.isCancelled, session.profile.userID == account { workout = entry.withCardioReferences() }
+                case .route: break
+                }
+            } catch {
+                if !Task.isCancelled, session.profile.userID == account { failed = true }
+            }
+        }
     }
 }
