@@ -220,6 +220,16 @@ final class ATHLTHAIProgramWorkoutStepsTests: XCTestCase {
         XCTAssertEqual(skipped.map(\.setCount), [3,3])
     }
     @MainActor
+    func testStrengthOrderPreservesExplicitPriorityAndAlternatesCompoundPatterns() {
+        let patterns = ["push", "push", "pull", "accessory", "pull"]
+        let compound = [true, true, true, false, true]
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.strengthOrder(patterns: patterns,
+            compound: compound, priority: []), [0, 2, 1, 4, 3])
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.strengthOrder(patterns: patterns,
+            compound: compound, priority: [3]), [3, 0, 2, 1, 4])
+    }
+
+    @MainActor
     func testReviewedBicepsFamiliesDistinguishShoulderPositions() {
         let incline = ATHLTHUniversalCoachPolicy.strengthProfile(sourceIdentifier: "incline-db-curl")
         let preacher = ATHLTHUniversalCoachPolicy.strengthProfile(sourceIdentifier: "preacher-curl")

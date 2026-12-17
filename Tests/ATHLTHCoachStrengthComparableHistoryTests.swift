@@ -66,6 +66,21 @@ final class ATHLTHCoachStrengthComparableHistoryTests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testMuscleDoseCountsOnlyCompletedRecentRepetitionSets() {
+        let row = exercise(name: "Row", primaryMuscles: ["rhomboids"])
+        let bench = exercise(primaryMuscles: ["pectoralis major"])
+        let current = workout(daysAgo: 1, exercises: [row, bench])
+        let older = workout(daysAgo: 5, exercises: [bench])
+        let history = [current, current, older, workout(daysAgo: 8, exercises: [row]),
+                       workout(daysAgo: 2, exercises: [row], completed: false)]
+        let dose = ATHLTHCoachStrengthComparableHistory.recentMuscleDose(history, now: now)
+        XCTAssertEqual(dose.direct["Back"], 1)
+        XCTAssertEqual(dose.direct["Chest"], 2)
+        XCTAssertEqual(dose.recentDirect["Chest"], 1)
+        XCTAssertNil(dose.direct["Biceps"])
+    }
+
     func testRecentExposureCountsOnlyCompletedMatchingSessionsInLastWeek() {
         let target = exercise()
         let history = [

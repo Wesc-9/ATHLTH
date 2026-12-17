@@ -913,6 +913,8 @@ enum ATHLTHCoachChatWorkoutFactory {
         let recovery = shared ? [] : recoveryMuscles
         let level = shared ? nil : intake.recommendedDailyLevel
         guard level != .recovery else { return [] }
+        let recordedDose = ATHLTHCoachStrengthComparableHistory.recentMuscleDose(history)
+        let successfulKeys = ATHLTHCoachStrengthComparableHistory.successfulExerciseKeys(history)
         func prescriptionFor(_ entry: ExerciseLibraryEntry, experienced: Bool) -> ATHLTHUniversalCoachPolicy.StrengthPrescription {
             let base = ATHLTHUniversalCoachPolicy.strengthPrescription(intent: intent,
                 hasRecordedExperience: experienced,
@@ -931,7 +933,12 @@ enum ATHLTHCoachChatWorkoutFactory {
                 return (entry.id, Double(min(2, max(0, count - 1))) * 3)
             })
         let ranked = eligible.enumerated().map { offset, entry in
-            (offset: offset, entry: entry, score: Double(ATHLTHUniversalCoachPolicy.exerciseSuitability(entry, intent: intent) +
+            let primary = ATHLTHCoachStrengthComparableHistory.doseMuscleKeys(entry.exercise.primaryMuscles)
+            let secondary = ATHLTHCoachStrengthComparableHistory.doseMuscleKeys(entry.exercise.secondaryMuscles)
+            let dosePenalty = recordedDose.penalty(primary: primary, secondary: secondary)
+            let successBonus = ATHLTHCoachStrengthComparableHistory.identityKey(for: entry.exercise.snapshot)
+                .map { successfulKeys.contains($0) ? 6 : 0 } ?? 0
+            return (offset: offset, entry: entry, score: Double(ATHLTHUniversalCoachPolicy.exerciseSuitability(entry, intent: intent) + successBonus - dosePenalty +
                 (regions.contains(where: { $0.matches(entry) }) ? 20 : 0) +
                 ATHLTHUniversalCoachPolicy.favoriteBonus(
                     id: ATHLTHCoachPreferences.canonicalExerciseID(entry.id),
@@ -1071,12 +1078,9 @@ enum ATHLTHCoachChatWorkoutFactory {
                 guard let selected else { return [] }
                 entries = selected
             }
-            let sequenced = entries.enumerated().map { offset, entry in
-                (offset: offset, entry: entry, tier: ATHLTHUniversalCoachPolicy.compoundStrengthMovement(entry) ? 0 : 1)
-            }
-            let orderedEntries = method == .traditional ? sequenced.sorted {
-                $0.tier == $1.tier ? $0.offset < $1.offset : $0.tier < $1.tier
-            }.map(\.entry) : entries
+            let orderedEntries = method == .traditional
+                ? ATHLTHUniversalCoachPolicy.strengthOrder(entries, priorityNames: intake.requiredExerciseNames ?? [])
+                : entries
             let exercises = orderedEntries.map { entry in
                 let snapshot = entry.exercise.snapshot
                 let prescription = prescriptionFor(entry, experienced: experienced)

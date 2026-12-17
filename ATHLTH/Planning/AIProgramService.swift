@@ -363,6 +363,36 @@ enum ATHLTHUniversalCoachPolicy {
         strengthProfile(entry)?.compound ?? ["knee", "hip", "push", "pull"].contains(movementPattern(entry))
     }
 
+    /// Both strength composers use the same ordering. Explicit priority
+    /// first, then foundational movements, with complementary patterns
+    /// interleaved when available. Never infer safe load from exercise name.
+    static func strengthOrder(patterns: [String], compound: [Bool], priority: Set<Int>) -> [Int] {
+        guard patterns.count == compound.count else { return Array(patterns.indices) }
+        var remaining = Array(patterns.indices)
+        var result: [Int] = []
+        while !remaining.isEmpty {
+            let tier = remaining.map { priority.contains($0) ? 0 : compound[$0] ? 1 : 2 }.min() ?? 2
+            let eligible = remaining.filter { (priority.contains($0) ? 0 : compound[$0] ? 1 : 2) == tier }
+            guard let first = eligible.first else { break }
+            let lastPattern = result.last.map { patterns[$0] }
+            let opposite = lastPattern == "push" ? "pull" : lastPattern == "pull" ? "push" : nil
+            let next = tier == 1 ? eligible.first(where: { patterns[$0] == opposite }) ?? first : first
+            result.append(next)
+            remaining.removeAll { $0 == next }
+        }
+        return result
+    }
+
+    static func strengthOrder(_ entries: [ExerciseLibraryEntry], priorityNames: [String]) -> [ExerciseLibraryEntry] {
+        let names = priorityNames.map(ATHLTHExerciseReferenceResolver.key)
+        let priority = Set(entries.indices.filter { index in
+            let name = ATHLTHExerciseReferenceResolver.key(entries[index].canonicalName)
+            return name.count > 3 && names.contains(where: { $0.contains(name) })
+        })
+        return strengthOrder(patterns: entries.map(movementPattern),
+            compound: entries.map(compoundStrengthMovement), priority: priority).map { entries[$0] }
+    }
+
     static func strengthEvidenceBonus(sourceIdentifier: String?, intent: StrengthIntent) -> Int {
         guard intent == .hypertrophy, strengthProfile(sourceIdentifier: sourceIdentifier)?.evidenceID != nil else { return 0 }
         return 6 // small preference, not an estimate of effect size
@@ -515,11 +545,28 @@ enum ATHLTHUniversalCoachPolicy {
         let remaining = Double(minutes * 60) - seconds
         guard remaining >= 60 else { return blocks }
         let preparation = min(minutes >= 45 ? 300 : 240, floor(remaining / 30) * 30)
+        let patterns = Set(blocks.filter { $0.kind == .exercise && $0.resolvedPhase == .main }.map {
+            movementPattern(name: $0.title, primaryMuscles: $0.exerciseSnapshot?.primaryMuscles.joined(separator: " ") ?? "")
+        })
+        let warmupNotes: String
+        if patterns.contains("push") && patterns.contains("pull") {
+            warmupNotes = ATHLTHLocalization.choose(
+                english: "Begin with easy rowing if an ergometer is available, or easy walking and dynamic shoulder movements. Keep effort low; do not fatigue your shoulders or back before working sets.",
+                norwegian: "Start med rolig roing hvis romaskin er tilgjengelig, eller rolig gange og dynamiske skulderbevegelser. Hold intensiteten lav; ikke slit ut skuldre eller rygg før arbeidssettene.")
+        } else if patterns.contains("knee") || patterns.contains("hip") {
+            warmupNotes = ATHLTHLocalization.choose(
+                english: "Start with easy walking and controlled hip, knee and ankle movements. Increase effort gradually.",
+                norwegian: "Start med rolig gange og kontrollerte bevegelser i hofte, kne og ankel. Øk intensiteten gradvis.")
+        } else {
+            warmupNotes = ATHLTHLocalization.choose(
+                english: "Choose easy walking, rowing or dynamic movements appropriate to today's exercises. Use a light band only if available.",
+                norwegian: "Velg rolig gange, roing eller dynamiske bevegelser tilpasset dagens øvelser. Bruk lett strikk hvis tilgjengelig.")
+        }
         let warmup = WorkoutTemplateBlock(sequence: 1, kind: .note,
             title: ATHLTHLocalization.choose(english: "General warm-up", norwegian: "Generell oppvarming"),
             exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: preparation,
             targetWeightKilograms: nil, loadNote: nil,
-            notes: ATHLTHLocalization.choose(english: "Choose easy walking, rowing, jogging, dynamic movement or a light resistance band as available. Gradually prepare today's muscle groups.", norwegian: "Velg rolig gange, roing, jogging, dynamiske bevegelser eller lett strikk etter tilgjengelig utstyr. Forbered dagens muskelgrupper gradvis."), phase: .warmup)
+            notes: warmupNotes, phase: .warmup)
         return ([warmup] + blocks).enumerated().map {
             ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1)
         }
@@ -661,7 +708,7 @@ enum ATHLTHUniversalCoachPolicy {
                     title: source.title, exerciseSlug: source.exerciseSlug,
                     distanceMeters: nil, repetitions: 8, durationSeconds: nil,
                     targetWeightKilograms: nil, loadNote: nil,
-                    notes: ATHLTHLocalization.choose(english: "Use a light, comfortable load. Rest as needed before working sets.", norwegian: "Velg en lett, komfortabel belastning. Ta nødvendig pause før arbeidssettene."),
+                    notes: ATHLTHLocalization.choose(english: "Start light and increase gradually if another warm-up set is prescribed; stay well short of fatigue. Rest as needed before working sets.", norwegian: "Start lett og øk gradvis dersom flere oppvarmingssett er planlagt. Unngå utmattelse, og ta nødvendig pause før arbeidssettene."),
                     phase: .warmup)
                 block.exerciseID = source.exerciseID
                 block.exerciseSnapshot = source.exerciseSnapshot
@@ -675,22 +722,32 @@ enum ATHLTHUniversalCoachPolicy {
                 return maximumMinutes.map { seconds <= Double($0 * 60) } ?? true
             }
             let mainSeconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: result) ?? 0
-            let limit = (mainSeconds >= 15 * 60 || (maximumMinutes ?? 0) >= 20) ? 2 : 1
+            let limit = (maximumMinutes ?? 0) >= 45 ? 3 :
+                (mainSeconds >= 15 * 60 || (maximumMinutes ?? 0) >= 20) ? 2 : 1
             // Track inserted rows so the original work order is retained.
             // Prioritize the first movement if the budget can only fit one.
             var inserted = 0
-            for index in sources.prefix(limit) {
+            var preparedPatterns = Set<String>()
+            for index in sources where inserted < limit {
+                let original = result[index + inserted]
+                let pattern = movementPattern(name: original.title,
+                    primaryMuscles: original.exerciseSnapshot?.primaryMuscles.joined(separator: " ") ?? "")
+                // A second familiar pattern may not need its own practice;
+                // preserve preparation for the first distinct demanding lift.
+                if preparedPatterns.contains(pattern) && (original.targetEffortRPE ?? 0) < 8 { continue }
                 let position = index + inserted
                 let source = result[position]
                 var candidate = result
                 candidate.insert(practice(source, sets: 1), at: position)
                 guard fits(candidate) else { continue }
-                if (source.targetEffortRPE ?? 0) >= 8 {
+                if (source.targetEffortRPE ?? 0) >= 8 ||
+                    (inserted == 0 && (source.targetEffortRPE ?? 0) >= 7 && (maximumMinutes ?? 0) >= 45) {
                     var extended = candidate
                     extended[position] = practice(source, sets: 2)
                     if fits(extended) { candidate = extended }
                 }
                 result = candidate
+                preparedPatterns.insert(pattern)
                 inserted += 1
             }
         }
@@ -3143,6 +3200,8 @@ final class AIProgramService {
                 default: return false
                 }
             }
+            let recordedDose = ATHLTHCoachStrengthComparableHistory.recentMuscleDose(strengthHistory)
+            let successfulKeys = ATHLTHCoachStrengthComparableHistory.successfulExerciseKeys(strengthHistory)
             let evidence = request.coachStrengthContext?.exerciseSignals ?? []
             let recentNames = Set(evidence.filter { $0.completedSessions >= 2 }.map { ATHLTHExerciseReferenceResolver.key($0.exercise) })
             let recordedNames = Set(recentCompletedSessions.flatMap { $0.sessions }.map(ATHLTHExerciseReferenceResolver.key))
@@ -3206,7 +3265,12 @@ final class AIProgramService {
                         primary: item.exercise.primaryMuscles, secondary: item.exercise.secondaryMuscles,
                         muscles: recoveryMuscles).rounded()) : 0
                     let targetBonus = hasSpecificMuscleGoal && !ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText(item), groups: targetMuscles).isEmpty ? 100 : 0
-                    let score = targetBonus + base + suitability + foundation + preferenceScore + region + ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [item.canonicalName]) - recoveryPenalty
+                    let primary = ATHLTHCoachStrengthComparableHistory.doseMuscleKeys(item.exercise.primaryMuscles)
+                    let secondary = ATHLTHCoachStrengthComparableHistory.doseMuscleKeys(item.exercise.secondaryMuscles)
+                    let dosePenalty = recordedDose.penalty(primary: primary, secondary: secondary)
+                    let successBonus = ATHLTHCoachStrengthComparableHistory.identityKey(for: item.exercise.snapshot)
+                        .map { successfulKeys.contains($0) ? 6 : 0 } ?? 0
+                    let score = targetBonus + base + suitability + foundation + preferenceScore + region + ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [item.canonicalName]) - recoveryPenalty - dosePenalty + successBonus
                     return (item, score)
                 }
                 let suitabilityByID = Dictionary(scored.map { ($0.entry.id, $0.score) }, uniquingKeysWith: max)
@@ -3360,15 +3424,7 @@ final class AIProgramService {
                     }
                     // Put a requested strength lift first, then compound
                     // movements, preserving the original order within tiers.
-                    let sequenced = picked.enumerated().map { offset, entry in
-                        let named = intent == .maximalStrength &&
-                            ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: "", exerciseNames: [entry.canonicalName]) > 0
-                        let tier = named ? 0 : (ATHLTHUniversalCoachPolicy.compoundStrengthMovement(entry) ? 1 : 2)
-                        return (offset: offset, entry: entry, tier: tier)
-                    }
-                    picked = sequenced.sorted {
-                        $0.tier == $1.tier ? $0.offset < $1.offset : $0.tier < $1.tier
-                    }.map(\.entry)
+                    picked = ATHLTHUniversalCoachPolicy.strengthOrder(picked, priorityNames: [sessionGoal])
                     guard !picked.isEmpty, (explicitMuscles || maximumExercises == 1 || picked.count >= 2) else { continue }
                     let exercises = picked.map { entry in
                         let prescription = ATHLTHUniversalCoachPolicy.strengthPrescription(

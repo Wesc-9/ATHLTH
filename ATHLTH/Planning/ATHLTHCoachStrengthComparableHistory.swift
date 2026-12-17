@@ -217,6 +217,82 @@ enum ATHLTHCoachStrengthComparableHistory {
             }.count
     }
 
+    /// Observed repetitions-based working sets, not a muscle-growth or
+    /// readiness measurement. Direct and indirect dose are kept separate.
+    struct MuscleDose: Equatable {
+        var direct: [String: Int] = [:]
+        var indirect: [String: Int] = [:]
+        var recentDirect: [String: Int] = [:]
+        var recentIndirect: [String: Int] = [:]
+
+        func penalty(primary: Set<String>, secondary: Set<String>) -> Int {
+            let primaryCost = primary.map { muscle in
+                min(12, recentDirect[muscle, default: 0] * 2 + recentIndirect[muscle, default: 0])
+                    + min(6, max(0, direct[muscle, default: 0] - 6))
+            }.max() ?? 0
+            let secondaryCost = secondary.subtracting(primary).map { muscle in
+                min(6, recentDirect[muscle, default: 0] + recentIndirect[muscle, default: 0] / 2)
+            }.max() ?? 0
+            return primaryCost + secondaryCost
+        }
+    }
+
+    static func doseMuscleKeys(_ tags: [String]) -> Set<String> {
+        let groups: Set<String> = ["Legs", "Glutes", "Chest", "Back", "Shoulders", "Biceps", "Triceps", "Core"]
+        let primary = ATHLTHExerciseReferenceResolver.key(tags.joined(separator: " "))
+        return ATHLTHUniversalCoachPolicy.selectedMuscleMatches(primary, groups: groups)
+    }
+
+    static func recentMuscleDose(_ history: [StrengthWorkoutLog], now: Date = Date()) -> MuscleDose {
+        var dose = MuscleDose()
+        let week = now.addingTimeInterval(-7 * 86_400)
+        let recent = now.addingTimeInterval(-2 * 86_400)
+        for workout in independentCompletedWorkouts(history, now: now, earliest: week) {
+            let isRecent = (workout.endedAt ?? workout.startedAt) >= recent
+            var seen = Set<UUID>()
+            for exercise in workout.exercises where !exercise.isWarmUpExercise && exercise.isEmbeddedRunningInterval != true {
+                let primary = doseMuscleKeys(exercise.exercise.primaryMuscles)
+                let secondary = doseMuscleKeys(exercise.exercise.secondaryMuscles ?? []).subtracting(primary)
+                let count = exercise.sets.filter { set in
+                    guard set.countsTowardTrainingLoad, set.isWarmUp != true,
+                          set.plannedSetType != .warmUp, set.hybridPhaseKind == nil,
+                          set.resolvedTargetKind == .reps, (set.resolvedCompletedReps ?? 0) > 0 else { return false }
+                    return seen.insert(set.id).inserted
+                }.count
+                guard count > 0 else { continue }
+                for muscle in primary {
+                    dose.direct[muscle, default: 0] += count
+                    if isRecent { dose.recentDirect[muscle, default: 0] += count }
+                }
+                for muscle in secondary {
+                    dose.indirect[muscle, default: 0] += count
+                    if isRecent { dose.recentIndirect[muscle, default: 0] += count }
+                }
+            }
+        }
+        return dose
+    }
+
+    /// Small continuity preference from the latest unambiguous recorded
+    /// target success, not an inference of regional muscle hypertrophy.
+    static func successfulExerciseKeys(_ history: [StrengthWorkoutLog], now: Date = Date()) -> Set<String> {
+        var examined = Set<String>()
+        var successful = Set<String>()
+        for workout in independentCompletedWorkouts(history, now: now, earliest: now.addingTimeInterval(-28 * 86_400)) {
+            let grouped = Dictionary(grouping: workout.exercises.compactMap { exercise -> (String, StrengthExerciseLog)? in
+                guard !exercise.isWarmUpExercise, exercise.isEmbeddedRunningInterval != true,
+                      let key = identityKey(for: exercise.exercise) else { return nil }
+                return (key, exercise)
+            }, by: { $0.0 })
+            for (key, entries) in grouped where examined.insert(key).inserted {
+                if entries.count == 1, targetEvidence(for: entries[0].1)?.metAllTargets == true {
+                    successful.insert(key)
+                }
+            }
+        }
+        return successful
+    }
+
     struct RecentReview: Equatable {
         let comparedExercises: Int
         let metTargets: Int
