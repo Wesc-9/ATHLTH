@@ -5995,7 +5995,7 @@ enum ATHLTHHomeQuickCaptureChoice: String {
 /// A small, local-only entry card; the Train tab owns all setup and capture.
 struct ATHLTHHomeQuickStartCard: View {
     typealias Category = ATHLTHTrainAllWorkoutCategoriesSheet.Category
-    static let compactHeight: CGFloat = 126
+    static let compactHeight: CGFloat = 112
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let accountID: UUID
@@ -6007,7 +6007,6 @@ struct ATHLTHHomeQuickStartCard: View {
     let onAll: () -> Void
 
     @State private var loadedOwner: UUID?
-    @State private var counts: [String: Int] = [:]
     @State private var capturePreference: ATHLTHHomeQuickCaptureChoice = .automatic
     @AppStorage("settings.preferredLiveWatch") private var preferredWatchRaw = ATHLTHPreferredWatch.automatic.rawValue
     @AppStorage("athlth.home.quickStart.watchConfigured") private var lastKnownWatchConfigured = false
@@ -6032,10 +6031,6 @@ struct ATHLTHHomeQuickStartCard: View {
         selectedDevice == .appleWatch ? "Apple Watch" : "iPhone"
     }
 
-    private var favorites: [Category] {
-        ATHLTHQuickActivityUsage.favorites(counts: loadedOwner == accountID ? counts : [:])
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 2) {
@@ -6049,40 +6044,34 @@ struct ATHLTHHomeQuickStartCard: View {
                 devicePicker
             }
 
-            let layout = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(spacing: 6))
-                : AnyLayout(HStackLayout(spacing: 6))
-            layout {
-            ForEach(favorites) { category in
+            let category = Category.freeTraining
+            Button {
+                launch(category, choice: selectedDevice)
+            } label: {
+                shortcut(title: category.title, icon: category.icon)
+            }
+            .buttonStyle(.plain)
+            .contextMenu {
                 Button {
-                    launch(category, choice: selectedDevice)
+                    launch(category, choice: .iPhone)
                 } label: {
-                    shortcut(title: category.title, icon: category.icon)
+                    Label(ATHLTHLocalization.choose(english: "Start on iPhone", norwegian: "Start på iPhone"), systemImage: "iphone")
                 }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    Button {
-                        launch(category, choice: .iPhone)
-                    } label: {
-                        Label(ATHLTHLocalization.choose(english: "Start on iPhone", norwegian: "Start på iPhone"), systemImage: "iphone")
-                    }
-                    .disabled(occupied)
-                    Button {
-                        launch(category, choice: .appleWatch)
-                    } label: {
-                        Label(ATHLTHLocalization.choose(english: "Start on Apple Watch", norwegian: "Start på Apple Watch"), systemImage: "applewatch")
-                    }
-                    .disabled(occupied || !watchConfigured)
-                }
-                .accessibilityHint(ATHLTHLocalization.choose(
-                    english: "Starts a simple workout. Hold to choose a device.",
-                    norwegian: "Starter en enkel økt. Hold inne for å velge enhet."
-                ))
-                .accessibilityValue(selectedDeviceName)
                 .disabled(occupied)
-                .accessibilityIdentifier("athlth-home-quick-start-\(category.rawValue)")
+                Button {
+                    launch(category, choice: .appleWatch)
+                } label: {
+                    Label(ATHLTHLocalization.choose(english: "Start on Apple Watch", norwegian: "Start på Apple Watch"), systemImage: "applewatch")
+                }
+                .disabled(occupied || !watchConfigured)
             }
-            }
+            .accessibilityHint(ATHLTHLocalization.choose(
+                english: "Starts an open workout. Hold to choose a device.",
+                norwegian: "Starter en åpen økt. Hold inne for å velge enhet."
+            ))
+            .accessibilityValue(selectedDeviceName)
+            .disabled(occupied)
+            .accessibilityIdentifier("athlth-home-quick-start-freeTraining")
         }
         .padding(10)
         .frame(maxWidth: .infinity, minHeight: Self.compactHeight, alignment: .topLeading)
@@ -6103,7 +6092,6 @@ struct ATHLTHHomeQuickStartCard: View {
             guard isActive else { return }
             if loadedOwner != accountID { capturePreference = .automatic }
             loadedOwner = accountID
-            counts = ATHLTHQuickActivityUsage.counts(for: accountID)
         }
         .accessibilityIdentifier("athlth-home-quick-start-card")
     }
@@ -6128,7 +6116,6 @@ struct ATHLTHHomeQuickStartCard: View {
         Button {
             if loadedOwner != accountID {
                 capturePreference = .automatic
-                counts = ATHLTHQuickActivityUsage.counts(for: accountID)
                 loadedOwner = accountID
             }
             capturePreference = capturePreference.toggled(watchConfigured: watchConfigured, preferredWatch: preferredWatch)
@@ -6155,47 +6142,35 @@ struct ATHLTHHomeQuickStartCard: View {
         guard !occupied, category.isAvailable,
               choice != .appleWatch || watchConfigured else { return }
         if loadedOwner != accountID { capturePreference = .automatic }
-        counts = ATHLTHQuickActivityUsage.record(category, for: accountID)
+        ATHLTHQuickActivityUsage.record(category, for: accountID)
         loadedOwner = accountID
         onSelect(category, choice)
     }
 
     private func shortcut(title: String, icon: String) -> some View {
-        // A single tappable surface, not a separate floating play button.
-        // Keep the activity symbol prominent and a quiet, consistent
-        // forward affordance aligned at the trailing edge of the title.
-        VStack(alignment: .leading, spacing: 5) {
+        HStack(spacing: 7) {
             Image(systemName: icon)
-                .font(.system(size: 19, weight: .medium))
+                .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(ATHLTHTrainDesign.bronze)
-                .frame(height: 22, alignment: .leading)
                 .accessibilityHidden(true)
-
-            HStack(alignment: .center, spacing: 3) {
-                Text(title)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(ATHLTHTrainDesign.ink)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                    .minimumScaleFactor(0.85)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .layoutPriority(1)
-                Spacer(minLength: 0)
-                Image(systemName: "arrow.right")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                    .accessibilityHidden(true)
-            }
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ATHLTHTrainDesign.ink)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                .minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
+            Spacer(minLength: 2)
+            Image(systemName: "arrow.right")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .accessibilityHidden(true)
         }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 5)
-        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-        .background(ATHLTHTrainDesign.canvas.opacity(0.55),
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .background(ATHLTHTrainDesign.canvas.opacity(0.65),
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.045), lineWidth: 0.7)
-                .allowsHitTesting(false)
-        }
         .contentShape(Rectangle())
     }
 }
