@@ -1871,6 +1871,23 @@ struct ATHLTHClubsHubView: View {
                 }.buttonStyle(.plain)
                 membershipMenu(club)
             }.padding(12)
+            Divider().padding(.horizontal, 12)
+            HStack(spacing: 0) {
+                NavigationLink {
+                    ATHLTHClubMatchHubView(initialClubID: club.id)
+                } label: {
+                    Label(tr("Matches", "Oppgjør"), systemImage: "shield.lefthalf.filled")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }.buttonStyle(.plain)
+                Divider().frame(height: 20)
+                NavigationLink {
+                    ATHLTHClubPlayerStatisticsView(initialClubID: club.id)
+                } label: {
+                    Label(tr("Statistics", "Statistikk"), systemImage: "chart.bar.xaxis")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }.buttonStyle(.plain)
+            }.font(.caption.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .padding(.horizontal, 8).padding(.bottom, 4)
         }.athlthPlanCard(radius: 20)
     }
 
@@ -2336,6 +2353,7 @@ struct ATHLTHClubMatchProposal: Decodable, Identifiable {
         }
         return nil
     }
+    static let selectionColumns = "id,challenger_club_id,opponent_club_id,challenger_name,opponent_name,title,format,starts_at,ends_at,status,aggregation,metric,team_size,exercise_id,registration_deadline,lineup_deadline,selection_mode,short_team_policy,minimum_team_size,schedule_state,yellow_cards,captain_double,absence_percent,mvp_points,series_id,series_title,round_number,round_count,arena_template_id,arena_template_title,weight_reps,weight_basis"
     var pointsMode: Bool { aggregation == "points" }
     var registrationCloses: Date { registrationDeadline ?? startsAt }
     var lineupCloses: Date { lineupDeadline ?? startsAt }
@@ -2528,6 +2546,14 @@ struct ATHLTHClubMatchHubView: View {
                         systemImage: "shield",
                         description: Text(tr("Agreed challenges will appear here.", "Forslag og avtalte utfordringer vises her.")))
                 }
+                ForEach(displayProposals) { proposal in
+                    if let seriesID = proposal.seriesID {
+                        seriesCard(proposals.filter { $0.seriesID == seriesID }
+                            .sorted { ($0.roundNumber ?? 0) < ($1.roundNumber ?? 0) })
+                    } else {
+                        proposalCard(proposal)
+                    }
+                }
                 NavigationLink {
                     ATHLTHClubSeasonOverview(initialClubID: initialClubID)
                 } label: {
@@ -2558,14 +2584,6 @@ struct ATHLTHClubMatchHubView: View {
                         Image(systemName: "chevron.right").foregroundStyle(ATHLTHPlanDesign.accentInk)
                     }.padding(14).athlthPlanCard()
                 }.buttonStyle(.plain)
-                ForEach(displayProposals) { proposal in
-                    if let seriesID = proposal.seriesID {
-                        seriesCard(proposals.filter { $0.seriesID == seriesID }
-                            .sorted { ($0.roundNumber ?? 0) < ($1.roundNumber ?? 0) })
-                    } else {
-                        proposalCard(proposal)
-                    }
-                }
             }.padding(16).frame(maxWidth: 760).frame(maxWidth: .infinity)
         }
         .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
@@ -2943,9 +2961,12 @@ struct ATHLTHClubMatchHubView: View {
         defer { if session.profile.userID == account { loading = false } }
         guard session.signedIn else { return }
         do {
-            let rows: [ATHLTHClubMatchProposal] = try await SupabaseEnvironment.client
-                .from("arena_club_match_proposals")
-                .select("id,challenger_club_id,opponent_club_id,challenger_name,opponent_name,title,format,starts_at,ends_at,status,aggregation,metric,team_size,exercise_id,registration_deadline,lineup_deadline,selection_mode,short_team_policy,minimum_team_size,schedule_state,yellow_cards,captain_double,absence_percent,mvp_points,series_id,series_title,round_number,round_count,arena_template_id,arena_template_title,weight_reps,weight_basis")
+            let request = SupabaseEnvironment.client.from("arena_club_match_proposals")
+                .select(ATHLTHClubMatchProposal.selectionColumns)
+            if let initialClubID {
+                _ = request.or("challenger_club_id.eq.\(initialClubID.uuidString),opponent_club_id.eq.\(initialClubID.uuidString)")
+            }
+            let rows: [ATHLTHClubMatchProposal] = try await request
                 .order("created_at", ascending: false).limit(100).execute().value
             guard !Task.isCancelled, session.profile.userID == account else { return }
             proposals = rows.filter { initialClubID == nil || $0.challengerClubID == initialClubID || $0.opponentClubID == initialClubID }
@@ -4637,7 +4658,7 @@ private struct ATHLTHClubSeasonResult: Decodable, Identifiable {
     let metric: String
     let aggregation: String
 }
-private struct ATHLTHClubSeasonOverview: View {
+struct ATHLTHClubSeasonOverview: View {
     let initialClubID: UUID?
     @EnvironmentObject private var groups: CommunityGroupStore
     @EnvironmentObject private var session: AppSessionStore
@@ -4890,7 +4911,7 @@ private struct ATHLTHClubPlayerStat: Identifiable, Decodable {
     let total_points: Double
     var id: UUID { user_id }
 }
-private struct ATHLTHClubPlayerStatisticsView: View {
+struct ATHLTHClubPlayerStatisticsView: View {
     let initialClubID: UUID?
     @EnvironmentObject private var groups: CommunityGroupStore
     @EnvironmentObject private var session: AppSessionStore
@@ -5143,5 +5164,131 @@ private struct ATHLTHClubMeasurementSelection: View {
                 .order("title").limit(100).execute().value
             if !Task.isCancelled { templates = data; failed = false }
         } catch { if !Task.isCancelled { templates = []; failed = true } }
+    }
+}
+
+ // A club-scoped, read-only entry point. No result values are fetched here.
+ // All result visibility and roster permissions remain in the existing screens.
+struct ATHLTHClubArenaOverviewCard: View {
+    let club: CommunityGroupRecord
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var groups: CommunityGroupStore
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var fixtures: [ATHLTHClubMatchProposal] = []
+    @State private var loadedAccount: UUID?
+    @State private var failed = false
+    @State private var loading = false
+
+    private var upcoming: ATHLTHClubMatchProposal? {
+        guard loadedAccount == session.profile.userID, session.signedIn else { return nil }
+        let now = Date()
+        return fixtures.filter { $0.endsAt > now && $0.status == "accepted" && $0.scheduleState != "cancelled" }
+            .min { $0.startsAt < $1.startsAt }
+    }
+    private var pending: ATHLTHClubMatchProposal? {
+        guard loadedAccount == session.profile.userID, session.signedIn, groups.canManage(club) else { return nil }
+        return fixtures.first { $0.status == "pending" && $0.opponentClubID == club.id && $0.registrationCloses > Date() }
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "shield.lefthalf.filled")
+                    .font(.title2).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(width: 44, height: 44)
+                    .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 13))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("ATHLTH ARENA").font(.caption2.weight(.semibold)).tracking(1.1)
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    Text(ATHLTHLocalization.choose(english: "Club matches", norwegian: "Klubboppgjør"))
+                        .font(.title3.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.ink)
+                }
+                Spacer(minLength: 0)
+            }
+            if let fixture = pending {
+                NavigationLink { ATHLTHClubMatchHubView(initialClubID: club.id) } label: {
+                    Label("Nytt oppgjørsforslag fra " + fixture.challengerName, systemImage: "envelope.badge")
+                        .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10).background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 10))
+                }.buttonStyle(.plain).foregroundStyle(ATHLTHPlanDesign.accentInk)
+            }
+            if let fixture = upcoming {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(fixture.startsAt > Date() ? "NESTE RUNDE" : "PLANLAGT TIDSVINDU")
+                        .font(.caption2.weight(.semibold)).tracking(0.8).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    Text(fixture.challengerName + "  vs  " + fixture.opponentName)
+                        .font(.headline).foregroundStyle(ATHLTHPlanDesign.ink)
+                    Text(fixture.seriesTitle.map { $0 + " · " + fixture.title } ?? fixture.title)
+                        .font(.subheadline).foregroundStyle(ATHLTHPlanDesign.ink)
+                    if let round = fixture.roundNumber, let total = fixture.roundCount {
+                        Text("Runde \(round) av \(total)").font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                    Text(fixture.startsAt.formatted(date: .abbreviated, time: .shortened))
+                        .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    if fixture.startsAt > Date() {
+                        Text("Lagfrist " + fixture.lineupCloses.formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                    let actions = dynamicTypeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                        : AnyLayout(HStackLayout(spacing: 12))
+                    actions {
+                        NavigationLink { ATHLTHClubRosterView(proposal: fixture) } label: {
+                            Label("Lag og regler", systemImage: "person.3").frame(minHeight: 44)
+                        }
+                        NavigationLink { ATHLTHClubSpectatorView(proposal: fixture) } label: {
+                            Label("Live og resultat", systemImage: "dot.radiowaves.left.and.right").frame(minHeight: 44)
+                        }
+                    }.font(.caption.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk).buttonStyle(.plain)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12).background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
+            } else if loading && loadedAccount != session.profile.userID {
+                ProgressView().frame(maxWidth: .infinity)
+            } else if failed {
+                Button("Kunne ikke hente oppgjør · Prøv igjen") { Task { await load() } }
+                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.accentInk)
+            } else if loadedAccount == session.profile.userID {
+                Text("Ingen kommende klubboppgjør").font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+            NavigationLink { ATHLTHClubMatchHubView(initialClubID: club.id) } label: {
+                action("Alle klubboppgjør", symbol: "flag.checkered")
+            }.buttonStyle(.plain)
+            Divider()
+            NavigationLink { ATHLTHClubPlayerStatisticsView(initialClubID: club.id) } label: {
+                action("Spillerstatistikk", symbol: "person.3.sequence.fill")
+            }.buttonStyle(.plain)
+            Divider()
+            NavigationLink { ATHLTHClubSeasonOverview(initialClubID: club.id) } label: {
+                action("Klubbstatistikk", symbol: "chart.bar.xaxis")
+            }.buttonStyle(.plain)
+        }.padding(15).athlthPlanCard(radius: 20)
+        .task(id: session.profile.userID) { await load() }
+        .onChange(of: session.profile.userID) { _, _ in fixtures = []; loadedAccount = nil; failed = false }
+    }
+    private func action(_ title: String, symbol: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol).frame(width: 24).foregroundStyle(ATHLTHPlanDesign.accentInk)
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.ink)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+        }.frame(minHeight: 44).contentShape(Rectangle())
+    }
+    @MainActor private func load() async {
+        let account = session.profile.userID
+        guard session.signedIn, !loading else { return }
+        loading = true
+        defer { loading = false }
+        do {
+            let data: [ATHLTHClubMatchProposal] = try await SupabaseEnvironment.client
+                .from("arena_club_match_proposals").select(ATHLTHClubMatchProposal.selectionColumns)
+                .or("challenger_club_id.eq.\(club.id.uuidString),opponent_club_id.eq.\(club.id.uuidString)")
+                .gte("ends_at", value: ISO8601DateFormatter().string(from: Date()))
+                .in("status", values: ["accepted", "pending"])
+                .order("starts_at", ascending: true).limit(32).execute().value
+            guard !Task.isCancelled, account == session.profile.userID else { return }
+            fixtures = data; loadedAccount = account; failed = false
+        } catch {
+            guard !Task.isCancelled, account == session.profile.userID else { return }
+            fixtures = []; loadedAccount = nil; failed = true
+        }
     }
 }

@@ -5666,22 +5666,7 @@ struct CommunityGroupDetailView: View {
 
     private var clubCompetitions: some View {
         VStack(alignment: .leading, spacing: 14) {
-            NavigationLink {
-                ATHLTHClubMatchHubView(initialClubID: currentGroup.id)
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "shield.lefthalf.filled")
-                        .font(.title2).foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(ATHLTHLocalization.choose(english: "Club vs club", norwegian: "Klubb mot klubb"))
-                            .font(.headline).foregroundStyle(ATHLTHPlanDesign.ink)
-                        Text(ATHLTHLocalization.choose(english: "Proposals and agreements", norwegian: "Forslag og avtaler"))
-                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right").foregroundStyle(ATHLTHPlanDesign.accentInk)
-                }.padding(15).athlthPlanCard()
-            }.buttonStyle(.plain)
+            ATHLTHClubArenaOverviewCard(club: currentGroup)
             ATHLTHArenaClubTournamentSection(
                 clubID: currentGroup.id, isOrganizer: groups.canManage(currentGroup)
             )
@@ -6186,6 +6171,7 @@ struct CommunityGroupDetailView: View {
 
     private var overview: some View {
         LazyVStack(alignment: .leading, spacing: 14) {
+            ATHLTHClubArenaOverviewCard(club: currentGroup)
             if nextGroupEvent != nil || referenceSecondaryChallenge != nil {
                 referenceComingUpSection
             } else if groups.canCreateGroupContent(currentGroup) {
@@ -8130,8 +8116,8 @@ struct CommunityGroupDetailView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(
                         ATHLTHLocalization.choose(
-                            english: "Club Leaderboard",
-                            norwegian: "Club Leaderboard"
+                            english: "Training activity · 7 days",
+                            norwegian: "Treningsaktivitet · 7 dager"
                         )
                     )
                     .font(.title3.weight(.bold))
@@ -8141,7 +8127,7 @@ struct CommunityGroupDetailView: View {
                             english:
                                 "Last 7 days · training, participation and Club activity.",
                             norwegian:
-                                "Siste 7 dager · trening, deltakelse og aktivitet i Club-en."
+                                "Trening, deltakelse og klubbaktivitet – ikke konkurransepoeng."
                         )
                     )
                     .font(.caption)
