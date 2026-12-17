@@ -3162,6 +3162,16 @@ struct ATHLTHClubRosterView: View {
     @State private var clubID: UUID?
     @State private var slots: [UUID?] = []
     @State private var pickingSlot: Int?
+    @State private var reserves: Set<UUID> = []
+    @State private var showingReservePicker = false
+    @State private var showingRepeatConfirmation = false
+    @State private var showingEventLink = false
+    @State private var link: ATHLTHClubEventLink?
+    @State private var result: ATHLTHClubEventResult?
+    @State private var resultError = false
+    @State private var eventOptions: [ATHLTHTournamentRemote] = []
+    @State private var eventSelection: UUID?
+    @State private var eventLoading = false
     @State private var memberQuery = ""
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var selected: Set<UUID> { Set(slots.compactMap { $0 }) }
@@ -3223,6 +3233,12 @@ struct ATHLTHClubRosterView: View {
                         formation
                             .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
                             .listRowBackground(Color.clear)
+                        reserveBench
+                        if editable {
+                            Button("Gjenbruk forrige lag", systemImage: "arrow.clockwise") {
+                                showingRepeatConfirmation = true
+                            }
+                        }
                         Text("Trykk på en spillerplass for å velge, bytte eller fjerne en utøver. Kapteinen står på sidelinjen og kan også ta en spillerplass.")
                             .font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         Button("Lagre uttak og inviter") { Task { await save(clubID) } }
@@ -3238,8 +3254,7 @@ struct ATHLTHClubRosterView: View {
                 }
             }
             Section("Konkurranse") {
-                Text("Laguttak og regler er klare for Arena-integrasjon. Selve konkurransen og godkjente lagresultater kan ikke startes fra dette kortet ennå.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                competitionSection
             }
             if loading { ProgressView() }
             if let error { Text(error).foregroundStyle(.secondary) }
@@ -3255,12 +3270,36 @@ struct ATHLTHClubRosterView: View {
             guard !Task.isCancelled else { return }
             restoreFormation()
             pickingSlot = nil
+            await loadReserves()
         }
         .onChange(of: session.profile.userID) { _, _ in
             rows = []; locks = []; captains = []; slots = []; clubID = nil; pickingSlot = nil
+            reserves = []; link = nil; result = nil; eventOptions = []; eventSelection = nil
+            showingReservePicker = false; showingEventLink = false
         }
         .sheet(isPresented: Binding(get: { pickingSlot != nil }, set: { if !$0 { pickingSlot = nil } })) {
             NavigationStack { memberPicker }
+        }
+        .sheet(isPresented: $showingReservePicker) {
+            NavigationStack { reservePicker }
+        }
+        .sheet(isPresented: $showingEventLink) {
+            NavigationStack { eventPicker }
+        }
+        .confirmationDialog("Erstatte utkastet med forrige lag?", isPresented: $showingRepeatConfirmation,
+                            titleVisibility: .visible) {
+            Button("Bruk forrige lag") { Task { await reuseLineup() } }
+            Button("Avbryt", role: .cancel) {}
+        } message: {
+            Text("Kun medlemmer som fortsatt kan velges. De må godta en ny lagplass.")
+        }
+        .task(id: proposal.id) {
+            // A low-frequency refresh while the scorecard is open, not a second live engine.
+            while !Task.isCancelled {
+                await refreshResult()
+                do { try await Task.sleep(for: .seconds(20)) } catch { break }
+                if result?.state == "completed" { break }
+            }
         }
         .scrollContentBackground(.hidden)
         .background(ATHLTHPlanDesign.canvas)
@@ -3455,7 +3494,7 @@ struct ATHLTHClubRosterView: View {
                         if let other = slots.firstIndex(where: { $0 == member.userID }), other != index {
                             slots[other] = slots[index]
                         }
-                        slots[index] = member.userID; pickingSlot = nil
+                        slots[index] = member.userID; reserves.remove(member.userID); pickingSlot = nil
                     } label: {
                         HStack(spacing: 12) {
                             personAvatar(member.userID, size: 38)
@@ -3476,6 +3515,232 @@ struct ATHLTHClubRosterView: View {
         } }
     }
 
+    private var reserveBench: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Reservebenk").font(.headline).foregroundStyle(ATHLTHPlanDesign.ink)
+                Spacer()
+                if editable {
+                    Button { showingReservePicker = true } label: {
+                        Image(systemName: "plus").frame(width: 44, height: 44)
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    }.buttonStyle(.plain).accessibilityLabel("Velg reserver")
+                }
+            }
+            if reserves.subtracting(selected).isEmpty {
+                Text("Ingen reservekandidater").font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(reserves.subtracting(selected).sorted(by: { memberName($0) < memberName($1) }), id: \.self) { user in
+                            VStack(spacing: 4) {
+                                personAvatar(user, size: 40)
+                                Text(memberName(user)).font(.caption2).lineLimit(1)
+                            }.frame(width: 72)
+                        }
+                    }
+                }
+            }
+            Text("Reserver er kandidater. Flytt en reserve inn i laget før låsing og send ny invitasjon.")
+                .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+        }.padding(.vertical, 6)
+    }
+    private var reservePicker: some View {
+        List {
+            if let clubID {
+                ForEach(groups.members(in: clubID).filter { !selected.contains($0.userID) }, id: \.userID) { member in
+                    Button {
+                        guard editable else { return }
+                        if reserves.contains(member.userID) { reserves.remove(member.userID) }
+                        else if reserves.count < proposal.teamSize { reserves.insert(member.userID) }
+                    } label: {
+                        HStack {
+                            personAvatar(member.userID, size: 36)
+                            Text(memberName(member.userID))
+                            Spacer()
+                            Image(systemName: reserves.contains(member.userID) ? "checkmark.circle.fill" : "circle")
+                        }
+                    }.disabled(!editable)
+                }
+            }
+        }
+        .navigationTitle("Reservebenk")
+        .toolbar { ToolbarItem(placement: .confirmationAction) {
+            Button("Ferdig") { showingReservePicker = false }
+        } }
+    }
+    @MainActor private func loadReserves() async {
+        guard let clubID, canSelect else { reserves = []; return }
+        let account = session.profile.userID
+        do {
+            let rows: [ATHLTHClubReserveRow] = try await SupabaseEnvironment.client
+                .from("arena_club_reserve_candidates").select("user_id")
+                .eq("match_id", value: proposal.id).eq("club_id", value: clubID).execute().value
+            guard !Task.isCancelled, self.clubID == clubID, account == session.profile.userID else { return }
+            reserves = Set(rows.map(\.user_id)).subtracting(selected)
+        } catch { if self.clubID == clubID && account == session.profile.userID { self.error = "Kunne ikke hente reserver." } }
+    }
+    @MainActor private func reuseLineup() async {
+        guard let clubID, editable else { return }
+        let account = session.profile.userID
+        busy = true; defer { busy = false }
+        do {
+            let old: [ATHLTHClubPreviousSlot] = try await SupabaseEnvironment.client
+                .rpc("arena_previous_club_lineup", params: ATHLTHClubSideParams(p_match: proposal.id,p_club: clubID)).execute().value
+            guard account == session.profile.userID, self.clubID == clubID else { return }
+            guard !old.isEmpty else { error = "Fant ikke et tidligere godkjent lag for denne øvelsen og målingen."; return }
+            slots = Array<UUID?>(repeating: nil, count: proposal.teamSize)
+            for item in old {
+                if slots.indices.contains(item.slot - 1) { slots[item.slot - 1] = item.user_id }
+                else if let empty = slots.firstIndex(where: { $0 == nil }) { slots[empty] = item.user_id }
+            }
+            reserves.subtract(selected)
+        } catch { self.error = "Kunne ikke hente tidligere laguttak." }
+    }
+
+    @ViewBuilder private var competitionSection: some View {
+        if let result, result.state == "completed", let home = result.home_score, let away = result.away_score {
+            VStack(spacing: 10) {
+                HStack(alignment: .top) {
+                    scoreColumn(proposal.challengerName, value: home)
+                    Text("VS").font(.caption.weight(.bold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    scoreColumn(proposal.opponentName, value: away)
+                }
+                Text(result.winner == "draw" ? "Uavgjort" :
+                    (result.winner == "home" ? proposal.challengerName : proposal.opponentName) + " vant")
+                    .font(.headline).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                Text("Godkjent Arena-resultat").font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }.padding(.vertical, 8)
+        } else if let result, result.state == "progress" || result.state == "incomplete" {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(result.state == "incomplete" ? "Mangler godkjente resultater" : "Resultatstatus").font(.headline)
+                ProgressView(value: Double(result.home_count ?? 0), total: Double(proposal.teamSize)) {
+                    Text(proposal.challengerName + " · \(result.home_count ?? 0)/\(proposal.teamSize)")
+                }.tint(ATHLTHPlanDesign.accentInk)
+                ProgressView(value: Double(result.away_count ?? 0), total: Double(proposal.teamSize)) {
+                    Text(proposal.opponentName + " · \(result.away_count ?? 0)/\(proposal.teamSize)")
+                }.tint(ATHLTHPlanDesign.accentInk)
+                Text("Målinger holdes skjult frem til alle resultater er godkjent og Arena-oppgjøret er avsluttet.")
+                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }.padding(.vertical, 8)
+        } else if result?.state == "invalid" || result?.state == "cancelled" {
+            Text("Arena-oppgjøret samsvarer ikke lenger med avtalen, eller er avlyst. Ingen klubbvinner beregnes.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        if let link {
+            Text(link.event_title).font(.headline)
+            Text(link.definition.title + " · " + link.definition.metric +
+                 (link.definition.target_value.map { " · Mål: " + $0.formatted() } ?? ""))
+                .font(.caption).foregroundStyle(.secondary)
+            Text(link.approved_at == nil ? "Venter på motstanderens godkjenning" : "Arena-oppgjør godkjent")
+                .font(.caption).foregroundStyle(.secondary)
+            if link.approved_at == nil, let club = clubs.first(where: { $0.id == clubID }),
+               groups.canManage(club), club.id != link.proposed_by_club, proposal.startsAt > Date() {
+                Button("Godkjenn Arena-oppgjør") { Task { await approveLink(club.id) } }.disabled(busy)
+            }
+            if link.approved_at != nil {
+                NavigationLink { ATHLTHClubLinkedEventView(eventID: link.tournament_id) } label: {
+                    Label("Åpne Arena-oppgjør", systemImage: "flag.checkered")
+                }
+            }
+        } else if locks.count == 2 && proposal.format == "team" && proposal.startsAt > Date(),
+                  let club = clubs.first(where: { $0.id == clubID }), groups.canManage(club) {
+            Button("Koble til Arena-konkurranse", systemImage: "link") {
+                eventSelection = nil; showingEventLink = true
+            }.disabled(busy)
+            Text("Opprett først en enkeltkonkurranse i Arena med nøyaktig de to godkjente lagene og én øvelse. Motstanderen må godkjenne koblingen før start.")
+                .font(.caption).foregroundStyle(.secondary)
+        } else if proposal.format != "team" {
+            Text("Liga og cup er foreløpig avtaler. Resultatkoblingen støtter enkeltstående lagoppgjør.")
+                .font(.footnote).foregroundStyle(.secondary)
+        } else {
+            Text("Begge lag må låses før en Arena-konkurranse kan kobles til.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        if resultError {
+            Button("Oppdater resultat") { Task { await refreshResult() } }
+        }
+    }
+    private func scoreColumn(_ name: String, value: Double) -> some View {
+        VStack(spacing: 5) {
+            Text(name).font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
+            Text(value.formatted(.number.precision(.fractionLength(0...2))))
+                .font(.system(.largeTitle, design: .rounded).weight(.bold)).monospacedDigit()
+            Text(proposal.metric == "time" ? "sek" : proposal.metric == "distance" ? "m" : proposal.metric == "weight" ? "kg" : "reps")
+                .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+        }.frame(maxWidth: .infinity)
+    }
+    private var eventPicker: some View {
+        Form {
+            Section("Eksisterende Arena-konkurranser") {
+                if eventLoading { ProgressView() }
+                Picker("Konkurranse", selection: $eventSelection) {
+                    Text("Velg konkurranse").tag(UUID?.none)
+                    ForEach(eventOptions) { event in Text(event.title).tag(Optional(event.id)) }
+                }
+                if !eventLoading && eventOptions.isEmpty { Text("Ingen aktuelle enkeltkonkurranser funnet.") }
+                Text("Kun egne, ikke-startede enkeltkonkurranser. Serveren kontrollerer lag, øvelse og målemetode.")
+                    .font(.footnote)
+            }
+            if let error { Text(error).font(.footnote).foregroundStyle(.secondary) }
+        }
+        .navigationTitle("Koble til Arena")
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { showingEventLink = false }.disabled(busy) }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Send forslag") { Task { await proposeLink() } }.disabled(busy || eventSelection == nil)
+            }
+        }
+        .task {
+            eventLoading = true
+            defer { eventLoading = false }
+            do {
+                let items: [ATHLTHTournamentRemote] = try await SupabaseEnvironment.client
+                    .from("athlth_tournaments").select()
+                    .eq("owner_id", value: session.profile.userID).eq("status", value: "inviting")
+                    .eq("single_event_mode", value: true).order("created_at", ascending: false).limit(40).execute().value
+                if !Task.isCancelled { eventOptions = items }
+            } catch { if !Task.isCancelled { error = "Kunne ikke hente Arena-konkurranser." } }
+        }
+    }
+    @MainActor private func refreshResult() async {
+        guard session.signedIn else { link = nil; result = nil; return }
+        let account = session.profile.userID
+        do {
+            let links: [ATHLTHClubEventLink] = try await SupabaseEnvironment.client
+                .from("arena_club_event_links").select("tournament_id,event_title,definition,proposed_by_club,approved_at")
+                .eq("match_id", value: proposal.id).limit(1).execute().value
+            guard !Task.isCancelled, account == session.profile.userID else { return }
+            link = links.first
+            if link?.approved_at != nil {
+                let snapshot: ATHLTHClubEventResult = try await SupabaseEnvironment.client
+                    .rpc("arena_club_match_result", params: ATHLTHClubMatchIDParams(p_match: proposal.id)).execute().value
+                guard !Task.isCancelled, account == session.profile.userID else { return }
+                result = snapshot
+            } else { result = nil }
+            resultError = false
+        } catch { if account == session.profile.userID && !Task.isCancelled { resultError = true } }
+    }
+    @MainActor private func proposeLink() async {
+        guard let eventSelection, let clubID, !busy else { return }
+        busy = true; defer { busy = false }
+        do {
+            try await SupabaseEnvironment.client.rpc("arena_propose_club_event_link",
+                params: ATHLTHClubEventLinkParams(p_match: proposal.id,p_event: eventSelection,p_club: clubID)).execute()
+            showingEventLink = false
+            await refreshResult()
+        } catch { self.error = "Konkurransen må ha de eksakte godkjente lagene, én øvelse og avtalt måling." }
+    }
+    @MainActor private func approveLink(_ club: UUID) async {
+        guard !busy else { return }
+        busy = true; defer { busy = false }
+        do {
+            try await SupabaseEnvironment.client.rpc("arena_approve_club_event_link",
+                params: ATHLTHClubSideParams(p_match: proposal.id,p_club: club)).execute()
+            await refreshResult()
+        } catch { self.error = "Kunne ikke godkjenne. Kontroller at Arena-oppsettet ikke er endret." }
+    }
+
     private func status(_ value: String) -> String {
         value == "accepted" ? "Godtatt" : value == "declined" ? "Avslått" : "Venter på svar"
     }
@@ -3493,6 +3758,8 @@ struct ATHLTHClubRosterView: View {
             guard !Task.isCancelled, session.profile.userID == account else { return }
             rows = r; locks = l; captains = c
             restoreFormation(); error = nil
+            await loadReserves()
+            await refreshResult()
         } catch { if session.profile.userID == account { self.error = "Kunne ikke hente laguttaket." } }
     }
     @MainActor private func save(_ id: UUID) async {
@@ -3501,6 +3768,9 @@ struct ATHLTHClubRosterView: View {
         do {
             try await SupabaseEnvironment.client.rpc("arena_set_club_roster", params:
                 ATHLTHClubRosterParams(p_match: proposal.id, p_club: id, p_users: slots)).execute()
+            try await SupabaseEnvironment.client.rpc("arena_set_club_reserves", params:
+                ATHLTHClubReserveParams(p_match: proposal.id, p_club: id,
+                    p_users: Array(reserves.subtracting(selected)))).execute()
             await reload()
         } catch { self.error = "Kunne ikke lagre uttaket. Sjekk medlemskap og lagstørrelse." }
     }
@@ -3549,6 +3819,47 @@ enum ATHLTHClubFormation {
         return sizes.map { size in
             defer { offset += size }
             return Array(offset..<(offset + size))
+        }
+    }
+}
+
+private struct ATHLTHClubReserveRow: Decodable { let user_id: UUID }
+private struct ATHLTHClubPreviousSlot: Decodable { let user_id: UUID; let slot: Int }
+private struct ATHLTHClubReserveParams: Encodable { let p_match: UUID; let p_club: UUID; let p_users: [UUID] }
+private struct ATHLTHClubSideParams: Encodable { let p_match: UUID; let p_club: UUID }
+private struct ATHLTHClubMatchIDParams: Encodable { let p_match: UUID }
+private struct ATHLTHClubEventLinkParams: Encodable { let p_match: UUID; let p_event: UUID; let p_club: UUID }
+private struct ATHLTHClubEventLink: Decodable {
+    struct Definition: Decodable { let title: String; let metric: String; let target_value: Double? }
+    let tournament_id: UUID
+    let event_title: String
+    let definition: Definition
+    let proposed_by_club: UUID
+    let approved_at: Date?
+}
+private struct ATHLTHClubEventResult: Decodable {
+    let state: String
+    let home_count: Int?
+    let away_count: Int?
+    let home_score: Double?
+    let away_score: Double?
+    let winner: String?
+}
+private struct ATHLTHClubLinkedEventView: View {
+    let eventID: UUID
+    @State private var event: ATHLTHTournamentRemote?
+    @State private var unavailable = false
+    var body: some View {
+        Group {
+            if let event { ATHLTHTournamentLiveDetailView(tournament: event) }
+            else if unavailable { ContentUnavailableView("Arena-oppgjøret er ikke tilgjengelig", systemImage: "flag") }
+            else { ProgressView() }
+        }
+        .task(id: eventID) {
+            do {
+                let loaded = try await ATHLTHTournamentCloudService().currentTournament(id: eventID)
+                if !Task.isCancelled { event = loaded; unavailable = loaded == nil }
+            } catch { if !Task.isCancelled { unavailable = true } }
         }
     }
 }
