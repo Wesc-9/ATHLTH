@@ -1971,7 +1971,7 @@ struct ATHLTHTrainPlanPremiumView: View {
         }) {
             referenceMyPlansSheet
         }
-        .sheet(isPresented: $showingAICreation.keepingPresentedWhenInactive(scenePhase), onDismiss: {
+        .fullScreenCover(isPresented: $showingAICreation.keepingPresentedWhenInactive(scenePhase), onDismiss: {
             if let planID = pendingCreatedPlanID {
                 focusedPlanID = planID
                 browsingMyPlans = false
