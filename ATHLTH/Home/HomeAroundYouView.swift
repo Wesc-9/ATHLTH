@@ -4493,6 +4493,7 @@ private struct ExploreMapSearchView: View {
     let onRoute: (TrainingRoute) -> Void
     let onPlace: (MKMapItem) -> Void
     @State private var query = ""
+    @State private var searchingPlaces = false
     @State private var places: [MKMapItem] = []
     @State private var searching = false
     @State private var searchFailed = false
@@ -4506,7 +4507,13 @@ private struct ExploreMapSearchView: View {
     var body: some View {
         NavigationStack {
             List {
-                if !comparisonIDs.isEmpty {
+                Section {
+                    Picker(ATHLTHLocalization.choose(english: "Search type", norwegian: "Søketype"), selection: $searchingPlaces) {
+                        Text(ATHLTHLocalization.choose(english: "Routes", norwegian: "Ruter")).tag(false)
+                        Text(ATHLTHLocalization.choose(english: "Places", norwegian: "Steder")).tag(true)
+                    }.pickerStyle(.segmented)
+                }
+                if !comparisonIDs.isEmpty && !searchingPlaces {
                     Section(ATHLTHLocalization.choose(english: "Compare routes", norwegian: "Sammenlign ruter")) {
                         ForEach(routes.filter { comparisonIDs.contains($0.id) }, id: \.id) { route in
                             VStack(alignment: .leading, spacing: 4) {
@@ -4517,6 +4524,16 @@ private struct ExploreMapSearchView: View {
                                 }
                                 Text(ATHLTHRouteDetailsPolicy.shape(route).label)
                                     .foregroundStyle(.secondary)
+                                if let surface = ATHLTHRouteDetailsPolicy.compactSurfaceLabel(route.surfacePercentages ?? [:]) {
+                                    Text(surface).foregroundStyle(.secondary)
+                                }
+                                if let estimates = ATHLTHExploreRouteMapPolicy.estimatedTimes(
+                                    distanceKilometers: route.distanceKilometers, publicWalkSeconds: nil, publicRunSeconds: nil) {
+                                    Text(ATHLTHLocalization.choose(english: "Estimated", norwegian: "Estimert") +
+                                         " · " + String(Int((estimates.walk / 60).rounded())) + " min 🚶 · " +
+                                         String(Int((estimates.run / 60).rounded())) + " min 🏃")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
                             }
                             .font(.subheadline)
                         }
@@ -4525,6 +4542,7 @@ private struct ExploreMapSearchView: View {
                         }
                     }
                 }
+                if !searchingPlaces {
                 Section(ATHLTHLocalization.choose(english: "Loaded routes", norwegian: "Tilgjengelige ruter")) {
                     if matches.isEmpty {
                         Text(ATHLTHLocalization.choose(english: "No matching loaded routes", norwegian: "Ingen treff blant innlastede ruter"))
@@ -4556,10 +4574,13 @@ private struct ExploreMapSearchView: View {
                         }
                     }
                 }
+                } else {
                 Section(ATHLTHLocalization.choose(english: "Places and addresses", norwegian: "Steder og adresser")) {
                     if searching { ProgressView() }
                     else if searchFailed { Text(ATHLTHLocalization.choose(english: "Search unavailable. Try again.", norwegian: "Søket er utilgjengelig. Prøv igjen.")) }
-                    else if places.isEmpty && !query.isEmpty { Text(ATHLTHLocalization.choose(english: "No places found", norwegian: "Ingen steder funnet")).foregroundStyle(.secondary) }
+                    else if !allowNetwork { Text(ATHLTHLocalization.choose(english: "Place search is unavailable in preview", norwegian: "Stedssøk er utilgjengelig i forhåndsvisning")).foregroundStyle(.secondary) }
+                    else if query.trimmingCharacters(in: .whitespacesAndNewlines).count < 3 { Text(ATHLTHLocalization.choose(english: "Enter at least three characters", norwegian: "Skriv minst tre tegn")).foregroundStyle(.secondary) }
+                    else if places.isEmpty { Text(ATHLTHLocalization.choose(english: "No places found", norwegian: "Ingen steder funnet")).foregroundStyle(.secondary) }
                     ForEach(Array(places.enumerated()), id: \.offset) { entry in
                         Button {
                             onPlace(entry.element)
@@ -4574,19 +4595,24 @@ private struct ExploreMapSearchView: View {
                         }
                     }
                 }
+                }
             }
-            .searchable(text: $query, prompt: ATHLTHLocalization.choose(english: "Place, address or route", norwegian: "Sted, adresse eller rute"))
+            .searchable(text: $query, prompt: searchingPlaces
+                ? ATHLTHLocalization.choose(english: "Place or address", norwegian: "Sted eller adresse")
+                : ATHLTHLocalization.choose(english: "Route name", norwegian: "Rutenavn"))
             .navigationTitle(ATHLTHLocalization.choose(english: "Explore", norwegian: "Utforsk"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) {
                 Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) { dismiss() }
             } }
-            .task(id: query) {
+            .task(id: "\(searchingPlaces)|\(query)") {
                 places = []
                 searchFailed = false
                 searching = false
                 let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard allowNetwork, term.count >= 3 else { return }
+                // Private route titles stay on device. Only the explicitly
+                // selected place-search mode sends the entered text to MapKit.
+                guard searchingPlaces, allowNetwork, term.count >= 3 else { return }
                 searching = true
                 do {
                     try await Task.sleep(for: .milliseconds(450))
@@ -4671,7 +4697,8 @@ private struct ExploreFacilityMapSymbol: View {
                 .lineLimit(1)
                 .padding(.horizontal, 3)
                 .frame(maxWidth: 94)
-                .frame(height: 11)
+                .frame(width: showsLabel ? nil : 1, height: 11)
+                .clipped()
                 .shadow(color: satellite ? .black : .white, radius: 1, x: 0, y: 0)
                 .opacity(showsLabel ? 1 : 0)
                 .animation(.easeInOut(duration: 0.16), value: showsLabel)
