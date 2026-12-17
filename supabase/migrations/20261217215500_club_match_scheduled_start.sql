@@ -257,7 +257,7 @@ begin
  and s.score>=0 and s.score<=100000000 and (v.metric<>'time' or s.score>0);
  if t.status='cancelled' then return jsonb_build_object('state','cancelled'); end if;
  if t.status<>'completed' or a_count<>a_size or b_count<>b_size then
-  return jsonb_build_object('state',case when t.status='completed' then 'incomplete' else 'progress' end,'home_count',a_count,'away_count',b_count);
+  return jsonb_build_object('state',case when t.status='completed' then 'incomplete' else 'progress' end,'home_count',a_count,'away_count',b_count,'home_size',a_size,'away_size',b_size);
  end if;
  with results as (
  select r.club_id,s.score from public.arena_club_match_roster r join private.athlth_shared_event_scores s
@@ -268,7 +268,7 @@ begin
  else case when v.metric='time' then min(score) else max(score) end end val from results group by club_id)
  select max(val) filter(where club_id=v.challenger_club_id),max(val) filter(where club_id=v.opponent_club_id) into a_score,b_score from totals;
  winner:=case when a_score=b_score then 'draw' when (v.metric='time' and a_score<b_score) or (v.metric<>'time' and a_score>b_score) then 'home' else 'away' end;
- return jsonb_build_object('state','completed','home_count',a_count,'away_count',b_count,'home_score',a_score,'away_score',b_score,'winner',winner);
+ return jsonb_build_object('state','completed','home_count',a_count,'away_count',b_count,'home_size',a_size,'away_size',b_size,'home_score',a_score,'away_score',b_score,'winner',winner);
 end $$;
 
 create or replace function public.arena_propose_club_event_link(p_match uuid,p_event uuid,p_club uuid)

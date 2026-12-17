@@ -2630,6 +2630,10 @@ struct ATHLTHClubMatchHubView: View {
                     : "Begge lag må ha alle avtalte plasser godkjent innen lagfristen.")
                     .font(.footnote)
                 Text("Begge klubber godkjenner frister og regler før påmelding.").font(.footnote)
+                if format != "team" {
+                    Text("Automatisk oppstart støttes foreløpig bare for enkeltstående lagoppgjør. Liga og cup er avtaleforslag.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
             }
             if let creationError { Text(creationError).foregroundStyle(.secondary) }
         }
@@ -3787,13 +3791,13 @@ struct ATHLTHClubRosterView: View {
         } else if let result, result.state == "progress" || result.state == "incomplete" {
             VStack(alignment: .leading, spacing: 10) {
                 Text(result.state == "incomplete" ? "Mangler godkjente resultater" : "Resultatstatus").font(.headline)
-                ProgressView(value: Double(result.home_count ?? 0), total: Double(proposal.teamSize)) {
-                    Text(proposal.challengerName + " · \(result.home_count ?? 0)/\(proposal.teamSize)")
+                ProgressView(value: Double(result.home_count ?? 0), total: Double(max(1, result.home_size ?? proposal.teamSize))) {
+                    Text(proposal.challengerName + " · \(result.home_count ?? 0)/\(result.home_size ?? proposal.teamSize)")
                 }.tint(ATHLTHPlanDesign.accentInk)
-                ProgressView(value: Double(result.away_count ?? 0), total: Double(proposal.teamSize)) {
-                    Text(proposal.opponentName + " · \(result.away_count ?? 0)/\(proposal.teamSize)")
+                ProgressView(value: Double(result.away_count ?? 0), total: Double(max(1, result.away_size ?? proposal.teamSize))) {
+                    Text(proposal.opponentName + " · \(result.away_count ?? 0)/\(result.away_size ?? proposal.teamSize)")
                 }.tint(ATHLTHPlanDesign.accentInk)
-                Text("Målinger holdes skjult frem til alle resultater er godkjent og Arena-oppgjøret er avsluttet.")
+                Text("Målinger holdes skjult frem til alle bekreftede utøveres resultater er godkjent og Arena-oppgjøret er avsluttet.")
                     .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }.padding(.vertical, 8)
         } else if result?.state == "invalid" || result?.state == "cancelled" {
@@ -3857,7 +3861,7 @@ struct ATHLTHClubRosterView: View {
                     ForEach(eventOptions) { event in Text(event.title).tag(Optional(event.id)) }
                 }
                 if !eventLoading && eventOptions.isEmpty { Text("Ingen aktuelle enkeltkonkurranser funnet.") }
-                Text("Kun egne, ikke-startede enkeltkonkurranser. Serveren kontrollerer lag, øvelse og målemetode.")
+                Text("Kun egne, ikke-startede enkeltkonkurranser. Velg planlagt start lik klubbavtalen. Serveren kontrollerer lag, øvelse og målemetode.")
                     .font(.footnote)
             }
             if let error { Text(error).font(.footnote).foregroundStyle(.secondary) }
@@ -4025,6 +4029,8 @@ private struct ATHLTHClubEventResult: Decodable {
     let state: String
     let home_count: Int?
     let away_count: Int?
+    let home_size: Int?
+    let away_size: Int?
     let home_score: Double?
     let away_score: Double?
     let winner: String?
