@@ -401,6 +401,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
     var showsPhaseLabels = false
     var showsCoachWeightSuggestions = false
     var showsOverviewHeading = true
+    var changedStepIndices: Set<Int> = []
 
     private struct ExerciseSelection: Identifiable {
         let id = UUID()
@@ -498,6 +499,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
         let strengthFormat = members.first?.groupKind?.isStrengthGroup == true
         let group = members.first?.groupID
         let expanded = group.map { expandedFormats.contains($0) } ?? false
+        let changed = (item.id..<(item.id + item.representedSteps)).contains { changedStepIndices.contains($0) }
         return VStack(alignment: .leading, spacing: 8) {
             Button {
                 if let group {
@@ -522,10 +524,17 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                             .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 11))
                     }
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(item.title)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(ink)
-                            .fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 4) {
+                            Text(item.title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if changed {
+                                Image(systemName: "asterisk").font(.caption2.weight(.bold))
+                                    .foregroundStyle(.red)
+                                    .accessibilityLabel(tr("Changed", "Endret"))
+                            }
+                        }
                         if !preparation.isEmpty {
                             let count = preparation.reduce(0) { $0 + max(1, $1.setCount ?? 1) }
                             Text(inlinePreparation
@@ -536,6 +545,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                         }
                         if !item.detail.isEmpty {
                             Text(coachDetail(item.detail, first: members.first))
+                                .italic(changed)
                                 .font(.caption)
                                 .foregroundStyle(muted)
                                 .fixedSize(horizontal: false, vertical: true)
