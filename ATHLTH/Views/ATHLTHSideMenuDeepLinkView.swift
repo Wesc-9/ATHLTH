@@ -35,6 +35,15 @@ struct ATHLTHSideMenuDeepLinkView: View {
                         }
                     }
             }
+        } else if destination == .arena {
+            // The competition header owns its close control. Do not add
+            // a second grey toolbar above its editorial header.
+            NavigationStack {
+                ATHLTHArenaV3HomeView(onClose: { dismiss() })
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .background(ATHLTHArenaV3Style.cream.ignoresSafeArea())
+            .accessibilityIdentifier("athlth-side-menu-full-screen-destination")
         } else {
             VStack(spacing: 0) {
                 HStack(spacing: 12) {

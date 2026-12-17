@@ -482,6 +482,7 @@ enum ATHLTHArenaV3Style {
 }
 
 struct ATHLTHArenaV3HomeView: View {
+    var onClose: (() -> Void)? = nil
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var challenges: ChallengeStore
@@ -632,7 +633,7 @@ struct ATHLTHArenaV3HomeView: View {
                 }
             }
             .padding(.horizontal, 24)
-            .padding(.top, 16)
+            .padding(.top, onClose == nil ? 16 : 2)
             .padding(.bottom, 36)
             // iPad Studio has a full-width detail column. Do not confine
             // Arena to the 720 pt phone/tablet reading width.
@@ -641,6 +642,7 @@ struct ATHLTHArenaV3HomeView: View {
         .background(ATHLTHArenaV3Style.cream.ignoresSafeArea())
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(onClose == nil ? .automatic : .hidden, for: .navigationBar)
         .task(id: session.profile.userID) {
             await reload()
             while !Task.isCancelled {
@@ -915,34 +917,46 @@ struct ATHLTHArenaV3HomeView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 8) {
-            VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
                 Text("ATHLTH / KONKURRANSE")
                     .font(.system(size: 10, weight: .semibold))
                     .tracking(1.8)
                     .foregroundStyle(ATHLTHArenaV3Style.gold)
-                Text(ATHLTHLocalization.choose(english: "Competition", norwegian: "Konkurranse"))
-                    .font(.system(.largeTitle, design: .serif))
-                    .foregroundStyle(ATHLTHArenaV3Style.ink)
-                    .minimumScaleFactor(0.7)
-                Text("Alt du deltar i. På ett sted.")
-                    .font(.subheadline)
-                    .foregroundStyle(ATHLTHArenaV3Style.secondary)
-                Rectangle().fill(LinearGradient(colors: [Color(red: 0.58, green: 0.38, blue: 0.13),
-                    Color(red: 0.94, green: 0.79, blue: 0.45)], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: 36, height: 1.5).padding(.top, 8)
+                Spacer(minLength: 0)
+                if let onClose {
+                    Button(action: onClose) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(ATHLTHArenaV3Style.ink)
+                            .frame(width: 44, height: 44)
+                            .background(ATHLTHArenaV3Style.ink.opacity(0.055), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Lukk og gå tilbake til Hjem")
+                    .accessibilityIdentifier("athlth-competition-close")
+                }
             }
-            Spacer(minLength: 0)
-            ATHLTHCompetitionTrophyArtwork()
-                .frame(width: 106, height: 130)
-                .accessibilityHidden(true)
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(ATHLTHLocalization.choose(english: "Competition", norwegian: "Konkurranse"))
+                        .font(.system(.largeTitle, design: .serif))
+                        .foregroundStyle(ATHLTHArenaV3Style.ink)
+                        .minimumScaleFactor(0.7)
+                    Text("Alt du deltar i. På ett sted.")
+                        .font(.subheadline)
+                        .foregroundStyle(ATHLTHArenaV3Style.secondary)
+                    Rectangle().fill(LinearGradient(colors: [Color(red: 0.58, green: 0.38, blue: 0.13),
+                        Color(red: 0.94, green: 0.79, blue: 0.45)], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: 36, height: 1.5).padding(.top, 8)
+                }
+                Spacer(minLength: 0)
+                ATHLTHCompetitionTrophyArtwork()
+                    .frame(width: 106, height: 112)
+                    .accessibilityHidden(true)
+            }
         }
-        .padding(.vertical, 5)
-        .background {
-            RadialGradient(colors: [Color(red: 0.88, green: 0.73, blue: 0.44).opacity(0.16), .clear],
-                           center: .trailing, startRadius: 0, endRadius: 150)
-                .allowsHitTesting(false)
-        }
+        .padding(.bottom, 5)
     }
 
     private var createEntry: some View {
@@ -1126,33 +1140,30 @@ struct ATHLTHArenaV3HomeView: View {
 }
 
 private struct ATHLTHCompetitionTrophyArtwork: View {
-    private let gold = LinearGradient(colors: [
-        Color(red: 0.52, green: 0.30, blue: 0.08),
-        Color(red: 0.99, green: 0.86, blue: 0.54),
-        Color(red: 0.73, green: 0.47, blue: 0.14),
-        Color(red: 1.0, green: 0.93, blue: 0.70)
-    ], startPoint: .leading, endPoint: .trailing)
-
     var body: some View {
         ZStack {
-            Image(systemName: "laurel.leading")
-                .font(.system(size: 49, weight: .ultraLight))
-                .foregroundStyle(gold).offset(x: -35, y: 5)
-            Image(systemName: "laurel.trailing")
-                .font(.system(size: 49, weight: .ultraLight))
-                .foregroundStyle(gold).offset(x: 35, y: 5)
-            Image(systemName: "trophy.fill")
-                .font(.system(size: 76, weight: .regular))
-                .foregroundStyle(gold)
-                .shadow(color: Color.black.opacity(0.13), radius: 3, y: 3)
-            ATHLTHMarkShape()
-                .fill(Color(red: 0.36, green: 0.21, blue: 0.07))
-                .frame(width: 21, height: 15)
-                .offset(y: -19)
-            Image(systemName: "sparkle")
-                .font(.system(size: 16, weight: .light))
-                .foregroundStyle(Color(red: 1, green: 0.90, blue: 0.62))
-                .offset(x: 28, y: -44)
+            // Local sculpted metal artwork: hollow rim, cast handles, a
+            // turned stem and real-looking static specular reflections.
+            RadialGradient(colors: [Color(red: 0.92, green: 0.77, blue: 0.46).opacity(0.16), .clear],
+                           center: .center, startRadius: 0, endRadius: 62)
+                .allowsHitTesting(false)
+            ATHLTHGoldPrestigeCupArtwork(size: 94, isUnlocked: true)
+            // Engrave the approved brand artwork, not a redrawn pulse symbol.
+            Color(red: 0.30, green: 0.17, blue: 0.04)
+                .frame(width: 22, height: 18)
+                .mask {
+                    Image("ATHLTHOfficialBrandMaster")
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(width: 28, height: 28)
+                        .colorInvert()
+                        .contrast(2)
+                        .luminanceToAlpha()
+                }
+                .opacity(0.80)
+                .shadow(color: Color.white.opacity(0.35), radius: 0.35, x: 0, y: 0.6)
+                .offset(y: -21)
         }
         .accessibilityHidden(true)
     }
