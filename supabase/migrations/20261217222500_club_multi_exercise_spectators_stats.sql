@@ -8,7 +8,7 @@ alter table public.arena_club_match_proposals
  add constraint arena_club_series_fields check (
   (series_id is null and series_title is null and round_number is null and round_count is null) or
   (series_id is not null and series_title is not null and char_length(btrim(series_title)) between 3 and 80
-   and round_count between 2 and 8 and round_number between 1 and round_count and format='team' and exercise_id is not null));
+   and round_count is not null and round_number is not null and round_count between 2 and 8 and round_number between 1 and round_count and format='team' and exercise_id is not null));
 create unique index arena_club_series_round_idx on public.arena_club_match_proposals(series_id,round_number) where series_id is not null;
 drop index public.arena_club_match_pending_pair_idx;
 create unique index arena_club_match_pending_pair_idx on public.arena_club_match_proposals
@@ -85,7 +85,7 @@ begin
   end if;
   update public.arena_club_match_proposals set status=p_decision,responded_by=v_actor,responded_at=now()
   where id=p_match or (v_row.series_id is not null and series_id=v_row.series_id);
-end $;
+end $$;
 
 
 -- Viewer side: a member of both clubs cannot switch sides to inspect the
@@ -129,7 +129,7 @@ begin
  if t.status='cancelled' then return jsonb_build_object('state','cancelled','revealed',false,'players','[]'::jsonb); end if;
  -- Use the authoritative finalization guard; never publish an incomplete round.
  reveal:=t.status='completed' and public.arena_club_match_result(v.id)->>'state'='completed';
- status_text:=case when reveal then 'completed' else t.status end;
+ status_text:=case when reveal then 'completed' when t.status='completed' then 'incomplete' else t.status end;
  select coalesce(jsonb_agg(jsonb_build_object('user_id',r.user_id,'club_id',r.club_id,'slot',r.slot,
   'name',coalesce(p.username,'Utøver'),'state',coalesce(s.state,'pending'),
   'score',case when s.state='approved' or (not reveal and s.state='submitted') then s.score end)
@@ -206,7 +206,7 @@ begin
   where p.status='accepted' and p_club in(p.challenger_club_id,p.opponent_club_id)
     and p.starts_at>=make_timestamptz(p_year,1,1,0,0,0,'UTC') and p.starts_at<make_timestamptz(p_year+1,1,1,0,0,0,'UTC')
  ), athletes as (
-  select r.user_id,coalesce(pr.username,'Utøver') player_name,s.state,
+  select r.user_id,coalesce(pr.username,'Utøver')::text player_name,s.state,
    exists(select 1 from private.arena_club_started_captains c where c.match_id=f.id and c.club_id=r.club_id and c.user_id=r.user_id) captain,
    f.yellow_cards and s.state='missed' and s.submitted_at is null yellow,
    coalesce((select sum((award->>'bonus')::numeric) from jsonb_array_elements(coalesce(f.result->'own_mvp','[]'::jsonb)) award
@@ -224,3 +224,34 @@ revoke all on function public.arena_propose_club_series(text,jsonb),public.arena
  public.arena_club_player_statistics(uuid,integer) from public,anon,authenticated;
 grant execute on function public.arena_propose_club_series(text,jsonb),public.arena_club_spectator_snapshot(uuid),
  public.arena_club_player_statistics(uuid,integer) to authenticated;
+
+-- Cross-round comparison is unitless. Do not sum seconds with kilograms.
+-- Only verified final rounds contribute; a cancelled/incomplete round does
+-- not silently award the other club points.
+create function public.arena_club_series_summary(p_series uuid)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare first_round public.arena_club_match_proposals%rowtype; fixture public.arena_club_match_proposals%rowtype;
+ result jsonb; items jsonb:='[]'::jsonb; home numeric:=0; away numeric:=0; completed integer:=0; n integer:=0; cancelled integer:=0;
+begin
+ select * into first_round from public.arena_club_match_proposals p where p.series_id=p_series order by p.round_number limit 1;
+ if not found or auth.uid() is null or first_round.status<>'accepted' or not (
+ coalesce(private.can_manage_community_group(first_round.challenger_club_id),false) or coalesce(private.can_manage_community_group(first_round.opponent_club_id),false)
+ or exists(select 1 from public.community_group_members m where m.user_id=auth.uid() and m.group_id in(first_round.challenger_club_id,first_round.opponent_club_id)))
+ then raise exception 'Club membership required'; end if;
+ for fixture in select * from public.arena_club_match_proposals p where p.series_id=p_series order by p.round_number loop
+  n:=n+1;
+  result:=public.arena_club_match_result(fixture.id);
+  if result->>'state'='completed' then
+   completed:=completed+1;
+   home:=home+case result->>'winner' when 'home' then 1 when 'draw' then 0.5 else 0 end;
+   away:=away+case result->>'winner' when 'away' then 1 when 'draw' then 0.5 else 0 end;
+  elsif result->>'state'='cancelled' then cancelled:=cancelled+1; end if;
+  items:=items||jsonb_build_array(jsonb_build_object('id',fixture.id,'state',result->>'state','winner',case when result->>'state'='completed' then result->>'winner' end,
+   'home_score',case when result->>'state'='completed' then result->'home_score' end,
+   'away_score',case when result->>'state'='completed' then result->'away_score' end));
+ end loop;
+ return jsonb_build_object('home',home,'away',away,'completed',completed,'total',first_round.round_count,
+  'cancelled',cancelled,'final',completed=first_round.round_count and n=first_round.round_count,'rounds',items);
+end $$;
+revoke all on function public.arena_club_series_summary(uuid) from public,anon,authenticated;
+grant execute on function public.arena_club_series_summary(uuid) to authenticated;

@@ -2577,6 +2577,18 @@ struct ATHLTHClubMatchHubView: View {
                 }
                 Text("\(first.roundCount ?? rounds.count) øvelser · " + statusTitle(first.status))
                     .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                if let seriesID = first.seriesID, first.status == "accepted" {
+                    NavigationLink {
+                        ATHLTHClubSeriesOverview(seriesID: seriesID, rounds: rounds)
+                    } label: {
+                        Label("Samlet oppgjør og resultater", systemImage: "trophy")
+                            .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                    }
+                }
+                if rounds.count != first.roundCount {
+                    Text("Ikke alle rundene er lastet inn. Oppdater før du godkjenner.")
+                        .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
                 ForEach(rounds) { round in
                     VStack(alignment: .leading, spacing: 6) {
                         Text("RUNDE \(round.roundNumber ?? 1)").font(.caption2.weight(.semibold))
@@ -2585,9 +2597,24 @@ struct ATHLTHClubMatchHubView: View {
                         Text(ATHLTHClubScoringRule.label(round.aggregation, metric: round.metric) +
                              " · \(round.teamSize) per lag")
                             .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        Text("Påmelding " + round.registrationCloses.formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         Text("Lagfrist " + round.lineupCloses.formatted(date: .abbreviated, time: .shortened) +
                              " · Start " + round.startsAt.formatted(date: .abbreviated, time: .shortened))
                             .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        Text("Slutt " + round.endsAt.formatted(date: .abbreviated, time: .shortened) +
+                             " · Minst \(round.minimumPlayers) per lag")
+                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        Text((round.selectionMode == "automatic" ? "Automatisk uttak" : "Treneruttak") + " · " +
+                             ATHLTHClubSchedulePolicy.label(round.shortTeamPolicy))
+                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        if round.yellowCards == true {
+                            Text(round.pointsMode ? "Gult kort: −1 p / kaptein −2 p" :
+                                 "Gult kort: \(round.absencePercent ?? 0) % per uteblivelse")
+                                .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
+                        if round.captainDouble == true { Text("Doble kapteinspoeng").font(.caption) }
+                        if (round.mvpPoints ?? 0) > 0 { Text("Rundens beste +\(round.mvpPoints ?? 0) p").font(.caption) }
                         if round.status == "accepted" {
                             NavigationLink {
                                 ATHLTHClubRosterView(proposal: round)
@@ -2609,6 +2636,7 @@ struct ATHLTHClubMatchHubView: View {
                         Spacer()
                         Button("Godkjenn alle øvelser") { Task { await respond(first, decision: "accepted") } }
                             .buttonStyle(.borderedProminent).tint(ATHLTHTheme.primaryAction)
+                            .disabled(rounds.count != first.roundCount || first.registrationCloses <= Date())
                     }.disabled(saving)
                 }
                 if first.status == "pending" && manageable.contains(where: { $0.id == first.challengerClubID }) {
@@ -4604,7 +4632,7 @@ private struct ATHLTHClubSpectatorView: View {
             guard scenePhase == .active, session.signedIn else { return }
             while !Task.isCancelled {
                 await reload()
-                if snapshot?.revealed == true || snapshot?.state == "cancelled" { break }
+                if snapshot?.revealed == true || ["cancelled","invalid","incomplete"].contains(snapshot?.state ?? "") { break }
                 do { try await Task.sleep(for: .seconds(10)) } catch { break }
             }
         }
@@ -4744,5 +4772,115 @@ private struct ATHLTHClubPlayerStatisticsView: View {
                 params: ATHLTHClubSeasonParams(p_club: club,p_year: year)).execute().value
             if !Task.isCancelled, request == key { rows = data }
         } catch { if !Task.isCancelled, request == key { failed = true } }
+    }
+}
+
+private struct ATHLTHClubSeriesSummary: Decodable {
+    let home: Double
+    let away: Double
+    let completed: Int
+    let total: Int
+    let cancelled: Int
+    let final: Bool
+    let rounds: [ATHLTHClubSeriesRoundResult]
+}
+private struct ATHLTHClubSeriesRoundResult: Identifiable, Decodable {
+    let id: UUID
+    let state: String
+    let winner: String?
+    let home_score: Double?
+    let away_score: Double?
+}
+private struct ATHLTHClubSeriesSummaryParams: Encodable { let p_series: UUID }
+private struct ATHLTHClubSeriesOverview: View {
+    let seriesID: UUID
+    let rounds: [ATHLTHClubMatchProposal]
+    @EnvironmentObject private var session: AppSessionStore
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var summary: ATHLTHClubSeriesSummary?
+    @State private var failed = false
+    private var taskKey: String { session.profile.userID.uuidString + "|" + String(describing: scenePhase) }
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                if let first = rounds.first {
+                    Text(first.seriesTitle ?? first.title).font(.system(.largeTitle,design: .serif).weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    if let summary {
+                        VStack(spacing: 8) {
+                            HStack {
+                                team(first.challengerName, score: summary.home)
+                                Text("VS").font(.caption.weight(.bold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                team(first.opponentName, score: summary.away)
+                            }
+                            Text("\(summary.completed) av \(summary.total) runder ferdig")
+                                .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            if summary.final {
+                                Text(summary.home == summary.away ? "Uavgjort" :
+                                     (summary.home > summary.away ? first.challengerName : first.opponentName) + " vant oppgjøret")
+                                    .font(.headline).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            } else if summary.cancelled > 0 {
+                                Text("\(summary.cancelled) avlyst · ingen samlet vinner kåres før alle runder er fullført.")
+                                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            }
+                            Text("Rundeseier 1 p · uavgjort ½ p. Ulike måleenheter summeres ikke.")
+                                .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }.padding(16).athlthPlanCard()
+                    }
+                    ForEach(rounds) { round in
+                        let result = summary?.rounds.first { $0.id == round.id }
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text("RUNDE \(round.roundNumber ?? 1)").font(.caption2.weight(.semibold))
+                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            Text(round.title).font(.headline).foregroundStyle(ATHLTHPlanDesign.ink)
+                            if result?.state == "completed", let home = result?.home_score, let away = result?.away_score {
+                                Text(home.formatted(.number.precision(.fractionLength(0...2))) + " – " +
+                                     away.formatted(.number.precision(.fractionLength(0...2))))
+                                    .font(.title2.weight(.semibold)).monospacedDigit()
+                                Text(ATHLTHClubScoringRule.label(round.aggregation, metric: round.metric)).font(.caption)
+                            } else {
+                                Label(result?.state == "cancelled" ? "Avlyst" : "Motstanderens resultat skjult", systemImage: "lock")
+                                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            }
+                            NavigationLink { ATHLTHClubSpectatorView(proposal: round) } label: {
+                                Label("Se liveoversikt", systemImage: "dot.radiowaves.left.and.right").frame(minHeight: 44)
+                            }
+                            NavigationLink { ATHLTHClubRosterView(proposal: round) } label: {
+                                Label("Lagformasjon", systemImage: "person.3").frame(minHeight: 44)
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(14).athlthPlanCard()
+                    }
+                }
+                if failed { Button("Prøv igjen") { Task { await reload() } } }
+                else if summary == nil { ProgressView().frame(maxWidth: .infinity) }
+            }.padding(16).frame(maxWidth: 820).frame(maxWidth: .infinity)
+        }.background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+        .navigationTitle("Klubboppgjør").navigationBarTitleDisplayMode(.inline)
+        .onChange(of: session.profile.userID) { _, _ in summary = nil }
+        .task(id: taskKey) {
+            guard scenePhase == .active, session.signedIn else { return }
+            while !Task.isCancelled {
+                await reload()
+                if summary?.final == true { break }
+                do { try await Task.sleep(for: .seconds(20)) } catch { break }
+            }
+        }.refreshable { await reload() }
+    }
+    private func team(_ name: String,score: Double) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: "shield").font(.title2).foregroundStyle(ATHLTHPlanDesign.accentInk)
+            Text(name).font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
+            Text(score.formatted(.number.precision(.fractionLength(0...1))))
+                .font(.system(.largeTitle,design: .rounded).weight(.bold)).monospacedDigit()
+        }.frame(maxWidth: .infinity).foregroundStyle(ATHLTHPlanDesign.ink)
+    }
+    @MainActor private func reload() async {
+        let account = session.profile.userID
+        guard session.signedIn else { summary = nil; return }
+        do {
+            let data: ATHLTHClubSeriesSummary = try await SupabaseEnvironment.client
+                .rpc("arena_club_series_summary",params: ATHLTHClubSeriesSummaryParams(p_series: seriesID)).execute().value
+            if !Task.isCancelled, account == session.profile.userID { summary = data; failed = false }
+        } catch { if !Task.isCancelled, account == session.profile.userID { summary = nil; failed = true } }
     }
 }
