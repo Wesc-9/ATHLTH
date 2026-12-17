@@ -3133,6 +3133,7 @@ private struct ATHLTHClubRosterRow: Decodable {
     let club_id: UUID
     let user_id: UUID
     let response: String
+    let slot: Int
 }
 private struct ATHLTHClubRosterLock: Decodable {
     let club_id: UUID
@@ -3140,7 +3141,7 @@ private struct ATHLTHClubRosterLock: Decodable {
 private struct ATHLTHClubRosterParams: Encodable {
     let p_match: UUID
     let p_club: UUID
-    let p_users: [UUID]
+    let p_users: [UUID?]
 }
 private struct ATHLTHClubRosterRespond: Encodable {
     let p_match: UUID
@@ -3159,7 +3160,22 @@ struct ATHLTHClubRosterView: View {
     @State private var locks: [ATHLTHClubRosterLock] = []
     @State private var captains: [ATHLTHClubCaptain] = []
     @State private var clubID: UUID?
-    @State private var selected: Set<UUID> = []
+    @State private var slots: [UUID?] = []
+    @State private var pickingSlot: Int?
+    @State private var memberQuery = ""
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private var selected: Set<UUID> { Set(slots.compactMap { $0 }) }
+    private var captain: ATHLTHClubCaptain? {
+        let now = Date()
+        return captains.filter {
+            $0.group_id == clubID && $0.starts_at <= now &&
+            ($0.ends_at.map { $0 > now } ?? true) &&
+            ($0.exercise_id == nil || $0.exercise_id == proposal.exerciseID)
+        }.sorted {
+            if ($0.exercise_id != nil) != ($1.exercise_id != nil) { return $0.exercise_id != nil }
+            return $0.starts_at > $1.starts_at
+        }.first
+    }
     @State private var error: String?
     @State private var busy = false
     @State private var loading = true
@@ -3204,28 +3220,20 @@ struct ATHLTHClubRosterView: View {
                         ForEach(clubs) { club in Text(club.name).tag(Optional(club.id)) }
                     }
                     if let clubID, canSelect {
-                        ForEach(groups.members(in: clubID), id: \.userID) { member in
-                            Button {
-                                if selected.contains(member.userID) { selected.remove(member.userID) }
-                                else if selected.count < proposal.teamSize { selected.insert(member.userID) }
-                            } label: {
-                                HStack {
-                                    VStack(alignment: .leading) {
-                                        Text(member.userID == session.profile.userID ? "Deg" :
-                                             groups.profileCard(for: member.userID)?.resolvedName ?? "Klubbmedlem")
-                                        if let row = rows.first(where: { $0.user_id == member.userID && $0.club_id == clubID }) {
-                                            Text(status(row.response)).font(.caption).foregroundStyle(.secondary)
-                                        }
-                                    }
-                                    Spacer()
-                                    Image(systemName: selected.contains(member.userID) ? "checkmark.circle.fill" : "circle")
-                                }
-                            }.disabled(!editable)
-                        }
-                        Button("Lagre uttak og inviter") { Task { await save(clubID) } }.disabled(!editable)
+                        formation
+                            .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+                            .listRowBackground(Color.clear)
+                        Text("Trykk på en spillerplass for å velge, bytte eller fjerne en utøver. Kapteinen står på sidelinjen og kan også ta en spillerplass.")
+                            .font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        Button("Lagre uttak og inviter") { Task { await save(clubID) } }
+                            .disabled(!editable)
                         Button("Lås godkjent lag") { Task { await lock(clubID) } }
                             .disabled(!editable || selected.count != proposal.teamSize ||
-                                      Set(rows.filter { $0.club_id == clubID && $0.response == "accepted" }.map(\.user_id)) != selected)
+                                      Set(rows.filter { $0.club_id == clubID && $0.response == "accepted" }.map(\.user_id)) != selected ||
+                                      !sameSavedFormation)
+                    } else {
+                        Text("Kapteinen eller en administrator velger laget. Du kan svare på din egen invitasjon over.")
+                            .font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     }
                 }
             }
@@ -3244,11 +3252,221 @@ struct ATHLTHClubRosterView: View {
         }
         .task(id: clubID) {
             if let clubID { await groups.loadGroupContent(clubID) }
-            selected = Set(rows.filter { $0.club_id == clubID }.map(\.user_id))
+            guard !Task.isCancelled else { return }
+            restoreFormation()
+            pickingSlot = nil
         }
-        .onChange(of: session.profile.userID) { _, _ in rows = []; locks = []; captains = []; selected = []; clubID = nil }
+        .onChange(of: session.profile.userID) { _, _ in
+            rows = []; locks = []; captains = []; slots = []; clubID = nil; pickingSlot = nil
+        }
+        .sheet(isPresented: Binding(get: { pickingSlot != nil }, set: { if !$0 { pickingSlot = nil } })) {
+            NavigationStack { memberPicker }
+        }
+        .scrollContentBackground(.hidden)
+        .background(ATHLTHPlanDesign.canvas)
         .refreshable { await reload() }
     }
+    private var sameSavedFormation: Bool {
+        rows.filter { $0.club_id == clubID }.allSatisfy { row in
+            slots.indices.contains(row.slot - 1) && slots[row.slot - 1] == row.user_id
+        } && rows.filter { $0.club_id == clubID }.count == selected.count
+    }
+
+    private func restoreFormation() {
+        var next = Array<UUID?>(repeating: nil, count: proposal.teamSize)
+        for row in rows where row.club_id == clubID {
+            if next.indices.contains(row.slot - 1) { next[row.slot - 1] = row.user_id }
+        }
+        slots = next
+    }
+
+    private var formation: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("LAGOPPSTILLING").font(.caption.weight(.semibold)).tracking(1.5)
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    Text("\(selected.count) / \(proposal.teamSize) spillere")
+                        .font(.title3.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.ink)
+                }
+                Spacer()
+                if isLocked {
+                    Label("Låst", systemImage: "lock.fill").font(.caption.weight(.medium))
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+            }
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+            layout {
+                pitch
+                captainRail
+            }
+            HStack(spacing: 12) {
+                Label("Godtatt", systemImage: "checkmark.circle.fill")
+                Label("Venter", systemImage: "clock")
+                Label("Avslått", systemImage: "xmark.circle")
+            }
+            .font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+        }
+        .padding(12).athlthPlanCard(radius: 20)
+    }
+
+    private var pitch: some View {
+        VStack(spacing: 15) {
+            ForEach(Array(ATHLTHClubFormation.rows(for: proposal.teamSize).enumerated()), id: \.offset) { line in
+                HStack(alignment: .top, spacing: 5) {
+                    ForEach(line.element, id: \.self) { index in
+                        Button {
+                            memberQuery = ""; pickingSlot = index
+                        } label: {
+                            playerSlot(index)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!editable)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.vertical, 24).padding(.horizontal, 5)
+        .frame(maxWidth: .infinity)
+        .background {
+            RoundedRectangle(cornerRadius: 18)
+                .fill(ATHLTHPlanDesign.selectedSurface)
+            GeometryReader { geo in
+                Path { path in
+                    let w = geo.size.width, h = geo.size.height
+                    path.addRoundedRect(in: CGRect(x: 6, y: 6, width: max(0,w-12), height: max(0,h-12)),
+                                        cornerSize: CGSize(width: 8, height: 8))
+                    path.move(to: CGPoint(x: 6, y: h/2))
+                    path.addLine(to: CGPoint(x: w-6, y: h/2))
+                    path.addEllipse(in: CGRect(x: w/2-22, y: h/2-22, width: 44, height: 44))
+                    path.addRect(CGRect(x: w*0.3, y: 6, width: w*0.4, height: 18))
+                    path.addRect(CGRect(x: w*0.3, y: h-24, width: w*0.4, height: 18))
+                }.stroke(ATHLTHPlanDesign.accentInk.opacity(0.16), lineWidth: 1)
+            }.allowsHitTesting(false)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func playerSlot(_ index: Int) -> some View {
+        let user = slots.indices.contains(index) ? slots[index] : nil
+        let response = rows.first { $0.club_id == clubID && $0.user_id == user }?.response
+        return VStack(spacing: 4) {
+            ZStack(alignment: .bottomTrailing) {
+                if let user {
+                    personAvatar(user, size: 42)
+                    if captain?.user_id == user { captainBand }
+                    else {
+                        Image(systemName: response == "accepted" ? "checkmark.circle.fill" :
+                            response == "declined" ? "xmark.circle.fill" : "clock.fill")
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .padding(2).background(ATHLTHPlanDesign.surface, in: Circle())
+                    }
+                } else {
+                    Circle().strokeBorder(ATHLTHPlanDesign.accentInk.opacity(0.7),
+                                          style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
+                        .frame(width: 42, height: 42)
+                        .overlay { Image(systemName: "plus").font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk) }
+                }
+            }
+            Text(user.map { memberName($0) } ?? "Plass \(index + 1)")
+                .font(.caption2.weight(.medium)).lineLimit(2).multilineTextAlignment(.center)
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+        }
+        .frame(minWidth: 44, maxWidth: 78, minHeight: 62)
+        .contentShape(Rectangle())
+        .accessibilityLabel(user.map { "Plass \(index + 1), " + memberName($0) + ", " + status(response ?? "invited") } ?? "Legg til spiller på plass \(index + 1)")
+    }
+
+    private var captainRail: some View {
+        VStack(spacing: 6) {
+            Text("KAPTEIN").font(.system(size: 9, weight: .semibold)).tracking(0.8)
+                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+            ZStack(alignment: .trailing) {
+                if let captain { personAvatar(captain.user_id, size: 48) }
+                else {
+                    Image(systemName: "person.crop.circle")
+                        .font(.system(size: 42)).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+                captainBand.offset(x: 4, y: 8)
+            }
+            Text(captain.map { memberName($0.user_id) } ?? "Ikke valgt")
+                .font(.caption2.weight(.semibold)).multilineTextAlignment(.center)
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+            if captain?.exercise_id != nil {
+                Text("Øvelse").font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+        }
+        .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : 68)
+        .padding(.vertical, 12)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var captainBand: some View {
+        Text("C").font(.system(size: 10, weight: .black))
+            .foregroundStyle(ATHLTHPlanDesign.ink)
+            .padding(.horizontal, 6).padding(.vertical, 3)
+            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 3))
+            .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(ATHLTHPlanDesign.accentInk, lineWidth: 1.5) }
+            .accessibilityLabel("Kaptein")
+    }
+
+    private func memberName(_ user: UUID) -> String {
+        if user == session.profile.userID { return "Deg" }
+        return groups.profileCard(for: user)?.resolvedName ?? "Klubbmedlem"
+    }
+
+    @ViewBuilder private func personAvatar(_ user: UUID, size: CGFloat) -> some View {
+        if let profile = groups.profileCard(for: user) {
+            SocialAvatar(profile: profile, size: size).frame(width: size, height: size)
+        } else {
+            Circle().fill(ATHLTHPlanDesign.surface).frame(width: size, height: size)
+                .overlay { Image(systemName: "person.fill").foregroundStyle(ATHLTHPlanDesign.accentInk) }
+        }
+    }
+
+    private var memberPicker: some View {
+        List {
+            if let index = pickingSlot, let clubID, editable {
+                if slots.indices.contains(index), slots[index] != nil {
+                    Button("Fjern spiller", role: .destructive) {
+                        slots[index] = nil; pickingSlot = nil
+                    }
+                }
+                ForEach(groups.members(in: clubID).filter {
+                    memberQuery.isEmpty || memberName($0.userID).localizedCaseInsensitiveContains(memberQuery)
+                }, id: \.userID) { member in
+                    Button {
+                        guard slots.indices.contains(index), editable else { return }
+                        // Move or swap existing athletes; never create a duplicate.
+                        if let other = slots.firstIndex(where: { $0 == member.userID }), other != index {
+                            slots[other] = slots[index]
+                        }
+                        slots[index] = member.userID; pickingSlot = nil
+                    } label: {
+                        HStack(spacing: 12) {
+                            personAvatar(member.userID, size: 38)
+                            Text(memberName(member.userID)).foregroundStyle(ATHLTHPlanDesign.ink)
+                            if captain?.user_id == member.userID { captainBand }
+                            Spacer()
+                            if selected.contains(member.userID) { Image(systemName: "checkmark") }
+                        }
+                    }
+                }
+            }
+        }
+        .searchable(text: $memberQuery, prompt: "Søk etter klubbmedlem")
+        .navigationTitle(pickingSlot.map { "Spillerplass \($0 + 1)" } ?? "Velg spiller")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .cancellationAction) {
+            Button("Lukk") { pickingSlot = nil }
+        } }
+    }
+
     private func status(_ value: String) -> String {
         value == "accepted" ? "Godtatt" : value == "declined" ? "Avslått" : "Venter på svar"
     }
@@ -3257,7 +3475,7 @@ struct ATHLTHClubRosterView: View {
         loading = true; defer { if session.profile.userID == account { loading = false } }
         do {
             async let roster: [ATHLTHClubRosterRow] = SupabaseEnvironment.client
-                .from("arena_club_match_roster").select("club_id,user_id,response").eq("match_id", value: proposal.id).execute().value
+                .from("arena_club_match_roster").select("club_id,user_id,response,slot").eq("match_id", value: proposal.id).execute().value
             async let locked: [ATHLTHClubRosterLock] = SupabaseEnvironment.client
                 .from("arena_club_match_locks").select("club_id").eq("match_id", value: proposal.id).execute().value
             async let captainRows: [ATHLTHClubCaptain] = SupabaseEnvironment.client
@@ -3265,7 +3483,7 @@ struct ATHLTHClubRosterView: View {
             let (r,l,c) = try await (roster,locked,captainRows)
             guard !Task.isCancelled, session.profile.userID == account else { return }
             rows = r; locks = l; captains = c
-            selected = Set(r.filter { $0.club_id == clubID }.map(\.user_id)); error = nil
+            restoreFormation(); error = nil
         } catch { if session.profile.userID == account { self.error = "Kunne ikke hente laguttaket." } }
     }
     @MainActor private func save(_ id: UUID) async {
@@ -3273,7 +3491,7 @@ struct ATHLTHClubRosterView: View {
         busy = true; defer { busy = false }
         do {
             try await SupabaseEnvironment.client.rpc("arena_set_club_roster", params:
-                ATHLTHClubRosterParams(p_match: proposal.id, p_club: id, p_users: Array(selected))).execute()
+                ATHLTHClubRosterParams(p_match: proposal.id, p_club: id, p_users: slots)).execute()
             await reload()
         } catch { self.error = "Kunne ikke lagre uttaket. Sjekk medlemskap og lagstørrelse." }
     }
@@ -3294,5 +3512,34 @@ struct ATHLTHClubRosterView: View {
                 ATHLTHClubRosterLockParams(p_match: proposal.id, p_club: id)).execute()
             await reload()
         } catch { self.error = "Alle lagplasser må være godkjent før laget kan låses." }
+    }
+}
+
+enum ATHLTHClubFormation {
+    static func rows(for count: Int) -> [[Int]] {
+        let count = max(0, min(20, count))
+        let sizes: [Int]
+        switch count {
+        case 0: sizes = []
+        case 1: sizes = [1]
+        case 2: sizes = [1, 1]
+        case 3: sizes = [2, 1]
+        case 4: sizes = [1, 2, 1]
+        case 5: sizes = [2, 1, 2]
+        case 6: sizes = [2, 2, 2]
+        case 7: sizes = [2, 3, 2]
+        case 8: sizes = [3, 2, 3]
+        case 9: sizes = [3, 3, 3]
+        case 10: sizes = [3, 4, 3]
+        case 11: sizes = [3, 3, 4, 1]
+        default:
+            let lines = (count + 3) / 4
+            sizes = (0..<lines).map { count / lines + ($0 < count % lines ? 1 : 0) }
+        }
+        var offset = 0
+        return sizes.map { size in
+            defer { offset += size }
+            return Array(offset..<(offset + size))
+        }
     }
 }
