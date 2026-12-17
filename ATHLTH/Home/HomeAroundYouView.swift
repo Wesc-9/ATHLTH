@@ -1344,6 +1344,7 @@ struct AroundYouExploreView: View {
         .onChange(of: session.profile.userID) { _, _ in
             routePresentationCache.clear()
             routeCatalogRevision &+= 1
+            showMapSearch = false
             selectedRoute = nil
             selectedGeometry = nil
             routeCardMemo.clear()
@@ -1479,6 +1480,30 @@ struct AroundYouExploreView: View {
                     filter = .routes
                 }
             }
+        }
+        .sheet(isPresented: $showMapSearch) {
+            ExploreMapSearchView(routes: mapSearchRoutes, region: visibleRegion,
+                allowNetwork: !session.previewModeEnabled,
+                onRoute: { route in
+                    if filter == .all || filter == .routes {
+                        selectRoute(route)
+                    } else {
+                        pendingCreatedRoute = route
+                        filter = .routes
+                    }
+                },
+                onPlace: { item in
+                    selectedRoute = nil
+                    selectedEvent = nil
+                    selectedPublicWorkout = nil
+                    let coordinate = item.placemark.coordinate
+                    guard CLLocationCoordinate2DIsValid(coordinate) else { return }
+                    withAnimation(.easeInOut(duration: 0.28)) {
+                        mapPosition = .region(MKCoordinateRegion(center: coordinate,
+                            span: MKCoordinateSpan(latitudeDelta: 0.018, longitudeDelta: 0.018)))
+                    }
+                })
+                .presentationDetents([.large])
         }
         .sheet(isPresented: $showAdvancedFilters) {
             NavigationStack { exploreAdvancedFilters }
@@ -1620,148 +1645,42 @@ struct AroundYouExploreView: View {
 
     private var exploreFloatingControls:
         some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             HStack(spacing: 8) {
+                Button { showMapSearch = true } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: "magnifyingglass")
+                        Text(ATHLTHLocalization.choose(english: "Search places or routes", norwegian: "Søk etter sted eller rute"))
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(ATHLTHTheme.mutedText)
+                    .padding(.horizontal, 13)
+                    .frame(height: 42)
+                    .background(.regularMaterial, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("athlth-explore-search")
                 Button {
                     locationStore.start()
                     centerOnUser()
                 } label: {
-                    Image(
-                        systemName:
-                            "location.north.fill"
-                    )
-                    .font(
-                        .system(
-                            size: 18,
-                            weight: .semibold
-                        )
-                    )
-                    .foregroundStyle(
-                        ATHLTHTheme.accentDeep
-                    )
-                    .frame(
-                        width: 44,
-                        height: 44
-                    )
-                    .background(
-                        .ultraThinMaterial,
-                        in: Circle()
-                    )
-                    .overlay {
-                        Circle()
-                            .stroke(
-                                Color.white.opacity(
-                                    0.78
-                                ),
-                                lineWidth: 1
-                            )
-                    }
-                    .shadow(
-                        color:
-                            .black.opacity(0.12),
-                        radius: 10,
-                        y: 4
-                    )
+                    ExploreMapToolIcon(symbol: "location.north.fill", active: false)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "Center on my location",
-                        norwegian:
-                            "Sentrer på min posisjon"
-                    )
-                )
-
-                Picker(
-                    "Map filter",
-                    selection: $filter
-                ) {
-                    ForEach(
-                        AroundYouFilter.allCases
-                    ) { option in
-                        Text(option.title)
-                            .tag(option)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding(3)
-                .background(
-                    .ultraThinMaterial,
-                    in: Capsule()
-                )
-                .overlay {
-                    Capsule()
-                        .stroke(
-                            Color.white.opacity(
-                                0.72
-                            ),
-                            lineWidth: 1
-                        )
-                }
-                .shadow(
-                    color:
-                        .black.opacity(0.10),
-                    radius: 9,
-                    y: 4
-                )
-
-                Button { showAdvancedFilters = true } label: {
-                    Image(
-                        systemName:
-                            !hasExploreFilters
-                                ? "slider.horizontal.3"
-                                : "slider.horizontal.3.circle.fill"
-                    )
-                    .font(
-                        .system(
-                            size: 18,
-                            weight: .semibold
-                        )
-                    )
-                    .foregroundStyle(
-                        !hasExploreFilters
-                            ? ATHLTHTheme
-                                .accentDeep
-                            : ATHLTHTheme
-                                .vitality
-                    )
-                    .frame(
-                        width: 48,
-                        height: 48
-                    )
-                    .background(
-                        .ultraThinMaterial,
-                        in:
-                            RoundedRectangle(
-                                cornerRadius: 15,
-                                style:
-                                    .continuous
-                            )
-                    )
-                    .overlay {
-                        RoundedRectangle(
-                            cornerRadius: 15,
-                            style: .continuous
-                        )
-                        .stroke(
-                            Color.white.opacity(
-                                0.78
-                            ),
-                            lineWidth: 1
-                        )
-                    }
-                    .shadow(
-                        color:
-                            .black.opacity(0.12),
-                        radius: 10,
-                        y: 4
-                    )
-                }
-                .accessibilityLabel(
-                    ATHLTHLocalization.choose(english: "Map filters", norwegian: "Kartfiltre")
-                )
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Center on my location", norwegian: "Sentrer på min posisjon"))
             }
+
+            Picker("Map filter", selection: $filter) {
+                ForEach(AroundYouFilter.allCases) { option in
+                    Text(option.title).tag(option)
+                }
+            }
+            .pickerStyle(.segmented)
+            .padding(3)
+            .background(.regularMaterial, in: Capsule())
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "Map filters", norwegian: "Kartfiltre"))
 
             if selectedRoute == nil && ExploreVisibleRegionSearchPolicy.showsSearchControl(
                 hasVisibleRegion: visibleRegion != nil,
@@ -1812,13 +1731,22 @@ struct AroundYouExploreView: View {
             }
 
             if (filter == .all || filter == .routes) && selectedRoute == nil && selectedEvent == nil && selectedPublicWorkout == nil {
-                Button { creationMode = .discover } label: {
-                    Label(ATHLTHLocalization.choose(english: "Discover a route", norwegian: "Oppdag rute"), systemImage: "sparkles")
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 12).frame(height: 32)
-                        .background(.regularMaterial, in: Capsule())
+                HStack(spacing: 8) {
+                    Button { creationMode = .discover } label: {
+                        Label(ATHLTHLocalization.choose(english: "Discover a route", norwegian: "Oppdag rute"), systemImage: "sparkles")
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 12).frame(height: 36)
+                            .background(.regularMaterial, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    Button { showDiscoveryList = true } label: {
+                        Label(ATHLTHLocalization.choose(english: "For you", norwegian: "For deg"), systemImage: "list.bullet")
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 12).frame(height: 36)
+                            .background(.regularMaterial, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
             exploreTrailStatusOverlay
         }
@@ -1827,7 +1755,31 @@ struct AroundYouExploreView: View {
     }
 
     private var exploreMapQuickActions: some View {
-        VStack(spacing: 9) {
+        VStack(spacing: 8) {
+            Button { showAdvancedFilters = true } label: {
+                ExploreMapToolIcon(symbol: "slider.horizontal.3", active: hasExploreFilters)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "Advanced filters", norwegian: "Avanserte filtre"))
+
+            Menu {
+                Picker(ATHLTHLocalization.choose(english: "Map layer", norwegian: "Kartlag"), selection: $mapLayer) {
+                    ForEach(ExploreMapLayer.allCases) { layer in
+                        Text(layer.title).tag(layer)
+                    }
+                }
+                Button { showPersonalMap = true } label: {
+                    Label(ATHLTHLocalization.choose(english: "My activity map", norwegian: "Mitt treningskart"), systemImage: "map")
+                }
+                Button { showHeatmap = true } label: {
+                    Label("Heatmap", systemImage: "flame")
+                }
+            } label: {
+                ExploreMapToolIcon(symbol: "square.3.layers.3d", active: mapLayer != .standard)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "Map layers", norwegian: "Kartlag"))
+
             Button(action: toggleMapPitch) {
                 Text(is3DMapEnabled ? "2D" : "3D")
                     .font(.system(size: 13, weight: .bold, design: .rounded))
@@ -3809,6 +3761,12 @@ struct AroundYouExploreView: View {
         return "\(session.profile.userID)-\(routeCatalogRevision)-" + mapVisibleRoutes.map(\.id.uuidString).joined(separator: ",")
     }
 
+    private var mapSearchRoutes: [TrainingRoute] {
+        var seen = Set<UUID>()
+        return (session.savedRoutes + nearbyRoutes.map(\.trainingRoute))
+            .filter { seen.insert($0.id).inserted }
+    }
+
     private var mapVisibleRoutes: [AroundYouRouteItem] {
         let _ = mapGeometryRevision
         let routes = nearbyRoutes
@@ -4510,6 +4468,143 @@ private enum ExploreFacilityCategory: String, CaseIterable, Identifiable {
     static var defaultSelection: String { selectionString(Set(allCases)) }
     static func selectionString(_ categories: Set<Self>) -> String {
         allCases.filter { categories.contains($0) }.map(\.rawValue).joined(separator: ",")
+    }
+}
+
+private struct ExploreMapToolIcon: View {
+    let symbol: String
+    let active: Bool
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 18, weight: .semibold))
+            .foregroundStyle(active ? ATHLTHTheme.premiumGold : ATHLTHTheme.accentDeep)
+            .frame(width: 44, height: 44)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .overlay { RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.72), lineWidth: 1) }
+    }
+}
+
+@MainActor
+private struct ExploreMapSearchView: View {
+    @Environment(\.dismiss) private var dismiss
+    let routes: [TrainingRoute]
+    let region: MKCoordinateRegion?
+    let allowNetwork: Bool
+    let onRoute: (TrainingRoute) -> Void
+    let onPlace: (MKMapItem) -> Void
+    @State private var query = ""
+    @State private var places: [MKMapItem] = []
+    @State private var searching = false
+    @State private var searchFailed = false
+    @State private var comparisonIDs: Set<UUID> = []
+
+    private var matches: [TrainingRoute] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return Array(routes.filter { term.isEmpty || $0.title.localizedCaseInsensitiveContains(term) }.prefix(40))
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !comparisonIDs.isEmpty {
+                    Section(ATHLTHLocalization.choose(english: "Compare routes", norwegian: "Sammenlign ruter")) {
+                        ForEach(routes.filter { comparisonIDs.contains($0.id) }, id: \.id) { route in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(route.title).font(.headline)
+                                Text("\(route.distanceKilometers, specifier: "%.1f") km")
+                                if let elevation = route.elevationGainMeters {
+                                    Text("\(Int(elevation.rounded())) hm")
+                                }
+                                Text(ATHLTHRouteDetailsPolicy.shape(route).label)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .font(.subheadline)
+                        }
+                        Button(ATHLTHLocalization.choose(english: "Clear comparison", norwegian: "Nullstill sammenligning")) {
+                            comparisonIDs.removeAll()
+                        }
+                    }
+                }
+                Section(ATHLTHLocalization.choose(english: "Loaded routes", norwegian: "Tilgjengelige ruter")) {
+                    if matches.isEmpty {
+                        Text(ATHLTHLocalization.choose(english: "No matching loaded routes", norwegian: "Ingen treff blant innlastede ruter"))
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(matches, id: \.id) { route in
+                        HStack {
+                            Button {
+                                onRoute(route)
+                                dismiss()
+                            } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(route.title).font(.subheadline.weight(.semibold))
+                                    Text("\(route.distanceKilometers, specifier: "%.1f") km").font(.caption).foregroundStyle(.secondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }.buttonStyle(.plain)
+                            Button {
+                                if comparisonIDs.contains(route.id) { comparisonIDs.remove(route.id) }
+                                else if comparisonIDs.count < 2 { comparisonIDs.insert(route.id) }
+                            } label: {
+                                Image(systemName: comparisonIDs.contains(route.id) ? "checkmark.circle.fill" : "plus.circle")
+                                    .foregroundStyle(ATHLTHTheme.accentDeep)
+                                    .frame(width: 44, height: 44)
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(comparisonIDs.count == 2 && !comparisonIDs.contains(route.id))
+                            .accessibilityLabel(ATHLTHLocalization.choose(english: "Compare route", norwegian: "Sammenlign rute") + " " + route.title)
+                        }
+                    }
+                }
+                Section(ATHLTHLocalization.choose(english: "Places and addresses", norwegian: "Steder og adresser")) {
+                    if searching { ProgressView() }
+                    else if searchFailed { Text(ATHLTHLocalization.choose(english: "Search unavailable. Try again.", norwegian: "Søket er utilgjengelig. Prøv igjen.")) }
+                    else if places.isEmpty && !query.isEmpty { Text(ATHLTHLocalization.choose(english: "No places found", norwegian: "Ingen steder funnet")).foregroundStyle(.secondary) }
+                    ForEach(Array(places.enumerated()), id: \.offset) { entry in
+                        Button {
+                            onPlace(entry.element)
+                            dismiss()
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(entry.element.name ?? ATHLTHLocalization.choose(english: "Place", norwegian: "Sted"))
+                                if let address = entry.element.placemark.title {
+                                    Text(address).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .searchable(text: $query, prompt: ATHLTHLocalization.choose(english: "Place, address or route", norwegian: "Sted, adresse eller rute"))
+            .navigationTitle(ATHLTHLocalization.choose(english: "Explore", norwegian: "Utforsk"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) {
+                Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) { dismiss() }
+            } }
+            .task(id: query) {
+                places = []
+                searchFailed = false
+                searching = false
+                let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard allowNetwork, term.count >= 3 else { return }
+                searching = true
+                do {
+                    try await Task.sleep(for: .milliseconds(450))
+                    let request = MKLocalSearch.Request()
+                    request.naturalLanguageQuery = term
+                    if let region { request.region = region }
+                    request.resultTypes = [.address, .pointOfInterest]
+                    let result = try await MKLocalSearch(request: request).start()
+                    guard !Task.isCancelled else { return }
+                    places = Array(result.mapItems.prefix(15))
+                    searching = false
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    searching = false
+                    searchFailed = true
+                }
+            }
+        }
     }
 }
 
