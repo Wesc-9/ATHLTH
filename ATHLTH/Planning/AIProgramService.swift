@@ -197,6 +197,50 @@ enum ATHLTHUniversalCoachPolicy {
         let family: String
         let compound: Bool
         let evidenceID: String?
+
+        /// Qualitative movement taxonomy for the reviewed catalog only.
+        /// Not measured joint stress, muscle activation or injury risk.
+        var jointActions: Set<String> {
+            switch family {
+            case "horizontal-push", "incline-push", "decline-push":
+                return ["shoulder-horizontal-adduction", "elbow-extension"]
+            case "chest-fly", "incline-fly": return ["shoulder-horizontal-adduction"]
+            case "horizontal-pull": return ["shoulder-extension", "elbow-flexion", "scapular-retraction"]
+            case "vertical-pull": return ["shoulder-adduction", "elbow-flexion"]
+            case "vertical-push": return ["shoulder-elevation", "elbow-extension"]
+            case "lateral-deltoid": return ["shoulder-abduction"]
+            case "rear-deltoid": return ["shoulder-horizontal-abduction"]
+            case "elbow-flexion", "elbow-flexion-shoulder-extended", "elbow-flexion-shoulder-flexed",
+                 "pronated-elbow-flexion", "neutral-elbow-flexion": return ["elbow-flexion"]
+            case "overhead-elbow-extension", "elbow-extension": return ["elbow-extension"]
+            case "knee-squat", "unilateral-knee": return ["knee-extension", "hip-extension"]
+            case "knee-extension": return ["knee-extension"]
+            case "hip-hinge", "hip-extension": return ["hip-extension"]
+            case "trunk-hip-extension": return ["hip-extension", "trunk-extension"]
+            case "knee-flexion": return ["knee-flexion"]
+            case "hip-abduction": return ["hip-abduction"]
+            case "hip-adduction": return ["hip-adduction"]
+            case "straight-knee-calf", "bent-knee-calf": return ["ankle-plantarflexion"]
+            case "trunk-flexion": return ["trunk-flexion"]
+            case "anti-extension": return ["resist-trunk-extension"]
+            case "anti-rotation": return ["resist-trunk-rotation"]
+            case "lateral-trunk-stability": return ["resist-lateral-trunk-flexion"]
+            default: return []
+            }
+        }
+
+        var positionEmphasis: String? {
+            switch family {
+            case "elbow-flexion-shoulder-extended": return "shoulder-extended"
+            case "elbow-flexion-shoulder-flexed": return "shoulder-flexed"
+            case "overhead-elbow-extension": return "overhead"
+            case "straight-knee-calf": return "knee-extended"
+            case "bent-knee-calf": return "knee-flexed"
+            case "neutral-elbow-flexion": return "neutral-grip"
+            case "pronated-elbow-flexion": return "pronated-grip"
+            default: return nil
+            }
+        }
     }
 
     private static let strengthFamilies: [String: StrengthExerciseProfile] = {
@@ -300,7 +344,14 @@ enum ATHLTHUniversalCoachPolicy {
         let success = Set(snapshots.compactMap { ATHLTHCoachStrengthComparableHistory.identityKey(for: $0) })
             .intersection(successfulKeys).count
         let doseCost = dose.penalty(primary: primary, secondary: secondary)
-        return min(12, success * 4) - doseCost
+        // Penalize excessive repeats of the same catalog movement in an
+        // ordinary recipe; grouped/timed methods intentionally repeat.
+        let conventional = working.filter { $0.groupID == nil && $0.groupKind == nil && ($0.setCount ?? 1) > 1 }
+        let keys = conventional.compactMap { block in
+            block.exerciseSnapshot.flatMap { ATHLTHCoachStrengthComparableHistory.identityKey(for: $0) }
+        }
+        let repeats = max(0, keys.count - Set(keys).count)
+        return min(12, success * 4) - doseCost - min(12, repeats * 3)
     }
 
     /// Exact primary muscle match and family similarity are preferable to
@@ -1756,6 +1807,12 @@ enum ATHLTHUniversalCoachPolicy {
     }
 
     static func selectedMuscleMatches(_ primary: String, groups: Set<String>) -> Set<String> {
+        // Biceps femoris is a hamstring, not elbow flexor. Match its
+        // anatomical name before broad aliases such as "biceps".
+        let primary = primary.lowercased()
+            .replacingOccurrences(of: "biceps_femoris", with: "hamstrings")
+            .replacingOccurrences(of: "biceps-femoris", with: "hamstrings")
+            .replacingOccurrences(of: "biceps femoris", with: "hamstrings")
         let keys: [String: [String]] = [
             "Legs": ["quadriceps", "quads", "hamstring", "calf", "gastrocnemius", "soleus", "adductor", "leg", "lår", "legg", "bein"],
             "Glutes": ["glute", "sete"], "Chest": ["chest", "pector", "bryst"],
@@ -3324,6 +3381,8 @@ final class AIProgramService {
                         [entry.canonicalName, entry.exercise.primaryMuscles.joined(separator: ", "),
                          entry.exercise.equipment.joined(separator: ", "),
                          "family: " + ATHLTHUniversalCoachPolicy.strengthFamily(entry),
+                         "joint actions: " + (ATHLTHUniversalCoachPolicy.strengthProfile(entry)?.jointActions.sorted().joined(separator: ", ") ?? "unreviewed"),
+                         "position: " + (ATHLTHUniversalCoachPolicy.strengthProfile(entry)?.positionEmphasis ?? "unspecified"),
                          "uses: " + ExerciseLibraryStore.exerciseUseCases(entry).joined(separator: ", "),
                          "secondary: " + entry.exercise.secondaryMuscles.joined(separator: ", "),
                          "regional emphasis: " + ATHLTHUniversalCoachPolicy.regionalEmphasis(entry).sorted().joined(separator: ", ")

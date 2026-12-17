@@ -3238,7 +3238,11 @@ struct RecoveryCoachView: View {
                     dose: dose, successfulKeys: successful)
                 let b = ATHLTHUniversalCoachPolicy.strengthRecipePreference(rhs.element.workout,
                     dose: dose, successfulKeys: successful)
-                if a != b { return a > b }
+                let aOver = max(0, (lhs.element.personalEstimateMinutes ?? lhs.element.workout.durationMinutes ?? intake.minutes) - intake.minutes)
+                let bOver = max(0, (rhs.element.personalEstimateMinutes ?? rhs.element.workout.durationMinutes ?? intake.minutes) - intake.minutes)
+                let aScore = a - min(60, aOver * 3)
+                let bScore = b - min(60, bOver * 3)
+                if aScore != bScore { return aScore > bScore }
                 let aTime = abs((lhs.element.workout.durationMinutes ?? 0) - intake.minutes)
                 let bTime = abs((rhs.element.workout.durationMinutes ?? 0) - intake.minutes)
                 return aTime == bTime ? lhs.offset < rhs.offset : aTime < bTime

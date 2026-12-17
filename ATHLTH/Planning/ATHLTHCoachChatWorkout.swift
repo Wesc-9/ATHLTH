@@ -247,9 +247,9 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
         }
         func matches(_ entry: ExerciseLibraryEntry) -> Bool {
             if self == .biceps || self == .triceps {
-                return entry.exercise.primaryMuscles.contains {
-                    ATHLTHExerciseReferenceResolver.key($0) == rawValue
-                }
+                let primary = ATHLTHExerciseReferenceResolver.key(entry.exercise.primaryMuscles.joined(separator: " "))
+                return !ATHLTHUniversalCoachPolicy.selectedMuscleMatches(primary,
+                    groups: [self == .biceps ? "Biceps" : "Triceps"]).isEmpty
             }
             return ATHLTHCoachChatPlanIntake.MuscleFocus(rawValue: rawValue)?.matches(entry) == true
         }

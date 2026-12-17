@@ -240,6 +240,10 @@ final class ATHLTHAIProgramWorkoutStepsTests: XCTestCase {
         XCTAssertNotEqual(incline?.family, preacher?.family)
         XCTAssertNotEqual(incline?.family, neutral?.family)
         XCTAssertEqual(incline?.compound, false)
+        XCTAssertEqual(incline?.jointActions, ["elbow-flexion"])
+        XCTAssertEqual(incline?.positionEmphasis, "shoulder-extended")
+        XCTAssertEqual(preacher?.positionEmphasis, "shoulder-flexed")
+        XCTAssertEqual(neutral?.positionEmphasis, "neutral-grip")
     }
 
     @MainActor
@@ -247,6 +251,9 @@ final class ATHLTHAIProgramWorkoutStepsTests: XCTestCase {
         XCTAssertEqual(ATHLTHUniversalCoachPolicy.selectedMuscleMatches("rhomboids", groups: ["Back", "Chest"]), ["Back"])
         XCTAssertTrue(ATHLTHUniversalCoachPolicy.selectedMuscleMatches("quadriceps gluteus maximus", groups: ["Back", "Chest"]).isEmpty)
         XCTAssertEqual(ATHLTHUniversalCoachPolicy.selectedMuscleMatches("biceps brachii", groups: ["Biceps", "Triceps"]), ["Biceps"])
+        for tag in ["biceps femoris", "biceps_femoris", "biceps-femoris"] {
+            XCTAssertEqual(ATHLTHUniversalCoachPolicy.selectedMuscleMatches(tag, groups: ["Biceps", "Arms", "Legs"]), ["Legs"])
+        }
     }
 
 }

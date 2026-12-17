@@ -143,3 +143,10 @@ Policy version: 2026.12.v5. Scope: general exercise planning for adults, not dia
 - Single-workout planning considers predicted time overruns and explains the personal estimate without changing the target clock; chat drafts expose a separate estimate when history permission is active.
 - During conventional iPhone strength rest, two comparable completed sets below the next set's identical target at identical recorded load may display a quiet suggestion to review rest/load. No automatic change, unsolicited audio, numeric decrement, or claim about injury. Requires the existing audio Coach enablement; grouped modes excluded. Watch and Motion integration and explicit acceptance actions remain follow-up work.
 - Independent training-science review, complete anatomical catalog audit, full entry-point convergence and physical device verification remain open. These are product rules, not a professionally validated coaching protocol.
+
+## Anatomical metadata and candidate quality
+
+- Reviewed strength families now expose qualitative joint actions and position/ grip emphasis where known. These fields inform local exercise ranking alongside existing goals, muscles, equipment and evidence. Unknown entries remain unreviewed; no invented stabilizer dose, muscle activation percentage, resistance curve or injury score.
+- Anatomical alias handling explicitly distinguishes biceps femoris (hamstrings) from biceps brachii; explicit biceps/triceps chat selection reuses the shared muscle matcher.
+- Repeated conventional multi-set movement blocks receive a modest preference penalty in candidate comparison, not a hard ban. Chat also accounts for predicted personal time overruns when selecting among validated recipes.
+- Remaining catalog work: exercise-specific stabilizers, resistance curves, machine variants and technical complexity need verified source metadata and expert review. Research updates should be proposed and regression-tested before rules are changed; no automatic deployment from a publication or anecdote.
