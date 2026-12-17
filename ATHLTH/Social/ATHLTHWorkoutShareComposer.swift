@@ -107,7 +107,7 @@ struct ATHLTHWorkoutShareButton: View {
     }
 }
 
-private enum ATHLTHWorkoutShareFormat: String, CaseIterable, Identifiable {
+enum ATHLTHWorkoutShareFormat: String, CaseIterable, Identifiable {
     case sticker, story
     var id: String { rawValue }
     var title: String {
@@ -120,7 +120,7 @@ private enum ATHLTHWorkoutShareFormat: String, CaseIterable, Identifiable {
     var scale: CGFloat { self == .sticker ? 4 : 3 }
 }
 
-private enum ATHLTHWorkoutShareInk: String, CaseIterable, Identifiable {
+enum ATHLTHWorkoutShareInk: String, CaseIterable, Identifiable {
     case light, midnight
     var id: String { rawValue }
     var title: String {
@@ -217,6 +217,22 @@ private struct ATHLTHWorkoutShareCanvas: View {
     }
 }
 
+@MainActor
+enum ATHLTHWorkoutShareRenderer {
+    static func png(payload: ATHLTHWorkoutSharePayload,
+                    selected: Set<ATHLTHWorkoutSharePayload.Field>,
+                    format: ATHLTHWorkoutShareFormat, ink: ATHLTHWorkoutShareInk,
+                    photo: UIImage? = nil) -> Data? {
+        let renderer = ImageRenderer(content:
+            ATHLTHWorkoutShareCanvas(payload: payload, selected: selected, format: format, ink: ink, photo: photo)
+                .environment(\.dynamicTypeSize, .large)
+                .environment(\.colorScheme, .light))
+        renderer.scale = format.scale
+        renderer.isOpaque = format == .story
+        return renderer.uiImage?.pngData()
+    }
+}
+
 private struct ATHLTHWorkoutShareFile: Identifiable {
     let id = UUID()
     let url: URL
@@ -237,6 +253,7 @@ struct ATHLTHWorkoutShareComposer: View {
     @State private var format: ATHLTHWorkoutShareFormat = .sticker
     @State private var ink: ATHLTHWorkoutShareInk = .light
     @State private var selected: Set<ATHLTHWorkoutSharePayload.Field> = []
+    @State private var initialized = false
     @State private var photoSelection: PhotosPickerItem?
     @State private var photo: UIImage?
     @State private var exported: ATHLTHWorkoutShareFile?
@@ -316,7 +333,11 @@ struct ATHLTHWorkoutShareComposer: View {
             .navigationTitle(tr("Share workout", "Del økt"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Done", "Ferdig")) { dismiss() } } }
-            .onAppear { selected = payload.defaultFields }
+            .onAppear {
+                guard !initialized else { return }
+                selected = payload.defaultFields
+                initialized = true
+            }
             .task(id: photoSelection) { await loadPhoto() }
             .sheet(item: $exported, onDismiss: cleanup) { file in
                 ATHLTHWorkoutPNGActivitySheet(url: file.url)
@@ -345,13 +366,8 @@ struct ATHLTHWorkoutShareComposer: View {
     }
 
     @MainActor private func png() -> Data? {
-        let renderer = ImageRenderer(content:
-            ATHLTHWorkoutShareCanvas(payload: payload, selected: selected, format: format, ink: ink, photo: photo)
-                .environment(\.dynamicTypeSize, .large)
-                .environment(\.colorScheme, .light))
-        renderer.scale = format.scale
-        renderer.isOpaque = format == .story
-        return renderer.uiImage?.pngData()
+        ATHLTHWorkoutShareRenderer.png(payload: payload, selected: selected,
+            format: format, ink: ink, photo: photo)
     }
 
     private func sharePNG() {
