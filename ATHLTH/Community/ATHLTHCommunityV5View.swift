@@ -2318,6 +2318,8 @@ struct ATHLTHClubMatchProposal: Decodable, Identifiable {
     let scheduleState: String?
     let yellowCards: Bool?
     let captainDouble: Bool?
+    let absencePercent: Int?
+    let mvpPoints: Int?
     var pointsMode: Bool { aggregation == "points" }
     var registrationCloses: Date { registrationDeadline ?? startsAt }
     var lineupCloses: Date { lineupDeadline ?? startsAt }
@@ -2332,6 +2334,8 @@ struct ATHLTHClubMatchProposal: Decodable, Identifiable {
         case scheduleState = "schedule_state"
         case yellowCards = "yellow_cards"
         case captainDouble = "captain_double"
+        case absencePercent = "absence_percent"
+        case mvpPoints = "mvp_points"
         case id, title, format, status, aggregation, metric
         case teamSize = "team_size"
         case exerciseID = "exercise_id"
@@ -2362,10 +2366,12 @@ private struct ATHLTHClubMatchCreateParams: Encodable {
     let p_minimum_team_size: Int
     let p_yellow_cards: Bool
     let p_captain_double: Bool
+    let p_absence_percent: Int
+    let p_mvp_points: Int
 
     enum CodingKeys: String, CodingKey {
         case p_registration_deadline, p_lineup_deadline, p_selection_mode, p_short_team_policy, p_minimum_team_size
-        case p_yellow_cards, p_captain_double
+        case p_yellow_cards, p_captain_double, p_absence_percent, p_mvp_points
         case p_challenger, p_opponent, p_title, p_format, p_starts_at, p_ends_at
         case p_aggregation, p_metric, p_team_size, p_exercise
     }
@@ -2388,6 +2394,8 @@ private struct ATHLTHClubMatchCreateParams: Encodable {
         try c.encode(p_minimum_team_size, forKey: .p_minimum_team_size)
         try c.encode(p_yellow_cards, forKey: .p_yellow_cards)
         try c.encode(p_captain_double, forKey: .p_captain_double)
+        try c.encode(p_absence_percent, forKey: .p_absence_percent)
+        try c.encode(p_mvp_points, forKey: .p_mvp_points)
     }
 }
 
@@ -2417,6 +2425,8 @@ struct ATHLTHClubMatchHubView: View {
     @State private var minimumTeamSize = 2
     @State private var yellowCards = false
     @State private var captainDouble = false
+    @State private var absencePercent = 0
+    @State private var mvpPoints = 0
     @State private var exerciseID: UUID?
     @State private var startsAt = Date().addingTimeInterval(86400)
     @State private var endsAt = Date().addingTimeInterval(8 * 86400)
@@ -2462,7 +2472,7 @@ struct ATHLTHClubMatchHubView: View {
                             startsAt = Date().addingTimeInterval(3 * 86400)
                             endsAt = Date().addingTimeInterval(10 * 86400)
                             selectionMode = "manual"; shortTeamPolicy = "cancel"; minimumTeamSize = 2
-                            yellowCards = false; captainDouble = false
+                            yellowCards = false; captainDouble = false; absencePercent = 0; mvpPoints = 0
                             showingCreate = true
                         } label: {
                             Label(tr("Challenge a club", "Utfordre en klubb"), systemImage: "plus")
@@ -2537,6 +2547,14 @@ struct ATHLTHClubMatchHubView: View {
             if proposal.pointsMode {
                 Text("Poengdueller" + (proposal.yellowCards == true ? " · Gult kort" : "") +
                      (proposal.captainDouble == true ? " · Dobbel kaptein" : ""))
+                    .font(.caption.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.accentInk)
+            }
+            if (proposal.absencePercent ?? 0) > 0 {
+                Text("Gult kort · \(proposal.absencePercent ?? 0) % per uteblivelse")
+                    .font(.caption.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.accentInk)
+            }
+            if (proposal.mvpPoints ?? 0) > 0 {
+                Label("Rundens beste · +\(proposal.mvpPoints ?? 0) p", systemImage: "star.fill")
                     .font(.caption.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.accentInk)
             }
             if proposal.registrationDeadline != nil {
@@ -2615,8 +2633,27 @@ struct ATHLTHClubMatchHubView: View {
                 if aggregation == "points" {
                     Toggle("Gult kort ved uteblitt resultat", isOn: $yellowCards)
                     Toggle("Kapteinens poeng teller dobbelt", isOn: $captainDouble)
+                    Picker("Rundens beste spiller", selection: $mvpPoints) {
+                        Text("Av").tag(0)
+                        ForEach(1...3, id: \.self) { points in Text("+\(points) p").tag(points) }
+                    }
+                    if mvpPoints > 0 {
+                        Text("Beste godkjente måling i oppgjøret får bonus. Ved lik prestasjon deles bonusen likt, uavhengig av kapteinsrollen.")
+                            .font(.footnote)
+                    }
                     Text("Spillerplass mot samme spillerplass: seier 1 poeng, uavgjort ½. Kaptein kan få dobbelt. Ved gult kort trekkes 1 poeng, eller 2 for kapteinen. Uteblitt eller underkjent resultat gir ingen duellpoeng.")
                         .font(.footnote)
+                } else {
+                    Picker("Gult kort · resultatjustering", selection: $absencePercent) {
+                        Text("Av").tag(0)
+                        ForEach([1, 2, 5, 10, 15, 20, 25], id: \.self) { percent in Text("\(percent) %").tag(percent) }
+                    }
+                    if absencePercent > 0 {
+                        Text("Per uteblitt utøver: +\(absencePercent) % på tid eller −\(absencePercent) % på vekt, distanse og repetisjoner. Kaptein gir dobbelt trekk. Maks 100 % samlet.")
+                            .font(.footnote)
+                        Text("Målt prestasjon beholdes; kun klubbresultatet justeres. En uteblitt tid kan aldri bli null sekunder.")
+                            .font(.footnote)
+                    }
                 }
                 Picker(tr("Metric", "Måling"), selection: $metric) {
                     Text(tr("Time (lowest wins)", "Tid (lavest vinner)")).tag("time")
@@ -2698,7 +2735,7 @@ struct ATHLTHClubMatchHubView: View {
         do {
             let rows: [ATHLTHClubMatchProposal] = try await SupabaseEnvironment.client
                 .from("arena_club_match_proposals")
-                .select("id,challenger_club_id,opponent_club_id,challenger_name,opponent_name,title,format,starts_at,ends_at,status,aggregation,metric,team_size,exercise_id,registration_deadline,lineup_deadline,selection_mode,short_team_policy,minimum_team_size,schedule_state,yellow_cards,captain_double")
+                .select("id,challenger_club_id,opponent_club_id,challenger_name,opponent_name,title,format,starts_at,ends_at,status,aggregation,metric,team_size,exercise_id,registration_deadline,lineup_deadline,selection_mode,short_team_policy,minimum_team_size,schedule_state,yellow_cards,captain_double,absence_percent,mvp_points")
                 .order("created_at", ascending: false).limit(100).execute().value
             guard !Task.isCancelled, session.profile.userID == account else { return }
             proposals = rows.filter { initialClubID == nil || $0.challengerClubID == initialClubID || $0.opponentClubID == initialClubID }
@@ -2717,14 +2754,16 @@ struct ATHLTHClubMatchHubView: View {
         defer { saving = false }
         do {
             let _: UUID = try await SupabaseEnvironment.client
-                .rpc("arena_propose_club_match_v4", params: ATHLTHClubMatchCreateParams(
+                .rpc("arena_propose_club_match_v5", params: ATHLTHClubMatchCreateParams(
                     p_challenger: source, p_opponent: opponent, p_title: title,
                     p_format: format, p_starts_at: startsAt, p_ends_at: endsAt,
                     p_aggregation: aggregation, p_metric: metric, p_team_size: teamSize,
                     p_exercise: exerciseID, p_registration_deadline: registrationDeadline,
                     p_lineup_deadline: lineupDeadline, p_selection_mode: selectionMode,
                     p_short_team_policy: shortTeamPolicy, p_minimum_team_size: shortTeamPolicy == "cancel" ? teamSize : min(teamSize, minimumTeamSize),
-                    p_yellow_cards: aggregation == "points" && yellowCards, p_captain_double: aggregation == "points" && captainDouble)).execute().value
+                    p_yellow_cards: aggregation == "points" && yellowCards, p_captain_double: aggregation == "points" && captainDouble,
+                    p_absence_percent: aggregation == "points" ? 0 : absencePercent,
+                    p_mvp_points: aggregation == "points" ? mvpPoints : 0)).execute().value
             guard session.profile.userID == account else { return }
             showingCreate = false
             await reload()
@@ -3629,11 +3668,17 @@ struct ATHLTHClubRosterView: View {
                 HStack(spacing: 3) {
                     if discipline.penalty > 0 {
                         RoundedRectangle(cornerRadius: 2).fill(Color.yellow).frame(width: 8,height: 12)
-                        Text("−\(discipline.penalty)p").font(.caption2.weight(.semibold))
+                        Text(proposal.pointsMode ? "−\(discipline.penalty)p" :
+                             "\(proposal.metric == "time" ? "+" : "−")\(discipline.penalty * (proposal.absencePercent ?? 0)) %")
+                            .font(.caption2.weight(.semibold))
                     } else {
                         Text("Stryk").font(.caption2.weight(.medium))
                     }
                 }.foregroundStyle(ATHLTHPlanDesign.ink)
+            }
+            if let user, let award = result?.own_mvp?.first(where: { $0.user_id == user }) {
+                Label("+\(award.bonus.formatted(.number.precision(.fractionLength(0...2)))) p", systemImage: "star.fill")
+                    .font(.caption2.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
             }
             Text(user.map { memberName($0) } ?? "Plass \(index + 1)")
                 .font(.caption2.weight(.medium)).lineLimit(2).multilineTextAlignment(.center)
@@ -3863,6 +3908,25 @@ struct ATHLTHClubRosterView: View {
                     (result.winner == "home" ? proposal.challengerName : proposal.opponentName) + " vant")
                     .font(.headline).foregroundStyle(ATHLTHPlanDesign.accentInk)
                 Text("Godkjent Arena-resultat").font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                if (result.home_percent ?? 0) + (result.away_percent ?? 0) > 0,
+                   let baseHome = result.home_base, let baseAway = result.away_base {
+                    Text("Før resultatjustering: " + baseHome.formatted(.number.precision(.fractionLength(0...2))) + " – " +
+                         baseAway.formatted(.number.precision(.fractionLength(0...2))))
+                        .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+                if (result.home_mvp_bonus ?? 0) + (result.away_mvp_bonus ?? 0) > 0 {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Label("Rundens beste spiller", systemImage: "star.fill")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        Text(proposal.challengerName + " +" + (result.home_mvp_bonus ?? 0).formatted(.number.precision(.fractionLength(0...2))) +
+                             " p · " + proposal.opponentName + " +" + (result.away_mvp_bonus ?? 0).formatted(.number.precision(.fractionLength(0...2))) + " p")
+                            .font(.caption)
+                        ForEach(result.own_mvp ?? [], id: \.user_id) { award in
+                            Text(memberName(award.user_id) + " · +" + award.bonus.formatted(.number.precision(.fractionLength(0...2))) + " p")
+                                .font(.caption.weight(.medium))
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(10).athlthPlanCard(radius: 12)
+                }
                 if (result.home_missed ?? 0) + (result.away_missed ?? 0) > 0 {
                     Text("Stryk: \(result.home_missed ?? 0) – \(result.away_missed ?? 0)")
                         .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
@@ -3870,7 +3934,9 @@ struct ATHLTHClubRosterView: View {
                 if (result.home_yellow ?? 0) + (result.away_yellow ?? 0) > 0 {
                     HStack {
                         RoundedRectangle(cornerRadius: 2).fill(Color.yellow).frame(width: 10,height: 14)
-                        Text("Gule kort \(result.home_yellow ?? 0) – \(result.away_yellow ?? 0) · trekk \(result.home_penalty ?? 0) – \(result.away_penalty ?? 0) p")
+                        Text("Gule kort \(result.home_yellow ?? 0) – \(result.away_yellow ?? 0)" +
+                             (proposal.pointsMode ? " · trekk \(result.home_penalty ?? 0) – \(result.away_penalty ?? 0) p" :
+                              " · justering \(result.home_percent ?? 0) % – \(result.away_percent ?? 0) %"))
                             .font(.caption).foregroundStyle(ATHLTHPlanDesign.ink)
                     }
                 }
@@ -4147,6 +4213,13 @@ private struct ATHLTHClubEventResult: Decodable {
     let home_penalty: Int?
     let away_penalty: Int?
     let own_discipline: [ATHLTHClubDisciplineRow]?
+    let home_base: Double?
+    let away_base: Double?
+    let home_percent: Int?
+    let away_percent: Int?
+    let home_mvp_bonus: Double?
+    let away_mvp_bonus: Double?
+    let own_mvp: [ATHLTHClubMVPRow]?
     let winner: String?
 }
 private struct ATHLTHClubLinkedEventView: View {
@@ -4290,3 +4363,5 @@ private struct ATHLTHClubMatchCaptainRow: Decodable { let club_id: UUID; let use
 private struct ATHLTHClubMatchCaptainParams: Encodable { let p_match: UUID; let p_club: UUID; let p_user: UUID }
 
 private struct ATHLTHClubDisciplineRow: Decodable { let user_id: UUID; let penalty: Int }
+
+private struct ATHLTHClubMVPRow: Decodable { let user_id: UUID; let bonus: Double }
