@@ -208,7 +208,9 @@ struct ATHLTHTournamentLiveDetailView: View {
                             openChatInitially: openChatInitially,
                             requestedSection: requestedLobbySection,
                             navigationRequest: lobbyNavigationRequest,
-                            paceGate: paceGate
+                            paceGate: paceGate,
+                            changedExerciseIDs: changedCompetitionExercises,
+                            removedExerciseCount: removedCompetitionExercises
                         ) {
                             await reload()
                         }
@@ -749,15 +751,15 @@ struct ATHLTHTournamentLiveDetailView: View {
         let markers = relevant.map { entry -> ATHLTHLobbyTrackMarker in
             let activity = athleteProgress.first { $0.userID == entry.userID }
             let rows = lobbyExerciseProgress.filter { $0.userID == entry.userID }
-            let done = Set(rows.filter { ["missed", "approved", "auto_approved"].contains($0.progress) }.map(\.candidateID)).count
-            let exerciseTotal = Set(rows.map(\.candidateID)).count
-            let fraction: Double? = exerciseTotal > 0 ? Double(done) / Double(exerciseTotal)
+            let done = Set(rows.filter { ["approved", "auto_approved"].contains($0.progress) }.map(\.candidateID)).count
+            let exerciseTotal = max(current.exerciseCount, Set(rows.map(\.candidateID)).count)
+            let fraction: Double? = !rows.isEmpty && exerciseTotal > 0 ? Double(done) / Double(exerciseTotal)
                 : activity?.phase == "finished" ? 1
                 : current.status == "active" && activity?.phase == "training" ? nil
                 : current.status == "active" && activity == nil ? nil : 0
             return .init(id: entry.userID, name: name(entry.userID), profile: social.profile(for: entry.userID),
                          accepted: entry.response == "accepted", fraction: fraction,
-                         metric: exerciseTotal > 0 ? "\(done)/\(exerciseTotal) avgjort" : activity?.label,
+                         metric: !rows.isEmpty && exerciseTotal > 0 ? "\(done)/\(exerciseTotal) godkjent" : activity?.label,
                          approvedForStart: current.rulesConfirmedAt != nil && current.exerciseSelectionFinalizedAt != nil
                             ? entry.agreedRuleVersion == current.ruleVersion : nil,
                          readyForStart: entry.isReady && entry.agreedRuleVersion == current.ruleVersion && paceGate.permitsStart)
@@ -1907,20 +1909,22 @@ struct ATHLTHTournamentLiveDetailView: View {
                 let candidates = try await lobby.candidates(tournamentID: current.id)
                 guard !Task.isCancelled, session.profile.userID == viewer, current.id == roomID else { return }
                 let signatures = Dictionary(candidates.map { candidate in
-                    (candidate.id, [candidate.lookupID.uuidString,
+                    (candidate.id, ATHLTHLobbyRecipeReview.digest(Data([candidate.lookupID.uuidString,
                         candidate.selectedPosition.map { String($0) } ?? "proposed",
                         String(describing: current.raceRules.goal(for: candidate.lookupID)),
                         String(describing: current.raceRules.weight(for: candidate.lookupID)),
-                        String(current.completionHours)].joined(separator: "|"))
+                        String(current.completionHours)].joined(separator: "|").utf8)))
                 }, uniquingKeysWith: { first, _ in first })
                 if exerciseReviewAccount != viewer {
                     exerciseReviewAccount = viewer
-                    reviewedExerciseSignatures = nil
+                    reviewedExerciseSignatures = ATHLTHLobbyReviewCache.load([UUID: String].self,
+                        room: roomID, viewer: viewer, competition: true)
                 }
                 if reviewedExerciseSignatures == nil ||
                     (current.rulesConfirmedAt != nil && current.exerciseSelectionFinalizedAt != nil &&
                     myEntry?.agreedRuleVersion == current.ruleVersion) {
                     reviewedExerciseSignatures = signatures
+                    ATHLTHLobbyReviewCache.save(signatures, room: roomID, viewer: viewer, competition: true)
                 }
                 let baseline = reviewedExerciseSignatures ?? signatures
                 changedCompetitionExercises = Set(signatures.keys.filter { baseline[$0] != signatures[$0] })
