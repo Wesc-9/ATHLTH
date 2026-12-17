@@ -9,13 +9,16 @@ enum WorkoutFeedSafety {
         "duration_seconds", "distance_meters", "exercise_count",
         "volume_kg", "muscle_groups", "with_names", "with_count",
         "partner_count_selected", "route_preview", "hide_route_start_end",
-        "activity_subtype", "custom_workout_title"
+        "activity_subtype", "custom_workout_title", "is_indoor"
     ]
 
     static func sanitizedMetadata(_ metadata: [String: String]) -> [String: String] {
         var safe = metadata.filter { allowedKeys.contains($0.key) }
         // Compatibility with existing activity cards: the false flag is
         // explicit even when a previous post contained heart-rate data.
+        if let indoor = safe["is_indoor"], indoor != "true" && indoor != "false" {
+            safe.removeValue(forKey: "is_indoor")
+        }
         safe["share_health_data"] = "false"
         return safe
     }
