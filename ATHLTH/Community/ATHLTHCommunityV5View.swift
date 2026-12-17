@@ -2904,6 +2904,9 @@ struct ATHLTHClubMatchHubView: View {
             }
             if let creationError { Text(creationError).foregroundStyle(.secondary) }
         }
+        .scrollContentBackground(.hidden)
+        .background(ATHLTHPlanDesign.canvas)
+        .tint(ATHLTHPlanDesign.accentInk)
         .navigationTitle(tr("New club match", "Nytt klubboppgjør"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -3481,6 +3484,9 @@ struct ATHLTHClubCaptainsView: View {
             }
             if let error { Text(error).foregroundStyle(.secondary) }
         }
+        .scrollContentBackground(.hidden)
+        .background(ATHLTHPlanDesign.canvas)
+        .tint(ATHLTHPlanDesign.accentInk)
         .navigationTitle("Trenere")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: session.profile.userID) {
@@ -3810,16 +3816,17 @@ struct ATHLTHClubRosterView: View {
             Text("Forslaget erstatter utkastet, men sender ingen invitasjoner før du lagrer.")
         }
         .task(id: "\(scenePhase)-\(session.profile.userID)-\(link?.tournament_id.uuidString ?? "")") {
-            guard scenePhase == .active else { return }
+            guard scenePhase == .active, session.signedIn else { return }
             while !Task.isCancelled {
                 await refreshResult()
                 guard schedule?.state != "cancelled", (link != nil || (proposal.registrationDeadline != nil && Date() < proposal.endsAt)), result?.state != "completed", result?.state != "invalid",
                       result?.state != "cancelled", result?.state != "incomplete" else { break }
-                do { try await Task.sleep(for: .seconds(20)) } catch { break }
+                do { try await Task.sleep(for: .seconds(Date() < proposal.startsAt ? 30 : 15)) } catch { break }
             }
         }
         .scrollContentBackground(.hidden)
         .background(ATHLTHPlanDesign.canvas)
+        .tint(ATHLTHPlanDesign.accentInk)
         .refreshable { await reload() }
     }
     private var sameSavedFormation: Bool {
@@ -3851,35 +3858,40 @@ struct ATHLTHClubRosterView: View {
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
             }
-            let layout = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-                : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
-            layout {
-                pitch
-                if let club = clubs.first(where: { $0.id == clubID }), groups.canManage(club) {
-                    NavigationLink {
-                        ATHLTHClubCaptainsView(group: club)
-                    } label: {
-                        captainRail
-                    }.buttonStyle(.plain)
-                    .accessibilityHint("Åpne trenerroller")
-                } else {
-                    captainRail
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 10) { pitch; trainerEntry }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 8) {
+                        pitch.frame(minWidth: CGFloat(ATHLTHClubFormation.rows(for: proposal.teamSize).map(\.count).max() ?? 1) * 55)
+                        trainerEntry
+                    }
+                    VStack(alignment: .leading, spacing: 10) { pitch; trainerEntry }
                 }
             }
-            HStack(spacing: 12) {
+            let legendLayout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5))
+                : AnyLayout(HStackLayout(spacing: 12))
+            legendLayout {
                 Label("Godtatt", systemImage: "checkmark.circle.fill")
                 Label("Venter", systemImage: "clock")
                 Label("Avslått", systemImage: "xmark.circle")
-            }
-            .font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }.font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
         }
         .padding(12).athlthPlanCard(radius: 20)
     }
 
+    @ViewBuilder private var trainerEntry: some View {
+        if let club = clubs.first(where: { $0.id == clubID }), groups.canManage(club) {
+            NavigationLink { ATHLTHClubCaptainsView(group: club) } label: { captainRail }
+                .buttonStyle(.plain).accessibilityHint("Åpne trenerroller")
+        } else { captainRail }
+    }
+
     private var pitch: some View {
-        VStack(spacing: 15) {
-            ForEach(Array(ATHLTHClubFormation.rows(for: proposal.teamSize).enumerated()), id: \.offset) { line in
+        let lines = ATHLTHClubFormation.rows(for: proposal.teamSize, maxColumns: dynamicTypeSize.isAccessibilitySize ? 2 : 4)
+        return VStack(spacing: 15) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { line in
                 HStack(alignment: .top, spacing: 5) {
                     ForEach(line.element, id: \.self) { index in
                         Button {
@@ -3965,7 +3977,7 @@ struct ATHLTHClubRosterView: View {
 
     private var captainRail: some View {
         VStack(spacing: 6) {
-            Text("TRENER").font(.system(size: 9, weight: .semibold)).tracking(0.8)
+            Text("TRENER").font(.caption2.weight(.semibold)).tracking(0.8)
                 .foregroundStyle(ATHLTHPlanDesign.accentInk)
             ZStack(alignment: .trailing) {
                 if let captain { personAvatar(captain.user_id, size: 48) }
@@ -3993,7 +4005,7 @@ struct ATHLTHClubRosterView: View {
     }
 
     private var captainBand: some View {
-        Text("C").font(.system(size: 10, weight: .black))
+        Text("C").font(.caption2.weight(.black))
             .foregroundStyle(ATHLTHPlanDesign.ink)
             .padding(.horizontal, 6).padding(.vertical, 3)
             .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 3))
@@ -4050,6 +4062,9 @@ struct ATHLTHClubRosterView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(ATHLTHPlanDesign.canvas)
+        .tint(ATHLTHPlanDesign.accentInk)
         .searchable(text: $memberQuery, prompt: "Søk etter klubbmedlem")
         .navigationTitle(pickingSlot.map { "Spillerplass \($0 + 1)" } ?? "Velg spiller")
         .navigationBarTitleDisplayMode(.inline)
@@ -4125,6 +4140,9 @@ struct ATHLTHClubRosterView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(ATHLTHPlanDesign.canvas)
+        .tint(ATHLTHPlanDesign.accentInk)
         .navigationTitle("Reservebenk")
         .toolbar { ToolbarItem(placement: .confirmationAction) {
             Button("Ferdig") { showingReservePicker = false }
@@ -4358,6 +4376,9 @@ struct ATHLTHClubRosterView: View {
             }
             if let error { Text(error).font(.footnote).foregroundStyle(.secondary) }
         }
+        .scrollContentBackground(.hidden)
+        .background(ATHLTHPlanDesign.canvas)
+        .tint(ATHLTHPlanDesign.accentInk)
         .navigationTitle("Koble til Arena")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { showingEventLink = false }.disabled(busy) }
@@ -4384,19 +4405,19 @@ struct ATHLTHClubRosterView: View {
             let snapshot: ATHLTHClubScheduleSnapshot = try await SupabaseEnvironment.client
                 .rpc("arena_club_schedule_snapshot", params: ATHLTHClubMatchIDParams(p_match: proposal.id)).execute().value
             guard !Task.isCancelled, account == session.profile.userID else { return }
-            schedule = snapshot
-            representedClubID = snapshot.represented_club
+            if schedule != snapshot { schedule = snapshot }
+            if representedClubID != snapshot.represented_club { representedClubID = snapshot.represented_club }
             let links: [ATHLTHClubEventLink] = try await SupabaseEnvironment.client
                 .from("arena_club_event_links").select("tournament_id,event_title,definition,proposed_by_club,approved_at")
                 .eq("match_id", value: proposal.id).limit(1).execute().value
             guard !Task.isCancelled, account == session.profile.userID else { return }
-            link = links.first
+            if link != links.first { link = links.first }
             if link?.approved_at != nil {
                 let snapshot: ATHLTHClubEventResult = try await SupabaseEnvironment.client
                     .rpc("arena_club_match_result", params: ATHLTHClubMatchIDParams(p_match: proposal.id)).execute().value
                 guard !Task.isCancelled, account == session.profile.userID else { return }
-                result = snapshot
-            } else { result = nil }
+                if result != snapshot { result = snapshot }
+            } else if result != nil { result = nil }
             resultError = false
         } catch {
             if account == session.profile.userID && !Task.isCancelled {
@@ -4513,8 +4534,12 @@ struct ATHLTHClubRosterView: View {
 }
 
 enum ATHLTHClubFormation {
-    static func rows(for count: Int) -> [[Int]] {
+    static func rows(for count: Int, maxColumns: Int = 4) -> [[Int]] {
         let count = max(0, min(20, count))
+        if maxColumns < 4 {
+            let columns = max(1,maxColumns)
+            return stride(from: 0, to: count, by: columns).map { Array($0..<min($0+columns,count)) }
+        }
         let sizes: [Int]
         switch count {
         case 0: sizes = []
@@ -4549,15 +4574,15 @@ private struct ATHLTHClubLineupParams: Encodable {
 private struct ATHLTHClubSideParams: Encodable { let p_match: UUID; let p_club: UUID }
 private struct ATHLTHClubMatchIDParams: Encodable { let p_match: UUID }
 private struct ATHLTHClubEventLinkParams: Encodable { let p_match: UUID; let p_event: UUID; let p_club: UUID }
-private struct ATHLTHClubEventLink: Decodable {
-    struct Definition: Decodable { let title: String; let metric: String; let target_value: Double? }
+private struct ATHLTHClubEventLink: Decodable, Equatable {
+    struct Definition: Decodable, Equatable { let title: String; let metric: String; let target_value: Double? }
     let tournament_id: UUID
     let event_title: String
     let definition: Definition
     let proposed_by_club: UUID
     let approved_at: Date?
 }
-private struct ATHLTHClubEventResult: Decodable {
+private struct ATHLTHClubEventResult: Decodable, Equatable {
     let state: String
     let home_count: Int?
     let away_count: Int?
@@ -4705,7 +4730,7 @@ private struct ATHLTHClubSeasonOverview: View {
 private struct ATHLTHClubAvailabilityRow: Decodable { let club_id: UUID; let user_id: UUID }
 private struct ATHLTHClubAvailabilityParams: Encodable { let p_match: UUID; let p_club: UUID; let p_available: Bool; let p_auto_consent: Bool }
 
-private struct ATHLTHClubScheduleSnapshot: Decodable {
+private struct ATHLTHClubScheduleSnapshot: Decodable, Equatable {
     let state: String
     let reason: String?
     let represented_club: UUID?
@@ -4725,9 +4750,9 @@ enum ATHLTHClubSchedulePolicy {
 private struct ATHLTHClubMatchCaptainRow: Decodable { let club_id: UUID; let user_id: UUID }
 private struct ATHLTHClubMatchCaptainParams: Encodable { let p_match: UUID; let p_club: UUID; let p_user: UUID }
 
-private struct ATHLTHClubDisciplineRow: Decodable { let user_id: UUID; let penalty: Int }
+private struct ATHLTHClubDisciplineRow: Decodable, Equatable { let user_id: UUID; let penalty: Int }
 
-private struct ATHLTHClubMVPRow: Decodable { let user_id: UUID; let bonus: Double }
+private struct ATHLTHClubMVPRow: Decodable, Equatable { let user_id: UUID; let bonus: Double }
 
 private struct ATHLTHClubRoundDraft: Identifiable {
     let id = UUID()
@@ -4746,12 +4771,12 @@ private struct ATHLTHClubSeriesParams: Encodable {
     let p_title: String
     let p_rounds: [ATHLTHClubMatchCreateParams]
 }
-private struct ATHLTHClubSpectatorSnapshot: Decodable {
+private struct ATHLTHClubSpectatorSnapshot: Decodable, Equatable {
     let state: String
     let revealed: Bool
     let players: [ATHLTHClubSpectatorPlayer]
 }
-private struct ATHLTHClubSpectatorPlayer: Identifiable, Decodable {
+private struct ATHLTHClubSpectatorPlayer: Identifiable, Decodable, Equatable {
     let user_id: UUID
     let club_id: UUID
     let name: String
@@ -4846,7 +4871,8 @@ private struct ATHLTHClubSpectatorView: View {
             let data: ATHLTHClubSpectatorSnapshot = try await SupabaseEnvironment.client.rpc("arena_club_spectator_snapshot",
                 params: ATHLTHClubMatchIDParams(p_match: proposal.id)).execute().value
             guard !Task.isCancelled, account == session.profile.userID else { return }
-            snapshot = data; failed = false
+            if snapshot != data { snapshot = data }
+            if failed { failed = false }
         } catch {
             if !Task.isCancelled, account == session.profile.userID { snapshot = nil; failed = true }
         }
@@ -4950,7 +4976,7 @@ private struct ATHLTHClubPlayerStatisticsView: View {
     }
 }
 
-private struct ATHLTHClubSeriesSummary: Decodable {
+private struct ATHLTHClubSeriesSummary: Decodable, Equatable {
     let home: Double
     let away: Double
     let completed: Int
@@ -4959,7 +4985,7 @@ private struct ATHLTHClubSeriesSummary: Decodable {
     let final: Bool
     let rounds: [ATHLTHClubSeriesRoundResult]
 }
-private struct ATHLTHClubSeriesRoundResult: Identifiable, Decodable {
+private struct ATHLTHClubSeriesRoundResult: Identifiable, Decodable, Equatable {
     let id: UUID
     let state: String
     let winner: String?
@@ -5036,7 +5062,9 @@ private struct ATHLTHClubSeriesOverview: View {
             guard scenePhase == .active, session.signedIn else { return }
             while !Task.isCancelled {
                 await reload()
-                if summary?.final == true { break }
+                if let summary, summary.final ||
+                    (summary.rounds.count == summary.total &&
+                     summary.rounds.allSatisfy({ ["completed","cancelled","invalid","incomplete"].contains($0.state) })) { break }
                 do { try await Task.sleep(for: .seconds(20)) } catch { break }
             }
         }.refreshable { await reload() }
@@ -5055,14 +5083,17 @@ private struct ATHLTHClubSeriesOverview: View {
         do {
             let data: ATHLTHClubSeriesSummary = try await SupabaseEnvironment.client
                 .rpc("arena_club_series_summary",params: ATHLTHClubSeriesSummaryParams(p_series: seriesID)).execute().value
-            if !Task.isCancelled, account == session.profile.userID { summary = data; failed = false }
+            if !Task.isCancelled, account == session.profile.userID {
+                if summary != data { summary = data }
+                if failed { failed = false }
+            }
         } catch { if !Task.isCancelled, account == session.profile.userID { summary = nil; failed = true } }
     }
 }
 
 private struct ATHLTHClubLateSwap { let outgoing: UUID; let incoming: UUID }
 private struct ATHLTHClubLateSwapParams: Encodable { let p_match: UUID; let p_club: UUID; let p_outgoing: UUID; let p_incoming: UUID }
-private struct ATHLTHClubReserveConsentRow: Decodable { let club_id: UUID; let user_id: UUID }
+private struct ATHLTHClubReserveConsentRow: Decodable, Equatable { let club_id: UUID; let user_id: UUID }
 private struct ATHLTHClubReserveConsentParams: Encodable { let p_match: UUID; let p_club: UUID; let p_consent: Bool }
 
 private struct ATHLTHClubArenaTemplate: Decodable, Identifiable {
