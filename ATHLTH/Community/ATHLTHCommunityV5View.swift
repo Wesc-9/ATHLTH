@@ -1456,6 +1456,7 @@ struct ATHLTHClubsHubView: View {
     @State private var notificationClub: CommunityGroupRecord?
     @State private var settingsClub: CommunityGroupRecord?
     @State private var membersClub: CommunityGroupRecord?
+    @State private var captainClub: CommunityGroupRecord?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var social: SocialStore
     @StateObject private var locationStore = ChallengeLocationStore()
@@ -1627,6 +1628,9 @@ struct ATHLTHClubsHubView: View {
         .navigationDestination(item: $membersClub) { club in
             CommunityGroupMembersView(group: club, managementMode: manages(club))
         }
+        .navigationDestination(item: $captainClub) { club in
+            ATHLTHClubCaptainsView(group: club)
+        }
         .confirmationDialog(tr("Leave club?", "Forlate klubben?"), isPresented: Binding(
             get: { leavingClub != nil }, set: { if !$0 { leavingClub = nil } }
         ), titleVisibility: .visible) {
@@ -1686,7 +1690,7 @@ struct ATHLTHClubsHubView: View {
         }
         .onChange(of: session.profile.userID) { _, _ in
             query = ""; place = ""; interest = .all; discovery = false; searchExpanded = false
-            leavingClub = nil; notificationClub = nil; settingsClub = nil; membersClub = nil
+            leavingClub = nil; notificationClub = nil; settingsClub = nil; membersClub = nil; captainClub = nil
             pinnedClubID = nil; preferredInterest = .all
             distances = [:]; locationNotice = nil; adminRequests = []
             busyGroup = nil; requestError = nil; loadingRequests = false
@@ -1890,6 +1894,7 @@ struct ATHLTHClubsHubView: View {
                 }
             }
             Button(tr("Members", "Medlemmer"), systemImage: "person.2") { membersClub = club }
+            Button(tr("Captains", "Kapteiner"), systemImage: "shield") { captainClub = club }
             Button(tr("Notifications", "Varslinger"), systemImage: "bell") { notificationClub = club }
             if club.creatorID != session.profile.userID {
                 Button(role: .destructive) { leavingClub = club } label: {
@@ -2301,9 +2306,15 @@ struct ATHLTHClubMatchProposal: Decodable, Identifiable {
     let startsAt: Date
     let endsAt: Date
     let status: String
+    let aggregation: String
+    let metric: String
+    let teamSize: Int
+    let exerciseID: UUID?
 
     enum CodingKeys: String, CodingKey {
-        case id, title, format, status
+        case id, title, format, status, aggregation, metric
+        case teamSize = "team_size"
+        case exerciseID = "exercise_id"
         case challengerClubID = "challenger_club_id"
         case opponentClubID = "opponent_club_id"
         case challengerName = "challenger_name"
@@ -2320,6 +2331,28 @@ private struct ATHLTHClubMatchCreateParams: Encodable {
     let p_format: String
     let p_starts_at: Date
     let p_ends_at: Date
+    let p_aggregation: String
+    let p_metric: String
+    let p_team_size: Int
+    let p_exercise: UUID?
+
+    enum CodingKeys: String, CodingKey {
+        case p_challenger, p_opponent, p_title, p_format, p_starts_at, p_ends_at
+        case p_aggregation, p_metric, p_team_size, p_exercise
+    }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(p_challenger, forKey: .p_challenger)
+        try c.encode(p_opponent, forKey: .p_opponent)
+        try c.encode(p_title, forKey: .p_title)
+        try c.encode(p_format, forKey: .p_format)
+        try c.encode(p_starts_at, forKey: .p_starts_at)
+        try c.encode(p_ends_at, forKey: .p_ends_at)
+        try c.encode(p_aggregation, forKey: .p_aggregation)
+        try c.encode(p_metric, forKey: .p_metric)
+        try c.encode(p_team_size, forKey: .p_team_size)
+        try c.encode(p_exercise, forKey: .p_exercise)
+    }
 }
 
 private struct ATHLTHClubMatchResponseParams: Encodable {
@@ -2338,6 +2371,10 @@ struct ATHLTHClubMatchHubView: View {
     @State private var search = ""
     @State private var title = ""
     @State private var format = "team"
+    @State private var aggregation = "average"
+    @State private var metric = "repetitions"
+    @State private var teamSize = 3
+    @State private var exerciseID: UUID?
     @State private var startsAt = Date().addingTimeInterval(86400)
     @State private var endsAt = Date().addingTimeInterval(8 * 86400)
     @State private var loading = false
@@ -2376,6 +2413,7 @@ struct ATHLTHClubMatchHubView: View {
                         Button {
                             source = manageable.first(where: { $0.id == initialClubID })?.id ?? manageable.first?.id
                             opponent = nil; search = ""; title = ""; creationError = nil
+                            aggregation = "average"; metric = "repetitions"; teamSize = 3; exerciseID = nil
                             startsAt = Date().addingTimeInterval(86400)
                             endsAt = Date().addingTimeInterval(8 * 86400)
                             showingCreate = true
@@ -2431,6 +2469,9 @@ struct ATHLTHClubMatchHubView: View {
             }
             Text(formatTitle(proposal.format) + " · " + proposal.endsAt.formatted(date: .abbreviated, time: .omitted))
                 .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            Text(ATHLTHClubScoringRule.label(proposal.aggregation, metric: proposal.metric) +
+                 " · " + "\(proposal.teamSize) " + tr("per team", "per lag"))
+                .font(.subheadline.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.ink)
             if proposal.status == "pending" && manageable.contains(where: { $0.id == proposal.opponentClubID }) {
                 HStack {
                     Button(tr("Decline", "Avslå"), role: .destructive) { Task { await respond(proposal, decision: "declined") } }
@@ -2446,9 +2487,14 @@ struct ATHLTHClubMatchHubView: View {
                 }.font(.subheadline).disabled(saving)
             }
             if proposal.status == "accepted" {
-                Text(tr("Agreed proposal. Athlete selection and competition scoring are not available yet.",
-                        "Godkjent avtale. Deltakeruttak og resultatberegning er ikke tilgjengelig ennå."))
-                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                NavigationLink {
+                    ATHLTHClubRosterView(proposal: proposal)
+                } label: {
+                    Label(tr("Teams and rules", "Lag og regler"), systemImage: "person.3")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }.buttonStyle(.plain)
             }
         }.padding(16).athlthPlanCard()
     }
@@ -2484,6 +2530,20 @@ struct ATHLTHClubMatchHubView: View {
                     Text(tr("League", "Liga")).tag("league")
                     Text(tr("Cup", "Cup")).tag("cup")
                 }
+                Picker(tr("Scoring", "Resultatberegning"), selection: $aggregation) {
+                    Text(tr("Average", "Gjennomsnitt")).tag("average")
+                    Text(tr("Total", "Totalt")).tag("total")
+                    Text(tr("Best individual result", "Beste enkeltresultat")).tag("best")
+                }
+                Picker(tr("Metric", "Måling"), selection: $metric) {
+                    Text(tr("Time (lowest wins)", "Tid (lavest vinner)")).tag("time")
+                    Text(tr("Repetitions", "Repetisjoner")).tag("repetitions")
+                    Text(tr("Distance", "Distanse")).tag("distance")
+                    Text(tr("Weight", "Vekt")).tag("weight")
+                }
+                Stepper(tr("\(teamSize) athletes per team", "\(teamSize) utøvere per lag"),
+                        value: $teamSize, in: 2...20)
+                ATHLTHClubExerciseSelector(selection: $exerciseID)
                 DatePicker(tr("Start", "Start"), selection: $startsAt, in: Date()...)
                 DatePicker(tr("End", "Slutt"), selection: $endsAt, in: startsAt...)
                 Text(tr("Only a proposal is sent. No athlete is enrolled automatically.",
@@ -2527,7 +2587,7 @@ struct ATHLTHClubMatchHubView: View {
         do {
             let rows: [ATHLTHClubMatchProposal] = try await SupabaseEnvironment.client
                 .from("arena_club_match_proposals")
-                .select("id,challenger_club_id,opponent_club_id,challenger_name,opponent_name,title,format,starts_at,ends_at,status")
+                .select("id,challenger_club_id,opponent_club_id,challenger_name,opponent_name,title,format,starts_at,ends_at,status,aggregation,metric,team_size,exercise_id")
                 .order("created_at", ascending: false).limit(100).execute().value
             guard !Task.isCancelled, session.profile.userID == account else { return }
             proposals = rows.filter { initialClubID == nil || $0.challengerClubID == initialClubID || $0.opponentClubID == initialClubID }
@@ -2546,9 +2606,11 @@ struct ATHLTHClubMatchHubView: View {
         defer { saving = false }
         do {
             let _: UUID = try await SupabaseEnvironment.client
-                .rpc("arena_propose_club_match", params: ATHLTHClubMatchCreateParams(
+                .rpc("arena_propose_club_match_v2", params: ATHLTHClubMatchCreateParams(
                     p_challenger: source, p_opponent: opponent, p_title: title,
-                    p_format: format, p_starts_at: startsAt, p_ends_at: endsAt)).execute().value
+                    p_format: format, p_starts_at: startsAt, p_ends_at: endsAt,
+                    p_aggregation: aggregation, p_metric: metric, p_team_size: teamSize,
+                    p_exercise: exerciseID)).execute().value
             guard session.profile.userID == account else { return }
             showingCreate = false
             await reload()
@@ -2897,5 +2959,340 @@ private struct ATHLTHClubLibraryDetail: View {
                 if !Task.isCancelled, session.profile.userID == account { failed = true }
             }
         }
+    }
+}
+
+// MARK: - Club roster and captain configuration
+
+enum ATHLTHClubScoringRule {
+    static func label(_ mode: String, metric: String) -> String {
+        let name = mode == "total" ? "Totalt" : mode == "best" ? "Beste resultat" : "Gjennomsnitt"
+        let unit = metric == "time" ? "tid" : metric == "distance" ? "distanse" : metric == "weight" ? "vekt" : "repetisjoner"
+        return name + " · " + unit
+    }
+    // No partial team scores, mixed measurements or inferred missing values.
+    static func aggregate(_ values: [Double], teamSize: Int, mode: String, metric: String) -> Double? {
+        guard teamSize >= 2, values.count == teamSize, values.allSatisfy({ $0.isFinite && $0 >= 0 }),
+              ["average", "total", "best"].contains(mode),
+              ["time", "distance", "weight", "repetitions"].contains(metric),
+              metric != "time" || values.allSatisfy({ $0 > 0 }) else { return nil }
+        switch mode {
+        case "best": return metric == "time" ? values.min() : values.max()
+        case "total": return values.reduce(0, +)
+        default: return values.reduce(0, +) / Double(teamSize)
+        }
+    }
+}
+
+private struct ATHLTHClubExerciseOption: Decodable, Identifiable {
+    let id: UUID
+    let name: String
+}
+private struct ATHLTHClubExerciseSelector: View {
+    @Binding var selection: UUID?
+    @State private var query = ""
+    @State private var results: [ATHLTHClubExerciseOption] = []
+    var body: some View {
+        TextField("Søk etter bestemt øvelse (valgfritt)", text: $query)
+        Picker("Øvelse", selection: $selection) {
+            Text("Ingen bestemt øvelse").tag(UUID?.none)
+            if let selection, !results.contains(where: { $0.id == selection }) {
+                Text("Valgt øvelse").tag(Optional(selection))
+            }
+            ForEach(results) { item in Text(item.name).tag(Optional(item.id)) }
+        }
+        .task(id: query) {
+            guard query.count >= 2 else { results = []; return }
+            do {
+                try await Task.sleep(for: .milliseconds(300))
+                let rows: [ATHLTHClubExerciseOption] = try await SupabaseEnvironment.client
+                    .from("exercise_catalog").select("id,name").eq("is_published", value: true)
+                    .ilike("name", pattern: "%" + String(query.prefix(100)) + "%").limit(30).execute().value
+                if !Task.isCancelled { results = rows }
+            } catch { if !Task.isCancelled { results = [] } }
+        }
+    }
+}
+private struct ATHLTHClubCaptain: Identifiable, Decodable {
+    let id: UUID
+    let group_id: UUID
+    let user_id: UUID
+    let exercise_id: UUID?
+    let starts_at: Date
+    let ends_at: Date?
+}
+private struct ATHLTHClubCaptainParams: Encodable {
+    let p_club: UUID
+    let p_user: UUID
+    let p_exercise: UUID?
+    let p_starts: Date
+    let p_ends: Date?
+    enum CodingKeys: String, CodingKey { case p_club, p_user, p_exercise, p_starts, p_ends }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(p_club, forKey: .p_club)
+        try c.encode(p_user, forKey: .p_user)
+        try c.encode(p_exercise, forKey: .p_exercise)
+        try c.encode(p_starts, forKey: .p_starts)
+        try c.encode(p_ends, forKey: .p_ends)
+    }
+}
+private struct ATHLTHClubCaptainRemove: Encodable { let p_assignment: UUID }
+
+struct ATHLTHClubCaptainsView: View {
+    let group: CommunityGroupRecord
+    @EnvironmentObject private var groups: CommunityGroupStore
+    @EnvironmentObject private var session: AppSessionStore
+    @State private var rows: [ATHLTHClubCaptain] = []
+    @State private var selected: UUID?
+    @State private var exercise: UUID?
+    @State private var starts = Date()
+    @State private var ends = Date().addingTimeInterval(30 * 86400)
+    @State private var limited = false
+    @State private var saving = false
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            Section("Klubbens kapteiner") {
+                if rows.isEmpty { Text("Ingen kapteiner registrert").foregroundStyle(.secondary) }
+                ForEach(rows) { row in
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(name(row.user_id)).font(.headline)
+                        Text(row.exercise_id == nil ? "Generell kaptein" : "Øvelseskaptein").font(.subheadline)
+                        Text(row.starts_at.formatted(date: .abbreviated, time: .omitted) + " – " +
+                             (row.ends_at?.formatted(date: .abbreviated, time: .omitted) ?? "Fast rolle"))
+                            .font(.caption).foregroundStyle(.secondary)
+                        if groups.canManage(group) {
+                            Button("Fjern rolle", role: .destructive) { Task { await remove(row.id) } }.disabled(saving)
+                        }
+                    }
+                }
+            }
+            if groups.canManage(group) {
+                Section("Utnevn kaptein") {
+                    Picker("Medlem", selection: $selected) {
+                        Text("Velg medlem").tag(UUID?.none)
+                        ForEach(groups.members(in: group.id), id: \.userID) { member in
+                            Text(name(member.userID)).tag(Optional(member.userID))
+                        }
+                    }
+                    ATHLTHClubExerciseSelector(selection: $exercise)
+                    DatePicker("Fra", selection: $starts)
+                    Toggle("Tidsavgrenset", isOn: $limited)
+                    if limited { DatePicker("Til", selection: $ends, in: starts...) }
+                    Text("Kapteinen kan ta ut eget lag innenfor rollen, men får ikke administratorrettigheter.")
+                        .font(.footnote)
+                    Button("Utnevn kaptein") { Task { await assign() } }
+                        .disabled(saving || selected == nil || (limited && ends <= starts))
+                }
+            }
+            if let error { Text(error).foregroundStyle(.secondary) }
+        }
+        .navigationTitle("Kapteiner")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: session.profile.userID) {
+            await groups.loadGroupContent(group.id)
+            await reload()
+        }
+        .onChange(of: session.profile.userID) { _, _ in rows = []; selected = nil; exercise = nil }
+    }
+
+    private func name(_ user: UUID) -> String {
+        user == session.profile.userID ? "Deg" : groups.profileCard(for: user)?.resolvedName ?? "Klubbmedlem"
+    }
+    @MainActor private func reload() async {
+        let account = session.profile.userID
+        do {
+            let result: [ATHLTHClubCaptain] = try await SupabaseEnvironment.client
+                .from("community_group_captains").select().eq("group_id", value: group.id)
+                .order("starts_at").execute().value
+            if !Task.isCancelled, session.profile.userID == account { rows = result; error = nil }
+        } catch { if session.profile.userID == account { self.error = "Kunne ikke hente kapteiner." } }
+    }
+    @MainActor private func assign() async {
+        guard let selected, !saving, groups.canManage(group) else { return }
+        saving = true; defer { saving = false }
+        do {
+            try await SupabaseEnvironment.client.rpc("community_set_captain", params: ATHLTHClubCaptainParams(
+                p_club: group.id, p_user: selected, p_exercise: exercise, p_starts: starts,
+                p_ends: limited ? ends : nil)).execute()
+            await reload()
+        } catch { self.error = "Kunne ikke utnevne kaptein. Sjekk rettigheter og overlappende perioder." }
+    }
+    @MainActor private func remove(_ id: UUID) async {
+        guard !saving, groups.canManage(group) else { return }
+        saving = true; defer { saving = false }
+        do {
+            try await SupabaseEnvironment.client.rpc("community_remove_captain", params: ATHLTHClubCaptainRemove(p_assignment: id)).execute()
+            await reload()
+        } catch { self.error = "Kunne ikke fjerne kapteinen." }
+    }
+}
+private struct ATHLTHClubRosterRow: Decodable {
+    let club_id: UUID
+    let user_id: UUID
+    let response: String
+}
+private struct ATHLTHClubRosterLock: Decodable {
+    let club_id: UUID
+}
+private struct ATHLTHClubRosterParams: Encodable {
+    let p_match: UUID
+    let p_club: UUID
+    let p_users: [UUID]
+}
+private struct ATHLTHClubRosterRespond: Encodable {
+    let p_match: UUID
+    let p_accept: Bool
+}
+private struct ATHLTHClubRosterLockParams: Encodable {
+    let p_match: UUID
+    let p_club: UUID
+}
+
+struct ATHLTHClubRosterView: View {
+    let proposal: ATHLTHClubMatchProposal
+    @EnvironmentObject private var groups: CommunityGroupStore
+    @EnvironmentObject private var session: AppSessionStore
+    @State private var rows: [ATHLTHClubRosterRow] = []
+    @State private var locks: [ATHLTHClubRosterLock] = []
+    @State private var captains: [ATHLTHClubCaptain] = []
+    @State private var clubID: UUID?
+    @State private var selected: Set<UUID> = []
+    @State private var error: String?
+    @State private var busy = false
+    @State private var loading = true
+    private var clubs: [CommunityGroupRecord] {
+        groups.groups.filter { club in
+            (club.id == proposal.challengerClubID || club.id == proposal.opponentClubID) &&
+            (groups.canManage(club) || groups.isMember(of: club))
+        }
+    }
+    private var canSelect: Bool {
+        guard let club = clubs.first(where: { $0.id == clubID }) else { return false }
+        return groups.canManage(club) || captains.contains {
+            $0.group_id == club.id && $0.user_id == session.profile.userID &&
+            $0.starts_at <= Date() && ($0.ends_at.map { $0 > Date() } ?? true) &&
+            ($0.exercise_id == nil || $0.exercise_id == proposal.exerciseID)
+        }
+    }
+    private var isLocked: Bool { locks.contains { $0.club_id == clubID } }
+    private var editable: Bool { proposal.startsAt > Date() && !isLocked && canSelect && !loading && !busy }
+    var body: some View {
+        Form {
+            Section("Konkurranseregler") {
+                Text(ATHLTHClubScoringRule.label(proposal.aggregation, metric: proposal.metric))
+                Text("\(proposal.teamSize) utøvere per lag")
+                Text("Begge lag må ha fullt, godkjent laguttak. Ingen manglende resultater regnes som null.")
+                    .font(.footnote)
+                Text("\(locks.count) av 2 lag har låst uttaket").font(.subheadline)
+            }
+            if let own = rows.first(where: { $0.user_id == session.profile.userID }) {
+                Section("Din invitasjon") {
+                    Text(status(own.response))
+                    if !locks.contains(where: { $0.club_id == own.club_id }) && proposal.startsAt > Date() {
+                        Button("Godta lagplass") { Task { await respond(true) } }.disabled(busy)
+                        Button("Avslå lagplass", role: .destructive) { Task { await respond(false) } }.disabled(busy)
+                    }
+                }
+            }
+            if !clubs.isEmpty {
+                Section("Laguttak") {
+                    Picker("Klubb", selection: $clubID) {
+                        Text("Velg klubb").tag(UUID?.none)
+                        ForEach(clubs) { club in Text(club.name).tag(Optional(club.id)) }
+                    }
+                    if let clubID, canSelect {
+                        ForEach(groups.members(in: clubID), id: \.userID) { member in
+                            Button {
+                                if selected.contains(member.userID) { selected.remove(member.userID) }
+                                else if selected.count < proposal.teamSize { selected.insert(member.userID) }
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading) {
+                                        Text(member.userID == session.profile.userID ? "Deg" :
+                                             groups.profileCard(for: member.userID)?.resolvedName ?? "Klubbmedlem")
+                                        if let row = rows.first(where: { $0.user_id == member.userID && $0.club_id == clubID }) {
+                                            Text(status(row.response)).font(.caption).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    Spacer()
+                                    Image(systemName: selected.contains(member.userID) ? "checkmark.circle.fill" : "circle")
+                                }
+                            }.disabled(!editable)
+                        }
+                        Button("Lagre uttak og inviter") { Task { await save(clubID) } }.disabled(!editable)
+                        Button("Lås godkjent lag") { Task { await lock(clubID) } }
+                            .disabled(!editable || selected.count != proposal.teamSize ||
+                                      Set(rows.filter { $0.club_id == clubID && $0.response == "accepted" }.map(\.user_id)) != selected)
+                    }
+                }
+            }
+            Section("Konkurranse") {
+                Text("Laguttak og regler er klare for Arena-integrasjon. Selve konkurransen og godkjente lagresultater kan ikke startes fra dette kortet ennå.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            if loading { ProgressView() }
+            if let error { Text(error).foregroundStyle(.secondary) }
+        }
+        .navigationTitle("Lag og regler")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: session.profile.userID) {
+            clubID = clubs.first?.id
+            await reload()
+        }
+        .task(id: clubID) {
+            if let clubID { await groups.loadGroupContent(clubID) }
+            selected = Set(rows.filter { $0.club_id == clubID }.map(\.user_id))
+        }
+        .onChange(of: session.profile.userID) { _, _ in rows = []; locks = []; captains = []; selected = []; clubID = nil }
+        .refreshable { await reload() }
+    }
+    private func status(_ value: String) -> String {
+        value == "accepted" ? "Godtatt" : value == "declined" ? "Avslått" : "Venter på svar"
+    }
+    @MainActor private func reload() async {
+        let account = session.profile.userID
+        loading = true; defer { if session.profile.userID == account { loading = false } }
+        do {
+            async let roster: [ATHLTHClubRosterRow] = SupabaseEnvironment.client
+                .from("arena_club_match_roster").select("club_id,user_id,response").eq("match_id", value: proposal.id).execute().value
+            async let locked: [ATHLTHClubRosterLock] = SupabaseEnvironment.client
+                .from("arena_club_match_locks").select("club_id").eq("match_id", value: proposal.id).execute().value
+            async let captainRows: [ATHLTHClubCaptain] = SupabaseEnvironment.client
+                .from("community_group_captains").select().in("group_id", values: [proposal.challengerClubID, proposal.opponentClubID]).execute().value
+            let (r,l,c) = try await (roster,locked,captainRows)
+            guard !Task.isCancelled, session.profile.userID == account else { return }
+            rows = r; locks = l; captains = c
+            selected = Set(r.filter { $0.club_id == clubID }.map(\.user_id)); error = nil
+        } catch { if session.profile.userID == account { self.error = "Kunne ikke hente laguttaket." } }
+    }
+    @MainActor private func save(_ id: UUID) async {
+        guard editable else { return }
+        busy = true; defer { busy = false }
+        do {
+            try await SupabaseEnvironment.client.rpc("arena_set_club_roster", params:
+                ATHLTHClubRosterParams(p_match: proposal.id, p_club: id, p_users: Array(selected))).execute()
+            await reload()
+        } catch { self.error = "Kunne ikke lagre uttaket. Sjekk medlemskap og lagstørrelse." }
+    }
+    @MainActor private func respond(_ accept: Bool) async {
+        guard !busy else { return }
+        busy = true; defer { busy = false }
+        do {
+            try await SupabaseEnvironment.client.rpc("arena_respond_club_roster", params:
+                ATHLTHClubRosterRespond(p_match: proposal.id, p_accept: accept)).execute()
+            await reload()
+        } catch { self.error = "Kunne ikke svare på laginvitasjonen." }
+    }
+    @MainActor private func lock(_ id: UUID) async {
+        guard editable else { return }
+        busy = true; defer { busy = false }
+        do {
+            try await SupabaseEnvironment.client.rpc("arena_lock_club_roster", params:
+                ATHLTHClubRosterLockParams(p_match: proposal.id, p_club: id)).execute()
+            await reload()
+        } catch { self.error = "Alle lagplasser må være godkjent før laget kan låses." }
     }
 }
