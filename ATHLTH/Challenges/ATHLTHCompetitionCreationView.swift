@@ -646,19 +646,28 @@ struct ATHLTHCompetitionCreationView: View {
         .athlthTrainEditorialCard()
     }
 
+    /// Reflect edits in the same photo card as the original competition chooser.
+    private var competitionArtworkPreview: some View {
+        let count = chosenIDs.count + 1
+        let participantText = format == .duel
+            ? "\(count) av 2 deltakere" : "\(count) deltakere"
+        let exerciseText = ruleDraft.map { draft in
+            "\(draft.exerciseCount) konkurranseøvelser"
+        } ?? "Ingen øvelser valgt ennå"
+        return ATHLTHCompetitionEntryView.compactArtworkCard(
+            artwork: ATHLTHCompetitionEntryView.artworkName(for: format),
+            participants: format.title + " · " + participantText,
+            symbol: format.symbol,
+            title: effectiveTitle,
+            subtitle: format.subtitle + "\n" + exerciseText,
+            showsArrow: false
+        )
+        .accessibilityIdentifier("athlth-competition-setup-artwork")
+    }
+
     private var detailsCard: some View {
         VStack(alignment: .leading, spacing: 15) {
-            HStack(spacing: 12) {
-                Image(systemName: format.symbol).font(.title2)
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                    .frame(width: 48, height: 48)
-                    .background(ATHLTHTrainDesign.paleGold, in: RoundedRectangle(cornerRadius: 14))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("KONKURRANSEFORM").font(ATHLTHTrainDesign.cardEyebrow).tracking(1.2)
-                        .foregroundStyle(ATHLTHTrainDesign.bronze)
-                    Text(format.title).font(ATHLTHTrainDesign.cardTitle)
-                }
-            }
+            competitionArtworkPreview
             Divider()
             Text("Navn på konkurransen").font(ATHLTHTrainDesign.rowTitle)
             TextField("", text: $competitionTitle, prompt: Text(suggestedTitle).foregroundStyle(ATHLTHTrainDesign.secondary))
