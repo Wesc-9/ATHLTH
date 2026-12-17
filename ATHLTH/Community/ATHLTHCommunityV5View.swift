@@ -1433,10 +1433,13 @@ struct ATHLTHClubsHubView: View {
     let nearby: Bool
     @State private var requestedNearby = false
 
-    init(showsNavigationBack: Bool = false, startInDiscovery: Bool = false, nearby: Bool = false) {
+    init(showsNavigationBack: Bool = false, startInDiscovery: Bool = false, nearby: Bool = false,
+         initialQuery: String = "") {
         self.nearby = nearby
         self.showsNavigationBack = showsNavigationBack
-        _discovery = State(initialValue: startInDiscovery)
+        _discovery = State(initialValue: startInDiscovery || !initialQuery.isEmpty)
+        _query = State(initialValue: initialQuery)
+        _searchExpanded = State(initialValue: !initialQuery.isEmpty)
     }
     @EnvironmentObject private var groups: CommunityGroupStore
     @EnvironmentObject private var session: AppSessionStore
@@ -1553,7 +1556,7 @@ struct ATHLTHClubsHubView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                hubActions
+                if !showsNavigationBack || !adminRequests.isEmpty { hubActions }
                 Picker(tr("Club section", "Klubbseksjon"), selection: $discovery) {
                     Text(tr("My clubs", "Mine klubber")).tag(false)
                     Text(tr("Discover", "Utforsk")).tag(true)
@@ -1589,6 +1592,19 @@ struct ATHLTHClubsHubView: View {
         .navigationTitle(tr("Clubs", "Klubber"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(showsNavigationBack ? .visible : .hidden, for: .navigationBar)
+        .toolbar {
+            if showsNavigationBack {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showCreate = true } label: {
+                        Image(systemName: "plus").font(.headline)
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel(tr("Create club", "Opprett klubb"))
+                    .accessibilityIdentifier("athlth-create-club")
+                }
+            }
+        }
         .sheet(isPresented: $showCreate, onDismiss: {
             Task { await groups.refresh(force: true) }
         }) {
@@ -1697,14 +1713,16 @@ struct ATHLTHClubsHubView: View {
                 }.buttonStyle(.plain)
                 .accessibilityLabel(tr("Membership requests", "Medlemsforespørsler"))
             }
-            Button { showCreate = true } label: {
-                Label(tr("Create club", "Opprett klubb"), systemImage: "plus")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    .padding(.horizontal, 12).frame(minHeight: 44)
-                    .background(ATHLTHPlanDesign.selectedSurface, in: Capsule())
-            }.buttonStyle(.plain)
-            .accessibilityIdentifier("athlth-create-club")
+            if !showsNavigationBack {
+                Button { showCreate = true } label: {
+                    Label(tr("Create club", "Opprett klubb"), systemImage: "plus")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .padding(.horizontal, 12).frame(minHeight: 44)
+                        .background(ATHLTHPlanDesign.selectedSurface, in: Capsule())
+                }.buttonStyle(.plain)
+                .accessibilityIdentifier("athlth-create-club")
+            }
         }
     }
 
@@ -2140,35 +2158,33 @@ struct ATHLTHClubsHubView: View {
         NavigationLink {
             CommunityGroupDetailView(group: club)
         } label: {
-            VStack(alignment: .leading, spacing: 11) {
-                ATHLTHArtworkImage(reference: club.headerImageURL ?? club.imageURL,
-                                   fallbackAssetName: "CommunityClubsHero", maxPixelSize: 500)
-                    .athlthBoundedFill()
-                    .frame(height: 96)
-                    .frame(maxWidth: .infinity)
-                    .clipped()
-                    .clipShape(RoundedRectangle(cornerRadius: 13))
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(status).font(.caption.weight(.semibold))
-                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        Text(club.name).font(.headline)
-                            .foregroundStyle(ATHLTHPlanDesign.ink)
-                        if !club.locationName.isEmpty {
-                            Label(club.locationName, systemImage: "mappin")
-                                .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        }
-                        if !club.summary.isEmpty {
-                            Text(club.summary).font(.caption)
-                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(2)
-                        }
+            HStack(spacing: 12) {
+                Group {
+                    if let artwork = club.imageURL ?? club.headerImageURL {
+                        ATHLTHArtworkImage(reference: artwork, fallbackAssetName: "CommunityClubsHero", maxPixelSize: 240)
+                            .athlthBoundedFill()
+                    } else {
+                        Image(systemName: "shield.lefthalf.filled")
+                            .font(.title2).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(ATHLTHPlanDesign.selectedSurface)
                     }
-                    Spacer(minLength: 2)
-                    Image(systemName: "chevron.right")
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                }.frame(width: 70, height: 70).clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(club.name).font(.headline).foregroundStyle(ATHLTHPlanDesign.ink)
+                    Text(status).font(.caption.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    if !club.locationName.isEmpty {
+                        Label(club.locationName, systemImage: "mappin")
+                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                    if !club.summary.isEmpty {
+                        Text(club.summary).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(2)
+                    }
                 }
-            }
-            .padding(12).athlthPlanCard()
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(ATHLTHPlanDesign.accentInk)
+            }.padding(12).athlthPlanCard(radius: 16)
         }.buttonStyle(.plain)
     }
 
