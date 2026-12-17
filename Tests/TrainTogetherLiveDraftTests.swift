@@ -4,6 +4,30 @@ import XCTest
 @testable import ATHLTH
 
 final class TrainTogetherLiveDraftTests: XCTestCase {
+    func testPreparationAvatarOnlyUsesConfirmedMilestones() {
+        var marker = ATHLTHLobbyTrackMarker(id: UUID(), name: "Guest", profile: nil, accepted: false)
+        XCTAssertEqual(marker.preparationStage, 0)
+        marker.approvedForStart = true
+        marker.readyForStart = true
+        XCTAssertEqual(marker.preparationStage, 0)
+        marker = ATHLTHLobbyTrackMarker(id: marker.id, name: marker.name, profile: nil, accepted: true)
+        XCTAssertEqual(marker.preparationStage, 1)
+        marker.readyForStart = true
+        XCTAssertEqual(marker.preparationStage, 1)
+        marker.approvedForStart = true
+        marker.readyForStart = false
+        XCTAssertEqual(marker.preparationStage, 2)
+        marker.readyForStart = true
+        XCTAssertEqual(marker.preparationStage, 3)
+    }
+
+    func testCancelledLobbyOverridesAllPreparationAndExecutionStates() {
+        XCTAssertEqual(ATHLTHLobbyPhase.resolve(total: 2, accepted: 2, approved: 2, ready: 2,
+            started: true, training: true, completed: false, cancelled: true), .cancelled)
+        XCTAssertEqual(ATHLTHLobbyPhase.resolve(total: 2, accepted: 2, approved: 0, ready: 0,
+            started: false, training: false, completed: false, cancelled: true), .cancelled)
+    }
+
     func testLiveSamplesExpireAndRecoverWithoutNewScreen() {
         let now = Date()
         var marker = ATHLTHLobbyTrackMarker(id: UUID(), name: "A", profile: nil, accepted: true)
