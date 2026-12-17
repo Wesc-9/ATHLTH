@@ -4,6 +4,30 @@ import XCTest
 @testable import ATHLTH
 
 final class TrainTogetherLiveDraftTests: XCTestCase {
+    func testRecipeReviewMarksOnlyDifferentSourcePositionsAndRemovedSteps() {
+        let before = ATHLTHLobbyRecipeReview(revision: 1, fingerprints: ["a", "b", "c"])
+        let updated = ATHLTHLobbyRecipeReview(revision: 2, fingerprints: ["a", "d"])
+        let result = updated.changes(from: before)
+        XCTAssertEqual(result.indices, Set([1]))
+        XCTAssertEqual(result.removed, 1)
+        XCTAssertTrue(updated.changes(from: nil).indices.isEmpty)
+        XCTAssertTrue(updated.changes(from: updated).indices.isEmpty)
+        let added = ATHLTHLobbyRecipeReview(revision: 3, fingerprints: ["a", "d", "e"])
+        XCTAssertEqual(added.changes(from: updated).indices, Set([2]))
+    }
+
+    func testLobbyReadCursorIsIsolatedByAccountRoomAndKind() {
+        let a = UUID(), b = UUID(), room = UUID()
+        let time = Date(timeIntervalSince1970: 1_000)
+        let key = ATHLTHLobbyReadCursor.key(room: room, viewer: a, competition: false)
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        ATHLTHLobbyReadCursor.markRead(room: room, viewer: a, competition: false, through: time)
+        ATHLTHLobbyReadCursor.markRead(room: room, viewer: a, competition: false, through: time.addingTimeInterval(-1))
+        XCTAssertEqual(ATHLTHLobbyReadCursor.lastRead(room: room, viewer: a, competition: false), time)
+        XCTAssertEqual(ATHLTHLobbyReadCursor.lastRead(room: room, viewer: b, competition: false).timeIntervalSince1970, 0)
+        XCTAssertEqual(ATHLTHLobbyReadCursor.lastRead(room: room, viewer: a, competition: true).timeIntervalSince1970, 0)
+    }
+
     func testPreparationAvatarOnlyUsesConfirmedMilestones() {
         var marker = ATHLTHLobbyTrackMarker(id: UUID(), name: "Guest", profile: nil, accepted: false)
         XCTAssertEqual(marker.preparationStage, 0)
