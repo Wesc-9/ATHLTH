@@ -1399,6 +1399,16 @@ private struct HomeFriendQuickActionsPopover: View {
     }
 }
 
+enum ATHLTHHomeSocialFeedPolicy {
+    static func includes(_ activity: SocialActivityRecord, owner: UUID?,
+                         mutualFriends: Set<UUID>, excluded: Set<UUID>) -> Bool {
+        guard let owner, activity.actorID != owner,
+              mutualFriends.contains(activity.actorID), !excluded.contains(activity.actorID),
+              ["friends", "public"].contains(activity.visibility) else { return false }
+        return ["workout", "personal_record", "trophy", "goal"].contains(activity.kind)
+    }
+}
+
 /// Home shows the authorized social feed, not the user's private workout history.
 struct HomePersonalRecentActivitySection: View {
     @EnvironmentObject private var session: AppSessionStore
@@ -1419,22 +1429,22 @@ struct HomePersonalRecentActivitySection: View {
     private func project(_ feed: [SocialFeedItem]) {
         guard let accountID else { items = []; owner = nil; return }
         if owner != accountID { visibleLimit = 6; owner = accountID }
+        let mutual = social.followingIDs.intersection(social.followerIDs)
+        let excluded = social.mutedUserIDs.union(social.blockedUsers.map { $0.profile.userID })
         var seen = Set<UUID>()
         let updated = feed.filter { item in
-            item.actor.userID != accountID &&
-            social.isMutualFollow(item.actor.userID) &&
-            !social.isMuted(item.actor.userID) &&
-            !social.blockedUsers.contains(where: { $0.profile.userID == item.actor.userID }) &&
-            ["workout", "personal_record", "trophy", "goal"].contains(item.activity.kind) &&
+            item.actor.userID == item.activity.actorID &&
+            ATHLTHHomeSocialFeedPolicy.includes(item.activity, owner: accountID, mutualFriends: mutual, excluded: excluded) &&
             seen.insert(item.id).inserted
         }.sorted { $0.activity.createdAt > $1.activity.createdAt }
         if items != updated { items = updated }
     }
 
     var body: some View {
-        let authorized = owner == accountID && accountID != nil ? items.filter { item in
-            social.isMutualFollow(item.actor.userID) && !social.isMuted(item.actor.userID) &&
-                !social.blockedUsers.contains(where: { blocked in blocked.profile.userID == item.actor.userID })
+        let mutual = social.followingIDs.intersection(social.followerIDs)
+        let excluded = social.mutedUserIDs.union(social.blockedUsers.map { $0.profile.userID })
+        let authorized = owner == accountID && accountID != nil ? items.filter {
+            ATHLTHHomeSocialFeedPolicy.includes($0.activity, owner: accountID, mutualFriends: mutual, excluded: excluded)
         } : []
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -1486,7 +1496,7 @@ struct HomePersonalRecentActivitySection: View {
             items = []; owner = nil; visibleLimit = 6
             project(social.feed)
         }
-        .onChange(of: social.mutualFollows.map(\.userID)) { _, _ in project(social.feed) }
+        .onChange(of: social.followingIDs.intersection(social.followerIDs)) { _, _ in project(social.feed) }
         .onChange(of: social.mutedUserIDs) { _, _ in project(social.feed) }
         .onChange(of: social.blockedUsers.map { $0.profile.userID }) { _, _ in project(social.feed) }
         .onReceive(social.$feed.removeDuplicates().receive(on: DispatchQueue.main)) { _ in
@@ -1498,6 +1508,9 @@ struct HomePersonalRecentActivitySection: View {
         let item: SocialFeedItem
         let viewerID: UUID?
         @EnvironmentObject private var social: SocialStore
+        nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.item == rhs.item && lhs.viewerID == rhs.viewerID
+        }
         private var isWorkout: Bool { item.activity.kind == "workout" }
         private var activity: WorkoutActivity { HomeFollowingWorkoutPresentation.activity(for: item) }
         private var caption: String? {
@@ -1839,7 +1852,8 @@ private struct HomeCompactActivityEngagementRow:
             .disabled(current == nil)
 
             Spacer(minLength: 0)
-            if showsShare, let current {
+            // A friends-only post must not be forwarded to an external app.
+            if showsShare, let current, current.activity.visibility == "public" {
                 ShareLink(item: current.activity.title) {
                     Image(systemName: "square.and.arrow.up")
                         .foregroundStyle(ATHLTHTheme.mutedText)
