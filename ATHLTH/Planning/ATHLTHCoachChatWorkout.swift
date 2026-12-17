@@ -963,7 +963,9 @@ enum ATHLTHCoachChatWorkoutFactory {
                 // Reserve useful preparation and closing time. The same set,
                 // repetition and rest prescription drives both this selection
                 // estimate and the executable recipe below.
-                let limit = fullBody ? (experienced ? 8 : 8) : broad ? (experienced ? 8 : 7) : (experienced ? 6 : 5)
+                let isolatedArmFocus = groups == [.biceps] || groups == [.triceps]
+                let limit = isolatedArmFocus ? max(3, required.count) :
+                    fullBody ? 8 : broad ? (experienced ? 8 : 7) : (experienced ? 6 : 5)
                 let eligibleCount = min(available, limit)
                 let budget = Double(intake.minutes * 60 - 480)
                 var estimated = 0.0
@@ -1118,15 +1120,24 @@ enum ATHLTHCoachChatWorkoutFactory {
                         blocks, minutes: intake.minutes, reserveSeconds: reserve,
                         allowThirdSet: experienced && level != .easy)
                     guard !blocks.isEmpty else { return [] }
-                    blocks = ATHLTHUniversalCoachPolicy.fitLongStrengthSession(
-                        blocks, minutes: intake.minutes, fullBody: intake.focus == .fullBody && groups.isEmpty)
-                } else {
-                    blocks = ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation(blocks, minutes: intake.minutes)
                 }
+                blocks = ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation(blocks, minutes: intake.minutes)
                 guard let prepared = ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
                     blocks, kind: .strength, include: false, skip: false,
                     maximumMinutes: intake.minutes) else { return [] }
                 blocks = prepared
+                if intake.minutes >= 45,
+                   let used = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) {
+                    let finish = min(180, floor((Double(intake.minutes * 60) - used) / 30) * 30)
+                    if finish >= 120 {
+                        blocks.append(WorkoutTemplateBlock(sequence: blocks.count + 1, kind: .note,
+                            title: ATHLTHLocalization.choose(english: "Easy cooldown", norwegian: "Rolig avslutning"),
+                            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: finish,
+                            targetWeightKilograms: nil, loadNote: nil,
+                            notes: ATHLTHLocalization.choose(english: "Relax, move comfortably and gradually lower effort.",
+                                norwegian: "Senk intensiteten gradvis og beveg deg rolig."), phase: .cooldown))
+                    }
+                }
             }
             if method != .traditional {
                 let stations = blocks.filter { $0.kind == .exercise }

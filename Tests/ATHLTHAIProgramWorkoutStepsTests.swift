@@ -219,6 +219,20 @@ final class ATHLTHAIProgramWorkoutStepsTests: XCTestCase {
         XCTAssertEqual(skipped.map(\.exerciseID), [first.exerciseID,second.exerciseID])
         XCTAssertEqual(skipped.map(\.setCount), [3,3])
     }
+    @MainActor
+    func testReviewedBicepsFamiliesDistinguishShoulderPositions() {
+        let incline = ATHLTHUniversalCoachPolicy.strengthProfile(sourceIdentifier: "incline-db-curl")
+        let preacher = ATHLTHUniversalCoachPolicy.strengthProfile(sourceIdentifier: "preacher-curl")
+        let neutral = ATHLTHUniversalCoachPolicy.strengthProfile(sourceIdentifier: "hammer-curl")
+        XCTAssertNotNil(incline)
+        XCTAssertNotNil(preacher)
+        XCTAssertNotNil(neutral)
+        XCTAssertNotEqual(incline?.family, preacher?.family)
+        XCTAssertNotEqual(incline?.family, neutral?.family)
+        XCTAssertEqual(incline?.compound, false)
+    }
+
+    @MainActor
     func testFocusedCoachCoverageRecognizesRhomboidsAndRejectsUnrelatedWorkingMuscles() {
         XCTAssertEqual(ATHLTHUniversalCoachPolicy.selectedMuscleMatches("rhomboids", groups: ["Back", "Chest"]), ["Back"])
         XCTAssertTrue(ATHLTHUniversalCoachPolicy.selectedMuscleMatches("quadriceps gluteus maximus", groups: ["Back", "Chest"]).isEmpty)

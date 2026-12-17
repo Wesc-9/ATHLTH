@@ -526,7 +526,9 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
 
         intake.method = .traditional
         let traditional = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries).first)
-        XCTAssertEqual(traditional.workout.resolvedWorkoutBlocks.filter { $0.kind == .exercise }.count, 4)
+        XCTAssertEqual(traditional.workout.resolvedWorkoutBlocks.filter {
+            $0.kind == .exercise && $0.resolvedPhase == .main
+        }.count, 4)
         intake.method = .emom
         XCTAssertTrue(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries).isEmpty)
         intake.method = .amrap

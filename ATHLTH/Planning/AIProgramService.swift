@@ -216,7 +216,11 @@ enum ATHLTHUniversalCoachPolicy {
         add("vertical-push", true, ["dumbbell-shoulder-press", "overhead-press", "seated-dumbbell-press", "arnold-press", "landmine-press", "single-arm-machine-shoulder-press"])
         add("lateral-deltoid", false, ["lateral-raise", "single-arm-plate-loaded-lateral-raise"])
         add("rear-deltoid", false, ["rear-delt-fly", "cable-reverse-fly", "face-pull"])
-        add("elbow-flexion", false, ["barbell-curl", "dumbbell-curl", "bayesian-curl", "incline-db-curl", "preacher-curl"])
+        add("elbow-flexion", false, ["barbell-curl", "dumbbell-curl"])
+        // Different shoulder positions and resistance profiles are distinct
+        // programming options, not proof of selective biceps-head isolation.
+        add("elbow-flexion-shoulder-extended", false, ["bayesian-curl", "incline-db-curl"])
+        add("elbow-flexion-shoulder-flexed", false, ["preacher-curl"])
         add("pronated-elbow-flexion", false, ["reverse-curl"])
         add("neutral-elbow-flexion", false, ["hammer-curl", "incline-hammer-curl", "single-arm-hammer-curl"])
         add("overhead-elbow-extension", false, ["overhead-triceps-extension", "overhead-tricep-extension", "barbell-overhead-extension", "single-arm-dumbbell-overhead-tricep-extension"])
@@ -3155,11 +3159,13 @@ final class AIProgramService {
             let narrowDirectLimit = weeklyTarget >= 5 ? 1 : 2
             let requestedMuscles = selectedMuscleGroups.subtracting(["Full body"])
             let explicitMuscles = (composeSingleWorkout || hasSpecificMuscleGoal) && !selectedMuscleGroups.contains("Full body") && !requestedMuscles.isEmpty
+            let isolatedArmFocus = composeSingleWorkout &&
+                (requestedMuscles == ["Biceps"] || requestedMuscles == ["Triceps"])
             let maximumExercises = composeSingleWorkout && minutes >= 45
                 ? ATHLTHUniversalCoachPolicy.singleSessionStrengthExerciseCount(minutes: minutes,
                     fullBody: !explicitMuscles && (!sessionFocus.isSpecific || sessionFocus == .fullBody),
                     broadFocus: requestedMuscles.count >= 2 || sessionFocus == .upperBody || sessionFocus == .lowerBody,
-                    available: eligible.count)
+                    available: isolatedArmFocus ? min(3, eligible.count) : eligible.count)
                 : (hasSpecificMuscleGoal && targetMuscles.count == 1
                     ? min(normalMaximum, narrowDirectLimit + (includesComplementaryTraining ? 2 : 0)) : normalMaximum)
             let profiles: [ATHLTHCoachSessionFocus] = explicitMuscles ? [.strength] :
