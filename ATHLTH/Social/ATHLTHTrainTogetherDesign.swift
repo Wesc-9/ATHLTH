@@ -640,26 +640,41 @@ struct ATHLTHLobbyStatusCard: View {
             ForEach(Array(stages.enumerated()), id: \.offset) { index, label in
                 let people = markers.filter { $0.preparationStage == index }
                 VStack(spacing: 5) {
-                    HStack(spacing: 2) {
-                        ForEach(Array(people.prefix(2))) { marker in
-                            preparationAvatar(marker)
-                        }
-                        if people.count > 2 {
-                            Text("+\(people.count - 2)").font(.caption2.weight(.semibold))
-                        }
-                    }
-                    .frame(height: 32)
                     ZStack {
                         Rectangle()
                             .fill(index <= common ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.outline)
                             .frame(height: 2)
-                        Circle()
-                            .fill(index <= common ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.surface)
-                            .frame(width: 13, height: 13)
-                            .overlay {
-                                Circle().strokeBorder(ATHLTHTrainTogetherDesign.accent.opacity(0.7), lineWidth: 1)
+                        if people.isEmpty {
+                            Circle()
+                                .fill(index <= common ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.surface)
+                                .frame(width: 13, height: 13)
+                                .overlay {
+                                    Circle().strokeBorder(ATHLTHTrainTogetherDesign.accent.opacity(0.7), lineWidth: 1)
+                                }
+                        } else {
+                            // Avatars replace the milestone dot on the track.
+                            // Overlap only slightly when two people share a stage.
+                            HStack(spacing: -7) {
+                                ForEach(Array(people.prefix(2))) { marker in
+                                    preparationAvatar(marker)
+                                }
+                                if people.count > 2 {
+                                    Text("+\(people.count - 2)")
+                                        .font(.caption2.weight(.semibold))
+                                        .monospacedDigit()
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.6)
+                                        .frame(width: 26, height: 26)
+                                        .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                                        .background(ATHLTHTrainTogetherDesign.surface, in: Circle())
+                                        .overlay {
+                                            Circle().strokeBorder(ATHLTHTrainTogetherDesign.outline, lineWidth: 1)
+                                        }
+                                }
                             }
+                        }
                     }
+                    .frame(height: 30)
                     Text(label).font(.caption2.weight(index <= common ? .semibold : .regular))
                         .foregroundStyle(index <= common ? ATHLTHTrainTogetherDesign.accent : .secondary)
                         .multilineTextAlignment(.center)
