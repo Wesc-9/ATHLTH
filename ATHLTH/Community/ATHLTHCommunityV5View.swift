@@ -3300,7 +3300,16 @@ struct ATHLTHClubRosterView: View {
                 : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
             layout {
                 pitch
-                captainRail
+                if let club = clubs.first(where: { $0.id == clubID }), groups.canManage(club) {
+                    NavigationLink {
+                        ATHLTHClubCaptainsView(group: club)
+                    } label: {
+                        captainRail
+                    }.buttonStyle(.plain)
+                    .accessibilityHint("Åpne kapteinsroller")
+                } else {
+                    captainRail
+                }
             }
             HStack(spacing: 12) {
                 Label("Godtatt", systemImage: "checkmark.circle.fill")
