@@ -4449,6 +4449,8 @@ final class SocialStore: ObservableObject {
             if let name = workout.sportName { metadata["sport_name"] = name }
         }
         if let title = workout.reviewTitleOverride { metadata["custom_workout_title"] = title }
+        // Share activity environment only, never a private route or coordinates.
+        if let indoor = workout.isIndoor { metadata["is_indoor"] = String(indoor) }
         metadata["duration_seconds"] =
             String(
                 max(

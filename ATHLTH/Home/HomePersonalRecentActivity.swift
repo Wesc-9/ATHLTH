@@ -617,16 +617,6 @@ private enum HomeActivityStreamBuilder {
 
 // MARK: - Home section
 
-private struct HomeRecentActivityRevision:
-    Hashable {
-    let strengthCount: Int
-    let strengthFirstID: UUID?
-    let strengthFirstEnd: Date?
-    let phoneCount: Int
-    let phoneFirstID: UUID?
-    let phoneFirstEnd: Date?
-}
-
 // Small, low-cost Home presence strip. Uses the same server-authorized
 // mutual-follow status and avatar indicators as the rest of ATHLTH.
 enum ATHLTHFriendsStripLayout {
@@ -1507,12 +1497,22 @@ struct HomePersonalRecentActivitySection: View {
     private struct HomeSocialActivityCard: View, Equatable {
         let item: SocialFeedItem
         let viewerID: UUID?
+        @EnvironmentObject private var social: SocialStore
         private var isWorkout: Bool { item.activity.kind == "workout" }
         private var activity: WorkoutActivity { HomeFollowingWorkoutPresentation.activity(for: item) }
         private var caption: String? {
             guard let value = item.activity.metadata?["caption"] ?? item.activity.metadata?["note"],
                   !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             return value
+        }
+
+        private func likeIfNeeded() {
+            guard let viewerID, social.currentUserID == viewerID,
+                  social.isMutualFollow(item.actor.userID), !social.isMuted(item.actor.userID),
+                  !social.blockedUsers.contains(where: { $0.profile.userID == item.actor.userID }),
+                  !social.pendingReactionIDs.contains(item.id),
+                  !item.reactions.contains(where: { $0.userID == viewerID && $0.reaction == .heart }) else { return }
+            Task { await social.setReaction(activityID: item.id, reaction: .heart) }
         }
 
         var body: some View {
@@ -1549,6 +1549,9 @@ struct HomePersonalRecentActivitySection: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(ATHLTHTheme.primaryText)
                             .lineLimit(2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .onTapGesture(count: 2) { likeIfNeeded() }
                         if let caption {
                             Text(caption).font(.subheadline).lineLimit(3)
                                 .foregroundStyle(ATHLTHTheme.primaryText)
@@ -1652,87 +1655,6 @@ struct HomePersonalRecentActivitySection: View {
             .accessibilityElement(children: .combine)
         }
     }
-
-    /// Activity stays left; actual recorded metrics move to the right.
-    /// The same information layout is used for my posts and friends' posts.
-    private struct HomeRecentActivityMetricLine: View {
-        let title: String
-        let activity: WorkoutActivity
-        let distanceMeters: Double?
-        let durationSeconds: TimeInterval?
-        let exerciseCount: Int?
-        let volumeKilograms: Double?
-
-        var body: some View {
-            VStack(alignment: .trailing, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                         ? HomeRecentCardFormat.activity(activity) : title)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(ATHLTHTheme.primaryText)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .layoutPriority(1)
-
-                    Spacer(minLength: 4)
-
-                    HStack(spacing: 9) {
-                        if let distanceMeters, distanceMeters > 0,
-                           distanceMeters.isFinite {
-                            metric(
-                                HomeRecentCardFormat.distance(distanceMeters),
-                                symbol: "point.topleft.down.to.point.bottomright.curvepath"
-                            )
-                        }
-                        if let exerciseCount, exerciseCount > 0,
-                           activity == .strength {
-                            metric(
-                                "\(exerciseCount) " + ATHLTHLocalization.choose(
-                                    english: "exercises", norwegian: "øvelser"
-                                ),
-                                symbol: "dumbbell"
-                            )
-                        }
-                        if let durationSeconds, durationSeconds > 0,
-                           durationSeconds.isFinite {
-                            metric(
-                                HomeRecentCardFormat.duration(durationSeconds),
-                                symbol: "clock"
-                            )
-                        }
-                    }
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(ATHLTHTheme.primaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                }
-
-                if activity == .strength,
-                   let volumeKilograms, volumeKilograms > 0,
-                   volumeKilograms.isFinite {
-                    metric(
-                        HomeRecentCardFormat.volume(volumeKilograms),
-                        symbol: "scalemass"
-                    )
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(ATHLTHTheme.mutedText)
-                }
-                // Do not append the free-form summary: it repeats distance
-                // and duration already shown in the structured metric row.
-            }
-            .frame(maxWidth: .infinity, alignment: .trailing)
-        }
-
-        private func metric(_ value: String, symbol: String) -> some View {
-            Label(value, systemImage: symbol)
-                .labelStyle(.titleAndIcon)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .accessibilityElement(children: .combine)
-        }
-    }
-
-
 
 }
 

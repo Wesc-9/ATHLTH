@@ -1628,7 +1628,10 @@ struct ATHLTHHomeView: View {
                         }
                     )
 
-                    // Reuse the same mutual-follow strip, with one compact row.
+                    homeQuickStartAndCalendar
+
+                    // Training is the first task; social presence and
+                    // invitations are immediately below the training tools.
                     AnyView(HomeActiveFriendsStrip(
                         isActive: isActive,
                         showsFriendsOnlyHeading: true,
@@ -1636,8 +1639,6 @@ struct ATHLTHHomeView: View {
                     ))
 
                     homeSocialStatusStrip
-
-                    homeQuickStartAndCalendar
 
                     HomePersonalRecentActivitySection()
                 }
