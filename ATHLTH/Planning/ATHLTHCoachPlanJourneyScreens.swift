@@ -175,19 +175,16 @@ struct ATHLTHCoachPlanDraftScreen: View {
     var goalAdvice: [String] = []
     var onReviewChoices: (() -> Void)? = nil
     let onEditWorkout: (Int, Int, Int) -> Void
-    let onRegenerate: () -> Void
-    let onApprove: () -> Void
 
     private struct ExerciseSelection: Identifiable {
         let id = UUID()
         let block: WorkoutTemplateBlock
     }
     @State private var selectedExercise: ExerciseSelection?
-
-    private let ink = ATHLTHTrainDesign.ink
-    private let muted = ATHLTHTrainDesign.secondary
-    private let bronze = ATHLTHTrainDesign.bronze
-    private let canvas = ATHLTHTrainDesign.canvas
+    @State private var showingAdvice = false
+    private var ink: Color { ATHLTHPlanDesign.ink }
+    private var muted: Color { ATHLTHPlanDesign.secondaryInk }
+    private var bronze: Color { ATHLTHPlanDesign.accentInk }
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -198,142 +195,140 @@ struct ATHLTHCoachPlanDraftScreen: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            HStack {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(tr("FROM ATHLTH COACH", "FORSLAG FRA COACH"))
-                        .font(.system(size: 10, weight: .semibold))
-                        .tracking(2).foregroundStyle(muted)
-                    Text(tr("Your training plan", "Din treningsplan"))
-                        .font(.system(size: 29, weight: .regular, design: .serif))
-                        .foregroundStyle(ink)
-                }
-                Spacer()
-                Image(systemName: "sparkles")
-                    .font(.system(size: 21)).foregroundStyle(bronze)
-            }
-
-            Text(draft.summary)
-                .font(.system(size: 12))
-                .foregroundStyle(muted)
-                .fixedSize(horizontal: false, vertical: true)
-
-            HStack(spacing: 7) {
-                summary(tr("Weeks", "Uker"), "\(draft.weeks.count)", "calendar")
-                summary(tr("Workouts", "Økter"), "\(draft.sessionCount)", "dumbbell")
-                summary(tr("First day", "Første dag"),
-                        startDate.formatted(.dateTime.day().month(.abbreviated)), "clock")
-            }
-            if !goalAdvice.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    Label(tr("Coach recommendations", "Anbefalinger fra Coach"), systemImage: "sparkles")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(ink)
-                    ForEach(Array(goalAdvice.enumerated()), id: \.offset) { item in
-                        Text(item.element).font(.caption).foregroundStyle(muted)
-                            .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 20) {
+            planHeader
+            if !goalAdvice.isEmpty || onReviewChoices != nil { coachAdvice }
+            weekNavigation
+            if let week = chosenWeek {
+                weekOverview(week)
+                LazyVStack(alignment: .leading, spacing: 9) {
+                    ForEach(week.days.sorted(by: {
+                        ATHLTHTrainingPlanSchedule.relativeDayIndex(forCalendarWeekday: $0.dayIndex, planStart: startDate) <
+                        ATHLTHTrainingPlanSchedule.relativeDayIndex(forCalendarWeekday: $1.dayIndex, planStart: startDate)
+                    }), id: \.dayIndex) { day in
+                        dayCard(day, week: week.weekNumber)
                     }
-                    if let onReviewChoices {
-                        Button(action: onReviewChoices) {
-                            Label(tr("Review time, days and goals", "Vurder tid, dager og mål"), systemImage: "slider.horizontal.3")
-                                .font(.caption.weight(.semibold)).frame(minHeight: 44)
-                        }.buttonStyle(.plain).foregroundStyle(bronze)
-                    }
-                    Text(tr("Optional. Your current plan stays unchanged until you approve a change.", "Valgfritt. Rammene endres ikke uten at du selv velger det."))
-                        .font(.caption2).foregroundStyle(muted)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-                .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 16))
-            }
-            HStack {
-                Text(tr("Week", "Uke") + " \(selectedWeek)")
-                    .font(.system(size: 22, weight: .medium, design: .serif))
-                    .foregroundStyle(ink)
-                Spacer()
-                Button { selectedWeek = max(1, selectedWeek - 1) } label: {
-                    Image(systemName: "chevron.left").frame(width: 29, height: 32)
-                }
-                .disabled(selectedWeek <= 1)
-                Text("\(selectedWeek) / \(draft.weeks.count)")
-                    .font(.caption.monospacedDigit())
-                Button { selectedWeek = min(draft.weeks.count, selectedWeek + 1) } label: {
-                    Image(systemName: "chevron.right").frame(width: 29, height: 32)
-                }
-                .disabled(selectedWeek >= draft.weeks.count)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(bronze)
-
-            if let chosenWeek {
-                weekOverview(chosenWeek)
-
-                ForEach(chosenWeek.days.sorted(by: {
-                    ATHLTHTrainingPlanSchedule.relativeDayIndex(forCalendarWeekday: $0.dayIndex, planStart: startDate) <
-                    ATHLTHTrainingPlanSchedule.relativeDayIndex(forCalendarWeekday: $1.dayIndex, planStart: startDate)
-                }), id: \.dayIndex) { day in
-                    dayCard(day, week: chosenWeek.weekNumber)
                 }
             }
-
-            Text(tr("Check each week and change any workout before approving. ATHLTH Coach never activates a plan without your confirmation.",
-                    "Se gjennom ukene og rediger øktene før du godkjenner. ATHLTH Coach aktiverer aldri en plan uten bekreftelse."))
-                .font(.system(size: 10.5))
-                .foregroundStyle(muted)
-                .padding(.vertical, 3)
-
-            HStack(spacing: 9) {
-                Button(action: onRegenerate) {
-                    Label(tr("Regenerate", "Generer på nytt"), systemImage: "arrow.clockwise")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(bronze)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 15))
-                }
-                .buttonStyle(.plain)
-
-                bronzeButton(tr("This plan works for me", "Denne planen passer"),
-                             systemImage: "arrow.right", action: onApprove)
-            }
+            Text(tr("Review the plan before approving. No workouts are scheduled until you confirm.",
+                    "Gjennomgå planen før du godkjenner. Ingen økter planlegges før du bekrefter."))
+                .font(.footnote).foregroundStyle(muted)
         }
         .sheet(item: $selectedExercise) { selection in
             ATHLTHLinkedExerciseDetailView(block: selection.block)
         }
     }
 
-    private func summary(_ label: String, _ value: String, _ icon: String) -> some View {
-        VStack(spacing: 5) {
-            Image(systemName: icon).foregroundStyle(bronze)
-                .font(.system(size: 17))
-            Text(value).font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(ink)
-                .lineLimit(1).minimumScaleFactor(0.7)
-            Text(label).font(.system(size: 10)).foregroundStyle(muted)
+    private var planHeader: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(tr("ATHLTH COACH · PLAN", "ATHLTH COACH · PLAN"), systemImage: "sparkles")
+                .font(.caption.weight(.semibold)).tracking(1.8).foregroundStyle(bronze)
+            Text(draft.title)
+                .font(.system(.largeTitle, design: .serif).weight(.semibold))
+                .foregroundStyle(ink).accessibilityAddTraits(.isHeader)
+            if !draft.summary.isEmpty {
+                Text(draft.summary).font(.subheadline).foregroundStyle(muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 0) {
+                metric(tr("Weeks", "Uker"), "\(draft.weeks.count)")
+                Divider().frame(height: 34)
+                metric(tr("Workouts", "Økter"), "\(draft.sessionCount)")
+                Divider().frame(height: 34)
+                metric(tr("Start", "Start"), startDate.formatted(.dateTime.day().month(.abbreviated)))
+            }
+            .padding(.vertical, 12)
         }
-        .frame(maxWidth: .infinity, minHeight: 75)
-        .background(.white.opacity(0.9), in: RoundedRectangle(cornerRadius: 14))
+        .padding(18)
+        .athlthPlanCard()
+    }
+
+    private func metric(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(value).font(.title2.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.65)
+            Text(label).font(.caption).foregroundStyle(muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 8)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var coachAdvice: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            DisclosureGroup(isExpanded: $showingAdvice) {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(goalAdvice.enumerated()), id: \.offset) { item in
+                        Text(item.element).font(.subheadline).foregroundStyle(muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }.padding(.top, 8)
+            } label: {
+                Label(tr("Coach's strategy", "Coachs strategi"), systemImage: "sparkles")
+                    .font(.headline).foregroundStyle(ink)
+            }.tint(bronze)
+            if let onReviewChoices {
+                Button(action: onReviewChoices) {
+                    HStack {
+                        Label(tr("Adjust time, days and goals", "Tilpass tid, dager og mål"), systemImage: "slider.horizontal.3")
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption)
+                    }
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(bronze)
+                    .frame(minHeight: 44)
+                }.buttonStyle(.plain)
+            }
+        }.padding(16).athlthPlanCard()
+    }
+
+    private var weekNavigation: some View {
+        HStack {
+            Text(tr("Your training weeks", "Dine treningsuker"))
+                .font(.system(.title2, design: .serif).weight(.semibold))
+                .foregroundStyle(ink).accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button { selectedWeek = max(1, selectedWeek - 1) } label: {
+                Image(systemName: "chevron.left").frame(width: 44, height: 44)
+            }.disabled(selectedWeek <= 1)
+                .accessibilityLabel(tr("Previous week", "Forrige uke"))
+            Text("\(selectedWeek) / \(draft.weeks.count)")
+                .font(.subheadline.monospacedDigit()).foregroundStyle(ink)
+            Button { selectedWeek = min(draft.weeks.count, selectedWeek + 1) } label: {
+                Image(systemName: "chevron.right").frame(width: 44, height: 44)
+            }.disabled(selectedWeek >= draft.weeks.count)
+                .accessibilityLabel(tr("Next week", "Neste uke"))
+        }.buttonStyle(.plain).foregroundStyle(bronze)
     }
 
     private func weekOverview(_ week: AIProgramDraftWeek) -> some View {
         let sessions = week.days.flatMap(\.sessions)
         let workouts = sessions.compactMap(\.authoredWorkout)
         let volume = ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts: workouts)
-        let restDays = week.days.filter { $0.sessions.isEmpty }.count
         let minutes = sessions.compactMap(\.durationMinutes)
-        return VStack(alignment: .leading, spacing: 9) {
+        let weekStart = Calendar.current.date(byAdding: .day, value: (week.weekNumber - 1) * 7, to: startDate) ?? startDate
+        let weekEnd = Calendar.current.date(byAdding: .day, value: 6, to: weekStart) ?? weekStart
+        return VStack(alignment: .leading, spacing: 14) {
             HStack {
-                summary(tr("Workouts", "Økter"), "\(sessions.count)", "dumbbell")
-                summary(tr("Rest days", "Hviledager"), "\(restDays)", "leaf")
-                summary(tr("Minutes", "Minutter"),
-                    minutes.count == sessions.count ? "\(minutes.reduce(0, +))" : "–", "clock")
+                Text(tr("Your training week", "Din treningsuke"))
+                    .font(.system(.title3, design: .serif).weight(.semibold)).foregroundStyle(ink)
+                Spacer()
+                Text(weekStart.formatted(.dateTime.day().month(.abbreviated)) + " – " + weekEnd.formatted(.dateTime.day().month(.abbreviated)))
+                    .font(.caption).foregroundStyle(muted)
+            }
+            HStack(spacing: 0) {
+                metric(tr("Workouts", "Økter"), "\(sessions.count)")
+                metric(tr("Minutes", "Minutter"), minutes.count == sessions.count ? "\(minutes.reduce(0, +))" : "–")
+                metric(tr("Rest days", "Hviledager"), "\(week.days.filter { $0.sessions.isEmpty }.count)")
             }
             if !volume.setsByMuscle.isEmpty || !volume.secondarySetsByMuscle.isEmpty {
+                Divider()
                 DisclosureGroup {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Spacer()
                             Text(tr("Direct", "Direkte")).frame(width: 60, alignment: .trailing)
                             Text(tr("Indirect", "Indirekte")).frame(width: 65, alignment: .trailing)
-                        }.font(.caption2).foregroundStyle(muted)
+                        }.font(.caption).foregroundStyle(muted)
                         ForEach(Set(volume.setsByMuscle.keys).union(volume.secondarySetsByMuscle.keys).sorted(), id: \.self) { muscle in
                             HStack {
                                 Text(muscle.capitalized)
@@ -342,82 +337,66 @@ struct ATHLTHCoachPlanDraftScreen: View {
                                     .monospacedDigit().frame(width: 60, alignment: .trailing)
                                 Text("\(volume.secondarySetsByMuscle[muscle, default: 0])")
                                     .monospacedDigit().frame(width: 65, alignment: .trailing)
-                            }.font(.caption)
+                            }.font(.caption).foregroundStyle(ink)
                         }
-                        Text(tr("Planned sets based on recorded muscle tags; indirect sets are not equivalent to direct sets. Timed or unknown targets are excluded.",
-                                "Planlagte sett basert på registrerte muskelgrupper. Indirekte sett er ikke likestilt med direkte sett. Tidsstyrte eller ukjente mål er utelatt."))
+                        Text(tr("Indirect sets are not equivalent to direct sets. Timed or unknown targets are excluded.",
+                                "Indirekte sett er ikke likestilt med direkte sett. Tidsstyrte eller ukjente mål er utelatt."))
                             .font(.caption2).foregroundStyle(muted)
                         if volume.unclassifiedExercises + volume.nonComparableExercises > 0 {
                             Text(tr("Some exercise targets are not included.", "Noen øvelsesmål er ikke medregnet."))
                                 .font(.caption2).foregroundStyle(muted)
                         }
-                    }.padding(.top, 6)
+                    }.padding(.top, 8)
                 } label: {
-                    Label(tr("Planned muscle volume", "Planlagt muskelvolum"), systemImage: "chart.bar")
-                        .font(.subheadline.weight(.medium)).foregroundStyle(ink)
-                }
-                .tint(bronze)
+                    Label(tr("Planned muscle volume", "Planlagt muskelvolum"), systemImage: "chart.bar.xaxis")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(ink)
+                }.tint(bronze)
             }
-        }
-        .padding(10)
-        .background(.white.opacity(0.8), in: RoundedRectangle(cornerRadius: 14))
+        }.padding(18).athlthPlanCard()
     }
 
     private func dayCard(_ day: AIProgramDraftDay, week: Int) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(day.title)
-                        .font(.system(size: 12, weight: .semibold, design: .serif))
-                        .foregroundStyle(ink)
-                    if let date = ATHLTHTrainingPlanSchedule.date(forCalendarWeekday: day.dayIndex,
-                        weekNumber: week, planStart: startDate) {
-                        Text(date.formatted(.dateTime.day().month(.abbreviated)))
-                            .font(.caption2).foregroundStyle(muted)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(day.title).font(.subheadline.weight(.semibold)).foregroundStyle(ink)
+                    if let date = ATHLTHTrainingPlanSchedule.date(forCalendarWeekday: day.dayIndex, weekNumber: week, planStart: startDate) {
+                        Text(date.formatted(.dateTime.day().month(.abbreviated))).font(.caption).foregroundStyle(muted)
                     }
                 }
                 Spacer()
                 if day.sessions.isEmpty {
-                    Text(tr("Rest day", "Hviledag"))
-                        .font(.system(size: 10)).foregroundStyle(muted)
+                    Label(tr("Rest day", "Hviledag"), systemImage: "moon")
+                        .font(.caption.weight(.medium)).foregroundStyle(muted)
                 }
             }
             ForEach(day.sessions.indices, id: \.self) { index in
                 let workout = day.sessions[index]
+                Divider()
                 Button {
                     onEditWorkout(week, day.dayIndex, index)
                 } label: {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 12) {
                         Image(systemName: WorkoutKind(rawValue: workout.kind)?.systemImage ?? "figure.run")
-                            .font(.system(size: 14))
-                            .foregroundStyle(bronze)
-                            .frame(width: 30, height: 32)
-                            .background(ATHLTHTrainDesign.paleGold.opacity(0.5),
-                                        in: RoundedRectangle(cornerRadius: 9))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(workout.title)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(ink)
+                            .font(.headline).foregroundStyle(bronze)
+                            .frame(width: 44, height: 44)
+                            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 12))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(workout.title).font(.headline).foregroundStyle(ink)
                             Text([
                                 workout.authoredWorkout.flatMap {
                                     ATHLTHWorkoutDurationEstimator.previewSeconds(for: $0.resolvedWorkoutBlocks,
                                         defaultActivity: $0.kind == .walking ? .walking : .running)
                                 }.map { "\(Int(ceil($0 / 60))) min" } ?? workout.durationMinutes.map { "\($0) min" },
-                                workout.visibleExerciseCount == 0 ? nil :
-                                    "\(workout.visibleExerciseCount) " +
-                                    tr("exercises", "øvelser")
+                                workout.visibleExerciseCount == 0 ? nil : "\(workout.visibleExerciseCount) " + tr("exercises", "øvelser")
                             ].compactMap { $0 }.joined(separator: " · "))
-                                .font(.system(size: 10))
-                                .foregroundStyle(muted)
+                            .font(.caption).foregroundStyle(muted)
                         }
                         Spacer(minLength: 0)
-                        Image(systemName: "pencil")
-                            .font(.system(size: 12)).foregroundStyle(bronze)
-                    }
-                    .padding(8)
-                    .background(canvas.opacity(0.85), in: RoundedRectangle(cornerRadius: 11))
-                }
-                .buttonStyle(.plain)
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(bronze)
+                    }.frame(minHeight: 52).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                .accessibilityHint(tr("Open and edit workout", "Åpne og rediger økten"))
                 if let authored = workout.authoredWorkout {
                     workoutContents(authored.resolvedWorkoutBlocks)
                     ATHLTHCoachWorkoutRationale(blocks: authored.resolvedWorkoutBlocks,
@@ -425,9 +404,7 @@ struct ATHLTHCoachPlanDraftScreen: View {
                         .padding(.horizontal, 5)
                 }
             }
-        }
-        .padding(11)
-        .background(.white.opacity(0.95), in: RoundedRectangle(cornerRadius: 14))
+        }.padding(14).athlthPlanCard(radius: 16, warm: !day.sessions.isEmpty)
     }
 
     private func workoutContents(_ blocks: [WorkoutTemplateBlock]) -> some View {
@@ -582,4 +559,82 @@ private func bronzeButton(_ title: String, systemImage: String,
             in: RoundedRectangle(cornerRadius: 17))
     }
     .buttonStyle(.plain)
+}
+
+struct ATHLTHCoachPlanActionDock: View {
+    let onRegenerate: () -> Void
+    let onApprove: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+        layout {
+            Button(action: onRegenerate) {
+                Label(ATHLTHLocalization.choose(english: "Regenerate", norwegian: "Generer på nytt"), systemImage: "arrow.clockwise")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 15))
+                    .overlay { RoundedRectangle(cornerRadius: 15).strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 1) }
+            }.buttonStyle(.plain)
+            Button(action: onApprove) {
+                Label(ATHLTHLocalization.choose(english: "Approve plan", norwegian: "Godkjenn planen"), systemImage: "arrow.right")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(ATHLTHTheme.primaryAction, in: RoundedRectangle(cornerRadius: 15))
+            }.buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
+        .background(ATHLTHPlanDesign.canvas)
+        .overlay(alignment: .top) { Divider() }
+    }
+}
+
+struct ATHLTHCoachPlanExitDecision: View {
+    let singleWorkout: Bool
+    let onKeepEditing: () -> Void
+    let onDiscard: () -> Void
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.32).ignoresSafeArea().accessibilityHidden(true)
+                .onTapGesture {}
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Image(systemName: "doc.text")
+                        .font(.title2).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .frame(width: 52, height: 52)
+                        .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                    Text(singleWorkout ? tr("Leave your workout?", "Forlate økten?") : tr("Leave your plan?", "Forlate treningsplanen?"))
+                        .font(.system(.title, design: .serif).weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.ink).accessibilityAddTraits(.isHeader)
+                    Text(tr("Your current choices and unsaved draft will be discarded if you close.", "Valgene dine og det ulagrede utkastet forkastes hvis du lukker."))
+                        .font(.subheadline).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    Button(action: onKeepEditing) {
+                        Text(tr("Continue editing", "Fortsett redigering")).font(.headline)
+                            .foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 50)
+                            .background(ATHLTHTheme.primaryAction, in: RoundedRectangle(cornerRadius: 14))
+                    }.buttonStyle(.plain)
+                    Button(role: .destructive, action: onDiscard) {
+                        Text(tr("Discard and close", "Forkast og lukk")).font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.red).frame(maxWidth: .infinity, minHeight: 48)
+                    }.buttonStyle(.plain)
+                }.padding(22)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxWidth: 400, maxHeight: 430)
+            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 26))
+            .clipShape(RoundedRectangle(cornerRadius: 26))
+            .padding(24)
+            .accessibilityAddTraits(.isModal)
+            .accessibilityIdentifier("athlth-coach-exit-decision")
+        }
+    }
 }
