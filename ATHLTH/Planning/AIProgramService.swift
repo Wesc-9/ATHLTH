@@ -2955,7 +2955,18 @@ final class AIProgramService {
                 }) { return }
             }
             guard accepts(workout), executable(workout) else { return }
-            let key = ATHLTHCoachMode.classify(workout).rawValue + ":" + ATHLTHExerciseReferenceResolver.key(workout.title)
+            let modeKey = ATHLTHCoachMode.classify(workout).rawValue
+            let key: String
+            if composed && workout.kind == .strength {
+                // Names are for people; deduplicate executable recipes by
+                // their main movement and method rather than their label.
+                let recipe = workout.resolvedWorkoutBlocks.filter { $0.resolvedPhase == .main }
+                    .map { ATHLTHExerciseReferenceResolver.key($0.title) + ":" + String(describing: $0.groupKind) }
+                    .joined(separator: "|")
+                key = modeKey + ":composed:" + recipe
+            } else {
+                key = modeKey + ":" + ATHLTHExerciseReferenceResolver.key(workout.title)
+            }
             guard candidateKeys.insert(key).inserted else { return }
             candidates.append(workout)
             if composed { composedIDs.insert(workout.id) }
@@ -3160,8 +3171,8 @@ final class AIProgramService {
                         }.map(\.entry)
                     }
                 }
-                // Keep a familiar progression candidate plus a complementary
-                // alternative; do not swap every exercise on every date.
+                // Keep a familiar progression candidate plus comparable
+                // alternatives; do not swap every exercise on every date.
                 for variant in 0..<(composeSingleWorkout ? 2 : 3) {
                     try await Task.sleep(nanoseconds: 1_000_000)
                     var picked: [ExerciseLibraryEntry] = []
@@ -3184,12 +3195,17 @@ final class AIProgramService {
                         var uncovered = requestedMuscles
                         while !uncovered.isEmpty && picked.count < maximumExercises {
                             let choices = ordered.filter { !seen.contains($0.id) }
-                            let best = choices.enumerated().max { lhs, rhs in
-                                let l = ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText(lhs.element), groups: uncovered).count
-                                let r = ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText(rhs.element), groups: uncovered).count
-                                return l == r ? lhs.offset > rhs.offset : l < r
-                            }?.element
-                            guard let best else { break }
+                            let coverageCount = choices.map {
+                                ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText($0), groups: uncovered).count
+                            }.max() ?? 0
+                            guard coverageCount > 0 else { break }
+                            let covering = choices.filter {
+                                ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText($0), groups: uncovered).count == coverageCount
+                            }
+                            guard let first = covering.first else { break }
+                            let threshold = suitabilityByID[first.id, default: 0] - 15
+                            let comparable = covering.filter { suitabilityByID[$0.id, default: 0] >= threshold }
+                            let best = comparable[min(variant, comparable.count - 1)]
                             let coverage = ATHLTHUniversalCoachPolicy.selectedMuscleMatches(muscleText(best), groups: uncovered)
                             guard !coverage.isEmpty else { break }
                             add(best)
@@ -3300,8 +3316,16 @@ final class AIProgramService {
                     let prepared = fitted.isEmpty ? ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation(
                         conventional, minutes: minutes) : fitted
                     let estimated = ATHLTHWorkoutDurationEstimator.previewSeconds(for: prepared).map { Int(ceil($0 / 60)) } ?? minutes
+                    let anchorNames = prepared.filter { $0.resolvedPhase == .main && $0.kind == .exercise }
+                        .map(\.title)
+                    let namedTitle: String
+                    if !composeSingleWorkout, !anchorNames.isEmpty {
+                        namedTitle = title + " · " + anchorNames[0]
+                    } else {
+                        namedTitle = title
+                    }
                     ATHLTHUnifiedWorkout.apply(blocks: prepared,
-                        title: workout.title, routeID: nil, estimatedMinutes: estimated, to: &workout)
+                        title: namedTitle, routeID: nil, estimatedMinutes: estimated, to: &workout)
                     append(workout, composed: true)
 
                     // Add at most one controlled accessory drop set, only
