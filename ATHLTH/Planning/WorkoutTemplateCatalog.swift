@@ -6433,6 +6433,16 @@ struct WorkoutTemplateBuilderView: View {
         showingDiscardConfirmation = false
     }
 
+    /// The parent Coach plan owns the draft. Closing a nested editor without
+    /// saving must return to the unchanged plan, not start a second exit flow.
+    private func closeCoachProposalEditor() {
+        draftFinished = true
+        pendingDraftCheckpoint?.cancel()
+        pendingDraftCheckpoint = nil
+        UserDefaults.standard.removeObject(forKey: draftStorageKey)
+        closeWorkoutEditor()
+    }
+
     private func closeWorkoutEditor() {
         onCloseRequested?()
         if let onCloseInline {
@@ -6740,7 +6750,11 @@ struct WorkoutTemplateBuilderView: View {
                 }
             }
             .onChange(of: externalCloseRequest) { _, _ in
-                showingDiscardConfirmation = true
+                if draftContext.hasPrefix("coach-proposal-") {
+                    closeCoachProposalEditor()
+                } else {
+                    showingDiscardConfirmation = true
+                }
             }
             .onDisappear { persistWorkoutDraft() }
             .onChange(of: showingExercisePicker) { _, showing in
@@ -8443,7 +8457,9 @@ struct WorkoutTemplateBuilderView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     if !studioAdvanced {
                     Button {
-                        if ATHLTHScratchComposerPresentationPolicy.requiresExitDecision(
+                        if draftContext.hasPrefix("coach-proposal-") {
+                            closeCoachProposalEditor()
+                        } else if ATHLTHScratchComposerPresentationPolicy.requiresExitDecision(
                             isScratchHost: onCloseRequested != nil || draftContext.hasPrefix("ipad-focused-day-"),
                             hasEdits: !blocks.isEmpty || !title.isEmpty ||
                                 selectedRouteID != nil || !studioVisiblePhases.isEmpty
