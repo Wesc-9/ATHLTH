@@ -346,3 +346,42 @@ struct ATHLTHHomeDashboardHero: View {
             "\(hours)t \(remainder)m"
     }
 }
+
+
+/// Home has a single scroll surface: the decorative header is ordinary
+/// content, not a pinned overlay. No full-feed clipping or scroll mask.
+struct ATHLTHHomeScrollingLayout<Hero: View, Content: View>: View {
+    private let hero: Hero
+    private let content: Content
+
+    init(@ViewBuilder hero: () -> Hero, @ViewBuilder content: () -> Content) {
+        self.hero = hero()
+        self.content = content()
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                hero
+                    .overlay(alignment: .bottom) {
+                        LinearGradient(
+                            colors: [.clear, ATHLTHTrainDesign.canvas],
+                            startPoint: .top, endPoint: .bottom
+                        )
+                        .frame(height: 18)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    }
+                    .accessibilityIdentifier("athlth-home-scrolling-hero")
+                content
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+        .athlthScrollPhaseProbe(.home)
+        .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
+        .ignoresSafeArea(edges: .top)
+        .accessibilityIdentifier("athlth-home-dashboard-scroll")
+    }
+}
