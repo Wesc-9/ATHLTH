@@ -749,6 +749,17 @@ struct AroundYouExploreView: View {
 
     }
 
+    // Use only an in-memory route in the simulator compatibility session.
+    // Never write it to a user's library or perform fixture network lookups.
+    private var isExploreRoutePreviewSmoke: Bool {
+        #if targetEnvironment(simulator)
+        session.previewModeEnabled &&
+            ProcessInfo.processInfo.arguments.contains("--athlth-explore-route-preview-smoke")
+        #else
+        false
+        #endif
+    }
+
     private var studioWideMap: Bool {
         embeddedInStudio && ATHLTHExploreStudioLayoutPolicy.usesWideMap(width: studioMapWidth)
     }
@@ -1280,6 +1291,11 @@ struct AroundYouExploreView: View {
         }
         .task(id: "\(isActive)-\(selectedRoute.map { previewRankingKey($0) } ?? "")-\(rankingRetry)") {
             guard isActive, let selectedRoute else { return }
+            if isExploreRoutePreviewSmoke {
+                rankingKey = previewRankingKey(selectedRoute)
+                rankingLoading = false
+                return
+            }
             await loadPreviewRanking(selectedRoute)
         }
         .task(id: "\(isActive)-publication-\(session.profile.userID)-\(selectedRoute?.id.uuidString ?? "")-\(selectedRoute?.visibility.rawValue ?? "")") {
@@ -1295,7 +1311,7 @@ struct AroundYouExploreView: View {
             selectedPublicationStatus = status
         }
         .task(id: "\(isActive)-area-\(selectedRoute?.id.uuidString ?? "")") {
-            guard isActive, let selectedRoute else { return }
+            guard isActive, !isExploreRoutePreviewSmoke, let selectedRoute else { return }
             await resolveRoutePreviewArea(selectedRoute)
         }
         .task(id: "\(isActive)-terrain-\(selectedRoute?.id.uuidString ?? "")-\(selectedRoute?.visibility.rawValue ?? "")-\(selectedRouteIsOverview)") {
@@ -1363,6 +1379,25 @@ struct AroundYouExploreView: View {
         }
         .onAppear {
             guard isActive else { return }
+            #if targetEnvironment(simulator)
+            if isExploreRoutePreviewSmoke {
+                if selectedRoute == nil {
+                    let route = TrainingRoute(
+                        id: UUID(), ownerID: session.profile.userID,
+                        title: "ATHLTH route preview regression",
+                        visibility: .privateOnly,
+                        coordinates: [
+                            RouteCoordinate(latitude: 63.43, longitude: 10.39, altitude: nil, sequence: 0),
+                            RouteCoordinate(latitude: 63.435, longitude: 10.40, altitude: nil, sequence: 1)
+                        ],
+                        distanceKilometers: 1, elevationGainMeters: 20,
+                        importedFilename: nil, createdAt: Date()
+                    )
+                    selectRoute(route, fullyLoaded: true)
+                }
+                return
+            }
+            #endif
             locationStore.start()
             if selectedRoute == nil { centerOnUser() }
         }
@@ -2696,6 +2731,7 @@ struct AroundYouExploreView: View {
                             .foregroundStyle(ATHLTHTheme.accentDeep)
                     }
                     .accessibilityLabel("Utfordre venner")
+                    .accessibilityIdentifier("athlth-explore-route-challenge")
                 }
             })
             AnyView(HStack(alignment: .top, spacing: 8) {
