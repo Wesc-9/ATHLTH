@@ -321,16 +321,17 @@ struct ATHLTHCompetitionEntryView: View {
             "Minst \(ATHLTHCompetitionCreationPolicy.minOpponents(format) + 1) deltakere"
     }
 
+    static func artworkName(for format: ATHLTHCompetitionFormat, studio: Bool = false) -> String {
+        switch format {
+        case .duel: "StrengthQuickHero"
+        case .single: "TrainHero"
+        case .league: studio ? "ATHLTHTrackTeam" : "GoalRunning"
+        case .cup: "GoalAdventure"
+        }
+    }
+
     private func competitionHero(_ format: ATHLTHCompetitionFormat) -> some View {
-        let artwork: String = {
-            switch format.title {
-            case "Duell": return "StrengthQuickHero"
-            case "Enkeltkonkurranse": return "TrainHero"
-            case "Liga": return isStudioHub ? "ATHLTHTrackTeam" : "GoalRunning"
-            case "Cup": return "GoalAdventure"
-            default: return "TrainHero"
-            }
-        }()
+        let artwork = Self.artworkName(for: format, studio: isStudioHub)
         return competitionArtworkCard(artwork: artwork, participants: participantLabel(format),
                                       symbol: format.symbol, title: format.title, subtitle: format.subtitle)
     }
@@ -342,14 +343,15 @@ struct ATHLTHCompetitionEntryView: View {
                 studioArtworkCard(artwork: artwork, participants: participants,
                                   symbol: symbol, title: title, subtitle: subtitle)
             } else {
-                compactArtworkCard(artwork: artwork, participants: participants,
+                Self.compactArtworkCard(artwork: artwork, participants: participants,
                                    symbol: symbol, title: title, subtitle: subtitle)
             }
         }
     }
 
-    private func compactArtworkCard(artwork: String, participants: String, symbol: String,
-                                   title: String, subtitle: String) -> some View {
+    /// Shared original 3.3.0 artwork, also used as a noninteractive setup preview.
+    static func compactArtworkCard(artwork: String, participants: String, symbol: String,
+                                   title: String, subtitle: String, showsArrow: Bool = true) -> some View {
         ZStack(alignment: .bottomLeading) {
             GeometryReader { geometry in
                 Image(artwork)
@@ -378,12 +380,14 @@ struct ATHLTHCompetitionEntryView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 34, height: 34)
-                    .background(.black.opacity(0.28), in: Circle())
-                    .accessibilityHidden(true)
+                if showsArrow {
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 34, height: 34)
+                        .background(.black.opacity(0.28), in: Circle())
+                        .accessibilityHidden(true)
+                }
             }
             .padding(16)
         }
