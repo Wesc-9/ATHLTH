@@ -2650,7 +2650,7 @@ struct ATHLTHClubMatchHubView: View {
                     Stepper("Minst \(min(minimumTeamSize, teamSize)) per lag", value: $minimumTeamSize, in: 2...max(2,teamSize))
                 }
                 Text(shortTeamPolicy == "handicap"
-                    ? "Totalsum × avtalt lagstørrelse / faktisk lagstørrelse. Gjennomsnitt og beste resultat justeres ikke."
+                    ? "Totalsum eller opptjente duellpoeng × avtalt lagstørrelse / faktisk lagstørrelse. Minuspoeng justeres ikke."
                     : shortTeamPolicy == "normal" ? "Kun bekreftede utøvere teller, uten kompensasjon."
                     : "Begge lag må ha alle avtalte plasser godkjent innen lagfristen.")
                     .font(.footnote)
@@ -3280,6 +3280,7 @@ struct ATHLTHClubRosterView: View {
     @State private var pickingSlot: Int?
     @State private var reserves: Set<UUID> = []
     @State private var showingReservePicker = false
+    @State private var showingReopenConfirmation = false
     @State private var showingRepeatConfirmation = false
     @State private var showingSuggestionConfirmation = false
     @State private var availability: [ATHLTHClubAvailabilityRow] = []
@@ -3342,7 +3343,7 @@ struct ATHLTHClubRosterView: View {
                     LabeledContent("Oppstart", value: proposal.startsAt.formatted(date: .abbreviated, time: .shortened))
                     TimelineView(.periodic(from: .now, by: 60)) { context in
                         if context.date < proposal.registrationCloses {
-                            Text("Påmeldingen stenger om " + proposal.registrationCloses.formatted(.relative(presentation: .numeric)))
+                            Text("Påmelding stenger " + proposal.registrationCloses.formatted(.relative(presentation: .numeric)))
                                 .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         }
                     }
@@ -3376,7 +3377,7 @@ struct ATHLTHClubRosterView: View {
                         }.disabled(busy || loading || proposal.registrationCloses <= Date() || schedule?.state == "cancelled" || locks.contains { $0.club_id == club.id })
                     }
                     Text(proposal.selectionMode == "automatic"
-                        ? "Ved påmeldingsfristen kan du bli valgt automatisk hvis du har godtatt dette. Du kan trekke tilgjengeligheten før fristen."
+                        ? "Ved påmeldingsfristen kan du bli valgt automatisk, også som reserve før lagfristen. Du kan trekke tilgjengeligheten før påmeldingsfristen."
                         : "Treneren velger laget. Du må godta en eventuell invitasjon.")
                         .font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
@@ -3390,6 +3391,11 @@ struct ATHLTHClubRosterView: View {
                             .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
                             .listRowBackground(Color.clear)
                         reserveBench
+                        if isLocked && link == nil && proposal.lineupCloses > Date() && schedule?.state != "cancelled" {
+                            Button("Åpne laguttaket for bytte", systemImage: "lock.open") {
+                                showingReopenConfirmation = true
+                            }.disabled(busy)
+                        }
                         if canSelect && proposal.startsAt > Date() && schedule?.state != "cancelled" {
                             Menu {
                                 ForEach(rows.filter { $0.club_id == clubID && $0.response == "accepted" }, id: \.user_id) { row in
@@ -3458,6 +3464,13 @@ struct ATHLTHClubRosterView: View {
         }
         .sheet(isPresented: $showingEventLink) {
             NavigationStack { eventPicker }
+        }
+        .confirmationDialog("Åpne laguttaket på nytt?", isPresented: $showingReopenConfirmation,
+                            titleVisibility: .visible) {
+            Button("Åpne for bytte") { Task { await reopenLineup() } }
+            Button("Avbryt", role: .cancel) {}
+        } message: {
+            Text("Bytter kan gjøres før lagfristen så lenge Arena-oppgjøret ikke er koblet til. Nye utøvere må godta lagplassen.")
         }
         .confirmationDialog("Erstatte utkastet med forrige lag?", isPresented: $showingRepeatConfirmation,
                             titleVisibility: .visible) {
@@ -3612,6 +3625,16 @@ struct ATHLTHClubRosterView: View {
                             .foregroundStyle(ATHLTHPlanDesign.accentInk) }
                 }
             }
+            if let user, let discipline = result?.own_discipline?.first(where: { $0.user_id == user }) {
+                HStack(spacing: 3) {
+                    if discipline.penalty > 0 {
+                        RoundedRectangle(cornerRadius: 2).fill(Color.yellow).frame(width: 8,height: 12)
+                        Text("−\(discipline.penalty)p").font(.caption2.weight(.semibold))
+                    } else {
+                        Text("Stryk").font(.caption2.weight(.medium))
+                    }
+                }.foregroundStyle(ATHLTHPlanDesign.ink)
+            }
             Text(user.map { memberName($0) } ?? "Plass \(index + 1)")
                 .font(.caption2.weight(.medium)).lineLimit(2).multilineTextAlignment(.center)
                 .foregroundStyle(ATHLTHPlanDesign.ink)
@@ -3638,6 +3661,9 @@ struct ATHLTHClubRosterView: View {
             Text(captain.map { memberName($0.user_id) } ?? "Ikke valgt")
                 .font(.caption2.weight(.semibold)).multilineTextAlignment(.center)
                 .foregroundStyle(ATHLTHPlanDesign.ink)
+            if let trainer = captain, selected.contains(trainer.user_id) {
+                Text("Spillende").font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
             if captain?.exercise_id != nil {
                 Text("Øvelse").font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
@@ -4013,6 +4039,15 @@ struct ATHLTHClubRosterView: View {
             await refreshResult()
         } catch { if session.profile.userID == account { self.error = "Kunne ikke hente laguttaket." } }
     }
+    @MainActor private func reopenLineup() async {
+        guard let clubID, canSelect, isLocked, !busy, link == nil else { return }
+        busy = true; defer { busy = false }
+        do {
+            try await SupabaseEnvironment.client.rpc("arena_reopen_club_lineup",
+                params: ATHLTHClubSideParams(p_match: proposal.id,p_club: clubID)).execute()
+            await reload()
+        } catch { error = "Laguttaket kan ikke åpnes etter lagfristen eller når Arena er koblet til." }
+    }
     @MainActor private func setMatchCaptain(_ user: UUID) async {
         guard let clubID, canSelect, !busy, proposal.startsAt > Date() else { return }
         busy = true; defer { busy = false }
@@ -4111,6 +4146,7 @@ private struct ATHLTHClubEventResult: Decodable {
     let away_yellow: Int?
     let home_penalty: Int?
     let away_penalty: Int?
+    let own_discipline: [ATHLTHClubDisciplineRow]?
     let winner: String?
 }
 private struct ATHLTHClubLinkedEventView: View {
@@ -4252,3 +4288,5 @@ enum ATHLTHClubSchedulePolicy {
 
 private struct ATHLTHClubMatchCaptainRow: Decodable { let club_id: UUID; let user_id: UUID }
 private struct ATHLTHClubMatchCaptainParams: Encodable { let p_match: UUID; let p_club: UUID; let p_user: UUID }
+
+private struct ATHLTHClubDisciplineRow: Decodable { let user_id: UUID; let penalty: Int }
