@@ -5995,7 +5995,7 @@ enum ATHLTHHomeQuickCaptureChoice: String {
 /// A small, local-only entry card; the Train tab owns all setup and capture.
 struct ATHLTHHomeQuickStartCard: View {
     typealias Category = ATHLTHTrainAllWorkoutCategoriesSheet.Category
-    static let compactHeight: CGFloat = 112
+    static let compactHeight: CGFloat = 108
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let accountID: UUID
@@ -6073,7 +6073,8 @@ struct ATHLTHHomeQuickStartCard: View {
             .disabled(occupied)
             .accessibilityIdentifier("athlth-home-quick-start-freeTraining")
         }
-        .padding(10)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, minHeight: Self.compactHeight, alignment: .topLeading)
         .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay {
@@ -6101,8 +6102,6 @@ struct ATHLTHHomeQuickStartCard: View {
             Image(systemName: "square.grid.2x2")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(ATHLTHTrainDesign.bronze)
-                .frame(width: 28, height: 28)
-                .background(ATHLTHTrainDesign.canvas.opacity(0.45), in: Circle())
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -6123,8 +6122,6 @@ struct ATHLTHHomeQuickStartCard: View {
             Image(systemName: selectedDevice == .appleWatch ? "applewatch" : "iphone")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(ATHLTHTrainDesign.bronze)
-                .frame(width: 28, height: 28)
-                .background(ATHLTHTrainDesign.canvas.opacity(0.45), in: Circle())
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -6148,20 +6145,14 @@ struct ATHLTHHomeQuickStartCard: View {
     }
 
     private func shortcut(title: String, icon: String) -> some View {
-        let midnight = ATHLTHTheme.isMidnight
-        let base = midnight ? Color(red: 0.10, green: 0.17, blue: 0.24)
-            : Color(red: 0.25, green: 0.20, blue: 0.15)
-        let highlight = midnight ? Color(red: 0.19, green: 0.27, blue: 0.35)
-            : Color(red: 0.36, green: 0.29, blue: 0.21)
-        let champagne = Color(red: 0.94, green: 0.86, blue: 0.70)
-        return HStack(spacing: 7) {
+        HStack(spacing: 7) {
             Image(systemName: icon)
                 .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(midnight ? Color.white.opacity(0.92) : champagne)
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
                 .accessibilityHidden(true)
             Text(title)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(ATHLTHTrainDesign.ink)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 .minimumScaleFactor(0.85)
                 .fixedSize(horizontal: false, vertical: true)
@@ -6169,23 +6160,14 @@ struct ATHLTHHomeQuickStartCard: View {
             Spacer(minLength: 2)
             Image(systemName: "arrow.right")
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.white.opacity(0.76))
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.vertical, 6)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(LinearGradient(colors: [highlight, base],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(LinearGradient(colors: [.white.opacity(0.20), .white.opacity(0.035)],
-                                             startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.7)
-                .allowsHitTesting(false)
-        }
+        .background(ATHLTHTrainDesign.canvas.opacity(0.65),
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .contentShape(Rectangle())
     }
 }
