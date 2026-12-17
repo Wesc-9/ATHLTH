@@ -985,12 +985,12 @@ struct ATHLTHArenaV3HomeView: View {
                 Text("Kunne ikke bekrefte om det finnes flere konkurranser.")
                     .font(.subheadline).multilineTextAlignment(.center)
             } else {
-            Text(selectedFilter == .active
-                 ? "Ingen konkurranser her ennå" :
-                    selectedFilter == .invitations
-                 ? "Ingen invitasjoner som venter" : "Ingen avsluttede konkurranser")
+                Text(selectedFilter == .active
+                     ? "Ingen konkurranser her ennå" :
+                        selectedFilter == .invitations
+                     ? "Ingen invitasjoner som venter" : "Ingen avsluttede konkurranser")
+                    .font(.subheadline)
             }
-                .font(.subheadline)
         }
         .foregroundStyle(ATHLTHArenaV3Style.secondary)
         .padding(16)

@@ -270,7 +270,9 @@ final class ATHLTHAutomaticOfflineLibraryStore: ObservableObject {
         for session in sessions {
             for exercise in session.exercises {
                 urls.append(contentsOf: [exercise.embeddedExercise.imageURL].compactMap { $0 })
-                append(library.entry(withID: exercise.exerciseID))
+                if let exerciseID = exercise.exerciseID {
+                    append(library.entry(withID: exerciseID))
+                }
             }
             for block in session.resolvedWorkoutBlocks where block.kind == .exercise {
                 append(library.entryForWorkoutArtwork(block))

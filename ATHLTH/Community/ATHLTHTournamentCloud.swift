@@ -819,6 +819,43 @@ struct ATHLTHTournamentCloudService {
         return ids
     }
 
+    /// Outstanding invitations sent by the organizer. Use actual entry
+    /// responses rather than treating all inviting tournaments as pending.
+    /// RLS remains authoritative; callers supply only their owned tournaments.
+    func outgoingInvitationIDs(ownedTournamentIDs: [UUID]) async throws -> Set<UUID> {
+        guard let owner = client.auth.currentUser?.id else {
+            throw ATHLTHArenaCloudError.signInRequired
+        }
+        let ids = Array(Set(ownedTournamentIDs)).sorted { $0.uuidString < $1.uuidString }
+        var result = Set<UUID>()
+        for start in stride(from: 0, to: ids.count, by: 50) {
+            let batch = Array(ids[start..<min(start + 50, ids.count)])
+            let pageSize = 250
+            var offset = 0
+            while true {
+                try Task.checkCancellation()
+                guard client.auth.currentUser?.id == owner else { throw CancellationError() }
+                let page: [ATHLTHTournamentInvitationID] = try await client
+                    .from("athlth_tournament_entries")
+                    .select("tournament_id")
+                    .in("tournament_id", values: batch)
+                    .neq("user_id", value: owner)
+                    .eq("response", value: "invited")
+                    .is("removed_at", value: nil)
+                    .order("tournament_id")
+                    .order("user_id")
+                    .range(from: offset, to: offset + pageSize - 1)
+                    .execute().value
+                try Task.checkCancellation()
+                guard client.auth.currentUser?.id == owner else { throw CancellationError() }
+                result.formUnion(page.map(\.tournamentID))
+                if page.count < pageSize || batch.allSatisfy({ result.contains($0) }) { break }
+                offset += pageSize
+            }
+        }
+        return result
+    }
+
     func entries(for tournamentID: UUID) async throws
         -> [ATHLTHTournamentRemoteEntry] {
         return try await client.from("athlth_tournament_entries")
