@@ -1,0 +1,3 @@
+# Agreed club measurement setup
+
+New team rounds choose a published dynamic strength exercise for repetitions or weight, or an existing Arena activity template for time over a fixed distance / distance over a fixed duration. Weight uses the existing manual strength contract: heaviest approved lift at the agreed minimum reps and load basis, one attempt. Template title and target are snapshotted for acceptance and validated against the created event. No invented targets. Direct event preparation still uses Arena publication, exact confirmed roster, opponent approval and rule consent. Older custom agreements retain the manual linking path. This does not create competitions without an administrator action. Full migration and device integration verification is required.

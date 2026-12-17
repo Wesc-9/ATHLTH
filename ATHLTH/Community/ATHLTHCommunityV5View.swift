@@ -2324,6 +2324,18 @@ struct ATHLTHClubMatchProposal: Decodable, Identifiable {
     let seriesTitle: String?
     let roundNumber: Int?
     let roundCount: Int?
+    let arenaTemplateID: UUID?
+    let arenaTemplateTitle: String?
+    let weightReps: Int?
+    let weightBasis: String?
+    var measurementDetail: String? {
+        if let arenaTemplateTitle { return arenaTemplateTitle }
+        if let weightReps, metric == "weight" {
+            let basis = weightBasis == "kilogramsPerHand" ? "per hånd" : weightBasis == "machineStackKilograms" ? "vektmagasin" : "totalvekt"
+            return "Tyngste løft · \(weightReps) reps · \(basis) · ett forsøk"
+        }
+        return nil
+    }
     var pointsMode: Bool { aggregation == "points" }
     var registrationCloses: Date { registrationDeadline ?? startsAt }
     var lineupCloses: Date { lineupDeadline ?? startsAt }
@@ -2344,6 +2356,10 @@ struct ATHLTHClubMatchProposal: Decodable, Identifiable {
         case seriesTitle = "series_title"
         case roundNumber = "round_number"
         case roundCount = "round_count"
+        case arenaTemplateID = "arena_template_id"
+        case arenaTemplateTitle = "arena_template_title"
+        case weightReps = "weight_reps"
+        case weightBasis = "weight_basis"
         case id, title, format, status, aggregation, metric
         case teamSize = "team_size"
         case exerciseID = "exercise_id"
@@ -2376,10 +2392,14 @@ private struct ATHLTHClubMatchCreateParams: Encodable {
     let p_captain_double: Bool
     let p_absence_percent: Int
     let p_mvp_points: Int
+    let p_template: UUID?
+    let p_weight_reps: Int
+    let p_weight_basis: String
 
     enum CodingKeys: String, CodingKey {
         case p_registration_deadline, p_lineup_deadline, p_selection_mode, p_short_team_policy, p_minimum_team_size
         case p_yellow_cards, p_captain_double, p_absence_percent, p_mvp_points
+        case p_template, p_weight_reps, p_weight_basis
         case p_challenger, p_opponent, p_title, p_format, p_starts_at, p_ends_at
         case p_aggregation, p_metric, p_team_size, p_exercise
     }
@@ -2404,6 +2424,9 @@ private struct ATHLTHClubMatchCreateParams: Encodable {
         try c.encode(p_captain_double, forKey: .p_captain_double)
         try c.encode(p_absence_percent, forKey: .p_absence_percent)
         try c.encode(p_mvp_points, forKey: .p_mvp_points)
+        try c.encode(p_template, forKey: .p_template)
+        try c.encode(p_weight_reps, forKey: .p_weight_reps)
+        try c.encode(p_weight_basis, forKey: .p_weight_basis)
     }
 }
 
@@ -2436,6 +2459,9 @@ struct ATHLTHClubMatchHubView: View {
     @State private var absencePercent = 0
     @State private var mvpPoints = 0
     @State private var exerciseID: UUID?
+    @State private var arenaTemplateID: UUID?
+    @State private var weightReps = 1
+    @State private var weightBasis = "totalKilograms"
     @State private var firstRoundTitle = ""
     @State private var extraRounds: [ATHLTHClubRoundDraft] = []
     @State private var startsAt = Date().addingTimeInterval(86400)
@@ -2483,7 +2509,7 @@ struct ATHLTHClubMatchHubView: View {
                             endsAt = Date().addingTimeInterval(10 * 86400)
                             selectionMode = "manual"; shortTeamPolicy = "cancel"; minimumTeamSize = 2
                             yellowCards = false; captainDouble = false; absencePercent = 0; mvpPoints = 0
-                            firstRoundTitle = ""; extraRounds = []
+                            firstRoundTitle = ""; extraRounds = []; arenaTemplateID = nil; weightReps = 1; weightBasis = "totalKilograms"
                             showingCreate = true
                         } label: {
                             Label(tr("Challenge a club", "Utfordre en klubb"), systemImage: "plus")
@@ -2597,6 +2623,9 @@ struct ATHLTHClubMatchHubView: View {
                         Text(ATHLTHClubScoringRule.label(round.aggregation, metric: round.metric) +
                              " · \(round.teamSize) per lag")
                             .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        if let detail = round.measurementDetail {
+                            Text(detail).font(.caption.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.ink)
+                        }
                         Text("Påmelding " + round.registrationCloses.formatted(date: .abbreviated, time: .shortened))
                             .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         Text("Lagfrist " + round.lineupCloses.formatted(date: .abbreviated, time: .shortened) +
@@ -2667,6 +2696,9 @@ struct ATHLTHClubMatchHubView: View {
             Text(ATHLTHClubScoringRule.label(proposal.aggregation, metric: proposal.metric) +
                  " · " + "\(proposal.teamSize) " + tr("per team", "per lag"))
                 .font(.subheadline.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.ink)
+            if let detail = proposal.measurementDetail {
+                Text(detail).font(.caption.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.ink)
+            }
             if proposal.pointsMode {
                 Text("Poengdueller" + (proposal.yellowCards == true ? " · Gult kort" : "") +
                      (proposal.captainDouble == true ? " · Dobbel kaptein" : ""))
@@ -2793,7 +2825,8 @@ struct ATHLTHClubMatchHubView: View {
                 }
                 Stepper(tr("\(teamSize) athletes per team", "\(teamSize) utøvere per lag"),
                         value: $teamSize, in: 2...20)
-                ATHLTHClubExerciseSelector(selection: $exerciseID)
+                ATHLTHClubMeasurementSelection(metric: metric, exercise: $exerciseID, template: $arenaTemplateID,
+                    weightReps: $weightReps, weightBasis: $weightBasis)
             }
             Section("Tidslinje og laguttak") {
                 DatePicker("Påmeldingsfrist", selection: $registrationDeadline, in: Date()...)
@@ -2844,13 +2877,14 @@ struct ATHLTHClubMatchHubView: View {
                                 }.buttonStyle(.plain).accessibilityLabel("Fjern øvelse")
                             }
                             TextField("Navn på øvelse", text: $round.title)
-                            ATHLTHClubExerciseSelector(selection: $round.exerciseID)
                             Picker("Måling", selection: $round.metric) {
                                 Text("Tid (lavest vinner)").tag("time")
                                 Text("Repetisjoner").tag("repetitions")
                                 Text("Distanse").tag("distance")
                                 Text("Vekt").tag("weight")
                             }
+                            ATHLTHClubMeasurementSelection(metric: round.metric, exercise: $round.exerciseID, template: $round.templateID,
+                                weightReps: $round.weightReps, weightBasis: $round.weightBasis)
                             Stepper("\(round.teamSize) per lag", value: $round.teamSize, in: 2...20)
                             DatePicker("Lagfrist", selection: $round.lineupDeadline, in: registrationDeadline...)
                             DatePicker("Start", selection: $round.startsAt, in: round.lineupDeadline...)
@@ -2863,7 +2897,7 @@ struct ATHLTHClubMatchHubView: View {
                             startsAt: previousEnd.addingTimeInterval(7200), endsAt: previousEnd.addingTimeInterval(10800)))
                     }.disabled(extraRounds.count >= 7)
                     if !extraRounds.isEmpty && !validRounds {
-                        Text("Velg katalogøvelse og navn for alle runder. Hver runde må starte etter forrige rundes slutt, med lagfrist etter påmeldingsfristen.")
+                        Text("Velg øvelse eller Arena-mal og navn for alle runder. Hver runde må starte etter forrige rundes slutt, med lagfrist etter påmeldingsfristen.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
@@ -2882,7 +2916,8 @@ struct ATHLTHClubMatchHubView: View {
                               title.trimmingCharacters(in: .whitespacesAndNewlines).count < 3 ||
                               title.count > 80 || registrationDeadline <= Date() ||
                               lineupDeadline <= registrationDeadline || startsAt <= lineupDeadline || endsAt <= startsAt ||
-                              (format == "team" && !extraRounds.isEmpty && !validRounds))
+                              (format == "team" && (!validMeasurement(metric, exercise: exerciseID, template: arenaTemplateID) ||
+                               (!extraRounds.isEmpty && !validRounds))))
             }
         }
         .task(id: search) {
@@ -2907,7 +2942,7 @@ struct ATHLTHClubMatchHubView: View {
         do {
             let rows: [ATHLTHClubMatchProposal] = try await SupabaseEnvironment.client
                 .from("arena_club_match_proposals")
-                .select("id,challenger_club_id,opponent_club_id,challenger_name,opponent_name,title,format,starts_at,ends_at,status,aggregation,metric,team_size,exercise_id,registration_deadline,lineup_deadline,selection_mode,short_team_policy,minimum_team_size,schedule_state,yellow_cards,captain_double,absence_percent,mvp_points,series_id,series_title,round_number,round_count")
+                .select("id,challenger_club_id,opponent_club_id,challenger_name,opponent_name,title,format,starts_at,ends_at,status,aggregation,metric,team_size,exercise_id,registration_deadline,lineup_deadline,selection_mode,short_team_policy,minimum_team_size,schedule_state,yellow_cards,captain_double,absence_percent,mvp_points,series_id,series_title,round_number,round_count,arena_template_id,arena_template_title,weight_reps,weight_basis")
                 .order("created_at", ascending: false).limit(100).execute().value
             guard !Task.isCancelled, session.profile.userID == account else { return }
             proposals = rows.filter { initialClubID == nil || $0.challengerClubID == initialClubID || $0.opponentClubID == initialClubID }
@@ -2917,12 +2952,15 @@ struct ATHLTHClubMatchHubView: View {
         }
     }
 
+    private func validMeasurement(_ metric: String, exercise: UUID?, template: UUID?) -> Bool {
+        metric == "time" || metric == "distance" ? template != nil : exercise != nil
+    }
     private var validRounds: Bool {
-        guard exerciseID != nil, firstRoundTitle.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3,
+        guard validMeasurement(metric, exercise: exerciseID, template: arenaTemplateID), firstRoundTitle.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3,
               firstRoundTitle.count <= 80 else { return false }
         var previousEnd = endsAt
         for round in extraRounds {
-            guard round.exerciseID != nil, round.title.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3,
+            guard validMeasurement(round.metric, exercise: round.exerciseID, template: round.templateID), round.title.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3,
                   round.title.count <= 80, round.lineupDeadline > registrationDeadline,
                   round.startsAt > round.lineupDeadline, round.startsAt >= previousEnd, round.endsAt > round.startsAt else { return false }
             previousEnd = round.endsAt
@@ -2938,30 +2976,32 @@ struct ATHLTHClubMatchHubView: View {
         let account = session.profile.userID
         defer { saving = false }
         do {
-            func parameters(name: String, exercise: UUID?, measurement: String, size: Int,
-                            lineup: Date, start: Date, end: Date) -> ATHLTHClubMatchCreateParams {
+            func parameters(name: String, exercise: UUID?, template: UUID?, measurement: String, size: Int,
+                            reps: Int, basis: String, lineup: Date, start: Date, end: Date) -> ATHLTHClubMatchCreateParams {
                 ATHLTHClubMatchCreateParams(p_challenger: source, p_opponent: opponent, p_title: name,
                     p_format: format, p_starts_at: start, p_ends_at: end,
                     p_aggregation: aggregation, p_metric: measurement, p_team_size: size,
-                    p_exercise: exercise, p_registration_deadline: registrationDeadline,
+                    p_exercise: measurement == "time" || measurement == "distance" ? nil : exercise, p_registration_deadline: registrationDeadline,
                     p_lineup_deadline: lineup, p_selection_mode: selectionMode,
                     p_short_team_policy: shortTeamPolicy, p_minimum_team_size: shortTeamPolicy == "cancel" ? size : min(size, minimumTeamSize),
                     p_yellow_cards: aggregation == "points" && yellowCards, p_captain_double: aggregation == "points" && captainDouble,
                     p_absence_percent: aggregation == "points" ? 0 : absencePercent,
-                    p_mvp_points: aggregation == "points" ? mvpPoints : 0)
+                    p_mvp_points: aggregation == "points" ? mvpPoints : 0,
+                    p_template: measurement == "time" || measurement == "distance" ? template : nil,
+                    p_weight_reps: reps, p_weight_basis: basis)
             }
             if format == "team" && !extraRounds.isEmpty {
                 guard validRounds else { creationError = "Kontroller øvelsene og tidsfristene."; return }
-                let rounds = [parameters(name: firstRoundTitle, exercise: exerciseID, measurement: metric,
-                    size: teamSize, lineup: lineupDeadline, start: startsAt, end: endsAt)] +
-                    extraRounds.map { parameters(name: $0.title, exercise: $0.exerciseID, measurement: $0.metric,
-                        size: $0.teamSize, lineup: $0.lineupDeadline, start: $0.startsAt, end: $0.endsAt) }
+                let rounds = [parameters(name: firstRoundTitle, exercise: exerciseID, template: arenaTemplateID, measurement: metric,
+                    size: teamSize, reps: weightReps, basis: weightBasis, lineup: lineupDeadline, start: startsAt, end: endsAt)] +
+                    extraRounds.map { parameters(name: $0.title, exercise: $0.exerciseID, template: $0.templateID, measurement: $0.metric,
+                        size: $0.teamSize, reps: $0.weightReps, basis: $0.weightBasis, lineup: $0.lineupDeadline, start: $0.startsAt, end: $0.endsAt) }
                 let _: UUID = try await SupabaseEnvironment.client.rpc("arena_propose_club_series",
                     params: ATHLTHClubSeriesParams(p_title: title, p_rounds: rounds)).execute().value
             } else {
-                let _: UUID = try await SupabaseEnvironment.client.rpc("arena_propose_club_match_v5",
-                    params: parameters(name: title, exercise: exerciseID, measurement: metric, size: teamSize,
-                        lineup: lineupDeadline, start: startsAt, end: endsAt)).execute().value
+                let _: UUID = try await SupabaseEnvironment.client.rpc("arena_propose_club_match_v6",
+                    params: parameters(name: title, exercise: exerciseID, template: arenaTemplateID, measurement: metric, size: teamSize,
+                        reps: weightReps, basis: weightBasis, lineup: lineupDeadline, start: startsAt, end: endsAt)).execute().value
             }
             guard session.profile.userID == account else { return }
             showingCreate = false
@@ -4272,7 +4312,7 @@ struct ATHLTHClubRosterView: View {
             }
         } else if locks.count == 2 && proposal.format == "team" && proposal.startsAt > Date(),
                   let club = clubs.first(where: { $0.id == clubID }), groups.canManage(club) {
-            if proposal.metric == "repetitions", proposal.exerciseID != nil {
+            if proposal.arenaTemplateID != nil || (proposal.exerciseID != nil && (proposal.metric == "repetitions" || proposal.weightReps != nil)) {
                 Button("Opprett Arena-oppgjør", systemImage: "bolt") {
                     Task { await prepareArenaEvent(club.id) }
                 }.disabled(busy)
@@ -4693,6 +4733,9 @@ private struct ATHLTHClubRoundDraft: Identifiable {
     let id = UUID()
     var title = ""
     var exerciseID: UUID?
+    var templateID: UUID?
+    var weightReps = 1
+    var weightBasis = "totalKilograms"
     var metric = "repetitions"
     var teamSize = 3
     var lineupDeadline: Date
@@ -5021,3 +5064,53 @@ private struct ATHLTHClubLateSwap { let outgoing: UUID; let incoming: UUID }
 private struct ATHLTHClubLateSwapParams: Encodable { let p_match: UUID; let p_club: UUID; let p_outgoing: UUID; let p_incoming: UUID }
 private struct ATHLTHClubReserveConsentRow: Decodable { let club_id: UUID; let user_id: UUID }
 private struct ATHLTHClubReserveConsentParams: Encodable { let p_match: UUID; let p_club: UUID; let p_consent: Bool }
+
+private struct ATHLTHClubArenaTemplate: Decodable, Identifiable {
+    let id: UUID
+    let title: String
+}
+private struct ATHLTHClubMeasurementSelection: View {
+    let metric: String
+    @Binding var exercise: UUID?
+    @Binding var template: UUID?
+    @Binding var weightReps: Int
+    @Binding var weightBasis: String
+    @State private var templates: [ATHLTHClubArenaTemplate] = []
+    @State private var failed = false
+    var body: some View {
+        Group {
+        if metric == "time" || metric == "distance" {
+            Picker(metric == "time" ? "Fast distanse" : "Fast varighet", selection: $template) {
+                Text("Velg Arena-mal").tag(UUID?.none)
+                ForEach(templates) { item in Text(item.title).tag(Optional(item.id)) }
+            }
+            if failed { Text("Kunne ikke hente Arena-maler.").font(.footnote).foregroundStyle(.secondary) }
+            Text("Målet fra Arena-malen blir en del av avtalen.").font(.footnote)
+        } else {
+            ATHLTHClubExerciseSelector(selection: $exercise)
+            if metric == "weight" {
+                Stepper("Minst \(weightReps) repetisjoner", value: $weightReps, in: 1...100)
+                Picker("Vektregistrering", selection: $weightBasis) {
+                    Text("Totalvekt").tag("totalKilograms")
+                    Text("Vekt per hånd").tag("kilogramsPerHand")
+                    Text("Vektmagasin").tag("machineStackKilograms")
+                }
+                Text("Tyngste godkjente løft, ett forsøk per utøver.").font(.footnote)
+            }
+        }
+        }
+        .onChange(of: metric) { _, _ in exercise = nil; template = nil; templates = []; failed = false }
+        .task(id: metric) { await loadTemplates() }
+    }
+    // Keep loading on the containing view rather than an individual picker.
+    private func loadTemplates() async {
+        guard metric == "time" || metric == "distance" else { return }
+        do {
+            let data: [ATHLTHClubArenaTemplate] = try await SupabaseEnvironment.client
+                .from("athlth_tournament_activity_templates").select("id,title")
+                .eq("is_active", value: true).eq("metric", value: metric == "time" ? "distance" : "duration")
+                .order("title").limit(100).execute().value
+            if !Task.isCancelled { templates = data; failed = false }
+        } catch { if !Task.isCancelled { templates = []; failed = true } }
+    }
+}
