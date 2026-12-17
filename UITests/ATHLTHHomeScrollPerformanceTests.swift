@@ -248,6 +248,45 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
         }
     }
 
+    // Build 167 exhausted the main stack in the actual MapReader route
+    // preview while Swift instantiated ChallengeCreationView. Exercise that
+    // path with an owned in-memory route, not a standalone mock card.
+    @MainActor
+    func testExploreRoutePreviewRepeatedColdLaunch() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--athlth-compatibility-preview",
+                               "--athlth-compatibility-tab=3",
+                               "--athlth-explore-route-preview-smoke"]
+        for iteration in 1...3 {
+            app.launch()
+            let title = app.staticTexts.matching(NSPredicate(
+                format: "label == %@", "ATHLTH route preview regression"
+            )).firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 60),
+                          "Route preview did not render on launch \(iteration)")
+            let challenge = app.buttons.matching(NSPredicate(
+                format: "identifier == %@ OR label == %@",
+                "athlth-explore-route-challenge", "Utfordre venner"
+            )).firstMatch
+            XCTAssertTrue(challenge.waitForExistence(timeout: 15))
+            if !challenge.isHittable {
+                let preview = app.scrollViews.firstMatch
+                for _ in 0..<4 {
+                    if challenge.isHittable || !preview.exists { break }
+                    preview.swipeUp()
+                }
+            }
+            XCTAssertTrue(challenge.isHittable, "Route challenge link is unreachable")
+            challenge.tap()
+            let editor = app.scrollViews["athlth-challenge-editor-scroll"].firstMatch
+            XCTAssertTrue(editor.waitForExistence(timeout: 30),
+                          "Route challenge destination failed on launch \(iteration)")
+            XCTAssertEqual(app.state, .runningForeground)
+            app.terminate()
+        }
+    }
+
     @MainActor
     func testExploreMapPanAndZoomPerformance() {
         continueAfterFailure = false
