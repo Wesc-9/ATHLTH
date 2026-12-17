@@ -1153,8 +1153,16 @@ struct AIProgramBuilderView: View {
                     .font(.system(.largeTitle, design: .serif, weight: .semibold))
                     .foregroundStyle(ATHLTHTrainDesign.ink)
                 if let minutes = workout.durationMinutes {
-                    Label("\(minutes) min", systemImage: "clock")
-                        .font(.subheadline).foregroundStyle(ATHLTHTrainDesign.secondary)
+                    let requested = standaloneIntake.sessionDurationMinutes
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label("\(minutes) min", systemImage: "clock")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHTrainDesign.ink)
+                        if !standaloneIntake.coachChoosesDuration, let requested, abs(requested - minutes) > 5 {
+                            Text(ATHLTHLocalization.choose(english: "Requested \(requested) min · estimated \(minutes) min",
+                                norwegian: "Ønsket \(requested) min · estimert \(minutes) min"))
+                                .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                        }
+                    }
                 }
                 if !draft.summary.isEmpty {
                     Text(draft.summary).font(.subheadline)
@@ -1171,7 +1179,9 @@ struct AIProgramBuilderView: View {
                     isRunning: workout.kind == .running || workout.kind == .walking,
                     showsExerciseArtwork: true,
                     opensLibraryExerciseDetails: true,
-                    showsCoachWeightSuggestions: true))
+                    showsPhaseLabels: true,
+                    showsCoachWeightSuggestions: true,
+                    keepsPreparationSeparate: true))
                 if singleCoachAlternativeUnavailable {
                     Text(ATHLTHLocalization.choose(english: "No different validated workout fits these choices. Adjust the setup for more options.", norwegian: "Ingen annen kvalitetssikret økt passer disse valgene. Juster oppsettet for flere alternativer."))
                         .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)

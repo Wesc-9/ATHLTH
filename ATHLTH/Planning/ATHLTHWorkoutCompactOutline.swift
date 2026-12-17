@@ -400,6 +400,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
     var previewRoutes: [TrainingRoute] = []
     var showsPhaseLabels = false
     var showsCoachWeightSuggestions = false
+    var keepsPreparationSeparate = false
     var showsOverviewHeading = true
     var changedStepIndices: Set<Int> = []
 
@@ -427,7 +428,8 @@ struct ATHLTHWorkoutCompactOutlineView: View {
         let items = outlineMemo.value(for: key) {
             ATHLTHBasicFormatProjection.items(for: key.blocks)
         }
-        let preparations = showsCoachWeightSuggestions ? ATHLTHCoachPreparationProjection.byMainIndex(blocks) : [:]
+        let preparations = showsCoachWeightSuggestions && !keepsPreparationSeparate
+            ? ATHLTHCoachPreparationProjection.byMainIndex(blocks) : [:]
         let inlineIndices = ATHLTHCoachPreparationProjection.inlineIndices(preparations)
         let visibleItems = items.filter { !inlineIndices.contains($0.id) }
         let phaseStarts = Dictionary(uniqueKeysWithValues: ATHLTHWorkoutPhaseOutline.sections(for: blocks).compactMap { section -> (Int, WorkoutPhaseKind)? in

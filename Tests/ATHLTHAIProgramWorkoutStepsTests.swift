@@ -152,4 +152,34 @@ final class ATHLTHAIProgramWorkoutStepsTests: XCTestCase {
         XCTAssertNil(prepared?.targetPaceSecondsPerKilometer)
         XCTAssertNil(prepared?.treadmillInclinePercent)
     }
+    @MainActor
+    func testLongSingleStrengthWorkoutFitsRealWorkingSetsWithoutFiller() throws {
+        var blocks: [WorkoutTemplateBlock] = []
+        for index in 0..<6 {
+            var block = WorkoutTemplateBlock(sequence: blocks.count + 1, kind: .exercise,
+                title: "Movement \(index)", exerciseSlug: nil, distanceMeters: nil, repetitions: 10,
+                durationSeconds: nil, targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .main)
+            block.setCount = 2
+            block.restBetweenSetsSeconds = 120
+            blocks.append(block)
+            if index < 5 {
+                blocks.append(WorkoutTemplateBlock(sequence: blocks.count + 1, kind: .rest,
+                    title: "Pause", exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+                    durationSeconds: 120, targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .recovery))
+            }
+        }
+        let fitted = ATHLTHUniversalCoachPolicy.fitSingleStrengthWork(blocks, minutes: 60,
+            reserveSeconds: 600, allowThirdSet: true)
+        let work = fitted.filter { $0.kind == .exercise }
+        XCTAssertEqual(work.count, 6)
+        XCTAssertTrue(work.allSatisfy { (2...3).contains($0.setCount ?? 0) })
+        XCTAssertTrue(work.allSatisfy { $0.restBetweenSetsSeconds == 120 })
+        let seconds = try XCTUnwrap(ATHLTHWorkoutDurationEstimator.previewSeconds(for: fitted))
+        XCTAssertGreaterThanOrEqual(seconds, 44 * 60)
+        XCTAssertLessThanOrEqual(seconds, 50 * 60)
+        XCTAssertEqual(fitted.filter { $0.kind == .rest }.count, 5)
+        let easy = ATHLTHUniversalCoachPolicy.fitSingleStrengthWork(blocks, minutes: 60,
+            reserveSeconds: 600, allowThirdSet: false)
+        XCTAssertTrue(easy.filter { $0.kind == .exercise }.allSatisfy { $0.setCount == 2 })
+    }
 }
