@@ -519,6 +519,32 @@ private struct ExploreTrainTogetherAreaPin: Identifiable {
     var id: UUID { post.id }
 }
 
+// Nominal destination types keep the expensive destination initializers out
+// of the route preview's construction path. SwiftUI builds their body when
+// the navigation destination is presented.
+@MainActor
+private struct ExploreRoutePreviewChallengeDestination: View {
+    let routeID: UUID
+
+    var body: some View {
+        ChallengeCreationView(preselectedRouteID: routeID)
+    }
+}
+
+@MainActor
+private struct ExploreRoutePreviewDetailDestination: View {
+    let route: TrainingRoute
+    let ghostCompetitionSetup: Bool
+
+    var body: some View {
+        if ghostCompetitionSetup {
+            RouteDetailView(route: route, ghostCompetitionSetup: true)
+        } else {
+            RouteDetailView(route: route)
+        }
+    }
+}
+
 struct AroundYouExploreView: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var settings: AppSettingsStore
@@ -727,19 +753,20 @@ struct AroundYouExploreView: View {
         embeddedInStudio && ATHLTHExploreStudioLayoutPolicy.usesWideMap(width: studioMapWidth)
     }
 
-    @ViewBuilder
-    private var selectionPreviewContent: some View {
+    // This content is embedded twice by ViewThatFits and in the MapReader
+    // overlay. Keep its concrete branch types out of the MapKit type graph.
+    private var selectionPreviewContent: AnyView {
         if let event = selectedEvent {
-            eventPreviewCard(event)
+            return AnyView(eventPreviewCard(event))
         } else if let post = selectedPublicWorkout {
-            publicWorkoutPreviewCard(post)
+            return AnyView(publicWorkoutPreviewCard(post))
         } else if let route = selectedRoute {
             if selectedRouteIsOverview {
-                overviewLoadingCard(route)
-            } else {
-                routePreviewCard(route)
+                return AnyView(overviewLoadingCard(route))
             }
+            return routePreviewCard(route)
         }
+        return AnyView(EmptyView())
     }
 
     private var selectionPreview: some View {
@@ -2417,9 +2444,13 @@ struct AroundYouExploreView: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
     }
 
+    // Build 167 crashed in Swift's type decoder while constructing this card
+    // inside MapReader. Bound the concrete type of each independent section,
+    // rather than erasing only the final deeply nested VStack.
+    @inline(never)
     private func routePreviewCard(
         _ route: TrainingRoute
-    ) -> some View {
+    ) -> AnyView {
         let activity = previewRankingActivity(route)
         let group = previewRankingGroup(route, activity: activity)
         let topThree = group?.overall ?? []
@@ -2443,11 +2474,11 @@ struct AroundYouExploreView: View {
         let shape = metrics.shape
         let elevation = metrics.elevation
 
-        return VStack(
+        return AnyView(VStack(
             alignment: .leading,
             spacing: 7
         ) {
-            HStack(
+            AnyView(HStack(
                 alignment: .top,
                 spacing: 10
             ) {
@@ -2580,9 +2611,9 @@ struct AroundYouExploreView: View {
                         "Close route preview"
                     )
                 }
-            }
+            })
 
-            ViewThatFits(in: .horizontal) {
+            AnyView(ViewThatFits(in: .horizontal) {
                 HStack(spacing: 5) {
                     routeDistanceMetrics(route, elevation: elevation)
                     previewMetric(value: shape.label, icon: routeShapeIcon(shape))
@@ -2593,9 +2624,9 @@ struct AroundYouExploreView: View {
                     }
                     previewMetric(value: shape.label, icon: routeShapeIcon(shape))
                 }
-            }
+            })
 
-            VStack(alignment: .leading, spacing: 8) {
+            AnyView(VStack(alignment: .leading, spacing: 8) {
                 // Distinct walking/running times, never the one ambiguous
                 // expectedTravelTimeSeconds from the old map card.
                 if let estimates = metrics.estimates {
@@ -2616,7 +2647,7 @@ struct AroundYouExploreView: View {
                 }
 
             }
-            .foregroundStyle(ATHLTHTheme.mutedText)
+            .foregroundStyle(ATHLTHTheme.mutedText))
 
             // Compact read-only profile, elevation gain/loss and sourced
             // difficulty. Never render fake elevation or guessed grades.
@@ -2634,7 +2665,7 @@ struct AroundYouExploreView: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
 
-            HStack(spacing: 8) {
+            AnyView(HStack(spacing: 8) {
                 Text(activity == "walking"
                      ? ATHLTHLocalization.choose(english: "Walking times", norwegian: "Gangtider")
                      : ATHLTHLocalization.choose(english: "Running times", norwegian: "Løpetider"))
@@ -2648,7 +2679,7 @@ struct AroundYouExploreView: View {
                 }
                 if activity == "running", personalTopThree.first != nil {
                     NavigationLink {
-                        RouteDetailView(route: route, ghostCompetitionSetup: true)
+                        ExploreRoutePreviewDetailDestination(route: route, ghostCompetitionSetup: true)
                     } label: {
                         Image(systemName: "figure.run.circle")
                             .font(.title3)
@@ -2658,7 +2689,7 @@ struct AroundYouExploreView: View {
                 }
                 if let challengeRoute = route.ownerID == session.profile.userID ? route : savedRouteCopy(for: route) {
                     NavigationLink {
-                        ChallengeCreationView(preselectedRouteID: challengeRoute.id)
+                        ExploreRoutePreviewChallengeDestination(routeID: challengeRoute.id)
                     } label: {
                         Image(systemName: "person.2")
                             .font(.subheadline.weight(.semibold))
@@ -2666,8 +2697,8 @@ struct AroundYouExploreView: View {
                     }
                     .accessibilityLabel("Utfordre venner")
                 }
-            }
-            HStack(alignment: .top, spacing: 8) {
+            })
+            AnyView(HStack(alignment: .top, spacing: 8) {
                 previewTimesCard(
                     title: ATHLTHLocalization.choose(english: "Top 3 overall", norwegian: "Topp 3 totalt"),
                     icon: "trophy",
@@ -2683,9 +2714,9 @@ struct AroundYouExploreView: View {
                     loading: previewLeaderboardIsLoading(for: route)
                 )
             }
-            .fixedSize(horizontal: false, vertical: true)
+            .fixedSize(horizontal: false, vertical: true))
 
-            HStack(spacing: 8) {
+            AnyView(HStack(spacing: 8) {
                 Menu {
                     Button {
                         routeToStart = routeForWorkout(route)
@@ -2717,9 +2748,7 @@ struct AroundYouExploreView: View {
                 .disabled(route.coordinates.count < 2)
 
                 NavigationLink {
-                    RouteDetailView(
-                        route: route
-                    )
+                    ExploreRoutePreviewDetailDestination(route: route, ghostCompetitionSetup: false)
                 } label: {
                     routePreviewActionLabel(
                         title:
@@ -2735,7 +2764,7 @@ struct AroundYouExploreView: View {
                     )
                 }
                 .buttonStyle(.plain)
-            }
+            })
         }
         .padding(14)
         .background(
@@ -2760,6 +2789,7 @@ struct AroundYouExploreView: View {
             radius: 18,
             y: 7
         )
+        .accessibilityIdentifier("athlth-explore-route-preview"))
     }
 
     private func routePreviewActionLabel(
