@@ -1004,7 +1004,6 @@ struct AroundYouExploreView: View {
                                         .lineLimit(1)
                                         .padding(.horizontal, 3)
                                         .frame(maxWidth: 94)
-                                        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 3))
                                         .frame(height: 11)
                                 } else {
                                     Color.clear.frame(width: 1, height: 11)
