@@ -21,7 +21,7 @@ enum ATHLTHTrainTogetherDesign {
 /// Source: StrengthFeedGym (2400 x 1350 px). No remote image, animation,
 /// duplicate asset, or view-dependent image decoding task.
 struct ATHLTHLobbyHeroBackground: View {
-    @Environment(\.accessibilityContrast) private var contrast
+    @Environment(\.colorSchemeContrast) private var contrast
 
     private var base: Color {
         ATHLTHTheme.isMidnight ? Color(red: 0.12, green: 0.20, blue: 0.29)
