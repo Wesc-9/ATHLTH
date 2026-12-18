@@ -3,6 +3,27 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHCoachWatchLoadBasisTests: XCTestCase {
+    func testLiveStrengthSuggestionsAreOptInAndIndependentOfNormalAudio() throws {
+        var coach = StrengthAudioCoachConfiguration()
+        XCTAssertFalse(coach.shouldOfferLiveSuggestions)
+        coach.enabled = true
+        coach.announceSetComplete = true
+        coach.liveSuggestionsEnabled = true
+        let wire = coach.watchConfiguration
+        XCTAssertTrue(wire.shouldOfferStrengthLiveSuggestions)
+        XCTAssertTrue(wire.shouldAnnounceStrengthSetComplete)
+        let decoded = try JSONDecoder().decode(WatchAudioCoachConfiguration.self, from: JSONEncoder().encode(wire))
+        XCTAssertTrue(StrengthAudioCoachConfiguration.fromSharedCoach(decoded).shouldOfferLiveSuggestions)
+        var copied = WatchAudioCoachConfiguration.disabled
+        copied.copyStrengthCues(from: decoded)
+        XCTAssertTrue(copied.shouldOfferStrengthLiveSuggestions)
+        XCTAssertFalse(copied.enabled)
+        coach.liveSuggestionsEnabled = false
+        XCTAssertFalse(coach.watchConfiguration.shouldOfferStrengthLiveSuggestions)
+        XCTAssertTrue(coach.watchConfiguration.shouldAnnounceStrengthSetComplete)
+        XCTAssertTrue(coach.watchConfiguration.enabled)
+    }
+
     func testExerciseSnapshotPreservesWeightBasisAndStableLibraryIdentity() throws {
         var snapshot = ExerciseSnapshot(
             name: "Dumbbell Shoulder Press",

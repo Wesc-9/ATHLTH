@@ -1011,7 +1011,7 @@ struct WatchMotionSetSheet: View {
 
 
 @MainActor
-private enum WatchHeadGestureSampler {
+enum WatchHeadGestureSampler {
     static var routeUID: String? {
         AVAudioSession.sharedInstance().currentRoute.outputs.first {
             $0.portType == .bluetoothA2DP || $0.portType == .bluetoothHFP || $0.portType == .bluetoothLE

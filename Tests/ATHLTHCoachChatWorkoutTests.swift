@@ -2,6 +2,57 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHCoachChatWorkoutTests: XCTestCase {
+    func testRowingLevelUsesOnlyComparableRecordedEffort() {
+        typealias Observation = ATHLTHCoachStrengthComparableHistory.MachineObservation
+        let easy = Observation(level: 6, seconds: 300, meters: nil, effort: 6)
+        let hard = Observation(level: 6, seconds: 300, meters: nil, effort: 9)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.rowingWorkLevel(previous: easy, seconds: 300), 6)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.rowingWorkLevel(previous: hard, seconds: 300), 5)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.rowingWorkLevel(previous: easy, seconds: 600), 4)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.rowingWorkLevel(previous: nil, seconds: 300), 4)
+    }
+
+    func testCompositeDurationsAndExplicitTotal() throws {
+        typealias Intake = ATHLTHCoachChatWorkoutIntake
+        for (input, minutes) in [("1 time og 30 minutter", 90), ("1,5 timer", 90),
+                                 ("1 t 15 min", 75), ("one hour and 20 minutes", 80),
+                                 ("10 min oppvarming i en 60 min styrkeøkt", 60),
+                                 ("5 min pause, totalt 45 min", 45), ("60min", 60)] {
+            XCTAssertEqual(Intake.requestedMinutes(in: input), minutes, input)
+        }
+        let previous = Intake.prefilled(from: "Lag en 30 min styrkeøkt")
+        XCTAssertEqual(Intake.durationFollowUp("1 time og 30 minutter", previous: previous)?.minutes, 90)
+        XCTAssertEqual(Intake.prefilled(from: "20 min løping og 40 min styrke").minutes, 60)
+    }
+
+    @MainActor func testMultipleSupersetsKeepOneWarmupAndRespectTime() throws {
+        let patterns = ["push", "pull", "hip", "knee", "pull", "pull"]
+        let stations = patterns.enumerated().map { index, pattern -> WorkoutTemplateBlock in
+            var block = WorkoutTemplateBlock(sequence: index + 1, kind: .exercise,
+                title: pattern, exerciseSlug: nil, distanceMeters: nil, repetitions: 8,
+                durationSeconds: nil, targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .main)
+            block.exerciseID = UUID()
+            return block
+        }
+        for minutes in [60, 90] {
+            let blocks = ATHLTHUniversalCoachPolicy.pairedStrength(stations, patterns: patterns,
+                rounds: 3, restSeconds: 75, minutes: minutes)
+            XCTAssertEqual(Set(blocks.compactMap(\.groupID)).count, 3)
+            XCTAssertTrue(ATHLTHPlanDraftValidator.nativeBlockIssues(blocks).isEmpty)
+            let steps = blocks.expandedForExecution()
+            XCTAssertEqual(steps.filter { $0.resolvedPhase == .warmup }.count, 1)
+            XCTAssertEqual(steps.filter { $0.resolvedPhase == .cooldown }.count, 1)
+            XCTAssertEqual(steps.filter { $0.kind == .exercise }.count, 18)
+            XCTAssertEqual(steps.filter { $0.kind == .rest }.count, 8)
+            let seconds = try XCTUnwrap(ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks))
+            XCTAssertLessThanOrEqual(seconds, Double(minutes * 60))
+        }
+        XCTAssertTrue(ATHLTHUniversalCoachPolicy.pairedStrength(stations, patterns: patterns,
+            rounds: 3, restSeconds: 120, minutes: 15).isEmpty)
+        XCTAssertTrue(ATHLTHUniversalCoachPolicy.pairedStrength(stations,
+            patterns: Array(repeating: "push", count: 6), rounds: 2, restSeconds: 75, minutes: 60).isEmpty)
+    }
+
     func testLocalIntentPatchPreservesPreviousChoicesAndLiteralTime() throws {
         var previous = ATHLTHCoachChatWorkoutIntake()
         previous.focus = .chest

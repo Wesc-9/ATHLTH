@@ -14366,6 +14366,35 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
                 strengthHistory: strengthHistory.workoutHistory, entries: exerciseLibrary.selectableExercises)
             let cardioLines = references.cardio
             let strengthLines = references.strength
+            // Show observations only in the consent-gated private review.
+            // A library identity describes a movement, not a physical machine.
+            var seenMachines = Set<UUID>()
+            var machineLines: [String] = []
+            for block in source where block.kind == .exercise && block.resolvedPhase == .main {
+                guard let id = block.exerciseID, seenMachines.insert(id).inserted,
+                      var snapshot = block.exerciseSnapshot ??
+                        ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises)?.exercise.snapshot,
+                      snapshot.defaultStrengthLoadKind == .resistanceLevel else { continue }
+                if snapshot.libraryExerciseID == nil { snapshot.libraryExerciseID = id }
+                guard let observation = ATHLTHCoachStrengthComparableHistory.recentMachineObservation(
+                    for: snapshot, history: strengthHistory.workoutHistory) else { continue }
+                var parts = [block.title, "Motstand \(observation.level)/10",
+                    ATHLTHWorkoutDurationEstimator.conciseDuration(Double(observation.seconds))]
+                if let meters = observation.meters {
+                    parts.append(meters.formatted(.number.precision(.fractionLength(0))) + " m")
+                }
+                if let effort = observation.effort {
+                    parts.append("RPE " + effort.formatted(.number.precision(.fractionLength(0...1))))
+                }
+                machineLines.append(parts.joined(separator: " · "))
+                if machineLines.count >= 4 { break }
+            }
+            if !machineLines.isEmpty {
+                result.append(Proposal(title: "Tidligere maskininnstillinger",
+                    reason: machineLines.joined(separator: "\n") +
+                    "\nSist registrerte arbeidsdrag. Kontroller maskinen og egen intensitet; motstand kan ikke sammenlignes direkte mellom maskiner.",
+                    revised: nil))
+            }
             if !cardioLines.isEmpty {
                 result.append(Proposal(title: "Personlig tempoestimat",
                     reason: cardioLines.joined(separator: "\n") +

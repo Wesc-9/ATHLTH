@@ -797,27 +797,24 @@ enum ATHLTHUniversalCoachPolicy {
             // Track inserted rows so the original work order is retained.
             // Prioritize the first movement if the budget can only fit one.
             var inserted = 0
-            var preparedPatterns = Set<String>()
             for index in sources where inserted < limit {
-                let original = result[index + inserted]
-                let pattern = movementPattern(name: original.title,
-                    primaryMuscles: original.exerciseSnapshot?.primaryMuscles.joined(separator: " ") ?? "")
-                // A second familiar pattern may not need its own practice;
-                // preserve preparation for the first distinct demanding lift.
-                if preparedPatterns.contains(pattern) && (original.targetEffortRPE ?? 0) < 8 { continue }
                 let position = index + inserted
                 let source = result[position]
+                let earlierWork = Array(result.prefix(position))
+                let alreadyPrepared = sharesRecentPreparation(source, earlier: earlierWork)
+                // Related movements can still need their own technique set.
+                // Only reduce the extra ramp-up set, not all preparation.
                 var candidate = result
                 candidate.insert(practice(source, sets: 1), at: position)
                 guard fits(candidate) else { continue }
-                if (source.targetEffortRPE ?? 0) >= 8 ||
-                    (inserted == 0 && (source.targetEffortRPE ?? 0) >= 7 && (maximumMinutes ?? 0) >= 45) {
+                let effort = source.targetEffortRPE ?? 0
+                if effort >= 9 || (!alreadyPrepared && (effort >= 8 ||
+                    (inserted == 0 && effort >= 7 && (maximumMinutes ?? 0) >= 45))) {
                     var extended = candidate
                     extended[position] = practice(source, sets: 2)
                     if fits(extended) { candidate = extended }
                 }
                 result = candidate
-                preparedPatterns.insert(pattern)
                 inserted += 1
             }
         }
@@ -828,11 +825,54 @@ enum ATHLTHUniversalCoachPolicy {
         }
     }
 
+    /// Related, reviewed joint actions and overlapping primary muscles are
+    /// conservative evidence of prior *planned* preparation, not measured
+    /// tissue temperature or proof of readiness. Unknown metadata is neutral.
+    static func sharesRecentPreparation(_ source: WorkoutTemplateBlock,
+                                       earlier: [WorkoutTemplateBlock]) -> Bool {
+        guard source.kind == .exercise, source.resolvedPhase == .main,
+              let profile = strengthProfile(sourceIdentifier: source.exerciseSlug),
+              !profile.jointActions.isEmpty, let snapshot = source.exerciseSnapshot else { return false }
+        let muscles = ATHLTHCoachStrengthComparableHistory.doseMuscleKeys(snapshot.primaryMuscles)
+        guard !muscles.isEmpty else { return false }
+        let previous = earlier.filter { $0.resolvedPhase == .main && $0.kind == .exercise }.suffix(2)
+        return previous.contains { block in
+            guard block.groupID == nil, block.durationSeconds == nil,
+                  (block.repetitions ?? 0) > 0,
+                  let earlierProfile = strengthProfile(sourceIdentifier: block.exerciseSlug),
+                  earlierProfile.jointActions == profile.jointActions,
+                  let earlierSnapshot = block.exerciseSnapshot else { return false }
+            let earlierMuscles = ATHLTHCoachStrengthComparableHistory.doseMuscleKeys(earlierSnapshot.primaryMuscles)
+            return !muscles.isDisjoint(with: earlierMuscles)
+        }
+    }
+
+    /// Shorten only a Coach-authored general timed preparation after an
+    /// explicitly scheduled easy cardio segment. Keep local mobility and
+    /// every specific exercise ramp-up; never change the main prescription.
+    static func preparationAfterEasyCardio(_ blocks: [WorkoutTemplateBlock],
+                                          cardio: [WorkoutTemplateBlock]) -> [WorkoutTemplateBlock] {
+        guard !cardio.isEmpty,
+              cardio.allSatisfy({ $0.kind == .run && $0.groupID == nil &&
+                  ($0.targetEffortRPE ?? 0) >= 1 && ($0.targetEffortRPE ?? 0) <= 3 &&
+                  $0.durationSeconds.map { $0.isFinite && $0 > 0 } == true }),
+              cardio.reduce(0.0, { $0 + ($1.durationSeconds ?? 0) }) >= 360,
+              let first = blocks.first,
+              first.resolvedPhase == .warmup,
+              ATHLTHFreeStrengthRecipePolicy.isFreeStrength(first),
+              first.groupID == nil, (first.setCount ?? 1) == 1,
+              first.targetEffortRPE == 2, let duration = first.durationSeconds,
+              duration.isFinite, duration > 120 else { return blocks }
+        var result = blocks
+        result[0].durationSeconds = max(120, duration - 120)
+        return result
+    }
+
     /// Materialize general timed preparation only after exercise-specific
     /// practice has been placed. Preserve the exact clock and working sets.
     /// The caller supplies an equipment- and permission-filtered library.
     static func executableGeneralStrengthPreparation(_ blocks: [WorkoutTemplateBlock],
-        library: [ExerciseLibraryEntry], rowingAvailable: Bool) -> [WorkoutTemplateBlock] {
+        library: [ExerciseLibraryEntry], rowingAvailable: Bool, history: [StrengthWorkoutLog] = []) -> [WorkoutTemplateBlock] {
         let main = blocks.filter { $0.kind == .exercise && $0.resolvedPhase == .main }
         guard !main.isEmpty else { return blocks }
         let workingIDs = Set(main.compactMap(\.exerciseID))
@@ -863,6 +903,13 @@ enum ATHLTHUniversalCoachPolicy {
         let movement = names.lazy.compactMap { name in
             pool.first { ATHLTHExerciseReferenceResolver.key($0.canonicalName) == name }
         }.first
+        let observation: ATHLTHCoachStrengthComparableHistory.MachineObservation? = rower.flatMap { entry in
+            guard !history.isEmpty, main.contains(where: {
+                $0.exerciseID == entry.id && $0.durationSeconds != nil && $0.targetResistanceLevel == nil
+            }) else { return nil }
+            return ATHLTHCoachStrengthComparableHistory.recentMachineObservation(
+                for: entry.exercise.snapshot, history: history)
+        }
         var usedGeneral = false
         return blocks.map { source in
             if source.resolvedPhase == .main, source.kind == .exercise,
@@ -871,7 +918,8 @@ enum ATHLTHUniversalCoachPolicy {
                 var work = source
                 // Editable starting suggestion only. An explicit level is
                 // never overwritten, and resistance is not a proxy for RPE.
-                work.targetResistanceLevel = 4
+                work.targetResistanceLevel = rowingWorkLevel(previous: observation,
+                    seconds: source.durationSeconds ?? 0)
                 work.targetWeightKilograms = nil
                 return work
             }
@@ -1502,6 +1550,59 @@ enum ATHLTHUniversalCoachPolicy {
             blocks[last].durationSeconds = max(blocks[last].durationSeconds ?? 0, Double(recommended))
         }
         return blocks
+    }
+
+    static func rowingWorkLevel(previous: ATHLTHCoachStrengthComparableHistory.MachineObservation?,
+                                seconds: Double) -> Int {
+        guard let prior = previous, let effort = prior.effort, effort.isFinite,
+              (1...10).contains(prior.level), seconds.isFinite, seconds > 0,
+              Double(prior.seconds) >= seconds else { return 4 }
+        return max(1, prior.level - (effort >= 8 ? 1 : 0))
+    }
+
+    /// Compose independent pairs with a single preparation and finish.
+    /// Search at most six stations so a greedy match cannot strand a pair.
+    static func pairedStrength(_ stations: [WorkoutTemplateBlock], patterns: [String],
+                               rounds: Int, restSeconds: Int, minutes: Int,
+                               warmupSeconds: Int = 300, cooldownSeconds: Int = 180) -> [WorkoutTemplateBlock] {
+        guard [2, 4, 6].contains(stations.count), stations.count == patterns.count,
+              (2...3).contains(rounds), (15...180).contains(minutes),
+              stations.allSatisfy({ $0.resolvedPhase == .main }) else { return [] }
+        func matching(_ indices: [Int]) -> [[Int]]? {
+            guard let first = indices.first else { return [] }
+            for other in indices.dropFirst() where patterns[first] != patterns[other] {
+                if let rest = matching(indices.filter { $0 != first && $0 != other }) {
+                    return [[first, other]] + rest
+                }
+            }
+            return nil
+        }
+        guard let pairs = matching(Array(stations.indices)) else { return [] }
+        for dose in stride(from: rounds, through: 2, by: -1) {
+            var blocks: [WorkoutTemplateBlock] = []
+            for (index, pair) in pairs.enumerated() {
+                let group = groupedStrength(pair.map { stations[$0] }, method: .superset,
+                    rounds: dose, restSeconds: restSeconds, warmupSeconds: warmupSeconds,
+                    cooldownSeconds: cooldownSeconds)
+                guard let start = group.first, let end = group.last else { return [] }
+                if index == 0 { blocks.append(start) }
+                else {
+                    blocks.append(WorkoutTemplateBlock(sequence: blocks.count + 1, kind: .rest,
+                        title: ATHLTHLocalization.choose(english: "Between pairs", norwegian: "Mellom supersett"),
+                        exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+                        durationSeconds: Double(restSeconds), targetWeightKilograms: nil,
+                        loadNote: nil, notes: nil, phase: .recovery))
+                }
+                blocks.append(contentsOf: group.dropFirst().dropLast())
+                if index == pairs.count - 1 { blocks.append(end) }
+            }
+            let recipe = blocks.enumerated().map {
+                ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1)
+            }
+            if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: recipe),
+               seconds <= Double(minutes * 60) { return recipe }
+        }
+        return []
     }
 
     /// Grouped strength work remains a native editable workout. The group
@@ -3278,7 +3379,7 @@ final class AIProgramService {
             if workout.kind == .strength {
                 let current = workout.resolvedWorkoutBlocks
                 let executablePreparation = ATHLTHUniversalCoachPolicy.executableGeneralStrengthPreparation(
-                    current, library: warmupLibrary, rowingAvailable: gymAvailable)
+                    current, library: warmupLibrary, rowingAvailable: gymAvailable, history: strengthHistory)
                 if executablePreparation != current {
                     ATHLTHUnifiedWorkout.apply(blocks: executablePreparation, title: workout.title,
                         routeID: workout.routeID, estimatedMinutes: ATHLTHWorkoutDurationEstimator.previewSeconds(
@@ -3758,10 +3859,13 @@ final class AIProgramService {
                         return ["squat", "push up", "pushup", "row", "glute bridge", "step up", "dead bug", "bird dog", "lunge", "chest press", "pulldown", "leg press"].contains { name.contains($0) }
                             && !["jump", "pistol", "single leg squat", "overhead squat", "explosive", "clap", "sprint", "archer", "balance dome", "bosu", "unstable"].contains { name.contains($0) }
                     }
-                    let stationPatterns = profile == .upperBody ? ["push", "pull"] : ["knee", "push", "pull", "hip"]
+                    let desiredPairs = minutes >= 55 && !request.extraRecovery ? 3 : (minutes >= 35 ? 2 : 1)
+                    let stationPatterns = profile == .upperBody
+                        ? Array(repeating: ["push", "pull"], count: desiredPairs).flatMap { $0 }
+                        : ["knee", "push", "pull", "hip"]
                     var stations: [ExerciseLibraryEntry] = []
                     for pattern in stationPatterns {
-                        let matching = simple.filter { movement($0) == pattern }
+                        let matching = simple.filter { entry in movement(entry) == pattern && !stations.contains(where: { $0.id == entry.id }) }
                         if !matching.isEmpty { stations.append(matching[min(variant, matching.count - 1)]) }
                     }
                     let stationExercises = stations.map { entry in
@@ -3779,7 +3883,7 @@ final class AIProgramService {
                        (strengthIntent != .maximalStrength || distributed[.circuit] != nil),
                        groupedPool.count >= 3 {
                         let stationCount = min(4, groupedPool.count)
-                        let rounds = provenExperience && minutes >= 24 ? 3 : 2
+                        let rounds = provenExperience && !request.extraRecovery ? (minutes >= 45 ? 4 : minutes >= 24 ? 3 : 2) : 2
                         let members = ATHLTHUniversalCoachPolicy.groupedStrength(
                             Array(groupedPool.prefix(stationCount)), method: .circuit,
                             rounds: rounds, restSeconds: ATHLTHUniversalCoachPolicy.circuitRoundRestSeconds(
@@ -3824,9 +3928,14 @@ final class AIProgramService {
                         }
                     }
                     if profile == .upperBody && minutes >= 15 && strengthIntent != .maximalStrength && groupedPool.count >= 2 {
-                        let members = ATHLTHUniversalCoachPolicy.groupedStrength(
-                            Array(groupedPool.prefix(2)), method: .superset, rounds: 2, restSeconds: 120)
-                        if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: members),
+                        let pairCount = min(stations.filter { movement($0) == "push" }.count,
+                                            stations.filter { movement($0) == "pull" }.count)
+                        let members = ATHLTHUniversalCoachPolicy.pairedStrength(
+                            Array(groupedPool.prefix(pairCount * 2)),
+                            patterns: stations.prefix(pairCount * 2).map { movement($0) },
+                            rounds: provenExperience && minutes >= 30 && !request.extraRecovery ? 3 : 2,
+                            restSeconds: 120, minutes: minutes)
+                        if !members.isEmpty, let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: members),
                            seconds <= Double(minutes * 60) {
                             let title = ATHLTHLocalization.choose(english: "Upper-body paired sets", norwegian: "Overkropp · supersett") + (variant == 0 ? " A" : " B")
                             var paired = PlannedSession(id: UUID(), title: title,
@@ -4113,7 +4222,7 @@ final class AIProgramService {
             })
         }
         let favoriteBonuses = selected.map { workout in
-            composeSingleWorkout && singleWorkoutExercisePreference == .novel ? 0 : min(25, Set(workout.resolvedWorkoutBlocks.compactMap(\.exerciseID)).intersection(favoriteExerciseIDs).count * (singleWorkoutExercisePreference == .favorites ? 8 : 5))
+            composeSingleWorkout && singleWorkoutExercisePreference == .novel ? 0 : min(25, Set(workout.resolvedWorkoutBlocks.filter { $0.resolvedPhase == .main }.compactMap(\.exerciseID)).intersection(favoriteExerciseIDs).count * (singleWorkoutExercisePreference == .favorites ? 8 : 5))
         }
         let candidateModes = selected.map(quotaMode)
         let candidateMethods = selected.map { $0.resolvedWorkoutBlocks.compactMap(\.groupKind).first }
@@ -4465,12 +4574,12 @@ final class AIProgramService {
                             english: "Generated sessions for this activity now exceed your recorded weekly average over the last four weeks. Review the total before accepting; recordings may be incomplete.",
                             norwegian: "De foreslåtte øktene for denne aktiviteten overstiger nå ditt registrerte ukesgjennomsnitt fra de siste fire ukene. Vurder samlet mengde før du godkjenner; historikken kan være ufullstendig."))
                     }
-                    if !Set(workout.resolvedWorkoutBlocks.compactMap(\.exerciseID)).isDisjoint(with: favoriteExerciseIDs) {
+                    if !Set(workout.resolvedWorkoutBlocks.filter { $0.resolvedPhase == .main }.compactMap(\.exerciseID)).isDisjoint(with: favoriteExerciseIDs) {
                         reasons.append(ATHLTHLocalization.choose(english: "Includes compatible exercises from your favourites.", norwegian: "Inneholder passende øvelser fra Favoritter."))
                     }
                     if strengthIntent == .hypertrophy && workout.kind == .strength {
                         let evidenceIDs = Set(workout.resolvedWorkoutBlocks.compactMap { block -> String? in
-                            guard block.kind == .exercise, let id = block.exerciseID,
+                            guard block.kind == .exercise, block.resolvedPhase == .main, let id = block.exerciseID,
                                   let entry = libraryByID[id] else { return nil }
                             return ATHLTHUniversalCoachPolicy.strengthProfile(entry)?.evidenceID
                         })

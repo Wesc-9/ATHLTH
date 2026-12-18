@@ -419,6 +419,58 @@ final class ATHLTHCoachPlanModernIntakeTests: XCTestCase {
         XCTAssertTrue(ATHLTHPlanDraftValidator.nativeBlockIssues([invalid]).contains("invalid_native_target"))
     }
 
+    func testRelatedPressesReduceOnlyExtraPracticeAndKeepMainWork() throws {
+        func block(_ slug: String, _ sequence: Int, effort: Int) -> WorkoutTemplateBlock {
+            var value = WorkoutTemplateBlock(sequence: sequence, kind: .exercise, title: slug,
+                exerciseSlug: slug, distanceMeters: nil, repetitions: 8, durationSeconds: nil,
+                targetWeightKilograms: 40, loadNote: nil, notes: nil, phase: .main)
+            value.exerciseID = UUID()
+            value.exerciseSnapshot = ExerciseSnapshot(name: slug, instructions: [],
+                primaryMuscles: ["Chest"], equipment: ["Barbell"], imageURL: nil)
+            value.targetEffortRPE = effort
+            value.setCount = 3
+            value.restBetweenSetsSeconds = 90
+            return value
+        }
+        let first = block("bench-press", 1, effort: 8)
+        var second = block("incline-bench-press", 2, effort: 8)
+        XCTAssertTrue(ATHLTHUniversalCoachPolicy.sharesRecentPreparation(second, earlier: [first]))
+        let result = try XCTUnwrap(ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
+            [first, second], kind: .strength, include: true, skip: false, maximumMinutes: 45))
+        XCTAssertEqual(result.filter { $0.resolvedPhase == .warmup && $0.kind == .exercise }.map(\.setCount), [2, 1])
+        XCTAssertEqual(result.filter { $0.resolvedPhase == .main }.map(\.setCount), [3, 3])
+        second.targetEffortRPE = 9
+        let heavy = try XCTUnwrap(ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
+            [first, second], kind: .strength, include: true, skip: false, maximumMinutes: 45))
+        XCTAssertEqual(heavy.filter { $0.resolvedPhase == .warmup && $0.kind == .exercise }.map(\.setCount), [2, 2])
+        second.exerciseSlug = nil
+        XCTAssertFalse(ATHLTHUniversalCoachPolicy.sharesRecentPreparation(second, earlier: [first]))
+    }
+
+    func testEasyCardioShortensOnlyGeneralPreparation() {
+        var general = ATHLTHFreeStrengthRecipePolicy.make(phase: .warmup)
+        general.durationSeconds = 300
+        general.targetEffortRPE = 2
+        var practice = WorkoutTemplateBlock(sequence: 2, kind: .exercise, title: "Press",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: 8, durationSeconds: nil,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .warmup)
+        practice.setCount = 2
+        var work = practice
+        work.phase = .main
+        let recipe = [general, practice, work]
+        var cardio = WorkoutTemplateBlock(sequence: 1, kind: .run, title: "Treadmill",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 600,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .main)
+        cardio.targetEffortRPE = 3
+        let result = ATHLTHUniversalCoachPolicy.preparationAfterEasyCardio(recipe, cardio: [cardio])
+        XCTAssertEqual(result.first?.durationSeconds, 180)
+        XCTAssertEqual(Array(result.dropFirst()), [practice, work])
+        cardio.targetEffortRPE = 8
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.preparationAfterEasyCardio(recipe, cardio: [cardio]), recipe)
+        cardio.targetEffortRPE = nil
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.preparationAfterEasyCardio(recipe, cardio: [cardio]), recipe)
+    }
+
     func testSingleWorkoutAutomaticPreparationDoesNotInventWarmupWhenAbsent() {
         let main = WorkoutTemplateBlock(sequence: 1, kind: .exercise, title: "Press",
             exerciseSlug: nil, distanceMeters: nil, repetitions: 10,

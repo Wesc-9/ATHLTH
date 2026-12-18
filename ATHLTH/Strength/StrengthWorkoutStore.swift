@@ -2990,6 +2990,18 @@ final class StrengthWorkoutStore: ObservableObject {
         snapshot.nextExecutionLabel = isFollowingSharedOrder
             ? nextPendingExercise?.exercise.displayName : nextExecutionLabel
         snapshot.coachVerifiedStrengthProgress = verifiedCoachStrengthProgress(workout)
+        if ATHLTHLiveStrengthReview.eligible(snapshot), let exercise, let set {
+            let review: ATHLTHLiveStrengthReview.Kind?
+            if ATHLTHCoachStrengthComparableHistory.shouldReviewLiveLoad(exercise, next: set) {
+                review = .load
+            } else if ATHLTHCoachStrengthComparableHistory.shouldReviewLiveMachineEffort(exercise, next: set) {
+                review = .machineEffort
+            } else { review = nil }
+            if let review {
+                snapshot.liveCoachReview = ATHLTHLiveStrengthReview(workoutID: snapshot.workoutID,
+                    exerciseIndex: snapshot.exerciseIndex, setIndex: snapshot.setIndex, kind: review)
+            }
+        }
         // The Watch may show/adjust plates only when the iPhone knows this
         // exercise uses a bar. Nil intentionally preserves legacy total entry
         // for older/offline Watch-created sessions.

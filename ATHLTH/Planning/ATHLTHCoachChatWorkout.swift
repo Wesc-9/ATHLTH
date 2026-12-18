@@ -420,17 +420,34 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
     /// Norwegian units and hour expressions as well as the intake slider.
     static func requestedMinutes(in source: String) -> Int? {
         let text = source.lowercased()
-        let pattern = #"\b([0-9]{1,3})\s*(?:minutter|minutt|minutes|minute|min)\b"#
-        if let regex = try? NSRegularExpression(pattern: pattern),
-           let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-           let range = Range(match.range(at: 1), in: text),
-           let value = Int(text[range]) { return value }
-        let hours = #"\b([1-4])\s*(?:timer?|hours?|t)\b"#
-        if let regex = try? NSRegularExpression(pattern: hours),
-           let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-           let range = Range(match.range(at: 1), in: text), let value = Int(text[range]) { return value * 60 }
-        if text.range(of: #"\b(?:en|én|one)\s*(?:time|hour|t)\b"#, options: .regularExpression) != nil { return 60 }
-        return nil
+        // Match hours and minutes as a single expression before looking for
+        // individual durations. An explicit total takes priority over a phase.
+        let pattern = #"\b(?:(\d{1,3}(?:[.,]\d{1,2})?|en|én|one)\s*(?:timer?|hours?|t|h)(?:\s*(?:og|and)?\s*(\d{1,2})\s*(?:minutter|minutt|minutes|minute|min|m))?|(\d{1,3})\s*(?:minutter|minutt|minutes|minute|min))\b"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        var first: Int?
+        for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            func part(_ index: Int) -> String? {
+                Range(match.range(at: index), in: text).map { String(text[$0]) }
+            }
+            let minutes: Int
+            if let raw = part(1) {
+                let hours = Double(raw.replacingOccurrences(of: ",", with: ".")) ?? 1
+                let extra = Int(part(2) ?? "0") ?? 0
+                guard extra < 60, hours.isFinite else { return nil }
+                minutes = Int((hours * 60).rounded()) + extra
+            } else if let raw = part(3), let value = Int(raw) {
+                minutes = value
+            } else { continue }
+            if first == nil { first = minutes }
+            guard let span = Range(match.range, in: text) else { continue }
+            let before = String(text[..<span.lowerBound].suffix(32))
+            let after = String(text[span.upperBound...].prefix(32))
+            if before.range(of: #"\b(?:totalt|til sammen|total|økt på|workout of)\s*:?\s*$"#, options: .regularExpression) != nil ||
+                after.range(of: #"^\s*(?:totalt|total|in total|(?:styrke|trenings)?økt|workout)\b"#, options: .regularExpression) != nil {
+                return minutes
+            }
+        }
+        return first
     }
 
     /// An explicit short correction only; keep the prior environment and
@@ -460,7 +477,7 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
         guard let minutes = requestedMinutes(in: text),
               previous.durationRange.contains(minutes),
               !text.contains("?"), text.count <= 100 else { return nil }
-        let durationOnly = text.range(of: #"^(?:[0-9]{1,3}\s*(?:minutter|minutt|minutes|minute|min)|(?:[1-4]|en|én|one)\s*(?:timer?|hours?|t))[.!]?$"#,
+        let durationOnly = text.range(of: #"^(?:[0-9]{1,3}\s*(?:minutter|minutt|minutes|minute|min)|(?:[1-4](?:[.,]\d{1,2})?|en|én|one)\s*(?:timer?|hours?|t|h)(?:\s*(?:og|and)?\s*\d{1,2}\s*(?:minutter|minutt|minutes|minute|min|m))?)[.!]?$"#,
             options: .regularExpression) != nil
         let correction = ["jeg ba om", "jeg mente", "jeg vil ha", "jeg ønsker", "gjør den", "make it", "i meant", "i asked for", "endre varighet"].contains { text.hasPrefix($0) }
         guard durationOnly || correction else { return nil }
@@ -622,9 +639,19 @@ struct ATHLTHCoachChatWorkoutDraft: Codable, Hashable, Identifiable {
     var durationDescription: String? {
         guard let requestedMinutes, let actual = workout.durationMinutes,
               actual < requestedMinutes - 3 else { return nil }
-        return ATHLTHLocalization.choose(
+        let summary = ATHLTHLocalization.choose(
             english: "Requested \(requestedMinutes) min · estimated \(actual) min",
             norwegian: "Ønsket \(requestedMinutes) min · estimert \(actual) min")
+        guard workout.kind == .strength else { return summary }
+        let steps = workout.resolvedWorkoutBlocks.expandedForExecution()
+        let working = steps.filter { $0.kind == .exercise && $0.resolvedPhase == .main }
+        guard !working.isEmpty else { return summary }
+        let rest = steps.filter { $0.kind == .rest }.reduce(0.0) { $0 + ($1.durationSeconds ?? 0) }
+        guard rest.isFinite, (0...86400).contains(rest) else { return summary }
+        let pause = Int((rest / 60).rounded())
+        return summary + "\n" + ATHLTHLocalization.choose(
+            english: "The plan fits \(working.count) work sets and about \(pause) min of rest. No extra sets were added just to fill time.",
+            norwegian: "Økten har \(working.count) arbeidssett og ca. \(pause) min pause. Coach legger ikke inn ekstra sett bare for å fylle tiden.")
     }
 }
 
@@ -725,9 +752,11 @@ enum ATHLTHCoachChatWorkoutFactory {
             let runBlocks = run.resolvedWorkoutBlocks.map { block -> WorkoutTemplateBlock in
                 var copy = block
                 copy.notes = ATHLTHLocalization.choose(english: "Easy conversational pace; begin gradually.", norwegian: "Rolig pratetempo. Start gradvis.")
+                copy.targetEffortRPE = 3
                 return copy
             }
-            let blocks = (runBlocks + prepared).enumerated().map {
+            let adaptedPreparation = ATHLTHUniversalCoachPolicy.preparationAfterEasyCardio(prepared, cardio: runBlocks)
+            let blocks = (runBlocks + adaptedPreparation).enumerated().map {
                 ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1)
             }
             guard let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks),
@@ -977,8 +1006,11 @@ enum ATHLTHCoachChatWorkoutFactory {
             recent.filter(ATHLTHCoachStrengthComparableHistory.hasWorkingSetExposure).count >= 2
         let count: Int
         switch method {
-        case .circuit: count = intake.minutes >= 30 ? 4 : 3
-        case .superset: count = 2
+        case .circuit: count = intake.minutes >= 30 && candidates.count >= intake.alternatives + 3 ? 4 : 3
+        case .superset:
+            let capacity = max(0, candidates.count - intake.alternatives + 1)
+            let wanted = intake.minutes >= 55 && level != .easy ? 6 : intake.minutes >= 35 ? 4 : 2
+            count = min(wanted, capacity - capacity % 2)
         case .emom: count = intake.minutes >= 17 ? 3 : 2
         case .amrap: count = 3
         case .traditional:
@@ -1017,9 +1049,9 @@ enum ATHLTHCoachChatWorkoutFactory {
         for variant in 0..<intake.alternatives {
             let start = min(variant * count, candidates.count - count - (intake.alternatives - 1 - variant))
             let ordered = Array(candidates[start...]) + Array(candidates[..<start])
-            let entries: [ExerciseLibraryEntry]
+            var entries: [ExerciseLibraryEntry]
             if !groups.isEmpty || !required.isEmpty {
-                let used = Set(drafts.map { Set($0.workout.resolvedWorkoutBlocks.compactMap(\.exerciseID)) })
+                let used = Set(drafts.map { Set($0.workout.resolvedWorkoutBlocks.filter { $0.resolvedPhase == .main }.compactMap(\.exerciseID)) })
                 var selected: [ExerciseLibraryEntry]?
                 for offset in 0..<min(ordered.count, 24) {
                     let pool = Array(ordered[offset...]) + Array(ordered[..<offset])
@@ -1044,7 +1076,7 @@ enum ATHLTHCoachChatWorkoutFactory {
                 guard let selected else { return [] }
                 entries = selected
             } else if intake.focus == .fullBody {
-                let used = Set(drafts.map { Set($0.workout.resolvedWorkoutBlocks.compactMap(\.exerciseID)) })
+                let used = Set(drafts.map { Set($0.workout.resolvedWorkoutBlocks.filter { $0.resolvedPhase == .main }.compactMap(\.exerciseID)) })
                 var options: [[ExerciseLibraryEntry]] = []
                 // Distinct alternatives should remain possible even if
                 // different rankings initially choose the same patterns.
@@ -1065,7 +1097,7 @@ enum ATHLTHCoachChatWorkoutFactory {
                     entries = fallback
                 }
             } else {
-                let used = Set(drafts.map { Set($0.workout.resolvedWorkoutBlocks.compactMap(\.exerciseID)) })
+                let used = Set(drafts.map { Set($0.workout.resolvedWorkoutBlocks.filter { $0.resolvedPhase == .main }.compactMap(\.exerciseID)) })
                 // Keep the ranked muscle-specific shortlist, but search
                 // additional rotations before rejecting a duplicate option.
                 // All rotations use the same already-filtered library.
@@ -1096,6 +1128,33 @@ enum ATHLTHCoachChatWorkoutFactory {
                 }
                 guard let selected else { return [] }
                 entries = selected
+            }
+            if method == .superset {
+                // Keep requested movements first. Build as many complementary
+                // pairs as the eligible library supports, without duplicate IDs.
+                let preferred = entries + ordered.filter { option in !entries.contains { $0.id == option.id } }
+                let protected = required.union(groups.compactMap { group in
+                    entries.first { group.matches($0) }?.id
+                }).union(regions.compactMap { region in entries.first { region.matches($0) }?.id })
+                let pool = preferred.filter { protected.contains($0.id) } +
+                    preferred.filter { !protected.contains($0.id) }
+                var selection: [ExerciseLibraryEntry] = []
+                for pairs in stride(from: count / 2, through: 1, by: -1) {
+                    var frequencies: [String: Int] = [:]
+                    var option: [ExerciseLibraryEntry] = []
+                    for entry in pool where option.count < pairs * 2 {
+                        let pattern = ATHLTHUniversalCoachPolicy.movementPattern(entry)
+                        guard frequencies[pattern, default: 0] < pairs, !isStaticCore(entry) else { continue }
+                        frequencies[pattern, default: 0] += 1
+                        option.append(entry)
+                    }
+                    if option.count == pairs * 2 && protected.isSubset(of: Set(option.map(\.id))) {
+                        selection = option
+                        break
+                    }
+                }
+                guard !selection.isEmpty else { return [] }
+                entries = selection
             }
             let orderedEntries = method == .traditional
                 ? ATHLTHUniversalCoachPolicy.strengthOrder(entries, priorityNames: intake.requiredExerciseNames ?? [])
@@ -1163,15 +1222,16 @@ enum ATHLTHCoachChatWorkoutFactory {
                 }
             }
             if method != .traditional {
-                let stations = blocks.filter { $0.kind == .exercise }
+                let stations = blocks.filter { $0.kind == .exercise && $0.resolvedPhase == .main }
                 let patterns = Set(entries.map { ATHLTHUniversalCoachPolicy.movementPattern($0) })
                 // Avoid a circuit/superset composed solely of one muscle or
                 // multiple variants of the same movement.
-                guard patterns.subtracting(["accessory"]).count >= min(count, 3) else { return [] }
+                guard patterns.subtracting(["accessory"]).count >= (method == .superset ? 2 : min(count, 3)) else { return [] }
                 switch method {
                 case .circuit, .superset:
                     let kind: WorkoutBlockGroupKind = method == .circuit ? .circuit : .superset
-                    let rounds = experienced && intake.minutes >= 45 && method == .circuit ? 4 : experienced && intake.minutes >= 25 ? 3 : 2
+                    let buildVolume = experienced && level != .easy
+                    let rounds = buildVolume && intake.minutes >= 45 && method == .circuit ? 4 : buildVolume && intake.minutes >= 25 ? 3 : 2
                     // The shared policy owns the entire chronological recipe.
                     // Keep the chat's shorter phase budget without adding
                     // another warm-up/cooldown around the returned workout.
@@ -1180,9 +1240,20 @@ enum ATHLTHCoachChatWorkoutFactory {
                             intent: intent, hasRecordedExperience: experienced, targetRPE: 6,
                             stationCount: stations.count)
                         : 75
-                    blocks = ATHLTHUniversalCoachPolicy.groupedStrength(
-                        stations, method: kind, rounds: rounds, restSeconds: restSeconds,
-                        warmupSeconds: 180, cooldownSeconds: 120)
+                    if kind == .superset {
+                        blocks = ATHLTHUniversalCoachPolicy.pairedStrength(stations,
+                            patterns: entries.map { ATHLTHUniversalCoachPolicy.movementPattern($0) },
+                            rounds: rounds, restSeconds: restSeconds, minutes: intake.minutes,
+                            warmupSeconds: 180, cooldownSeconds: 120)
+                    } else {
+                        for dose in stride(from: rounds, through: 2, by: -1) {
+                            blocks = ATHLTHUniversalCoachPolicy.groupedStrength(
+                                stations, method: kind, rounds: dose, restSeconds: restSeconds,
+                                warmupSeconds: 180, cooldownSeconds: 120)
+                            if let duration = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks),
+                               duration <= Double(intake.minutes * 60) { break }
+                        }
+                    }
                 case .emom, .amrap:
                     blocks = ATHLTHUniversalCoachPolicy.timedStrength(stations,
                         method: method == .emom ? .emom : .amrap,
@@ -1199,7 +1270,7 @@ enum ATHLTHCoachChatWorkoutFactory {
                 }
             }
             blocks = ATHLTHUniversalCoachPolicy.executableGeneralStrengthPreparation(
-                blocks, library: warmupLibrary, rowingAvailable: intake.place == .gym && !shared)
+                blocks, library: warmupLibrary, rowingAvailable: intake.place == .gym && !shared, history: history)
             // Warm-up must not satisfy the requested working-muscle coverage.
             let finalIDs = Set(blocks.filter { $0.resolvedPhase == .main }.compactMap(\.exerciseID))
             guard required.isSubset(of: finalIDs), excludedByName.isDisjoint(with: finalIDs),
