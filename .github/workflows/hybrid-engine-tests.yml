@@ -479,6 +479,14 @@ jobs:
             -only-testing:ATHLTHTests/ATHLTHCoachProposalFlowTests \
             -only-testing:ATHLTHTests/WorkoutTemplateTimelineTests \
             -only-testing:ATHLTHTests/TrainTogetherLiveDraftTests \
+            -only-testing:ATHLTHTests/ATHLTHWorkoutSetExpansionTests \
+            -only-testing:ATHLTHTests/OriginalCoreExerciseCatalogTests/testCompetitionStrengthPickerUsesCompleteSelectableLibrary \
+            -only-testing:ATHLTHTests/ATHLTHClubFormationTests \
+            -only-testing:ATHLTHTests/CommunityClubNavigationTests \
+            -only-testing:ATHLTHTests/ATHLTHTournamentCalendarIntegrationTests \
+            -only-testing:ATHLTHTests/WorkoutFeedSafetyTests \
+            -only-testing:ATHLTHTests/ATHLTHHomeSocialFeedPolicyTests \
+            -only-testing:ATHLTHTests/ATHLTHWorkoutShareComposerTests \
             -only-testing:ATHLTHTests/ATHLTHTournamentSeasonContinuationTests \
             -only-testing:ATHLTHTests/ATHLTHPlannedHeartRatePreviewTests \
             -only-testing:ATHLTHTests/ATHLTHQuickRunTimelineAdapterTests \

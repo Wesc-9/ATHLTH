@@ -60,6 +60,18 @@ final class ATHLTHWorkoutSetExpansionTests: XCTestCase {
         XCTAssertEqual(ATHLTHWorkoutSetExpansion.separateSets(in: block).count, 1)
     }
 
+    func testExplicitCoachTimerPreservesZeroRestAndDurationAcrossNormalization() {
+        var timer = ATHLTHFreeStrengthRecipePolicy.make(phase: .warmup)
+        timer.durationSeconds = 240
+        timer.targetEffortRPE = 2
+        timer.restBetweenSetsSeconds = 0
+        let normalized = ATHLTHFreeStrengthRecipePolicy.normalized(timer)
+        XCTAssertTrue(ATHLTHFreeStrengthRecipePolicy.isPortableCoachWarmup(normalized))
+        XCTAssertEqual(normalized.durationSeconds, 240)
+        XCTAssertEqual(normalized.restBetweenSetsSeconds, 0)
+        XCTAssertEqual(ATHLTHFreeStrengthRecipePolicy.normalized(normalized), normalized)
+    }
+
     func testLegacyFreeStrengthThreeSetsIsNormalizedNotDuplicated() {
         var legacy = ATHLTHFreeStrengthRecipePolicy.make(phase: .warmup)
         legacy.title = "Free Strength Training"

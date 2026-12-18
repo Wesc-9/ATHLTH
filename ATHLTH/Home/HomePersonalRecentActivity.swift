@@ -4093,6 +4093,18 @@ private struct HomeActivityCommentsSheet: View {
 
     let item: SocialFeedItem
     @State private var text = ""
+    @State private var sending = false
+
+    private var canRead: Bool {
+        guard let owner = social.currentUserID, item.activity.actorID == item.actor.userID else { return false }
+        let actor = item.actor.userID
+        if actor == owner { return true }
+        guard !social.mutedUserIDs.contains(actor),
+              !social.blockedUsers.contains(where: { $0.profile.userID == actor }) else { return false }
+        return item.activity.visibility == "public" ||
+            (item.activity.visibility == "friends" && social.followingIDs.contains(actor) &&
+                social.followerIDs.contains(actor))
+    }
 
     private var currentItem: SocialFeedItem {
         social.ownPublishedWorkouts.first(where: { $0.id == item.id }) ??
@@ -4105,7 +4117,7 @@ private struct HomeActivityCommentsSheet: View {
             VStack(spacing: 0) {
                 ScrollView {
                     LazyVStack(spacing: 12) {
-                        ForEach(currentItem.comments) { comment in
+                        ForEach(canRead ? currentItem.comments : []) { comment in
                             HStack(alignment: .top, spacing: 10) {
                                 Image(systemName: "person.crop.circle.fill")
                                     .font(.title2)
@@ -4154,20 +4166,22 @@ private struct HomeActivityCommentsSheet: View {
                             text.trimmingCharacters(
                                 in: .whitespacesAndNewlines
                             )
-                        guard !body.isEmpty else { return }
-                        text = ""
-                        Task {
-                            await social.addComment(
-                                activityID: item.id,
-                                body: body
-                            )
-                        }
+                    guard !sending, canRead, !body.isEmpty, let owner = social.currentUserID else { return }
+                    let draft = text
+                    sending = true
+                    Task {
+                        defer { sending = false }
+                        guard social.currentUserID == owner, canRead else { return }
+                        let posted = await social.addComment(activityID: item.id, body: body)
+                        if posted && social.currentUserID == owner && text == draft { text = "" }
+                    }
                     } label: {
                         Image(systemName: "arrow.up.circle.fill")
                             .font(.title2)
                             .foregroundStyle(ATHLTHTheme.accentDeep)
                     }
                     .buttonStyle(.plain)
+                .disabled(sending || !canRead)
                 }
                 .padding(12)
                 .background(.ultraThinMaterial)
@@ -4192,6 +4206,8 @@ private struct HomeActivityCommentsSheet: View {
                 }
             }
         }
+        .onChange(of: canRead, initial: true) { _, allowed in if !allowed { dismiss() } }
+        .onChange(of: social.currentUserID) { _, _ in text = ""; dismiss() }
         .presentationDetents([.medium, .large])
     }
 }

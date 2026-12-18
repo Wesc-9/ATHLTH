@@ -1330,6 +1330,13 @@ struct CommunityGroupActivityRecord:
     }
 }
 
+enum ClubChatReadPolicy {
+    static func mayAcknowledge(visible: Date?, latest: Date?) -> Bool {
+        guard let visible else { return false }
+        return latest.map { $0 <= visible } ?? true
+    }
+}
+
 struct CommunityGroupMessageRecord: Codable, Identifiable, Hashable {
     let id: UUID
     let groupID: UUID
@@ -2052,6 +2059,22 @@ final class CommunityGroupStore: ObservableObject {
     @Published private(set) var communityActivity: [CommunityGroupActivityRecord] = []
     @Published private(set) var profileCardsByID: [UUID: SocialProfileCard] = [:]
     @Published private(set) var messagesByGroup: [UUID: [CommunityGroupMessageRecord]] = [:]
+    private var chatOwners: [UUID: UUID] = [:]
+    private var chatRequests: [UUID: UUID] = [:]
+
+    private func applyChatPage(_ rows: [CommunityGroupMessageRecord], groupID: UUID, owner: UUID, request: UUID) {
+        guard !Task.isCancelled, currentUserID == owner, chatRequests[groupID] == request else { return }
+        let ordered = rows.sorted {
+            $0.createdAt == $1.createdAt ? $0.id.uuidString < $1.id.uuidString : $0.createdAt < $1.createdAt
+        }
+        if chatOwners[groupID] != owner || messagesByGroup[groupID] != ordered {
+            chatOwners[groupID] = owner
+            messagesByGroup[groupID] = ordered
+        }
+        if let latest = ordered.last?.createdAt, latest > (recentChatActivityByGroup[groupID] ?? .distantPast) {
+            recentChatActivityByGroup[groupID] = latest
+        }
+    }
     /// Last known chat activity for joined clubs. Lightweight metadata only,
     /// used by the inbox recent-conversations shortcuts.
     @Published private(set) var recentChatActivityByGroup: [UUID: Date] = [:]
@@ -2281,7 +2304,10 @@ final class CommunityGroupStore: ObservableObject {
     }
 
     func messages(in groupID: UUID) -> [CommunityGroupMessageRecord] {
-        messagesByGroup[groupID] ?? []
+        guard let owner = currentUserID, chatOwners[groupID] == owner,
+              joinedGroupIDs.contains(groupID) || groups.contains(where: { $0.id == groupID && $0.creatorID == owner })
+        else { return [] }
+        return messagesByGroup[groupID] ?? []
     }
 
     /// Refresh one small cross-club message index instead of loading every
@@ -2335,8 +2361,8 @@ final class CommunityGroupStore: ObservableObject {
                 .execute()
                 .value
 
-            guard !Task.isCancelled,
-                  currentUserID == userID else { return }
+            guard !Task.isCancelled, currentUserID == userID,
+                  groupIDs == joinedGroupIDs else { return }
 
             var latest: [UUID: CommunityGroupMessageRecord] = [:]
             for row in rows where groupIDs.contains(row.groupID) {
@@ -2383,9 +2409,8 @@ final class CommunityGroupStore: ObservableObject {
     func markClubChatRead(_ groupID: UUID) {
         guard let userID = currentUserID,
               joinedGroupIDs.contains(groupID) else { return }
-        let latest = messagesByGroup[groupID]?.last?.createdAt ??
-            recentClubMessagesByGroup[groupID]?.createdAt
-        guard let latest else { return }
+        guard let latest = messages(in: groupID).last?.createdAt else { return }
+        guard ClubChatReadPolicy.mayAcknowledge(visible: latest, latest: recentClubMessagesByGroup[groupID]?.createdAt) else { return }
         let key = clubChatLastReadKey(userID: userID, groupID: groupID)
         let previous = UserDefaults.standard.double(forKey: key)
         if latest.timeIntervalSince1970 > previous {
@@ -2582,6 +2607,16 @@ final class CommunityGroupStore: ObservableObject {
     }
 
     func refresh(force: Bool = false) async {
+        if currentUserID == nil || lastClubRefreshOwner != currentUserID {
+            chatOwners.removeAll()
+            chatRequests.removeAll()
+            messagesByGroup = [:]
+            recentClubMessagesByGroup = [:]
+            unreadClubGroupIDs = []
+            recentChatActivityByGroup = [:]
+            recentChatActivityUserID = nil
+            lastRecentChatRefreshAt = nil
+        }
         guard let userID = currentUserID else {
             activeClubRefresh = nil
             isLoading = false
@@ -3129,6 +3164,7 @@ final class CommunityGroupStore: ObservableObject {
     }
 
     func loadGroupContent(_ groupID: UUID) async {
+        guard let contentOwner = currentUserID else { return }
         let creatorOwnsGroup =
             groups.first {
                 $0.id == groupID &&
@@ -3141,6 +3177,8 @@ final class CommunityGroupStore: ObservableObject {
             return
         }
 
+        let chatRequest = UUID()
+        chatRequests[groupID] = chatRequest
         do {
             async let membersQuery: [CommunityGroupMemberRecord] = client
                 .from("community_group_members")
@@ -3271,16 +3309,12 @@ final class CommunityGroupStore: ObservableObject {
                     .value
             }
 
+            guard !Task.isCancelled, currentUserID == contentOwner,
+                  joinedGroupIDs.contains(groupID) || groups.contains(where: {
+                      $0.id == groupID && $0.creatorID == contentOwner
+                  }) else { return }
             membersByGroup[groupID] = loadedMembers
-            messagesByGroup[groupID] = loadedMessages.sorted {
-                $0.createdAt < $1.createdAt
-            }
-            if let latest = loadedMessages.first?.createdAt {
-                recentChatActivityByGroup[groupID] = max(
-                    recentChatActivityByGroup[groupID] ?? .distantPast,
-                    latest
-                )
-            }
+            applyChatPage(loadedMessages, groupID: groupID, owner: contentOwner, request: chatRequest)
             eventsByGroup[groupID] = loadedEvents
             challengesByGroup[groupID] = loadedChallenges
             announcementsByGroup[groupID] = loadedAnnouncements
@@ -3314,6 +3348,7 @@ final class CommunityGroupStore: ObservableObject {
                     .value
             }
 
+            guard !Task.isCancelled, currentUserID == contentOwner else { return }
             challengeWorkouts.removeAll {
                 challengeIDs.contains($0.challengeID)
             }
@@ -4597,6 +4632,7 @@ final class CommunityGroupStore: ObservableObject {
                 imageURL = nil
             }
 
+            guard !Task.isCancelled, currentUserID == userID, joinedGroupIDs.contains(groupID) else { return false }
             try await client
                 .from("community_group_messages")
                 .insert(
@@ -4615,8 +4651,9 @@ final class CommunityGroupStore: ObservableObject {
                 )
                 .execute()
 
+            guard currentUserID == userID else { return true }
             await refreshMessages(groupID)
-            markClubChatRead(groupID)
+            guard currentUserID == userID else { return true }
             await refreshLeaderboard(groupID)
             return true
         } catch {
@@ -4625,8 +4662,12 @@ final class CommunityGroupStore: ObservableObject {
         }
     }
 
-    func refreshMessages(_ groupID: UUID) async {
-        guard joinedGroupIDs.contains(groupID) else { return }
+    @discardableResult
+    func refreshMessages(_ groupID: UUID) async -> Bool {
+        guard let owner = currentUserID, joinedGroupIDs.contains(groupID),
+              !Task.isCancelled, ATHLTHNetworkAvailability.permitsNetworkAttempt else { return false }
+        let request = UUID()
+        chatRequests[groupID] = request
 
         do {
             let rows: [CommunityGroupMessageRecord] = try await client
@@ -4638,17 +4679,14 @@ final class CommunityGroupStore: ObservableObject {
                 .execute()
                 .value
 
-            messagesByGroup[groupID] = rows.sorted {
-                $0.createdAt < $1.createdAt
-            }
-            if let latest = rows.first?.createdAt {
-                recentChatActivityByGroup[groupID] = max(
-                    recentChatActivityByGroup[groupID] ?? .distantPast,
-                    latest
-                )
-            }
+            guard !Task.isCancelled, currentUserID == owner, chatRequests[groupID] == request,
+                  joinedGroupIDs.contains(groupID) else { return false }
+            applyChatPage(rows, groupID: groupID, owner: owner, request: request)
+            return true
         } catch {
+            guard !Task.isCancelled, currentUserID == owner, chatRequests[groupID] == request else { return false }
             errorMessage = error.localizedDescription
+            return false
         }
     }
 
@@ -5329,6 +5367,11 @@ struct CommunityGroupDetailView: View {
     }
     @Environment(\.scenePhase) private var receiptScenePhase
     @State private var groupReadReceipts: [UUID: [String]] = [:]
+    private var activeChatOwner: UUID? {
+        guard session.signedIn, selectedTab == .chat, receiptScenePhase == .active,
+              groups.joinedGroupIDs.contains(group.id) else { return nil }
+        return session.profile.userID
+    }
     private let groupReceiptService = SupabaseMessagingService()
     @State private var messageDraft = ""
     @State private var selectedChatPhoto: PhotosPickerItem?
@@ -8483,14 +8526,12 @@ struct CommunityGroupDetailView: View {
                 ScrollView {
                     LazyVStack(spacing: 12) {
                         if messages.isEmpty {
-                            ContentUnavailableView(
-                                "No messages yet",
-                                systemImage:
-                                    "bubble.left.and.bubble.right",
-                                description: Text(
-                                    "Start the Club conversation."
-                                )
-                            )
+                        ContentUnavailableView(
+                            ATHLTHLocalization.choose(english: "No messages yet", norwegian: "Ingen meldinger ennå"),
+                            systemImage: "bubble.left.and.bubble.right",
+                            description: Text(ATHLTHLocalization.choose(
+                                english: "Start the Club conversation.", norwegian: "Start samtalen i klubben."))
+                        )
                             .padding(.top, 70)
                         } else {
                             ForEach(messages) { message in
@@ -8504,16 +8545,19 @@ struct CommunityGroupDetailView: View {
                     .frame(maxWidth: 760)
                     .frame(maxWidth: .infinity)
                 }
-                .task(id: messages.map(\.id)) {
-                    let ids = messages.map(\.id)
-                    let owner = session.profile.userID
-                    while !Task.isCancelled {
-                        if receiptScenePhase == .active {
-                            let result = try? await groupReceiptService.groupReadReceipts(kind: "club", messageIDs: ids)
-                            guard !Task.isCancelled, session.profile.userID == owner else { return }
-                            groupReadReceipts = result ?? [:]
+                .task(id: activeChatOwner.map { owner in
+                    [owner, group.id] + messages.filter { $0.senderID == owner }.map(\.id)
+                }) {
+                    guard let owner = activeChatOwner else { groupReadReceipts = [:]; return }
+                    let ids = messages.filter { $0.senderID == owner }.map(\.id)
+                    guard !ids.isEmpty else { groupReadReceipts = [:]; return }
+                    while !Task.isCancelled, activeChatOwner == owner {
+                        if ATHLTHNetworkAvailability.permitsNetworkAttempt,
+                           let result = try? await groupReceiptService.groupReadReceipts(kind: "club", messageIDs: ids) {
+                            guard !Task.isCancelled, activeChatOwner == owner else { return }
+                            if result != groupReadReceipts { groupReadReceipts = result }
                         }
-                        try? await Task.sleep(for: .seconds(15))
+                        do { try await Task.sleep(for: .seconds(15)) } catch { return }
                     }
                 }
                 .defaultScrollAnchor(.bottom)
@@ -8721,18 +8765,21 @@ struct CommunityGroupDetailView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: selectedTab) {
-            guard selectedTab == .chat else {
-                return
+        .task(id: activeChatOwner) {
+            guard let owner = activeChatOwner else { return }
+            while !Task.isCancelled, activeChatOwner == owner {
+                let loaded = await groups.refreshMessages(group.id)
+                guard !Task.isCancelled, activeChatOwner == owner else { return }
+                if loaded { groups.markClubChatRead(group.id) }
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
             }
-
-            while !Task.isCancelled {
-                await groups.refreshMessages(group.id)
-                groups.markClubChatRead(group.id)
-                try? await Task.sleep(
-                    for: .seconds(5)
-                )
-            }
+        }
+        .onChange(of: session.profile.userID) { _, _ in
+            messageDraft = ""
+            selectedChatPhoto = nil
+            pendingChatImageData = nil
+            groupReadReceipts = [:]
+            dismiss()
         }
     }
 
@@ -8825,6 +8872,7 @@ struct CommunityGroupDetailView: View {
             return
         }
 
+        let sender = session.profile.userID
         let body = messageDraft
             .trimmingCharacters(
                 in: .whitespacesAndNewlines
@@ -8854,10 +8902,10 @@ struct CommunityGroupDetailView: View {
 
         sendingGroupMessage = false
 
+        guard session.signedIn, session.profile.userID == sender else { return }
         if !sent {
-            messageDraft = body
-            pendingChatImageData =
-                imageData
+            messageDraft = messageDraft.isEmpty ? body : [body, messageDraft].filter { !$0.isEmpty }.joined(separator: "\n")
+            if pendingChatImageData == nil { pendingChatImageData = imageData }
             chatImageError =
                 groups.errorMessage ??
                 ATHLTHLocalization.choose(

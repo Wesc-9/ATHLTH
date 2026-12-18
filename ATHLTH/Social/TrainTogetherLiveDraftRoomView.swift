@@ -512,15 +512,18 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
         if draft?.sourceWorkoutID != sourceID {
             await refresh(sourceID)
         }
-        let channel = await client.channel(
+        let channel = client.channel(
             "train-together-draft-\(sourceID.uuidString.lowercased())"
         )
-        let changes = await channel.postgresChange(
+        let changes = channel.postgresChange(
             AnyAction.self,
             schema: "public",
             table: "social_workout_draft_lobbies"
         )
-        await channel.subscribe()
+        do { try await channel.subscribeWithError() } catch {
+            await channel.unsubscribe()
+            return
+        }
         for await _ in changes {
             if Task.isCancelled { break }
             await refresh(sourceID, quiet: true)
@@ -1122,21 +1125,23 @@ struct TrainTogetherLiveDraftRoomView: View {
                 do { try await Task.sleep(for: .seconds(12)) } catch { return }
             }
         }
-        .task(id: live.draft?.id) {
-            guard live.draft != nil else { return }
-            while !Task.isCancelled {
-                if scenePhase == .active {
+        .task(id: scenePhase == .active && session.signedIn ? live.draft?.id : nil) {
+            guard scenePhase == .active, session.signedIn, let draftID = live.draft?.id else { return }
+            let owner = session.profile.userID
+            while !Task.isCancelled, session.profile.userID == owner, live.draft?.id == draftID {
+                if ATHLTHNetworkAvailability.permitsNetworkAttempt {
                     if matchingSession?.resolvedWorkoutPhase != .completed {
                         await updateRoomPresence(editor == nil ? "viewing" : "editing")
                     }
+                    guard !Task.isCancelled, scenePhase == .active, session.profile.userID == owner else { return }
                     if !hasCompleteRecap || !paceLoaded || roomDataError != nil {
                         await refreshRoomData()
-                        if !hasEnteredWorkoutExecution || selectedTab == .recap {
+                        if !Task.isCancelled && (!hasEnteredWorkoutExecution || selectedTab == .recap) {
                             await refreshPace()
                         }
                     }
                 }
-                do { try await Task.sleep(for: .seconds(12)) } catch { break }
+                do { try await Task.sleep(for: .seconds(12)) } catch { return }
             }
         }
         .task(id: selectedTab) {
@@ -1176,17 +1181,21 @@ struct TrainTogetherLiveDraftRoomView: View {
         }
         .task(id: sourceWorkoutID) {
             await social.refresh()
+        }
+        .task(id: scenePhase == .active && session.signedIn ? sourceWorkoutID : nil) {
+            guard scenePhase == .active, session.signedIn else { return }
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(30)) } catch { break }
-                if scenePhase == .active { await live.refresh(sourceWorkoutID, quiet: true) }
+                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                if ATHLTHNetworkAvailability.permitsNetworkAttempt {
+                    await live.refresh(sourceWorkoutID, quiet: true)
+                }
             }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 Task {
                     await live.refresh(sourceWorkoutID, quiet: true)
-                    await updateRoomPresence(editor == nil ? "viewing" : "editing")
-                    await refreshRoomData()
+                    if hasCompleteRecap && paceLoaded && roomDataError == nil { await refreshRoomData() }
                 }
             } else {
                 Task { await updateRoomPresence("away") }
@@ -3125,28 +3134,31 @@ struct TrainTogetherRoomChat: View {
             }
         }
         .accessibilityIdentifier("athlth-shared-room-chat")
-        .task(id: sourceID) {
+        .task(id: scenePhase == .active ? sourceID : nil) {
+            guard scenePhase == .active, client.auth.currentUser?.id == userID else { return }
             await refresh()
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(30)) } catch { break }
-                if scenePhase == .active { await refresh() }
+                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                guard client.auth.currentUser?.id == userID else { return }
+                if ATHLTHNetworkAvailability.permitsNetworkAttempt { await refresh() }
             }
         }
-        .task(id: sourceID) {
-            guard client.auth.currentUser?.id == userID else { return }
-            let channel = await client.channel("train-together-chat-\(sourceID.uuidString.lowercased())")
-            let changes = await channel.postgresChange(AnyAction.self,
+        .task(id: scenePhase == .active ? sourceID : nil) {
+            guard scenePhase == .active, client.auth.currentUser?.id == userID else { return }
+            let channel = client.channel("train-together-chat-\(sourceID.uuidString.lowercased())")
+            let changes = channel.postgresChange(AnyAction.self,
                 schema: "public", table: "social_workout_room_messages")
-            await channel.subscribe()
+            do { try await channel.subscribeWithError() } catch {
+                await channel.unsubscribe()
+                return
+            }
+            // Close the initial fetch/subscription gap without relying on the next poll.
             await refresh()
             for await _ in changes {
                 guard !Task.isCancelled, client.auth.currentUser?.id == userID else { break }
                 if scenePhase == .active { await refresh() }
             }
             await channel.unsubscribe()
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await refresh() } }
         }
     }
 

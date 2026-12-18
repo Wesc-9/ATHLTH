@@ -1257,8 +1257,11 @@ struct ATHLTHUnifiedMarketplaceView: View {
                       session.signedIn, session.profile.userID == owner else { return }
                 // Removing a favorite or an updated listing moves the page boundary.
                 if !reset && nextOffset != offset { continue }
-                let existingIDs = Set(listings.map(\.id))
-                listings.append(contentsOf: fetched.filter { !existingIDs.contains($0.id) })
+                var existingIDs = Set(listings.map(\.id))
+                let additions = fetched.filter { item in
+                    !social.isMarketplaceCreatorBlocked(item.ownerID) && existingIDs.insert(item.id).inserted
+                }
+                if !additions.isEmpty { listings.append(contentsOf: additions) }
                 nextOffset = offset + fetched.count
                 loadedKey = requestKey
                 hasMore = fetched.count == 50

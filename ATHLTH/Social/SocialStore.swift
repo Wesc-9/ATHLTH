@@ -1378,39 +1378,49 @@ final class SocialStore: ObservableObject {
         }
     }
 
-    func addComment(
-        activityID: UUID,
-        body: String
-    ) async {
+    @discardableResult
+    func addComment(activityID: UUID, body: String) async -> Bool {
+        guard let owner = currentUserID, !Task.isCancelled else { return false }
         errorMessage = nil
-
         do {
-            try await service.addComment(
-                activityID: activityID,
-                body: body
-            )
-            if ownPublishedWorkouts.contains(where: { $0.id == activityID }) {
-                await refreshOwnPublishedWorkouts()
-            }
-            if homeFriendFeed.contains(where: { $0.id == activityID }) {
-                await refreshHomeFriendPost(activityID)
-            } else {
-                feed = scopedFeed(try await service.loadFeed())
-            }
+            try await service.addComment(activityID: activityID, body: body)
         } catch {
-            errorMessage = error.localizedDescription
+            if currentUserID == owner && !Task.isCancelled { errorMessage = error.localizedDescription }
+            return false
         }
+        // A successful write must not be retried just because the read failed.
+        guard currentUserID == owner, !Task.isCancelled else { return true }
+        if ownPublishedWorkouts.contains(where: { $0.id == activityID }) {
+            await refreshOwnPublishedWorkouts()
+        }
+        guard currentUserID == owner, !Task.isCancelled else { return true }
+        if homeFriendFeed.contains(where: { $0.id == activityID }) {
+            await refreshHomeFriendPost(activityID)
+        } else if let loaded = try? await service.loadFeed(), currentUserID == owner, !Task.isCancelled {
+            feed = scopedFeed(loaded)
+        }
+        return true
     }
 
     func deleteComment(_ commentID: UUID) async {
+        guard let owner = currentUserID else { return }
         errorMessage = nil
-
         do {
             try await service.deleteComment(commentID)
-            feed = scopedFeed(
-                try await service.loadFeed()
-            )
+            guard currentUserID == owner, !Task.isCancelled else { return }
+            if let post = homeFriendFeed.first(where: { $0.comments.contains { $0.id == commentID } }) {
+                await refreshHomeFriendPost(post.id)
+            }
+            guard currentUserID == owner, !Task.isCancelled else { return }
+            if ownPublishedWorkouts.contains(where: { $0.comments.contains { $0.id == commentID } }) {
+                await refreshOwnPublishedWorkouts()
+            }
+            guard currentUserID == owner, !Task.isCancelled else { return }
+            let loaded = try await service.loadFeed()
+            guard currentUserID == owner, !Task.isCancelled else { return }
+            feed = scopedFeed(loaded)
         } catch {
+            guard currentUserID == owner, !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
         }
     }
@@ -4450,10 +4460,15 @@ final class SocialStore: ObservableObject {
     ) -> [SocialFeedItem] {
         guard let currentUserID else { return [] }
 
-        let mutualIDs = followingIDs.intersection(followerIDs)
+        let excluded = mutedUserIDs.union(blockedUsers.map { $0.profile.userID })
+        let mutualIDs = followingIDs.intersection(followerIDs).subtracting(excluded)
+        var seen = Set<UUID>()
         return loaded.filter { item in
-            item.activity.actorID == currentUserID ||
-                mutualIDs.contains(item.activity.actorID)
+            let actor = item.activity.actorID
+            guard item.actor.userID == actor,
+                  actor == currentUserID || (mutualIDs.contains(actor) &&
+                    ["public", "friends"].contains(item.activity.visibility)) else { return false }
+            return seen.insert(item.id).inserted
         }
     }
 

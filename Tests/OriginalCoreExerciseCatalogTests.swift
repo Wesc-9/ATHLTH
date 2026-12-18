@@ -127,7 +127,11 @@ final class OriginalCoreExerciseCatalogTests: XCTestCase {
     func testCompetitionStrengthPickerUsesCompleteSelectableLibrary() {
         let library = ExerciseLibraryStore()
         let entries = ATHLTHCompetitionExercisePicker.strengthEntries(in: library, query: "")
+        // Single-leg balance is available for personal workouts but has
+        // no competition scoring entry in sync_competition_native_catalog.py.
+        XCTAssertFalse(entries.contains { $0.sourceIdentifier == "athlth-native-single-leg-balance" })
         let expected = library.search(query: "").filter {
+            $0.sourceIdentifier != "athlth-native-single-leg-balance" &&
             $0.source != .custom &&
             ATHLTHFreeStrengthLibraryPresentation.includesInExerciseResults(sourceIdentifier: $0.sourceIdentifier) &&
             ATHLTHExerciseBrowseActivity.single(name: $0.name, category: $0.category,

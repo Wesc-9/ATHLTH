@@ -2833,6 +2833,7 @@ struct AroundYouExploreView: View {
             radius: 18,
             y: 7
         )
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("athlth-explore-route-preview"))
     }
 
@@ -5067,7 +5068,7 @@ private struct ExploreRoutePreviewSizeControl: View {
         } label: {
             Capsule().fill(Color.secondary.opacity(0.48))
                 .frame(width: 34, height: 4)
-                .frame(maxWidth: .infinity, minHeight: 20)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -5075,6 +5076,9 @@ private struct ExploreRoutePreviewSizeControl: View {
             guard abs(value.translation.height) > abs(value.translation.width) else { return }
             change(by: value.translation.height < 0 ? 1 : -1)
         })
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { change(by: level == .expanded ? -2 : 1) }
         .accessibilityLabel(ATHLTHLocalization.choose(english: "Route card size", norwegian: "Størrelse på rutekort"))
         .accessibilityValue(level.title)
         .accessibilityAdjustableAction { direction in

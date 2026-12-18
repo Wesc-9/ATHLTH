@@ -176,7 +176,10 @@ enum ATHLTHFreeStrengthRecipePolicy {
         block.setCount = 1
         block.repetitions = nil
         block.individualSetTargets = nil
-        block.restBetweenSetsSeconds = block.resolvedPhase == .warmup ? 0 : nil
+        // A portable Coach timer explicitly carries zero. Legacy multi-set
+        // prescriptions have no between-set rest once reduced to one timer.
+        block.restBetweenSetsSeconds = source.resolvedPhase == .warmup &&
+            source.setCount == 1 && source.restBetweenSetsSeconds == 0 ? 0 : nil
         block.targetWeightKilograms = nil
         block.targetResistanceLevel = nil
         if block.durationSeconds == nil || (block.durationSeconds ?? 0) <= 0 {
