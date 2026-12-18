@@ -151,6 +151,36 @@ final class ATHLTHCoachStrengthComparableHistoryTests: XCTestCase {
             exercise(name: "Rowing Machine", equipment: ["Rowing Machine"], sets: [first, second, next]), next: next))
     }
 
+    func testMachineObservationUsesRecordedNotPlannedValuesAndExcludesWarmup() {
+        var set = workingSet()
+        set.loadKind = .resistanceLevel
+        set.targetKind = .time
+        set.plannedResistanceLevel = 2
+        set.completedResistanceLevel = 5
+        set.plannedDurationSeconds = 240
+        set.completedDurationSeconds = 180
+        set.completedDistanceMeters = 600
+        set.rpe = 7
+        var row = exercise(name: "Rowing Machine", equipment: ["Rowing Machine"], sets: [set])
+        row.exercise.libraryExerciseID = UUID()
+        let recorded = workout(daysAgo: 1, exercises: [row])
+        let observed = ATHLTHCoachStrengthComparableHistory.recentMachineObservation(
+            for: row.exercise, history: [recorded], now: now)
+        XCTAssertEqual(observed?.level, 5)
+        XCTAssertEqual(observed?.seconds, 180)
+        XCTAssertEqual(observed?.meters, 600)
+        XCTAssertEqual(observed?.effort, 7)
+        var different = row.exercise
+        different.libraryExerciseID = UUID()
+        XCTAssertNil(ATHLTHCoachStrengthComparableHistory.recentMachineObservation(
+            for: different, history: [recorded], now: now))
+        row.sets[0].isWarmUp = true
+        XCTAssertNil(ATHLTHCoachStrengthComparableHistory.recentMachineObservation(
+            for: row.exercise, history: [workout(daysAgo: 1, exercises: [row])], now: now))
+        XCTAssertNil(ATHLTHCoachStrengthComparableHistory.recentMachineObservation(
+            for: row.exercise, history: [workout(daysAgo: 1, exercises: [row], completed: false)], now: now))
+    }
+
     func testRecentExposureCountsOnlyCompletedMatchingSessionsInLastWeek() {
         let target = exercise()
         let history = [
