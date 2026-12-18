@@ -407,6 +407,28 @@ struct TrainingLibraryHomeView: View {
 }
 
 
+/// Advance by raw server rows, even when a whole page is hidden or duplicated.
+struct ATHLTHLibraryPageCursor<ID: Hashable> {
+    private(set) var offset: Int
+    private var seen: Set<ID>
+    private var previousPage: [ID] = []
+
+    init(offset: Int = 0, existing: Set<ID> = []) {
+        self.offset = offset
+        self.seen = existing
+    }
+
+    mutating func consume<Row>(_ page: [Row], id: KeyPath<Row, ID>,
+                               include: (Row) -> Bool) -> (rows: [Row], hasMore: Bool) {
+        let ids = page.map { $0[keyPath: id] }
+        let repeated = ids == previousPage
+        previousPage = ids
+        offset += page.count
+        let rows = page.filter { include($0) && seen.insert($0[keyPath: id]).inserted }
+        return (rows, !repeated && page.count == ATHLTHLibraryPagination.pageSize)
+    }
+}
+
 /// Mounted only for a nonempty search. The landing does not instantiate or
 /// refresh the catalogs. Public route search reuses the existing catalog RPC.
 private struct ATHLTHLibraryHubSearchResults: View {
@@ -418,6 +440,8 @@ private struct ATHLTHLibraryHubSearchResults: View {
     @State private var planMatches: [TrainingPlanCatalogEntry] = []
     @State private var workoutMatches: [WorkoutTemplateCatalogEntry] = []
     @State private var runningMatches: [RunningWorkoutTemplate] = []
+    @State private var catalogOwner: UUID?
+    @State private var personalMatches: [ExerciseLibraryEntry] = []
     @State private var exerciseMatches: [ExerciseLibraryEntry] = []
     @State private var routeMatches: [RouteLibraryEntry] = []
     @State private var resultKey: String?
@@ -434,12 +458,13 @@ private struct ATHLTHLibraryHubSearchResults: View {
             } else {
                 if !planMatches.isEmpty { planSection }
                 if !workoutMatches.isEmpty || !runningMatches.isEmpty { workoutSection }
-                if !exerciseMatches.isEmpty { exerciseSection }
+                if !personalMatches.isEmpty { exerciseSection(personalMatches, personal: true) }
+                if !exerciseMatches.isEmpty { exerciseSection(exerciseMatches, personal: false) }
                 if !routeMatches.isEmpty || routeLoading || routeUnavailable { routeSection }
                 if loading {
                     ProgressView().frame(maxWidth: .infinity)
                 } else if planMatches.isEmpty && workoutMatches.isEmpty && runningMatches.isEmpty &&
-                            exerciseMatches.isEmpty && routeMatches.isEmpty && !routeUnavailable {
+                            personalMatches.isEmpty && exerciseMatches.isEmpty && routeMatches.isEmpty && !routeLoading && !routeUnavailable {
                     ContentUnavailableView(tr("No results", "Ingen treff"),
                         systemImage: "magnifyingglass",
                         description: Text(tr("Try another search term.", "Prøv et annet søkeord.")))
@@ -447,6 +472,23 @@ private struct ATHLTHLibraryHubSearchResults: View {
             }
         }
         .task(id: key) { await search(query: query, key: key) }
+        // Catalog loading belongs to the search session, not each keystroke.
+        .task(id: session.profile.userID) {
+            let owner = session.profile.userID
+            catalogOwner = nil
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            async let planRefresh: Void = plans.refresh()
+            async let workoutRefresh: Void = WorkoutTemplateCatalogStore.shared.refresh()
+            async let exerciseRefresh: Void = library.refresh()
+            _ = await (planRefresh, workoutRefresh, exerciseRefresh)
+            guard !Task.isCancelled, session.profile.userID == owner else { return }
+            catalogOwner = owner
+        }
+        .onChange(of: catalogOwner) { _, owner in
+            guard owner == session.profile.userID, resultKey == key else { return }
+            projectLocal(query)
+            loading = false
+        }
         .accessibilityIdentifier("athlth-library-hub-results")
     }
 
@@ -481,11 +523,11 @@ private struct ATHLTHLibraryHubSearchResults: View {
         }
     }
 
-    private var exerciseSection: some View {
-        section(tr("Exercises", "Øvelser"), count: exerciseMatches.count) {
-            ExerciseLibraryView(source: .library, initialQuery: query)
+    private func exerciseSection(_ matches: [ExerciseLibraryEntry], personal: Bool) -> some View {
+        section(personal ? tr("My exercises", "Mine øvelser") : tr("Exercises", "Øvelser"), count: matches.count) {
+            ExerciseLibraryView(source: personal ? .mine : .library, initialQuery: query)
         } rows: {
-            ForEach(exerciseMatches.prefix(limit)) { entry in
+            ForEach(matches.prefix(limit)) { entry in
                 NavigationLink { ExerciseDetailView(entry: entry, selectionTitle: nil, onSelect: nil) } label: {
                     resultRow(library.localizedExerciseName(entry), detail: "", icon: "dumbbell")
                 }
@@ -550,7 +592,7 @@ private struct ATHLTHLibraryHubSearchResults: View {
     private func projectLocal(_ query: String) {
         let needle = ATHLTHWorkoutSearch.normalized(query)
         guard !needle.isEmpty else {
-            planMatches = []; workoutMatches = []; runningMatches = []; exerciseMatches = []
+            planMatches = []; workoutMatches = []; runningMatches = []; personalMatches = []; exerciseMatches = []
             return
         }
         planMatches = plans.entries.filter {
@@ -565,7 +607,9 @@ private struct ATHLTHLibraryHubSearchResults: View {
             !existingTitles.contains(ATHLTHWorkoutSearch.normalized($0.title)) &&
                 ATHLTHWorkoutSearch.matches(query, texts: [$0.title])
         }.sorted { rank($0.title, before: $1.title, needle: needle) }
-        exerciseMatches = library.search(query: query).filter { $0.source != .custom }
+        let matches = library.search(query: query)
+        personalMatches = matches.filter { $0.source == .custom }
+        exerciseMatches = matches.filter { $0.source != .custom }
     }
 
     private func rank(_ lhs: String, before rhs: String, needle: String) -> Bool {
@@ -584,28 +628,31 @@ private struct ATHLTHLibraryHubSearchResults: View {
     private func search(query: String, key requestKey: String) async {
         do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
         guard !Task.isCancelled, requestKey == key else { return }
-        routeMatches = []; routeUnavailable = false; routeLoading = true; loading = true
+        routeMatches = []; routeUnavailable = false; routeLoading = true
+        loading = catalogOwner != session.profile.userID
         projectLocal(query)
         resultKey = requestKey
-        async let planRefresh: Void = plans.refresh()
-        async let workoutRefresh: Void = WorkoutTemplateCatalogStore.shared.refresh()
-        async let exerciseRefresh: Void = library.refresh()
+        var cursor = ATHLTHLibraryPageCursor<UUID>()
         do {
-            let params = RouteCatalogSearchParameters(
-                p_query: String(query.prefix(200)), p_sort: "Name A–Z",
-                p_length: 0, p_latitude: nil, p_longitude: nil, p_offset: 0,
-                p_friends_only: false, p_min_length: 0, p_max_length: 1000)
-            let page: [RouteLibraryEntry] = try await SupabaseEnvironment.client
-                .rpc("search_athlth_route_library", params: params).execute().value
-            if !Task.isCancelled, requestKey == key { routeMatches = page.filter { $0.isPublicTrail } }
+            while routeMatches.count <= limit {
+                try Task.checkCancellation()
+                let params = RouteCatalogSearchParameters(
+                    p_query: String(query.prefix(200)), p_sort: "Name A–Z",
+                    p_length: 0, p_latitude: nil, p_longitude: nil, p_offset: cursor.offset,
+                    p_friends_only: false, p_min_length: 0, p_max_length: 1000)
+                let page: [RouteLibraryEntry] = try await SupabaseEnvironment.client
+                    .rpc("search_athlth_route_library", params: params).execute().value
+                guard !Task.isCancelled, requestKey == key else { return }
+                let batch = cursor.consume(page, id: \.id) { $0.isPublicTrail }
+                // One extra result enables "See all" without loading the full catalog.
+                let remaining = limit + 1 - routeMatches.count
+                routeMatches.append(contentsOf: batch.rows.prefix(remaining))
+                if !batch.hasMore { break }
+            }
         } catch {
             if !Task.isCancelled, requestKey == key { routeUnavailable = true }
         }
         if !Task.isCancelled, requestKey == key { routeLoading = false }
-        _ = await (planRefresh, workoutRefresh, exerciseRefresh)
-        guard !Task.isCancelled, requestKey == key else { return }
-        projectLocal(query)
-        loading = false
     }
 
     private func tr(_ en: String, _ no: String) -> String {
@@ -1109,7 +1156,7 @@ struct ATHLTHUnifiedMarketplaceView: View {
                         Text(error).font(.caption).foregroundStyle(.secondary)
                         Button(tr("Try again", "Prøv igjen")) { revision += 1 }
                     }
-                    if listings.isEmpty && error == nil {
+                    if listings.isEmpty && error == nil && !loading {
                         ContentUnavailableView(tr("No matching content", "Fant ikke delt innhold"),
                             systemImage: kind.symbol,
                             description: Text(tr("Try a different category or search.",
@@ -1248,23 +1295,25 @@ struct ATHLTHUnifiedMarketplaceView: View {
         defer { if requestID == token { loading = false } }
         do {
             if reset { try await Task.sleep(for: .milliseconds(200)) }
+            var cursor = ATHLTHLibraryPageCursor(offset: nextOffset, existing: Set(listings.map(\.id)))
             while !Task.isCancelled {
-                let offset = reset ? 0 : nextOffset
+                let offset = cursor.offset
                 let params = searchParams(offset: offset)
                 let fetched: [ATHLTHMarketplaceListing] = try await SupabaseEnvironment.client
                     .rpc("search_athlth_library_marketplace_v6", params: params).execute().value
                 guard !Task.isCancelled, requestID == token, key == requestKey,
                       session.signedIn, session.profile.userID == owner else { return }
                 // Removing a favorite or an updated listing moves the page boundary.
-                if !reset && nextOffset != offset { continue }
-                var existingIDs = Set(listings.map(\.id))
-                let additions = fetched.filter { item in
-                    !social.isMarketplaceCreatorBlocked(item.ownerID) && existingIDs.insert(item.id).inserted
+                if nextOffset != offset {
+                    cursor = ATHLTHLibraryPageCursor(offset: nextOffset, existing: Set(listings.map(\.id)))
+                    continue
                 }
-                if !additions.isEmpty { listings.append(contentsOf: additions) }
-                nextOffset = offset + fetched.count
+                let batch = cursor.consume(fetched, id: \.id) { !social.isMarketplaceCreatorBlocked($0.ownerID) }
+                nextOffset = cursor.offset
+                hasMore = batch.hasMore
+                if batch.rows.isEmpty && hasMore { continue }
+                if !batch.rows.isEmpty { listings.append(contentsOf: batch.rows) }
                 loadedKey = requestKey
-                hasMore = fetched.count == 50
                 return
             }
         } catch {

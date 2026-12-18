@@ -6,6 +6,37 @@ import Darwin
 
 @MainActor
 final class ATHLTHLibraryPaginationTests: XCTestCase {
+    func testHiddenPageAdvancesToLaterVisibleResults() {
+        var cursor = ATHLTHLibraryPageCursor<Int>()
+        let hidden = cursor.consume(Array(0..<50), id: \.self) { _ in false }
+        XCTAssertTrue(hidden.rows.isEmpty)
+        XCTAssertTrue(hidden.hasMore)
+        XCTAssertEqual(cursor.offset, 50)
+        let visible = cursor.consume([50, 51, 52], id: \.self) { $0 != 51 }
+        XCTAssertEqual(visible.rows, [50, 52])
+        XCTAssertEqual(cursor.offset, 53)
+        XCTAssertFalse(visible.hasMore)
+    }
+
+    func testDuplicateIDsConsumeOffsetsButNotPreviewSlots() {
+        var cursor = ATHLTHLibraryPageCursor<Int>(offset: 50, existing: [1, 2])
+        let page = cursor.consume([1, 2, 3, 3, 4, 5], id: \.self) { _ in true }
+        XCTAssertEqual(page.rows, [3, 4, 5])
+        XCTAssertEqual(cursor.offset, 56)
+        XCTAssertFalse(page.hasMore)
+    }
+
+    func testRepeatedFullPageStopsPaging() {
+        var cursor = ATHLTHLibraryPageCursor<Int>()
+        let rows = Array(0..<50)
+        let first = cursor.consume(rows, id: \.self) { $0 < 5 }
+        XCTAssertEqual(first.rows, [0, 1, 2, 3, 4])
+        XCTAssertTrue(first.hasMore)
+        let repeated = cursor.consume(rows, id: \.self) { $0 < 5 }
+        XCTAssertTrue(repeated.rows.isEmpty)
+        XCTAssertFalse(repeated.hasMore)
+    }
+
     func testAllLibrariesOfferSameThreeScopes() {
         XCTAssertEqual(
             ATHLTHUnifiedLibraryScope.allCases,
