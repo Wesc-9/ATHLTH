@@ -104,7 +104,7 @@ enum ATHLTHPrivateHealthInsights {
         strength: ATHLTHCoachStrengthIntelligence.Snapshot?,
         running: ATHLTHCoachRunningIntelligence.Snapshot?,
         training: ATHLTHCoachTrainingContext.Snapshot?,
-        norwegian: Bool) -> String {
+        norwegian: Bool, weekReview: ATHLTHTrainingWeekReview.Snapshot? = nil) -> String {
         func text(_ en: String, _ no: String) -> String { tr(norwegian, en, no) }
         var sections: [String] = []
         if let strength {
@@ -211,6 +211,23 @@ enum ATHLTHPrivateHealthInsights {
             if rows.isEmpty {
                 rows.append(text("No plan or goals in the supplied snapshot.", "Ingen plan eller mål i tilgjengelig grunnlag."))
             }
+            sections.append(rows.joined(separator: "\n"))
+        }
+        if let weekReview, weekReview.recordedWorkoutCount > 0, let week = weekReview.lastCompleted {
+            var rows = [text("Training week", "Treningsuken"),
+                        text("Last completed week: \(week.workouts) sessions over \(week.activeDays) days.",
+                             "Siste avsluttede uke: \(week.workouts) økter fordelt på \(week.activeDays) dager."),
+                        text("Recorded duration: ", "Registrert treningstid: ") + ATHLTHWorkoutSummaryEngine.durationText(week.seconds),
+                        text("Active weeks: \(weekReview.weeksWithActivity) of the last 8 completed weeks.",
+                             "Aktive uker: \(weekReview.weeksWithActivity) av de siste 8 fullførte ukene."),
+                        text("This week so far: \(weekReview.current.workouts) sessions.",
+                             "Denne uken så langt: \(weekReview.current.workouts) økter.")]
+            if let change = weekReview.changePercent {
+                let number = (change >= 0 ? "+" : "") + change.formatted(.number.precision(.fractionLength(0)))
+                rows.append(text("Recorded duration vs preceding week: ", "Treningstid mot foregående uke: ") + number + " %")
+            }
+            rows.append(text("Duration and frequency alone do not establish fitness or intensity. Rest days are normal.",
+                             "Tid og frekvens alene viser ikke form eller intensitet. Hviledager er normalt."))
             sections.append(rows.joined(separator: "\n"))
         }
         if sections.isEmpty {

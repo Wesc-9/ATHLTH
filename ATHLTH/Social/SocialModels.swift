@@ -53,8 +53,28 @@ struct SocialProfileCard: Identifiable, Codable, Hashable {
     }
 
     var isPublicProfile: Bool {
-        profileVisibility == nil || profileVisibility == "public"
+        profileVisibility == "public"
     }
+
+    var requiresFollowRequest: Bool { !isPublicProfile }
+}
+
+/// The profile audience is an upper bound; per-section server policies may
+/// further restrict what a visitor can see. Unknown values fail closed.
+enum ATHLTHVisitedProfilePolicy {
+    static func canViewDetails(visibility: String?, isOwner: Bool, isMutual: Bool, isBlocked: Bool) -> Bool {
+        guard !isBlocked else { return false }
+        if isOwner { return true }
+        return visibility == "public" || (visibility == "friends" && isMutual)
+    }
+}
+
+struct ATHLTHVisitedProfileScope: Hashable {
+    let viewer: UUID?
+    let target: UUID
+    let isFollowing: Bool
+    let isMutual: Bool
+    let isBlocked: Bool
 }
 
 struct SocialFollowOverview: Hashable {
@@ -244,9 +264,9 @@ struct SocialPerformanceStats: Codable, Equatable, Hashable {
     var longestDistanceActivity: String?
     var longestRunMeters: Double?
     var longestRunDate: Date?
-    var totalWorkoutCount: Int
-    var totalTrainingSeconds: Double
-    var totalRunningDistanceMeters: Double
+    var totalWorkoutCount: Int?
+    var totalTrainingSeconds: Double?
+    var totalRunningDistanceMeters: Double?
     var updatedAt: Date?
 
     enum CodingKeys: String, CodingKey {
@@ -269,6 +289,24 @@ struct SocialPerformanceStats: Codable, Equatable, Hashable {
         case totalTrainingSeconds = "total_training_seconds"
         case totalRunningDistanceMeters = "total_running_distance_meters"
         case updatedAt = "updated_at"
+    }
+
+    mutating func restrictToConsent(_ settings: SocialPrivacySettings) {
+        if !settings.shareRunningPRs {
+            fastest1KSeconds = nil; fastest1KDate = nil
+            fastest5KSeconds = nil; fastest5KDate = nil
+            fastestMarathonSeconds = nil; fastestMarathonDate = nil
+            longestRunMeters = nil; longestRunDate = nil
+        }
+        if !settings.sharePerformanceStats {
+            longestWorkoutSeconds = nil; longestWorkoutDate = nil; longestWorkoutActivity = nil
+            longestDistanceMeters = nil; longestDistanceDate = nil; longestDistanceActivity = nil
+        }
+        if !settings.shareWorkoutTotals {
+            // The owner-write table requires non-null totals. The read RPC
+            // still emits nil, not misleading zeros, for non-consenting viewers.
+            totalWorkoutCount = 0; totalTrainingSeconds = 0; totalRunningDistanceMeters = 0
+        }
     }
 
     init(userID: UUID, stats: ProfilePerformanceStats) {
@@ -313,32 +351,6 @@ struct SocialTrophyShowcaseItem: Codable, Hashable, Identifiable {
         case category
         case systemImage = "system_image"
         case unlockedAt = "unlocked_at"
-    }
-}
-
-struct SocialProfileGoalRecord: Identifiable, Codable, Hashable {
-    let id: UUID
-    let userID: UUID
-    let title: String
-    let category: String
-    let status: String
-    let progress: Double
-    let isPrimary: Bool
-    let deadline: Date?
-    let visibility: String
-    let updatedAt: Date?
-
-    enum CodingKeys: String, CodingKey {
-        case id
-        case userID = "user_id"
-        case title
-        case category
-        case status
-        case progress
-        case isPrimary = "is_primary"
-        case deadline
-        case visibility
-        case updatedAt = "updated_at"
     }
 }
 
@@ -399,6 +411,13 @@ struct SocialActivityRecord: Identifiable, Codable, Hashable {
     let eventKey: String?
     let workoutSessionID: UUID?
     let createdAt: Date
+
+    var isPrivateGoalContent: Bool {
+        kind == "goal" || (kind == "trophy" && (
+            metadata?["trophy_id"]?.lowercased().hasPrefix("goal.") == true ||
+            eventKey?.lowercased().hasPrefix("trophy-goal.") == true
+        ))
+    }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -999,22 +1018,39 @@ struct SocialSharedPet: Identifiable, Codable, Hashable {
 
 struct SocialFriendProfile: Hashable {
     let card: SocialProfileCard
+    let canViewDetails: Bool
     let trainingFocus: TrainingFocus?
     let presence: SocialPresenceRecord?
     let performance: SocialPerformanceStats?
     let trophies: [SocialTrophyShowcaseItem]
-    let goals: [SocialProfileGoalRecord]
     let gear: [ProfileGearItem]
     let workoutMedia: [WorkoutMediaRecord]
     let recentActivities: [SocialFeedItem]
     var trainingFocuses: [String] = []
     var publicPets: [SocialSharedPet] = []
+    var publicClubs: [ATHLTHProfileClubRow] = []
 }
 
 struct SocialBlockedUser: Identifiable, Hashable {
     var id: UUID { profile.userID }
     let profile: SocialProfileCard
     let blockedAt: Date
+}
+
+/// Keep authoritative block IDs even when the directory cannot display a profile.
+struct SocialBlockSnapshot {
+    let ids: Set<UUID>
+    let users: [SocialBlockedUser]
+
+    init(owner: UUID, blocks: [BackendBlockRecord], cards: [SocialProfileCard]) {
+        let owned = blocks.filter { $0.blockerID == owner }
+        ids = Set(owned.map(\.blockedID))
+        let cardByID = Dictionary(cards.map { ($0.userID, $0) }, uniquingKeysWith: { first, _ in first })
+        users = owned.compactMap { block in
+            guard let card = cardByID[block.blockedID] else { return nil }
+            return SocialBlockedUser(profile: card, blockedAt: block.createdAt)
+        }
+    }
 }
 
 struct BackendBlockRecord: Codable, Hashable {
@@ -2182,6 +2218,10 @@ struct SocialFollowInsert: Encodable {
 // Keep the controls displayed in Privacy & Visibility aligned with the
 // audience fields enforced by the server. Never widen a friends-only section.
 extension SocialPrivacySettings {
+    var sharesAnyProfilePerformance: Bool {
+        sharePerformanceStats || shareWorkoutTotals || shareRunningPRs
+    }
+
     mutating func normalizeSectionVisibility() {
         let audience = profileVisibility
         func scope(_ enabled: Bool, _ current: String) -> String {
@@ -2191,7 +2231,8 @@ extension SocialPrivacySettings {
         performanceStatsVisibility = scope(sharePerformanceStats || shareWorkoutTotals, performanceStatsVisibility)
         trophyCabinetVisibility = scope(shareTrophyCabinet, trophyCabinetVisibility)
         recentActivityVisibility = scope(shareRecentActivity, recentActivityVisibility)
-        goalsVisibility = scope(shareGoals, goalsVisibility)
+        shareGoals = false
+        goalsVisibility = "private"
         gearVisibility = scope(shareGear, gearVisibility)
         runningPRsVisibility = scope(shareRunningPRs, runningPRsVisibility)
         strengthPRsVisibility = scope(shareStrengthPRs, strengthPRsVisibility)

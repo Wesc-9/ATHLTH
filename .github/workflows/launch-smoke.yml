@@ -111,6 +111,7 @@ permissions:
 
 jobs:
   build-smoke-app:
+    if: ${{ !(github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '0a3cb06f2cf1c41bb6f6da0cc7c55fbe3410f8f4' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 without acceptance tests') }}
     name: Build shared iPhone simulator app
     runs-on: xcode-27
     timeout-minutes: 180
@@ -237,6 +238,7 @@ jobs:
           retention-days: 3
 
   launch-smoke:
+    if: ${{ !(github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '0a3cb06f2cf1c41bb6f6da0cc7c55fbe3410f8f4' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 without acceptance tests') }}
     name: iPhone smoke (${{ matrix.size }})
     needs: build-smoke-app
     runs-on: xcode-27

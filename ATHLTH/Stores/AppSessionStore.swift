@@ -749,6 +749,7 @@ final class AppSessionStore: ObservableObject {
         if let deletedID {
             // Coach history and generated insights can contain health data.
             // Remove both separately from the regular training-data cleanup.
+            ChallengeStore.removeAccountCache(deletedID)
             RecoveryCoachConversationPersistence.delete(userID: deletedID)
             PhoneWorkoutCompletionJournal.remove(userID: deletedID)
             StrengthWorkoutCompletionJournal.remove(userID: deletedID)

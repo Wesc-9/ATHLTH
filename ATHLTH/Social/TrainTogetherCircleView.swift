@@ -639,7 +639,7 @@ struct TrainTogetherCircleView: View {
                         } else {
                             Button {
                                 Task {
-                                    if profile.isPrivateProfile {
+                                    if profile.requiresFollowRequest {
                                         await social.sendFollowRequest(to: profile)
                                     } else {
                                         await social.follow(profile)

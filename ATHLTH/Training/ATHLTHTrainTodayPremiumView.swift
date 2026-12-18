@@ -964,6 +964,16 @@ struct ATHLTHTrainTodayPremiumView: View {
                     (fraction.map { ", \(Int(($0 * 100).rounded()))%" } ?? "")
                 )
 
+                NavigationLink {
+                    GoalsHubView()
+                } label: {
+                    Image(systemName: "list.bullet")
+                        .foregroundStyle(champagne)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tr("My goals", "Mine mål"))
+
                 // Keep the existing relevant-goal switch, but don't use a
                 // second row or enlarge the goal card to show it.
                 if let suggested = relevantGoalSuggestion,
@@ -1007,11 +1017,11 @@ struct ATHLTHTrainTodayPremiumView: View {
                             in: RoundedRectangle(cornerRadius: 11, style: .continuous)
                         )
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(tr("ACTIVE GOAL", "AKTIVT MÅL"))
+                        Text(tr("GOALS", "MÅL"))
                             .font(.system(size: 10, weight: .bold))
                             .tracking(1.2)
                             .foregroundStyle(champagne)
-                        Text(tr("Choose a goal", "Velg et mål"))
+                        Text(tr("My goals", "Mine mål"))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(ink)
                     }

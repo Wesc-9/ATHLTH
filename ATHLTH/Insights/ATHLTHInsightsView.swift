@@ -23,6 +23,9 @@ struct ATHLTHInsightsView: View {
 
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var strength: StrengthWorkoutStore
+    @EnvironmentObject private var phone: IPhoneWorkoutStore
+    @State private var recordingProjection = ATHLTHRecordedWorkoutProjection()
+    @State private var trainingWeekReview: ATHLTHTrainingWeekReview.Snapshot?
     @EnvironmentObject private var session: AppSessionStore
     #if ATHLTH_GARMIN_PERSONAL && DEBUG
     @ObservedObject private var garminStore = GarminPersonalLocalStore.shared
@@ -168,12 +171,18 @@ struct ATHLTHInsightsView: View {
             .onReceive(strength.$workoutHistory.removeDuplicates()) { history in
                 guard isActive else { return }
                 updateMuscleProjection(history)
+                updateWorkoutProjection(health.workouts)
+            }
+            .onChange(of: phone.historyRevision) { _, _ in
+                guard isActive else { return }
+                updateWorkoutProjection(health.workouts)
             }
             .onChange(of: session.profile.userID) { _, _ in
                 workoutProjectionGate.reset()
                 muscleProjectionGate.reset()
                 lastInsightsWorkouts = nil
                 reports = []
+                trainingWeekReview = nil
                 trainingDays = []
                 muscleSummary = .empty
                 motionInsight = nil
@@ -333,7 +342,13 @@ struct ATHLTHInsightsView: View {
         .accessibilityIdentifier("athlth-ipad-insights-shared-dashboard")
     }
 
-    private func updateWorkoutProjection(_ workouts: [WorkoutSummary]) {
+    private func updateWorkoutProjection(_ healthWorkouts: [WorkoutSummary]) {
+        guard session.signedIn else { return }
+        let owner = session.profile.userID
+        let workouts = recordingProjection.recordings(account: owner,
+            health: health.healthDataAvailable && health.hasRequestedAuthorization ? healthWorkouts : [],
+            strength: strength.recordingAccountID == owner ? strength.workoutHistory : [],
+            endurance: phone.recordingAccountID == owner ? phone.history.compactMap { WorkoutSummary(localPhoneWorkout: $0) } : [])
         let now = Date()
         let calendar = Calendar.current
         let input = ProjectionInput(account: session.profile.userID,
@@ -348,7 +363,9 @@ struct ATHLTHInsightsView: View {
         trainingDays = ATHLTHInsightsTrainingDay.make(
             from: WorkoutSummary.completedHistory(workouts, from: start, through: now), at: now
         )
-        reports = ATHLTHPeriodReport.completedPeriods(workouts, now: now, calendar: calendar)
+        reports = workouts.isEmpty && !(health.hasRequestedAuthorization && health.healthDataAvailable)
+            ? [] : ATHLTHPeriodReport.completedPeriods(workouts, now: now, calendar: calendar)
+        trainingWeekReview = ATHLTHTrainingWeekReview.calculate(workouts, now: now, calendar: calendar)
     }
 
     private func updateMuscleProjection(_ history: [StrengthWorkoutLog]) {
@@ -451,7 +468,7 @@ struct ATHLTHInsightsView: View {
         Group {
             ATHLTHInsightsTrainingSignalsCard(
                 trainingLoad: recoverySnapshot.trainingLoad,
-                trainingDays: trainingDays, reports: reports
+                trainingDays: trainingDays, reports: reports, weekReview: trainingWeekReview
             )
             if session.signedIn, let motionInsight { motionInsightCard(motionInsight) }
             recoveryHistoryCard

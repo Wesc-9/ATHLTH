@@ -125,7 +125,7 @@ final class ATHLTHHomeSocialFeedPolicyTests: XCTestCase {
         func includes(_ activity: SocialActivityRecord, excluded: Set<UUID> = []) -> Bool {
             ATHLTHHomeSocialFeedPolicy.includes(activity, owner: owner, mutualFriends: [friend], excluded: excluded)
         }
-        for kind in ["workout", "personal_record", "goal", "trophy"] {
+        for kind in ["workout", "personal_record", "trophy"] {
             XCTAssertTrue(includes(row(friend, kind)))
         }
         XCTAssertFalse(includes(row(owner, "workout")))
@@ -133,6 +133,7 @@ final class ATHLTHHomeSocialFeedPolicyTests: XCTestCase {
         XCTAssertFalse(includes(row(friend, "workout", "private")))
         XCTAssertFalse(includes(row(friend, "workout"), excluded: [friend]))
         XCTAssertFalse(includes(row(friend, "challenge")))
+        XCTAssertFalse(includes(row(friend, "goal")))
         XCTAssertFalse(ATHLTHHomeSocialFeedPolicy.includes(row(friend, "workout"), owner: nil, mutualFriends: [friend], excluded: []))
     }
 

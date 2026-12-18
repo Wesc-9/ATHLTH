@@ -522,6 +522,7 @@ struct RecoveryCoachView: View {
     @EnvironmentObject private var session:
         AppSessionStore
     @EnvironmentObject private var strengthWorkout: StrengthWorkoutStore
+    @EnvironmentObject private var phoneWorkout: IPhoneWorkoutStore
     @EnvironmentObject private var goalStore: GoalStore
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @EnvironmentObject private var coachFavorites: LibraryFavoritesStore
@@ -3075,6 +3076,10 @@ struct RecoveryCoachView: View {
                                 selectedScope?.contains(.goals) == true
                                 ? goalStore.activeGoals : []
                           )
+                        : nil,
+                    coachWeekReview: shareHealthData && selectedScope == nil
+                        ? ATHLTHTrainingWeekReview.calculate(ATHLTHRecordedWorkoutProjection().recordings(
+                            session: session, health: health, strength: strengthWorkout, phone: phoneWorkout))
                         : nil
                 )
 

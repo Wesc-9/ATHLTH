@@ -1461,6 +1461,8 @@ struct AppRootView: View {
         APNsPushManager.shared
 
     @State private var authCallbackError: String?
+    @State private var incomingProfileLink: ATHLTHProfileLink?
+    @State private var profileLinkViewer: UUID?
     @State private var startupAuthenticationResolved = false
     @State private var offlineAccountRecoveryNeeded = false
     @State private var recoveryAttemptID: UUID?
@@ -3284,12 +3286,6 @@ struct AppRootView: View {
             notifications.syncGoalEvents(from: updatedGoals)
 
             Task {
-                if social.privacy?.shareGoals == true {
-                    await social.publishCompletedGoals(
-                        updatedGoals,
-                        visibility: settings.defaultActivityVisibility
-                    )
-                }
                 await refreshTrophiesAndNotifications()
                 await syncSocialOwnedData()
             }
@@ -3463,6 +3459,7 @@ struct AppRootView: View {
             RouteMapSnapshotCache.clearCache()
             ATHLTHSizedStorageImageCache.shared.clear()
             Task { await ATHLTHLocalExerciseThumbnailLoader.shared.clearCache() }
+            challengeStore.switchAccount(userID)
             workoutCompletion.switchAccount(userID)
             phoneWorkout.switchAccount(userID)
             trainingBackups.switchAccount(userID)
@@ -3686,6 +3683,8 @@ struct AppRootView: View {
             ATHLTHPostTrialOfferSheet(window: window)
         }
         .onChange(of: signedInUserID) { _, newOwner in
+            incomingProfileLink = nil
+            profileLinkViewer = nil
             lastFullLifecycleRefreshAt = nil
             if newOwner == nil {
                 recoveryAttemptID = nil
@@ -3696,6 +3695,12 @@ struct AppRootView: View {
             postTrialOfferWindow = nil
         }
         .onOpenURL { url in
+            if let link = ATHLTHProfileLink.parse(url) {
+                guard let owner = signedInUserID, accountService.currentUserID == owner else { return }
+                profileLinkViewer = owner
+                incomingProfileLink = link
+                return
+            }
             if spotifyPlayback.handleOpenURL(url) {
                 return
             }
@@ -3707,6 +3712,23 @@ struct AppRootView: View {
                     }
                 } catch {
                     authCallbackError = error.localizedDescription
+                }
+            }
+        }
+        .sheet(item: $incomingProfileLink) { link in
+            if let owner = signedInUserID, owner == profileLinkViewer {
+                NavigationStack {
+                    Group {
+                        if owner == link.id { ATHLTHProfileView() }
+                        else { FriendProfileView(userID: link.id) }
+                    }
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) {
+                                incomingProfileLink = nil
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -5253,11 +5275,11 @@ struct AppRootView: View {
         }
         guard stillCurrent() else { return }
         if ATHLTHDeviceRole.isIPhone {
-            if privacy.sharePerformanceStats,
+            if privacy.sharesAnyProfilePerformance,
                let stats =
                     try? await health
                         .profilePerformanceStats(),
-               stillCurrent(), social.privacy?.sharePerformanceStats == true {
+               stillCurrent(), social.privacy?.sharesAnyProfilePerformance == true {
                 await social
                     .syncOwnPerformance(stats)
             }

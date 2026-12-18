@@ -16,8 +16,21 @@ final class ChallengeStore: ObservableObject {
     private let invitationMemo = ATHLTHBoundedProjectionMemo<UUID, [ATHLTHChallenge]>(capacity: 4)
     private let trainingMemo = ATHLTHBoundedProjectionMemo<UUID, [ATHLTHChallenge]>(capacity: 4)
 
-    init() {
-        challenges = Self.loadChallenges()
+    private(set) var accountID: UUID?
+    private var accountGeneration = UUID()
+    private let storageDirectory: URL?
+
+    init(storageDirectory: URL? = ChallengeStore.defaultStorageDirectory) {
+        self.storageDirectory = storageDirectory
+    }
+
+    func switchAccount(_ owner: UUID?) {
+        guard accountID != owner else { return }
+        accountID = owner
+        accountGeneration = UUID()
+        // The legacy shared cache has no reliable owner. Never display or
+        // upload it under a new session; leave it intact for recovery.
+        challenges = loadChallenges()
         refreshStatuses()
     }
 
@@ -68,8 +81,9 @@ final class ChallengeStore: ObservableObject {
     }
 
     func replaceWithRemoteChallenges(
-        _ remote: [ATHLTHChallenge]
+        _ remote: [ATHLTHChallenge], owner: UUID
     ) {
+        guard accountID == owner else { return }
         let normalized =
             remote.reduce(
                 into:
@@ -99,7 +113,8 @@ final class ChallengeStore: ObservableObject {
         persist()
     }
 
-    func mergeRemoteChallenges(_ remote: [ATHLTHChallenge]) {
+    func mergeRemoteChallenges(_ remote: [ATHLTHChallenge], owner: UUID) {
+        guard accountID == owner else { return }
         // Batch merges into one @Published assignment. The previous loop
         // triggered a separate full Challenge screen redraw for every update.
         var updated = challenges
@@ -131,6 +146,7 @@ final class ChallengeStore: ObservableObject {
     }
 
     func add(_ challenge: ATHLTHChallenge) {
+        guard accountID == challenge.creatorID else { return }
         challenges.append(challenge)
         refreshStatuses()
         persist()
@@ -271,6 +287,12 @@ final class ChallengeStore: ObservableObject {
             throw ChallengeStoreError.outsideChallengeWindow
         }
 
+        guard let owner = accountID,
+              challenge.participants.contains(where: { $0.id == participantID && $0.userID == owner }),
+              canRecordAttempt(in: challenge, participantID: participantID),
+              weightKilograms.map({ $0.isFinite && $0 >= 0 }) ?? true,
+              volumeKilograms.map({ $0.isFinite && $0 >= 0 }) ?? true,
+              reps.map({ $0 > 0 }) ?? true else { throw ChallengeStoreError.invalidAttempt }
         let evaluation = try manualStrengthScore(
             rules: challenge.rules,
             weightKilograms: weightKilograms,
@@ -278,6 +300,7 @@ final class ChallengeStore: ObservableObject {
             volumeKilograms: volumeKilograms
         )
 
+        guard evaluation.score.isFinite else { throw ChallengeStoreError.invalidAttempt }
         let attempt = ChallengeAttempt(
             id: UUID(),
             challengeID: challenge.id,
@@ -313,7 +336,7 @@ final class ChallengeStore: ObservableObject {
         userID: UUID,
         displayName: String
     ) {
-        guard workout.isFinished else { return }
+        guard accountID == userID, workout.isFinished else { return }
 
         let candidateIDs = challenges
             .filter {
@@ -337,10 +360,11 @@ final class ChallengeStore: ObservableObject {
                 startedAt: workout.startedAt,
                 participantID: participant.id
             ) else { continue }
-            guard let evaluation = strengthScore(
+            guard canRecordAttempt(in: challenge, participantID: participant.id),
+                  let evaluation = strengthScore(
                 workout: workout,
                 rules: challenge.rules
-            ) else {
+            ), evaluation.score.isFinite else {
                 continue
             }
 
@@ -389,6 +413,8 @@ final class ChallengeStore: ObservableObject {
         displayName: String,
         maximumHeartRateBPM: Int?
     ) async {
+        guard accountID == userID else { return }
+        let generation = accountGeneration
         let candidateIDs = challenges
             .filter { challenge in
                 guard challenge.rules.verificationPolicy.allowsVerified,
@@ -411,6 +437,7 @@ final class ChallengeStore: ObservableObject {
             .map(\.id)
 
         for challengeID in candidateIDs {
+            guard accountGeneration == generation, !Task.isCancelled else { return }
             guard let challengeIndex =
                     challenges.firstIndex(
                         where: { $0.id == challengeID }
@@ -429,7 +456,7 @@ final class ChallengeStore: ObservableObject {
                 participantID: participant.id
             ) else { continue }
 
-            guard canRecordVerifiedAttempt(
+            guard canRecordAttempt(
                 in: challenge,
                 participantID: participant.id
             ) else {
@@ -490,8 +517,8 @@ final class ChallengeStore: ObservableObject {
                         evidence.ineligibilityReason
                 )
 
-                challenges[challengeIndex]
-                    .attempts.append(attempt)
+                guard accountGeneration == generation, !Task.isCancelled else { return }
+                appendQueriedAttempt(attempt, expectedRules: challenge.rules)
 
             case .heartRate:
                 guard let maximumHeartRateBPM,
@@ -540,8 +567,8 @@ final class ChallengeStore: ObservableObject {
                         evidence.ineligibilityReason
                 )
 
-                challenges[challengeIndex]
-                    .attempts.append(attempt)
+                guard accountGeneration == generation, !Task.isCancelled else { return }
+                appendQueriedAttempt(attempt, expectedRules: challenge.rules)
 
             case .strength:
                 break
@@ -558,6 +585,8 @@ final class ChallengeStore: ObservableObject {
         displayName: String,
         maximumHeartRateBPM: Int
     ) async {
+        guard accountID == userID else { return }
+        let generation = accountGeneration
         let challengeIDs = challenges
             .filter {
                 $0.sport == .heartRate &&
@@ -573,6 +602,7 @@ final class ChallengeStore: ObservableObject {
         var didChange = false
 
         for challengeID in challengeIDs {
+            guard accountGeneration == generation, !Task.isCancelled else { return }
             guard let challengeIndex =
                     challenges.firstIndex(
                         where: { $0.id == challengeID }
@@ -595,15 +625,12 @@ final class ChallengeStore: ObservableObject {
                     continue
                 }
 
-                guard !challenges[challengeIndex]
-                    .attempts.contains(
-                        where: {
-                            $0.sourceWorkoutID == workout.id
-                        }
-                    )
-                else {
-                    continue
-                }
+                guard accountGeneration == generation, !Task.isCancelled else { return }
+                guard let current = self.challenge(id: challengeID),
+                      current.rules == challenge.rules,
+                      !current.attempts.contains(where: { $0.sourceWorkoutID == workout.id }),
+                      canRecordAttempt(in: current, participantID: participant.id)
+                else { continue }
 
                 guard let evidence =
                     await health.challengeHeartRateEvidence(
@@ -647,9 +674,8 @@ final class ChallengeStore: ObservableObject {
                         evidence.ineligibilityReason
                 )
 
-                challenges[challengeIndex]
-                    .attempts.append(attempt)
-                didChange = true
+                guard accountGeneration == generation, !Task.isCancelled else { return }
+                didChange = appendQueriedAttempt(attempt, expectedRules: challenge.rules) || didChange
 
                 if challenge.rules.allowMultipleAttempts ==
                     false {
@@ -872,7 +898,25 @@ final class ChallengeStore: ObservableObject {
         }
     }
 
-    private func canRecordVerifiedAttempt(
+    /// Health queries suspend the main actor. Re-resolve identity, rules,
+    /// eligibility and duplicate evidence against the latest server snapshot.
+    @discardableResult
+    func appendQueriedAttempt(_ attempt: ChallengeAttempt, expectedRules: ATHLTHChallengeRules) -> Bool {
+        guard let owner = accountID, attempt.userID == owner,
+              attempt.score.isFinite, attempt.verification != .manual,
+              let index = challenges.firstIndex(where: { $0.id == attempt.challengeID }) else { return false }
+        let current = challenges[index]
+        guard current.rules == expectedRules, current.rules.verificationPolicy.allowsVerified,
+              current.participants.contains(where: { $0.id == attempt.participantID && $0.userID == owner }),
+              current.showsAttempt(attempt),
+              !current.attempts.contains(where: { $0.id == attempt.id || (attempt.sourceWorkoutID != nil && $0.sourceWorkoutID == attempt.sourceWorkoutID) }),
+              canRecordAttempt(in: current, participantID: attempt.participantID) else { return false }
+        challenges[index].attempts.append(attempt)
+        persist()
+        return true
+    }
+
+    private func canRecordAttempt(
         in challenge: ATHLTHChallenge,
         participantID: UUID
     ) -> Bool {
@@ -1118,15 +1162,16 @@ final class ChallengeStore: ObservableObject {
     }
 
     private static func kg(_ value: Double) -> String {
-        if abs(value - value.rounded()) < 0.05 {
-            return String(Int(value.rounded()))
+        guard value.isFinite else { return "–" }
+        if abs(value - value.rounded()) < 0.05, let rounded = Int(exactly: value.rounded()) {
+            return String(rounded)
         }
 
         return String(format: "%.1f", value)
     }
 
     private func persist() {
-        guard let url = Self.storageURL,
+        guard let url = storageURL,
               let data = try? JSONEncoder().encode(challenges)
         else {
             return
@@ -1143,7 +1188,7 @@ final class ChallengeStore: ObservableObject {
         }
     }
 
-    private static func loadChallenges() -> [ATHLTHChallenge] {
+    private func loadChallenges() -> [ATHLTHChallenge] {
         guard let url = storageURL,
               let data = try? Data(contentsOf: url),
               let decoded = try? JSONDecoder().decode(
@@ -1157,12 +1202,23 @@ final class ChallengeStore: ObservableObject {
         return decoded
     }
 
-    private static var storageURL: URL? {
-        FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)
-            .first?
+    private var storageURL: URL? {
+        guard let accountID else { return nil }
+        return Self.storageURL(for: accountID, directory: storageDirectory)
+    }
+
+    nonisolated static var defaultStorageDirectory: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
             .appendingPathComponent("ATHLTH", isDirectory: true)
-            .appendingPathComponent("challenges-v1.json", isDirectory: false)
+    }
+
+    nonisolated private static func storageURL(for owner: UUID, directory: URL?) -> URL? {
+        directory?.appendingPathComponent("challenges-v2-\(owner.uuidString.lowercased()).json", isDirectory: false)
+    }
+
+    nonisolated static func removeAccountCache(_ owner: UUID, directory: URL? = ChallengeStore.defaultStorageDirectory) {
+        guard let url = storageURL(for: owner, directory: directory) else { return }
+        try? FileManager.default.removeItem(at: url)
     }
 }
 

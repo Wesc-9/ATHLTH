@@ -1254,7 +1254,7 @@ private struct HomeFriendQuickActionsPopover: View {
             if performance != nil || followOverview != nil {
                 HStack(spacing: 0) {
                     stat(
-                        performance.map { $0.totalWorkoutCount.formatted() } ?? "—",
+                        performance?.totalWorkoutCount.map { $0.formatted() } ?? "—",
                         title: tr("Workouts", "Økter")
                     )
                     statDivider
@@ -1402,10 +1402,10 @@ private struct HomeFriendQuickActionsPopover: View {
 enum ATHLTHHomeSocialFeedPolicy {
     static func includes(_ activity: SocialActivityRecord, owner: UUID?,
                          mutualFriends: Set<UUID>, excluded: Set<UUID>) -> Bool {
-        guard let owner, activity.actorID != owner,
+        guard let owner, !activity.isPrivateGoalContent, activity.actorID != owner,
               mutualFriends.contains(activity.actorID), !excluded.contains(activity.actorID),
               ["friends", "public"].contains(activity.visibility) else { return false }
-        return ["workout", "personal_record", "trophy", "goal"].contains(activity.kind)
+        return ["workout", "personal_record", "trophy"].contains(activity.kind)
     }
 }
 

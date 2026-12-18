@@ -1814,6 +1814,7 @@ struct ATHLTHGlobalSearchView: View {
         guard !Task.isCancelled else { return }
 
         isSearchingRemote = true
+        let searchOwner = social.currentUserID
 
         switch requestedScope {
         case .all:
@@ -1836,9 +1837,9 @@ struct ATHLTHGlobalSearchView: View {
                 challengeSearch
             )
 
-            challenges.mergeRemoteChallenges(
-                social.challengeSearchResults
-            )
+            if let searchOwner, social.currentUserID == searchOwner, !Task.isCancelled {
+                challenges.mergeRemoteChallenges(social.challengeSearchResults, owner: searchOwner)
+            }
 
         case .users:
             await social.search(requestedQuery)
@@ -1858,9 +1859,9 @@ struct ATHLTHGlobalSearchView: View {
 
         case .challenges:
             await social.searchChallenges(requestedQuery)
-            challenges.mergeRemoteChallenges(
-                social.challengeSearchResults
-            )
+            if let searchOwner, social.currentUserID == searchOwner, !Task.isCancelled {
+                challenges.mergeRemoteChallenges(social.challengeSearchResults, owner: searchOwner)
+            }
         }
 
         guard !Task.isCancelled else { return }

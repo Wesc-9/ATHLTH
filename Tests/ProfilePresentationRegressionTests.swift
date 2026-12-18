@@ -1,0 +1,54 @@
+import XCTest
+@testable import ATHLTH
+
+final class ProfilePresentationRegressionTests: XCTestCase {
+    func testProfileLinkAcceptsOnlyExactInternalProfileRoute() throws {
+        let id = UUID()
+        let link = ATHLTHProfileLink(id: id)
+        XCTAssertEqual(ATHLTHProfileLink.parse(link.url), link)
+        XCTAssertNil(ATHLTHProfileLink.parse(try XCTUnwrap(URL(string: "https://profile/\(id)"))))
+        XCTAssertNil(ATHLTHProfileLink.parse(try XCTUnwrap(URL(string: "athlth://profile/\(id)?private=true"))))
+        XCTAssertNil(ATHLTHProfileLink.parse(try XCTUnwrap(URL(string: "athlth://auth/confirm"))))
+    }
+
+    func testProfileLayoutDeduplicatesAndRestoresMissingSections() {
+        var layout = ATHLTHProfileLayout(order: [.gear, .gear, .records], hidden: [.records])
+        XCTAssertEqual(layout.visible.first, .gear)
+        XCTAssertEqual(Set(layout.sections), Set(ATHLTHProfileSection.allCases))
+        XCTAssertEqual(layout.sections.count, ATHLTHProfileSection.allCases.count)
+        XCTAssertFalse(layout.visible.contains(.records))
+        layout.hidden.remove(.records)
+        XCTAssertEqual(Array(layout.visible.prefix(2)), [.gear, .records])
+    }
+
+    func testPreviewNeverWidensSectionScopeOrPrivateProfile() {
+        var settings = SocialPrivacySettings.fallback(userID: UUID())
+        settings.profileVisibility = "friends"
+        XCTAssertFalse(ATHLTHProfileAudience.publicViewer.permits("public", enabled: true, settings: settings))
+        XCTAssertTrue(ATHLTHProfileAudience.friend.permits("public", enabled: true, settings: settings))
+        XCTAssertFalse(ATHLTHProfileAudience.friend.permits("private", enabled: true, settings: settings))
+        XCTAssertFalse(ATHLTHProfileAudience.friend.permits("public", enabled: false, settings: settings))
+        settings.profileVisibility = "private"
+        XCTAssertFalse(ATHLTHProfileAudience.friend.permits("public", enabled: true, settings: settings))
+        XCTAssertFalse(ATHLTHProfileAudience.publicViewer.permits("public", enabled: true, settings: nil))
+    }
+
+    func testLegacyGoalTrophyPostIsPrivate() {
+        let record = SocialActivityRecord(id: UUID(), actorID: UUID(), kind: "trophy",
+            title: "Goal title", subtitle: nil, metadata: ["trophy_id": "goal.journey.test"],
+            visibility: "public", eventKey: nil, workoutSessionID: nil, createdAt: .now)
+        XCTAssertTrue(record.isPrivateGoalContent)
+    }
+
+    func testWeeklyActivityIgnoresOutOfRangeAndFutureDates() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 18, hour: 12)))
+        let earlier = try XCTUnwrap(calendar.date(byAdding: .day, value: -7, to: now))
+        let future = try XCTUnwrap(calendar.date(byAdding: .hour, value: 2, to: now))
+        let yesterday = try XCTUnwrap(calendar.date(byAdding: .day, value: -1, to: now))
+        let week = ATHLTHProfileActivityDay.week(dates: [earlier, future, yesterday, now, now], now: now, calendar: calendar)
+        XCTAssertEqual(week.count, 7)
+        XCTAssertEqual(week.map(\.count), [0, 0, 0, 0, 0, 1, 2])
+    }
+}

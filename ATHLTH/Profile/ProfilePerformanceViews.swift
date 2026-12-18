@@ -145,7 +145,7 @@ enum ProfileFeaturedRecordKind:
         return record.date.formatted(date: .abbreviated, time: .omitted)
     }
 
-    static let showcaseLimit = 4
+    static let showcaseLimit = 3
     static let storageKey =
         "athlth.profile.featuredPersonalRecords.v1"
 
@@ -153,8 +153,7 @@ enum ProfileFeaturedRecordKind:
         [ProfileFeaturedRecordKind] = [
             .fastest5K,
             .fastest10K,
-            .fastestHalfMarathon,
-            .longestRun
+            .fastestHalfMarathon
         ]
 
     var id: String { rawValue }

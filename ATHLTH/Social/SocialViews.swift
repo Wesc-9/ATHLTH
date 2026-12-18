@@ -540,6 +540,13 @@ struct SocialHubView: View {
                 discoverSearchField
 
                 if searchText.isEmpty {
+                    NavigationLink { ATHLTHTrainingPartnerFinderView() } label: {
+                        Label(ATHLTHLocalization.choose(english: "Find training partners", norwegian: "Finn treningspartnere"), systemImage: "person.2")
+                            .font(.headline).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(14).athlthPlanCard()
+                    }.buttonStyle(.plain)
+
                     if !suggestedProfiles
                         .isEmpty {
                         HStack {
@@ -1003,12 +1010,12 @@ struct SocialHubView: View {
                 .foregroundStyle(clubForest)
         } else if social.isFollowedBy(profile.userID) {
             Button(
-                profile.isPrivateProfile
+                profile.requiresFollowRequest
                     ? "Request back"
                     : "Follow back"
             ) {
                 Task {
-                    if profile.isPrivateProfile {
+                    if profile.requiresFollowRequest {
                         await social.sendFollowRequest(to: profile)
                     } else {
                         await social.follow(profile)
@@ -1050,7 +1057,7 @@ struct SocialHubView: View {
             case .none:
                 Button("Follow") {
                     Task {
-                        if profile.isPrivateProfile {
+                        if profile.requiresFollowRequest {
                             await social.sendFollowRequest(
                                 to: profile
                             )
@@ -1485,16 +1492,32 @@ struct FriendProfileView: View {
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var messaging: MessagingStore
     @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var challenges: ChallengeStore
+    @EnvironmentObject private var communityGroups: CommunityGroupStore
+    @EnvironmentObject private var realtime: ATHLTHRealtimeSocialStore
 
     let userID: UUID
 
-    @State private var profile: SocialFriendProfile?
+    @State private var loadedProfile: SocialFriendProfile?
+    @State private var loadedScope: ATHLTHVisitedProfileScope?
+    @State private var loadID = UUID()
+    private var visitScope: ATHLTHVisitedProfileScope {
+        .init(viewer: social.currentUserID, target: userID,
+              isFollowing: social.isFollowing(userID), isMutual: social.isMutualFollow(userID),
+              isBlocked: social.isMarketplaceCreatorBlocked(userID))
+    }
+    private var profile: SocialFriendProfile? {
+        guard !visitScope.isBlocked, visitScope.viewer != nil, loadedScope == visitScope else { return nil }
+        return loadedProfile
+    }
     @State private var loading = true
     @State private var showingTrainingEditor = false
     @State private var trainPhysically = true
     @State private var showingReport = false
     @State private var confirmBlock = false
     @State private var followOverview = SocialFollowOverview.empty
+    @State private var sharedActivityDays: [ATHLTHProfileActivityDay] = []
+    @State private var showingComparison = false
     @State private var followActionInProgress = false
     @State private var followActionError: String?
     @State private var showAllSharedWorkouts = false
@@ -1522,41 +1545,52 @@ struct FriendProfileView: View {
                     ProgressView("Loading profile…")
                         .padding(.top, 70)
                 } else if let profile {
+                    if visitScope.isMutual && profile.canViewDetails {
+                        if realtime.isTrainingNow(userID) {
+                            NavigationLink {
+                                ATHLTHFriendLiveTrainingView(friend: userID, owner: session.profile.userID)
+                            } label: {
+                                Label(ATHLTHLocalization.choose(english: "Training now · live status", norwegian: "Trener nå · live-status"), systemImage: "figure.run")
+                                    .font(.subheadline.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            }
+                        } else if realtime.isOnline(userID) {
+                            Label(ATHLTHLocalization.choose(english: "Online", norwegian: "Pålogget"), systemImage: "circle.fill")
+                                .font(.caption.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
+                    }
                     actionBar(profile)
 
-                    if profile.card.isPrivateProfile &&
-                        !social.isFollowing(userID) {
-                        privateProfileNotice
+                    if !profile.canViewDetails {
+                        privateProfileNotice(profile.card)
                     } else {
                         // The friend's profile uses the same warm paper cards
                         // as My Profile, led by their *consented* workout feed.
                         let workouts = profile.recentActivities.filter {
                             $0.activity.kind == "workout"
                         }
-                        workoutHistoryCard(workouts)
+                        if !workouts.isEmpty {
+                            workoutHistoryCard(workouts)
+                            ATHLTHProfileActivityCard(days: sharedActivityDays, shared: true)
+                        }
+                        if visitScope.isMutual {
+                            sharedFriendContext(profile)
+                        }
 
-                        if let performance = profile.performance {
+                        if let performance = profile.performance,
+                           performance.fastest1KSeconds != nil || performance.fastest5KSeconds != nil ||
+                           performance.fastestMarathonSeconds != nil || performance.longestRunMeters != nil ||
+                           performance.longestWorkoutSeconds != nil || performance.longestDistanceMeters != nil {
                             performanceCard(
                                 performance,
                                 activities: profile.recentActivities
-                            )
-                        } else {
-                            remoteEmptySection(
-                                title: ATHLTHLocalization.choose(
-                                    english: "Performance stats",
-                                    norwegian: "Prestasjonsstatistikk"
-                                ),
-                                icon: "chart.bar.fill",
-                                message: ATHLTHLocalization.choose(
-                                    english: "No performance data is shared.",
-                                    norwegian: "Ingen prestasjonsdata er delt."
-                                )
                             )
                         }
 
                         // Gear has the same prominence as on My Profile.
                         // The backend only supplies rows the viewer may see.
-                        remoteGearCard(profile.gear)
+                        if !profile.gear.isEmpty { remoteGearCard(profile.gear) }
+                        ATHLTHProfileClubsCard(rows: profile.publicClubs, commonIDs: visitScope.isMutual
+                            ? Set(communityGroups.ownMemberships.filter { $0.userID == visitScope.viewer }.map(\.groupID)) : [])
 
                         ATHLTHProfileCompetitionCard(
                             userID: profile.card.userID,
@@ -1569,10 +1603,6 @@ struct FriendProfileView: View {
 
                         if !profile.publicPets.isEmpty {
                             remotePetsCard(profile.publicPets)
-                        }
-
-                        if !profile.goals.isEmpty {
-                            remoteGoalsCard(profile.goals)
                         }
 
                         if !profile.workoutMedia.isEmpty {
@@ -1598,6 +1628,13 @@ struct FriendProfileView: View {
             .frame(maxWidth: 900)
             .frame(maxWidth: .infinity)
         }
+        .sheet(isPresented: $showingComparison) {
+            NavigationStack {
+                if let profile, let owner = visitScope.viewer, visitScope.isMutual {
+                    ATHLTHProfileComparisonView(owner: owner, friend: profile)
+                }
+            }
+        }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
@@ -1607,6 +1644,11 @@ struct FriendProfileView: View {
             if profile != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        if profile?.card.isPublicProfile == true, profile?.canViewDetails == true {
+                            ShareLink(item: ATHLTHProfileLink(id: userID).url) {
+                                Label(ATHLTHLocalization.choose(english: "Share profile", norwegian: "Del profil"), systemImage: "square.and.arrow.up")
+                            }
+                        }
                         Button(
                             social.isMuted(userID)
                                 ? "Unmute activity"
@@ -1656,11 +1698,14 @@ struct FriendProfileView: View {
             ATHLTHSwipeBackEnabler()
                 .frame(width: 0, height: 0)
         }
-        .task {
+        .task(id: visitScope) {
             await load()
         }
         .refreshable {
-            await load(force: true)
+            await load()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await load() } }
         }
         .sheet(isPresented: $showingTrainingEditor.keepingPresentedWhenInactive(scenePhase)) {
             SessionEditorView(
@@ -1707,6 +1752,83 @@ struct FriendProfileView: View {
                 followActionError ??
                     "ATHLTH could not update this follow right now."
             )
+        }
+    }
+
+    @ViewBuilder
+    private func sharedFriendContext(_ profile: SocialFriendProfile) -> some View {
+        if let owner = visitScope.viewer, social.currentUserID == owner, visitScope.isMutual {
+            let workouts = ATHLTHProfileSharedHistory.completedTogether(sessions: social.workoutSessions, participants: social.workoutParticipants, owner: owner, friend: userID)
+            let sharedSeconds = ATHLTHProfileSharedHistory.overlapSeconds(sessions: workouts, participants: social.workoutParticipants, owner: owner, friend: userID)
+            let contests = challenges.accountID == owner ? challenges.challenges.filter { challenge in
+                challenge.status == .completed && Set(challenge.participants.filter {
+                    $0.state == .accepted || $0.state == .creator
+                }.compactMap(\.userID)).isSuperset(of: [owner, userID])
+            } : []
+            let mutual = Set(followOverview.followers.map(\.userID)).intersection(followOverview.following.map(\.userID))
+            let common = social.mutualFollows.filter { mutual.contains($0.userID) && $0.userID != userID }
+            VStack(alignment: .leading, spacing: 12) {
+                Label(ATHLTHLocalization.choose(english: "Together in ATHLTH", norwegian: "Sammen i ATHLTH"), systemImage: "person.2.fill").font(.headline)
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text(workouts.count.formatted()).font(.title2.bold().monospacedDigit())
+                        Text(ATHLTHLocalization.choose(english: "Verified shared workouts", norwegian: "Registrerte fellesøkter")).font(.caption)
+                    }
+                    Spacer()
+                    VStack(alignment: .leading) {
+                        Text(contests.count.formatted()).font(.title2.bold().monospacedDigit())
+                        Text(ATHLTHLocalization.choose(english: "Completed contests", norwegian: "Fullførte konkurranser")).font(.caption)
+                    }
+                }
+                if sharedSeconds >= 60, let minutes = Int(exactly: (sharedSeconds / 60).rounded(.down)) {
+                    Label(minutes.formatted() + " min · " + ATHLTHLocalization.choose(english: "Simultaneous training", norwegian: "Samtidig trening"), systemImage: "clock")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if !workouts.isEmpty || !contests.isEmpty {
+                    DisclosureGroup(ATHLTHLocalization.choose(english: "Shared history", norwegian: "Felles historikk")) {
+                        VStack(alignment: .leading, spacing: 9) {
+                            ForEach(workouts) { workout in
+                                Label(workout.title + " · " + workout.startedAt.formatted(date: .abbreviated, time: .omitted), systemImage: "figure.run")
+                                    .font(.subheadline)
+                            }
+                            ForEach(contests.sorted { $0.createdAt > $1.createdAt }) { contest in
+                                Label(contest.title, systemImage: "trophy").font(.subheadline)
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    Text(ATHLTHLocalization.choose(english: "Recent registered shared workouts and accessible competitions.", norwegian: "Nylig registrerte fellesøkter og tilgjengelige konkurranser."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if !common.isEmpty {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 10) {
+                            ForEach(common) { friend in
+                                NavigationLink {
+                                    FriendProfileView(userID: friend.userID)
+                                } label: {
+                                    VStack(spacing: 4) {
+                                        ATHLTHSocialStatusAvatar(profile: friend, size: 40)
+                                        Text(friend.resolvedName).font(.caption2).lineLimit(1)
+                                    }.frame(width: 72)
+                                }.buttonStyle(.plain)
+                            }
+                        }
+                    }.scrollIndicators(.hidden)
+                    Text(ATHLTHLocalization.choose(english: "Mutual friends", norwegian: "Felles venner")).font(.caption).foregroundStyle(.secondary)
+                }
+                if profile.performance != nil, let privacy = social.privacy, privacy.userID == owner,
+                   privacy.shareRunningPRs || privacy.shareWorkoutTotals {
+                    Button {
+                        showingComparison = true
+                    } label: {
+                        Label(ATHLTHLocalization.choose(english: "Compare shared results", norwegian: "Sammenlign delte resultater"), systemImage: "chart.bar.xaxis")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }.buttonStyle(.bordered)
+                }
+            }
+            .padding(15).frame(maxWidth: .infinity, alignment: .leading)
+            .background(ATHLTHPlanDesign.selectedSurface.opacity(0.45), in: RoundedRectangle(cornerRadius: 22))
+            .foregroundStyle(ATHLTHPlanDesign.ink)
         }
     }
 
@@ -1797,9 +1919,13 @@ struct FriendProfileView: View {
                     }
                     .offset(y: ATHLTHProfileHeroIdentityView.heroRowDownshift)
 
-                    remoteProfileStats(
-                        profile
-                    )
+                    if profile.canViewDetails {
+                        remoteProfileStats(profile)
+                    } else {
+                        Label(ATHLTHLocalization.choose(english: "Restricted profile", norwegian: "Begrenset profil"), systemImage: "lock.fill")
+                            .font(.subheadline.weight(.medium)).foregroundStyle(.white)
+                            .frame(height: 46)
+                    }
                 }
                 .padding(.horizontal, 18)
                 .padding(.bottom, 18)
@@ -1889,9 +2015,9 @@ struct FriendProfileView: View {
                 icon: "person.2.fill"
             )
 
+            if let count = profile.performance?.totalWorkoutCount {
             remoteHeroStat(
-                value:
-                    (profile.performance?.totalWorkoutCount).map { $0.formatted() } ?? "—",
+                value: count.formatted(),
                 title:
                     ATHLTHLocalization.choose(
                         english: "Workouts",
@@ -1899,7 +2025,9 @@ struct FriendProfileView: View {
                     ),
                 icon: "figure.run"
             )
+            }
 
+            if profile.performance?.totalRunningDistanceMeters != nil {
             remoteHeroStat(
                 value:
                     remoteLifetimeDistance(
@@ -1912,69 +2040,12 @@ struct FriendProfileView: View {
                     ),
                 icon: "chart.bar.fill"
             )
+            }
         }
     }
 
-    private func remoteHeroStat(
-        value: String,
-        title: String,
-        icon: String
-    ) -> some View {
-        VStack(spacing: 2) {
-            HStack(spacing: 4) {
-                Image(systemName: icon)
-                    .font(
-                        .system(
-                            size: 11.5,
-                            weight: .semibold
-                        )
-                    )
-                    .frame(width: 14)
-
-                Text(value)
-                    .font(
-                        .system(
-                            size: 14,
-                            weight: .bold,
-                            design: .rounded
-                        )
-                    )
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.58)
-            }
-
-            Text(title)
-                .font(
-                    .system(
-                        size: 9,
-                        weight: .medium
-                    )
-                )
-                .lineLimit(1)
-                .minimumScaleFactor(0.58)
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 2)
-        .frame(maxWidth: .infinity)
-        .frame(height: 46)
-        .background(
-            Color.black.opacity(0.43),
-            in: RoundedRectangle(
-                cornerRadius: 16,
-                style: .continuous
-            )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: 16,
-                style: .continuous
-            )
-            .stroke(
-                Color.white.opacity(0.12),
-                lineWidth: 0.6
-            )
-        }
+    private func remoteHeroStat(value: String, title: String, icon: String) -> some View {
+        ATHLTHProfileHeroStat(value: value, title: title, icon: icon)
     }
 
     private func remoteLifetimeDistance(
@@ -1984,7 +2055,7 @@ struct FriendProfileView: View {
         guard let meters =
                 performance?
                     .totalRunningDistanceMeters,
-              meters > 0 else {
+              meters.isFinite, meters >= 0 else {
             return "—"
         }
 
@@ -2015,6 +2086,7 @@ struct FriendProfileView: View {
                 mainFollowButton(profile)
                     .frame(maxWidth: .infinity)
 
+                if visitScope.isMutual || profile.card.isPublicProfile {
                 NavigationLink {
                     DirectMessageThreadView(
                         friend: profile.card
@@ -2033,6 +2105,9 @@ struct FriendProfileView: View {
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity)
 
+                }
+
+                if visitScope.isMutual {
                 ATHLTHFriendChallengeLauncher(
                     friend: profile.card,
                     isAllowed: social.isMutualFollow(userID),
@@ -2070,6 +2145,7 @@ struct FriendProfileView: View {
                 }
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity)
+                }
             }
             .frame(maxWidth: .infinity)
 
@@ -2139,11 +2215,7 @@ struct FriendProfileView: View {
                         if let error = social.errorMessage {
                             followActionError = error
                         } else {
-                            followOverview =
-                                await social
-                                    .loadFollowOverview(
-                                        for: userID
-                                    )
+                            await load()
                         }
 
                         followActionInProgress = false
@@ -2199,7 +2271,7 @@ struct FriendProfileView: View {
             )
         } else if relationship == .selfUser {
             EmptyView()
-        } else if profile.card.isPrivateProfile {
+        } else if profile.card.requiresFollowRequest {
             Button {
                 Task {
                     followActionInProgress = true
@@ -2210,7 +2282,7 @@ struct FriendProfileView: View {
                     if let error = social.errorMessage {
                         followActionError = error
                     } else {
-                        await load(force: true)
+                        await load()
                     }
 
                     followActionInProgress = false
@@ -2245,11 +2317,7 @@ struct FriendProfileView: View {
                     if let error = social.errorMessage {
                         followActionError = error
                     } else {
-                        followOverview =
-                            await social
-                                .loadFollowOverview(
-                                    for: userID
-                                )
+                        await load()
                     }
 
                     followActionInProgress = false
@@ -2276,21 +2344,22 @@ struct FriendProfileView: View {
         }
     }
 
-    private var privateProfileNotice: some View {
+    private func privateProfileNotice(_ card: SocialProfileCard) -> some View {
         VStack(spacing: 10) {
             Image(systemName: "lock.fill")
                 .font(.title3)
                 .foregroundStyle(ATHLTHTheme.accentDeep)
 
             Text(ATHLTHLocalization.choose(
-                english: "This profile is private", norwegian: "Denne profilen er privat"
+                english: card.isPrivateProfile ? "This profile is private" : "Friends-only profile",
+                norwegian: card.isPrivateProfile ? "Denne profilen er privat" : "Profil kun for venner"
             ))
                 .font(.headline)
 
             Text(
                 ATHLTHLocalization.choose(
-                    english: "Send a follow request to view what this athlete shares with followers.",
-                    norwegian: "Send en følgeforespørsel for å se innholdet personen deler med godkjente følgere."
+                    english: card.isPrivateProfile ? "Only the owner can see private profile details." : "Follow each other to see the details this athlete shares with friends.",
+                    norwegian: card.isPrivateProfile ? "Bare eieren kan se private profildetaljer." : "Dere må følge hverandre for å se innholdet personen deler med venner."
                 )
             )
             .font(.caption)
@@ -2861,59 +2930,6 @@ struct FriendProfileView: View {
         .padding(.vertical, 9)
     }
 
-    private func remoteGoalsCard(
-        _ goals: [SocialProfileGoalRecord]
-    ) -> some View {
-        let sorted = goals.sorted {
-            if $0.isPrimary != $1.isPrimary {
-                return $0.isPrimary && !$1.isPrimary
-            }
-            return $0.progress > $1.progress
-        }
-
-        return ATHLTHCard {
-            VStack(alignment: .leading, spacing: 11) {
-                HStack {
-                    Text("Goals")
-                        .font(.headline)
-                    Spacer()
-                    Text("\(goals.count)")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.green)
-                }
-
-                if let goal = sorted.first {
-                    Text(goal.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHTheme.primaryText)
-                        .lineLimit(2)
-
-                    Text(
-                        ATHLTHLocalization.format(
-                            english: "%d%% complete",
-                            norwegian: "%d %% fullført",
-                            Int((goal.progress * 100).rounded())
-                        )
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                    ProgressView(value: goal.progress)
-                        .tint(.green)
-
-                    if let deadline = goal.deadline {
-                        Label(
-                            deadline.formatted(date: .abbreviated, time: .omitted),
-                            systemImage: "calendar"
-                        )
-                        .font(.caption2)
-                        .foregroundStyle(ATHLTHTheme.mutedText)
-                    }
-                }
-            }
-        }
-    }
-
     private func performanceCard(
         _ performance:
             SocialPerformanceStats?,
@@ -2954,69 +2970,54 @@ struct FriendProfileView: View {
                 ],
                 spacing: 8
             ) {
-                remoteRecordTile(
-                    title:
-                        ATHLTHLocalization.choose(
-                            english: "Fastest 1K",
-                            norwegian: "Raskeste 1 km"
-                        ),
-                    value:
-                        formatTime(
-                            performance?
-                                .fastest1KSeconds
-                        ),
-                    icon: "figure.run",
-                    tint: ATHLTHPlanDesign.accentInk
-                )
-
-                remoteRecordTile(
-                    title:
-                        ATHLTHLocalization.choose(
-                            english: "Fastest 5K",
-                            norwegian: "Raskeste 5 km"
-                        ),
-                    value:
-                        formatTime(
-                            performance?
-                                .fastest5KSeconds
-                        ),
-                    icon: "5.circle.fill",
-                    tint: ATHLTHPlanDesign.accentInk
-                )
-
-                remoteRecordTile(
-                    title:
-                        ATHLTHLocalization.choose(
-                            english: "Marathon",
-                            norwegian: "Maraton"
-                        ),
-                    value:
-                        formatTime(
-                            performance?
-                                .fastestMarathonSeconds
-                        ),
-                    icon:
-                        "flag.checkered",
-                    tint: ATHLTHPlanDesign.accentInk
-                )
-
-                remoteRecordTile(
-                    title:
-                        ATHLTHLocalization.choose(
-                            english:
-                                "Longest run",
-                            norwegian:
-                                "Lengste løpetur"
-                        ),
-                    value:
-                        formatDistance(
-                            performance?
-                                .longestRunMeters
-                        ),
-                    icon:
-                        "point.topleft.down.to.point.bottomright.curvepath",
-                    tint: ATHLTHPlanDesign.accentInk
-                )
+                if let value = performance?.fastest1KSeconds {
+                    remoteRecordTile(
+                        title: ATHLTHLocalization.choose(english: "Fastest 1K", norwegian: "Raskeste 1 km"),
+                        value: formatTime(value),
+                        icon: "figure.run",
+                        tint: ATHLTHPlanDesign.accentInk
+                    )
+                }
+                if let value = performance?.fastest5KSeconds {
+                    remoteRecordTile(
+                        title: ATHLTHLocalization.choose(english: "Fastest 5K", norwegian: "Raskeste 5 km"),
+                        value: formatTime(value),
+                        icon: "5.circle.fill",
+                        tint: ATHLTHPlanDesign.accentInk
+                    )
+                }
+                if let value = performance?.fastestMarathonSeconds {
+                    remoteRecordTile(
+                        title: ATHLTHLocalization.choose(english: "Marathon", norwegian: "Maraton"),
+                        value: formatTime(value),
+                        icon: "flag.checkered",
+                        tint: ATHLTHPlanDesign.accentInk
+                    )
+                }
+                if let value = performance?.longestRunMeters {
+                    remoteRecordTile(
+                        title: ATHLTHLocalization.choose(english: "Longest run", norwegian: "Lengste løpetur"),
+                        value: formatDistance(value),
+                        icon: "figure.run",
+                        tint: ATHLTHPlanDesign.accentInk
+                    )
+                }
+                if let value = performance?.longestWorkoutSeconds {
+                    remoteRecordTile(
+                        title: ATHLTHLocalization.choose(english: "Longest workout", norwegian: "Lengste økt"),
+                        value: formatTime(value),
+                        icon: "clock",
+                        tint: ATHLTHPlanDesign.accentInk
+                    )
+                }
+                if let value = performance?.longestDistanceMeters {
+                    remoteRecordTile(
+                        title: ATHLTHLocalization.choose(english: "Longest workout distance", norwegian: "Lengste øktdistanse"),
+                        value: formatDistance(value),
+                        icon: "point.topleft.down.to.point.bottomright.curvepath",
+                        tint: ATHLTHPlanDesign.accentInk
+                    )
+                }
             }
         }
         .padding(14)
@@ -3313,22 +3314,35 @@ struct FriendProfileView: View {
         )
     }
 
-    private func load(force: Bool = false) async {
+    @MainActor
+    private func load() async {
+        let scope = visitScope
+        let request = UUID()
+        loadID = request
+        // Never display the previous audience while the server revalidates it.
+        loadedProfile = nil
+        loadedScope = nil
+        followOverview = .empty
+        sharedActivityDays = []
+        showingComparison = false
         loading = true
-        async let profileTask = social.loadFriendProfile(
-            userID,
-            forceRefresh: force
-        )
+        defer { if request == loadID { loading = false } }
+        guard scope.viewer != nil, !scope.isBlocked else { return }
+        async let profileTask = social.loadFriendProfile(userID)
         async let followTask = social.loadFollowOverview(for: userID)
-
-        profile = await profileTask
-        followOverview = await followTask
-        loading = false
+        let (newProfile, overview) = await (profileTask, followTask)
+        guard !Task.isCancelled, loadID == request, visitScope == scope else { return }
+        loadedScope = scope
+        loadedProfile = newProfile
+        followOverview = overview
+        sharedActivityDays = ATHLTHProfileActivityDay.week(dates: (newProfile?.recentActivities ?? []).filter {
+            $0.activity.kind == "workout"
+        }.map { $0.activity.createdAt })
     }
 
     private func formatTime(_ seconds: Double?) -> String {
-        guard let seconds, seconds > 0 else { return "—" }
-        let total = Int(seconds.rounded())
+        guard let seconds, seconds.isFinite, seconds > 0,
+              let total = Int(exactly: seconds.rounded()) else { return "—" }
         let hours = total / 3_600
         let minutes = (total % 3_600) / 60
         let remainder = total % 60

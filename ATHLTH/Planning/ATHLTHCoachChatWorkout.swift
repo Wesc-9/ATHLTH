@@ -407,13 +407,26 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
 
     static func explicitHybridSplit(_ source: String) -> (running: Int, strength: Int)? {
         let text = source.lowercased()
-        let pattern = #"\b([0-9]{1,3})\s*(?:minutter|minutt|minutes|minute|min)\s*(?:med\s+)?(?:rolig\s+)?(?:løping|løp|running|run)(?:\s+på\s+(?:tredemølle|mølle))?\s*(?:og|etterfulgt av|and|then|\+)\s*([0-9]{1,3})\s*(?:minutter|minutt|minutes|minute|min)\s*(?:med\s+)?(?:styrke|styrketrening|strength)\b"#
-        guard let regex = try? NSRegularExpression(pattern: pattern),
-              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let r = Range(match.range(at: 1), in: text), let s = Range(match.range(at: 2), in: text),
-              let running = Int(text[r]), let strength = Int(text[s]),
-              (5...120).contains(running), (15...175).contains(strength), running + strength <= Self.maximumTrainingMinutes else { return nil }
-        return (running, strength)
+        let minutes = #"([0-9]{1,3})\s*(?:minutter|minutt|minutes|minute|min)\s*(?:med\s+)?"#
+        let run = #"(?:rolig\s+)?(?:løping|løp|running|run)(?:\s+(?:på|on)\s+(?:tredemølle|mølle|(?:the\s+)?treadmill))?"#
+        let strength = #"(?:styrketrening|styrke|strength(?:\s+training)?)"#
+        let separator = #"\s*(?:og|etterfulgt av|and|then|\+)\s*"#
+        for (pattern, runningFirst) in [
+            (#"\b"# + minutes + run + separator + minutes + strength + #"\b"#, true),
+            (#"\b"# + minutes + strength + separator + minutes + run + #"\b"#, false)
+        ] {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+                  let firstRange = Range(match.range(at: 1), in: text),
+                  let secondRange = Range(match.range(at: 2), in: text),
+                  let first = Int(text[firstRange]), let second = Int(text[secondRange]) else { continue }
+            let running = runningFirst ? first : second
+            let strengthMinutes = runningFirst ? second : first
+            guard (5...120).contains(running), (15...175).contains(strengthMinutes),
+                  running + strengthMinutes <= Self.maximumTrainingMinutes else { return nil }
+            return (running, strengthMinutes)
+        }
+        return nil
     }
 
     /// Explicit duration overrides remembered preferences. Accept compact

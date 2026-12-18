@@ -136,7 +136,7 @@ enum ATHLTHWorkoutShareInk: String, CaseIterable, Identifiable {
 
 /// Exact official raster brand master, masked into either ink color. The
 /// white source background is removed; no redrawn icon or opaque logo tile.
-private struct ATHLTHShareOfficialBrand: View {
+struct ATHLTHShareOfficialBrand: View {
     let ink: Color
     var body: some View {
         HStack(spacing: 7) {

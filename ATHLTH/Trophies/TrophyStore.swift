@@ -83,14 +83,14 @@ final class TrophyStore: ObservableObject {
         showcaseIDs.compactMap { id in
             trophies.first {
                 $0.id == id &&
-                $0.isUnlocked
+                $0.isUnlocked && !$0.isPrivateGoalAward
             }
         }
     }
 
     var unlockedCabinetCandidates: [TrophyProgressItem] {
         trophies
-            .filter(\.isUnlocked)
+            .filter { $0.isUnlocked && !$0.isPrivateGoalAward }
             .sorted {
                 // The shelf picker is intentionally one combined collection:
                 // Signature → Epic → Rare → Core, regardless of award class.
@@ -1109,18 +1109,23 @@ final class TrophyStore: ObservableObject {
             showcaseIDs = []
             hasInitializedShowcase = true
         } else {
+            let priorShowcase = showcaseIDs
             showcaseIDs = Array(
                 showcaseIDs
                     .filter { id in
                         trophies.contains(
                             where: {
                                 $0.id == id &&
-                                $0.isUnlocked
+                                $0.isUnlocked && !$0.isPrivateGoalAward
                             }
                         )
                     }
                     .prefix(Self.showcaseLimit)
             )
+            if priorShowcase != showcaseIDs {
+                showcaseUpdatedAt = Date()
+                pendingCabinetUpload = true
+            }
         }
 
         if let currentUserID, !unlocks.isEmpty,
@@ -1178,7 +1183,7 @@ final class TrophyStore: ObservableObject {
     func toggleShowcase(_ trophyID: String) {
         guard trophies.contains(where: {
             $0.id == trophyID &&
-            $0.isUnlocked
+            $0.isUnlocked && !$0.isPrivateGoalAward
         }) else {
             return
         }
@@ -1217,7 +1222,7 @@ final class TrophyStore: ObservableObject {
                     where: {
                         $0.id ==
                             replacementTrophyID &&
-                        $0.isUnlocked
+                        $0.isUnlocked && !$0.isPrivateGoalAward
                     }
               )
         else {

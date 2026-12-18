@@ -3314,12 +3314,6 @@ struct ATHLTHPrivacyCenterView: View {
                                     )
                                     Divider()
                                     privacyToggle(
-                                        tr("Completed goals", "Fullførte mål"),
-                                        icon: "target",
-                                        isOn: binding.shareGoals
-                                    )
-                                    Divider()
-                                    privacyToggle(
                                         tr("Workout totals", "Treningssummer"),
                                         icon: "chart.pie.fill",
                                         isOn: binding.shareWorkoutTotals
@@ -3338,7 +3332,6 @@ struct ATHLTHPrivacyCenterView: View {
                                         binding.wrappedValue.shareTrophyCabinet,
                                         binding.wrappedValue.shareRunningPRs,
                                         binding.wrappedValue.shareStrengthPRs,
-                                        binding.wrappedValue.shareGoals,
                                         binding.wrappedValue.shareWorkoutTotals
                                     ].filter { $0 }.count
                                     if otherCount > 0 {

@@ -314,6 +314,10 @@ struct TrophyProgressItem: Identifiable, Hashable {
     let journeyMilestonesCompleted: Int?
     let journeyMilestonesTotal: Int?
 
+    var isPrivateGoalAward: Bool {
+        goalID != nil || category == .goals || verificationSource == .goal || id.lowercased().hasPrefix("goal.")
+    }
+
     var isUnlocked: Bool {
         unlockedAt != nil || currentStage != nil
     }
@@ -509,6 +513,10 @@ struct TrophyUnlockRecord: Identifiable, Codable, Hashable {
     let category: TrophyCategory
     let verificationSource: TrophyVerificationSource
     let unlockedAt: Date
+
+    var isPrivateGoalAward: Bool {
+        category == .goals || verificationSource == .goal || trophyID.lowercased().hasPrefix("goal.")
+    }
 
     var awardClass: ATHLTHAwardClass {
         PrestigeTrophyCatalog

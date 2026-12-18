@@ -13,14 +13,18 @@ final class GoalStore: ObservableObject {
     func switchAccount(_ userID: UUID?) {
         guard accountID != userID else { return }
         accountID = userID
-        goals = userID.flatMap { AccountLocalStorage.read([ATHLTHGoal].self, name: "goals", userID: $0) } ?? []
+        let stored = userID.flatMap { AccountLocalStorage.read([ATHLTHGoal].self, name: "goals", userID: $0) } ?? []
+        goals = stored.map(\.privateCopy)
+        if let userID, stored != goals {
+            AccountLocalStorage.write(goals, name: "goals", userID: userID)
+        }
         hasLegacyGoals = userID != nil && UserDefaults.standard.string(forKey: "legacy.goalsClaimedBy") == nil && !Self.loadGoals().isEmpty
     }
 
     func restoreLegacyGoals() {
         guard let accountID, hasLegacyGoals else { return }
         let ids = Set(goals.map(\.id))
-        goals += Self.loadGoals().filter { !ids.contains($0.id) }
+        goals += Self.loadGoals().filter { !ids.contains($0.id) }.map(\.privateCopy)
         normalizePrimaryGoal()
         persist()
         UserDefaults.standard.set(accountID.uuidString, forKey: "legacy.goalsClaimedBy")
@@ -41,7 +45,7 @@ final class GoalStore: ObservableObject {
     }
 
     func add(_ goal: ATHLTHGoal) {
-        var newGoal = goal
+        var newGoal = goal.privateCopy
         newGoal.lastSavedAt = .now
 
         if goals.isEmpty {
@@ -76,7 +80,7 @@ final class GoalStore: ObservableObject {
             }
         }
 
-        var savedGoal = goal
+        var savedGoal = goal.privateCopy
         savedGoal.lastSavedAt = .now
         goals[index] = savedGoal
         normalizePrimaryGoal()
@@ -98,8 +102,9 @@ final class GoalStore: ObservableObject {
     /// offline-first, and account guards prevent data crossing sign-ins.
     func replaceFromAccountSync(_ incoming: [ATHLTHGoal], for userID: UUID) {
         guard accountID == userID else { return }
-        guard goals != incoming else { return }
-        goals = incoming
+        let normalized = incoming.map(\.privateCopy)
+        guard goals != normalized else { return }
+        goals = normalized
         normalizePrimaryGoal()
         persist()
     }

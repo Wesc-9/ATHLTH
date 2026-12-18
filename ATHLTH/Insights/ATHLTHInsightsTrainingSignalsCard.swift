@@ -47,6 +47,7 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
     let trainingLoad: RecoveryTrainingLoadSummary
     let trainingDays: [ATHLTHInsightsTrainingDay]
     let reports: [ATHLTHPeriodReport]
+    var weekReview: ATHLTHTrainingWeekReview.Snapshot? = nil
     @State private var showMonth = false
 
     @EnvironmentObject private var health: HealthKitManager
@@ -198,9 +199,11 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
             // The old floating "Training signals" title repeated the tab name
             // and visually separated the load card from the image.
             loadCard
-            if health.hasRequestedAuthorization, health.healthDataAvailable,
-               let report = reports.first(where: { $0.monthly == showMonth }) {
+            if let report = reports.first(where: { $0.monthly == showMonth }) {
                 reportCard(report)
+                if !showMonth, let weekReview, weekReview.recordedWorkoutCount > 0 {
+                    ATHLTHTrainingWeekTrend(snapshot: weekReview).padding(16).athlthInsightsSurface()
+                }
             }
             qualityCard
             responseCard
@@ -705,6 +708,9 @@ struct ATHLTHPeriodReport {
 
     static func completedPeriods(_ workouts: [WorkoutSummary], now: Date,
                                  calendar: Calendar) -> [Self] {
+        var calendar = calendar
+        calendar.firstWeekday = 2
+        calendar.minimumDaysInFirstWeek = 4
         let components: [Calendar.Component] = [.weekOfYear, .month]
         return components.compactMap { unit -> Self? in
             guard let end = calendar.dateInterval(of: unit, for: now)?.start,

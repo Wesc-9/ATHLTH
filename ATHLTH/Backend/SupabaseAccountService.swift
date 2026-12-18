@@ -508,13 +508,17 @@ final class SupabaseAccountService: ObservableObject {
             .eq("id", value: userID)
             .execute()
 
+        guard currentUserID == userID, !Task.isCancelled else { throw CancellationError() }
         _ = try? await client.auth.update(
             user: UserAttributes(
                 data: ["full_name": .string(cleanName)]
             )
         )
 
-        return try await loadCurrentUser()
+        guard currentUserID == userID, !Task.isCancelled else { throw CancellationError() }
+        let bootstrap = try await loadCurrentUser()
+        guard currentUserID == userID, bootstrap.profile.id == userID, !Task.isCancelled else { throw CancellationError() }
+        return bootstrap
     }
 
     func uploadProfileAvatar(
@@ -578,7 +582,10 @@ final class SupabaseAccountService: ObservableObject {
             .eq("id", value: userID)
             .execute()
 
-        return try await loadCurrentUser()
+        guard currentUserID == userID, !Task.isCancelled else { throw CancellationError() }
+        let bootstrap = try await loadCurrentUser()
+        guard currentUserID == userID, bootstrap.profile.id == userID, !Task.isCancelled else { throw CancellationError() }
+        return bootstrap
     }
 
     func updateProfileHeaderDimStrength(
@@ -602,7 +609,10 @@ final class SupabaseAccountService: ObservableObject {
             .eq("id", value: userID)
             .execute()
 
-        return try await loadCurrentUser()
+        guard currentUserID == userID, !Task.isCancelled else { throw CancellationError() }
+        let bootstrap = try await loadCurrentUser()
+        guard currentUserID == userID, bootstrap.profile.id == userID, !Task.isCancelled else { throw CancellationError() }
+        return bootstrap
     }
 
     func removeProfileHeaderImage() async throws -> BackendUserBootstrap {

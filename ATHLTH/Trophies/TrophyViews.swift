@@ -1245,7 +1245,7 @@ struct TrophyDetailView: View {
                         }
 
                         if trophy.isUnlocked {
-                            if let unlock = history.first {
+                            if let unlock = history.first, !unlock.isPrivateGoalAward {
                                 Button {
                                     Task {
                                         sharingToATHLTH = true
@@ -1306,7 +1306,7 @@ struct TrophyDetailView: View {
                                     .frame(maxWidth: .infinity)
                             }
 
-                            if !trophies.isShowcased(trophy.id) &&
+                            if !trophy.isPrivateGoalAward && !trophies.isShowcased(trophy.id) &&
                                trophies.showcaseIDs.count >= TrophyStore.showcaseLimit {
                                 Text(
                                     ATHLTHLocalization.choose(

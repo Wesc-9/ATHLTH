@@ -370,9 +370,6 @@ struct GoalsHubView: View {
                     Button { followUpGoal = goal } label: {
                         Label(tr("Build on this goal", "Bygg videre på målet"), systemImage: "arrow.up.right.circle")
                     }
-                    ShareLink(item: tr("I achieved a goal in ATHLTH!", "Jeg nådde et mål i ATHLTH!")) {
-                        Label(tr("Share achievement", "Del prestasjon"), systemImage: "square.and.arrow.up")
-                    }
                 }
                 if goal.status == .completed || goal.status == .paused {
                     Button { goalStore.setStatus(.abandoned, for: goal.id) } label: {
@@ -912,9 +909,7 @@ struct GoalDetailView: View {
                             }
                             if goal.isAchievement {
                                 Button(ATHLTHLocalization.choose(english: "Build on this goal", norwegian: "Bygg videre på målet"), systemImage: "arrow.up.right.circle") { detailFollowUpGoal = goal }
-                                ShareLink(item: ATHLTHLocalization.choose(english: "I achieved a goal in ATHLTH!", norwegian: "Jeg nådde et mål i ATHLTH!")) {
-                                    Label(ATHLTHLocalization.choose(english: "Share achievement", norwegian: "Del prestasjon"), systemImage: "square.and.arrow.up")
-                                }
+
                                 if goal.status == .completed {
                                     Button(ATHLTHLocalization.choose(english: "Archive", norwegian: "Arkiver"), systemImage: "archivebox") { goalStore.setStatus(.abandoned, for: goal.id) }
                                 }
@@ -1819,7 +1814,7 @@ struct GoalCreationView: View {
             muscleRegion: selectedPlanMuscleRegion.isEmpty ? nil : selectedPlanMuscleRegion,
             activity: activity, hasDeadline: hasDeadline, deadline: deadline,
             coverStyle: coverStyle, whyItMatters: whyItMatters, notes: notes,
-            privacy: privacy, makePrimary: makePrimary, imageData: imageData,
+            privacy: .privateOnly, makePrimary: makePrimary, imageData: imageData,
             automaticTracking: automaticTracking, milestones: setupMilestones,
             milestoneTitle: newMilestoneTitle, milestoneDetail: newMilestoneDetail
         ))
@@ -1839,7 +1834,6 @@ struct GoalCreationView: View {
             coverStyle = saved.coverStyle
             whyItMatters = saved.whyItMatters
             notes = saved.notes
-            privacy = saved.privacy
             makePrimary = saved.makePrimary
             imageData = saved.imageData
             automaticTracking = saved.automaticTracking
@@ -1896,7 +1890,6 @@ struct GoalCreationView: View {
     @State private var coverStyle: GoalCoverStyle = .running
     @State private var whyItMatters = ""
     @State private var notes = ""
-    @State private var privacy: GoalPrivacy = .privateOnly
     @State private var makePrimary = false
     @State private var selectedTrainingPlanID: UUID?
     @State private var selectedPhoto: PhotosPickerItem?
@@ -3993,55 +3986,12 @@ struct GoalCreationView: View {
                     Divider()
                         .opacity(0.45)
 
-                    HStack {
-                        VStack(
-                            alignment: .leading,
-                            spacing: 2
-                        ) {
-                            Text(
-                                ATHLTHLocalization.format(
-                                    english: "Privacy",
-                                    norwegian: "Synlighet"
-                                )
-                            )
-                            .font(
-                                .subheadline
-                                    .weight(
-                                        .semibold
-                                    )
-                            )
-
-                            Text(
-                                ATHLTHLocalization.format(
-                                    english: "Who can see this goal",
-                                    norwegian: "Hvem som kan se dette målet"
-                                )
-                            )
-                            .font(.caption)
-                            .foregroundStyle(
-                                ATHLTHPlanDesign.secondaryInk
-                            )
-                        }
-
-                        Spacer()
-
-                        Picker(
-                            "",
-                            selection: $privacy
-                        ) {
-                            ForEach(
-                                GoalPrivacy
-                                    .allCases
-                            ) { option in
-                                Text(
-                                    option.title
-                                )
-                                .tag(option)
-                            }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                    }
+                    Label(
+                        ATHLTHLocalization.choose(english: "Only you can see your goals", norwegian: "Bare du kan se målene dine"),
+                        systemImage: "lock.fill"
+                    )
+                    .font(.subheadline)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
             }
 
@@ -4983,7 +4933,7 @@ struct GoalCreationView: View {
             coverStyle: coverStyle,
             whyItMatters: whyItMatters.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty,
             notes: notes.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty,
-            privacy: privacy,
+            privacy: .privateOnly,
             isPrimary: makePrimary,
             dataSource: source,
             target: target,
@@ -5630,7 +5580,6 @@ struct GoalEditView: View {
     @State private var coverStyle: GoalCoverStyle = .forest
     @State private var whyItMatters = ""
     @State private var notes = ""
-    @State private var privacy: GoalPrivacy = .privateOnly
     @State private var makePrimary = false
     @State private var selectedTrainingPlanID: UUID?
     @State private var selectedPhoto: PhotosPickerItem?
@@ -5768,15 +5717,10 @@ struct GoalEditView: View {
                 }
 
                 Section(ATHLTHLocalization.choose(english: "Privacy", norwegian: "Personvern")) {
-                    Picker(ATHLTHLocalization.choose(english: "Visibility", norwegian: "Synlighet"), selection: $privacy) {
-                        ForEach(GoalPrivacy.allCases) { option in
-                            Text(option.title).tag(option)
-                        }
-                    }
-                    Text(ATHLTHLocalization.choose(
-                        english: "Goals are private by default. Sharing with followers or publicly requires your explicit choice and profile sharing settings.",
-                        norwegian: "Mål er private som standard. Deling med følgere eller offentlig krever at du selv velger det og aktiverer deling i profilinnstillingene."
-                    ))
+                    Label(
+                        ATHLTHLocalization.choose(english: "Only you can see your goals", norwegian: "Bare du kan se målene dine"),
+                        systemImage: "lock.fill"
+                    )
                     .font(.caption)
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
@@ -5822,7 +5766,6 @@ struct GoalEditView: View {
         coverStyle = goal.coverStyle
         whyItMatters = goal.whyItMatters ?? ""
         notes = goal.notes ?? ""
-        privacy = goal.privacy
         editedTargetValue = goal.bodyMeasurementGoal?.target ?? goal.target?.targetValue ?? 0
         editedBaselineValue = goal.bodyMeasurementGoal?.baseline ?? goal.target?.baselineValue ?? 0
         makePrimary = goal.isPrimary
@@ -5838,7 +5781,7 @@ struct GoalEditView: View {
         goal.coverStyle = coverStyle
         goal.whyItMatters = whyItMatters.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         goal.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-        goal.privacy = privacy
+        goal.privacy = .privateOnly
 
         if isValidTarget, let original = goal.bodyMeasurementGoal {
             var config = original

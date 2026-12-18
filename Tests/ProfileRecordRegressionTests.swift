@@ -53,11 +53,11 @@ final class ProfileRecordRegressionTests:
         )
     }
 
-    func testProfileShowcaseStillUsesFourSlots() {
+    func testProfileShowcaseUsesThreeSlots() {
         XCTAssertEqual(
             ProfileFeaturedRecordKind
                 .showcaseLimit,
-            4
+            3
         )
     }
 

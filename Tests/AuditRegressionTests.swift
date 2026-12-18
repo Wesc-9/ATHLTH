@@ -11,12 +11,70 @@ final class AuditRegressionTests: XCTestCase {
         settings.profileVisibility = "public"
         settings.sharePerformanceStats = false
         settings.shareWorkoutTotals = true
-        settings.shareGoals = false
+        settings.shareGoals = true
         settings.goalsVisibility = "public"
         settings.normalizeSectionVisibility()
         XCTAssertEqual(settings.goalsVisibility, "private")
+        XCTAssertFalse(settings.shareGoals)
         XCTAssertNotEqual(settings.performanceStatsVisibility, "private")
         XCTAssertFalse(settings.sharePerformanceStats)
+    }
+
+    func testLegacySharedGoalKeepsAllDataButBecomesPrivate() {
+        let goal = ATHLTHGoal(title: "Personal goal", category: .strength, notes: "Private note",
+                              privacy: .publicVisible, dataSource: .manual)
+        var expected = goal
+        expected.privacy = .privateOnly
+        XCTAssertEqual(goal.privateCopy, expected)
+        XCTAssertEqual(goal.privateCopy.privateCopy, expected)
+    }
+
+    func testSharedPerformanceDecodesHiddenTotalsAsNilNotZero() throws {
+        let owner = UUID()
+        let encoded = try JSONSerialization.data(withJSONObject: [
+            "user_id": owner.uuidString, "fastest_5k_seconds": 1200
+        ])
+        let stats = try JSONDecoder().decode(SocialPerformanceStats.self, from: encoded)
+        XCTAssertEqual(stats.userID, owner)
+        XCTAssertEqual(stats.fastest5KSeconds, 1200)
+        XCTAssertNil(stats.totalWorkoutCount)
+        XCTAssertNil(stats.totalRunningDistanceMeters)
+        XCTAssertNil(stats.longestWorkoutSeconds)
+    }
+
+    func testVisitedProfileAudienceNeverWidensPrivateOrFriendsOnlyDetails() {
+        for audience in ["private", "friends", "public", "unknown"] {
+            XCTAssertTrue(ATHLTHVisitedProfilePolicy.canViewDetails(visibility: audience, isOwner: true, isMutual: false, isBlocked: false))
+            XCTAssertFalse(ATHLTHVisitedProfilePolicy.canViewDetails(visibility: audience, isOwner: false, isMutual: true, isBlocked: true))
+        }
+        XCTAssertFalse(ATHLTHVisitedProfilePolicy.canViewDetails(visibility: "private", isOwner: false, isMutual: true, isBlocked: false))
+        XCTAssertFalse(ATHLTHVisitedProfilePolicy.canViewDetails(visibility: "friends", isOwner: false, isMutual: false, isBlocked: false))
+        XCTAssertTrue(ATHLTHVisitedProfilePolicy.canViewDetails(visibility: "friends", isOwner: false, isMutual: true, isBlocked: false))
+        XCTAssertTrue(ATHLTHVisitedProfilePolicy.canViewDetails(visibility: "public", isOwner: false, isMutual: false, isBlocked: false))
+        XCTAssertFalse(ATHLTHVisitedProfilePolicy.canViewDetails(visibility: nil, isOwner: false, isMutual: true, isBlocked: false))
+    }
+
+    func testNonPublicProfilesRequireFollowRequest() {
+        func card(_ audience: String?) -> SocialProfileCard {
+            .init(userID: UUID(), username: nil, displayName: nil, bio: nil, avatarURL: nil,
+                  profileVisibility: audience, createdAt: nil, updatedAt: nil)
+        }
+        XCTAssertFalse(card("public").requiresFollowRequest)
+        XCTAssertTrue(card("friends").requiresFollowRequest)
+        XCTAssertTrue(card("private").requiresFollowRequest)
+        XCTAssertTrue(card(nil).requiresFollowRequest)
+    }
+
+    func testProfileGearNeverFeaturesAnOptedOutOrRetiredItem() {
+        XCTAssertTrue(ATHLTHProfileGearVisibilityPolicy.shouldFeature(status: .active, showOnProfile: true))
+        XCTAssertFalse(ATHLTHProfileGearVisibilityPolicy.shouldFeature(status: .active, showOnProfile: false))
+        XCTAssertFalse(ATHLTHProfileGearVisibilityPolicy.shouldFeature(status: .retired, showOnProfile: true))
+        let hidden = ProfileGearItem(id: UUID(), userID: UUID(), category: .shoes, name: "Hidden", imageURL: nil,
+                                     isFeatured: false, createdAt: nil, updatedAt: nil)
+        XCTAssertTrue(ATHLTHProfileGearVisibilityPolicy.visibleItems([hidden], limit: 3).isEmpty)
+        var visible = hidden
+        visible.isFeatured = true
+        XCTAssertEqual(ATHLTHProfileGearVisibilityPolicy.visibleItems([hidden, visible], limit: 3), [visible])
     }
 
     @MainActor

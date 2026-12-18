@@ -78,12 +78,15 @@ final class SupabaseSocialService: Sendable {
 
     /// Home can filter blocked accounts without downloading the directory.
     func loadBlockedUserIDs() async throws -> Set<UUID> {
+        guard let owner = currentUserID else { throw SocialServiceError.notAuthenticated }
         let rows: [BackendBlockRecord] = try await client
             .from("user_blocks")
             .select()
+            .eq("blocker_id", value: owner)
             .execute()
             .value
-        return Set(rows.map(\.blockedID))
+        guard currentUserID == owner, !Task.isCancelled else { throw CancellationError() }
+        return SocialBlockSnapshot(owner: owner, blocks: rows, cards: []).ids
     }
 
     func loadFriendRequests() async throws -> [SocialFriendRequestRecord] {
@@ -180,13 +183,16 @@ final class SupabaseSocialService: Sendable {
             throw SocialServiceError.notAuthenticated
         }
 
-        return try await client
+        var settings: SocialPrivacySettings = try await client
             .from("profile_social_settings")
             .select()
             .eq("user_id", value: currentUserID)
             .single()
             .execute()
             .value
+        settings.shareGoals = false
+        settings.goalsVisibility = "private"
+        return settings
     }
 
     func updatePrivacySettings(_ settings: SocialPrivacySettings) async throws {
@@ -204,7 +210,7 @@ final class SupabaseSocialService: Sendable {
             performanceStatsVisibility: settings.performanceStatsVisibility,
             trophyCabinetVisibility: settings.trophyCabinetVisibility,
             recentActivityVisibility: settings.recentActivityVisibility,
-            goalsVisibility: settings.goalsVisibility,
+            goalsVisibility: "private",
             gearVisibility: settings.gearVisibility,
             runningPRsVisibility: settings.runningPRsVisibility,
             strengthPRsVisibility: settings.strengthPRsVisibility,
@@ -215,7 +221,7 @@ final class SupabaseSocialService: Sendable {
             liveLocationVisibility: settings.liveLocationVisibility,
             sharePerformanceStats: settings.sharePerformanceStats,
             shareTrophyCabinet: settings.shareTrophyCabinet,
-            shareGoals: settings.shareGoals,
+            shareGoals: false,
             shareGear: settings.shareGear,
             shareRecentActivity: settings.shareRecentActivity,
             shareRunningPRs: settings.shareRunningPRs,
@@ -255,20 +261,21 @@ final class SupabaseSocialService: Sendable {
             .execute()
     }
 
-    func loadBlockedUsers() async throws -> [SocialBlockedUser] {
+    func loadBlockedUsers() async throws -> SocialBlockSnapshot {
+        guard let owner = currentUserID else { throw SocialServiceError.notAuthenticated }
         let blocks: [BackendBlockRecord] = try await client
             .from("user_blocks")
             .select()
+            .eq("blocker_id", value: owner)
             .execute()
             .value
 
-        let cards = try await loadVisibleProfileCards()
-        let cardByID = Dictionary(uniqueKeysWithValues: cards.map { ($0.userID, $0) })
-
-        return blocks.compactMap { block in
-            guard let card = cardByID[block.blockedID] else { return nil }
-            return SocialBlockedUser(profile: card, blockedAt: block.createdAt)
-        }
+        guard currentUserID == owner, !Task.isCancelled else { throw CancellationError() }
+        // A directory card can be missing (privacy, deletion or pagination).
+        // The block row, not the optional display card, decides eligibility.
+        let cards = (try? await loadProfileCards(for: Set(blocks.filter { $0.blockerID == owner }.map(\.blockedID)))) ?? []
+        guard currentUserID == owner, !Task.isCancelled else { throw CancellationError() }
+        return SocialBlockSnapshot(owner: owner, blocks: blocks, cards: cards)
     }
 
     func reportUser(
@@ -327,14 +334,16 @@ final class SupabaseSocialService: Sendable {
             .execute()
     }
 
-    func syncPerformanceStats(_ stats: ProfilePerformanceStats) async throws {
-        guard let currentUserID else {
+    func syncPerformanceStats(_ stats: ProfilePerformanceStats, privacy: SocialPrivacySettings) async throws {
+        guard let currentUserID, privacy.userID == currentUserID else {
             throw SocialServiceError.notAuthenticated
         }
 
+        var payload = SocialPerformanceStats(userID: currentUserID, stats: stats)
+        payload.restrictToConsent(privacy)
         try await client
             .from("social_performance_stats")
-            .upsert(SocialPerformanceStats(userID: currentUserID, stats: stats))
+            .upsert(payload)
             .execute()
     }
 
@@ -343,7 +352,7 @@ final class SupabaseSocialService: Sendable {
             throw SocialServiceError.notAuthenticated
         }
 
-        let items = trophies.map {
+        let items = trophies.filter { !$0.isPrivateGoalAward }.map {
             SocialTrophyShowcaseItem(
                 trophyID: $0.id,
                 title: $0.title,
@@ -364,61 +373,6 @@ final class SupabaseSocialService: Sendable {
                     updatedAt: Date()
                 )
             )
-            .execute()
-    }
-
-    func syncGoalShowcase(
-        _ goals: [ATHLTHGoal],
-        enabled: Bool
-    ) async throws {
-        guard let currentUserID else {
-            throw SocialServiceError.notAuthenticated
-        }
-
-        // Keep cloud social goal data deliberately minimal. Private goals are
-        // never written to this table at all.
-        try await client
-            .from("social_profile_goals")
-            .delete()
-            .eq("user_id", value: currentUserID)
-            .execute()
-
-        guard enabled else { return }
-
-        let rows = goals.compactMap { goal -> SocialProfileGoalRecord? in
-            guard goal.status == .active || goal.status == .paused else {
-                return nil
-            }
-
-            let visibility: String
-            switch goal.privacy {
-            case .privateOnly:
-                return nil
-            case .friends:
-                visibility = "friends"
-            case .publicVisible:
-                visibility = "public"
-            }
-
-            return SocialProfileGoalRecord(
-                id: goal.id,
-                userID: currentUserID,
-                title: String(goal.title.prefix(160)),
-                category: goal.category.rawValue,
-                status: goal.status.rawValue,
-                progress: min(max(goal.progress, 0), 1),
-                isPrimary: goal.isPrimary,
-                deadline: goal.deadline,
-                visibility: visibility,
-                updatedAt: Date()
-            )
-        }
-
-        guard !rows.isEmpty else { return }
-
-        try await client
-            .from("social_profile_goals")
-            .upsert(rows)
             .execute()
     }
 
@@ -459,7 +413,39 @@ final class SupabaseSocialService: Sendable {
             .value
     }
 
+    /// Never fall back to the old combined row. Missing RPC or denied
+    /// consent means no stats are exposed, without breaking the profile.
+    private func loadSharedProfilePerformance(_ userID: UUID) async -> [SocialPerformanceStats] {
+        let rows: [SocialPerformanceStats]? = try? await client
+            .rpc("read_shared_profile_performance", params: ["target_user_id": userID])
+            .execute().value
+        return (rows ?? []).filter { $0.userID == userID }
+    }
+
+    /// Only list memberships that are readable through RLS in public clubs.
+    /// An inaccessible club or roster is omitted, never inferred.
+    private func loadPublicProfileClubs(_ userID: UUID) async -> [ATHLTHProfileClubRow] {
+        guard let owner = currentUserID else { return [] }
+        do {
+            let memberships: [CommunityGroupMemberRecord] = try await client
+                .from("community_group_members").select()
+                .eq("user_id", value: userID).limit(50).execute().value
+            let ids = Array(Set(memberships.filter { $0.userID == userID }.map(\.groupID)))
+            guard currentUserID == owner, !Task.isCancelled, !ids.isEmpty else { return [] }
+            let groups: [CommunityGroupRecord] = try await client
+                .from("community_groups").select()
+                .in("id", values: ids).eq("visibility", value: "public").execute().value
+            guard currentUserID == owner, !Task.isCancelled else { return [] }
+            return groups.filter { $0.visibility == "public" }.compactMap { group in
+                memberships.first { $0.groupID == group.id && $0.userID == userID }.map {
+                    ATHLTHProfileClubRow(group: group, role: $0.role)
+                }
+            }.sorted { $0.group.name.localizedCaseInsensitiveCompare($1.group.name) == .orderedAscending }
+        } catch { return [] }
+    }
+
     func loadFriendProfile(_ userID: UUID) async throws -> SocialFriendProfile {
+        guard let owner = currentUserID else { throw SocialServiceError.notAuthenticated }
         async let rawCardTask: SocialProfileCard = client
             .from("social_profile_cards")
             .select()
@@ -480,20 +466,44 @@ final class SupabaseSocialService: Sendable {
             detailRowsTask
         )
 
+        guard currentUserID == owner, !Task.isCancelled, rawCard.userID == userID else { throw CancellationError() }
+        // A blocked user's directory identity can still be available to the
+        // blocker for the unblock screen, but never for a visited profile.
+        let ownBlocks: [BackendBlockRecord] = try await client.from("user_blocks").select()
+            .eq("blocker_id", value: owner).eq("blocked_id", value: userID).execute().value
+        guard currentUserID == owner, !Task.isCancelled, ownBlocks.isEmpty else { throw CancellationError() }
+        var mutual = false
+        if owner != userID, rawCard.profileVisibility == "friends" {
+            async let outgoing: [SocialFollowRecord] = client.from("profile_follows").select()
+                .eq("follower_id", value: owner).eq("following_id", value: userID).execute().value
+            async let incoming: [SocialFollowRecord] = client.from("profile_follows").select()
+                .eq("follower_id", value: userID).eq("following_id", value: owner).execute().value
+            let (out, inc) = try await (outgoing, incoming)
+            mutual = !out.isEmpty && !inc.isEmpty
+        }
+        guard currentUserID == owner, !Task.isCancelled else { throw CancellationError() }
+        let canView = ATHLTHVisitedProfilePolicy.canViewDetails(
+            visibility: rawCard.profileVisibility, isOwner: owner == userID, isMutual: mutual, isBlocked: false)
         let card = SocialProfileCard(
             userID: rawCard.userID,
             username: rawCard.username,
             displayName: rawCard.displayName,
-            bio: detailRows.first?.bio,
+            bio: canView ? detailRows.first?.bio : nil,
             avatarURL: rawCard.avatarURL,
             headerArtworkName:
                 rawCard.headerArtworkName,
             headerImageURL:
                 rawCard.headerImageURL,
+            headerDimStrength: rawCard.headerDimStrength,
             profileVisibility: rawCard.profileVisibility,
             createdAt: rawCard.createdAt,
             updatedAt: rawCard.updatedAt
         )
+
+        guard canView else {
+            return SocialFriendProfile(card: card, canViewDetails: false, trainingFocus: nil, presence: nil,
+                performance: nil, trophies: [], gear: [], workoutMedia: [], recentActivities: [])
+        }
 
         async let focusRowsTask: [SocialTrainingFocusRecord] = client
             .from("social_training_focus")
@@ -509,12 +519,7 @@ final class SupabaseSocialService: Sendable {
             .execute()
             .value
 
-        async let performanceRowsTask: [SocialPerformanceStats] = client
-            .from("social_performance_stats")
-            .select()
-            .eq("user_id", value: userID)
-            .execute()
-            .value
+        async let performanceRowsTask = loadSharedProfilePerformance(userID)
 
         async let trophyRowsTask: [SocialTrophyShowcaseRecord] = client
             .from("social_trophy_showcases")
@@ -523,25 +528,18 @@ final class SupabaseSocialService: Sendable {
             .execute()
             .value
 
-        async let goalRowsTask: [SocialProfileGoalRecord] = client
-            .from("social_profile_goals")
-            .select()
-            .eq("user_id", value: userID)
-            .order("is_primary", ascending: false)
-            .order("updated_at", ascending: false)
-            .limit(12)
-            .execute()
-            .value
-
         async let gearRowsTask: [ProfileGearItem] = client
             .from("profile_gear")
             .select()
             .eq("user_id", value: userID)
+            .eq("is_featured", value: true)
             .order("is_featured", ascending: false)
             .order("updated_at", ascending: false)
             .limit(12)
             .execute()
             .value
+
+        async let publicClubsTask = loadPublicProfileClubs(userID)
 
         async let publicPetsTask: [SocialSharedPet] = client
             .from("profile_pets")
@@ -567,6 +565,7 @@ final class SupabaseSocialService: Sendable {
             .from("social_activities")
             .select()
             .eq("actor_id", value: userID)
+            .neq("kind", value: "goal")
             .order("created_at", ascending: false)
             .limit(40)
             .execute()
@@ -577,25 +576,24 @@ final class SupabaseSocialService: Sendable {
             presenceRows,
             performanceRows,
             trophyRows,
-            goalRows,
             gearRows,
             workoutMedia,
-            activities,
-            publicPets
+            loadedActivities,
+            publicPets, publicClubs
         ) = try await (
             focusRowsTask,
             presenceRowsTask,
             performanceRowsTask,
             trophyRowsTask,
-            goalRowsTask,
             gearRowsTask,
             workoutMediaTask,
             activitiesTask,
-            publicPetsTask
+            publicPetsTask, publicClubsTask
         )
 
         // Do not load reactions/comments from every athlete in Community.
         // Only records for activities the viewer can already read.
+        let activities = loadedActivities.filter { !$0.isPrivateGoalContent }
         let ids = activities.map(\.id)
         let reactions: [SocialActivityReactionRecord]
         let comments: [SocialActivityCommentRecord]
@@ -622,6 +620,7 @@ final class SupabaseSocialService: Sendable {
             (reactions, comments) = try await (scopedReactions, scopedComments)
         }
 
+        guard currentUserID == owner, !Task.isCancelled else { throw CancellationError() }
         let grouped = Dictionary(grouping: reactions, by: \.activityID)
         let commentsByActivity = Dictionary(grouping: comments, by: \.activityID)
         let feed = activities.map {
@@ -635,16 +634,17 @@ final class SupabaseSocialService: Sendable {
 
         return SocialFriendProfile(
             card: card,
+            canViewDetails: true,
             trainingFocus: focusRows.first?.focus,
             presence: presenceRows.first,
             performance: performanceRows.first,
-            trophies: trophyRows.first?.items ?? [],
-            goals: goalRows,
-            gear: gearRows,
+            trophies: (trophyRows.first?.items ?? []).filter { !$0.trophyID.lowercased().hasPrefix("goal.") && !["goals", "mål"].contains($0.category.lowercased()) },
+            gear: ATHLTHProfileGearVisibilityPolicy.visibleItems(gearRows, limit: 12),
             workoutMedia: workoutMedia,
             recentActivities: feed,
             trainingFocuses: focusRows.first?.focuses ?? [],
-            publicPets: publicPets
+            publicPets: publicPets,
+            publicClubs: publicClubs
         )
     }
 
@@ -702,6 +702,7 @@ final class SupabaseSocialService: Sendable {
         let activities: [SocialActivityRecord] = try await client
             .from("social_activities")
             .select()
+            .neq("kind", value: "goal")
             .order("created_at", ascending: false)
             .limit(limit)
             .execute()
@@ -743,7 +744,7 @@ final class SupabaseSocialService: Sendable {
         let rows: [SocialActivityRecord] = try await client.from("social_activities")
             .select()
             .in("actor_id", values: allowedActors.map { $0.uuidString }.sorted())
-            .in("kind", values: ["workout", "personal_record", "trophy", "goal"])
+            .in("kind", values: ["workout", "personal_record", "trophy"])
             .in("visibility", values: ["friends", "public"])
             .order("created_at", ascending: false)
             .order("id", ascending: false)
@@ -761,14 +762,15 @@ final class SupabaseSocialService: Sendable {
     func loadActivityFeedItem(id: UUID) async throws -> SocialFeedItem? {
         guard let owner = currentUserID else { throw SocialServiceError.notAuthenticated }
         let rows: [SocialActivityRecord] = try await client.from("social_activities")
-            .select().eq("id", value: id).limit(1).execute().value
+            .select().eq("id", value: id).neq("kind", value: "goal").limit(1).execute().value
         guard currentUserID == owner, !Task.isCancelled else { throw CancellationError() }
         let items = try await projectFeed(rows)
         guard currentUserID == owner, !Task.isCancelled else { throw CancellationError() }
         return items.first
     }
 
-    private func projectFeed(_ activities: [SocialActivityRecord]) async throws -> [SocialFeedItem] {
+    private func projectFeed(_ loaded: [SocialActivityRecord]) async throws -> [SocialFeedItem] {
+        let activities = loaded.filter { !$0.isPrivateGoalContent }
         guard !activities.isEmpty else {
             return []
         }
@@ -965,6 +967,11 @@ final class SupabaseSocialService: Sendable {
         guard let currentUserID else {
             throw SocialServiceError.notAuthenticated
         }
+
+        guard kind != "goal", !(kind == "trophy" && (
+            metadata["trophy_id"]?.lowercased().hasPrefix("goal.") == true ||
+            eventKey.lowercased().hasPrefix("trophy-goal.")
+        )) else { return }
 
         let existing: [SocialActivityRecord] = try await client
             .from("social_activities")
@@ -1560,6 +1567,10 @@ final class SupabaseSocialService: Sendable {
             throw SocialServiceError.notAuthenticated
         }
 
+        func requireCurrentOwner() throws {
+            guard self.currentUserID == currentUserID, !Task.isCancelled else { throw CancellationError() }
+        }
+        try requireCurrentOwner()
         if challenge.creatorID == currentUserID {
             let challengeWrite = ChallengeWrite(
                 id: challenge.id,
@@ -1581,6 +1592,7 @@ final class SupabaseSocialService: Sendable {
                 .upsert(challengeWrite)
                 .execute()
 
+            try requireCurrentOwner()
             let participantWrites = challenge.participants.compactMap { participant -> ChallengeParticipantWrite? in
                 guard let userID = participant.userID else { return nil }
 
@@ -1608,6 +1620,7 @@ final class SupabaseSocialService: Sendable {
                     .execute()
                     .value
 
+                try requireCurrentOwner()
                 let remoteIDs = Set(remote.map(\.id))
                 let remoteUserIDs = Set(remote.map(\.userID))
                 let newInvitations = participantWrites.filter { candidate in
@@ -1634,6 +1647,7 @@ final class SupabaseSocialService: Sendable {
                         // demonstrably present for this challenge/user. Do
                         // not upsert here: accepting/declining is owned by
                         // the invited athlete, and must not be reset.
+                        try requireCurrentOwner()
                         let description = error.localizedDescription
                         let duplicate = description.contains(
                             "social_challenge_participants_pkey"
@@ -1669,6 +1683,7 @@ final class SupabaseSocialService: Sendable {
                         $0.state == "withdrawn"
                     }) else { continue }
 
+                    try requireCurrentOwner()
                     try await client
                         .from("social_challenge_participants")
                         .update(["state": "withdrawn"])
@@ -1691,6 +1706,7 @@ final class SupabaseSocialService: Sendable {
             }
         }
 
+        try requireCurrentOwner()
         let remoteAttempts: [BackendChallengeAttempt] = try await client
             .from("social_challenge_attempts")
             .select()
@@ -1698,6 +1714,7 @@ final class SupabaseSocialService: Sendable {
             .execute()
             .value
 
+        try requireCurrentOwner()
         let remoteAttemptIDs = Set(remoteAttempts.map(\.id))
         // Keep historical/early evidence out of the upload queue as well as
         // the leaderboard. The backend independently enforces the same gate.
@@ -1740,6 +1757,7 @@ final class SupabaseSocialService: Sendable {
                 .execute()
         }
 
+        try requireCurrentOwner()
         if let myParticipant = challenge.participants.first(where: { $0.userID == currentUserID }),
            let checkIn = challenge.checkIns.first(where: { $0.participantID == myParticipant.id }) {
             try await client

@@ -32,6 +32,21 @@ final class ATHLTHStartupAccountRecoveryTests: XCTestCase {
         XCTAssertEqual(visible, [friend])
     }
 
+    func testBlockIDsSurviveMissingProfileCardsAndExcludeOtherAccounts() {
+        let owner = UUID(), otherOwner = UUID(), blocked = UUID(), unrelated = UUID()
+        let records = [
+            BackendBlockRecord(blockerID: owner, blockedID: blocked, createdAt: .now),
+            BackendBlockRecord(blockerID: otherOwner, blockedID: unrelated, createdAt: .now)
+        ]
+        let snapshot = SocialBlockSnapshot(owner: owner, blocks: records, cards: [])
+        XCTAssertEqual(snapshot.ids, [blocked])
+        XCTAssertTrue(snapshot.users.isEmpty)
+        XCTAssertEqual(ATHLTHHomeFriendsEligibility.mutualIDs(
+            followers: [blocked, unrelated], following: [blocked, unrelated],
+            blocked: snapshot.ids, muted: []
+        ), [unrelated])
+    }
+
     private func withDefaults(_ body: (UserDefaults) throws -> Void) throws {
         let name = "ATHLTH.StartupRecovery.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))

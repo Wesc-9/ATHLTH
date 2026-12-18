@@ -458,6 +458,13 @@ struct ATHLTHGoal: Identifiable, Codable, Hashable {
         self.bodyMeasurementGoal = bodyMeasurementGoal
     }
 
+    /// Legacy sharing values are decoded for compatibility, never exposed socially.
+    var privateCopy: ATHLTHGoal {
+        var copy = self
+        copy.privacy = .privateOnly
+        return copy
+    }
+
     /// Archived achievements retain their original completion date.
     var isAchievement: Bool {
         status == .completed || (status == .abandoned && completedAt != nil)

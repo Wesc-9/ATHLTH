@@ -2112,6 +2112,7 @@ final class CommunityGroupStore: ObservableObject {
     @Published private(set) var notificationPreferencesByGroup: [UUID: CommunityGroupNotificationPreferenceRecord] = [:]
     @Published private(set) var eventRSVPsByGroup: [UUID: [CommunityGroupEventRSVPRecord]] = [:]
     @Published private(set) var leaderboardByGroup: [UUID: [CommunityGroupEngagementLeaderboardEntry]] = [:]
+    private var leaderboardOwners: [UUID: UUID] = [:]
     @Published private(set) var isLoading = false
     @Published var errorMessage: String?
 
@@ -2298,7 +2299,9 @@ final class CommunityGroupStore: ObservableObject {
     func leaderboard(
         in groupID: UUID
     ) -> [CommunityGroupEngagementLeaderboardEntry] {
-        leaderboardByGroup[groupID] ?? []
+        guard let owner = currentUserID, leaderboardOwners[groupID] == owner,
+              joinedGroupIDs.contains(groupID) || groups.contains(where: { $0.id == groupID && $0.creatorID == owner }) else { return [] }
+        return leaderboardByGroup[groupID] ?? []
     }
 
     func activity(
@@ -2636,6 +2639,7 @@ final class CommunityGroupStore: ObservableObject {
             notificationPreferencesByGroup = [:]
             announcementReactionsByGroup = [:]
             leaderboardByGroup = [:]
+            leaderboardOwners = [:]
             return
         }
 
@@ -4173,6 +4177,8 @@ final class CommunityGroupStore: ObservableObject {
         _ groupID: UUID,
         reportErrors: Bool = true
     ) async {
+        guard let owner = currentUserID, joinedGroupIDs.contains(groupID) ||
+              groups.contains(where: { $0.id == groupID && $0.creatorID == owner }) else { return }
         do {
             let rows: [CommunityGroupEngagementLeaderboardEntry] =
                 try await client
@@ -4186,8 +4192,13 @@ final class CommunityGroupStore: ObservableObject {
                     .execute()
                     .value
 
+            guard currentUserID == owner, !Task.isCancelled,
+                  joinedGroupIDs.contains(groupID) || groups.contains(where: { $0.id == groupID && $0.creatorID == owner }) else { return }
+            leaderboardOwners[groupID] = owner
             leaderboardByGroup[groupID] = rows
         } catch {
+            guard currentUserID == owner, !Task.isCancelled else { return }
+            leaderboardByGroup[groupID] = nil
             if reportErrors {
                 errorMessage = error.localizedDescription
             }
@@ -6237,6 +6248,29 @@ struct CommunityGroupDetailView: View {
             }
 
             clubResources
+
+            if groups.isMember(of: currentGroup) || groups.isOwner(of: currentGroup) {
+                let entries = groups.leaderboard(in: group.id)
+                if !entries.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(ATHLTHLocalization.choose(english: "Club training · last 7 days", norwegian: "Klubbtrening · siste 7 dager"))
+                            .font(.headline)
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(entries.reduce(0) { $0 + max(0, $1.workoutCount) }.formatted()).font(.title2.bold())
+                                Text(ATHLTHLocalization.choose(english: "Verified workouts", norwegian: "Verifiserte økter")).font(.caption)
+                            }
+                            Spacer()
+                            VStack(alignment: .leading) {
+                                Text(entries.filter { $0.workoutCount > 0 }.count.formatted()).font(.title2.bold())
+                                Text(ATHLTHLocalization.choose(english: "Members with workouts", norwegian: "Medlemmer med økter")).font(.caption)
+                            }
+                        }
+                    }
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .padding(14).athlthPlanCard()
+                }
+            }
 
             if !groups.announcements(in: group.id).isEmpty {
                 referenceClubPostsSection
@@ -14681,7 +14715,7 @@ struct CommunityGroupMembersView: View {
         } else if social.relationshipState(with: profile.userID) != .blocked {
             Button {
                 Task {
-                    if profile.isPrivateProfile {
+                    if profile.requiresFollowRequest {
                         await social.sendFollowRequest(to: profile)
                     } else {
                         await social.follow(profile)

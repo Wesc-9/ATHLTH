@@ -207,7 +207,7 @@ enum ProfileVisibility: String, Codable, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .privateOnly: return ATHLTHLocalization.string( "Private")
-        case .friends: return ATHLTHLocalization.string( "Followers")
+        case .friends: return ATHLTHLocalization.choose(english: "Friends", norwegian: "Venner")
         case .publicProfile: return ATHLTHLocalization.string( "Public")
         }
     }

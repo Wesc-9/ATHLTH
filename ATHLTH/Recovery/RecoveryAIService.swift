@@ -920,7 +920,8 @@ final class RecoveryAIService {
         shareHealthAutomatically: Bool = false,
         coachStrengthContext: ATHLTHCoachStrengthIntelligence.Snapshot? = nil,
         coachRunningContext: ATHLTHCoachRunningIntelligence.Snapshot? = nil,
-        coachTrainingContext: ATHLTHCoachTrainingContext.Snapshot? = nil
+        coachTrainingContext: ATHLTHCoachTrainingContext.Snapshot? = nil,
+        coachWeekReview: ATHLTHTrainingWeekReview.Snapshot? = nil
     ) async throws -> RecoveryCoachReply {
         // Defense in depth: a caller cannot use an unreleased automatic
         // mode even if the UI check is bypassed.
@@ -953,7 +954,7 @@ final class RecoveryAIService {
             let answer = ATHLTHPrivateHealthInsights.trainingReview(
                 recovery: context == .withoutHealthData ? nil : context,
                 strength: coachStrengthContext, running: coachRunningContext,
-                training: coachTrainingContext, norwegian: norwegian)
+                training: coachTrainingContext, norwegian: norwegian, weekReview: coachWeekReview)
             reply = RecoveryCoachReply(answer: answer, quickQuestions: [], proposal: nil)
         } else {
             reply = try await ATHLTHPrivateHealthInsights.coach(

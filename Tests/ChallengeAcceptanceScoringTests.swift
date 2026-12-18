@@ -81,6 +81,61 @@ final class ChallengeAcceptanceScoringTests: XCTestCase {
         )
     }
 
+    @MainActor func testCompetitionCacheIsAccountScopedAndIgnoresLegacyData() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let first = challenge(), second = challenge()
+        let legacy = directory.appendingPathComponent("challenges-v1.json")
+        try JSONEncoder().encode([first]).write(to: legacy)
+        let store = ChallengeStore(storageDirectory: directory)
+        XCTAssertTrue(store.challenges.isEmpty)
+        store.switchAccount(first.creatorID)
+        XCTAssertTrue(store.challenges.isEmpty)
+        store.replaceWithRemoteChallenges([first], owner: first.creatorID)
+        XCTAssertEqual(store.challenges.map(\.id), [first.id])
+        store.switchAccount(second.creatorID)
+        XCTAssertTrue(store.challenges.isEmpty)
+        store.replaceWithRemoteChallenges([first], owner: first.creatorID)
+        XCTAssertTrue(store.challenges.isEmpty)
+        store.mergeRemoteChallenges([second], owner: second.creatorID)
+        store.switchAccount(nil)
+        XCTAssertTrue(store.challenges.isEmpty)
+        store.switchAccount(first.creatorID)
+        XCTAssertEqual(store.challenges.map(\.id), [first.id])
+        store.switchAccount(second.creatorID)
+        XCTAssertEqual(store.challenges.map(\.id), [second.id])
+        ChallengeStore.removeAccountCache(first.creatorID, directory: directory)
+        store.switchAccount(first.creatorID)
+        XCTAssertTrue(store.challenges.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: legacy.path))
+    }
+
+    @MainActor func testDelayedCompetitionEvidenceRechecksIdentityAndAttemptLimit() throws {
+        var subject = challenge(inviteState: .accepted, response: acceptedAt, status: .active)
+        subject.rules.allowMultipleAttempts = false
+        let store = ChallengeStore(storageDirectory: nil)
+        store.switchAccount(subject.creatorID)
+        store.replaceWithRemoteChallenges([subject], owner: subject.creatorID)
+        var evidence = attempt(subject, participantID: subject.participants[0].id,
+                               startedAt: acceptedAt.addingTimeInterval(600))
+        evidence.userID = subject.creatorID
+        let originalRules = subject.rules
+        subject.rules.allowMultipleAttempts = true
+        store.replaceWithRemoteChallenges([subject], owner: subject.creatorID)
+        XCTAssertFalse(store.appendQueriedAttempt(evidence, expectedRules: originalRules))
+        subject.rules = originalRules
+        store.replaceWithRemoteChallenges([subject], owner: subject.creatorID)
+        XCTAssertTrue(store.appendQueriedAttempt(evidence, expectedRules: originalRules))
+        XCTAssertFalse(store.appendQueriedAttempt(evidence, expectedRules: originalRules))
+        var other = attempt(subject, participantID: subject.participants[0].id,
+                            startedAt: acceptedAt.addingTimeInterval(900))
+        other.userID = subject.creatorID
+        XCTAssertFalse(store.appendQueriedAttempt(other, expectedRules: originalRules))
+        store.switchAccount(UUID())
+        XCTAssertFalse(store.appendQueriedAttempt(other, expectedRules: originalRules))
+    }
+
     func testExpiredInviteIsCancelledInsteadOfCompleted() {
         for state: ChallengeParticipantState in [.invited, .declined, .withdrawn] {
             let subject = challenge(inviteState: state, status: .completed)

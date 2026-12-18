@@ -1630,6 +1630,11 @@ struct ATHLTHHomeView: View {
 
                     homeQuickStartAndCalendar
 
+                    if session.signedIn {
+                        ATHLTHHomeTrainingReviewEntry(owner: session.profile.userID,
+                            workouts: homeRecordedWorkouts, isActive: isActive)
+                    }
+
                     // Training is the first task; social presence and
                     // invitations are immediately below the training tools.
                     AnyView(HomeActiveFriendsStrip(
@@ -2481,11 +2486,8 @@ struct ATHLTHHomeView: View {
     /// strength sessions remain visible while their HealthKit export is pending.
     /// The shared projection de-duplicates linked and time-matched recordings.
     private var homeRecordedWorkouts: [WorkoutSummary] {
-        homeRecordingProjection.recordings(
-            account: session.profile.userID,
-            health: health.workouts,
-            strength: strengthWorkout.workoutHistory
-        )
+        homeRecordingProjection.recordings(session: session, health: health,
+                                            strength: strengthWorkout, phone: phoneWorkout)
     }
 
 
@@ -8459,7 +8461,9 @@ struct ATHLTHProfileView: View {
         SupabaseAccountService
     @EnvironmentObject private var trophyStore: TrophyStore
     @EnvironmentObject private var health: HealthKitManager
+    @EnvironmentObject private var phone: IPhoneWorkoutStore
     @EnvironmentObject private var social: SocialStore
+    @EnvironmentObject private var communityGroups: CommunityGroupStore
     @EnvironmentObject private var realtime: ATHLTHRealtimeSocialStore
     @EnvironmentObject private var gear: ProfileGearStore
     @EnvironmentObject private var pets: ATHLTHPetStore
@@ -8468,6 +8472,16 @@ struct ATHLTHProfileView: View {
         StrengthWorkoutStore
     @EnvironmentObject private var challenges:
         ChallengeStore
+
+    private enum ProfileTool: String, Identifiable {
+        case layout, preview, share
+        var id: String { rawValue }
+    }
+    @State private var profileTool: ProfileTool?
+    @State private var selectedRecordShare: ATHLTHPersonalRecordSharePayload?
+    @State private var profileLayout = ATHLTHProfileLayout()
+    @State private var layoutOwner: UUID?
+    @State private var weeklyActivity: [ATHLTHProfileActivityDay] = []
 
     @State private var performanceStats:
         ProfilePerformanceStats?
@@ -8487,6 +8501,8 @@ struct ATHLTHProfileView: View {
     @State private var lastMostTrainedSyncUserID: UUID?
     @State private var cachedFeaturedRecordValues: [ProfileFeaturedRecordKind: String] = [:]
     @State private var loadingProfileData = false
+    @State private var profileRefreshOwner: UUID?
+    @State private var profileRefreshID = UUID()
     @State private var showingProfilePhotoPicker =
         false
     @State private var selectedProfilePhoto:
@@ -8539,19 +8555,10 @@ struct ATHLTHProfileView: View {
             profileHero
         } content: {
             LazyVStack(spacing: 12) {
-                ATHLTHProfileCompetitionCard(userID: session.profile.userID)
-                compactProfileTrophies
-                HStack(alignment: .top, spacing: 10) {
-                    ATHLTHDigitalTrainingProfileCard(snapshot: digitalTrainingProfile)
-                    ATHLTHProfileMostTrainedCard(items: mostTrainedItems)
+                profileTools
+                ForEach((layoutOwner == session.profile.userID ? profileLayout : ATHLTHProfileLayout()).visible) { section in
+                    profileSectionContent(section)
                 }
-                .frame(maxWidth: .infinity, alignment: .top)
-                ATHLTHPrivateGoalsProfileCard()
-                personalRecordsSection
-                gearSection
-                ATHLTHPetProfileSection()
-                ATHLTHProfilePublishedWorkoutFeed()
-                workoutMomentsSection
             }
             .padding(.horizontal, 14)
             // Keep the first card comfortably below the short hero fade.
@@ -8587,14 +8594,37 @@ struct ATHLTHProfileView: View {
             scheduleFeaturedRecordRefresh()
             await pets.refresh()
         }
-        .task {
+        .task(id: session.profile.userID) {
+            let owner = session.profile.userID
+            profileLayout = ATHLTHProfileLayout.load(owner: owner)
+            layoutOwner = owner
             // Keep the first frame free of disk decoding and full history
             // aggregation. The pet card loads its own data when necessary.
             scheduleMostTrainedRefresh()
             scheduleFeaturedRecordRefresh()
-            await refreshProfile()
+            async let profile: Void = refreshProfile()
+            async let clubs: Void = communityGroups.refresh()
+            _ = await (profile, clubs)
         }
         .onChange(of: session.profile.userID) { _, _ in
+            profileTool = nil
+            profileLayout = .init()
+            layoutOwner = nil
+            weeklyActivity = []
+            personalRecords = []
+            performanceStats = nil
+            selectedProfilePhoto = nil
+            pendingProfileCropImage = nil
+            pendingProfilePhotoUploadData = nil
+            showingProfileCrop = false
+            showingProfilePhotoUploadPreview = false
+            selectedHeaderPhoto = nil
+            pendingHeaderCropRequest = nil
+            pendingProfileHeaderUploadData = nil
+            showingProfileHeaderUploadPreview = false
+            showingHeaderPicker = false
+            selectedRecordShare = nil
+            profilePhotoError = nil
             cachedFeaturedRecordValues = [:]
             digitalTrainingProfile = .empty
             profilePerformanceWorkoutHistory = []
@@ -8606,7 +8636,8 @@ struct ATHLTHProfileView: View {
             scheduleMostTrainedRefresh()
             scheduleFeaturedRecordRefresh()
         }
-        .onChange(of: session.signedIn) { _, _ in
+        .onChange(of: session.signedIn) { _, signedIn in
+            if !signedIn { selectedRecordShare = nil; profileTool = nil; weeklyActivity = []; profileLayout = .init(); layoutOwner = nil }
             lastMostTrainedSyncAt = nil
             scheduleMostTrainedRefresh()
         }
@@ -8617,6 +8648,9 @@ struct ATHLTHProfileView: View {
             scheduleFeaturedRecordRefresh()
         }
         .onChange(of: health.recovery) { _, _ in
+            scheduleFeaturedRecordRefresh()
+        }
+        .onChange(of: phone.history) { _, _ in
             scheduleFeaturedRecordRefresh()
         }
         .onChange(of: strengthWorkout.workoutHistory) { _, _ in
@@ -8637,6 +8671,14 @@ struct ATHLTHProfileView: View {
                   userID == session.profile.userID else { return }
             scheduleMostTrainedRefresh()
             scheduleFeaturedRecordRefresh()
+        }
+        .sheet(item: $selectedRecordShare) { payload in
+            NavigationStack { ATHLTHPersonalRecordShareView(payload: payload) }
+        }
+        .sheet(item: $profileTool) { tool in
+            NavigationStack {
+                profileToolContent(tool, owner: session.profile.userID)
+            }
         }
         .photosPicker(
             isPresented:
@@ -8876,6 +8918,91 @@ struct ATHLTHProfileView: View {
                 profilePhotoError ??
                 ""
             )
+        }
+    }
+
+    private var profileTools: some View {
+        HStack(spacing: 12) {
+            Button {
+                profileTool = .preview
+            } label: {
+                Label(ATHLTHLocalization.choose(english: "View as", norwegian: "Se som"), systemImage: "eye")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            Button {
+                profileTool = .layout
+            } label: {
+                Label(ATHLTHLocalization.choose(english: "Customize", norwegian: "Tilpass"), systemImage: "slider.horizontal.3")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            if social.privacy?.userID == session.profile.userID,
+               social.privacy?.profileVisibility == "public" {
+                Button {
+                    profileTool = .share
+                } label: {
+                    Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Share profile", norwegian: "Del profil"))
+            }
+        }
+        .font(.subheadline.weight(.medium))
+        .buttonStyle(.plain)
+        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+    }
+
+    @ViewBuilder
+    private func profileToolContent(_ tool: ProfileTool, owner: UUID) -> some View {
+        switch tool {
+        case .layout:
+            ATHLTHProfileLayoutEditor(layout: layoutOwner == owner ? profileLayout : .init()) { layout in
+                guard session.signedIn, session.profile.userID == owner, layoutOwner == owner else { return }
+                profileLayout = layout
+                AccountLocalStorage.write(layout, name: "profileLayout", userID: owner)
+            }
+        case .preview:
+            ATHLTHProfileAudiencePreview(
+                name: session.profile.displayName, username: session.profile.username, bio: session.profile.bio,
+                privacy: social.privacy?.userID == owner ? social.privacy : nil,
+                stats: profileRefreshOwner == owner ? performanceStats : nil,
+                gear: gear.items.filter { $0.userID == owner },
+                trophies: profileTrophySlots
+            )
+        case .share:
+            if social.privacy?.userID == owner, social.privacy?.profileVisibility == "public" {
+                ATHLTHProfileShareView(link: .init(id: owner))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func profileSectionContent(_ section: ATHLTHProfileSection) -> some View {
+        switch section {
+        case .activity:
+            if !weeklyActivity.isEmpty { ATHLTHProfileActivityCard(days: weeklyActivity) }
+        case .records: personalRecordsSection
+        case .clubs:
+            ATHLTHProfileClubsCard(rows: communityGroups.ownMemberships.filter {
+                $0.userID == session.profile.userID
+            }.compactMap { member in
+                communityGroups.group(for: member.groupID).map { ATHLTHProfileClubRow(group: $0, role: member.role) }
+            })
+        case .competitions: ATHLTHProfileCompetitionCard(userID: session.profile.userID)
+        case .trophies: compactProfileTrophies
+        case .trainingProfile:
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 10) {
+                    ATHLTHDigitalTrainingProfileCard(snapshot: digitalTrainingProfile)
+                    ATHLTHProfileMostTrainedCard(items: mostTrainedItems)
+                }
+                VStack(spacing: 10) {
+                    ATHLTHDigitalTrainingProfileCard(snapshot: digitalTrainingProfile)
+                    ATHLTHProfileMostTrainedCard(items: mostTrainedItems)
+                }
+            }
+        case .gear: gearSection
+        case .pets: ATHLTHPetProfileSection()
+        case .workouts: ATHLTHProfilePublishedWorkoutFeed()
+        case .moments: workoutMomentsSection
         }
     }
 
@@ -9213,75 +9340,8 @@ struct ATHLTHProfileView: View {
         }
     }
 
-    private func heroStat(
-        value: String,
-        title: String,
-        icon: String
-    ) -> some View {
-        VStack(spacing: 2) {
-            HStack(spacing: 4) {
-                Image(systemName: icon)
-                    .font(
-                        .system(
-                            size: 11.5,
-                            weight: .semibold
-                        )
-                    )
-                    .frame(width: 14)
-
-                Text(value)
-                    .font(
-                        .system(
-                            size: 14,
-                            weight: .bold,
-                            design: .rounded
-                        )
-                    )
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.60)
-            }
-            .frame(
-                maxWidth: .infinity,
-                alignment: .center
-            )
-
-            Text(title)
-                .font(
-                    .system(
-                        size: 9,
-                        weight: .medium
-                    )
-                )
-                .lineLimit(1)
-                .minimumScaleFactor(0.60)
-                .multilineTextAlignment(.center)
-                .frame(
-                    maxWidth: .infinity,
-                    alignment: .center
-                )
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 2)
-        .frame(maxWidth: .infinity)
-        .frame(height: 46)
-        .background(
-            Color.black.opacity(0.43),
-            in: RoundedRectangle(
-                cornerRadius: 16,
-                style: .continuous
-            )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: 16,
-                style: .continuous
-            )
-            .stroke(
-                Color.white.opacity(0.12),
-                lineWidth: 0.6
-            )
-        }
+    private func heroStat(value: String, title: String, icon: String) -> some View {
+        ATHLTHProfileHeroStat(value: value, title: title, icon: icon)
     }
 
     /// One low, full-width trophy shelf above the paired profile cards.
@@ -9308,6 +9368,7 @@ struct ATHLTHProfileView: View {
         let signpost = ATHLTHPerformance.begin("ProfileMostTrainedCompute")
         defer { ATHLTHPerformance.end("ProfileMostTrainedCompute", id: signpost) }
         let accountID = session.profile.userID
+        guard session.signedIn, strengthWorkout.isLoaded(for: accountID) else { return }
         let running = ATHLTHRunningPerformanceHistory.load(userID: accountID)
         let phone = AccountLocalStorage.read(
             [PhoneWorkout].self, name: "phoneHistory", userID: accountID
@@ -9376,6 +9437,7 @@ struct ATHLTHProfileView: View {
     private func refreshFeaturedRecordValues() {
         let signpost = ATHLTHPerformance.begin("ProfileRecordTileCompute")
         defer { ATHLTHPerformance.end("ProfileRecordTileCompute", id: signpost) }
+        guard session.signedIn, strengthWorkout.isLoaded(for: session.profile.userID) else { return }
         // Read the currently selected PRs once rather than rebuilding a
         // full weekly/monthly history for every SwiftUI body evaluation.
         let workouts = profilePerformanceWorkoutHistory.isEmpty
@@ -9387,8 +9449,11 @@ struct ATHLTHProfileView: View {
         let combined = ATHLTHRecordedWorkoutProjection().recordings(
             account: session.profile.userID,
             health: workouts + health.workouts,
-            strength: strengthWorkout.workoutHistory
+            strength: strengthWorkout.workoutHistory,
+            endurance: phone.recordingAccountID == session.profile.userID
+                ? phone.history.compactMap { WorkoutSummary(localPhoneWorkout: $0) } : []
         )
+        weeklyActivity = ATHLTHProfileActivityDay.week(dates: combined.map(\.startDate))
         let profile = ATHLTHDigitalTrainingProfile.build(
             workouts: combined,
             strength: strengthWorkout.workoutHistory,
@@ -9483,9 +9548,9 @@ struct ATHLTHProfileView: View {
                         Text(
                             ATHLTHLocalization.choose(
                                 english:
-                                    "Add shoes, watch, headphones or other gear.",
+                                    gear.items.isEmpty ? "Add shoes, watch, headphones or other gear." : "Choose the gear you want to show on your profile.",
                                 norwegian:
-                                    "Legg til sko, klokke, hodetelefoner eller annet utstyr."
+                                    gear.items.isEmpty ? "Legg til sko, klokke, hodetelefoner eller annet utstyr." : "Velg utstyret du vil vise på profilen."
                             )
                         )
                         .font(.caption)
@@ -9721,7 +9786,10 @@ struct ATHLTHProfileView: View {
     /// The original data, highlighted choices and full record picker are
     /// preserved. Only the profile preview is condensed into quiet mini-tiles.
     private func recordCard(kind: ProfileFeaturedRecordKind) -> some View {
-        HStack(spacing: 9) {
+        let value = profileRecords.value(for: kind, local: cachedFeaturedRecordValues[kind] ?? "—")
+        let canShare = session.signedIn && profileRefreshOwner == session.profile.userID &&
+            !value.isEmpty && value != "—" && value != "-"
+        return HStack(spacing: 9) {
             Image(systemName: kind.icon)
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(ATHLTHTheme.accentDeep)
@@ -9732,10 +9800,7 @@ struct ATHLTHProfileView: View {
                 )
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(profileRecords.value(
-                    for: kind,
-                    local: cachedFeaturedRecordValues[kind] ?? "—"
-                ))
+                Text(value)
                 .font(.system(size: 17, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(ATHLTHTheme.primaryText)
@@ -9750,6 +9815,12 @@ struct ATHLTHProfileView: View {
                     .minimumScaleFactor(0.74)
             }
             Spacer(minLength: 0)
+            if canShare {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.caption2)
+                    .foregroundStyle(ATHLTHTheme.mutedText)
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, 9)
         .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
@@ -9760,6 +9831,21 @@ struct ATHLTHProfileView: View {
                 .strokeBorder(ATHLTHTheme.premiumGold.opacity(0.13), lineWidth: 0.7)
         }
         .accessibilityElement(children: .combine)
+        .onTapGesture {
+            if canShare { selectedRecordShare = .init(owner: session.profile.userID, title: kind.title, value: value) }
+        }
+        .accessibilityAction(named: Text(ATHLTHLocalization.choose(english: "Share record", norwegian: "Del rekord"))) {
+            if canShare { selectedRecordShare = .init(owner: session.profile.userID, title: kind.title, value: value) }
+        }
+        .contextMenu {
+            if canShare {
+                Button {
+                    selectedRecordShare = .init(owner: session.profile.userID, title: kind.title, value: value)
+                } label: {
+                    Label(ATHLTHLocalization.choose(english: "Share record", norwegian: "Del rekord"), systemImage: "square.and.arrow.up")
+                }
+            }
+        }
     }
 
     private var emptyRecordShowcaseCard: some View {
@@ -10095,6 +10181,7 @@ struct ATHLTHProfileView: View {
         Array(
             trophyStore
                 .showcaseTrophies
+                .filter { !$0.isPrivateGoalAward }
                 .prefix(
                     TrophyStore
                         .showcaseLimit
@@ -10104,20 +10191,7 @@ struct ATHLTHProfileView: View {
 
     private var featuredGear:
         [ProfileGearItem] {
-        let featured =
-            gear.items.filter(
-                \.isFeatured
-            )
-
-        if !featured.isEmpty {
-            return Array(
-                featured.prefix(3)
-            )
-        }
-
-        return Array(
-            gear.items.prefix(3)
-        )
+        ATHLTHProfileGearVisibilityPolicy.visibleItems(gear.items, limit: 3)
     }
 
     private var favoriteMomentTokens:
@@ -10409,9 +10483,16 @@ struct ATHLTHProfileView: View {
     }
 
     @MainActor
+    private func isCurrentProfileOwner(_ owner: UUID) -> Bool {
+        !Task.isCancelled && session.signedIn && session.profile.userID == owner && accountService.currentUserID == owner
+    }
+
+    @MainActor
     private func prepareProfilePhoto(
         _ item: PhotosPickerItem
     ) async {
+        let owner = session.profile.userID
+        guard session.signedIn, accountService.currentUserID == owner else { return }
         do {
             guard
                 let data =
@@ -10441,11 +10522,13 @@ struct ATHLTHProfileView: View {
                 )
             }
 
+            guard isCurrentProfileOwner(owner), selectedProfilePhoto == item else { return }
             pendingProfileCropImage =
                 prepared
             showingProfileCrop = true
             profilePhotoError = nil
         } catch {
+            guard isCurrentProfileOwner(owner), selectedProfilePhoto == item else { return }
             selectedProfilePhoto = nil
             profilePhotoError =
                 error.localizedDescription
@@ -10456,7 +10539,8 @@ struct ATHLTHProfileView: View {
     private func saveProfilePhoto(
         _ jpegData: Data
     ) async {
-        guard !updatingProfilePhoto
+        let owner = session.profile.userID
+        guard isCurrentProfileOwner(owner), !updatingProfilePhoto
         else {
             return
         }
@@ -10475,6 +10559,7 @@ struct ATHLTHProfileView: View {
                         jpegData: jpegData
                     )
 
+            guard isCurrentProfileOwner(owner) else { return }
             let bootstrap =
                 try await accountService
                     .updateProfile(
@@ -10491,11 +10576,13 @@ struct ATHLTHProfileView: View {
                             avatarURL
                     )
 
+            guard isCurrentProfileOwner(owner), bootstrap.profile.id == owner else { return }
             session.applyBackendBootstrap(
                 bootstrap
             )
             await social.refresh()
         } catch {
+            guard isCurrentProfileOwner(owner) else { return }
             profilePhotoError =
                 error.localizedDescription
         }
@@ -10505,6 +10592,8 @@ struct ATHLTHProfileView: View {
     private func prepareProfileHeaderPhoto(
         _ item: PhotosPickerItem
     ) async {
+        let owner = session.profile.userID
+        guard session.signedIn, accountService.currentUserID == owner else { return }
         do {
             guard
                 let data =
@@ -10519,6 +10608,7 @@ struct ATHLTHProfileView: View {
                     .invalidImage
             }
 
+            guard isCurrentProfileOwner(owner), selectedHeaderPhoto == item else { return }
             selectedHeaderPhoto = nil
             showingHeaderPicker = false
             pendingHeaderCropRequest =
@@ -10528,6 +10618,7 @@ struct ATHLTHProfileView: View {
                 )
             profilePhotoError = nil
         } catch {
+            guard isCurrentProfileOwner(owner), selectedHeaderPhoto == item else { return }
             selectedHeaderPhoto = nil
             profilePhotoError =
                 error.localizedDescription
@@ -10538,7 +10629,8 @@ struct ATHLTHProfileView: View {
     private func saveProfileHeader(
         _ jpegData: Data
     ) async {
-        guard !updatingProfileHeader
+        let owner = session.profile.userID
+        guard isCurrentProfileOwner(owner), !updatingProfileHeader
         else {
             return
         }
@@ -10557,6 +10649,7 @@ struct ATHLTHProfileView: View {
                         jpegData: jpegData
                     )
 
+            guard isCurrentProfileOwner(owner) else { return }
             let bootstrap =
                 try await accountService
                     .updateProfileHeader(
@@ -10564,11 +10657,13 @@ struct ATHLTHProfileView: View {
                         imageURL: imageURL
                     )
 
+            guard isCurrentProfileOwner(owner), bootstrap.profile.id == owner else { return }
             session.applyBackendBootstrap(
                 bootstrap
             )
             await social.refresh()
         } catch {
+            guard isCurrentProfileOwner(owner) else { return }
             profilePhotoError =
                 error.localizedDescription
         }
@@ -10578,7 +10673,8 @@ struct ATHLTHProfileView: View {
     private func setProfileHeaderDimStrength(
         _ value: Double
     ) async {
-        guard !updatingProfileHeader
+        let owner = session.profile.userID
+        guard isCurrentProfileOwner(owner), !updatingProfileHeader
         else {
             return
         }
@@ -10591,17 +10687,20 @@ struct ATHLTHProfileView: View {
         }
 
         do {
+            guard isCurrentProfileOwner(owner) else { return }
             let bootstrap =
                 try await accountService
                     .updateProfileHeaderDimStrength(
                         value
                     )
 
+            guard isCurrentProfileOwner(owner), bootstrap.profile.id == owner else { return }
             session.applyBackendBootstrap(
                 bootstrap
             )
             await social.refresh()
         } catch {
+            guard isCurrentProfileOwner(owner) else { return }
             profilePhotoError =
                 error.localizedDescription
         }
@@ -10611,7 +10710,8 @@ struct ATHLTHProfileView: View {
     private func setProfileHeaderArtwork(
         _ artwork: String
     ) async {
-        guard !updatingProfileHeader
+        let owner = session.profile.userID
+        guard isCurrentProfileOwner(owner), !updatingProfileHeader
         else {
             return
         }
@@ -10624,6 +10724,7 @@ struct ATHLTHProfileView: View {
         }
 
         do {
+            guard isCurrentProfileOwner(owner) else { return }
             let bootstrap =
                 try await accountService
                     .updateProfileHeader(
@@ -10631,12 +10732,14 @@ struct ATHLTHProfileView: View {
                         imageURL: nil
                     )
 
+            guard isCurrentProfileOwner(owner), bootstrap.profile.id == owner else { return }
             session.applyBackendBootstrap(
                 bootstrap
             )
             showingHeaderPicker = false
             await social.refresh()
         } catch {
+            guard isCurrentProfileOwner(owner) else { return }
             profilePhotoError =
                 error.localizedDescription
         }
@@ -10655,16 +10758,23 @@ struct ATHLTHProfileView: View {
     private func refreshProfile(
         forceRefresh: Bool = false
     ) async {
-        guard !loadingProfileData else {
-            return
-        }
+        let refreshOwner = session.profile.userID
+        guard session.signedIn, !loadingProfileData || profileRefreshOwner != refreshOwner else { return }
+        let request = UUID()
+        profileRefreshID = request
+        profileRefreshOwner = refreshOwner
         let signpost = ATHLTHPerformance.begin("OwnerProfileRefresh")
         defer { ATHLTHPerformance.end("OwnerProfileRefresh", id: signpost) }
 
         loadingProfileData = true
-        let refreshOwner = session.profile.userID
         defer {
-            loadingProfileData = false
+            if profileRefreshID == request { loadingProfileData = false }
+        }
+        func stillCurrent() -> Bool {
+            !Task.isCancelled && session.signedIn && session.profile.userID == refreshOwner && profileRefreshID == request
+        }
+        func mayPublish() -> Bool {
+            stillCurrent() && social.currentUserID == refreshOwner && social.privacy?.userID == refreshOwner
         }
 
         // Keep already available account data visible while the profile
@@ -10709,7 +10819,7 @@ struct ATHLTHProfileView: View {
                 historyTask
             )
 
-            guard session.profile.userID == refreshOwner, !Task.isCancelled else { return }
+            guard stillCurrent() else { return }
             performanceStats =
                 loadedStats
             personalRecords =
@@ -10722,6 +10832,7 @@ struct ATHLTHProfileView: View {
             profilePerformanceWorkoutHistory = []
         }
 
+        guard stillCurrent() else { return }
         scheduleFeaturedRecordRefresh()
 
         await trophyStore.refresh(
@@ -10729,8 +10840,7 @@ struct ATHLTHProfileView: View {
             strength: strengthWorkout,
             goals: goalStore,
             challenges: challenges,
-            currentUserID:
-                session.profile.userID
+            currentUserID: refreshOwner
         )
 
         _ = await (
@@ -10739,14 +10849,16 @@ struct ATHLTHProfileView: View {
             mediaRefresh
         )
 
+        guard mayPublish() else { return }
         if social.privacy?
-            .sharePerformanceStats == true {
+            .sharesAnyProfilePerformance == true {
             await social
                 .syncOwnPerformance(
                     performanceStats
                 )
         }
 
+        guard mayPublish() else { return }
         if social.privacy?
             .shareTrophyCabinet == true {
             await social
@@ -10756,13 +10868,6 @@ struct ATHLTHProfileView: View {
                 )
         }
 
-        if let privacy = social.privacy {
-            await social.syncOwnGoals(
-                goalStore.goals,
-                enabled:
-                    privacy.shareGoals
-            )
-        }
     }
 }
 

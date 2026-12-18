@@ -104,6 +104,16 @@ struct ProfileGearItem: Codable, Identifiable, Hashable {
     }
 }
 
+enum ATHLTHProfileGearVisibilityPolicy {
+    static func shouldFeature(status: ProfileGearStatus, showOnProfile: Bool) -> Bool {
+        status == .active && showOnProfile
+    }
+
+    static func visibleItems(_ items: [ProfileGearItem], limit: Int) -> [ProfileGearItem] {
+        Array(items.filter(\.isFeatured).prefix(max(0, limit)))
+    }
+}
+
 enum ProfileGearStatus: String, Codable, CaseIterable, Identifiable {
     case active
     case retired
@@ -872,14 +882,15 @@ final class ProfileGearStore: ObservableObject {
                 itemID: itemID
             )
 
+            guard currentUserID == userID, !Task.isCancelled else { return false }
             let shouldFeature =
-                detailDraft.status == .active &&
-                (showOnProfile || featuredItem(in: category) == nil)
+                ATHLTHProfileGearVisibilityPolicy.shouldFeature(status: detailDraft.status, showOnProfile: showOnProfile)
 
             if shouldFeature {
                 try await clearFeatured(category)
             }
 
+            guard currentUserID == userID, !Task.isCancelled else { return false }
             let payload = ProfileGearInsert(
                 id: itemID,
                 userID: userID,
@@ -894,6 +905,7 @@ final class ProfileGearStore: ObservableObject {
                 .insert(payload)
                 .execute()
 
+            guard currentUserID == userID, !Task.isCancelled else { return false }
             do {
                 try await saveDetails(
                     gearID: itemID,
@@ -910,9 +922,11 @@ final class ProfileGearStore: ObservableObject {
                 throw error
             }
 
+            guard currentUserID == userID, !Task.isCancelled else { return false }
             await refresh()
-            return true
+            return currentUserID == userID
         } catch {
+            guard currentUserID == userID, !Task.isCancelled else { return false }
             errorMessage = error.localizedDescription
             return false
         }
@@ -947,21 +961,18 @@ final class ProfileGearStore: ObservableObject {
                 itemID: item.id
             )
             let resolvedImage = uploaded?.absoluteString ?? item.imageURL
-            let categoryItems = items(in: item.category)
             let status = detailDraft?.status ??
                 detailRecords[item.id]?.status ??
                 .active
+            guard currentUserID == userID, !Task.isCancelled else { return false }
             let shouldFeature =
-                status == .active &&
-                (
-                    showOnProfile ||
-                    (item.isFeatured && categoryItems.count == 1)
-                )
+                ATHLTHProfileGearVisibilityPolicy.shouldFeature(status: status, showOnProfile: showOnProfile)
 
             if shouldFeature {
                 try await clearFeatured(item.category)
             }
 
+            guard currentUserID == userID, !Task.isCancelled else { return false }
             let payload = ProfileGearUpdate(
                 name: cleanName,
                 imageURL: resolvedImage,
@@ -975,6 +986,7 @@ final class ProfileGearStore: ObservableObject {
                 .eq("user_id", value: userID)
                 .execute()
 
+            guard currentUserID == userID, !Task.isCancelled else { return false }
             if let detailDraft {
                 try await saveDetails(
                     gearID: item.id,
@@ -983,7 +995,9 @@ final class ProfileGearStore: ObservableObject {
                 )
             }
 
+            guard currentUserID == userID, !Task.isCancelled else { return false }
             await refresh()
+            guard currentUserID == userID, !Task.isCancelled else { return false }
 
             if item.category == .shoes,
                defaultRunningShoe == nil,
@@ -998,6 +1012,7 @@ final class ProfileGearStore: ObservableObject {
 
             return true
         } catch {
+            guard currentUserID == userID, !Task.isCancelled else { return false }
             errorMessage = error.localizedDescription
             return false
         }
@@ -1015,6 +1030,7 @@ final class ProfileGearStore: ObservableObject {
 
         do {
             try await clearFeatured(item.category)
+            guard currentUserID == userID, !Task.isCancelled else { return }
             try await client
                 .from("profile_gear")
                 .update(["is_featured": true])

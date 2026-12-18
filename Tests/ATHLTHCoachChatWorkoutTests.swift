@@ -81,6 +81,16 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertTrue(intake.isStrengthFocus)
         XCTAssertEqual(ATHLTHCoachChatWorkoutIntake.explicitHybridSplit("20 min løping og 60 min styrke")?.strength, 60)
         XCTAssertNil(ATHLTHCoachChatWorkoutIntake.explicitHybridSplit("90 min løping og 100 min styrke"))
+        for request in ["Lag 40 min styrke og 20 min løping på tredemølle",
+                        "Create 40 min strength training and 20 min running on the treadmill"] {
+            let reversed = try XCTUnwrap(ATHLTHCoachChatWorkoutIntake.explicitHybridSplit(request))
+            XCTAssertEqual(reversed.running, 20)
+            XCTAssertEqual(reversed.strength, 40)
+            let intake = ATHLTHCoachChatWorkoutIntake.prefilled(from: request)
+            XCTAssertEqual(intake.minutes, 60)
+            XCTAssertEqual(intake.treadmillMinutes, 20)
+        }
+        XCTAssertNil(ATHLTHCoachChatWorkoutIntake.explicitHybridSplit("100 min styrke og 90 min løping"))
     }
 
     func testRegionalFocusKeepsTheParentMuscleAndRequestedDuration() throws {
