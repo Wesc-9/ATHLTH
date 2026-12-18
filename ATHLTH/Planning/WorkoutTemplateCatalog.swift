@@ -12208,7 +12208,7 @@ struct WorkoutTemplateBuilderView: View {
                 if blocks[index].durationSeconds != nil {
                     durationEntryEditor(index)
                 }
-                if (block.exerciseSnapshot ?? ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises)?.exercise.snapshot)?.isCardioResistanceMachine == true {
+                if (block.exerciseSnapshot ?? ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises)?.exercise.snapshot)?.defaultStrengthLoadKind == .resistanceLevel {
                     Stepper(value: Binding(
                         get: { blocks[index].targetResistanceLevel ?? 5 },
                         set: { blocks[index].targetResistanceLevel = $0; blocks[index].targetWeightKilograms = nil }

@@ -1512,7 +1512,7 @@ private struct ATHLTHWorkoutStepEditor: View {
                                 .keyboardType(.numberPad)
                                 .multilineTextAlignment(.trailing)
                         }
-                        if draft.exerciseSnapshot?.isCardioResistanceMachine == true {
+                        if draft.exerciseSnapshot?.defaultStrengthLoadKind == .resistanceLevel {
                             Stepper(value: Binding(
                                 get: { draft.targetResistanceLevel ?? 5 },
                                 set: { draft.targetResistanceLevel = $0; draft.targetWeightKilograms = nil }

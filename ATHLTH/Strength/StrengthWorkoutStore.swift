@@ -3990,7 +3990,7 @@ final class StrengthWorkoutStore: ObservableObject {
                     setNumber: index + 1,
                     plannedReps: timed ? nil :
                         (target?.repetitions ?? block.repetitions ?? 10),
-                    plannedWeightKilograms: snapshot.isCardioResistanceMachine ? nil :
+                    plannedWeightKilograms: snapshot.defaultStrengthLoadKind == .resistanceLevel ? nil :
                         (target?.weightKilograms ?? block.targetWeightKilograms),
                     completedReps: nil,
                     completedWeightKilograms: nil,
@@ -4018,7 +4018,7 @@ final class StrengthWorkoutStore: ObservableObject {
                         return min(max(Int(seconds.rounded()), 1), 7_200)
                     },
                     loadKind: snapshot.defaultStrengthLoadKind,
-                    plannedResistanceLevel: snapshot.isCardioResistanceMachine
+                    plannedResistanceLevel: snapshot.defaultStrengthLoadKind == .resistanceLevel
                         ? min(max(block.targetResistanceLevel ?? 5, 1), 10) : nil
                 )
             }
@@ -4205,7 +4205,7 @@ final class StrengthWorkoutStore: ObservableObject {
                     id: UUID(),
                     setNumber: 1,
                     plannedReps: timed ? nil : (block.repetitions ?? 8),
-                    plannedWeightKilograms: snapshot.isCardioResistanceMachine ? nil : block.targetWeightKilograms,
+                    plannedWeightKilograms: snapshot.defaultStrengthLoadKind == .resistanceLevel ? nil : block.targetWeightKilograms,
                     completedReps: nil,
                     completedWeightKilograms: nil,
                     rpe: nil,
@@ -4218,7 +4218,7 @@ final class StrengthWorkoutStore: ObservableObject {
                         return Int(min(max($0.rounded(), 15), 7_200))
                     },
                     loadKind: snapshot.defaultStrengthLoadKind,
-                    plannedResistanceLevel: snapshot.isCardioResistanceMachine
+                    plannedResistanceLevel: snapshot.defaultStrengthLoadKind == .resistanceLevel
                         ? min(max(block.targetResistanceLevel ?? 5, 1), 10) : nil
                 )
 
