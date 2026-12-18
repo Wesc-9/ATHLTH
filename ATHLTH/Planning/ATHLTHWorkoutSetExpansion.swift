@@ -148,13 +148,30 @@ enum ATHLTHFreeStrengthRecipePolicy {
              block.exerciseSlug == "free-strength-training")
     }
 
+    /// Portable built-in timer, not an invented exercise identity. Admit only
+    /// the canonical, unweighted warm-up shape when the catalog is unavailable.
+    static func isPortableCoachWarmup(_ block: WorkoutTemplateBlock) -> Bool {
+        block.kind == .exercise && block.exerciseSlug == sourceSlug &&
+            block.resolvedPhase == .warmup && block.exerciseID == nil &&
+            block.exerciseSnapshot == nil && block.groupID == nil &&
+            block.groupKind == nil && block.executionGroupID == nil &&
+            block.routeID == nil && block.distanceMeters == nil &&
+            block.repetitions == nil && block.targetWeightKilograms == nil &&
+            block.individualSetTargets == nil && block.setCount == 1 &&
+            block.targetEffortRPE == 2 &&
+            (block.restBetweenSetsSeconds ?? 0) == 0 &&
+            (block.durationSeconds.map { $0.isFinite && (1...900).contains($0) } ?? false) &&
+            ["free strength training", "fri styrketrening"].contains(
+                ATHLTHExerciseReferenceResolver.key(block.title))
+    }
+
     static func normalized(_ source: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
         guard isFreeStrength(source) else { return source }
         var block = source
         block.setCount = 1
         block.repetitions = nil
         block.individualSetTargets = nil
-        block.restBetweenSetsSeconds = nil
+        block.restBetweenSetsSeconds = block.resolvedPhase == .warmup ? 0 : nil
         block.targetWeightKilograms = nil
         if block.durationSeconds == nil || (block.durationSeconds ?? 0) <= 0 {
             block.durationSeconds = defaultDurationSeconds

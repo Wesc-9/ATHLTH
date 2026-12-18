@@ -14362,7 +14362,22 @@ private struct ATHLTHStudioWorkoutReviewCoach: View {
             }
         }
         if needsWarmup {
-            let warmed = ATHLTHUniversalCoachPolicy.explicitSingleWorkoutWarmup(source, kind: kind, maximumMinutes: timeLimit)
+            let prepared = ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(source, kind: kind,
+                include: true, skip: false, maximumMinutes: timeLimit)
+            // An editor review does not confirm gym equipment. Use only
+            // bodyweight movement or the built-in timer unless known.
+            let warmupEntries = exerciseLibrary.selectableExercises.filter { entry in
+                entry.sourceIdentifier == ATHLTHFreeStrengthRecipePolicy.sourceSlug ||
+                    (!entry.exercise.equipment.isEmpty && entry.exercise.equipment.allSatisfy {
+                        ["bodyweight", "body weight", "none", "no equipment", "kroppsvekt"].contains($0.lowercased())
+                    })
+            }
+            let warmed = prepared.map { blocks in
+                kind == .strength
+                    ? ATHLTHUniversalCoachPolicy.executableGeneralStrengthPreparation(
+                        blocks, library: warmupEntries, rowingAvailable: false)
+                    : blocks
+            }
             result.append(Proposal(title: "Oppvarming", reason: warmed == nil ? "Vurder oppvarming. Kan ikke legge den til innen valgt tid uten å endre andre mål." : "Legger til rolig forberedelse i eksisterende treningsmotor innen tidsrammen.", revised: warmed == source ? nil : warmed))
         }
         let main = source.indices.filter { source[$0].resolvedPhase == .main }

@@ -264,6 +264,10 @@ enum ATHLTHWorkoutExerciseBinding {
                     match = resolved
                 }
                 guard let match else {
+                    // The existing native free-strength timer can be played
+                    // without a catalog identity. Do not generalize this to
+                    // ordinary exercises, unknown IDs or other phases.
+                    if ATHLTHFreeStrengthRecipePolicy.isPortableCoachWarmup(blocks[i]) { continue }
                     report.unresolved.append(blocks[i].title)
                     continue
                 }

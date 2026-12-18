@@ -828,6 +828,84 @@ enum ATHLTHUniversalCoachPolicy {
         }
     }
 
+    /// Materialize general timed preparation only after exercise-specific
+    /// practice has been placed. Preserve the exact clock and working sets.
+    /// The caller supplies an equipment- and permission-filtered library.
+    static func executableGeneralStrengthPreparation(_ blocks: [WorkoutTemplateBlock],
+        library: [ExerciseLibraryEntry], rowingAvailable: Bool) -> [WorkoutTemplateBlock] {
+        let main = blocks.filter { $0.kind == .exercise && $0.resolvedPhase == .main }
+        guard !main.isEmpty else { return blocks }
+        let workingIDs = Set(main.compactMap(\.exerciseID))
+        let patterns = Set(main.map {
+            movementPattern(name: $0.title, primaryMuscles: $0.exerciseSnapshot?.primaryMuscles.joined(separator: " ") ?? "")
+        })
+        let pool = library.filter {
+            $0.exercise.origin == .publicCatalog && $0.exercise.sharedSourceExerciseID == nil &&
+                !workingIDs.contains($0.id) && $0.difficulty?.lowercased() != "advanced"
+        }
+        let free = pool.first { $0.sourceIdentifier == ATHLTHFreeStrengthRecipePolicy.sourceSlug }
+        let rower = rowingAvailable ? ATHLTHExerciseReferenceResolver.rowingMachine(in: pool) : nil
+        // Only use exact reviewed names from the actual eligible library.
+        // A strength rowing movement is never a substitute for an ergometer.
+        let upper = patterns.contains("push") || patterns.contains("pull")
+        let lower = patterns.contains("knee") || patterns.contains("hip")
+        let upperNames = ["arm circles", "shoulder circles", "thoracic rotation",
+                          "standing arm circles", "band pull apart", "band pull aparts"]
+        let lowerNames = ["leg swings", "standing leg swings", "hip circles", "ankle circles",
+                          "hip rotations", "bodyweight squat", "bodyweight squats"]
+        let coreNames = ["cat cow", "cat cow stretch", "bird dog", "dead bug"]
+        let names = upper && !lower ? upperNames + coreNames :
+            lower ? lowerNames + coreNames : coreNames + upperNames
+        let movement = names.lazy.compactMap { name in
+            pool.first { ATHLTHExerciseReferenceResolver.key($0.canonicalName) == name }
+        }.first
+        var usedGeneral = false
+        return blocks.map { source in
+            guard source.kind == .note, source.resolvedPhase == .warmup,
+                  source.groupID == nil, source.exerciseID == nil,
+                  source.exerciseSlug == nil, source.exerciseSnapshot == nil,
+                  source.wellnessKind == nil, source.activityTag == nil,
+                  let seconds = source.durationSeconds, seconds.isFinite,
+                  (1...900).contains(seconds) else { return source }
+            // Do not repeat the same selected movement across several
+            // authored preparation segments. The native timer is the fallback.
+            let selected = usedGeneral ? nil : (upper ? (rower ?? movement) : (movement ?? rower))
+            usedGeneral = true
+            var block = ATHLTHFreeStrengthRecipePolicy.make(phase: .warmup, exerciseID: free?.id)
+            block.sequence = source.sequence
+            block.durationSeconds = seconds
+            block.targetEffortRPE = 2
+            block.restBetweenSetsSeconds = 0
+            if let selected {
+                block.title = selected.name
+                block.exerciseID = selected.id
+                block.exerciseSlug = selected.sourceIdentifier
+                block.exerciseSnapshot = selected.exercise.snapshot
+                block.notes = selected.id == rower?.id
+                    ? ATHLTHLocalization.choose(
+                        english: "Row easily at a conversational effort. Use light resistance; do not fatigue yourself before the working sets.",
+                        norwegian: "Ro rolig i pratetempo. Bruk lett motstand, og unngå å bli sliten før arbeidssettene.")
+                    : ATHLTHLocalization.choose(
+                        english: "Move slowly and comfortably, without external load or fatigue. Keep the effort easy throughout.",
+                        norwegian: "Beveg deg rolig og kontrollert, uten ekstra belastning eller utmattelse. Hold intensiteten lav hele tiden.")
+            } else {
+                block.exerciseSnapshot = free?.exercise.snapshot
+                block.notes = upper && !lower
+                    ? ATHLTHLocalization.choose(
+                        english: "Easy movement and controlled shoulder and arm mobility. Increase effort gradually without fatigue.",
+                        norwegian: "Rolig bevegelse og kontrollerte skulder- og armbevegelser. Øk intensiteten gradvis uten å bli sliten.")
+                    : lower
+                    ? ATHLTHLocalization.choose(
+                        english: "Walk in place and gently move hips, knees and ankles. Increase effort gradually without fatigue.",
+                        norwegian: "Gå rolig på stedet og beveg hofter, knær og ankler kontrollert. Øk intensiteten gradvis uten å bli sliten.")
+                    : ATHLTHLocalization.choose(
+                        english: "Easy whole-body movement and comfortable mobility. Keep the effort low before working sets.",
+                        norwegian: "Rolig bevegelse av hele kroppen og behagelig mobilitet. Hold intensiteten lav før arbeidssettene.")
+            }
+            return block
+        }
+    }
+
     /// Prefer coverage of distinct known patterns without inventing exercises.
     /// Keep the original ranking within each pattern, and fill from the same
     /// eligible catalog when fewer patterns are available.
@@ -2266,13 +2344,13 @@ enum ATHLTHCoachScheduleVariety {
     }
 
     static func secondaryMuscleKeys(_ blocks: [WorkoutTemplateBlock]) -> Set<String> {
-        Set(blocks.filter { $0.kind == .exercise }.flatMap {
+        Set(blocks.filter { $0.kind == .exercise && $0.resolvedPhase == .main }.flatMap {
             ($0.exerciseSnapshot?.secondaryMuscles ?? []).map(ATHLTHExerciseReferenceResolver.key)
         }.filter { !$0.isEmpty })
     }
 
     static func muscleKeys(_ blocks: [WorkoutTemplateBlock]) -> Set<String> {
-        Set(blocks.filter { $0.kind == .exercise }.flatMap { block in
+        Set(blocks.filter { $0.kind == .exercise && $0.resolvedPhase == .main }.flatMap { block in
             (block.exerciseSnapshot?.primaryMuscles ?? []).map {
                 ATHLTHExerciseReferenceResolver.key(String(describing: $0))
             }
@@ -2859,6 +2937,13 @@ final class AIProgramService {
             }
             return true
         }
+        let warmupLibrary = library.filter { entry in
+            guard availableIDs.contains(entry.id), entry.exercise.origin == .publicCatalog else { return false }
+            let name = ATHLTHExerciseReferenceResolver.key(entry.canonicalName)
+            guard !excluded.contains(where: { !$0.isEmpty && name.contains($0) }) else { return false }
+            if entry.sourceIdentifier == ATHLTHFreeStrengthRecipePolicy.sourceSlug { return true }
+            return acceptsGear(Set(entry.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key)))
+        }
         let minutes = min(180, max(5, request.sessionDurationMinutes))
         let minuteCeiling = ATHLTHUniversalCoachPolicy.sessionMinuteCeiling(minutes, flexible: composeSingleWorkout && singleWorkoutFlexibleDuration)
         let selectedEndurance = singleWorkoutIntensity.endurance(endurancePreference, recovery: request.extraRecovery)
@@ -3004,6 +3089,9 @@ final class AIProgramService {
                 let name = ATHLTHExerciseReferenceResolver.key(block.title)
                 if excluded.contains(where: { !$0.isEmpty && name.contains($0) }) { return false }
                 if block.kind == .exercise {
+                    // A native free movement timer needs no equipment; it is
+                    // not a loaded "Free Training" machine or a working set.
+                    if block.resolvedPhase == .warmup && ATHLTHFreeStrengthRecipePolicy.isFreeStrength(block) { continue }
                     guard let snapshot = block.exerciseSnapshot else { return false }
                     let equipment = Set(snapshot.equipment.map(ATHLTHExerciseReferenceResolver.key))
                     if !acceptsGear(equipment) { return false }
@@ -3171,6 +3259,16 @@ final class AIProgramService {
                 if workout.resolvedWorkoutBlocks.contains(where: {
                     $0.resolvedPhase == .main && ($0.targetEffortRPE ?? 0) > cap
                 }) { return }
+            }
+            if workout.kind == .strength {
+                let current = workout.resolvedWorkoutBlocks
+                let executablePreparation = ATHLTHUniversalCoachPolicy.executableGeneralStrengthPreparation(
+                    current, library: warmupLibrary, rowingAvailable: gymAvailable)
+                if executablePreparation != current {
+                    ATHLTHUnifiedWorkout.apply(blocks: executablePreparation, title: workout.title,
+                        routeID: workout.routeID, estimatedMinutes: ATHLTHWorkoutDurationEstimator.previewSeconds(
+                            for: executablePreparation).map { Int(ceil($0 / 60)) }, to: &workout)
+                }
             }
             guard accepts(workout), executable(workout) else { return }
             let modeKey = ATHLTHCoachMode.classify(workout).rawValue
@@ -3947,7 +4045,7 @@ final class AIProgramService {
         }
         // Precompute candidate metadata once for the full plan.
         let candidateNames = selected.map { workout in
-            workout.resolvedWorkoutBlocks.filter { $0.kind == .exercise || $0.kind == .run }.map(\.title)
+            workout.resolvedWorkoutBlocks.filter { $0.resolvedPhase == .main && ($0.kind == .exercise || $0.kind == .run) }.map(\.title)
         }
         let candidateMuscles = selected.map { ATHLTHCoachScheduleVariety.muscleKeys($0.resolvedWorkoutBlocks) }
         // A plan may distribute muscle emphasis across multiple days.
@@ -3955,7 +4053,7 @@ final class AIProgramService {
         let requestedPlanMuscles = selectedMuscleGroups.subtracting(["Full body"])
         let muscleFocusBonuses = selected.map { workout -> Int in
             guard !requestedPlanMuscles.isEmpty, !selectedMuscleGroups.contains("Full body") else { return 0 }
-            let covered = workout.resolvedWorkoutBlocks.filter { $0.kind == .exercise }.reduce(into: Set<String>()) { result, block in
+            let covered = workout.resolvedWorkoutBlocks.filter { $0.kind == .exercise && $0.resolvedPhase == .main }.reduce(into: Set<String>()) { result, block in
                 let primary = ATHLTHExerciseReferenceResolver.key(block.exerciseSnapshot?.primaryMuscles.joined(separator: " ") ?? "")
                 result.formUnion(ATHLTHUniversalCoachPolicy.selectedMuscleMatches(primary, groups: requestedPlanMuscles))
             }

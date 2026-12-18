@@ -171,7 +171,7 @@ struct ATHLTHCoachWorkoutIntentPatch: Equatable {
     static func retainingOtherExercises(_ intake: ATHLTHCoachChatWorkoutIntake,
                                         from workout: PlannedSession,
                                         replacing name: String) -> ATHLTHCoachChatWorkoutIntake? {
-        let exerciseBlocks = workout.resolvedWorkoutBlocks.filter { $0.kind == .exercise }
+        let exerciseBlocks = workout.resolvedWorkoutBlocks.filter { $0.kind == .exercise && $0.resolvedPhase == .main }
         let key = ATHLTHExerciseReferenceResolver.key(name)
         let matching = Set(exerciseBlocks.filter { ATHLTHExerciseReferenceResolver.key($0.title) == key }.compactMap(\.exerciseID))
         guard matching.count == 1, let replaced = matching.first else { return nil }
@@ -637,6 +637,7 @@ enum ATHLTHCoachLibraryGate {
         workout.exercises.allSatisfy { $0.exerciseID.map(ids.contains) == true } &&
             workout.resolvedWorkoutBlocks.allSatisfy { block in
                 if let id = block.exerciseID { return ids.contains(id) }
+                if ATHLTHFreeStrengthRecipePolicy.isPortableCoachWarmup(block) { return true }
                 // These four native cardio movements have canonical portable
                 // slugs even when the exercise catalog has not loaded.
                 // Unknown slugs, custom snapshots and strength exercises
@@ -880,6 +881,19 @@ enum ATHLTHCoachChatWorkoutFactory {
         guard let excludedByName = resolveExerciseNames(intake.excludedExerciseNames ?? [], in: library) else { return [] }
         let libraryIDs = Set(library.map(\.id))
         let bodyweight = intake.place == .outdoors || intake.place == .home
+        let warmupLibrary = library.filter { entry in
+            guard entry.exercise.origin == .publicCatalog, entry.exercise.sharedSourceExerciseID == nil,
+                  !excludedByName.contains(entry.id) else { return false }
+            if entry.sourceIdentifier == ATHLTHFreeStrengthRecipePolicy.sourceSlug { return true }
+            // Shared or home/outdoor preparation must not assume access to
+            // a machine or band; the native free movement timer needs none.
+            if bodyweight || shared {
+                return !entry.exercise.equipment.isEmpty && entry.exercise.equipment.allSatisfy {
+                    ["bodyweight", "body weight", "none", "no equipment", "kroppsvekt"].contains($0.lowercased())
+                }
+            }
+            return true
+        }
         let intent = ATHLTHUniversalCoachPolicy.intent(goal: intake.strengthGoal ?? "")
         let eligible = StrengthAIExerciseSelectionPolicy.available(from: library, excluding: [],
             source: intake.ownOnly && !shared ? .mine : .library,
@@ -1184,6 +1198,8 @@ enum ATHLTHCoachChatWorkoutFactory {
                     if level == .easy { blocks[index].targetWeightKilograms = nil }
                 }
             }
+            blocks = ATHLTHUniversalCoachPolicy.executableGeneralStrengthPreparation(
+                blocks, library: warmupLibrary, rowingAvailable: intake.place == .gym && !shared)
             // Warm-up must not satisfy the requested working-muscle coverage.
             let finalIDs = Set(blocks.filter { $0.resolvedPhase == .main }.compactMap(\.exerciseID))
             guard required.isSubset(of: finalIDs), excludedByName.isDisjoint(with: finalIDs),
@@ -1193,7 +1209,7 @@ enum ATHLTHCoachChatWorkoutFactory {
                   seconds <= Double(intake.minutes * 60) else { return [] }
             ATHLTHUnifiedWorkout.apply(blocks: blocks, title: title, routeID: nil,
                 estimatedMinutes: Int(ceil(seconds / 60)), to: &workout)
-            guard !drafts.contains(where: { Set($0.workout.resolvedWorkoutBlocks.compactMap(\.exerciseID)) == Set(blocks.compactMap(\.exerciseID)) }),
+            guard !drafts.contains(where: { Set($0.workout.resolvedWorkoutBlocks.filter { $0.resolvedPhase == .main }.compactMap(\.exerciseID)) == finalIDs }),
                   ATHLTHWorkoutExerciseBinding.bind(&workout, library: library).isReady,
                   ATHLTHUniversalCoachPolicy.passesRecipeQualityGate(workout, libraryIDs: libraryIDs,
                     maximumMinutes: intake.minutes) else { return [] }

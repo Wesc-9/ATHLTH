@@ -438,7 +438,7 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         intake.minutes = 30
         let drafts = ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries)
         XCTAssertEqual(drafts.count, 1)
-        let blocks = drafts.flatMap { $0.workout.resolvedWorkoutBlocks }.filter { $0.kind == .exercise }
+        let blocks = drafts.flatMap { $0.workout.resolvedWorkoutBlocks }.filter { $0.kind == .exercise && $0.resolvedPhase == .main }
         XCTAssertFalse(blocks.isEmpty)
         XCTAssertTrue(blocks.allSatisfy { $0.durationSeconds == 20 && $0.repetitions == nil })
         XCTAssertFalse(blocks.contains { $0.exerciseID == entries[3].id })

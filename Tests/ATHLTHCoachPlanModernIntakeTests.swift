@@ -332,6 +332,65 @@ final class ATHLTHCoachPlanModernIntakeTests: XCTestCase {
             main, kind: .strength, include: true, skip: false, maximumMinutes: 10))
     }
 
+    @MainActor func testExecutableGeneralWarmupUsesNativeTimerAndPreservesDuration() throws {
+        let main = WorkoutTemplateBlock(sequence: 2, kind: .exercise, title: "Press",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: 8,
+            durationSeconds: nil, targetWeightKilograms: 40, loadNote: nil, notes: nil, phase: .main)
+        let general = WorkoutTemplateBlock(sequence: 1, kind: .note, title: "Warmup",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+            durationSeconds: 240, targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .warmup)
+        let original = [general, main]
+        let materialized = ATHLTHUniversalCoachPolicy.executableGeneralStrengthPreparation(
+            original, library: [], rowingAvailable: false)
+        let warmup = try XCTUnwrap(materialized.first)
+        XCTAssertTrue(ATHLTHFreeStrengthRecipePolicy.isPortableCoachWarmup(warmup))
+        XCTAssertEqual(warmup.durationSeconds, 240)
+        XCTAssertEqual(warmup.targetEffortRPE, 2)
+        XCTAssertEqual(warmup.restBetweenSetsSeconds, 0)
+        XCTAssertEqual(materialized.last, main)
+        XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: original),
+            ATHLTHWorkoutDurationEstimator.previewSeconds(for: materialized))
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.executableGeneralStrengthPreparation(
+            materialized, library: [], rowingAvailable: false), materialized)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
+            materialized, kind: .strength, include: false, skip: true, maximumMinutes: 15)?.map(\.kind), [.exercise])
+        var malformed = warmup
+        malformed.targetWeightKilograms = 20
+        XCTAssertFalse(ATHLTHFreeStrengthRecipePolicy.isPortableCoachWarmup(malformed))
+        let logs = StrengthWorkoutStore.strengthExerciseLogsFromBlocks(materialized)
+        XCTAssertTrue(logs.first?.exercise.isFreeStrengthTimer == true)
+        XCTAssertEqual(logs.first?.sets.first?.plannedDurationSeconds, 240)
+        XCTAssertEqual(logs.first?.sets.first?.isWarmUp, true)
+    }
+
+    @MainActor func testGeneralWarmupSelectsExactRowingOnlyWhenAvailable() throws {
+        let exercise = Exercise(id: UUID(), origin: .publicCatalog, ownerID: nil,
+            name: "Rowing Machine", instructions: [], primaryMuscles: ["Back"],
+            secondaryMuscles: [], equipment: ["Rowing Machine"], imageURL: nil,
+            isVisibleOutsideOwnerLibrary: true)
+        let rower = ExerciseLibraryEntry(id: exercise.id, exercise: exercise, source: .repDB,
+            sourceIdentifier: "rowing-machine", summary: nil, tips: [], category: "cardio",
+            difficulty: "Beginner", bodyPart: "Back", imageStartURL: nil, imagePeakURL: nil)
+        var main = WorkoutTemplateBlock(sequence: 2, kind: .exercise, title: "Bench press",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: 8, durationSeconds: nil,
+            targetWeightKilograms: 40, loadNote: nil, notes: nil, phase: .main)
+        main.exerciseSnapshot = ExerciseSnapshot(name: "Bench press", instructions: [],
+            primaryMuscles: ["Chest"], equipment: ["Barbell"], imageURL: nil)
+        let general = WorkoutTemplateBlock(sequence: 1, kind: .note, title: "Warmup",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: nil, durationSeconds: 240,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .warmup)
+        let prepared = ATHLTHUniversalCoachPolicy.executableGeneralStrengthPreparation(
+            [general, main], library: [rower], rowingAvailable: true)
+        XCTAssertEqual(prepared.first?.exerciseID, rower.id)
+        XCTAssertEqual(prepared.first?.durationSeconds, 240)
+        XCTAssertNil(prepared.first?.repetitions)
+        XCTAssertEqual(prepared.first?.resolvedPhase, .warmup)
+        XCTAssertEqual(prepared.last, main)
+        let unavailable = ATHLTHUniversalCoachPolicy.executableGeneralStrengthPreparation(
+            [general, main], library: [rower], rowingAvailable: false)
+        XCTAssertTrue(ATHLTHFreeStrengthRecipePolicy.isPortableCoachWarmup(try XCTUnwrap(unavailable.first)))
+    }
+
     func testSingleWorkoutAutomaticPreparationDoesNotInventWarmupWhenAbsent() {
         let main = WorkoutTemplateBlock(sequence: 1, kind: .exercise, title: "Press",
             exerciseSlug: nil, distanceMeters: nil, repetitions: 10,
