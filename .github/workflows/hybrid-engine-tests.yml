@@ -471,6 +471,7 @@ jobs:
             -only-testing:ATHLTHTests/ATHLTHGuidedPlanAutofillTests \
             -only-testing:ATHLTHTests/ATHLTHAIProgramIntakeTests \
             -only-testing:ATHLTHTests/ATHLTHCoachChatWorkoutTests \
+            -only-testing:ATHLTHTests/ATHLTHCoachWatchLoadBasisTests \
             -only-testing:ATHLTHTests/ATHLTHCoachLocalPlanReviewTests \
             -only-testing:ATHLTHTests/ATHLTHCoachStrengthComparableHistoryTests \
             -only-testing:ATHLTHTests/ATHLTHCoachStrengthDecisionTests \

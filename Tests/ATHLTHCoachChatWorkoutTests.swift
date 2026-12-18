@@ -215,6 +215,30 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: longer.workout.resolvedWorkoutBlocks), 6000)
     }
 
+    @MainActor func testLongCoachGenerationPerformance() {
+        let entries = (1...9).map { number -> ExerciseLibraryEntry in
+            let exercise = Exercise(id: UUID(), origin: .publicCatalog, ownerID: nil,
+                name: "Movement \(number)", instructions: [], primaryMuscles: ["Back"],
+                secondaryMuscles: [], equipment: ["Dumbbell"], imageURL: nil,
+                isVisibleOutsideOwnerLibrary: true)
+            return ExerciseLibraryEntry(id: exercise.id, exercise: exercise,
+                source: .athlthCatalog, sourceIdentifier: nil, summary: nil, tips: [],
+                category: "Strength", difficulty: nil, bodyPart: "Back", imageStartURL: nil, imagePeakURL: nil)
+        }
+        var intake = ATHLTHCoachChatWorkoutIntake()
+        intake.focus = .back
+        let baseline = intake
+        measure {
+            for minutes in [60, 90] {
+                var request = baseline
+                request.minutes = minutes
+                let draft = ATHLTHCoachChatWorkoutFactory.makeDrafts(request, library: entries).first
+                XCTAssertNotNil(draft)
+                XCTAssertLessThanOrEqual(draft?.workout.durationMinutes ?? Int.max, minutes)
+            }
+        }
+    }
+
     @MainActor func testLongStrengthSessionUsesRealAdditionalTimeWithoutFakingDuration() throws {
         let entries = (1...9).map { number -> ExerciseLibraryEntry in
             let exercise = Exercise(id: UUID(), origin: .publicCatalog, ownerID: nil,

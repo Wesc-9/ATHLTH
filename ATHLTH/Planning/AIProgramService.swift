@@ -2758,7 +2758,7 @@ struct AIProgramDraftSession: Codable, Hashable {
     var visibleExerciseCount: Int {
         if let authoredWorkout {
             let blocks = authoredWorkout.resolvedWorkoutBlocks
-            return Set(blocks.filter { $0.kind == .exercise }
+            return Set(blocks.filter { $0.kind == .exercise && $0.resolvedPhase == .main }
                 .map { $0.exerciseID?.uuidString ??
                     ATHLTHExerciseReferenceResolver.key($0.title) }).count
         }

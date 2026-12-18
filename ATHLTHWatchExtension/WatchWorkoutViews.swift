@@ -2756,7 +2756,7 @@ private struct WatchStrengthRestView: View {
                     .foregroundStyle(WatchTheme.textSecondary)
                 }
 
-                if let coachReview {
+                if remaining > 0, let coachReview {
                     Label(coachReview.shortMessage, systemImage: "sparkles")
                         .font(.caption2)
                         .foregroundStyle(WatchTheme.textSecondary)
