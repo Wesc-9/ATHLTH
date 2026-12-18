@@ -532,7 +532,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     func liveRestOfferIsCurrent(_ offer: ATHLTHLiveStrengthReview.RestOffer) -> Bool {
         guard state == .running, audioCoachConfiguration.enabled, !coachSpeechPaused,
               !strengthActionPending, let snapshot = strengthSession,
-              motionHeadOwnerID != nil else { return false }
+              motionHeadOwnerID != nil, shouldSpeakLocally(priority: .routineCoach) else { return false }
         return offer.permitsResponse(snapshot: snapshot, kind: liveStrengthCoachReview, at: Date())
     }
 

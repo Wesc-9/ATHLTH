@@ -2880,8 +2880,10 @@ private struct WatchStrengthRestView: View {
         }
         guard let prompt = token else { return }
         defer {
-            armedPrompt = nil
-            gestureOffer = nil
+            if armedPrompt == prompt {
+                armedPrompt = nil
+                gestureOffer = nil
+            }
             workout.cancelLiveRestOffer(prompt)
         }
         let speechDeadline = ProcessInfo.processInfo.systemUptime + 12

@@ -1011,7 +1011,6 @@ struct WatchMotionSetSheet: View {
 
 
 @MainActor
-@MainActor
 enum WatchHeadGestureSampler {
     static var routeUID: String? {
         AVAudioSession.sharedInstance().currentRoute.outputs.first {
