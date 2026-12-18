@@ -153,6 +153,31 @@ final class SocialStore: ObservableObject {
     private var lastHomeSocialStatusAccountID: UUID?
     private var isHomeSocialStatusRefreshing = false
     private var lastFullRefreshAt: Date?
+    private var fullRefreshOwner: UUID?
+    private var socialRevision = UUID()
+    private var profileSearchID = UUID()
+    private var challengeSearchID = UUID()
+    private var pendingInviteResponses = Set<UUID>()
+
+    // Invalidate reads started before an account or relationship change.
+    private func prepareSocialAccount(_ owner: UUID) {
+        if let previous = fullRefreshOwner, previous != owner { reset() }
+        fullRefreshOwner = owner
+        loadMarketplaceBlockCache(owner)
+    }
+
+    private func invalidateSocialReads() {
+        socialRevision = UUID()
+        isRefreshing = false
+        isHomeFeedRefreshing = false
+        isHomeFriendsRefreshing = false
+        lastFullRefreshAt = nil
+        lastHomeFriendsRefreshAt = nil
+        lastHomeFeedRefreshAt = nil
+        lastHomeContextRefreshAt = nil
+        profileSearchID = UUID()
+        challengeSearchID = UUID()
+    }
     private var isChallengeRefreshInFlight = false
     private var queuedChallengeRefreshStore: ChallengeStore?
     private var lastWorkoutMediaRefreshAt: Date?
@@ -327,9 +352,10 @@ final class SocialStore: ObservableObject {
 
     func searchQuickTrainPartners(_ query: String) async -> [SocialProfileCard] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard term.count >= 2 else { return [] }
+        guard term.count >= 2, let scope = workoutLobbyRefreshScope else { return [] }
         do {
             let results = try await service.searchProfiles(term)
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return [] }
             let blocked = Set(blockedUsers.map { $0.profile.userID })
             return results.filter {
                 $0.userID != currentUserID && !blocked.contains($0.userID)
@@ -384,12 +410,13 @@ final class SocialStore: ObservableObject {
             return
         }
 
-        loadMarketplaceBlockCache(currentUserID)
+        prepareSocialAccount(currentUserID)
+        let revision = socialRevision
         guard !isRefreshing else { return }
 
         isRefreshing = true
         errorMessage = nil
-        defer { isRefreshing = false }
+        defer { if revision == socialRevision { isRefreshing = false } }
 
         do {
             async let cardsTask = service.loadVisibleProfileCards()
@@ -419,6 +446,7 @@ final class SocialStore: ObservableObject {
             let remoteChallenges = try await remoteChallengesTask
             let workoutSessions = try await workoutSessionsTask
             let workoutParticipants = try await workoutParticipantsTask
+            guard revision == socialRevision, !Task.isCancelled, service.currentUserID == currentUserID else { return }
 
             let blockedIDs = Set(blocked.map { $0.profile.userID })
             let visibleCards = cards.filter {
@@ -435,12 +463,6 @@ final class SocialStore: ObservableObject {
                     followingRows.map(\.followingID)
                 )
                 .subtracting(blockedIDs)
-            let mutualIDs = refreshedFollowingIDs.intersection(refreshedFollowerIDs)
-            let refreshedFeed = feed.filter { item in
-                item.activity.actorID == currentUserID ||
-                    mutualIDs.contains(item.activity.actorID)
-            }
-
             if visibleProfiles != visibleCards {
                 visibleProfiles = visibleCards
             }
@@ -459,9 +481,6 @@ final class SocialStore: ObservableObject {
             if self.privacy != privacy {
                 self.privacy = privacy
             }
-            if self.feed != refreshedFeed {
-                self.feed = refreshedFeed
-            }
             if blockedUsers != blocked {
                 blockedUsers = blocked
             }
@@ -473,6 +492,9 @@ final class SocialStore: ObservableObject {
             if mutedUserIDs != muted {
                 mutedUserIDs = muted
             }
+            pruneHomeFeed()
+            let refreshedFeed = scopedFeed(feed)
+            if self.feed != refreshedFeed { self.feed = refreshedFeed }
             if inboxEvents != inbox {
                 inboxEvents = inbox
             }
@@ -507,7 +529,7 @@ final class SocialStore: ObservableObject {
             // is replaced or pull-to-refresh supersedes an existing task.
             return
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, revision == socialRevision, service.currentUserID == currentUserID else { return }
             errorMessage = error.localizedDescription
         }
     }
@@ -561,7 +583,7 @@ final class SocialStore: ObservableObject {
         deliverSystemAlertsForImportedInbox: Bool = true
     ) async {
         // An empty friends list is a valid result, not a cache miss.
-        if let lastFullRefreshAt,
+        if let lastFullRefreshAt, let fullRefreshOwner, fullRefreshOwner == service.currentUserID,
            Date().timeIntervalSince(lastFullRefreshAt) < maxAge,
            privacy != nil {
             return
@@ -583,6 +605,7 @@ final class SocialStore: ObservableObject {
         force: Bool = false
     ) async {
         guard let userID = service.currentUserID else { return }
+        prepareSocialAccount(userID)
         if !force,
            lastHomeSocialStatusAccountID == userID,
            let lastHomeSocialStatusRefreshAt,
@@ -640,6 +663,7 @@ final class SocialStore: ObservableObject {
             return
         }
 
+        prepareSocialAccount(currentUserID)
         if !force,
            lastHomeContextAccountID == currentUserID,
            let lastHomeContextRefreshAt,
@@ -650,8 +674,9 @@ final class SocialStore: ObservableObject {
 
         guard !isHomeFeedRefreshing else { return }
 
+        let revision = socialRevision
         isHomeFeedRefreshing = true
-        defer { isHomeFeedRefreshing = false }
+        defer { if socialRevision == revision { isHomeFeedRefreshing = false } }
 
         do {
             async let followingTask = service.loadFollowing(
@@ -669,7 +694,7 @@ final class SocialStore: ObservableObject {
             let loadedPrivacy = try await privacyTask
             let loadedFeed = try await feedTask
             let loadedInbox = try await inboxTask
-            guard !Task.isCancelled, service.currentUserID == currentUserID else { return }
+            guard !Task.isCancelled, revision == socialRevision, service.currentUserID == currentUserID else { return }
 
             let refreshedFollowingIDs =
                 Set(
@@ -678,24 +703,18 @@ final class SocialStore: ObservableObject {
                     )
                 )
             let refreshedFollowerIDs = Set(followersRows.map(\.followerID))
-            let mutualIDs = refreshedFollowingIDs.intersection(refreshedFollowerIDs)
-            let refreshedFeed = loadedFeed.filter { item in
-                item.activity.actorID == currentUserID ||
-                    mutualIDs.contains(item.activity.actorID)
-            }
-
             if followingIDs != refreshedFollowingIDs {
                 followingIDs = refreshedFollowingIDs
             }
             if followerIDs != refreshedFollowerIDs {
                 followerIDs = refreshedFollowerIDs
             }
+            pruneHomeFeed()
             if privacy != loadedPrivacy {
                 privacy = loadedPrivacy
             }
-            if feed != refreshedFeed {
-                feed = refreshedFeed
-            }
+            let refreshedFeed = scopedFeed(loadedFeed)
+            if feed != refreshedFeed { feed = refreshedFeed }
             if inboxEvents != loadedInbox {
                 inboxEvents = loadedInbox
             }
@@ -731,6 +750,7 @@ final class SocialStore: ObservableObject {
             reset()
             return
         }
+        prepareSocialAccount(userID)
         if !force,
            lastHomeFriendsAccountID == userID,
            let lastHomeFriendsRefreshAt,
@@ -739,8 +759,9 @@ final class SocialStore: ObservableObject {
         }
         // The full refresh owns these same relationship collections.
         guard !isHomeFriendsRefreshing, !isRefreshing else { return }
+        let revision = socialRevision
         isHomeFriendsRefreshing = true
-        defer { isHomeFriendsRefreshing = false }
+        defer { if socialRevision == revision { isHomeFriendsRefreshing = false } }
 
         do {
             async let followingTask = service.loadFollowing(for: userID)
@@ -767,10 +788,14 @@ final class SocialStore: ObservableObject {
             let cards = try await service.loadProfileCards(for: mutualIDs)
 
             guard !Task.isCancelled,
-                  service.currentUserID == userID,
+                  revision == socialRevision, service.currentUserID == userID,
                   !isRefreshing
             else { return }
 
+            if marketplaceBlockAccountID == userID, marketplaceBlockedCreatorIDs != blockedIDs {
+                marketplaceBlockedCreatorIDs = blockedIDs
+                persistMarketplaceBlockCache(userID)
+            }
             let validCards = cards.filter {
                 mutualIDs.contains($0.userID)
                     && !blockedIDs.contains($0.userID)
@@ -793,6 +818,7 @@ final class SocialStore: ObservableObject {
             if mutedUserIDs != mutedIDs {
                 mutedUserIDs = mutedIDs
             }
+            pruneHomeFeed()
             lastHomeFriendsAccountID = userID
             lastHomeFriendsRefreshAt = Date()
         } catch is CancellationError {
@@ -812,6 +838,7 @@ final class SocialStore: ObservableObject {
             return
         }
 
+        prepareSocialAccount(currentUserID)
         if !force,
            lastHomeFeedAccountID == currentUserID,
            let lastHomeFeedRefreshAt,
@@ -821,43 +848,18 @@ final class SocialStore: ObservableObject {
 
         guard !isHomeFeedRefreshing else { return }
 
+        let revision = socialRevision
         isHomeFeedRefreshing = true
-        defer { isHomeFeedRefreshing = false }
+        defer { if socialRevision == revision { isHomeFeedRefreshing = false } }
 
         do {
-            if followingIDs.isEmpty {
-                let followingRows =
-                    try await service
-                        .loadFollowing(
-                            for: currentUserID
-                        )
-                guard !Task.isCancelled, service.currentUserID == currentUserID else { return }
-                let refreshedFollowingIDs =
-                    Set(
-                        followingRows.map(
-                            \.followingID
-                        )
-                    )
-                if followingIDs !=
-                    refreshedFollowingIDs {
-                    followingIDs =
-                        refreshedFollowingIDs
-                }
+            if lastHomeFriendsAccountID != currentUserID && lastHomeContextAccountID != currentUserID {
+                await refreshHomeFriends()
             }
-
-            let loadedFeed =
-                try await service.loadFeed(
-                    limit: 18
-                )
-            guard !Task.isCancelled, service.currentUserID == currentUserID else { return }
-            let refreshedFeed =
-                loadedFeed.filter { item in
-                    item.activity.actorID ==
-                        currentUserID ||
-                    followingIDs.contains(
-                        item.activity.actorID
-                    )
-                }
+            guard !Task.isCancelled, revision == socialRevision, service.currentUserID == currentUserID else { return }
+            let loadedFeed = try await service.loadFeed(limit: 18)
+            guard !Task.isCancelled, revision == socialRevision, service.currentUserID == currentUserID else { return }
+            let refreshedFeed = scopedFeed(loadedFeed)
             if feed != refreshedFeed {
                 feed = refreshedFeed
             }
@@ -915,9 +917,7 @@ final class SocialStore: ObservableObject {
                   friends == followingIDs.intersection(followerIDs)
                       .subtracting(mutedUserIDs.union(blockedUsers.map { $0.profile.userID })).subtracting([owner])
             else { return }
-            var seen = Set<UUID>()
-            homeFriendFeed = ((loadMore ? homeFriendFeed : []) + page.items)
-                .filter { seen.insert($0.id).inserted }
+            homeFriendFeed = scopedFeed((loadMore ? homeFriendFeed : []) + page.items)
             homeFriendFeedOffset = page.nextOffset
             homeFriendFeedHasMore = page.hasMore
             homeFriendFeedRefreshedAt = Date()
@@ -990,40 +990,14 @@ final class SocialStore: ObservableObject {
             return
         }
 
+        prepareSocialAccount(currentUserID)
+        let revision = socialRevision
         do {
-            if followingIDs.isEmpty {
-                let followingRows =
-                    try await service
-                        .loadFollowing(
-                            for:
-                                currentUserID
-                        )
-                followingIDs =
-                    Set(
-                        followingRows
-                            .map(\.followingID)
-                    )
-            }
-
-            let refreshedFeed =
-                try await service.loadFeed(
-                    limit:
-                        min(
-                            max(limit, 18),
-                            150
-                        )
-                )
-
-            feed =
-                refreshedFeed.filter {
-                    item in
-
-                    item.activity.actorID ==
-                        currentUserID ||
-                    followingIDs.contains(
-                        item.activity.actorID
-                    )
-                }
+            await refreshHomeFriends()
+            guard !Task.isCancelled, revision == socialRevision, service.currentUserID == currentUserID else { return }
+            let loaded = try await service.loadFeed(limit: min(max(limit, 18), 150))
+            guard !Task.isCancelled, revision == socialRevision, service.currentUserID == currentUserID else { return }
+            feed = scopedFeed(loaded)
         } catch {
             // History keeps the previously cached feed if the network is
             // unavailable. Own local/Health workouts remain visible.
@@ -1031,6 +1005,9 @@ final class SocialStore: ObservableObject {
     }
 
     func search(_ query: String) async {
+        let request = UUID()
+        profileSearchID = request
+        guard let scope = workoutLobbyRefreshScope else { discoverResults = []; return }
         let requestedQuery = query.trimmingCharacters(
             in: .whitespacesAndNewlines
         )
@@ -1048,7 +1025,7 @@ final class SocialStore: ObservableObject {
             )
             let results = try await service.searchProfiles(requestedQuery)
 
-            guard !Task.isCancelled else { return }
+            guard request == profileSearchID, scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return }
 
             discoverResults = results.filter {
                 !blockedIDs.contains($0.userID)
@@ -1056,17 +1033,21 @@ final class SocialStore: ObservableObject {
         } catch is CancellationError {
             return
         } catch {
-            guard !Task.isCancelled else { return }
+            guard request == profileSearchID, scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return }
             discoverResults = []
             errorMessage = error.localizedDescription
         }
     }
 
     func clearSearch() {
+        profileSearchID = UUID()
         discoverResults = []
     }
 
     func searchChallenges(_ query: String) async {
+        let request = UUID()
+        challengeSearchID = request
+        guard let scope = workoutLobbyRefreshScope else { challengeSearchResults = []; return }
         let requestedQuery = query.trimmingCharacters(
             in: .whitespacesAndNewlines
         )
@@ -1082,18 +1063,19 @@ final class SocialStore: ObservableObject {
                     requestedQuery
                 )
 
-            guard !Task.isCancelled else { return }
+            guard request == challengeSearchID, scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return }
 
             challengeSearchResults = results
         } catch is CancellationError {
             return
         } catch {
-            guard !Task.isCancelled else { return }
+            guard request == challengeSearchID, scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return }
             challengeSearchResults = []
         }
     }
 
     func clearChallengeSearch() {
+        challengeSearchID = UUID()
         challengeSearchResults = []
     }
 
@@ -1144,10 +1126,13 @@ final class SocialStore: ObservableObject {
 
     @discardableResult
     func block(_ userID: UUID) async -> Bool {
+        guard let scope = workoutLobbyRefreshScope else { return false }
         errorMessage = nil
 
         do {
             try await service.blockUser(userID)
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: false) else { return false }
+            invalidateSocialReads()
             if let owner = service.currentUserID {
                 loadMarketplaceBlockCache(owner)
                 marketplaceBlockedCreatorIDs.insert(userID)
@@ -1157,27 +1142,40 @@ final class SocialStore: ObservableObject {
             profileCache[userID] = nil
             followerIDs.remove(userID)
             followingIDs.remove(userID)
+            visibleProfiles.removeAll { $0.userID == userID }
+            discoverResults.removeAll { $0.userID == userID }
+            feed.removeAll { $0.activity.actorID == userID }
+            homeFriendFeed.removeAll { $0.activity.actorID == userID }
+            quickTrainDiscoveredPartners[userID] = nil
+            quickTrainFriendIDs.remove(userID)
+            preparedQuickTrainFriendIDs?.remove(userID)
+            workoutInvites.removeAll { $0.session.creatorID == userID }
             await refresh()
             return true
         } catch {
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return false }
             errorMessage = error.localizedDescription
             return false
         }
     }
 
     func unblock(_ userID: UUID) async {
+        guard let scope = workoutLobbyRefreshScope else { return }
         errorMessage = nil
 
         do {
             try await service.unblockUser(userID)
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: false) else { return }
+            invalidateSocialReads()
             if let owner = service.currentUserID {
                 loadMarketplaceBlockCache(owner)
                 marketplaceBlockedCreatorIDs.remove(userID)
                 persistMarketplaceBlockCache(owner)
             }
+            NotificationCenter.default.post(name: .athlthMarketplaceBlockDidChange, object: nil)
             await refresh()
-            NotificationCenter.default.post(name: .athlthMarketplaceInteractionDidChange, object: nil)
         } catch {
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return }
             errorMessage = error.localizedDescription
         }
     }
@@ -1293,8 +1291,7 @@ final class SocialStore: ObservableObject {
             let followingRows = try await followingRowsTask
 
             let cardByID = Dictionary(
-                uniqueKeysWithValues:
-                    visibleProfiles.map { ($0.userID, $0) }
+                visibleProfiles.map { ($0.userID, $0) }, uniquingKeysWith: { first, _ in first }
             )
 
             let followerProfiles = followerRows
@@ -3587,6 +3584,7 @@ final class SocialStore: ObservableObject {
         _ records: [HealthPersonalRecord],
         visibility: ProfileVisibility = .friends
     ) async {
+        guard let scope = workoutLobbyRefreshScope else { return }
         guard let configuredVisibility = privacy.flatMap({
             ProfileVisibility(rawValue: $0.runningPRsVisibility)
         }),
@@ -3598,6 +3596,7 @@ final class SocialStore: ObservableObject {
         for record in records
         where record.date >= activationDate &&
               record.kind.isRunningRecord {
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return }
             do {
                 try await service.publishActivity(
                     eventKey:
@@ -3620,13 +3619,10 @@ final class SocialStore: ObservableObject {
             }
         }
 
-        if !records.isEmpty {
-            if let refreshedFeed = try? await service.loadFeed() {
-                feed = refreshedFeed.filter { item in
-                    item.activity.actorID == currentUserID ||
-                    followingIDs.contains(item.activity.actorID)
-                }
-            }
+        if !records.isEmpty, scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled),
+           let refreshedFeed = try? await service.loadFeed(),
+           scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) {
+            feed = scopedFeed(refreshedFeed)
         }
     }
 
@@ -3634,6 +3630,7 @@ final class SocialStore: ObservableObject {
         _ records: [StrengthRepPersonalRecord],
         visibility: ProfileVisibility = .friends
     ) async {
+        guard let scope = workoutLobbyRefreshScope else { return }
         guard let configuredVisibility = privacy.flatMap({
             ProfileVisibility(rawValue: $0.strengthPRsVisibility)
         }),
@@ -3643,6 +3640,7 @@ final class SocialStore: ObservableObject {
         }
 
         for record in records where record.date >= activationDate {
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return }
             do {
                 try await service.publishActivity(
                     eventKey:
@@ -3668,13 +3666,10 @@ final class SocialStore: ObservableObject {
             }
         }
 
-        if !records.isEmpty {
-            if let refreshedFeed = try? await service.loadFeed() {
-                feed = refreshedFeed.filter { item in
-                    item.activity.actorID == currentUserID ||
-                    followingIDs.contains(item.activity.actorID)
-                }
-            }
+        if !records.isEmpty, scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled),
+           let refreshedFeed = try? await service.loadFeed(),
+           scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) {
+            feed = scopedFeed(refreshedFeed)
         }
     }
 
@@ -4126,6 +4121,10 @@ final class SocialStore: ObservableObject {
         _ invite: SocialWorkoutInviteDisplay,
         state: SocialWorkoutParticipantState
     ) async -> Bool {
+        let id = invite.participant.id
+        guard let scope = workoutLobbyRefreshScope, scope.accountID == invite.participant.userID,
+              pendingInviteResponses.insert(id).inserted else { return false }
+        defer { if scope.cacheGeneration == workoutLobbyCacheGeneration { pendingInviteResponses.remove(id) } }
         errorMessage = nil
 
         do {
@@ -4135,6 +4134,9 @@ final class SocialStore: ObservableObject {
                 participantID: invite.participant.id,
                 state: state
             )
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: false) else { return false }
+            let ticket = workoutLobbyReadOrder.begin()
+            _ = workoutLobbyReadOrder.accept(ticket, room: invite.session.id)
             workoutParticipants = workoutParticipants.map { record in
                 guard record.id == invite.participant.id else { return record }
                 var updated = record
@@ -4165,11 +4167,14 @@ final class SocialStore: ObservableObject {
                 event.kind == "workout_invite" &&
                 event.entityID == invite.session.id &&
                 event.readAt == nil {
+                guard scope.permits(workoutLobbyRefreshScope, isCancelled: false) else { return false }
                 try? await service.markInboxEventRead(event.id)
             }
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: false) else { return false }
             await refresh()
-            return true
+            return scope.permits(workoutLobbyRefreshScope, isCancelled: false)
         } catch {
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return false }
             errorMessage = error.localizedDescription
             return false
         }
@@ -4203,10 +4208,10 @@ final class SocialStore: ObservableObject {
         }
 
         let cardsByID = Dictionary(
-            uniqueKeysWithValues: cards.map { ($0.userID, $0) }
+            cards.map { ($0.userID, $0) }, uniquingKeysWith: { first, _ in first }
         )
         let sessionsByID = Dictionary(
-            uniqueKeysWithValues: sessions.map { ($0.id, $0) }
+            sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
         )
 
         let refreshedWorkoutInvites:
@@ -4352,10 +4357,7 @@ final class SocialStore: ObservableObject {
         }
 
         let cardByID = Dictionary(
-            uniqueKeysWithValues:
-                cards.map {
-                    ($0.userID, $0)
-                }
+            cards.map { ($0.userID, $0) }, uniquingKeysWith: { first, _ in first }
         )
 
         let refreshedIncoming:
@@ -4455,13 +4457,23 @@ final class SocialStore: ObservableObject {
         }
     }
 
+    private func pruneHomeFeed() {
+        guard !homeFriendFeed.isEmpty else { return }
+        let visible = scopedFeed(homeFriendFeed)
+        if visible.count != homeFriendFeed.count { homeFriendFeed = visible }
+    }
+
     private func scopedFeed(
         _ loaded: [SocialFeedItem]
     ) -> [SocialFeedItem] {
         guard let currentUserID else { return [] }
 
         let excluded = mutedUserIDs.union(blockedUsers.map { $0.profile.userID })
-        let mutualIDs = followingIDs.intersection(followerIDs).subtracting(excluded)
+        let mutualIDs = ATHLTHHomeFriendsEligibility.mutualIDs(
+            followers: followerIDs, following: followingIDs,
+            blocked: marketplaceBlockAccountID == currentUserID ? marketplaceBlockedCreatorIDs : [],
+            muted: excluded
+        )
         var seen = Set<UUID>()
         return loaded.filter { item in
             let actor = item.activity.actorID
@@ -4491,6 +4503,10 @@ final class SocialStore: ObservableObject {
     }
 
     private func reset() {
+        invalidateSocialReads()
+        fullRefreshOwner = nil
+        pendingInviteResponses.removeAll()
+        errorMessage = nil
         workoutLobbyCacheGeneration = UUID()
         workoutLobbyReadOrder = SocialWorkoutLobbyReadOrder()
         pendingSharedRoomLaunch = nil

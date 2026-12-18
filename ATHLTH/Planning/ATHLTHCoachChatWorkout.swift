@@ -787,9 +787,11 @@ enum ATHLTHCoachChatWorkoutFactory {
         })
         let aerobicEvidence = shared ? [:] : aerobicEvidence
         let blocked = Set(excludedExerciseIDs.map { ATHLTHCoachPreferences.canonicalExerciseID($0) })
+        var seenExerciseIDs = Set<UUID>()
         let library = library.filter {
             (!shared || $0.exercise.origin == .publicCatalog) &&
-            !blocked.contains(ATHLTHCoachPreferences.canonicalExerciseID($0.id))
+            !blocked.contains(ATHLTHCoachPreferences.canonicalExerciseID($0.id)) &&
+            seenExerciseIDs.insert($0.id).inserted
         }
         if intake.focus == .running || intake.focus == .walking {
             if let setup = intake.cardioSetup {

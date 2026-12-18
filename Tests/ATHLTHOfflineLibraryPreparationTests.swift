@@ -216,6 +216,13 @@ final class ATHLTHOfflineLibraryPreparationTests: XCTestCase {
         )
     }
 
+    func testClockCorrectionDoesNotBlockOfflineMediaRetry() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertTrue(ATHLTHOfflineLibraryPreparationPolicy.canRetryMedia(
+            lastAttempt: now.addingTimeInterval(3600), now: now
+        ))
+    }
+
     func testOfflineRouteTraceIsAlwaysLocalAndBoundsSafe() {
         let coords: [CLLocationCoordinate2D] = [
             CLLocationCoordinate2D(latitude: 66.31, longitude: 14.12),

@@ -255,6 +255,9 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         intake.minutes = 60
         let long = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries).first)
         let seconds = try XCTUnwrap(ATHLTHWorkoutDurationEstimator.previewSeconds(for: long.workout.resolvedWorkoutBlocks))
+        let repeatedCatalog = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries + entries).first)
+        XCTAssertEqual(repeatedCatalog.requestedMinutes, 60)
+        XCTAssertTrue(ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(repeatedCatalog.workout, library: entries))
         XCTAssertEqual(long.requestedMinutes, 60)
         XCTAssertEqual(long.workout.durationMinutes, Int(ceil(seconds / 60)))
         XCTAssertGreaterThan(long.workout.durationMinutes ?? 0, short.workout.durationMinutes ?? 0)

@@ -29,6 +29,21 @@ final class ATHLTHWatchWorkoutOwnershipTests: XCTestCase {
         XCTAssertFalse(matches(owner, workout, active: false))
     }
 
+    func testOneMalformedReceiptDoesNotHideOtherOfflineWorkouts() throws {
+        var result = completedResult()
+        result.accountOwnerID = UUID()
+        let valid = try JSONEncoder().encode([result])
+        XCTAssertFalse(ATHLTHWatchCompletedResultOutbox.recover(valid).incomplete)
+        var rows = try XCTUnwrap(JSONSerialization.jsonObject(with: valid) as? [Any])
+        rows.insert(["invalid": true], at: 0)
+        let mixed = try JSONSerialization.data(withJSONObject: rows)
+        let restored = ATHLTHWatchCompletedResultOutbox.recover(mixed)
+        XCTAssertTrue(restored.incomplete)
+        XCTAssertEqual(restored.results.map(\.id), [result.id])
+        XCTAssertEqual(restored.results.first?.accountOwnerID, result.accountOwnerID)
+        XCTAssertTrue(ATHLTHWatchCompletedResultOutbox.recover(Data([0xff])).incomplete)
+    }
+
     func testStandaloneOutboxNeverReassignsGuestOrOtherAccount() {
         let owner = UUID(), other = UUID()
         let guest = completedResult()

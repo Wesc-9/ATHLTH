@@ -487,6 +487,11 @@ struct ATHLTHPhoneWorkoutResultBreakdown {
  * after account switch, deletion or a recovered checkpoint.
  */
 enum ATHLTHPhoneHealthExportPolicy {
+    static func shouldRetry(_ workout: PhoneWorkout, canWriteRoute: Bool) -> Bool {
+        workout.healthExportPending == true ||
+            (workout.healthRoutePending == true && canWriteRoute && !workout.points.isEmpty)
+    }
+
     static func routePendingAfterLink(wasPending: Bool, canWriteRoute: Bool) -> Bool {
         wasPending || canWriteRoute
     }
@@ -1026,7 +1031,7 @@ final class IPhoneWorkoutStore:
         } else {
             message = nil
         }
-        if historyReadFailed { message = "Kunne ikke lese treningshistorikken. Originaldataene er bevart." }
+        if historyReadFailed { message = ATHLTHLocalization.choose(english: "Could not read your workout history. Your original data is intact.", norwegian: "Kunne ikke lese treningshistorikken. Originaldataene er bevart.") }
         lastActiveCheckpointWriteAt = nil
     }
 
@@ -2106,7 +2111,7 @@ final class IPhoneWorkoutStore:
                 history = try WorkoutHistoryDatabase.load(PhoneWorkout.self, "phoneHistory", accountID)
                 historyReadFailed = false
             } catch {
-                message = "Kunne ikke lese historikken. Økten er fortsatt åpen."
+                message = ATHLTHLocalization.choose(english: "Could not read your history. The workout is still open.", norwegian: "Kunne ikke lese historikken. Økten er fortsatt åpen.")
                 return
             }
         }
@@ -2333,7 +2338,8 @@ final class IPhoneWorkoutStore:
         guard accountID == owner, !historyReadFailed, active == nil, !saving,
               HKHealthStore.isHealthDataAvailable(),
               healthStore.authorizationStatus(for: .workoutType()) == .sharingAuthorized else { return }
-        let pending = history.filter { $0.healthExportPending == true || $0.healthRoutePending == true }
+        let canWriteRoute = healthStore.authorizationStatus(for: HKSeriesType.workoutRoute()) == .sharingAuthorized
+        let pending = history.filter { ATHLTHPhoneHealthExportPolicy.shouldRetry($0, canWriteRoute: canWriteRoute) }
             .sorted { $0.start < $1.start }
         for workout in pending {
             guard !Task.isCancelled, accountID == owner, !saving, active == nil else { return }
@@ -6937,7 +6943,7 @@ final class IPhoneWorkoutStore:
         do {
             try WorkoutHistoryDatabase.save(history, "phoneHistory", accountID)
         } catch {
-            message = "Kunne ikke lagre endringene i treningshistorikken."
+            message = ATHLTHLocalization.choose(english: "Could not save changes to your workout history.", norwegian: "Kunne ikke lagre endringene i treningshistorikken.")
             return
         }
         ATHLTHTrainingDataChangeSignal.post(userID: accountID)

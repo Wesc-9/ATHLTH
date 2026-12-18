@@ -96,7 +96,8 @@ enum ATHLTHOfflineLibraryPreparationPolicy {
         lastAttempt: Date?, now: Date, retryAfter: TimeInterval = 15 * 60
     ) -> Bool {
         guard let lastAttempt else { return true }
-        return now.timeIntervalSince(lastAttempt) >= retryAfter
+        let elapsed = now.timeIntervalSince(lastAttempt)
+        return elapsed < 0 || elapsed >= retryAfter
     }
 }
 
@@ -205,6 +206,15 @@ final class ATHLTHAutomaticOfflineLibraryStore: ObservableObject {
         }
     }
 
+    // Keep optional image work out of a long scroll. Retry through the
+    // existing coalesced scheduler without delaying local JSON snapshots.
+    private func mediaWindow(owner: UUID) async -> Bool {
+        let quiet = await ATHLTHOptionalScrollWork.waitForQuiet()
+        guard !Task.isCancelled, active, signedInAccountID == owner, isUnmeteredOnline else { return false }
+        if !quiet { pendingPreparation = true }
+        return quiet
+    }
+
     private func prepareCurrentLibrary() async {
         guard active, let accountID = signedInAccountID else { return }
         let signpost = ATHLTHPerformance.begin("OfflineLibraryPreparation")
@@ -229,10 +239,8 @@ final class ATHLTHAutomaticOfflineLibraryStore: ObservableObject {
         // The normal exercise renderer reads this same account-scoped
         // image cache. No synthetic training plans or library entries.
         if isUnmeteredOnline {
-            _ = await ATHLTHOptionalScrollWork.waitForQuiet()
-            if !Task.isCancelled, active, signedInAccountID == accountID, isUnmeteredOnline {
-                await prepareExerciseArtwork(owner: accountID, plans: plans)
-            }
+            guard await mediaWindow(owner: accountID) else { return }
+            await prepareExerciseArtwork(owner: accountID, plans: plans)
         }
         for plan in plans {
             guard !Task.isCancelled, active,
@@ -247,8 +255,7 @@ final class ATHLTHAutomaticOfflineLibraryStore: ObservableObject {
                   )
             else { continue }
             // Only optional media waits; local snapshots and explicit downloads do not.
-            _ = await ATHLTHOptionalScrollWork.waitForQuiet()
-            guard !Task.isCancelled, active, signedInAccountID == accountID, isUnmeteredOnline else { continue }
+            guard await mediaWindow(owner: accountID) else { return }
             lastMediaAttemptByPlan[plan.id] = Date()
             await packs.download(
                 plan: plan, routes: routes, userID: accountID,
@@ -287,8 +294,7 @@ final class ATHLTHAutomaticOfflineLibraryStore: ObservableObject {
             if await ATHLTHOfflineExerciseArtworkCache.shared.cachedURL(url, owner: owner) != nil { continue }
             guard ATHLTHOfflineLibraryPreparationPolicy.canRetryMedia(lastAttempt: lastArtworkAttempt[url], now: Date()) else { continue }
             guard attempts < 24 else { break }
-            _ = await ATHLTHOptionalScrollWork.waitForQuiet()
-            guard active, signedInAccountID == owner, isUnmeteredOnline, !Task.isCancelled else { return }
+            guard await mediaWindow(owner: owner) else { return }
             attempts += 1
             lastArtworkAttempt[url] = Date()
             await ATHLTHOfflineExerciseArtworkCache.shared.prepare(url, owner: owner)

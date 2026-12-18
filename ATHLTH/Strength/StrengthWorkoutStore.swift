@@ -503,7 +503,7 @@ final class StrengthWorkoutStore: ObservableObject {
         } catch {
             workoutHistory = []
             historyReadFailed = true
-            completionSaveError = "Kunne ikke lese styrkehistorikken. Originaldataene er bevart."
+            completionSaveError = ATHLTHLocalization.choose(english: "Could not read your strength history. Your original data is intact.", norwegian: "Kunne ikke lese styrkehistorikken. Originaldataene er bevart.")
         }
         let deletedHistoryIDs = userID.map { Self.deletedHistoryIDs(for: $0) } ?? []
         workoutHistory.removeAll { deletedHistoryIDs.contains($0.id) }
@@ -6577,7 +6577,7 @@ final class StrengthWorkoutStore: ObservableObject {
                     .filter { !deleted.contains($0.id) }
                 historyReadFailed = false
             } catch {
-                completionSaveError = "Kunne ikke lese styrkehistorikken. Økten er fortsatt åpen."
+                completionSaveError = ATHLTHLocalization.choose(english: "Could not read your strength history. The workout is still open.", norwegian: "Kunne ikke lese styrkehistorikken. Økten er fortsatt åpen.")
                 return false
             }
         }
@@ -6939,7 +6939,7 @@ final class StrengthWorkoutStore: ObservableObject {
         do {
             try WorkoutHistoryDatabase.save(workoutHistory, "strengthHistory", accountID)
         } catch {
-            completionSaveError = "Kunne ikke lagre endringene i styrkehistorikken."
+            completionSaveError = ATHLTHLocalization.choose(english: "Could not save changes to your strength history.", norwegian: "Kunne ikke lagre endringene i styrkehistorikken.")
             return
         }
         ATHLTHTrainingDataChangeSignal.post(userID: accountID)

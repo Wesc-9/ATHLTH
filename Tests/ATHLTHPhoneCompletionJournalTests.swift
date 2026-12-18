@@ -191,6 +191,17 @@ final class ATHLTHPhoneCompletionJournalTests: XCTestCase {
         XCTAssertFalse(allowed(uncommitted, history: [finished]))
     }
 
+    func testAutomaticRetrySkipsUnavailableGPSWithoutDroppingWorkout() {
+        let start = Date(timeIntervalSince1970: 1_900_000_000)
+        var saved = workout(start: start, end: start.addingTimeInterval(300))
+        saved.healthRoutePending = true
+        saved.healthExportPending = false
+        XCTAssertFalse(ATHLTHPhoneHealthExportPolicy.shouldRetry(saved, canWriteRoute: false))
+        saved.healthExportPending = true
+        XCTAssertTrue(ATHLTHPhoneHealthExportPolicy.shouldRetry(saved, canWriteRoute: false))
+        XCTAssertEqual(saved.healthRoutePending, true)
+    }
+
     func testRouteRemainsPendingWhenWorkoutIdentityIsLinkedBeforeGPSExport() {
         XCTAssertTrue(ATHLTHPhoneHealthExportPolicy.routePendingAfterLink(wasPending: false, canWriteRoute: true))
         XCTAssertTrue(ATHLTHPhoneHealthExportPolicy.routePendingAfterLink(wasPending: true, canWriteRoute: false))

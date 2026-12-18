@@ -2646,6 +2646,24 @@ enum ATHLTHWatchWorkoutOwnershipPolicy {
 /// Durable Watch-side result delivery. Account and HealthKit identities
 /// remain immutable across retries, logout and later companion installation.
 enum ATHLTHWatchCompletedResultOutbox {
+    // A single incompatible receipt must not hide every other offline workout.
+    // The caller retains the original bytes for recovery before replacing them.
+    static func recover(_ data: Data) -> (results: [WatchWorkoutResult], incomplete: Bool) {
+        let decoder = JSONDecoder()
+        if let results = try? decoder.decode([WatchWorkoutResult].self, from: data) {
+            return (results, false)
+        }
+        guard let rows = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else {
+            return ([], true)
+        }
+        let recovered = rows.compactMap { row -> WatchWorkoutResult? in
+            guard JSONSerialization.isValidJSONObject(row),
+                  let bytes = try? JSONSerialization.data(withJSONObject: row) else { return nil }
+            return try? decoder.decode(WatchWorkoutResult.self, from: bytes)
+        }
+        return (recovered, true)
+    }
+
     static func enqueue(_ result: WatchWorkoutResult, into pending: [WatchWorkoutResult]) -> [WatchWorkoutResult] {
         guard result.accountOwnerID != nil,
               ATHLTHWatchWorkoutResultIdentity.shouldEnqueue(

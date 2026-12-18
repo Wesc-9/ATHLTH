@@ -10425,10 +10425,17 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     private let completedResultOutboxKey = "athlth.watch.completedResultOutbox.v1"
 
     private func pendingCompletedResults() -> [WatchWorkoutResult] {
-        guard let data = UserDefaults.standard.data(forKey: completedResultOutboxKey),
-              let results = try? JSONDecoder().decode([WatchWorkoutResult].self, from: data)
-        else { return [] }
-        return results
+        let defaults = UserDefaults.standard
+        guard let data = defaults.data(forKey: completedResultOutboxKey) else { return [] }
+        let decoded = ATHLTHWatchCompletedResultOutbox.recover(data)
+        if decoded.incomplete {
+            // Preserve the unmodified queue on device before any enqueue/ack.
+            let recoveryKey = completedResultOutboxKey + ".recovery"
+            if defaults.data(forKey: recoveryKey) != data {
+                defaults.set(data, forKey: recoveryKey)
+            }
+        }
+        return decoded.results
     }
 
     private func persistCompletedResults(_ results: [WatchWorkoutResult]) {

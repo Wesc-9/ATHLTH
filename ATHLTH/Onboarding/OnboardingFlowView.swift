@@ -2472,12 +2472,15 @@ struct OnboardingFlowView: View {
         finishingOnboarding = true
         defer { finishingOnboarding = false }
         onboardingCompletionError = nil
+        let owner = accountService.currentUserID
+        let profileID = session.profile.userID
 
         do {
-            if accountService.currentUserID != nil {
+            if owner != nil {
                 try await accountService.markOnboardingComplete()
             }
 
+            guard !Task.isCancelled, accountService.currentUserID == owner, session.profile.userID == profileID else { return }
             // Ask for the native iOS notification permission once the user has
             // finished onboarding. The final ATHLTH setup screen remains
             // visible behind the system prompt, and declining never blocks
@@ -2485,12 +2488,14 @@ struct OnboardingFlowView: View {
             let notificationsAllowed =
                 await notifications.requestSystemNotificationPermissionIfNeeded()
 
+            guard !Task.isCancelled, accountService.currentUserID == owner, session.profile.userID == profileID else { return }
             if notificationsAllowed {
                 UIApplication.shared.registerForRemoteNotifications()
             }
 
             session.completeOnboarding()
         } catch {
+            guard !Task.isCancelled, accountService.currentUserID == owner, session.profile.userID == profileID else { return }
             onboardingCompletionError = error.localizedDescription
         }
     }

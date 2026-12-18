@@ -4,6 +4,34 @@ import XCTest
 
 @MainActor
 final class ATHLTHStartupAccountRecoveryTests: XCTestCase {
+    func testSocialResponsesRespectSignOutCancellationAndAccountChanges() {
+        let owner = UUID(), generation = UUID()
+        let initial = SocialWorkoutLobbyRefreshScope(accountID: owner, cacheGeneration: generation, authenticationToken: "first")
+        XCTAssertTrue(initial.permits(initial, isCancelled: false))
+        XCTAssertFalse(initial.permits(nil, isCancelled: false))
+        XCTAssertFalse(initial.permits(initial, isCancelled: true))
+        XCTAssertFalse(initial.permits(.init(accountID: UUID(), cacheGeneration: generation, authenticationToken: "first"), isCancelled: false))
+        XCTAssertFalse(initial.permits(.init(accountID: owner, cacheGeneration: UUID(), authenticationToken: "first"), isCancelled: false))
+    }
+
+    func testInviteResponsePreventsStaleLobbyRefresh() {
+        var order = SocialWorkoutLobbyReadOrder()
+        let stale = order.begin()
+        let accepted = order.begin()
+        XCTAssertTrue(order.accept(accepted, room: UUID()))
+        XCTAssertFalse(order.accept(stale))
+        let fresh = order.begin()
+        XCTAssertTrue(order.accept(fresh))
+    }
+
+    func testHomeActivityRequiresMutualUnblockedAndUnmutedFriend() {
+        let friend = UUID(), outgoing = UUID(), incoming = UUID(), muted = UUID(), blocked = UUID()
+        let visible = ATHLTHHomeFriendsEligibility.mutualIDs(
+            followers: [friend, incoming, muted, blocked], following: [friend, outgoing, muted, blocked],
+            blocked: [blocked], muted: [muted])
+        XCTAssertEqual(visible, [friend])
+    }
+
     private func withDefaults(_ body: (UserDefaults) throws -> Void) throws {
         let name = "ATHLTH.StartupRecovery.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))

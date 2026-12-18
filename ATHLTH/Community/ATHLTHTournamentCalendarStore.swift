@@ -74,12 +74,15 @@ final class ATHLTHTournamentCalendarStore: ObservableObject {
     /// previously synced ATHLTH events merely because the network failed.
     @discardableResult
     func refresh(for userID: UUID, force: Bool = false) async -> Bool {
+        guard !Task.isCancelled else { return false }
         if accountID != userID {
             reset()
             accountID = userID
+            let initialGeneration = refreshGeneration
             await ATHLTHTournamentExerciseReminderScheduler.reconcile(
                 items: [], accountID: userID
             )
+            guard !Task.isCancelled, accountID == userID, refreshGeneration == initialGeneration else { return false }
         }
         if isRefreshing { return lastRefreshedAt != nil }
         if !force, let lastRefreshedAt,
@@ -102,9 +105,10 @@ final class ATHLTHTournamentCalendarStore: ObservableObject {
                 await ATHLTHTournamentExerciseReminderScheduler.reconcile(
                     items: [], accountID: userID
                 )
-                return true
+                return ownsRefresh()
             }
             let all = try await tournamentCloud.visibleTournaments()
+            guard ownsRefresh() else { return false }
             let active = all.filter {
                 ids.contains($0.id) && $0.status == "active"
             }
@@ -130,6 +134,7 @@ final class ATHLTHTournamentCalendarStore: ObservableObject {
                         .from("arena_club_match_proposals").select(ATHLTHClubMatchProposal.selectionColumns)
                         .in("id", values: approved.map { $0.match_id.uuidString }).execute().value
                     for tournament in upcoming {
+                        guard ownsRefresh() else { return false }
                         guard let link = approved.first(where: { $0.tournament_id == tournament.id }),
                               let round = rounds.first(where: { $0.id == link.match_id }),
                               round.status == "accepted", round.scheduleState != "cancelled",
@@ -147,6 +152,7 @@ final class ATHLTHTournamentCalendarStore: ObservableObject {
             }
 
             for tournament in active {
+                guard ownsRefresh() else { return false }
                 let entrants = try await tournamentCloud.entries(for: tournament.id)
                 guard entrants.contains(where: {
                     $0.userID == userID && $0.response == "accepted" &&
@@ -182,8 +188,8 @@ final class ATHLTHTournamentCalendarStore: ObservableObject {
                     tournamentID: tournament.id
                 )
                 let candidateNames = try await lobbyCloud.candidateNames(candidates)
-                let candidateLookup = Dictionary(uniqueKeysWithValues:
-                    candidates.map { ($0.id, $0.lookupID) })
+                let candidateLookup = Dictionary(candidates.map { ($0.id, $0.lookupID) },
+                    uniquingKeysWith: { first, _ in first })
                 let activeSlotIDs = Set(slots.filter {
                     $0.state == "pending" &&
                     $0.deadlineAt >= Calendar.current.startOfDay(for: now) &&
@@ -208,8 +214,8 @@ final class ATHLTHTournamentCalendarStore: ObservableObject {
             }
 
             guard ownsRefresh() else { return false }
-            tournaments = Dictionary(uniqueKeysWithValues:
-                (active + scheduledClubEvents).map { ($0.id, $0) }
+            tournaments = Dictionary(
+                (active + scheduledClubEvents).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
             )
             let nextItems = Array(Dictionary(grouping: newItems, by: \.id)
                 .compactMap { $0.value.first }
@@ -225,7 +231,7 @@ final class ATHLTHTournamentCalendarStore: ObservableObject {
             await ATHLTHTournamentExerciseReminderScheduler.reconcile(
                 items: items, accountID: userID
             )
-            return true
+            return ownsRefresh()
         } catch {
             if ownsRefresh() { errorMessage = error.localizedDescription }
             return false
