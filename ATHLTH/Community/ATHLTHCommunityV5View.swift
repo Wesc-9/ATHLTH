@@ -4182,7 +4182,7 @@ struct ATHLTHClubRosterView: View {
             try await SupabaseEnvironment.client.rpc("arena_set_club_reserve_consent",
                 params: ATHLTHClubReserveConsentParams(p_match: proposal.id,p_club: club,p_consent: consent)).execute()
             if account == session.profile.userID { await reloadReserveConsents() }
-        } catch { if account == session.profile.userID { error = "Kunne ikke oppdatere reservegodkjenning." } }
+        } catch { if account == session.profile.userID { self.error = "Kunne ikke oppdatere reservegodkjenning." } }
     }
     @MainActor private func performLateSwap(_ swap: ATHLTHClubLateSwap) async {
         guard let clubID, canSelect, isLocked, !busy, proposal.startsAt > Date() else { return }
@@ -4192,7 +4192,7 @@ struct ATHLTHClubRosterView: View {
             try await SupabaseEnvironment.client.rpc("arena_substitute_club_reserve",
                 params: ATHLTHClubLateSwapParams(p_match: proposal.id,p_club: clubID,p_outgoing: swap.outgoing,p_incoming: swap.incoming)).execute()
             if account == session.profile.userID { await reload() }
-        } catch { if account == session.profile.userID { error = "Kunne ikke bytte. Reserven må ha godtatt reserveplass, kapteinen må flyttes først, og øvelsen må ikke ha startet." } }
+        } catch { if account == session.profile.userID { self.error = "Kunne ikke bytte. Reserven må ha godtatt reserveplass, kapteinen må flyttes først, og øvelsen må ikke ha startet." } }
     }
     @MainActor private func loadReserves() async {
         guard let clubID, canSelect else { reserves = []; return }
@@ -4220,7 +4220,7 @@ struct ATHLTHClubRosterView: View {
                 availability = data
                 await refreshResult()
             }
-        } catch { if account == session.profile.userID { error = "Kunne ikke oppdatere tilgjengelighet." } }
+        } catch { if account == session.profile.userID { self.error = "Kunne ikke oppdatere tilgjengelighet." } }
     }
     @MainActor private func suggestLineup() async {
         guard let clubID, editable else { return }
@@ -4235,7 +4235,7 @@ struct ATHLTHClubRosterView: View {
             for item in suggestions where slots.indices.contains(item.slot - 1) { slots[item.slot - 1] = item.user_id }
             reserves.subtract(selected)
             error = nil
-        } catch { if account == session.profile.userID { error = "Kunne ikke lage lagforslag." } }
+        } catch { if account == session.profile.userID { self.error = "Kunne ikke lage lagforslag." } }
     }
     @MainActor private func reuseLineup() async {
         guard let clubID, editable else { return }
@@ -4413,7 +4413,7 @@ struct ATHLTHClubRosterView: View {
                     .eq("owner_id", value: session.profile.userID).eq("status", value: "inviting")
                     .eq("single_event_mode", value: true).order("created_at", ascending: false).limit(40).execute().value
                 if !Task.isCancelled { eventOptions = items }
-            } catch { if !Task.isCancelled { error = "Kunne ikke hente Arena-konkurranser." } }
+            } catch { if !Task.isCancelled { self.error = "Kunne ikke hente Arena-konkurranser." } }
         }
     }
     @MainActor private func refreshResult() async {
@@ -4510,7 +4510,7 @@ struct ATHLTHClubRosterView: View {
             try await SupabaseEnvironment.client.rpc("arena_reopen_club_lineup",
                 params: ATHLTHClubSideParams(p_match: proposal.id,p_club: clubID)).execute()
             await reload()
-        } catch { error = "Laguttaket kan ikke åpnes etter lagfristen eller når Arena er koblet til." }
+        } catch { self.error = "Laguttaket kan ikke åpnes etter lagfristen eller når Arena er koblet til." }
     }
     @MainActor private func setMatchCaptain(_ user: UUID) async {
         guard let clubID, canSelect, !busy, proposal.startsAt > Date() else { return }
@@ -4519,7 +4519,7 @@ struct ATHLTHClubRosterView: View {
             try await SupabaseEnvironment.client.rpc("arena_set_match_captain",
                 params: ATHLTHClubMatchCaptainParams(p_match: proposal.id,p_club: clubID,p_user: user)).execute()
             await reload()
-        } catch { error = "Kunne ikke velge kaptein. Utøveren må være bekreftet og øvelsen ikke startet." }
+        } catch { self.error = "Kunne ikke velge kaptein. Utøveren må være bekreftet og øvelsen ikke startet." }
     }
     @MainActor private func save(_ id: UUID) async {
         guard editable else { return }

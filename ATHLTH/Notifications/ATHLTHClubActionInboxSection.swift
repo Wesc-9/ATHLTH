@@ -97,14 +97,17 @@ struct ATHLTHClubActionInboxSection: View {
         guard !ids.isEmpty else { return }
         let now = Date()
         let cutoff = now.addingTimeInterval(7 * 86400)
+        // Format on the main actor before spawning concurrent queries.
         let iso = ISO8601DateFormatter()
+        let nowISO = iso.string(from: now)
+        let cutoffISO = iso.string(from: cutoff)
         let filter = ids.joined(separator: ",")
         do {
             async let proposals: [ATHLTHClubMatchProposal] = SupabaseEnvironment.client
                 .from("arena_club_match_proposals").select(ATHLTHClubMatchProposal.selectionColumns)
                 .or("challenger_club_id.in.(\(filter)),opponent_club_id.in.(\(filter))")
                 .in("status", values: ["pending", "accepted"])
-                .gte("ends_at", value: iso.string(from: now))
+                .gte("ends_at", value: nowISO)
                 .order("starts_at").limit(80).execute().value
             async let roster: [Roster] = SupabaseEnvironment.client
                 .from("arena_club_match_roster").select("match_id,club_id,response")
@@ -113,8 +116,8 @@ struct ATHLTHClubActionInboxSection: View {
             async let events: [CommunityGroupEventRecord] = SupabaseEnvironment.client
                 .from("community_group_events").select().in("group_id",values: ids)
                 .in("status",values: ["upcoming","live"])
-                .gte("starts_at",value: iso.string(from: now))
-                .lte("starts_at",value: iso.string(from: cutoff))
+                .gte("starts_at",value: nowISO)
+                .lte("starts_at",value: cutoffISO)
                 .order("starts_at").limit(80).execute().value
             async let responses: [CommunityGroupEventRSVPRecord] = SupabaseEnvironment.client
                 .from("community_group_event_rsvps").select().eq("user_id",value: user)
