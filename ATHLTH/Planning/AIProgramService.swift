@@ -797,27 +797,24 @@ enum ATHLTHUniversalCoachPolicy {
             // Track inserted rows so the original work order is retained.
             // Prioritize the first movement if the budget can only fit one.
             var inserted = 0
-            var preparedPatterns = Set<String>()
             for index in sources where inserted < limit {
-                let original = result[index + inserted]
-                let pattern = movementPattern(name: original.title,
-                    primaryMuscles: original.exerciseSnapshot?.primaryMuscles.joined(separator: " ") ?? "")
-                // A second familiar pattern may not need its own practice;
-                // preserve preparation for the first distinct demanding lift.
-                if preparedPatterns.contains(pattern) && (original.targetEffortRPE ?? 0) < 8 { continue }
                 let position = index + inserted
                 let source = result[position]
+                let earlierWork = Array(result.prefix(position))
+                let alreadyPrepared = sharesRecentPreparation(source, earlier: earlierWork)
+                // Related movements can still need their own technique set.
+                // Only reduce the extra ramp-up set, not all preparation.
                 var candidate = result
                 candidate.insert(practice(source, sets: 1), at: position)
                 guard fits(candidate) else { continue }
-                if (source.targetEffortRPE ?? 0) >= 8 ||
-                    (inserted == 0 && (source.targetEffortRPE ?? 0) >= 7 && (maximumMinutes ?? 0) >= 45) {
+                let effort = source.targetEffortRPE ?? 0
+                if effort >= 9 || (!alreadyPrepared && (effort >= 8 ||
+                    (inserted == 0 && effort >= 7 && (maximumMinutes ?? 0) >= 45))) {
                     var extended = candidate
                     extended[position] = practice(source, sets: 2)
                     if fits(extended) { candidate = extended }
                 }
                 result = candidate
-                preparedPatterns.insert(pattern)
                 inserted += 1
             }
         }
@@ -826,6 +823,49 @@ enum ATHLTHUniversalCoachPolicy {
         return result.enumerated().map {
             ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1)
         }
+    }
+
+    /// Related, reviewed joint actions and overlapping primary muscles are
+    /// conservative evidence of prior *planned* preparation, not measured
+    /// tissue temperature or proof of readiness. Unknown metadata is neutral.
+    static func sharesRecentPreparation(_ source: WorkoutTemplateBlock,
+                                       earlier: [WorkoutTemplateBlock]) -> Bool {
+        guard source.kind == .exercise, source.resolvedPhase == .main,
+              let profile = strengthProfile(sourceIdentifier: source.exerciseSlug),
+              !profile.jointActions.isEmpty, let snapshot = source.exerciseSnapshot else { return false }
+        let muscles = ATHLTHCoachStrengthComparableHistory.doseMuscleKeys(snapshot.primaryMuscles)
+        guard !muscles.isEmpty else { return false }
+        let previous = earlier.filter { $0.resolvedPhase == .main && $0.kind == .exercise }.suffix(2)
+        return previous.contains { block in
+            guard block.groupID == nil, block.durationSeconds == nil,
+                  (block.repetitions ?? 0) > 0,
+                  let earlierProfile = strengthProfile(sourceIdentifier: block.exerciseSlug),
+                  earlierProfile.jointActions == profile.jointActions,
+                  let earlierSnapshot = block.exerciseSnapshot else { return false }
+            let earlierMuscles = ATHLTHCoachStrengthComparableHistory.doseMuscleKeys(earlierSnapshot.primaryMuscles)
+            return !muscles.isDisjoint(with: earlierMuscles)
+        }
+    }
+
+    /// Shorten only a Coach-authored general timed preparation after an
+    /// explicitly scheduled easy cardio segment. Keep local mobility and
+    /// every specific exercise ramp-up; never change the main prescription.
+    static func preparationAfterEasyCardio(_ blocks: [WorkoutTemplateBlock],
+                                          cardio: [WorkoutTemplateBlock]) -> [WorkoutTemplateBlock] {
+        guard !cardio.isEmpty,
+              cardio.allSatisfy({ $0.kind == .run && $0.groupID == nil &&
+                  ($0.targetEffortRPE ?? 0) >= 1 && ($0.targetEffortRPE ?? 0) <= 3 &&
+                  $0.durationSeconds.map { $0.isFinite && $0 > 0 } == true }),
+              cardio.reduce(0.0, { $0 + ($1.durationSeconds ?? 0) }) >= 360,
+              let first = blocks.first,
+              first.resolvedPhase == .warmup,
+              ATHLTHFreeStrengthRecipePolicy.isFreeStrength(first),
+              first.groupID == nil, (first.setCount ?? 1) == 1,
+              first.targetEffortRPE == 2, let duration = first.durationSeconds,
+              duration.isFinite, duration > 120 else { return blocks }
+        var result = blocks
+        result[0].durationSeconds = max(120, duration - 120)
+        return result
     }
 
     /// Materialize general timed preparation only after exercise-specific

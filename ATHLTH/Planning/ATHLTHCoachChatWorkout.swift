@@ -725,9 +725,11 @@ enum ATHLTHCoachChatWorkoutFactory {
             let runBlocks = run.resolvedWorkoutBlocks.map { block -> WorkoutTemplateBlock in
                 var copy = block
                 copy.notes = ATHLTHLocalization.choose(english: "Easy conversational pace; begin gradually.", norwegian: "Rolig pratetempo. Start gradvis.")
+                copy.targetEffortRPE = 3
                 return copy
             }
-            let blocks = (runBlocks + prepared).enumerated().map {
+            let adaptedPreparation = ATHLTHUniversalCoachPolicy.preparationAfterEasyCardio(prepared, cardio: runBlocks)
+            let blocks = (runBlocks + adaptedPreparation).enumerated().map {
                 ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1)
             }
             guard let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks),

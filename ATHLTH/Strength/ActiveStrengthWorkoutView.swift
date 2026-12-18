@@ -3065,10 +3065,15 @@ struct ActiveStrengthWorkoutView: View {
                     // mutate the prescription or speak unsolicited advice.
                     if workout.advancedConfiguration?.audioCoach.enabled == true,
                        let next = strength.currentSet,
-                       ATHLTHCoachStrengthComparableHistory.shouldReviewLiveLoad(exercise, next: next) {
-                        Label(ATHLTHLocalization.choose(
-                            english: "Two sets below target at this load. Consider a longer rest or reduce the load before the next set.",
-                            norwegian: "To sett under målet med denne vekten. Vurder lengre pause eller lavere belastning før neste sett."),
+                       ATHLTHCoachStrengthComparableHistory.shouldReviewLiveLoad(exercise, next: next) ||
+                        ATHLTHCoachStrengthComparableHistory.shouldReviewLiveMachineEffort(exercise, next: next) {
+                        let machine = next.resolvedLoadKind == .resistanceLevel
+                        Label(machine ? ATHLTHLocalization.choose(
+                            english: "Two efforts were harder than planned. Consider slowing down, resting longer or adjusting the resistance.",
+                            norwegian: "To drag var hardere enn planlagt. Vurder lavere tempo, lengre pause eller justert motstand.") :
+                            ATHLTHLocalization.choose(
+                                english: "Two sets below target at this load. Consider a longer rest or reduce the load before the next set.",
+                                norwegian: "To sett under målet med denne vekten. Vurder lengre pause eller lavere belastning før neste sett."),
                             systemImage: "sparkles")
                             .font(.caption)
                             .foregroundStyle(ATHLTHPlanDesign.secondaryInk)

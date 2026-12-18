@@ -422,6 +422,66 @@ enum ATHLTHCoachStrengthComparableHistory {
         }
     }
 
+    /// An observed same-session mismatch can prompt a review. Machine
+    /// resistance is not kilograms, and a damper level is not intensity.
+    /// Do not compare different machines, mixed effort segments or missing RPE.
+    static func shouldReviewLiveMachineEffort(_ exercise: StrengthExerciseLog,
+                                              next: StrengthSetLog) -> Bool {
+        guard exercise.groupID == nil, exercise.groupStyle == nil,
+              !exercise.isWarmUpExercise, exercise.isEmbeddedRunningInterval != true,
+              next.skippedAt == nil, !next.isCompleted, next.isWarmUp != true,
+              next.plannedSetType != .warmUp, next.resolvedTargetKind == .time,
+              next.resolvedLoadKind == .resistanceLevel,
+              let level = next.plannedResistanceLevel, (1...10).contains(level),
+              let effort = next.plannedRPE, effort.isFinite, (1...8).contains(effort),
+              let duration = next.plannedDurationSeconds, duration > 0 else { return false }
+        let prior = exercise.sets.filter {
+            $0.setNumber < next.setNumber && $0.isWarmUp != true && $0.plannedSetType != .warmUp
+        }.sorted { $0.setNumber > $1.setNumber }.prefix(2)
+        return prior.count == 2 && prior.allSatisfy { set in
+            guard set.countsTowardTrainingLoad, set.resolvedLoadKind == .resistanceLevel,
+                  set.resolvedTargetKind == .time, set.plannedDurationSeconds == duration,
+                  set.completedResistanceLevel == level, set.effortSegments?.isEmpty != false,
+                  let actual = set.resolvedCompletedDurationSeconds, actual > 0,
+                  let rpe = set.rpe, rpe.isFinite, (1...10).contains(rpe) else { return false }
+            return rpe >= effort + 2
+        }
+    }
+
+    /// Private descriptive history, not a prescribed damper setting.
+    /// Keep actual recorded values together; never infer pulse or pace.
+    struct MachineObservation: Codable, Hashable {
+        let level: Int
+        let seconds: Int
+        let meters: Double?
+        let effort: Double?
+    }
+
+    static func recentMachineObservation(for snapshot: ExerciseSnapshot,
+        history: [StrengthWorkoutLog], now: Date = Date()) -> MachineObservation? {
+        guard snapshot.defaultStrengthLoadKind == .resistanceLevel,
+              snapshot.libraryExerciseID != nil else { return nil }
+        for workout in independentCompletedWorkouts(history, now: now,
+            earliest: now.addingTimeInterval(-56 * 86_400)).prefix(24) {
+            let sets = workout.exercises.filter {
+                !$0.isWarmUpExercise && $0.isEmbeddedRunningInterval != true &&
+                $0.groupID == nil && $0.groupStyle == nil && isSameExercise($0.exercise, snapshot)
+            }.flatMap(\.sets).sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
+            for set in sets {
+                guard set.countsTowardTrainingLoad, set.resolvedLoadKind == .resistanceLevel,
+                      set.resolvedTargetKind == .time, set.effortSegments?.isEmpty != false,
+                      let level = set.completedResistanceLevel, (1...10).contains(level),
+                      let seconds = set.resolvedCompletedDurationSeconds, seconds > 0 else { continue }
+                let meters = set.resolvedCompletedDistanceMeters.flatMap {
+                    $0.isFinite && $0 > 0 ? $0 : nil
+                }
+                let effort = set.rpe.flatMap { $0.isFinite && (1...10).contains($0) ? $0 : nil }
+                return MachineObservation(level: level, seconds: seconds, meters: meters, effort: effort)
+            }
+        }
+        return nil
+    }
+
     struct RecentReview: Equatable {
         let comparedExercises: Int
         let metTargets: Int

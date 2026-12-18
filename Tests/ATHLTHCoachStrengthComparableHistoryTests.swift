@@ -114,6 +114,43 @@ final class ATHLTHCoachStrengthComparableHistoryTests: XCTestCase {
             exercise(sets: [first, second, next]), next: next))
     }
 
+    func testMachineReviewRequiresComparableRecordedEffort() {
+        var first = workingSet()
+        first.loadKind = .resistanceLevel
+        first.targetKind = .time
+        first.plannedDurationSeconds = 120
+        first.completedDurationSeconds = 120
+        first.plannedResistanceLevel = 4
+        first.completedResistanceLevel = 4
+        first.plannedRPE = 6
+        first.rpe = 8
+        var second = workingSet()
+        second.loadKind = first.loadKind
+        second.targetKind = first.targetKind
+        second.plannedDurationSeconds = first.plannedDurationSeconds
+        second.completedDurationSeconds = first.completedDurationSeconds
+        second.plannedResistanceLevel = first.plannedResistanceLevel
+        second.completedResistanceLevel = first.completedResistanceLevel
+        second.plannedRPE = first.plannedRPE
+        second.rpe = first.rpe
+        second.setNumber = 2
+        var next = workingSet()
+        next.loadKind = first.loadKind
+        next.targetKind = first.targetKind
+        next.plannedDurationSeconds = first.plannedDurationSeconds
+        next.plannedResistanceLevel = first.plannedResistanceLevel
+        next.plannedRPE = first.plannedRPE
+        next.setNumber = 3
+        next.completedAt = nil
+        next.completedResistanceLevel = nil
+        next.completedDurationSeconds = nil
+        let rowing = exercise(name: "Rowing Machine", equipment: ["Rowing Machine"], sets: [first, second, next])
+        XCTAssertTrue(ATHLTHCoachStrengthComparableHistory.shouldReviewLiveMachineEffort(rowing, next: next))
+        second.completedResistanceLevel = 5
+        XCTAssertFalse(ATHLTHCoachStrengthComparableHistory.shouldReviewLiveMachineEffort(
+            exercise(name: "Rowing Machine", equipment: ["Rowing Machine"], sets: [first, second, next]), next: next))
+    }
+
     func testRecentExposureCountsOnlyCompletedMatchingSessionsInLastWeek() {
         let target = exercise()
         let history = [
