@@ -60,6 +60,17 @@ final class StrengthSkipSetWatchTests: XCTestCase {
         let review = try XCTUnwrap(ATHLTHLiveStrengthReview.fromConfirmedCommands(snapshot, journal: decoded))
         XCTAssertEqual(review.kind, .load)
         XCTAssertTrue(review.matches(snapshot))
+        let offer = try XCTUnwrap(ATHLTHLiveStrengthReview.RestOffer(snapshot: snapshot, kind: .load))
+        XCTAssertTrue(offer.permitsStart(at: snapshot.updatedAt))
+        XCTAssertTrue(offer.permitsResponse(snapshot: snapshot, kind: .load, at: snapshot.updatedAt))
+        XCTAssertFalse(offer.permitsResponse(snapshot: snapshot, kind: .load, at: offer.restEndsAt))
+        XCTAssertFalse(offer.permitsResponse(snapshot: snapshot, kind: .machineEffort, at: snapshot.updatedAt))
+        var changedRest = snapshot
+        changedRest.restEndsAt = offer.restEndsAt.addingTimeInterval(30)
+        XCTAssertFalse(offer.permitsResponse(snapshot: changedRest, kind: .load, at: snapshot.updatedAt))
+        var differentSet = snapshot
+        differentSet.setIndex = 3
+        XCTAssertFalse(offer.permitsResponse(snapshot: differentSet, kind: .load, at: snapshot.updatedAt))
         XCTAssertNil(ATHLTHLiveStrengthReview.fromConfirmedCommands(snapshot, journal: [commands[0], commands[0]]))
         var missing = commands
         missing[1].coachConfirmedPlan = nil

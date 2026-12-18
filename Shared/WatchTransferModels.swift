@@ -2302,6 +2302,33 @@ struct ATHLTHLiveStrengthReview: Codable, Hashable {
             snapshot.followsSharedExecutionOrder != true
     }
 
+    /// One explicit offer tied to the original rest deadline. A changed
+    /// timer, exercise, set or workout invalidates any outstanding response.
+    struct RestOffer: Hashable {
+        let review: ATHLTHLiveStrengthReview
+        let restEndsAt: Date
+
+        static let addedSeconds = 30
+
+        init?(snapshot: WatchStrengthSessionSnapshot, kind: Kind) {
+            guard ATHLTHLiveStrengthReview.eligible(snapshot),
+                  snapshot.inputMode != .iPhone,
+                  let deadline = snapshot.restEndsAt else { return nil }
+            review = ATHLTHLiveStrengthReview(workoutID: snapshot.workoutID,
+                exerciseIndex: snapshot.exerciseIndex, setIndex: snapshot.setIndex, kind: kind)
+            restEndsAt = deadline
+        }
+
+        func permitsStart(at now: Date) -> Bool {
+            restEndsAt.timeIntervalSince(now) >= 12
+        }
+
+        func permitsResponse(snapshot: WatchStrengthSessionSnapshot, kind: Kind?, at now: Date) -> Bool {
+            review.matches(snapshot) && kind == review.kind && snapshot.inputMode != .iPhone &&
+                snapshot.restEndsAt == restEndsAt && now < restEndsAt
+        }
+    }
+
     static func belowRepTarget(target: Int, load: Double, actualReps: Int?, actualLoad: Double?) -> Bool {
         guard target > 0, load.isFinite, load > 0,
               let reps = actualReps, reps > 0, let weight = actualLoad,

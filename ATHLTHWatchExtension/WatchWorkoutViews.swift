@@ -607,7 +607,8 @@ struct WatchActiveWorkoutView: View {
                         allowsExtendRest: snapshot.inputMode != .iPhone,
                         nextSetNumber: snapshot.setIndex + 1,
                         totalSetCount: snapshot.setCount,
-                        coachReview: workoutManager.liveStrengthCoachReview
+                        coachReview: workoutManager.liveStrengthCoachReview,
+                        restOffer: workoutManager.liveStrengthRestOffer
                     )
                 }
                 .padding(
@@ -2695,6 +2696,16 @@ private struct WatchStrengthRestView: View {
     var nextSetNumber: Int? = nil
     var totalSetCount: Int? = nil
     var coachReview: ATHLTHLiveStrengthReview.Kind? = nil
+    var restOffer: ATHLTHLiveStrengthReview.RestOffer? = nil
+    @EnvironmentObject private var workout: WatchWorkoutManager
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.isLuminanceReduced) private var luminanceReduced
+    @AppStorage(WatchMotionPreferences.enabledKey) private var motionEnabled = false
+    @AppStorage(WatchMotionPreferences.handsFreeKey) private var handsFree = false
+    @AppStorage(WatchMotionPreferences.headAnswersKey) private var headAnswers = false
+    @AppStorage(WatchMotionPreferences.voiceKey) private var motionVoice = ATHLTHRepMotionVoiceLevel.minimal.rawValue
+    @State private var armedPrompt: UUID?
+    @State private var gestureOffer: ATHLTHLiveStrengthReview.RestOffer?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -2758,13 +2769,22 @@ private struct WatchStrengthRestView: View {
                     HStack(spacing: 7) {
                         if allowsExtendRest {
                             Button {
-                                onAdd()
+                                if let prompt = armedPrompt, let offer = gestureOffer {
+                                    armedPrompt = nil
+                                    gestureOffer = nil
+                                    workout.acceptLiveRestOffer(offer, prompt: prompt)
+                                } else {
+                                    onAdd()
+                                }
                             } label: {
                                 Text("+30 s")
                                     .font(.system(size: 11, weight: .bold))
                                     .frame(maxWidth: .infinity, minHeight: 32)
                             }
                             .buttonStyle(WatchStrengthRestButtonStyle(primary: false))
+                            .handGestureShortcut(.primaryAction, isEnabled:
+                                motionEnabled && handsFree && armedPrompt != nil &&
+                                remaining > 0 && scenePhase == .active && !luminanceReduced)
                         }
 
                         Button {
@@ -2799,7 +2819,7 @@ private struct WatchStrengthRestView: View {
                         }
                         .buttonStyle(WatchStrengthRestButtonStyle(primary: true))
                         // Never shorten a prescribed rest via an accidental gesture.
-                        .handGestureShortcut(.primaryAction, isEnabled: remaining <= 0)
+                        .handGestureShortcut(.primaryAction, isEnabled: remaining <= 0 && armedPrompt == nil)
                     }
                 } else {
                     Text(ATHLTHLocalization.choose(
@@ -2822,11 +2842,78 @@ private struct WatchStrengthRestView: View {
                     .allowsHitTesting(false)
             }
         }
+        .task(id: restOffer) {
+            guard let offer = restOffer else { return }
+            await runRestOffer(offer)
+        }
     }
 
     private func durationText(_ duration: TimeInterval) -> String {
         let total = max(Int(duration.rounded(.up)), 0)
         return String(format: "%02d:%02d", total / 60, total % 60)
+    }
+
+    @MainActor private func runRestOffer(_ offer: ATHLTHLiveStrengthReview.RestOffer) async {
+        guard allowsExtendRest, scenePhase == .active, !luminanceReduced,
+              !(motionEnabled && motionVoice == ATHLTHRepMotionVoiceLevel.off.rawValue),
+              workout.liveRestOfferIsCurrent(offer) else { return }
+        let doubleTap = motionEnabled && handsFree
+        let owner = workout.motionHeadOwnerID
+        let route = WatchHeadGestureSampler.routeUID
+        let calibration = (motionEnabled && headAnswers)
+            ? owner.flatMap { id in route.flatMap { WatchHeadGestureSampler.calibration(owner: id, route: $0) } }
+            : nil
+        func valid() -> Bool {
+            !Task.isCancelled && scenePhase == .active && !luminanceReduced &&
+                workout.liveRestOfferIsCurrent(offer) &&
+                workout.motionHeadOwnerID == owner &&
+                !(motionEnabled && motionVoice == ATHLTHRepMotionVoiceLevel.off.rawValue)
+        }
+        // A set-complete cue may still be speaking. Try briefly, then leave
+        // the ordinary rest card alone instead of delaying a question.
+        var token: UUID?
+        for _ in 0..<12 {
+            guard valid(), offer.permitsStart(at: Date()) else { return }
+            token = workout.speakLiveRestOffer(offer, headAnswers: calibration != nil, doubleTap: doubleTap)
+            if token != nil { break }
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+        }
+        guard let prompt = token else { return }
+        defer {
+            armedPrompt = nil
+            gestureOffer = nil
+            workout.cancelLiveRestOffer(prompt)
+        }
+        let speechDeadline = ProcessInfo.processInfo.systemUptime + 12
+        while valid() && ProcessInfo.processInfo.systemUptime < speechDeadline {
+            if workout.motionHeadQuestionFinished(prompt) { break }
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+        }
+        guard valid(), workout.motionHeadQuestionFinished(prompt) else { return }
+        if doubleTap && motionEnabled && handsFree {
+            gestureOffer = offer
+            armedPrompt = prompt
+        }
+        if let calibration, motionEnabled, headAnswers, WatchHeadGestureSampler.routeUID == route {
+            let response = await WatchHeadGestureSampler.listen(window: calibration.responseWindow()) {
+                valid() && motionEnabled && headAnswers &&
+                    WatchHeadGestureSampler.routeUID == route && workout.motionHeadQuestionFinished(prompt)
+            }
+            guard valid(), workout.motionHeadQuestionFinished(prompt),
+                  motionEnabled, headAnswers, WatchHeadGestureSampler.routeUID == route else { return }
+            if response?.answer == .yes {
+                workout.acceptLiveRestOffer(offer, prompt: prompt)
+            }
+            // A shake, ambiguous movement or timeout has no side effects.
+            return
+        }
+        guard doubleTap else { return }
+        let responseDeadline = ProcessInfo.processInfo.systemUptime + 6
+        while valid(), motionEnabled, handsFree, armedPrompt == prompt,
+              workout.motionHeadQuestionFinished(prompt),
+              ProcessInfo.processInfo.systemUptime < responseDeadline {
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+        }
     }
 }
 

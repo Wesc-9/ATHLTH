@@ -520,6 +520,69 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
     /// Existing rest state and journal only; no additional timer, network or
     /// audio route. Read-only suggestions also work after offline confirmation.
+    private var offeredLiveRestReviews = Set<ATHLTHLiveStrengthReview>()
+    private var offeredLiveRestWorkoutID: UUID?
+    private var liveRestQuestion: (offer: ATHLTHLiveStrengthReview.RestOffer, prompt: UUID)?
+
+    var liveStrengthRestOffer: ATHLTHLiveStrengthReview.RestOffer? {
+        guard let snapshot = strengthSession, let review = liveStrengthCoachReview else { return nil }
+        return ATHLTHLiveStrengthReview.RestOffer(snapshot: snapshot, kind: review)
+    }
+
+    func liveRestOfferIsCurrent(_ offer: ATHLTHLiveStrengthReview.RestOffer) -> Bool {
+        guard state == .running, audioCoachConfiguration.enabled, !coachSpeechPaused,
+              !strengthActionPending, let snapshot = strengthSession,
+              motionHeadOwnerID != nil else { return false }
+        return offer.permitsResponse(snapshot: snapshot, kind: liveStrengthCoachReview, at: Date())
+    }
+
+    /// Share the existing speech-completion token with Motion. Respect the
+    /// voice owner; do not seize the AirPods or duplicate iPhone speech.
+    func speakLiveRestOffer(_ offer: ATHLTHLiveStrengthReview.RestOffer,
+                            headAnswers: Bool, doubleTap: Bool) -> UUID? {
+        guard liveRestOfferIsCurrent(offer), offer.permitsStart(at: Date()),
+              shouldSpeakLocally(priority: .routineCoach),
+              motionHeadQuestion == nil, !speechSynthesizer.isSpeaking,
+              audioCoachActivationTask == nil else { return nil }
+        if offeredLiveRestWorkoutID != offer.review.workoutID {
+            offeredLiveRestWorkoutID = offer.review.workoutID
+            offeredLiveRestReviews.removeAll()
+        }
+        guard !offeredLiveRestReviews.contains(offer.review) else { return nil }
+
+        let english = headAnswers ? "Add 30 seconds of rest? Nod for yes, shake for no." :
+            doubleTap ? "Add 30 seconds of rest? Double tap to accept." :
+            "Consider 30 more seconds of rest."
+        let norwegian = headAnswers ? "Vil du ha 30 sekunder ekstra pause? Nikk for ja, rist for nei." :
+            doubleTap ? "Vil du ha 30 sekunder ekstra pause? Dobbelttrykk for ja." :
+            "Vurder 30 sekunder ekstra pause."
+        let before = audioCoachActivationGeneration
+        speak(coachPhrase(english: english, norwegian: norwegian), priority: .routineCoach,
+              rememberForReplay: false, deadline: Date().addingTimeInterval(2))
+        guard before != audioCoachActivationGeneration else { return nil }
+        offeredLiveRestReviews.insert(offer.review)
+        let id = UUID()
+        motionCueGeneration = audioCoachActivationGeneration
+        motionHeadQuestion = (id, audioCoachActivationGeneration, nil, false)
+        liveRestQuestion = (offer, id)
+        return id
+    }
+
+    func cancelLiveRestOffer(_ prompt: UUID) {
+        guard liveRestQuestion?.prompt == prompt else { return }
+        liveRestQuestion = nil
+        cancelMotionHeadQuestion(prompt)
+    }
+
+    /// Consume the exact offer before issuing the existing durable add-rest
+    /// command. Both a head response and a hand shortcut use this entry point.
+    func acceptLiveRestOffer(_ offer: ATHLTHLiveStrengthReview.RestOffer, prompt: UUID) {
+        guard let pending = liveRestQuestion, pending.prompt == prompt, pending.offer == offer,
+              liveRestOfferIsCurrent(offer), motionHeadQuestionFinished(prompt) else { return }
+        cancelLiveRestOffer(prompt)
+        addStrengthRest(seconds: ATHLTHLiveStrengthReview.RestOffer.addedSeconds)
+    }
+
     var liveStrengthCoachReview: ATHLTHLiveStrengthReview.Kind? {
         guard audioCoachConfiguration.enabled, state == .running,
               let snapshot = strengthSession, ATHLTHLiveStrengthReview.eligible(snapshot) else { return nil }
