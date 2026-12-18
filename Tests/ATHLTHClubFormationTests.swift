@@ -2,6 +2,19 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHClubFormationTests: XCTestCase {
+    func testOnlyUnadjustedTotalTimeUsesAutomaticHandicap() {
+        XCTAssertEqual(ClubAgreementRules.policy("normal", metric: "time", aggregation: "total"), "handicap")
+        XCTAssertEqual(ClubAgreementRules.policy("cancel", metric: "time", aggregation: "total"), "cancel")
+        XCTAssertEqual(ClubAgreementRules.policy("normal", metric: "time", aggregation: "average"), "normal")
+        XCTAssertEqual(ClubAgreementRules.policy("normal", metric: "distance", aggregation: "total"), "normal")
+    }
+
+    func testClubSeasonTurnsAtOsloMidnight() throws {
+        let instant = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-31T23:00:00Z"))
+        XCTAssertEqual(ClubAgreementRules.season(instant.addingTimeInterval(-1)), 2026)
+        XCTAssertEqual(ClubAgreementRules.season(instant), 2027)
+    }
+
     func testAllSupportedTeamSizesHaveExactlyOneSlotPerAthlete() {
         for count in 2...20 {
             let rows = ATHLTHClubFormation.rows(for: count)

@@ -2870,7 +2870,7 @@ struct ATHLTHClubMatchHubView: View {
                 }
                 Text(shortTeamPolicy == "handicap"
                     ? "Totalsum eller opptjente duellpoeng × avtalt lagstørrelse / faktisk lagstørrelse. Minuspoeng justeres ikke."
-                    : shortTeamPolicy == "normal" ? "Kun bekreftede utøvere teller, uten kompensasjon."
+                     : shortTeamPolicy == "normal" ? "Kun bekreftede utøvere teller. Ved totaltid justeres tiden til avtalt lagstørrelse."
                     : "Begge lag må ha alle avtalte plasser godkjent innen lagfristen.")
                     .font(.footnote)
                 Text("Begge klubber godkjenner frister og regler før påmelding.").font(.footnote)
@@ -3008,7 +3008,7 @@ struct ATHLTHClubMatchHubView: View {
                     p_aggregation: aggregation, p_metric: measurement, p_team_size: size,
                     p_exercise: measurement == "time" || measurement == "distance" ? nil : exercise, p_registration_deadline: registrationDeadline,
                     p_lineup_deadline: lineup, p_selection_mode: selectionMode,
-                    p_short_team_policy: shortTeamPolicy, p_minimum_team_size: shortTeamPolicy == "cancel" ? size : min(size, minimumTeamSize),
+                    p_short_team_policy: ClubAgreementRules.policy(shortTeamPolicy, metric: measurement, aggregation: aggregation), p_minimum_team_size: shortTeamPolicy == "cancel" ? size : min(size, minimumTeamSize),
                     p_yellow_cards: aggregation == "points" && yellowCards, p_captain_double: aggregation == "points" && captainDouble,
                     p_absence_percent: aggregation == "points" ? 0 : absencePercent,
                     p_mvp_points: aggregation == "points" ? mvpPoints : 0,
@@ -3630,6 +3630,7 @@ struct ATHLTHClubRosterView: View {
             ($0.exercise_id == nil || $0.exercise_id == proposal.exerciseID)
         }
     }
+    @State private var signalRevision = UUID()
     private var isLocked: Bool { locks.contains { $0.club_id == clubID } }
     private var editable: Bool { proposal.lineupCloses > Date() && (schedule?.state ?? proposal.scheduleState) != "cancelled" && !isLocked && canSelect && !loading && !busy }
     var body: some View {
@@ -3800,7 +3801,9 @@ struct ATHLTHClubRosterView: View {
             }
             Button("Avbryt", role: .cancel) { lateSwap = nil }
         } message: {
-            Text("Spillerbyttet gjelder kun denne øvelsen. Et allerede koblet Arena-oppgjør avlyses og må opprettes og godkjennes på nytt før start.")
+            Text(canRebuildAfterSwap
+                 ? "Et koblet Arena-oppgjør erstattes automatisk. Motparten må godkjenne og deltakerne må bekrefte på nytt. Hvis opprettelsen feiler, beholdes opprinnelig oppgjør."
+                 : "Et koblet Arena-oppgjør avlyses. En klubbadministrator må opprette et nytt oppgjør som motparten godkjenner før start.")
         }
         .confirmationDialog("Åpne laguttaket på nytt?", isPresented: $showingReopenConfirmation,
                             titleVisibility: .visible) {
@@ -3833,13 +3836,14 @@ struct ATHLTHClubRosterView: View {
         } message: {
             Text("Forslaget erstatter utkastet, men sender ingen invitasjoner før du lagrer.")
         }
-        .task(id: "\(scenePhase)-\(session.profile.userID)-\(link?.tournament_id.uuidString ?? "")") {
+        .modifier(ClubSignalObserver(scope: proposal.id, owner: session.signedIn ? session.profile.userID : nil, revision: $signalRevision))
+        .task(id: "\(scenePhase)-\(session.profile.userID)-\(session.signedIn)-\(signalRevision)") {
             guard scenePhase == .active, session.signedIn else { return }
             while !Task.isCancelled {
                 await refreshResult()
                 guard schedule?.state != "cancelled", (link != nil || (proposal.registrationDeadline != nil && Date() < proposal.endsAt)), result?.state != "completed", result?.state != "invalid",
                       result?.state != "cancelled", result?.state != "incomplete" else { break }
-                do { try await Task.sleep(for: .seconds(Date() < proposal.startsAt ? 30 : 15)) } catch { break }
+                do { try await Task.sleep(for: .seconds(Date() < proposal.startsAt ? 60 : 30)) } catch { break }
             }
         }
         .scrollContentBackground(.hidden)
@@ -4184,15 +4188,23 @@ struct ATHLTHClubRosterView: View {
             if account == session.profile.userID { await reloadReserveConsents() }
         } catch { if account == session.profile.userID { self.error = "Kunne ikke oppdatere reservegodkjenning." } }
     }
+    private var canRebuildAfterSwap: Bool {
+        clubs.contains { $0.id == clubID && groups.canManage($0) }
+    }
     @MainActor private func performLateSwap(_ swap: ATHLTHClubLateSwap) async {
         guard let clubID, canSelect, isLocked, !busy, proposal.startsAt > Date() else { return }
         let account = session.profile.userID
         busy = true; defer { busy = false }
         do {
-            try await SupabaseEnvironment.client.rpc("arena_substitute_club_reserve",
-                params: ATHLTHClubLateSwapParams(p_match: proposal.id,p_club: clubID,p_outgoing: swap.outgoing,p_incoming: swap.incoming)).execute()
+            let params = ATHLTHClubLateSwapParams(p_match: proposal.id, p_club: clubID,
+                p_outgoing: swap.outgoing, p_incoming: swap.incoming)
+            if canRebuildAfterSwap {
+                try await SupabaseEnvironment.client.rpc("arena_club_swap_and_prepare", params: params).execute()
+            } else {
+                try await SupabaseEnvironment.client.rpc("arena_substitute_club_reserve", params: params).execute()
+            }
             if account == session.profile.userID { await reload() }
-        } catch { if account == session.profile.userID { self.error = "Kunne ikke bytte. Reserven må ha godtatt reserveplass, kapteinen må flyttes først, og øvelsen må ikke ha startet." } }
+        } catch { if account == session.profile.userID { self.error = "Kunne ikke bekrefte byttet. Oppdater laget og kontroller samtykke, kaptein, Arena-invitasjoner og startfrist." } }
     }
     @MainActor private func loadReserves() async {
         guard let clubID, canSelect else { reserves = []; return }
@@ -4660,7 +4672,7 @@ struct ATHLTHClubSeasonOverview: View {
     @EnvironmentObject private var groups: CommunityGroupStore
     @EnvironmentObject private var session: AppSessionStore
     @State private var club: UUID?
-    @State private var year = Calendar.current.component(.year, from: Date())
+    @State private var year = ClubAgreementRules.season(Date())
     @State private var history: [ATHLTHClubSeasonResult] = []
     @State private var loading = false
     @State private var failed = false
@@ -4679,7 +4691,7 @@ struct ATHLTHClubSeasonOverview: View {
                     }
                     Spacer()
                     Picker("Sesong", selection: $year) {
-                        ForEach((2026...max(2026, Calendar.current.component(.year, from: Date()))).reversed(), id: \.self) { y in
+                        ForEach((2026...max(2026, ClubAgreementRules.season(Date()))).reversed(), id: \.self) { y in
                             Text(String(y)).tag(y)
                         }
                     }
@@ -4809,7 +4821,8 @@ private struct ATHLTHClubSpectatorView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var snapshot: ATHLTHClubSpectatorSnapshot?
     @State private var failed = false
-    private var taskKey: String { session.profile.userID.uuidString + "|" + String(describing: scenePhase) }
+    @State private var signalRevision = UUID()
+    private var taskKey: String { "\(session.profile.userID)|\(session.signedIn)|\(scenePhase)|\(signalRevision)" }
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
@@ -4838,12 +4851,13 @@ private struct ATHLTHClubSpectatorView: View {
         .navigationTitle("Liveoversikt")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: session.profile.userID) { _, _ in snapshot = nil; failed = false }
+        .modifier(ClubSignalObserver(scope: proposal.id, owner: session.signedIn && snapshot?.revealed != true ? session.profile.userID : nil, revision: $signalRevision))
         .task(id: taskKey) {
             guard scenePhase == .active, session.signedIn else { return }
             while !Task.isCancelled {
                 await reload()
                 if snapshot?.revealed == true || ["cancelled","invalid","incomplete"].contains(snapshot?.state ?? "") { break }
-                do { try await Task.sleep(for: .seconds(10)) } catch { break }
+                do { try await Task.sleep(for: .seconds(25)) } catch { break }
             }
         }
         .refreshable { await reload() }
@@ -4913,7 +4927,7 @@ struct ATHLTHClubPlayerStatisticsView: View {
     @EnvironmentObject private var groups: CommunityGroupStore
     @EnvironmentObject private var session: AppSessionStore
     @State private var club: UUID?
-    @State private var year = Calendar.current.component(.year, from: Date())
+    @State private var year = ClubAgreementRules.season(Date())
     @State private var rows: [ATHLTHClubPlayerStat] = []
     @State private var failed = false
     @State private var loading = false
@@ -4931,7 +4945,7 @@ struct ATHLTHClubPlayerStatisticsView: View {
                     }
                     Spacer()
                     Picker("Sesong", selection: $year) {
-                        ForEach((2026...max(2026,Calendar.current.component(.year,from: Date()))).reversed(), id: \.self) { y in Text(String(y)).tag(y) }
+                        ForEach((2026...max(2026,ClubAgreementRules.season(Date()))).reversed(), id: \.self) { y in Text(String(y)).tag(y) }
                     }
                 }.padding(12).athlthPlanCard()
                 Text("Kun fullførte klubbøvelser i valgt sesong. Totalpoeng er duellpoeng med kapteinsbonus, MVP, handicap og eventuelle minuspoeng. Råmålinger summeres ikke som poeng.")
@@ -5005,6 +5019,7 @@ private struct ATHLTHClubSeriesSummary: Decodable, Equatable {
 }
 private struct ATHLTHClubSeriesRoundResult: Identifiable, Decodable, Equatable {
     let id: UUID
+    let change: ClubRoundRequest?
     let state: String
     let winner: String?
     let home_score: Double?
@@ -5014,15 +5029,21 @@ private struct ATHLTHClubSeriesSummaryParams: Encodable { let p_series: UUID }
 private struct ATHLTHClubSeriesOverview: View {
     let seriesID: UUID
     let rounds: [ATHLTHClubMatchProposal]
+    @EnvironmentObject private var groups: CommunityGroupStore
+    @State private var updatedRounds: [ATHLTHClubMatchProposal]?
+    @State private var editingRound: ATHLTHClubMatchProposal?
+    @State private var loadToken = UUID()
+    private var fixtures: [ATHLTHClubMatchProposal] { updatedRounds ?? rounds }
     @EnvironmentObject private var session: AppSessionStore
     @Environment(\.scenePhase) private var scenePhase
     @State private var summary: ATHLTHClubSeriesSummary?
     @State private var failed = false
-    private var taskKey: String { session.profile.userID.uuidString + "|" + String(describing: scenePhase) }
+    @State private var signalRevision = UUID()
+    private var taskKey: String { "\(session.profile.userID)|\(session.signedIn)|\(scenePhase)|\(signalRevision)" }
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
-                if let first = rounds.first {
+                if let first = fixtures.first {
                     Text(first.seriesTitle ?? first.title).font(.system(.largeTitle,design: .serif).weight(.semibold))
                         .foregroundStyle(ATHLTHPlanDesign.ink)
                     if let summary {
@@ -5038,15 +5059,17 @@ private struct ATHLTHClubSeriesOverview: View {
                                 Text(summary.home == summary.away ? "Uavgjort" :
                                      (summary.home > summary.away ? first.challengerName : first.opponentName) + " vant oppgjøret")
                                     .font(.headline).foregroundStyle(ATHLTHPlanDesign.accentInk)
-                            } else if summary.cancelled > 0 {
-                                Text("\(summary.cancelled) avlyst · ingen samlet vinner kåres før alle runder er fullført.")
-                                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        } else if summary.total == 0 {
+                            Text("Alle rundene er strøket. Ingen vinner kåres.")
+                        } else if summary.cancelled > 0 {
+                            Text("\(summary.cancelled) avlyst · avtal ny tid, ny øvelse eller stryk runden.")
+                                .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                             }
                             Text("Rundeseier 1 p · uavgjort ½ p. Ulike måleenheter summeres ikke.")
                                 .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         }.padding(16).athlthPlanCard()
                     }
-                    ForEach(rounds) { round in
+                    ForEach(fixtures) { round in
                         let result = summary?.rounds.first { $0.id == round.id }
                         VStack(alignment: .leading, spacing: 7) {
                             Text("RUNDE \(round.roundNumber ?? 1)").font(.caption2.weight(.semibold))
@@ -5057,15 +5080,27 @@ private struct ATHLTHClubSeriesOverview: View {
                                      away.formatted(.number.precision(.fractionLength(0...2))))
                                     .font(.title2.weight(.semibold)).monospacedDigit()
                                 Text(ATHLTHClubScoringRule.label(round.aggregation, metric: round.metric)).font(.caption)
+                            } else if result?.state == "omitted" {
+                                Label("Strøket av begge klubber", systemImage: "minus.circle")
+                            } else if result?.state == "cancelled" {
+                                Label(result?.change == nil ? "Avlyst" : "Avlyst · forslag venter på svar", systemImage: "calendar.badge.exclamationmark")
+                                if groups.groups.contains(where: {
+                                    ($0.id == round.challengerClubID || $0.id == round.opponentClubID) && groups.canManage($0)
+                                }) {
+                                    Button(result?.change == nil ? "Foreslå endring" : "Vis forslag") { editingRound = round }
+                                        .buttonStyle(.bordered)
+                                }
                             } else {
-                                Label(result?.state == "cancelled" ? "Avlyst" : "Motstanderens resultat skjult", systemImage: "lock")
+                                Label("Motstanderens resultat skjult", systemImage: "lock")
                                     .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                             }
-                            NavigationLink { ATHLTHClubSpectatorView(proposal: round) } label: {
-                                Label("Se liveoversikt", systemImage: "dot.radiowaves.left.and.right").frame(minHeight: 44)
-                            }
-                            NavigationLink { ATHLTHClubRosterView(proposal: round) } label: {
-                                Label("Lagformasjon", systemImage: "person.3").frame(minHeight: 44)
+                            if result?.state != "omitted" && result?.state != "cancelled" {
+                                NavigationLink { ATHLTHClubSpectatorView(proposal: round) } label: {
+                                    Label("Se liveoversikt", systemImage: "dot.radiowaves.left.and.right").frame(minHeight: 44)
+                                }
+                                NavigationLink { ATHLTHClubRosterView(proposal: round) } label: {
+                                    Label("Lagformasjon", systemImage: "person.3").frame(minHeight: 44)
+                                }
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(14).athlthPlanCard()
                     }
@@ -5075,15 +5110,19 @@ private struct ATHLTHClubSeriesOverview: View {
             }.padding(16).frame(maxWidth: 820).frame(maxWidth: .infinity)
         }.background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
         .navigationTitle("Klubboppgjør").navigationBarTitleDisplayMode(.inline)
-        .onChange(of: session.profile.userID) { _, _ in summary = nil }
+        .sheet(item: $editingRound) { round in
+            ClubRoundEditor(round: round, request: summary?.rounds.first(where: { $0.id == round.id })?.change) {
+                await reload()
+            }
+        }
+        .onChange(of: session.profile.userID) { _, _ in summary = nil; updatedRounds = nil; editingRound = nil }
+        .modifier(ClubSignalObserver(scope: seriesID, owner: session.signedIn && summary?.final != true ? session.profile.userID : nil, revision: $signalRevision))
         .task(id: taskKey) {
             guard scenePhase == .active, session.signedIn else { return }
             while !Task.isCancelled {
                 await reload()
-                if let summary, summary.final ||
-                    (summary.rounds.count == summary.total &&
-                     summary.rounds.allSatisfy({ ["completed","cancelled","invalid","incomplete"].contains($0.state) })) { break }
-                do { try await Task.sleep(for: .seconds(20)) } catch { break }
+                if let summary, summary.final || summary.total == 0 { break }
+                do { try await Task.sleep(for: .seconds(45)) } catch { break }
             }
         }.refreshable { await reload() }
     }
@@ -5097,15 +5136,26 @@ private struct ATHLTHClubSeriesOverview: View {
     }
     @MainActor private func reload() async {
         let account = session.profile.userID
-        guard session.signedIn else { summary = nil; return }
+        let token = UUID()
+        loadToken = token
+        guard session.signedIn else { summary = nil; updatedRounds = nil; return }
         do {
             let data: ATHLTHClubSeriesSummary = try await SupabaseEnvironment.client
                 .rpc("arena_club_series_summary",params: ATHLTHClubSeriesSummaryParams(p_series: seriesID)).execute().value
-            if !Task.isCancelled, account == session.profile.userID {
+            let ids = data.rounds.map(\.id)
+            if ids != fixtures.map(\.id) {
+                let fresh: [ATHLTHClubMatchProposal] = try await SupabaseEnvironment.client
+                    .from("arena_club_match_proposals").select(ATHLTHClubMatchProposal.selectionColumns)
+                    .eq("series_id", value: seriesID).order("round_number").execute().value
+                guard !Task.isCancelled, token == loadToken, account == session.profile.userID else { return }
+                guard fresh.map(\.id) == ids else { failed = true; return }
+                updatedRounds = fresh
+            }
+            if !Task.isCancelled, token == loadToken, account == session.profile.userID {
                 if summary != data { summary = data }
                 if failed { failed = false }
             }
-        } catch { if !Task.isCancelled, account == session.profile.userID { summary = nil; failed = true } }
+        } catch { if !Task.isCancelled, token == loadToken, account == session.profile.userID { summary = nil; failed = true } }
     }
 }
 
@@ -5291,6 +5341,198 @@ struct ATHLTHClubArenaOverviewCard: View {
         } catch {
             guard !Task.isCancelled, account == session.profile.userID else { return }
             fixtures = []; loadedAccount = nil; failed = true
+        }
+    }
+}
+
+
+enum ClubAgreementRules {
+    static func season(_ date: Date) -> Int {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Oslo") ?? .gmt
+        return calendar.component(.year, from: date)
+    }
+
+    static func policy(_ selected: String, metric: String, aggregation: String) -> String {
+        selected == "normal" && metric == "time" && aggregation == "total" ? "handicap" : selected
+    }
+}
+
+// Realtime only invalidates a view. Never consume a player's score from a broadcast.
+private struct ClubSignalObserver: ViewModifier {
+    let scope: UUID
+    let owner: UUID?
+    @Binding var revision: UUID
+    @Environment(\.scenePhase) private var phase
+    @State private var pending: UUID?
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: "\(scope)|\(owner?.uuidString ?? "")|\(phase)") {
+                guard phase == .active, let owner else { return }
+                let client = SupabaseEnvironment.client
+                while !Task.isCancelled, client.auth.currentUser?.id == owner {
+                    if ATHLTHNetworkAvailability.permitsNetworkAttempt {
+                        let channel = client.channel("club-refresh-\(scope)-\(UUID())")
+                        let changes = channel.postgresChange(AnyAction.self, schema: "public",
+                            table: "arena_club_signals", filter: "scope_id=eq.\(scope.uuidString.lowercased())")
+                        do {
+                            try await channel.subscribeWithError()
+                            if !Task.isCancelled {
+                                for await _ in changes {
+                                    guard !Task.isCancelled, client.auth.currentUser?.id == owner else { break }
+                                    pending = UUID()
+                                }
+                            }
+                        } catch { /* The view keeps its fallback timer. */ }
+                        await channel.unsubscribe()
+                    }
+                    do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                }
+            }
+            .task(id: pending) {
+                guard let pending, phase == .active else { return }
+                do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+                guard !Task.isCancelled, phase == .active else { return }
+                revision = pending
+            }
+    }
+}
+
+private struct ClubRoundRequest: Decodable, Equatable {
+    let id: UUID
+    let side: UUID
+    let action: String
+    let label: String?
+    let registration: Double?
+    let lineup: Double?
+    let starts: Double?
+    let ends: Double?
+    let mine: Bool
+}
+
+private struct ClubChangeParameters: Encodable {
+    let p_match: UUID
+    let p_club: UUID
+    let p_action: String
+    let p_details: [String: String]
+}
+
+private struct ClubRoundEditor: View {
+    let round: ATHLTHClubMatchProposal
+    let request: ClubRoundRequest?
+    let refresh: @MainActor () async -> Void
+    @EnvironmentObject private var groups: CommunityGroupStore
+    @EnvironmentObject private var session: AppSessionStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var action = "postpone"
+    @State private var registration = Date().addingTimeInterval(86400)
+    @State private var lineup = Date().addingTimeInterval(129600)
+    @State private var start = Date().addingTimeInterval(172800)
+    @State private var exercise: UUID?
+    @State private var template: UUID?
+    @State private var busy = false
+    @State private var failure: String?
+    private var clubs: [CommunityGroupRecord] {
+        groups.groups.filter { ($0.id == round.challengerClubID || $0.id == round.opponentClubID) && groups.canManage($0) }
+    }
+    private var cardio: Bool { round.arenaTemplateID != nil }
+    private var valid: Bool {
+        if action == "omit" { return true }
+        guard Date() < registration, registration < lineup, lineup < start else { return false }
+        if action == "postpone" { return true }
+        return cardio ? template != nil && template != round.arenaTemplateID :
+            exercise != nil && exercise != round.exerciseID
+    }
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section(round.title) {
+                    Text(ATHLTHClubScoringRule.label(round.aggregation, metric: round.metric))
+                    if let request {
+                        Text(request.action == "omit" ? "Stryk runden" : request.action == "replace" ? "Erstatt øvelsen" : "Utsett runden")
+                            .font(.headline)
+                        if let label = request.label { Text(label) }
+                        if let value = request.registration { dateLine("Påmeldingsfrist", value) }
+                        if let value = request.lineup { dateLine("Lagfrist", value) }
+                        if let value = request.starts { dateLine("Start", value) }
+                        if let value = request.ends { dateLine("Slutt", value) }
+                    } else {
+                        Picker("Endring", selection: $action) {
+                            Text("Utsett runden").tag("postpone")
+                            Text("Erstatt øvelsen").tag("replace")
+                            Text("Stryk runden").tag("omit")
+                        }
+                        if action == "replace" {
+                            ATHLTHClubMeasurementSelection(metric: round.metric, exercise: $exercise,
+                                template: $template, weightReps: .constant(round.weightReps ?? 1),
+                                weightBasis: .constant(round.weightBasis ?? "totalKilograms"))
+                        }
+                        if action != "omit" {
+                            DatePicker("Påmeldingsfrist", selection: $registration, in: Date()...)
+                            DatePicker("Lagfrist", selection: $lineup, in: registration...)
+                            DatePicker("Start", selection: $start, in: lineup...)
+                            dateLine("Slutt", start.addingTimeInterval(round.endsAt.timeIntervalSince(round.startsAt)).timeIntervalSince1970)
+                        }
+                    }
+                    Text((request?.action ?? action) == "omit"
+                        ? "Runden tas ut av resultatet når begge klubber har godkjent. Minst én runde må være fullført for å kåre en vinner."
+                        : "Ny påmelding og nytt laguttak kreves. Målemetode og varighet beholdes. Ved ulik lagstørrelse justeres samlet tid automatisk.")
+                        .font(.footnote)
+                }
+                ForEach(clubs) { club in
+                    Section(club.name) {
+                        if let request {
+                            if request.side == club.id {
+                                Button("Trekk forslaget", role: .destructive) { submit("withdraw", club.id) }
+                            } else if !request.mine {
+                                Button("Godkjenn endringen") { submit("approve", club.id) }
+                                Button("Avslå", role: .destructive) { submit("reject", club.id) }
+                            } else { Text("En annen administrator må godkjenne.") }
+                        } else {
+                            Button("Send forslag til motparten") { submit(action, club.id) }.disabled(!valid)
+                        }
+                    }
+                }
+                if let failure { Text(failure).foregroundStyle(.red) }
+                if busy { ProgressView() }
+            }
+            .disabled(busy)
+            .interactiveDismissDisabled(busy)
+            .navigationTitle("Endre avlyst runde")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Lukk") { dismiss() }.disabled(busy) }
+        }
+        .onChange(of: session.profile.userID) { _, _ in dismiss() }
+    }
+    private func dateLine(_ label: String, _ seconds: Double) -> some View {
+        LabeledContent(label, value: Date(timeIntervalSince1970: seconds).formatted(date: .abbreviated, time: .shortened))
+    }
+    private func submit(_ decision: String, _ club: UUID) {
+        guard !busy, session.signedIn else { return }
+        let owner = session.profile.userID
+        var details: [String: String] = [:]
+        if let request { details["request"] = request.id.uuidString }
+        else if decision != "omit" {
+            let formatter = ISO8601DateFormatter()
+            details["registration"] = formatter.string(from: registration)
+            details["lineup"] = formatter.string(from: lineup)
+            details["start"] = formatter.string(from: start)
+            details["target"] = (cardio ? template : exercise)?.uuidString
+        }
+        let params = ClubChangeParameters(p_match: round.id, p_club: club, p_action: decision, p_details: details)
+        busy = true
+        Task { @MainActor in
+            defer { busy = false }
+            guard session.profile.userID == owner, SupabaseEnvironment.client.auth.currentUser?.id == owner else { return }
+            do {
+                try await SupabaseEnvironment.client.rpc("arena_club_round_change", params: params).execute()
+                guard session.profile.userID == owner else { return }
+                await refresh()
+                dismiss()
+            } catch {
+                failure = "Kunne ikke endre runden. Kontroller frister og overlapp, eller åpne forslaget på nytt."
+            }
         }
     }
 }
