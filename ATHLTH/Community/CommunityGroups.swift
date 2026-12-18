@@ -1331,6 +1331,10 @@ struct CommunityGroupActivityRecord:
 }
 
 enum ClubChatReadPolicy {
+    static func receiptIDs(_ messages: [CommunityGroupMessageRecord], owner: UUID, acknowledge: Bool) -> [UUID] {
+        messages.compactMap { acknowledge || $0.senderID == owner ? $0.id : nil }
+    }
+
     static func mayAcknowledge(visible: Date?, latest: Date?) -> Bool {
         guard let visible else { return false }
         return latest.map { $0 <= visible } ?? true
@@ -2607,7 +2611,7 @@ final class CommunityGroupStore: ObservableObject {
     }
 
     func refresh(force: Bool = false) async {
-        if currentUserID == nil || lastClubRefreshOwner != currentUserID {
+        if currentUserID == nil || (lastClubRefreshOwner != currentUserID && activeClubRefresh?.owner != currentUserID) {
             chatOwners.removeAll()
             chatRequests.removeAll()
             messagesByGroup = [:]
@@ -8546,16 +8550,23 @@ struct CommunityGroupDetailView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .task(id: activeChatOwner.map { owner in
-                    [owner, group.id] + messages.filter { $0.senderID == owner }.map(\.id)
+                    [owner, group.id] + messages.map(\.id)
                 }) {
                     guard let owner = activeChatOwner else { groupReadReceipts = [:]; return }
-                    let ids = messages.filter { $0.senderID == owner }.map(\.id)
-                    guard !ids.isEmpty else { groupReadReceipts = [:]; return }
+                    let ownIDs = ClubChatReadPolicy.receiptIDs(messages, owner: owner, acknowledge: false)
+                    // The initial RPC also marks incoming messages as read.
+                    // Subsequent polls only need receipts for our outgoing messages.
+                    var acknowledge = true
                     while !Task.isCancelled, activeChatOwner == owner {
+                        let ids = acknowledge ? ClubChatReadPolicy.receiptIDs(messages, owner: owner, acknowledge: true) : ownIDs
+                        guard !ids.isEmpty else { groupReadReceipts = [:]; return }
                         if ATHLTHNetworkAvailability.permitsNetworkAttempt,
-                           let result = try? await groupReceiptService.groupReadReceipts(kind: "club", messageIDs: ids) {
+                           let result = try? await groupReceiptService.groupReadReceipts(
+                               kind: "club", messageIDs: ids, markRead: acknowledge) {
                             guard !Task.isCancelled, activeChatOwner == owner else { return }
+                            acknowledge = false
                             if result != groupReadReceipts { groupReadReceipts = result }
+                            if ownIDs.isEmpty { return }
                         }
                         do { try await Task.sleep(for: .seconds(15)) } catch { return }
                     }
