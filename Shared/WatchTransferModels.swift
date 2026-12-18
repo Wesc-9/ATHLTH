@@ -547,6 +547,11 @@ struct WatchAudioCoachConfiguration: Codable, Hashable {
 
     // Strength-specific Audio Coach cues. Optional fields keep older queued
     // Watch payloads and persisted configurations backwards compatible.
+    /// Explicit opt-in for adaptive advice, independent of routine announcements.
+    /// Missing on older saved templates and Watch payloads means off.
+    var strengthLiveSuggestionsEnabled: Bool? = nil
+    var shouldOfferStrengthLiveSuggestions: Bool { strengthLiveSuggestionsEnabled == true }
+
     var announceStrengthSetComplete: Bool? = nil
     var announceStrengthRestStarted: Bool? = nil
     var announceStrengthRestCountdown: Bool? = nil

@@ -52,6 +52,27 @@ struct ATHLTHAudioCoachGlobalEditorView: View {
                     }
                     .pickerStyle(.segmented)
                     .accessibilityIdentifier("athlth-coach-editor-mode")
+                    if standardActivity?.includesStrength == true {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Toggle(ATHLTHLocalization.choose(english: "Live Coach suggestions", norwegian: "Live Coach-forslag"),
+                                   isOn: Binding(
+                                    get: { draft.strengthCues?.shouldOfferLiveSuggestions == true },
+                                    set: { enabled in
+                                        var cues = draft.strengthCues ?? StrengthAudioCoachConfiguration()
+                                        cues.liveSuggestionsEnabled = enabled
+                                        draft.strengthCues = cues
+                                    }))
+                                .tint(ATHLTHPlanDesign.accentInk)
+                                .accessibilityIdentifier("athlth-live-coach-default-toggle")
+                            Text(ATHLTHLocalization.choose(
+                                english: "Adaptive suggestions during strength training. Voice requires Audio Coach. You can change this for a single workout.",
+                                norwegian: "Tilpassede forslag under styrketrening. Tale krever Audio Coach. Du kan endre dette for hver økt."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(14)
+                        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                    }
                     if simpleMode {
                         ATHLTHBasicAudioCoachView(draft: liveDraft, availability: standardActivity?.availability ?? .global)
                     } else {

@@ -89,6 +89,9 @@ struct StrengthAudioCoachConfiguration:
     var duckOtherAudio = true
     var muteOtherAudio: Bool? = nil
 
+    var liveSuggestionsEnabled: Bool? = nil
+    var shouldOfferLiveSuggestions: Bool { liveSuggestionsEnabled == true }
+
     var announceSetComplete = true
     var announceRestStarted = true
     var announceRestCountdown = true
@@ -173,6 +176,7 @@ struct StrengthAudioCoachConfiguration:
             )
         configuration.speechStyle = speechStyle
         configuration.customRules = customStrengthEventRules
+        configuration.strengthLiveSuggestionsEnabled = liveSuggestionsEnabled
 
         configuration
             .announceStrengthSetComplete =
@@ -229,6 +233,7 @@ struct StrengthAudioCoachConfiguration:
 
 extension WatchAudioCoachConfiguration {
     mutating func copyStrengthCues(from source: Self) {
+        strengthLiveSuggestionsEnabled = source.strengthLiveSuggestionsEnabled
         announceStrengthSetComplete = source.announceStrengthSetComplete
         announceStrengthRestStarted = source.announceStrengthRestStarted
         announceStrengthRestCountdown = source.announceStrengthRestCountdown
@@ -261,6 +266,7 @@ extension StrengthAudioCoachConfiguration {
         value.speechStyle = source.speechStyle
         value.duckOtherAudio = source.shouldDuckOtherAudio && !source.shouldMuteOtherAudio
         value.muteOtherAudio = source.muteOtherAudio
+        value.liveSuggestionsEnabled = source.strengthLiveSuggestionsEnabled
         value.announceSetComplete = source.announceStrengthSetComplete ?? false
         value.announceRestStarted = source.announceStrengthRestStarted ?? false
         value.announceRestCountdown = source.announceStrengthRestCountdown ?? false

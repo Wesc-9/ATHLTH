@@ -1478,7 +1478,7 @@ struct WatchActiveWorkoutView: View {
                 .buttonStyle(.bordered)
             }
 
-            if workoutManager.audioCoachConfigured {
+            if workoutManager.audioCoachConfigured || workoutManager.kind == .strength {
                 NavigationLink {
                     WatchAudioCoachLiveSettingsView(
                         workoutManager: workoutManager
@@ -2967,6 +2967,19 @@ struct WatchAudioCoachLiveSettingsView: View {
                 ))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
+            }
+
+            if workoutManager.kind == .strength {
+                Section {
+                    Toggle(ATHLTHLocalization.choose(english: "Live Coach suggestions", norwegian: "Live Coach-forslag"),
+                           isOn: optionalBoolBinding(\.strengthLiveSuggestionsEnabled, defaultValue: false))
+                        .accessibilityIdentifier("athlth-watch-live-coach-session-toggle")
+                    Text(ATHLTHLocalization.choose(
+                        english: "Only this workout. Voice requires Audio Coach.",
+                        norwegian: "Kun denne økten. Tale krever Audio Coach."))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             if configuration.enabled {

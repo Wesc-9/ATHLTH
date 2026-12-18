@@ -525,12 +525,14 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     private var liveRestQuestion: (offer: ATHLTHLiveStrengthReview.RestOffer, prompt: UUID)?
 
     var liveStrengthRestOffer: ATHLTHLiveStrengthReview.RestOffer? {
-        guard let snapshot = strengthSession, let review = liveStrengthCoachReview else { return nil }
+        guard audioCoachConfiguration.enabled, !coachSpeechPaused,
+              let snapshot = strengthSession, let review = liveStrengthCoachReview else { return nil }
         return ATHLTHLiveStrengthReview.RestOffer(snapshot: snapshot, kind: review)
     }
 
     func liveRestOfferIsCurrent(_ offer: ATHLTHLiveStrengthReview.RestOffer) -> Bool {
-        guard state == .running, audioCoachConfiguration.enabled, !coachSpeechPaused,
+        guard state == .running, audioCoachConfiguration.enabled,
+              audioCoachConfiguration.shouldOfferStrengthLiveSuggestions, !coachSpeechPaused,
               !strengthActionPending, let snapshot = strengthSession,
               motionHeadOwnerID != nil, shouldSpeakLocally(priority: .routineCoach) else { return false }
         return offer.permitsResponse(snapshot: snapshot, kind: liveStrengthCoachReview, at: Date())
@@ -584,7 +586,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     }
 
     var liveStrengthCoachReview: ATHLTHLiveStrengthReview.Kind? {
-        guard audioCoachConfiguration.enabled, state == .running,
+        guard audioCoachConfiguration.shouldOfferStrengthLiveSuggestions, state == .running,
               let snapshot = strengthSession, ATHLTHLiveStrengthReview.eligible(snapshot) else { return nil }
         if let review = snapshot.liveCoachReview, review.matches(snapshot) { return review.kind }
         return ATHLTHLiveStrengthReview.fromConfirmedCommands(snapshot, journal: strengthCommandJournal)?.kind
@@ -793,6 +795,10 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         // Durable and immediate WatchConnectivity copies can arrive after
         // start. Identical configuration must not reset trigger deadlines.
         if isActive, effective == audioCoachConfiguration { return }
+        if (!effective.shouldOfferStrengthLiveSuggestions || !effective.enabled),
+           let question = liveRestQuestion {
+            cancelLiveRestOffer(question.prompt)
+        }
         publish {
             self.audioCoachConfiguration = effective
         }
@@ -857,6 +863,10 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
            effective.outputPreference == nil,
            (kind == .running || kind == .walking || kind == .strength) {
             effective.outputPreference = .automatic
+        }
+        if (!effective.shouldOfferStrengthLiveSuggestions || !effective.enabled),
+           let question = liveRestQuestion {
+            cancelLiveRestOffer(question.prompt)
         }
         publish {
             self.audioCoachConfiguration = effective

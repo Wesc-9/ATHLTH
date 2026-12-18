@@ -1605,6 +1605,11 @@ struct StrengthAudioCoachSettingsView: View {
     var simpleMode = false
     @State private var showingVoiceChoices = false
 
+    private var liveSuggestionsBinding: Binding<Bool> {
+        Binding(get: { configuration.shouldOfferLiveSuggestions },
+                set: { configuration.liveSuggestionsEnabled = $0 })
+    }
+
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
     }
@@ -1616,6 +1621,8 @@ struct StrengthAudioCoachSettingsView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         VStack(alignment: .leading, spacing: 16) {
                             Toggle("Audio Coach", isOn: $configuration.enabled).font(.title3.weight(.semibold))
+                            Toggle(tr("Live Coach suggestions", "Live Coach-forslag"), isOn: liveSuggestionsBinding)
+                                .accessibilityIdentifier("athlth-live-coach-session-toggle")
                             if configuration.enabled {
                                 Divider()
                                 Text(tr("What do you want to hear?", "Hva vil du høre?")).font(.headline)
@@ -1644,6 +1651,12 @@ struct StrengthAudioCoachSettingsView: View {
                 Section {
                     Toggle("Audio Coach", isOn: $configuration.enabled)
                         .tint(ATHLTHTheme.premiumGold)
+                    Toggle(tr("Live Coach suggestions", "Live Coach-forslag"), isOn: liveSuggestionsBinding)
+                        .tint(ATHLTHTheme.premiumGold)
+                        .accessibilityIdentifier("athlth-live-coach-session-toggle")
+                    Text(tr("Suggestions can be turned off without turning off normal cues. Voice requires Audio Coach.",
+                            "Forslag kan slås av uten å slå av vanlige beskjeder. Tale krever Audio Coach."))
+                        .font(.caption).foregroundStyle(.secondary)
                 } footer: {
                     Text(tr(
                         "These controls are available only for strength workouts, including supersets, circuits, EMOM, AMRAP and drop sets. Other sports keep their own Audio Coach options.",

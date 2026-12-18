@@ -984,6 +984,16 @@ struct ActiveStrengthWorkoutView: View {
                             )
                             Spacer(minLength: 0)
                         }
+                    } else if workout.captureDevice == .iPhone {
+                        Button {
+                            showingStrengthAudioCoachSettings = true
+                        } label: {
+                            Label(ATHLTHLocalization.choose(english: "Coach settings", norwegian: "Coach-innstillinger"),
+                                  systemImage: "slider.horizontal.3")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, 14)
@@ -3063,7 +3073,7 @@ struct ActiveStrengthWorkoutView: View {
                 } else if strength.isResting {
                     // Quiet, read-only recommendation. Never interrupt rest,
                     // mutate the prescription or speak unsolicited advice.
-                    if workout.advancedConfiguration?.audioCoach.enabled == true,
+                    if workout.advancedConfiguration?.audioCoach.shouldOfferLiveSuggestions == true,
                        let next = strength.currentSet,
                        ATHLTHCoachStrengthComparableHistory.shouldReviewLiveLoad(exercise, next: next) ||
                         ATHLTHCoachStrengthComparableHistory.shouldReviewLiveMachineEffort(exercise, next: next) {
