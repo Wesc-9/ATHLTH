@@ -210,6 +210,8 @@ enum ATHLTHPlanDraftValidator {
             if block.durationSeconds.map({ !$0.isFinite || $0 < 0 || ($0 == 0 && block.kind != .rest) || $0 > 21600 }) == true ||
                 block.distanceMeters.map({ !$0.isFinite || $0 <= 0 }) == true ||
                 block.targetWeightKilograms.map({ !$0.isFinite || $0 < 0 }) == true ||
+                block.targetResistanceLevel.map({ !(1...10).contains($0) || block.kind != .exercise ||
+                    block.targetWeightKilograms != nil || block.exerciseSnapshot?.isCardioResistanceMachine != true }) == true ||
                 block.repetitions.map({ !(1...1000).contains($0) }) == true ||
                 block.setCount.map({ !(1...30).contains($0) }) == true ||
                 block.groupRounds.map({ !(1...60).contains($0) }) == true ||

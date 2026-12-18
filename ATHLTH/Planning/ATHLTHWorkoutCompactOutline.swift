@@ -608,6 +608,10 @@ struct ATHLTHWorkoutCompactOutlineView: View {
     }
 
     private func coachDetail(_ detail: String, first: WorkoutTemplateBlock?) -> String {
+        if let level = first?.targetResistanceLevel {
+            let label = tr("Resistance", "Motstand")
+            if !detail.contains(label) { return detail + " · " + label + " \(level)/10" }
+        }
         guard showsCoachWeightSuggestions, let first,
               first.kind == .exercise, first.groupID == nil,
               let weight = first.targetWeightKilograms, weight > 0 else { return detail }

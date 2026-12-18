@@ -206,6 +206,11 @@ enum ATHLTHUnifiedWorkout {
                 )
                 work.exerciseID = exercise.exerciseID
                 work.exerciseSnapshot = exercise.embeddedExercise
+                if exercise.resolvedLoadKind == .resistanceLevel {
+                    work.targetResistanceLevel = target.resistanceLevel ?? exercise.resolvedTargetResistanceLevel
+                    work.targetWeightKilograms = nil
+                    if target.durationSeconds != nil { work.repetitions = nil }
+                }
                 // The single ATHLTH timeline must retain the AI strength
                 // effort target on every set, not only in discarded prose.
                 work.targetEffortRPE = (target.targetRPE ??

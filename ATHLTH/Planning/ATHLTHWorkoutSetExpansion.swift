@@ -56,6 +56,7 @@ enum ATHLTHWorkoutSetExpansion {
                       exercise.notes == first.notes,
                       exercise.targetHeartRateZone == first.targetHeartRateZone,
                       exercise.targetEffortRPE == first.targetEffortRPE,
+                      exercise.targetResistanceLevel == first.targetResistanceLevel,
                       exercise.exerciseSnapshot == first.exerciseSnapshot,
                       sets.count < 20,
                       let seconds = rest.durationSeconds, seconds > 0,
@@ -99,7 +100,7 @@ enum ATHLTHWorkoutSetExpansion {
 
         for index in 0..<repetitions {
             // Use one independently editable strength step per set.
-            let set = WorkoutTemplateBlock(
+            var set = WorkoutTemplateBlock(
                 sequence: steps.count + 1,
                 kind: .exercise,
                 title: block.title,
@@ -114,6 +115,10 @@ enum ATHLTHWorkoutSetExpansion {
                 targetPaceSecondsPerKilometer: block.targetPaceSecondsPerKilometer,
                 targetHeartRateZone: block.targetHeartRateZone
             )
+            set.targetResistanceLevel = block.targetResistanceLevel
+            set.exerciseID = block.exerciseID
+            set.exerciseSnapshot = block.exerciseSnapshot
+            set.targetEffortRPE = block.targetEffortRPE
             steps.append(set)
 
             if index < repetitions - 1 && recovery > 0 {
@@ -156,7 +161,7 @@ enum ATHLTHFreeStrengthRecipePolicy {
             block.exerciseSnapshot == nil && block.groupID == nil &&
             block.groupKind == nil && block.executionGroupID == nil &&
             block.routeID == nil && block.distanceMeters == nil &&
-            block.repetitions == nil && block.targetWeightKilograms == nil &&
+            block.repetitions == nil && block.targetWeightKilograms == nil && block.targetResistanceLevel == nil &&
             block.individualSetTargets == nil && block.setCount == 1 &&
             block.targetEffortRPE == 2 &&
             (block.restBetweenSetsSeconds ?? 0) == 0 &&
@@ -173,6 +178,7 @@ enum ATHLTHFreeStrengthRecipePolicy {
         block.individualSetTargets = nil
         block.restBetweenSetsSeconds = block.resolvedPhase == .warmup ? 0 : nil
         block.targetWeightKilograms = nil
+        block.targetResistanceLevel = nil
         if block.durationSeconds == nil || (block.durationSeconds ?? 0) <= 0 {
             block.durationSeconds = defaultDurationSeconds
         }

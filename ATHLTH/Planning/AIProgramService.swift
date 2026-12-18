@@ -844,7 +844,11 @@ enum ATHLTHUniversalCoachPolicy {
                 !workingIDs.contains($0.id) && $0.difficulty?.lowercased() != "advanced"
         }
         let free = pool.first { $0.sourceIdentifier == ATHLTHFreeStrengthRecipePolicy.sourceSlug }
-        let rower = rowingAvailable ? ATHLTHExerciseReferenceResolver.rowingMachine(in: pool) : nil
+        // Unlike accessory movement choices, rowing may deliberately appear
+        // in both phases using the same identity with distinct prescriptions.
+        let rower = rowingAvailable ? ATHLTHExerciseReferenceResolver.rowingMachine(in: library.filter {
+            $0.exercise.origin == .publicCatalog && $0.exercise.sharedSourceExerciseID == nil
+        }) : nil
         // Only use exact reviewed names from the actual eligible library.
         // A strength rowing movement is never a substitute for an ergometer.
         let upper = patterns.contains("push") || patterns.contains("pull")
@@ -861,6 +865,16 @@ enum ATHLTHUniversalCoachPolicy {
         }.first
         var usedGeneral = false
         return blocks.map { source in
+            if source.resolvedPhase == .main, source.kind == .exercise,
+               let rower, source.exerciseID == rower.id,
+               source.durationSeconds != nil, source.targetResistanceLevel == nil {
+                var work = source
+                // Editable starting suggestion only. An explicit level is
+                // never overwritten, and resistance is not a proxy for RPE.
+                work.targetResistanceLevel = 4
+                work.targetWeightKilograms = nil
+                return work
+            }
             guard source.kind == .note, source.resolvedPhase == .warmup,
                   source.groupID == nil, source.exerciseID == nil,
                   source.exerciseSlug == nil, source.exerciseSnapshot == nil,
@@ -881,6 +895,7 @@ enum ATHLTHUniversalCoachPolicy {
                 block.exerciseID = selected.id
                 block.exerciseSlug = selected.sourceIdentifier
                 block.exerciseSnapshot = selected.exercise.snapshot
+                if selected.id == rower?.id { block.targetResistanceLevel = 2 }
                 block.notes = selected.id == rower?.id
                     ? ATHLTHLocalization.choose(
                         english: "Row easily at a conversational effort. Use light resistance; do not fatigue yourself before the working sets.",

@@ -241,6 +241,8 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
     var repetitions: Int?
     var durationSeconds: TimeInterval?
     var targetWeightKilograms: Double?
+    /// Machine setting, independent of kilograms and perceived effort.
+    var targetResistanceLevel: Int? = nil
     var loadNote: String?
     var notes: String?
     /// Missing in historic templates; assume the main section except rests.
@@ -351,6 +353,7 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
         lhs.repetitions == rhs.repetitions &&
         lhs.durationSeconds == rhs.durationSeconds &&
         lhs.targetWeightKilograms == rhs.targetWeightKilograms &&
+        lhs.targetResistanceLevel == rhs.targetResistanceLevel &&
         lhs.loadNote == rhs.loadNote &&
         lhs.notes == rhs.notes &&
         lhs.phase == rhs.phase &&
@@ -415,6 +418,7 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
         hasher.combine(repetitions)
         hasher.combine(durationSeconds)
         hasher.combine(targetWeightKilograms)
+        hasher.combine(targetResistanceLevel)
         hasher.combine(loadNote)
         hasher.combine(notes)
         hasher.combine(phase)
@@ -487,6 +491,7 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
         case repetitions
         case durationSeconds = "duration_seconds"
         case targetWeightKilograms = "target_weight_kg"
+        case targetResistanceLevel = "target_resistance_level"
         case loadNote = "load_note"
         case notes
         case phase
@@ -584,6 +589,9 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
             }
         }
 
+        if let targetResistanceLevel {
+            parts.append(ATHLTHLocalization.choose(english: "Resistance", norwegian: "Motstand") + " \(targetResistanceLevel)/10")
+        }
         if let targetWeightKilograms,
            targetWeightKilograms >= 0 {
             parts.append(
@@ -743,6 +751,7 @@ extension Array where Element == WorkoutTemplateBlock {
             item.targetPaceMaxSecondsPerKilometer = source.targetPaceMaxSecondsPerKilometer
             item.manuallyAdvance = source.manuallyAdvance
             item.routeID = source.routeID
+            item.targetResistanceLevel = source.targetResistanceLevel
             if let strengthSet {
                 item.repetitions = strengthSet.repetitions ?? source.repetitions
                 item.targetWeightKilograms = strengthSet.weightKilograms ?? source.targetWeightKilograms
@@ -10358,6 +10367,7 @@ struct WorkoutTemplateBuilderView: View {
         replacement.exerciseSlug = entry.sourceIdentifier
         replacement.exerciseSnapshot = entry.exercise.snapshot
         replacement.targetWeightKilograms = nil
+        replacement.targetResistanceLevel = nil
         replacement.loadNote = nil
         replacement.notes = nil
         replacement.targetMovementTempo = nil
@@ -12197,6 +12207,14 @@ struct WorkoutTemplateBuilderView: View {
                 .tint(studioAccent)
                 if blocks[index].durationSeconds != nil {
                     durationEntryEditor(index)
+                }
+                if (block.exerciseSnapshot ?? ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises)?.exercise.snapshot)?.isCardioResistanceMachine == true {
+                    Stepper(value: Binding(
+                        get: { blocks[index].targetResistanceLevel ?? 5 },
+                        set: { blocks[index].targetResistanceLevel = $0; blocks[index].targetWeightKilograms = nil }
+                    ), in: 1...10) {
+                        Text(tr("Resistance", "Motstand") + " · \(blocks[index].targetResistanceLevel ?? 5)/10")
+                    }
                 }
                 if block.groupID == nil {
                     Stepper(value: Binding(

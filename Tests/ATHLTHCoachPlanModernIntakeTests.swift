@@ -383,12 +383,40 @@ final class ATHLTHCoachPlanModernIntakeTests: XCTestCase {
             [general, main], library: [rower], rowingAvailable: true)
         XCTAssertEqual(prepared.first?.exerciseID, rower.id)
         XCTAssertEqual(prepared.first?.durationSeconds, 240)
+        XCTAssertEqual(prepared.first?.targetResistanceLevel, 2)
         XCTAssertNil(prepared.first?.repetitions)
         XCTAssertEqual(prepared.first?.resolvedPhase, .warmup)
         XCTAssertEqual(prepared.last, main)
         let unavailable = ATHLTHUniversalCoachPolicy.executableGeneralStrengthPreparation(
             [general, main], library: [rower], rowingAvailable: false)
         XCTAssertTrue(ATHLTHFreeStrengthRecipePolicy.isPortableCoachWarmup(try XCTUnwrap(unavailable.first)))
+
+        var rowingWork = main
+        rowingWork.exerciseID = rower.id
+        rowingWork.exerciseSlug = rower.sourceIdentifier
+        rowingWork.exerciseSnapshot = rower.exercise.snapshot
+        rowingWork.title = rower.name
+        rowingWork.repetitions = nil
+        rowingWork.durationSeconds = 300
+        rowingWork.targetWeightKilograms = nil
+        rowingWork.targetResistanceLevel = 6
+        rowingWork.targetEffortRPE = 7
+        let both = ATHLTHUniversalCoachPolicy.executableGeneralStrengthPreparation(
+            [general, rowingWork], library: [rower], rowingAvailable: true)
+        XCTAssertEqual(both.map(\.exerciseID), [rower.id, rower.id])
+        XCTAssertEqual(both.map(\.targetResistanceLevel), [2, 6])
+        XCTAssertEqual(both.map(\.targetEffortRPE), [2, 7])
+        XCTAssertEqual(both.expandedForExecution().map(\.targetResistanceLevel), [2, 6])
+        let decoded = try JSONDecoder().decode([WorkoutTemplateBlock].self, from: JSONEncoder().encode(both))
+        XCTAssertEqual(decoded.map(\.targetResistanceLevel), [2, 6])
+        let logs = StrengthWorkoutStore.strengthExerciseLogsFromBlocks(decoded)
+        XCTAssertEqual(logs.map { $0.sets.first?.plannedResistanceLevel }, [2, 6])
+        XCTAssertTrue(logs.allSatisfy { $0.sets.first?.resolvedLoadKind == .resistanceLevel })
+        XCTAssertTrue(logs.allSatisfy { $0.sets.first?.plannedWeightKilograms == nil })
+        XCTAssertTrue(ATHLTHPlanDraftValidator.nativeBlockIssues(decoded).isEmpty)
+        var invalid = decoded[1]
+        invalid.targetResistanceLevel = 11
+        XCTAssertTrue(ATHLTHPlanDraftValidator.nativeBlockIssues([invalid]).contains("invalid_native_target"))
     }
 
     func testSingleWorkoutAutomaticPreparationDoesNotInventWarmupWhenAbsent() {

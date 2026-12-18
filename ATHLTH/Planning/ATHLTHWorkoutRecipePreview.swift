@@ -489,6 +489,7 @@ enum ATHLTHSimpleWorkoutOutline {
             a.targetPaceSecondsPerKilometer == b.targetPaceSecondsPerKilometer &&
             a.targetHeartRateZone == b.targetHeartRateZone &&
             a.targetWeightKilograms == b.targetWeightKilograms &&
+            a.targetResistanceLevel == b.targetResistanceLevel &&
             a.treadmillInclinePercent == b.treadmillInclinePercent &&
             a.targetEffortRPE == b.targetEffortRPE &&
             a.targetHeartRatePercentMin == b.targetHeartRatePercentMin &&
@@ -1286,6 +1287,9 @@ struct ATHLTHWorkoutRecipePreview: View {
             result.append(tr("Rest between sets: ", "Pause mellom sett: ") +
                           "\(Int(rest)) " + tr("sec", "sek"))
         }
+        if let level = block.targetResistanceLevel {
+            result.append(tr("Resistance: ", "Motstand: ") + "\(level)/10")
+        }
         if let weight = block.targetWeightKilograms, weight > 0 {
             result.append(tr("Target load: ", "Målvekt: ") + "\(weight) kg")
         }
@@ -1508,15 +1512,24 @@ private struct ATHLTHWorkoutStepEditor: View {
                                 .keyboardType(.numberPad)
                                 .multilineTextAlignment(.trailing)
                         }
-                        HStack {
-                            Text(ATHLTHLocalization.choose(
-                                english: "Personal weight (kg)",
-                                norwegian: "Personlig vekt (kg)"
-                            ))
-                            Spacer()
-                            TextField("—", value: $draft.targetWeightKilograms, format: .number)
-                                .keyboardType(.decimalPad)
-                                .multilineTextAlignment(.trailing)
+                        if draft.exerciseSnapshot?.isCardioResistanceMachine == true {
+                            Stepper(value: Binding(
+                                get: { draft.targetResistanceLevel ?? 5 },
+                                set: { draft.targetResistanceLevel = $0; draft.targetWeightKilograms = nil }
+                            ), in: 1...10) {
+                                Text(ATHLTHLocalization.choose(english: "Resistance", norwegian: "Motstand") + " · \(draft.targetResistanceLevel ?? 5)/10")
+                            }
+                        } else {
+                            HStack {
+                                Text(ATHLTHLocalization.choose(
+                                    english: "Personal weight (kg)",
+                                    norwegian: "Personlig vekt (kg)"
+                                ))
+                                Spacer()
+                                TextField("—", value: $draft.targetWeightKilograms, format: .number)
+                                    .keyboardType(.decimalPad)
+                                    .multilineTextAlignment(.trailing)
+                            }
                         }
                     }
                     if draft.kind == .exercise || draft.kind == .run {
@@ -1705,6 +1718,7 @@ private struct ATHLTHWorkoutStepEditor: View {
                                   !$0.isFinite || !(0...20).contains($0)
                               } ?? false) ||
                               (draft.targetWeightKilograms.map { !$0.isFinite || $0 < 0 } ?? false) ||
+                              (draft.targetResistanceLevel.map { !(1...10).contains($0) } ?? false) ||
                               (draft.setCount.map { !(1...100).contains($0) } ?? false) ||
                               (draft.repetitions.map { !(1...1000).contains($0) } ?? false) ||
                               (draft.targetEffortRPE.map { !(1...10).contains($0) } ?? false) ||
