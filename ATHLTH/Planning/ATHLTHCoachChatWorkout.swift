@@ -516,7 +516,10 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
         } else if text.contains("rygg") || text.contains("back") { intake.focus = .back }
         else if text.contains("bryst") || text.contains("chest") { intake.focus = .chest }
         else if text.contains("skuld") || text.contains("shoulder") { intake.focus = .shoulders }
-        else if text.contains("arm") || text.contains("biceps") || text.contains("triceps") { intake.focus = .arms }
+        // Match arm-training words, not substrings in "oppvarming" or
+        // "warmup"; those are valid modifiers of running/walking requests.
+        else if text.range(of: #"\b(?:arm(?:er|ene|en|trening(?:en)?|økt(?:en)?|muskl(?:er|ene))?|(?:over|under)arm(?:er|ene|en)?|arms|biceps|triceps)\b"#,
+                           options: .regularExpression) != nil { intake.focus = .arms }
         else if ["kjerne", "core", "mage", "abs", "abdominal"].contains(where: { text.contains($0) }) { intake.focus = .core }
         else if ["lår", "bein", "legs", "thigh"].contains(where: { text.contains($0) }) { intake.focus = .legs }
         else if text.contains("løp") || text.contains("spring") || text.contains("jogg") || text.contains("running") { intake.focus = .running }

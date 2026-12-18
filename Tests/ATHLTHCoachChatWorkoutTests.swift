@@ -211,6 +211,27 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertEqual(intake.cardioSetup?.setting, .treadmill)
         XCTAssertEqual(intake.cardioSetup?.distanceKilometers, 5)
         XCTAssertEqual(intake.cardioSetup?.warmup, false)
+        XCTAssertEqual(intake.focus, .running)
+    }
+
+    func testWarmupLanguageDoesNotBecomeArmTraining() {
+        for question in ["Planlegg løping 5 km på tredemølle med oppvarming",
+                         "Plan a running workout 5 km on a treadmill without warmup"] {
+            var intake = ATHLTHCoachChatWorkoutIntake.prefilled(from: question)
+            intake.prepareCardioSetup(from: question)
+            XCTAssertEqual(intake.focus, .running, question)
+            XCTAssertEqual(intake.cardioSetup?.setting, .treadmill, question)
+            XCTAssertEqual(intake.cardioSetup?.distanceKilometers, 5, question)
+            XCTAssertEqual(intake.cardioSetup?.warmup, !question.contains("without"), question)
+        }
+        var walk = ATHLTHCoachChatWorkoutIntake.prefilled(from: "Planlegg gåtur på tredemølle uten oppvarming")
+        walk.prepareCardioSetup(from: "Planlegg gåtur på tredemølle uten oppvarming")
+        XCTAssertEqual(walk.focus, .walking)
+        XCTAssertEqual(walk.cardioSetup?.setting, .treadmill)
+        XCTAssertEqual(walk.cardioSetup?.warmup, false)
+        for question in ["Planlegg armtrening", "Tren armer", "Armøkt", "Arm workout"] {
+            XCTAssertEqual(ATHLTHCoachChatWorkoutIntake.prefilled(from: question).focus, .arms, question)
+        }
     }
 
     @MainActor func testUpcomingEventProtectsTrainingAndDistanceCorrectionPreservesSetting() {

@@ -258,7 +258,7 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         XCTAssertTrue(ATHLTHPlanDraftValidator.nativeBlockIssues([block]).contains("invalid_native_target"))
     }
 
-    func testAutomaticFrequencyUsesEvidenceNotAllAvailableDays() {
+    func testAutomaticFrequencyUsesEvidenceOrReportedRoutineWithinRecoveryLimits() {
         let policy = ATHLTHUniversalCoachPolicy.self
         XCTAssertEqual(policy.automaticWeeklyFrequency(available: 7, recentStrengthDays: 0, recentAerobicSessions: 0), 2)
         XCTAssertEqual(policy.automaticWeeklyFrequency(available: 7, recentStrengthDays: 8, recentAerobicSessions: 0), 3)
@@ -268,7 +268,14 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         XCTAssertEqual(policy.automaticWeeklyFrequency(available: 7, recentStrengthDays: 20, recentAerobicSessions: 0, experience: "beginner"), 3)
         XCTAssertEqual(policy.automaticWeeklyFrequency(available: 7, recentStrengthDays: 20, recentAerobicSessions: 0, sessionMinutes: 100), 3)
         XCTAssertEqual(policy.automaticWeeklyFrequency(available: 7, recentStrengthDays: 20, recentAerobicSessions: 0, reportedWeeklySessions: 2), 2)
-        XCTAssertEqual(policy.automaticWeeklyFrequency(available: 7, recentStrengthDays: 0, recentAerobicSessions: 0, reportedWeeklySessions: 7), 2)
+        // A confirmed current routine can include workouts outside the app.
+        // It sets scheduling frequency, not evidence of exercise capacity.
+        XCTAssertEqual(policy.automaticWeeklyFrequency(available: 7, recentStrengthDays: 0, recentAerobicSessions: 0, reportedWeeklySessions: 5), 5)
+        XCTAssertEqual(policy.automaticWeeklyFrequency(available: 7, recentStrengthDays: 0, recentAerobicSessions: 0, reportedWeeklySessions: 7), 5)
+        XCTAssertEqual(policy.automaticWeeklyFrequency(available: 7, recentStrengthDays: 0, recentAerobicSessions: 0, experience: "beginner", reportedWeeklySessions: 5), 3)
+        XCTAssertEqual(policy.automaticWeeklyFrequency(available: 7, recentStrengthDays: 0, recentAerobicSessions: 0, sessionMinutes: 100, reportedWeeklySessions: 5), 3)
+        XCTAssertEqual(policy.automaticWeeklyFrequency(available: 7, recentStrengthDays: 0, recentAerobicSessions: 0, reportedWeeklySessions: 5, extraRecovery: true), 3)
+        XCTAssertEqual(policy.automaticWeeklyFrequency(available: 3, recentStrengthDays: 0, recentAerobicSessions: 0, reportedWeeklySessions: 5), 3)
         XCTAssertEqual(policy.automaticWeeklyFrequency(available: 7, recentStrengthDays: 20, recentAerobicSessions: 0, extraRecovery: true), 3)
         let spaced = policy.spacedWeekdays(Array(1...7), count: 3).sorted()
         XCTAssertEqual(spaced.count, 3)

@@ -249,7 +249,7 @@ final class ATHLTHCoachPlanModernIntakeTests: XCTestCase {
         XCTAssertEqual(ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation([main], minutes: 0), [main])
     }
 
-    func testSingleWorkoutPreparationReplacesGenericNoteWithLibraryExercise() throws {
+    func testSingleWorkoutPreparationPreservesGeneralAndAddsAdjacentLibraryPractice() throws {
         let id = UUID()
         let movement = ExerciseSnapshot(name: "Bench press", instructions: [],
             primaryMuscles: ["Chest"], equipment: ["Barbell"], imageURL: nil)
@@ -267,13 +267,18 @@ final class ATHLTHCoachPlanModernIntakeTests: XCTestCase {
 
         let prepared = try XCTUnwrap(ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
             [note, main], kind: .strength, include: true, skip: false, maximumMinutes: 15))
-        XCTAssertEqual(prepared.count, 2)
-        XCTAssertEqual(prepared.first?.kind, .exercise)
-        XCTAssertEqual(prepared.first?.resolvedPhase, .warmup)
-        XCTAssertEqual(prepared.first?.exerciseID, id)
-        XCTAssertNil(prepared.first?.targetWeightKilograms)
-        XCTAssertEqual(prepared.first?.targetEffortRPE, 3)
-        XCTAssertEqual(prepared.last, main)
+        XCTAssertEqual(prepared.count, 3)
+        XCTAssertEqual(prepared.first, note)
+        let practice = try XCTUnwrap(prepared.dropFirst().first)
+        XCTAssertEqual(practice.kind, .exercise)
+        XCTAssertEqual(practice.resolvedPhase, .warmup)
+        XCTAssertEqual(practice.exerciseID, id)
+        XCTAssertEqual(practice.exerciseSnapshot, movement)
+        XCTAssertNil(practice.targetWeightKilograms)
+        XCTAssertEqual(practice.targetEffortRPE, 3)
+        XCTAssertEqual(practice.setCount, 1)
+        XCTAssertEqual(prepared.last, ATHLTHWorkoutPhasePlacement.renumbered(main, sequence: 3))
+        XCTAssertLessThanOrEqual(try XCTUnwrap(ATHLTHWorkoutDurationEstimator.previewSeconds(for: prepared)), 900)
         XCTAssertEqual(ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
             prepared, kind: .strength, include: true, skip: false, maximumMinutes: 15), prepared)
 
@@ -298,12 +303,31 @@ final class ATHLTHCoachPlanModernIntakeTests: XCTestCase {
         let main = ATHLTHUniversalCoachPolicy.uniformStrengthBlocks(exercises)
         let prepared = try XCTUnwrap(ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
             main, kind: .strength, include: true, skip: false, maximumMinutes: 25))
-        let warmup = prepared.filter { $0.resolvedPhase == .warmup }
+        let general = prepared.filter { $0.resolvedPhase == .warmup && $0.kind == .note }
+        XCTAssertEqual(general.count, 1)
+        XCTAssertEqual(prepared.first?.kind, .note)
+        XCTAssertGreaterThanOrEqual(general.first?.durationSeconds ?? 0, 60)
+        let warmup = prepared.filter { $0.resolvedPhase == .warmup && $0.kind == .exercise }
         XCTAssertEqual(warmup.map(\.exerciseID), main.filter { $0.kind == .exercise }.map(\.exerciseID))
-        XCTAssertEqual(warmup.map(\.setCount), [2, 1])
+        // Both lifts are prescribed at RPE 8; allow two light practice
+        // sets for each, without taking time away from working-set recovery.
+        XCTAssertEqual(warmup.map(\.setCount), [2, 2])
         XCTAssertTrue(warmup.allSatisfy { $0.targetWeightKilograms == nil && $0.targetEffortRPE == 3 })
+        for index in prepared.indices where prepared[index].kind == .exercise && prepared[index].resolvedPhase == .warmup {
+            XCTAssertTrue(prepared.indices.contains(index + 1))
+            guard prepared.indices.contains(index + 1) else { continue }
+            XCTAssertEqual(prepared[index + 1].resolvedPhase, .main)
+            XCTAssertEqual(prepared[index + 1].exerciseID, prepared[index].exerciseID)
+        }
+        let retainedWork = prepared.filter { $0.resolvedPhase != .warmup }
+            .enumerated().map { ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1) }
+        XCTAssertEqual(retainedWork, main)
         XCTAssertEqual(prepared.filter { $0.resolvedPhase == .main }.map(\.setCount), [3, 3])
         XCTAssertLessThanOrEqual(try XCTUnwrap(ATHLTHWorkoutDurationEstimator.previewSeconds(for: prepared)), 1500)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
+            prepared, kind: .strength, include: true, skip: false, maximumMinutes: 25), prepared)
+        XCTAssertEqual(ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
+            prepared, kind: .strength, include: false, skip: true, maximumMinutes: 25), main)
         XCTAssertNil(ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
             main, kind: .strength, include: true, skip: false, maximumMinutes: 10))
     }
