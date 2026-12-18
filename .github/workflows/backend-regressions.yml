@@ -68,12 +68,16 @@ jobs:
           # runners. Retry only this disposable test-service startup;
           # all actual database/privacy assertions below remain required.
           for attempt in 1 2 3 4; do
-            if supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor; then
+            if supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor 2>&1 | tee "$RUNNER_TEMP/club-db-start.log"; then
               echo "Supabase test database started."
               exit 0
             fi
+            if grep -Eq 'SQLSTATE 42[0-9A-Z]{3}' "$RUNNER_TEMP/club-db-start.log"; then
+              echo "::error::Database migration failed. Check SQL syntax and schema references above."
+              exit 1
+            fi
             if [ "$attempt" -eq 4 ]; then
-              echo "::error::Disposable Supabase startup failed after three attempts."
+              echo "::error::Disposable Supabase startup failed after four attempts."
               exit 1
             fi
             echo "::warning::Transient container registry/start failure; retrying database startup ($attempt/4)."

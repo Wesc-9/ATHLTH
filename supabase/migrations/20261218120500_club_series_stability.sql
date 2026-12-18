@@ -205,9 +205,9 @@ end $$;
 revoke all on function public.arena_club_round_change(uuid,uuid,text,jsonb) from public,anon;
 grant execute on function public.arena_club_round_change(uuid,uuid,text,jsonb) to authenticated;
 create function private.club_series_final(total integer, present integer, finished integer, omitted integer)
-returns boolean language sql immutable strict set search_path='' as $
+returns boolean language sql immutable strict set search_path='' as $$
  select finished>0 and finished+omitted=total and present=total
-$;
+$$;
 revoke all on function private.club_series_final(integer,integer,integer,integer) from public,anon,authenticated;
 create or replace function public.arena_club_series_summary(p_series uuid)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
