@@ -491,7 +491,10 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertEqual(intake.method, .circuit)
         let draft = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries).first)
         let blocks = draft.workout.resolvedWorkoutBlocks
-        let stations = blocks.filter { $0.kind == .exercise }
+        // A timed warm-up can itself be an exercise. Only main exercises are stations.
+        let stations = blocks.filter { $0.kind == .exercise && $0.resolvedPhase == .main }
+        let warmup = try XCTUnwrap(blocks.first { $0.resolvedPhase == .warmup })
+        XCTAssertNil(warmup.groupID)
         XCTAssertEqual(stations.count, 3)
         XCTAssertTrue(stations.allSatisfy { $0.groupKind == .circuit && $0.groupRounds == 2 && $0.targetWeightKilograms == nil })
         XCTAssertTrue(ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(draft.workout, library: entries))
@@ -536,7 +539,7 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         intake.method = .superset
         let paired = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries).first)
         let pairedBlocks = paired.workout.resolvedWorkoutBlocks
-        XCTAssertEqual(pairedBlocks.filter { $0.kind == .exercise }.count, 2)
+        XCTAssertEqual(pairedBlocks.filter { $0.kind == .exercise && $0.resolvedPhase == .main }.count, 2)
         let pairedPlayback = pairedBlocks.expandedForExecution().filter { $0.executionGroupKind == .superset }
         XCTAssertEqual(pairedPlayback.map(\.kind), [.exercise, .exercise, .rest, .exercise, .exercise])
         XCTAssertEqual(pairedPlayback.filter { $0.kind == .rest }.map(\.durationSeconds), [75])
