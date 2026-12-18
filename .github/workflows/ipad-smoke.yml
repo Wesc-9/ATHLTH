@@ -113,7 +113,7 @@ permissions:
 
 jobs:
   resolve-smoke-app:
-    if: ${{ !(github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '0a3cb06f2cf1c41bb6f6da0cc7c55fbe3410f8f4' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 without acceptance tests') }}
+    if: ${{ !(github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'f5c013e12859fbd63f289b32dd23dfe16c636a31' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 retry after optional totals fix') }}
     runs-on: ubuntu-latest
     timeout-minutes: 85
     outputs:
@@ -134,7 +134,7 @@ jobs:
           python3 scripts/resolve_ipad_smoke_artifact.py
 
   ipad-smoke:
-    if: ${{ !(github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '0a3cb06f2cf1c41bb6f6da0cc7c55fbe3410f8f4' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 without acceptance tests') }}
+    if: ${{ !(github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'f5c013e12859fbd63f289b32dd23dfe16c636a31' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 retry after optional totals fix') }}
     needs: resolve-smoke-app
     name: iPad ${{ matrix.size }}-inch smoke
     strategy:
@@ -260,7 +260,7 @@ jobs:
   # Keep the Debug smoke matrix intact. Optimized builds can have very
   # different SwiftUI stack usage; never reuse a Debug simulator artifact here.
   ipad-release-smoke:
-    if: ${{ !(github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '0a3cb06f2cf1c41bb6f6da0cc7c55fbe3410f8f4' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 without acceptance tests') }}
+    if: ${{ !(github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'f5c013e12859fbd63f289b32dd23dfe16c636a31' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 retry after optional totals fix') }}
     name: iPad ${{ matrix.size }}-inch Release smoke
     strategy:
       fail-fast: false

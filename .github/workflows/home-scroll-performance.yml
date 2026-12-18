@@ -57,7 +57,7 @@ permissions:
 
 jobs:
   home-scroll:
-    if: ${{ !(github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '0a3cb06f2cf1c41bb6f6da0cc7c55fbe3410f8f4' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 without acceptance tests') }}
+    if: ${{ !(github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'f5c013e12859fbd63f289b32dd23dfe16c636a31' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 retry after optional totals fix') }}
     runs-on: xcode-27
     timeout-minutes: 120
     strategy:

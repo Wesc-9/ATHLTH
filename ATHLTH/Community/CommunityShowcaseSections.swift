@@ -2426,19 +2426,17 @@ struct CommunityFriendsVsFriendsDetailView: View {
 
             return CommunityMatchupStats(
                 activityPoints: nil,
-                workouts:
-                    Double(
-                        performance
-                            .totalWorkoutCount
-                    ),
-                runningKilometers:
-                    performance
-                        .totalRunningDistanceMeters /
-                    1_000,
-                activeMinutes:
-                    performance
-                        .totalTrainingSeconds /
-                    60,
+                // Missing values are intentionally withheld by the
+                // consent-filtered profile response, not zero workouts.
+                workouts: performance.totalWorkoutCount.flatMap {
+                    $0 >= 0 ? Double($0) : nil
+                },
+                runningKilometers: performance.totalRunningDistanceMeters.flatMap {
+                    $0.isFinite && $0 >= 0 ? $0 / 1_000 : nil
+                },
+                activeMinutes: performance.totalTrainingSeconds.flatMap {
+                    $0.isFinite && $0 >= 0 ? $0 / 60 : nil
+                },
                 strengthWorkouts: nil,
                 personalRecords: nil,
                 challenges: nil
