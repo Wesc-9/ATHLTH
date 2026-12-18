@@ -37,6 +37,44 @@ final class StrengthSkipSetWatchTests: XCTestCase {
         XCTAssertNil(WatchLiveSetCountEdit(protected, to: 4))
     }
 
+    func testOfflineLiveCoachReviewRequiresTwoConfirmedComparableSets() throws {
+        let id = UUID()
+        let workoutID = UUID()
+        let plans = (1...3).map { WatchStrengthSetPlan(setNumber: $0, reps: 10, weightKilograms: 40, restSeconds: 90) }
+        let exercise = WatchStrengthExerciseSummary(index: 0, name: "Press", primaryMuscles: ["Chest"], setCount: 3,
+            libraryExerciseID: id, setPlans: plans)
+        let snapshot = WatchStrengthSessionSnapshot(workoutID: workoutID, title: "Strength",
+            exerciseIndex: 0, exerciseCount: 1, exerciseName: "Press", primaryMuscles: ["Chest"],
+            setIndex: 2, setCount: 3, setNumber: 3, completedSets: 2, totalSets: 3,
+            draftReps: 10, draftWeightKilograms: 40, draftRestSeconds: 90,
+            targetKindRaw: "reps", loadKindRaw: "weightKilograms",
+            isResting: true, restEndsAt: Date().addingTimeInterval(90), currentExerciseComplete: false,
+            hasNextExercise: false, allExercisesComplete: false, updatedAt: Date(),
+            inputMode: .appleWatch, exerciseQueue: [exercise])
+        let commands = (0...1).map { index in
+            WatchStrengthCommand(id: UUID(), workoutID: workoutID, kind: .completeSet, reps: 8,
+                weightKilograms: 40, restSeconds: 90, addRestSeconds: nil, sentAt: Date(),
+                exerciseIndex: 0, setIndex: index, coachExerciseLibraryID: id, coachConfirmedPlan: plans[index])
+        }
+        let decoded = try JSONDecoder().decode([WatchStrengthCommand].self, from: JSONEncoder().encode(commands))
+        let review = try XCTUnwrap(ATHLTHLiveStrengthReview.fromConfirmedCommands(snapshot, journal: decoded))
+        XCTAssertEqual(review.kind, .load)
+        XCTAssertTrue(review.matches(snapshot))
+        XCTAssertNil(ATHLTHLiveStrengthReview.fromConfirmedCommands(snapshot, journal: [commands[0], commands[0]]))
+        var missing = commands
+        missing[1].coachConfirmedPlan = nil
+        XCTAssertNil(ATHLTHLiveStrengthReview.fromConfirmedCommands(snapshot, journal: missing))
+        var stale = snapshot
+        stale.setIndex = 1
+        XCTAssertFalse(review.matches(stale))
+        stale = snapshot
+        stale.isResting = false
+        XCTAssertNil(ATHLTHLiveStrengthReview.fromConfirmedCommands(stale, journal: commands))
+        stale = snapshot
+        stale.followsSharedExecutionOrder = true
+        XCTAssertNil(ATHLTHLiveStrengthReview.fromConfirmedCommands(stale, journal: commands))
+    }
+
     func testOfflineStatusAndRestoredReps() {
         let start = Date()
         let status = WatchWorkoutActivityState(isActive: true, title: nil, updatedAt: start)

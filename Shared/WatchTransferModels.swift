@@ -2001,6 +2001,8 @@ struct WatchStrengthSessionSnapshot: Codable, Hashable {
     var followsSharedExecutionOrder: Bool? = nil
     var nextExecutionLabel: String? = nil
     var coachVerifiedStrengthProgress: ATHLTHCoachVerifiedStrengthProgress? = nil
+    /// Optional authoritative, set-scoped guidance; never a command.
+    var liveCoachReview: ATHLTHLiveStrengthReview? = nil
 
     var currentCoachLoadBasisRaw: String? {
         exerciseQueue?.first(where: { $0.index == exerciseIndex })?
@@ -2258,6 +2260,115 @@ struct WatchStrengthCommand: Codable, Hashable {
     var motionEvidence: ATHLTHRepMotionEvidence? = nil
     // An absolute edit, scoped to the original workout, exercise and open set.
     var setCountEdit: WatchLiveSetCountEdit? = nil
+    // Capture prescription provenance at confirmation, not from a later edit.
+    var coachExerciseLibraryID: UUID? = nil
+    var coachConfirmedPlan: WatchStrengthSetPlan? = nil
+    var coachConfirmedLoadBasis: String? = nil
+}
+
+/// Shared read-only policy. The phone adapts completed journal sets;
+/// Watch adapts durable confirmed commands. No sensor guesses or cloud calls.
+struct ATHLTHLiveStrengthReview: Codable, Hashable {
+    enum Kind: String, Codable, Hashable {
+        case load, machineEffort
+
+        var shortMessage: String {
+            switch self {
+            case .load:
+                return ATHLTHLocalization.choose(english: "Below target twice. Rest longer or reduce load.",
+                    norwegian: "To sett under målet. Vurder mer pause eller lavere vekt.")
+            case .machineEffort:
+                return ATHLTHLocalization.choose(english: "Harder than planned twice. Rest or ease effort.",
+                    norwegian: "To harde drag. Vurder mer pause eller lavere intensitet.")
+            }
+        }
+    }
+
+    var workoutID: UUID
+    var exerciseIndex: Int
+    var setIndex: Int
+    var kind: Kind
+
+    func matches(_ snapshot: WatchStrengthSessionSnapshot) -> Bool {
+        workoutID == snapshot.workoutID && exerciseIndex == snapshot.exerciseIndex &&
+            setIndex == snapshot.setIndex && Self.eligible(snapshot)
+    }
+
+    static func eligible(_ snapshot: WatchStrengthSessionSnapshot) -> Bool {
+        snapshot.isResting && !snapshot.currentExerciseComplete && !snapshot.allExercisesComplete &&
+            snapshot.setIndex >= 2 && snapshot.setIndex < snapshot.setCount &&
+            snapshot.isWarmUp != true && snapshot.isEmbeddedRunningInterval != true &&
+            snapshot.strengthModeRaw == nil && snapshot.requiresCompanionExecutionOrder != true &&
+            snapshot.followsSharedExecutionOrder != true
+    }
+
+    static func belowRepTarget(target: Int, load: Double, actualReps: Int?, actualLoad: Double?) -> Bool {
+        guard target > 0, load.isFinite, load > 0,
+              let reps = actualReps, reps > 0, let weight = actualLoad,
+              weight.isFinite, weight > 0 else { return false }
+        return reps < target && abs(weight - load) <= 0.01
+    }
+
+    static func aboveMachineEffort(target: Double, level: Int, actualRPE: Double?,
+                                   actualLevel: Int?, actualSeconds: Int?) -> Bool {
+        guard target.isFinite, (1...8).contains(target), (1...10).contains(level),
+              actualLevel == level, let seconds = actualSeconds, seconds > 0,
+              let effort = actualRPE, effort.isFinite, (1...10).contains(effort) else { return false }
+        return effort >= target + 2
+    }
+
+    static func fromConfirmedCommands(_ snapshot: WatchStrengthSessionSnapshot,
+                                      journal: [WatchStrengthCommand]) -> Self? {
+        guard eligible(snapshot), snapshot.inputMode != .iPhone,
+              let exercise = snapshot.exerciseQueue?.first(where: { $0.index == snapshot.exerciseIndex }),
+              exercise.strengthGroupID == nil, exercise.strengthGroupStyleRaw == nil,
+              exercise.isEmbeddedRunningInterval != true, (exercise.skippedSets ?? 0) == 0,
+              let identity = exercise.libraryExerciseID, let plans = exercise.setPlans,
+              plans.indices.contains(snapshot.setIndex) else { return nil }
+        let next = plans[snapshot.setIndex]
+        guard next.isWarmUp != true, next.hybridPhaseKind == nil else { return nil }
+        // Only the two immediately preceding slots. Missing, repeated, skipped
+        // or edited provenance is not evidence. Bound work on the rest screen.
+        let indices = [snapshot.setIndex - 2, snapshot.setIndex - 1]
+        var prior: [WatchStrengthCommand] = []
+        for index in indices {
+            guard plans.indices.contains(index) else { return nil }
+            let events = journal.suffix(200).filter {
+                $0.workoutID == snapshot.workoutID && $0.exerciseIndex == snapshot.exerciseIndex &&
+                    $0.setIndex == index &&
+                    ($0.kind == .completeSet || $0.kind == .skipSet || $0.kind == .completeSetWithoutDetails)
+            }
+            guard events.count == 1, let result = events.first, result.kind == .completeSet,
+                  result.isWarmUp != true, result.coachExerciseLibraryID == identity,
+                  result.coachConfirmedLoadBasis == exercise.coachLoadBasisRaw,
+                  result.coachConfirmedPlan == plans[index],
+                  plans[index].isWarmUp != true, plans[index].hybridPhaseKind == nil else { return nil }
+            prior.append(result)
+        }
+        let kind: Kind
+        if snapshot.targetKindRaw == "reps", snapshot.loadKindRaw == "weightKilograms",
+           let reps = next.reps, let weight = next.weightKilograms,
+           abs(snapshot.draftWeightKilograms - weight) <= 0.01,
+           prior.allSatisfy({ result in
+               result.coachConfirmedPlan?.reps == reps &&
+                   result.coachConfirmedPlan?.resistanceLevel == nil &&
+                   belowRepTarget(target: reps, load: weight, actualReps: result.reps, actualLoad: result.weightKilograms)
+           }) {
+            kind = .load
+        } else if snapshot.targetKindRaw == "time", snapshot.loadKindRaw == "resistanceLevel",
+                  let duration = next.durationSeconds, duration > 0,
+                  let level = next.resistanceLevel, snapshot.draftResistanceLevel == level,
+                  let effort = next.targetRPE,
+                  prior.allSatisfy({ result in
+                      result.coachConfirmedPlan?.durationSeconds == duration &&
+                          aboveMachineEffort(target: effort, level: level, actualRPE: result.rpe,
+                              actualLevel: result.resistanceLevel, actualSeconds: result.durationSeconds)
+                  }) {
+            kind = .machineEffort
+        } else { return nil }
+        return Self(workoutID: snapshot.workoutID, exerciseIndex: snapshot.exerciseIndex,
+                    setIndex: snapshot.setIndex, kind: kind)
+    }
 }
 
 /// Recorder-owned event history survives until the full workout result is

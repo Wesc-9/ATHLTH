@@ -417,8 +417,8 @@ enum ATHLTHCoachStrengthComparableHistory {
         }.sorted { $0.setNumber > $1.setNumber }.prefix(2)
         return prior.count == 2 && prior.allSatisfy {
             isComparableWorkingSet($0) && $0.plannedReps == target &&
-                abs(($0.completedWeightKilograms ?? 0) - load) <= 0.01 &&
-                ($0.resolvedCompletedReps ?? 0) < target
+                ATHLTHLiveStrengthReview.belowRepTarget(target: target, load: load,
+                    actualReps: $0.resolvedCompletedReps, actualLoad: $0.completedWeightKilograms)
         }
     }
 
@@ -444,7 +444,8 @@ enum ATHLTHCoachStrengthComparableHistory {
                   set.completedResistanceLevel == level, set.effortSegments?.isEmpty != false,
                   let actual = set.resolvedCompletedDurationSeconds, actual > 0,
                   let rpe = set.rpe, rpe.isFinite, (1...10).contains(rpe) else { return false }
-            return rpe >= effort + 2
+            return ATHLTHLiveStrengthReview.aboveMachineEffort(target: effort, level: level,
+                actualRPE: rpe, actualLevel: set.completedResistanceLevel, actualSeconds: actual)
         }
     }
 

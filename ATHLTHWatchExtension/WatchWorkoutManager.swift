@@ -518,6 +518,15 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     private var strengthCommandJournal:
         [WatchStrengthCommand] = []
 
+    /// Existing rest state and journal only; no additional timer, network or
+    /// audio route. Read-only suggestions also work after offline confirmation.
+    var liveStrengthCoachReview: ATHLTHLiveStrengthReview.Kind? {
+        guard audioCoachConfiguration.enabled, state == .running,
+              let snapshot = strengthSession, ATHLTHLiveStrengthReview.eligible(snapshot) else { return nil }
+        if let review = snapshot.liveCoachReview, review.matches(snapshot) { return review.kind }
+        return ATHLTHLiveStrengthReview.fromConfirmedCommands(snapshot, journal: strengthCommandJournal)?.kind
+    }
+
     private override init() {
         super.init()
         locationManager.delegate = self
@@ -3089,7 +3098,10 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                         snapshot.exerciseIndex,
                     setIndex:
                         snapshot.setIndex,
-                    motionEvidence: confirmedMotionReps.flatMap { motionEvidence?.validated(against: $0) }
+                    motionEvidence: confirmedMotionReps.flatMap { motionEvidence?.validated(against: $0) },
+                    coachExerciseLibraryID: snapshot.exerciseQueue?.first(where: { $0.index == snapshot.exerciseIndex })?.libraryExerciseID,
+                    coachConfirmedPlan: snapshot.exerciseQueue?.first(where: { $0.index == snapshot.exerciseIndex })?.setPlans?.first(where: { $0.setNumber == snapshot.setIndex + 1 }),
+                    coachConfirmedLoadBasis: snapshot.currentCoachLoadBasisRaw
                 )
             )
 

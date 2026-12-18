@@ -606,7 +606,8 @@ struct WatchActiveWorkoutView: View {
                         allowsControls: true,
                         allowsExtendRest: snapshot.inputMode != .iPhone,
                         nextSetNumber: snapshot.setIndex + 1,
-                        totalSetCount: snapshot.setCount
+                        totalSetCount: snapshot.setCount,
+                        coachReview: workoutManager.liveStrengthCoachReview
                     )
                 }
                 .padding(
@@ -2693,6 +2694,7 @@ private struct WatchStrengthRestView: View {
     var allowsExtendRest = true
     var nextSetNumber: Int? = nil
     var totalSetCount: Int? = nil
+    var coachReview: ATHLTHLiveStrengthReview.Kind? = nil
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -2741,6 +2743,15 @@ private struct WatchStrengthRestView: View {
                     ))
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(WatchTheme.textSecondary)
+                }
+
+                if let coachReview {
+                    Label(coachReview.shortMessage, systemImage: "sparkles")
+                        .font(.caption2)
+                        .foregroundStyle(WatchTheme.textSecondary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("athlth-watch-live-coach-review")
                 }
 
                 if allowsControls {
