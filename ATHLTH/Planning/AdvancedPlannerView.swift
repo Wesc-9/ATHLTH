@@ -6440,6 +6440,9 @@ struct SessionEditorView: View {
                             norwegian: "Valgt treningspartner"
                         )) : nil,
                     collaborationPartnerID: isStandalone && onPreparedWorkout == nil && selectedScratchWorkoutType != nil ? selectedPartnerID : nil,
+                    collaborationPartnerProfile: selectedPartnerID.flatMap { id in
+                        social.isMarketplaceCreatorBlocked(id) ? nil : (social.profile(for: id) ?? social.resolvedQuickTrainPartners([id]).first)
+                    },
                     collaborationWorkoutID: isStandalone &&
                         onPreparedWorkout == nil &&
                         selectedPartnerID != nil
