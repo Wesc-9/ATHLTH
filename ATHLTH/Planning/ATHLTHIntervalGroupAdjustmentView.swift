@@ -155,25 +155,19 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(scopedRecovery.map { $0 ? tr("RECOVERY", "PAUSE") : tr("EFFORT", "DRAG") } ?? tr("ADJUST INTERVAL", "JUSTER INTERVALL"))
-                            .font(.caption.weight(.bold))
-                            .tracking(1.5)
-                            .foregroundStyle(bronze)
-                        Text(scopedRecovery.map { $0 ? tr("Edit recoveries", "Rediger pauser") : tr("Edit efforts", "Rediger drag") } ?? tr("Edit the complete interval", "Juster hele intervallen"))
-                            .font(.title2.weight(.semibold))
-                            .foregroundStyle(ink)
-                        Text(settingsOnly ? tr(
-                            "Set the interval structure here. Edit effort and recovery targets from their own cards in the workout.",
-                            "Velg intervallens oppbygging her. Mål for drag og pauser redigeres på de respektive kortene i økten."
+                    ATHLTHWorkoutContentCard(
+                        title: scopedRecovery.map { $0 ? tr("Edit recoveries", "Rediger pauser") : tr("Edit efforts", "Rediger drag") } ?? WorkoutBlockGroupKind.intervals.title,
+                        category: tr("Workout format", "Treningsformat"),
+                        summary: settingsOnly ? tr(
+                            "Edit the interval structure. Effort and recovery targets have their own cards.",
+                            "Rediger intervallens oppbygging. Drag og pauser har egne målkort."
                         ) : scopedRecovery == nil ? tr(
-                            "Set the number of efforts and the recovery after the final effort. Expand a section to apply new shared targets.",
-                            "Velg antall drag og pause etter siste drag. Åpne en del for å endre varighet, fart og andre mål for alle drag eller pauser."
-                        ) : (showsIndividualSteps
-                            ? tr("Edit all steps of this type, or choose an individual step below.", "Rediger alle deløkter av denne typen, eller velg én enkelt nedenfor.")
-                            : tr("Edit all steps of this type.", "Rediger alle deløkter av denne typen.")))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                            "Adjust the number of efforts and the recovery after the final effort.",
+                            "Juster antall drag og pause etter siste drag."
+                        ) : tr("Edit all steps of this type.", "Rediger alle deløkter av denne typen."),
+                        metrics: ATHLTHWorkoutContentMetric.format(.intervals, members: draft)
+                    ) {
+                        ATHLTHWorkoutFormatArtwork(kind: .intervals, size: 88)
                     }
 
                     if scopedRecovery == nil {
@@ -580,6 +574,8 @@ struct ATHLTHIntervalStepTable: View {
 
 struct ATHLTHIntervalIndividualStepEditor: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
+    @EnvironmentObject private var session: AppSessionStore
     @State private var step: WorkoutTemplateBlock
     let recipe: [WorkoutTemplateBlock]
     let onSave: (WorkoutTemplateBlock) -> Void
@@ -603,9 +599,34 @@ struct ATHLTHIntervalIndividualStepEditor: View {
                     Text(tr("Changes apply only to this step.", "Endringene gjelder kun denne deløkten."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Text(ATHLTHWorkoutStepGuidance.detail(for: step, in: recipe).instructions)
-                        .font(.subheadline)
-                        .fixedSize(horizontal: false, vertical: true)
+                    let guidance = ATHLTHWorkoutStepGuidance.detail(for: step, in: recipe)
+                    let route = step.routeID.flatMap { id in session.savedRoutes.first { $0.id == id || $0.sharedSourceRouteID == id } }
+                    ATHLTHWorkoutContentCard(
+                        title: route?.title ?? ATHLTHWorkoutNameSuggestion.displayStepTitle(step),
+                        category: recovery ? tr("Intervals · Recovery", "Intervaller · Pause") : tr("Intervals · Effort", "Intervaller · Drag"),
+                        context: guidance.context,
+                        metrics: ATHLTHWorkoutContentMetric.steps(step, routeDistance: route.map { $0.distanceKilometers * 1_000 },
+                            isRoute: step.routeID != nil, zone: guidance.zone)
+                    ) {
+                        if let route {
+                            ATHLTHWorkoutRouteThumbnail(route: route, size: 88)
+                        } else if step.routeID == nil, let entry = exerciseLibrary.entryForWorkoutArtwork(step) {
+                            ExerciseArtwork(entry: entry, size: 88).equatable()
+                        } else {
+                            Image(systemName: step.routeID != nil ? "map" : step.kind.systemImage)
+                                .font(.title2)
+                                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                                .frame(width: 88, height: 88)
+                                .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 13))
+                        }
+                    }
+                    DisclosureGroup(tr("How to perform", "Slik gjør du øvelsen")) {
+                        Text(guidance.instructions)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .tint(ATHLTHTrainDesign.bronze)
                     ATHLTHIntervalActivityPicker(block: $step, recovery: recovery)
                     if step.kind == .run {
                         ATHLTHPlannedRunStepEditor(block: $step, showsRecoveryActivityPicker: false)
