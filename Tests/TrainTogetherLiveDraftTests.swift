@@ -490,6 +490,32 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
     }
 
     @MainActor
+    func testSharedEditorPreservesOutdoorRouteWithIndoorStrengthOnEveryRevision() {
+        var source = workout(kind: .custom)
+        source.trainTogetherIndoor = false
+        var route = WorkoutTemplateBlock(sequence: 1, kind: .run, title: "Route",
+            exerciseSlug: nil, distanceMeters: 4364, repetitions: nil, durationSeconds: nil,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .main)
+        route.routeID = UUID()
+        route.isIndoor = false
+        var strength = WorkoutTemplateBlock(sequence: 2, kind: .exercise, title: "Squat",
+            exerciseSlug: nil, distanceMeters: nil, repetitions: 10, durationSeconds: nil,
+            targetWeightKilograms: 25, loadNote: nil, notes: nil, phase: .main)
+        strength.isIndoor = true
+        var edited = source
+        edited.routeID = route.routeID
+        edited.trainTogetherIndoor = true
+        edited.workoutBlocks = [route, strength]
+        let merged = TrainTogetherLiveDraftStore.mergingEditorRecipe(edited, into: source)
+        let reopened = TrainTogetherLiveDraftStore.mergingEditorRecipe(merged, into: merged)
+        XCTAssertEqual(reopened.id, source.id)
+        XCTAssertEqual(reopened.routeID, route.routeID)
+        XCTAssertEqual(reopened.workoutBlocks?.map(\.isIndoor), [false, true])
+        XCTAssertEqual(reopened.workoutBlocks?.last?.targetWeightKilograms, 25)
+        XCTAssertEqual(reopened.trainTogetherIndoor, false)
+    }
+
+    @MainActor
     func testSharedEditorPreservesInvitationIdentityAndDate() {
         var original = workout(kind: .running)
         original.scheduledStart = Date(timeIntervalSince1970: 1_800_000_000)
