@@ -12106,7 +12106,10 @@ struct WorkoutTemplateBuilderView: View {
         let librarySummary = entry.flatMap { exerciseLibrary.localizedExerciseSummary($0) }
         let title = route?.title ?? localizedBlockTitle(block)
         let category = isRoute ? tr("Route", "Rute") : block.groupKind?.title ?? tr("Exercise", "Øvelse")
-        let muscle = block.kind == .exercise ? (entry?.bodyPart).map { exerciseLibrary.localizedBodyPartTitle($0) } : nil
+        let primaryMuscles = entry?.exercise.primaryMuscles.map { exerciseLibrary.localizedBodyPartTitle($0) } ?? []
+        let muscle = block.kind == .exercise
+            ? (primaryMuscles.isEmpty ? (entry?.bodyPart).map { exerciseLibrary.localizedBodyPartTitle($0) } : primaryMuscles.joined(separator: " · "))
+            : nil
         let equipment = block.kind == .exercise ? entry?.exercise.equipment.map { exerciseLibrary.localizedEquipmentTitle($0) }.joined(separator: " · ") : nil
         return VStack(alignment: .leading, spacing: 10) {
             ATHLTHWorkoutContentCard(
@@ -12190,7 +12193,8 @@ struct WorkoutTemplateBuilderView: View {
                     },
                     environmentLocked: usesDirectTrainTogetherSetup && containsExplicitRoute,
                      headerArtwork: combinesRunHeader ? AnyView(blockArtwork(block, size: 68).accessibilityHidden(true)) : nil,
-                    headerGuidance: combinesRunHeader && block.routeID == nil ? AnyView(compactExerciseInformation(block, showsExerciseIdentity: false)) : nil
+                    headerGuidance: combinesRunHeader && block.routeID == nil ? AnyView(compactExerciseInformation(block, showsExerciseIdentity: false)) : nil,
+                    showsSummaryIdentity: summaryHeader
                 )
             case .exercise:
                 Toggle(
