@@ -402,7 +402,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
     var showsCoachWeightSuggestions = false
     var keepsPreparationSeparate = false
     var showsOverviewHeading = true
-    var showsIndividualSetTargetsInline = false
+    var expandsStrengthSetsInline = false
     var changedStepIndices: Set<Int> = []
 
     private struct ExerciseSelection: Identifiable {
@@ -414,6 +414,8 @@ struct ATHLTHWorkoutCompactOutlineView: View {
 
     @State private var inspectedItem: ATHLTHBasicFormatProjection.Item?
     @State private var expandedFormats: Set<UUID> = []
+    @State private var expandedStrengthItems: Set<Int> = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var outlineMemo = ATHLTHProjectionMemo<ATHLTHBasicFormatProjection.CacheKey, [ATHLTHBasicFormatProjection.Item]>()
 
     private var ink: Color { ATHLTHPlanDesign.ink }
@@ -510,12 +512,21 @@ struct ATHLTHWorkoutCompactOutlineView: View {
         let members = portion(item)
         let strengthFormat = members.first?.groupKind?.isStrengthGroup == true
         let group = members.first?.groupID
-        let expanded = group.map { expandedFormats.contains($0) } ?? false
+        let expandsSets = expandsStrengthSetsInline && group == nil &&
+            members.first?.kind == .exercise &&
+            members.first.map { !ATHLTHFreeStrengthRecipePolicy.isFreeStrength($0) && !$0.isRestOrActiveRecovery } == true
+        let expanded = expandsSets ? expandedStrengthItems.contains(item.id) :
+            (group.map { expandedFormats.contains($0) } ?? false)
         let changed = (item.id..<(item.id + item.representedSteps)).contains { changedStepIndices.contains($0) }
         return VStack(alignment: .leading, spacing: 8) {
             Button {
-                if let group {
-                    withAnimation(.easeInOut(duration: 0.18)) {
+                if expandsSets {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
+                        if expanded { expandedStrengthItems.remove(item.id) }
+                        else { expandedStrengthItems.insert(item.id) }
+                    }
+                } else if let group {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                         if expanded { expandedFormats.remove(group) }
                         else { expandedFormats.insert(group) }
                     }
@@ -555,9 +566,12 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                                 .font(.caption)
                                 .foregroundStyle(muted)
                         }
-                        if showsIndividualSetTargetsInline, let first = members.first,
-                           first.kind == .exercise, first.individualSetTargets?.isEmpty == false {
-                            individualSetSummary(first)
+                        if expandsSets, let first = members.first,
+                           first.individualSetTargets?.isEmpty == false {
+                            Text(individualSetsHeadline(first))
+                                .font(.caption)
+                                .foregroundStyle(muted)
+                                .fixedSize(horizontal: false, vertical: true)
                         } else if !item.detail.isEmpty {
                             Text(coachDetail(item.detail, first: members.first))
                                 .italic(changed)
@@ -567,14 +581,17 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                         }
                     }
                     Spacer(minLength: 4)
-                    Image(systemName: group == nil ? "chevron.right" : (expanded ? "chevron.up" : "chevron.down"))
+                    Image(systemName: group != nil || expandsSets
+                          ? (expanded ? "chevron.up" : "chevron.down") : "chevron.right")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(tint)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if members.first?.groupKind != nil {
+            if expandsSets && expanded {
+                readOnlyStrengthTimeline(members, item: item)
+            } else if members.first?.groupKind != nil {
                 if expanded {
                     Divider()
                     ForEach(ATHLTHWorkoutSelectionOverview.rows(for: members)) { row in
@@ -605,51 +622,101 @@ struct ATHLTHWorkoutCompactOutlineView: View {
             .background(ATHLTHPlanDesign.selectedSurface.opacity(0.35),
                         in: RoundedRectangle(cornerRadius: 14))
             .contentShape(Rectangle())
-        .accessibilityHint(opensLibraryExerciseDetails && members.first?.kind == .exercise && !strengthFormat
-            ? tr("Show exercise details", "Vis øvelsesdetaljer")
-            : tr("Show detailed workout timeline", "Vis detaljert tidslinje"))
+        .accessibilityHint(expandsSets
+            ? tr("Expand or collapse sets and rests", "Vis eller skjul sett og pauser")
+            : (opensLibraryExerciseDetails && members.first?.kind == .exercise && !strengthFormat
+               ? tr("Show exercise details", "Vis øvelsesdetaljer")
+               : tr("Show detailed workout timeline", "Vis detaljert tidslinje")))
         .accessibilityIdentifier("athlth-workout-outline-item-\(item.id)")
     }
 
-    private func individualSetSummary(_ block: WorkoutTemplateBlock) -> some View {
-        let targets = ATHLTHWorkoutSetExpansion.targets(for: block)
-        let reps = targets.map { target in
-            target.repetitions.map { String($0) } ?? "–"
-        }.joined(separator: " · ")
-        let facts = individualSetFacts(block)
-        return VStack(alignment: .leading, spacing: 3) {
-            Text(tr("\(targets.count) sets · reps per set", "\(targets.count) sett · reps per sett"))
-                .font(.caption.weight(.medium))
-                .foregroundStyle(muted)
-            Text(reps)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(ink)
-                .fixedSize(horizontal: false, vertical: true)
-            if !facts.isEmpty {
-                Text(facts)
-                    .font(.caption2)
-                    .foregroundStyle(muted)
-                    .fixedSize(horizontal: false, vertical: true)
+    private func individualSetsHeadline(_ block: WorkoutTemplateBlock) -> String {
+        let count = ATHLTHWorkoutSetExpansion.targets(for: block).count
+        var facts = [tr("\(count) sets", "\(count) sett"),
+                     tr("Individual reps", "Individuelle reps")]
+        if let rpe = block.targetEffortRPE { facts.append("RPE \(rpe)/10") }
+        if let rir = block.targetRepsInReserve { facts.append("RIR \(rir)") }
+        if let estimate = ATHLTHWorkoutDurationEstimator.previewSeconds(for: [block]) {
+            facts.append("~" + ATHLTHWorkoutDurationEstimator.conciseDuration(estimate))
+        }
+        return facts.joined(separator: " · ")
+    }
+
+    private func readOnlyStrengthTimeline(
+        _ members: [WorkoutTemplateBlock], item: ATHLTHBasicFormatProjection.Item
+    ) -> some View {
+        let rows = ATHLTHWorkoutSetExpansion.readOnlyTimeline(for: members)
+        return VStack(alignment: .leading, spacing: 5) {
+            ForEach(rows) { row in
+                readOnlySetRow(row)
             }
-            if let notes = block.notes, !notes.isEmpty {
+            if let notes = members.first?.notes, !notes.isEmpty {
                 Text(notes)
                     .font(.caption2)
                     .foregroundStyle(muted)
                     .fixedSize(horizontal: false, vertical: true)
-                    .lineLimit(3)
+                    .padding(.vertical, 3)
+            }
+            if let first = members.first, opensLibraryExerciseDetails {
+                Button {
+                    inspectedGroupExercise = ExerciseSelection(block: first)
+                } label: {
+                    Label(tr("Exercise details", "Om øvelsen"), systemImage: "info.circle")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(tint)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .buttonStyle(.plain)
             }
         }
+        .padding(.leading, 8)
+        .accessibilityIdentifier("athlth-plan-strength-sets-\(item.id)")
     }
 
-    private func individualSetFacts(_ block: WorkoutTemplateBlock) -> String {
+    private func readOnlySetRow(_ row: ATHLTHWorkoutSetExpansion.ReadOnlyRow) -> some View {
+        let pause = row.block.isRestOrActiveRecovery
+        let title = row.setNumber.map {
+            tr("Set \($0)/\(row.totalSets)", "Sett \($0)/\(row.totalSets)")
+        } ?? (pause ? tr("Rest", "Pause") : row.block.title)
+        return HStack(spacing: 8) {
+            Image(systemName: pause ? (row.block.isActiveRecovery ? "figure.walk" : "pause.fill") : row.block.kind.systemImage)
+                .font(.system(size: pause ? 12 : 15, weight: .medium))
+                .foregroundStyle(pause ? muted : ink)
+                .frame(width: 22)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.caption.weight(pause ? .medium : .semibold))
+                .foregroundStyle(pause ? muted : ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Text(readOnlySetTarget(row.block))
+                .font(.caption.monospacedDigit().weight(.medium))
+                .foregroundStyle(ink)
+                .multilineTextAlignment(.trailing)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 10)
+        .frame(minHeight: pause ? 40 : 44)
+        .background(ATHLTHPlanDesign.selectedSurface.opacity(pause ? 0.65 : 0.20),
+                    in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func readOnlySetTarget(_ block: WorkoutTemplateBlock) -> String {
         var facts: [String] = []
-        if let rest = block.restBetweenSetsSeconds, rest > 0 {
-            facts.append(tr("Rest", "Pause") + " " + ATHLTHWorkoutDurationEstimator.conciseDuration(rest))
+        if let seconds = block.durationSeconds, seconds.isFinite, seconds > 0 {
+            facts.append(ATHLTHWorkoutDurationEstimator.conciseDuration(seconds))
+        } else if let reps = block.repetitions, reps > 0 {
+            if let upper = block.targetRepetitionsMaximum, upper > reps {
+                facts.append("\(reps)–\(upper) reps")
+            } else {
+                facts.append("\(reps) reps")
+            }
         }
-        if let rir = block.targetRepsInReserve {
-            facts.append("RIR \(rir)")
+        if block.kind == .exercise, let weight = block.targetWeightKilograms {
+            facts.append(weight.formatted(.number.precision(.fractionLength(0...1))) + " kg")
         }
-        return facts.joined(separator: " · ")
+        return facts.isEmpty ? (block.targetText ?? "–") : facts.joined(separator: " · ")
     }
 
     private func coachDetail(_ detail: String, first: WorkoutTemplateBlock?) -> String {

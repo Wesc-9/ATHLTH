@@ -37,6 +37,31 @@ final class ATHLTHWorkoutSetExpansionTests: XCTestCase {
         )
     }
 
+    func testReadOnlyDropdownShowsExactSetsAndBetweenSetPauses() {
+        var block = WorkoutTemplateBlock(
+            sequence: 1, kind: .exercise, title: "Bench press",
+            exerciseSlug: "bench-press", distanceMeters: nil, repetitions: 8,
+            durationSeconds: nil, targetWeightKilograms: nil,
+            loadNote: nil, notes: nil, phase: .main
+        )
+        block.setCount = 3
+        block.restBetweenSetsSeconds = 120
+        block.individualSetTargets = [
+            .init(repetitions: 8, weightKilograms: 40),
+            .init(repetitions: 6, weightKilograms: 45),
+            .init(repetitions: 4, weightKilograms: 50)
+        ]
+        let rows = ATHLTHWorkoutSetExpansion.readOnlyTimeline(for: [block])
+        XCTAssertEqual(rows.map { $0.block.kind }, [.exercise, .rest, .exercise, .rest, .exercise])
+        XCTAssertEqual(rows.compactMap(\.setNumber), [1, 2, 3])
+        XCTAssertTrue(rows.allSatisfy { $0.totalSets == 3 })
+        XCTAssertEqual(rows.filter { $0.setNumber != nil }.compactMap { $0.block.repetitions }, [8, 6, 4])
+        XCTAssertEqual(rows.filter { $0.setNumber != nil }.compactMap { $0.block.targetWeightKilograms }, [40, 45, 50])
+        XCTAssertEqual(rows.filter { $0.block.kind == .rest }.compactMap { $0.block.durationSeconds }, [120, 120])
+        XCTAssertEqual(rows.last?.setNumber, 3)
+        XCTAssertEqual(block.individualSetTargets?.count, 3)
+    }
+
     func testSingleSetIsNotExpanded() {
         let original = WorkoutTemplateBlock(
             sequence: 1, kind: .exercise,

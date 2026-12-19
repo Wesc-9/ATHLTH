@@ -5,6 +5,28 @@ import Foundation
 /// executable exercise steps and explicit recovery blocks.
 enum ATHLTHWorkoutSetExpansion {
 
+    /// Read-only rows use the same execution recipe as the player.
+    /// A view cannot invent an extra pause after the final set.
+    struct ReadOnlyRow: Identifiable {
+        let id: Int
+        let block: WorkoutTemplateBlock
+        let setNumber: Int?
+        let totalSets: Int
+    }
+
+    static func readOnlyTimeline(for blocks: [WorkoutTemplateBlock]) -> [ReadOnlyRow] {
+        guard !blocks.exceedsExecutionLimit else { return [] }
+        let steps = blocks.expandedForExecution()
+        let count = steps.filter { $0.kind == .exercise && !$0.isRestOrActiveRecovery }.count
+        var number = 0
+        return steps.enumerated().map { index, step in
+            let isSet = step.kind == .exercise && !step.isRestOrActiveRecovery
+            if isSet { number += 1 }
+            return ReadOnlyRow(id: index, block: step, setNumber: isSet ? number : nil,
+                               totalSets: count)
+        }
+    }
+
     /// Maintain one exercise in the recipe, with a target for each set.
     /// Increasing the set count keeps earlier manual adjustments intact.
     static func targets(for block: WorkoutTemplateBlock) -> [ATHLTHStrengthSetTarget] {

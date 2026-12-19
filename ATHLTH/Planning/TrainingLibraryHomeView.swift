@@ -5253,7 +5253,7 @@ struct TrainingPlanCatalogDetailView: View {
             opensLibraryExerciseDetails: true,
             showsPhaseLabels: true,
             showsOverviewHeading: false,
-            showsIndividualSetTargetsInline: true
+            expandsStrengthSetsInline: true
         )
     }
 
