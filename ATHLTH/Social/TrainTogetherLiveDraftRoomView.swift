@@ -2982,6 +2982,10 @@ struct TrainTogetherLiveDraftRoomView: View {
             initialActivity: nil,
             collaborationPartnerName: selection.partnerName,
             collaborationPartnerID: live.draft.map { otherID($0) },
+            collaborationPartnerProfile: live.draft.flatMap { draft in
+                let id = otherID(draft)
+                return social.isMarketplaceCreatorBlocked(id) ? nil : (social.profile(for: id) ?? social.resolvedQuickTrainPartners([id]).first)
+            },
             collaborationWorkoutID: source.id,
             collaborationInviteSent: true,
             saveButtonTitle: tr("Save shared workout", "Lagre fellesøkt"),
