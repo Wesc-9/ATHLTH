@@ -1686,21 +1686,11 @@ struct FriendProfileView: View {
                             confirmBlock = true
                         }
                     } label: {
+                        // The native toolbar supplies the single glass surface.
                         Image(systemName: "ellipsis")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(ATHLTHTheme.accentDeep)
-                            .frame(width: 29, height: 29)
-                            .background(
-                                ATHLTHTheme.cardWarm.opacity(0.82),
-                                in: Circle()
-                            )
-                            .overlay {
-                                Circle()
-                                    .stroke(Color.white.opacity(0.46), lineWidth: 0.7)
-                            }
-                            // A smaller visual control still keeps a 44pt hit target.
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
+                            .font(.system(size: 14, weight: .semibold))
+                            .accessibilityLabel(ATHLTHLocalization.choose(
+                                english: "Profile options", norwegian: "Profilvalg"))
                     }
                 }
             }
@@ -1908,7 +1898,7 @@ struct FriendProfileView: View {
                     ) {
                         ATHLTHSocialStatusAvatar(
                             profile: profile.card,
-                            size: 84
+                            size: ATHLTHProfileHeroIdentityView.avatarHeight
                         )
                         .shadow(
                             color:
@@ -1928,7 +1918,6 @@ struct FriendProfileView: View {
                             profileUserID: userID
                         )
 
-                        Spacer(minLength: 0)
                     }
                     .offset(y: ATHLTHProfileHeroIdentityView.heroRowDownshift)
 
@@ -1950,7 +1939,7 @@ struct FriendProfileView: View {
                 )
             }
         }
-        .frame(height: 236)
+        .frame(height: ATHLTHProfileHeroIdentityView.visitedHeroHeight)
         .clipped()
     }
 

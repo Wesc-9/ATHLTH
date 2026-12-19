@@ -9264,7 +9264,6 @@ struct ATHLTHProfileView: View {
                             bio: session.profile.bio
                         )
 
-                        Spacer(minLength: 0)
                     }
                     // Visually lower avatar, name, username, focus and bio,
                     // keeping the follower/workout/stat cards fixed.
@@ -9282,7 +9281,7 @@ struct ATHLTHProfileView: View {
                 )
             }
         }
-        .frame(height: 236)
+        .frame(height: ATHLTHProfileHeroIdentityView.ownHeroHeight)
         .clipped()
     }
 

@@ -18,7 +18,7 @@ final class ProfileHeroIdentityLayoutTests: XCTestCase {
         // account and social state. Use a signed-out fixture (no network).
         let session = AppSessionStore()
         let social = SocialStore()
-        for width in [190.0, 240.0, 320.0] {
+        for width in [150.0, 190.0, 240.0, 320.0] {
             for (focus, bio) in variants {
                 let view = ATHLTHProfileHeroIdentityView(
                     name: "Malin Nordhus Landsverk",
@@ -57,9 +57,11 @@ final class ProfileHeroIdentityLayoutTests: XCTestCase {
     }
 
     @MainActor
-    func testIdentityReservesLessSpaceAboveFixedStatRow() {
-        // The compact 108pt slot lowers the entire bottom-aligned identity
-        // by 12pt compared with the old 120pt profile header.
-        XCTAssertEqual(ATHLTHProfileHeroIdentityView.reservedHeight, 108)
+    func testIdentityBandMatchesAvatarAndMenuHasSeparateClearance() {
+        XCTAssertEqual(ATHLTHProfileHeroIdentityView.avatarHeight, 84)
+        XCTAssertEqual(ATHLTHProfileHeroIdentityView.reservedHeight,
+                       ATHLTHProfileHeroIdentityView.avatarHeight + ATHLTHProfileHeroIdentityView.metadataHeight)
+        XCTAssertGreaterThanOrEqual(ATHLTHProfileHeroIdentityView.visitedHeroHeight -
+                                    ATHLTHProfileHeroIdentityView.ownHeroHeight, 44)
     }
 }

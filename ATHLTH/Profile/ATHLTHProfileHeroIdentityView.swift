@@ -11,13 +11,16 @@ struct ATHLTHProfileHeroIdentityView: View {
     let bio: String?
     var profileUserID: UUID? = nil
 
-    // Compact the unused bio space so the bottom-aligned hero identity
-    // sits lower, clear of Dynamic Island, without moving the stat row.
-    static let reservedHeight: CGFloat = 108
-
-    // Lower the entire identity row towards the statistics, not the stats
-    // themselves. Shared by personal and visited profiles.
+    // Name and username share the avatar's vertical alignment band.
+    // Metadata below remains stable as the profile loads.
+    static let avatarHeight: CGFloat = 84
+    static let metadataHeight: CGFloat = 51
+    static let reservedHeight = avatarHeight + metadataHeight
     static let heroRowDownshift: CGFloat = 10
+    static let ownHeroHeight: CGFloat = 236 + (reservedHeight - 108)
+    // Reserve a separate native-toolbar band above the visited identity.
+    static let visitedToolbarClearance: CGFloat = 44
+    static let visitedHeroHeight = ownHeroHeight + visitedToolbarClearance
 
     private var visibleFocus: String? {
         let text = trainingFocus?
@@ -33,29 +36,28 @@ struct ATHLTHProfileHeroIdentityView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(name)
-                .font(.system(size: 24, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.68)
-                .frame(height: 34, alignment: .leading)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name)
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.72)
+                    .layoutPriority(1)
 
-            Group {
                 if !username.isEmpty {
                     HStack(spacing: 7) {
                         Text(username)
                             .foregroundStyle(.white.opacity(0.86))
                             .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                         ATHLTHPTProfileBadgeView(profileUserID: profileUserID)
                     }
-                } else {
-                    Color.clear
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(1)
                 }
             }
-            .font(.subheadline.weight(.medium))
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .frame(height: 23, alignment: .leading)
+            .frame(height: Self.avatarHeight, alignment: .center)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             Group {
                 if let visibleFocus {
