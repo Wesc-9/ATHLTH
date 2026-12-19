@@ -5155,7 +5155,9 @@ struct SessionEditorView: View {
         workout.invitedPartnerID = partnerID
         workout.allowInviteeExercises = inviteCollaborative
         workout.trainTogetherAllowsSolo = nil
-        workout.trainTogetherIndoor = directPartnerID != nil ? directSetupIndoor : draft.trainTogetherIndoor
+        workout.trainTogetherIndoor = directPartnerID != nil
+            ? ATHLTHPlannedWorkoutMetrics.sharedIndoorFlag(for: draft.resolvedWorkoutBlocks, defaultIndoor: draft.trainTogetherIndoor ?? directSetupIndoor)
+            : draft.trainTogetherIndoor
         workout.meetingPoint = invitePhysical ? (inlinePlan != nil ? inlinePlan?.meetingPoint : meetingPoint) : nil
         workout.reminderMinutesBefore = reminderMinutesBefore > 0 ? reminderMinutesBefore : nil
         guard let bound = libraryBoundWorkout(workout) else {
@@ -5295,7 +5297,9 @@ struct SessionEditorView: View {
         // Planned group creation defaults to collaboration; direct entry
         // respects the organizer's existing locked/collaborative choice.
         workout.allowInviteeExercises = directPartnerID == nil || allowInviteeExercises
-        workout.trainTogetherIndoor = directPartnerID != nil ? directSetupIndoor : draft.trainTogetherIndoor
+        workout.trainTogetherIndoor = directPartnerID != nil
+            ? ATHLTHPlannedWorkoutMetrics.sharedIndoorFlag(for: draft.resolvedWorkoutBlocks, defaultIndoor: draft.trainTogetherIndoor ?? directSetupIndoor)
+            : draft.trainTogetherIndoor
         workout.meetingPoint = plan.physicalMeetup ? plan.meetingPoint : nil
         workout.reminderMinutesBefore = reminderMinutesBefore > 0 ? reminderMinutesBefore : nil
         guard let bound = libraryBoundWorkout(workout) else {
@@ -6435,6 +6439,7 @@ struct SessionEditorView: View {
                             english: "Selected training partner",
                             norwegian: "Valgt treningspartner"
                         )) : nil,
+                    collaborationPartnerID: isStandalone && onPreparedWorkout == nil && selectedScratchWorkoutType != nil ? selectedPartnerID : nil,
                     collaborationWorkoutID: isStandalone &&
                         onPreparedWorkout == nil &&
                         selectedPartnerID != nil
@@ -6504,7 +6509,7 @@ struct SessionEditorView: View {
                                 prepared.trainTogetherMode = source.trainTogetherMode
                                 prepared.invitedPartnerID = source.invitedPartnerID
                                 prepared.allowInviteeExercises = source.allowInviteeExercises
-                                prepared.trainTogetherIndoor = source.trainTogetherIndoor
+                                prepared.trainTogetherIndoor = updated.trainTogetherIndoor ?? source.trainTogetherIndoor
                                 prepared.trainTogetherAllowsSolo = source.trainTogetherAllowsSolo
                             }
                             guard let bound = libraryBoundWorkout(prepared) else {
@@ -8901,7 +8906,10 @@ struct SessionEditorView: View {
                 : selectedPartnerID == nil ? nil : allowInviteeExercises
         )
         prepared.spotifyIntervalTrack = selectedSpotifyIntervalTrack
-        prepared.trainTogetherIndoor = onPreparedWorkout != nil ? initialSourceWorkout?.trainTogetherIndoor : (directPartnerID != nil ? directSetupIndoor : nil)
+        if directPartnerID != nil || initialSourceWorkout?.trainTogetherIndoor != nil {
+            prepared.trainTogetherIndoor = ATHLTHPlannedWorkoutMetrics.sharedIndoorFlag(
+                for: prepared.resolvedWorkoutBlocks, defaultIndoor: initialSourceWorkout?.trainTogetherIndoor ?? directSetupIndoor)
+        }
         prepared.trainTogetherAllowsSolo = nil
         return prepared
     }
