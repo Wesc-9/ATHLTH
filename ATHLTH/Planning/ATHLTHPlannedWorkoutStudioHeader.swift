@@ -244,6 +244,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                 english: "Your workout", norwegian: "Din økt"
             ),
             symbol: detected?.displaySymbol ?? knownActivity?.symbol ?? "list.bullet.rectangle",
+            showsActivityArtwork: false,
             name: readOnly ? nil : $workoutName,
             scheduledAt: scheduledAt,
             namePlaceholder: detected == nil && knownActivity == nil
@@ -333,14 +334,6 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                     ATHLTHThreeMinuteAllOutProtocol()
                 }
 
-                if metrics.duration?.isPartial == true || previewDistance?.isPartial == true {
-                    Text(ATHLTHLocalization.choose(
-                        english: "+ means additional open-ended activity is not included in the estimate.",
-                        norwegian: "+ betyr at aktivitet uten sluttmål kommer i tillegg til estimatet."
-                    ))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                }
             }
         }
         .accessibilityIdentifier("athlth-planned-shared-workout-details")
@@ -526,6 +519,9 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         .frame(minWidth: 44, alignment: .top)
         .padding(.horizontal, 1)
         .accessibilityElement(children: .combine)
+        .accessibilityHint(value.hasSuffix("+") ? ATHLTHLocalization.choose(
+            english: "Additional open-ended activity is not included in the estimate.",
+            norwegian: "Aktivitet uten sluttmål kommer i tillegg til estimatet.") : "")
     }
 }
 
