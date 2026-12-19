@@ -889,6 +889,12 @@ final class SocialStore: ObservableObject {
         return homeFriendFeed
     }
 
+    func refreshHomeFriendsAndFeed(force: Bool = false) async {
+        await refreshHomeFriends(force: force)
+        guard !Task.isCancelled else { return }
+        await refreshHomeFriendFeed(force: force)
+    }
+
     func refreshHomeFriendFeed(loadMore: Bool = false, force: Bool = false) async {
         guard let owner = currentUserID else { return }
         let excluded = mutedUserIDs.union(socialBlockedIDs)
