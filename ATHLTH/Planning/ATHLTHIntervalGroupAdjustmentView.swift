@@ -165,7 +165,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                             "Adjust the number of efforts and the recovery after the final effort.",
                             "Juster antall drag og pause etter siste drag."
                         ) : tr("Edit all steps of this type.", "Rediger alle deløkter av denne typen."),
-                        metrics: ATHLTHWorkoutContentMetric.format(.intervals, members: draft)
+                        metrics: ATHLTHWorkoutContentMetric.format(.intervals, members: draft), formatMembers: draft
                     ) {
                         ATHLTHWorkoutFormatArtwork(kind: .intervals, size: 88)
                     }
@@ -606,7 +606,7 @@ struct ATHLTHIntervalIndividualStepEditor: View {
                         category: recovery ? tr("Intervals · Recovery", "Intervaller · Pause") : tr("Intervals · Effort", "Intervaller · Drag"),
                         context: guidance.context,
                         metrics: ATHLTHWorkoutContentMetric.steps(step, routeDistance: route.map { $0.distanceKilometers * 1_000 },
-                            isRoute: step.routeID != nil, zone: guidance.zone)
+                            isRoute: step.routeID != nil, zone: guidance.zone, route: route), route: route, step: step
                     ) {
                         if let route {
                             ATHLTHWorkoutRouteThumbnail(route: route, size: 88)
