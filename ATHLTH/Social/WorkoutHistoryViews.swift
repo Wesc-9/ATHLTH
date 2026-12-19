@@ -1783,7 +1783,7 @@ struct PostWorkoutReviewView: View {
                 }
                 Button(ATHLTHLocalization.choose(
                     english: "Keep private", norwegian: "Behold privat"
-                ), role: .cancel) {}
+                ), role: .cancel) { visibility = .privateOnly }
             } message: {
                 Text(ATHLTHLocalization.choose(
                     english: "Your profile's Recent Activity is private. Enabling it for friends can also reveal older workouts you already shared with friends or publicly. Your private workout recordings remain private.",
@@ -1816,7 +1816,7 @@ struct PostWorkoutReviewView: View {
                     distanceSplitLoad,
                     mediaLoad
                 )
-                await automaticallyShareNewWorkoutIfConsented()
+                // Publish only after the athlete confirms the final audience.
             }
             // Refresh only the matching review when the phone's final Health export settles.
             .onChange(of: phoneWorkout.lastCompletedWorkout?.id) { _, _ in
@@ -4560,7 +4560,7 @@ struct PostWorkoutReviewView: View {
                     Label(
                         alreadyPublished
                             ? "Shared with friends. Set Private and save to hide it."
-                            : "Automatic sharing requires a finished workout and your consent.",
+                            : "Your workout is shared when you save.",
                         systemImage: "bolt.fill"
                     )
                     .font(
@@ -4867,9 +4867,13 @@ struct PostWorkoutReviewView: View {
         }
         if reviewName == nil { reviewName = ATHLTHCompletedWorkoutNames.name(for: workout.id, userID: session.profile.userID) }
         visibility = initialVisibilityOverride ?? (
-            settings.workoutSharingChoiceCompleted
-                ? (settings.defaultActivityVisibility == .privateOnly ? .privateOnly : .friends)
-                : .privateOnly
+            FriendFeedSharingPreference.reviewVisibility(
+                configured: settings.defaultActivityVisibility,
+                profile: social.privacy.flatMap { ProfileVisibility(rawValue: $0.profileVisibility) }
+                    ?? settings.profileVisibility,
+                explicitChoice: FriendFeedSharingPreference.explicitChoice(userID: session.profile.userID),
+                isNewCompletion: requiresDecision
+            )
         )
         selectedFriendIDs =
             social.workoutAssociatedFriendIDs(
@@ -4911,37 +4915,21 @@ struct PostWorkoutReviewView: View {
         }
     }
 
-    @MainActor
-    private func automaticallyShareNewWorkoutIfConsented() async {
-        guard requiresDecision,
-              !alreadyPublished,
-              visibility != .privateOnly,
-              FriendFeedSharingPreference.isEnabled(userID: session.profile.userID),
-              social.privacy?.userID == session.profile.userID,
-              social.privacy?.shareRecentActivity == true,
-              social.privacy?.recentActivityVisibility == "friends"
-        else { return }
-
-        // Safe across re-opening a completion screen and across devices.
-        if await social.isWorkoutPublished(workout.id) {
-            alreadyPublished = true
-            return
-        }
-
-        let posted = await social.publishWorkout(
-            workout,
-            visibility: .friends,
-            includeHealthData: false
-        )
-        if posted {
-            alreadyPublished = true
-            visibility = .friends
-        }
-    }
-
     private func save() async {
         saving = true
         defer { saving = false }
+
+        // A successful "Save & Share" must not silently produce a hidden post.
+        if visibility != .privateOnly {
+            if social.privacy == nil { await social.refresh() }
+            guard social.privacy?.userID == session.profile.userID,
+                  social.privacy?.profileVisibility != "private",
+                  social.privacy?.shareRecentActivity == true,
+                  social.privacy?.recentActivityVisibility != "private" else {
+                showingFeedPrivacyConfirmation = true
+                return
+            }
+        }
 
         let gearSaved = await gear.saveGearUsage(
             for: workout,
