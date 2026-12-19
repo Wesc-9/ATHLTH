@@ -467,7 +467,7 @@ struct DirectMessageThreadView: View {
                 friend.resolvedName,
             subtitle:
                 threadStatusText,
-            backgroundAsset: ATHLTHConversationArtwork.directMessageHeader,
+            solidBackground: ATHLTHTheme.planPaleGold,
             heroHeight: 132,
             onBack: {
                 dismiss()
@@ -481,7 +481,7 @@ struct DirectMessageThreadView: View {
                 size: 44
             )
             .overlay {
-                Circle().stroke(friendPresence ?? Color.white.opacity(0.86),
+                Circle().stroke(friendPresence ?? ATHLTHTheme.card,
                                 lineWidth: friendPresence == nil ? 1.4 : 2)
             }
         } trailing: {
@@ -585,22 +585,19 @@ struct DirectMessageThreadView: View {
                         weight: .bold
                     )
                 )
-                .foregroundStyle(
-                    .white
-                )
+                .foregroundStyle(ATHLTHTheme.primaryText)
                 .frame(
                     width: 42,
                     height: 42
                 )
                 .background(
-                    .ultraThinMaterial,
+                    ATHLTHTheme.card,
                     in: Circle()
                 )
                 .overlay {
                     Circle()
                         .stroke(
-                            Color.white
-                                .opacity(0.30),
+                            ATHLTHTheme.border,
                             lineWidth: 0.8
                         )
                 }
