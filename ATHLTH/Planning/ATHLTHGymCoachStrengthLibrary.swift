@@ -18,6 +18,8 @@ enum ATHLTHGymCoachStrengthLibrary {
         let tempo: String?
         let equipmentType: String?
         let supersetGroup: Int?
+        let setRepetitions: [Int]?
+        let repOutSets: [Int]?
     }
 
     struct Workout: Decodable, Sendable {
@@ -146,7 +148,9 @@ enum ATHLTHGymCoachStrengthLibrary {
                 title: p.name,
                 summary: ATHLTHLocalization.choose(
                     english: p.summary + " Editable \(count)-day weekly structure; weights and progression require your own review.",
-                    norwegian: "\(count) strukturerte økter per uke med sett, repetisjoner, pauser og RIR. Dette er et redigerbart ukeoppsett; vekt og progresjon tilpasses av deg."
+                    norwegian: p.slug == "nsuns-4day"
+                        ? "nSuns-inspirert ukeplan med fire økter og individuelle settmål. Vekt og videre progresjon tilpasses av deg."
+                        : "\(count) strukturerte økter per uke med sett, repetisjoner, pauser og RIR. Dette er et redigerbart ukeoppsett; vekt og progresjon tilpasses av deg."
                 ),
                 category: "strength",
                 goal: goal,
@@ -157,7 +161,7 @@ enum ATHLTHGymCoachStrengthLibrary {
                 tags: ["strength", "styrke", "gymcoach", "source:GymCoach",
                        experience.lowercased(), "editable-microcycle"],
                 sortOrder: 86 + index,
-                catalogVersion: 1
+                catalogVersion: p.slug == "nsuns-4day" ? 2 : 1
             )
         }
     }
@@ -282,7 +286,30 @@ enum ATHLTHGymCoachStrengthLibrary {
                 setCount: exercise.targetSets,
                 restBetweenSetsSeconds: Double(exercise.restSec)
             )
-            block.targetRepetitionsMaximum = exercise.targetRepsMax
+            if let reps = exercise.setRepetitions,
+               reps.count == exercise.targetSets, reps.allSatisfy({ (1...50).contains($0) }) {
+                block.individualSetTargets = reps.map {
+                    ATHLTHStrengthSetTarget(repetitions: $0, weightKilograms: nil)
+                }
+                // A range would incorrectly apply the same bounds to every
+                // working set. Rep-out sets remain minimum targets with notes.
+                block.targetRepetitionsMaximum = nil
+                let repOut = (exercise.repOutSets ?? []).filter { (1...reps.count).contains($0) }
+                if !repOut.isEmpty {
+                    let labels = repOut.map { "\($0): \(reps[$0 - 1])+" }.joined(separator: " · ")
+                    block.notes = ATHLTHLocalization.choose(
+                        english: "Minimum reps on rep-out sets: " + labels + ". Stop with sound technique; review loading individually.",
+                        norwegian: "Minstemål på sett med ekstra repetisjoner: " + labels + ". Stopp med god teknikk; tilpass vekten individuelt."
+                    )
+                } else {
+                    block.notes = ATHLTHLocalization.choose(
+                        english: "Individual set targets. Choose the load yourself.",
+                        norwegian: "Individuelle settmål. Tilpass vekten selv."
+                    )
+                }
+            } else {
+                block.targetRepetitionsMaximum = exercise.targetRepsMax
+            }
             block.targetRepsInReserve = exercise.targetRIR
             block.targetMovementTempo = exercise.tempo
             block.sourceSupersetGroupIndex = exercise.supersetGroup

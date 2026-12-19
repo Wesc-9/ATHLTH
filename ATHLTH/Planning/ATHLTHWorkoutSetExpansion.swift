@@ -97,6 +97,7 @@ enum ATHLTHWorkoutSetExpansion {
         let repetitions = min(max(count, 1), 20)
         let recovery = max(block.restBetweenSetsSeconds ?? 0, 0)
         var steps: [WorkoutTemplateBlock] = []
+        let individualTargets = targets(for: block)
 
         for index in 0..<repetitions {
             // Use one independently editable strength step per set.
@@ -106,9 +107,9 @@ enum ATHLTHWorkoutSetExpansion {
                 title: block.title,
                 exerciseSlug: block.exerciseSlug,
                 distanceMeters: block.distanceMeters,
-                repetitions: block.repetitions,
+                repetitions: individualTargets[index].repetitions,
                 durationSeconds: block.durationSeconds,
-                targetWeightKilograms: block.targetWeightKilograms,
+                targetWeightKilograms: individualTargets[index].weightKilograms,
                 loadNote: block.loadNote,
                 notes: block.notes,
                 phase: block.phase,
@@ -119,6 +120,10 @@ enum ATHLTHWorkoutSetExpansion {
             set.exerciseID = block.exerciseID
             set.exerciseSnapshot = block.exerciseSnapshot
             set.targetEffortRPE = block.targetEffortRPE
+            set.targetRepsInReserve = block.targetRepsInReserve
+            set.targetMovementTempo = block.targetMovementTempo
+            set.targetRepetitionsMaximum = block.individualSetTargets?.isEmpty == false
+                ? nil : block.targetRepetitionsMaximum
             steps.append(set)
 
             if index < repetitions - 1 && recovery > 0 {

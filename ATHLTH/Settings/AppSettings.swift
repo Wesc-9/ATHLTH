@@ -873,10 +873,11 @@ final class AppSettingsStore: ObservableObject {
         // Friends is the default for new summaries. Never widen an existing
         // explicit audience, especially Private, during an update.
         let activityVisibilityKey = "settings.defaultActivityVisibility"
-        defaultActivityVisibility = ProfileVisibility(
+        let resolvedActivityVisibility = ProfileVisibility(
             rawValue: defaults.string(forKey: activityVisibilityKey) ?? ""
         ) ?? .friends
-        defaults.set(defaultActivityVisibility.rawValue, forKey: activityVisibilityKey)
+        defaultActivityVisibility = resolvedActivityVisibility
+        defaults.set(resolvedActivityVisibility.rawValue, forKey: activityVisibilityKey)
         shareTrainingPresence = defaults.object(forKey: "settings.shareTrainingPresence") as? Bool ?? false
         hideRouteStartAndEnd = defaults.object(forKey: "settings.hideRouteStartAndEnd") as? Bool ?? true
 

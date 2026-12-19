@@ -402,6 +402,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
     var showsCoachWeightSuggestions = false
     var keepsPreparationSeparate = false
     var showsOverviewHeading = true
+    var showsIndividualSetTargetsInline = false
     var changedStepIndices: Set<Int> = []
 
     private struct ExerciseSelection: Identifiable {
@@ -554,7 +555,10 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                                 .font(.caption)
                                 .foregroundStyle(muted)
                         }
-                        if !item.detail.isEmpty {
+                        if showsIndividualSetTargetsInline, let first = members.first,
+                           first.kind == .exercise, first.individualSetTargets?.isEmpty == false {
+                            individualSetSummary(first)
+                        } else if !item.detail.isEmpty {
                             Text(coachDetail(item.detail, first: members.first))
                                 .italic(changed)
                                 .font(.caption)
@@ -605,6 +609,47 @@ struct ATHLTHWorkoutCompactOutlineView: View {
             ? tr("Show exercise details", "Vis øvelsesdetaljer")
             : tr("Show detailed workout timeline", "Vis detaljert tidslinje"))
         .accessibilityIdentifier("athlth-workout-outline-item-\(item.id)")
+    }
+
+    private func individualSetSummary(_ block: WorkoutTemplateBlock) -> some View {
+        let targets = ATHLTHWorkoutSetExpansion.targets(for: block)
+        let reps = targets.map { target in
+            target.repetitions.map { String($0) } ?? "–"
+        }.joined(separator: " · ")
+        let facts = individualSetFacts(block)
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(tr("\(targets.count) sets · reps per set", "\(targets.count) sett · reps per sett"))
+                .font(.caption.weight(.medium))
+                .foregroundStyle(muted)
+            Text(reps)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(ink)
+                .fixedSize(horizontal: false, vertical: true)
+            if !facts.isEmpty {
+                Text(facts)
+                    .font(.caption2)
+                    .foregroundStyle(muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let notes = block.notes, !notes.isEmpty {
+                Text(notes)
+                    .font(.caption2)
+                    .foregroundStyle(muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(3)
+            }
+        }
+    }
+
+    private func individualSetFacts(_ block: WorkoutTemplateBlock) -> String {
+        var facts: [String] = []
+        if let rest = block.restBetweenSetsSeconds, rest > 0 {
+            facts.append(tr("Rest", "Pause") + " " + ATHLTHWorkoutDurationEstimator.conciseDuration(rest))
+        }
+        if let rir = block.targetRepsInReserve {
+            facts.append("RIR \(rir)")
+        }
+        return facts.joined(separator: " · ")
     }
 
     private func coachDetail(_ detail: String, first: WorkoutTemplateBlock?) -> String {

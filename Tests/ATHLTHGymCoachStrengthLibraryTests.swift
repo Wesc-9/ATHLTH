@@ -36,6 +36,28 @@ final class ATHLTHGymCoachStrengthLibraryTests: XCTestCase {
     }
 
     @MainActor
+    func testNSunsIndividualSetTargetsSurvivePlanAndExecution() throws {
+        let program = try XCTUnwrap(ATHLTHGymCoachStrengthLibrary.program(for: "gymcoach-nsuns-4day"))
+        let workout = try XCTUnwrap(program.program.workouts.first)
+        let session = ATHLTHGymCoachStrengthLibrary.plannedSession(workout, program: program, week: 1)
+        let blocks = ATHLTHUnifiedWorkout.editorBlocks(from: session).filter { $0.kind == .exercise }
+        let bench = try XCTUnwrap(blocks.first)
+        XCTAssertEqual(bench.setCount, 9)
+        XCTAssertEqual(bench.individualSetTargets?.compactMap(\.repetitions), [8, 6, 4, 4, 4, 5, 6, 7, 8])
+        XCTAssertNil(bench.targetRepetitionsMaximum)
+        let executed = [bench].expandedForExecution().filter { $0.kind == .exercise }
+        XCTAssertEqual(executed.compactMap(\.repetitions), [8, 6, 4, 4, 4, 5, 6, 7, 8])
+        let separated = ATHLTHWorkoutSetExpansion.separateSets(in: bench)
+        XCTAssertEqual(separated.filter { $0.kind == .exercise }.compactMap(\.repetitions),
+                       [8, 6, 4, 4, 4, 5, 6, 7, 8])
+        XCTAssertEqual(separated.filter { $0.kind == .rest }.count, 8)
+        XCTAssertTrue(executed.allSatisfy { $0.targetWeightKilograms == nil })
+        XCTAssertEqual(blocks[1].individualSetTargets?.compactMap(\.repetitions), [6, 5, 3, 5, 7, 4, 6, 8])
+        XCTAssertNil(blocks[2].individualSetTargets)
+        XCTAssertEqual(blocks[2].targetRepetitionsMaximum, 12)
+    }
+
+    @MainActor
     func testSourceMusclesAndExperienceLevelsAreDiscoverable() throws {
         let entries = ATHLTHGymCoachStrengthLibrary.workoutCatalogEntries
         let beginner = try XCTUnwrap(entries.first {

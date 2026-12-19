@@ -4643,7 +4643,6 @@ private struct ATHLTHPlanGhostCard<Content: View>: View {
 
 struct TrainingPlanCatalogDetailView: View {
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
-    @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var favorites: LibraryFavoritesStore
     @EnvironmentObject private var recents: LibraryRecentsStore
 
@@ -4657,8 +4656,9 @@ struct TrainingPlanCatalogDetailView: View {
     // when requested to keep long plans responsive.
     @State private var expandedWeeks: Set<Int> = []
     @State private var expandedSessionKeys: Set<String> = []
-    @State private var inspectedPlanStep: WorkoutTemplateBlock?
     @State private var displayedMuscleFocus: [String] = []
+    @State private var showsMuscleFocus = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // A 16-week GymCoach/Zoned plan can generate hundreds of source steps.
     // Recalculate focus only for a new plan/library/language revision, not
@@ -4866,68 +4866,14 @@ struct TrainingPlanCatalogDetailView: View {
                 createEditableCopy: createEditableCopy
             )
         }
-        .sheet(item: $inspectedPlanStep) { step in
-            if step.kind == .exercise {
-                // The plan preview opens the exact same full exercise card as
-                // Exercises and workout timelines, not a generic step dialog.
-                ATHLTHLinkedExerciseDetailView(block: step)
-            } else {
-                NavigationStack {
-                ScrollView {
-                    ATHLTHWorkoutStepDetails(
-                        block: ATHLTHWorkoutStructuredDataMigration.normalize(step),
-                        displayTitle: step.title,
-                        maximumHeartRateBPM: ATHLTHHeartRateZones.resolvedMaximumBPM(
-                            configured: session.onboardingProfile?.maximumHeartRateBPM,
-                            dateOfBirth: session.onboardingProfile?.dateOfBirth,
-                            usesFemaleEstimate: session.onboardingProfile?.healthSex == .female
-                        ),
-                        suggestion: nil
-                    )
-                }
-                .background(ATHLTHPlanDesign.warmCanvas)
-                .navigationTitle(ATHLTHLocalization.choose(
-                    english: "Workout step", norwegian: "Øktdel"
-                ))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(ATHLTHLocalization.choose(
-                            english: "Close", norwegian: "Lukk"
-                        )) {
-                            inspectedPlanStep = nil
-                        }
-                    }
-                }
-                }
-            }
-        }
     }
 
     @ViewBuilder
     private var planPreview: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(ATHLTHLocalization.choose(
-                        english: "FULL PLAN PREVIEW",
-                        norwegian: "HELE PLANEN"
-                    ))
-                        .font(.caption2.weight(.bold))
-                        .tracking(1.6)
-                        .foregroundStyle(
-                            ATHLTHTheme.mutedText
-                        )
-
-                    Text(ATHLTHLocalization.choose(
-                        english: "Week by week",
-                        norwegian: "Uke for uke"
-                    ))
-                        .font(.title3.weight(.semibold))
-                }
-
-                Spacer(minLength: 0)
-            }
+            Text(ATHLTHLocalization.choose(english: "Week by week", norwegian: "Uke for uke"))
+                .font(.title3.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
 
             LazyVStack(alignment: .leading, spacing: 10) {
                 ForEach(
@@ -4946,7 +4892,7 @@ struct TrainingPlanCatalogDetailView: View {
             if entry.durationWeeks > 4 {
                 Button {
                     withAnimation(
-                        .easeInOut(duration: 0.20)
+                        reduceMotion ? nil : .easeInOut(duration: 0.20)
                     ) {
                         showAllWeeks.toggle()
                     }
@@ -5004,21 +4950,13 @@ struct TrainingPlanCatalogDetailView: View {
         } ?? entry.sessionsPerWeek
         return VStack(alignment: .leading, spacing: 0) {
             Button {
-                withAnimation(.easeInOut(duration: 0.18)) {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                     if !expandedWeeks.insert(week).inserted {
                         expandedWeeks.remove(week)
                     }
                 }
             } label: {
                 HStack(spacing: 14) {
-                    Text(String(format: "%02d", week))
-                        .font(.system(size: 20, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(detailAccent)
-                        .frame(width: 49, height: 49)
-                        .background(detailAccent.opacity(0.085),
-                                    in: RoundedRectangle(cornerRadius: 14))
-
                     VStack(alignment: .leading, spacing: 7) {
                         HStack(spacing: 7) {
                             Text(ATHLTHLocalization.format(
@@ -5066,7 +5004,8 @@ struct TrainingPlanCatalogDetailView: View {
                             weekPhaseLabel(ATHLTHLocalization.choose(
                                 english: "TAPER", norwegian: "NEDTRAPPING"
                             ))
-                        } else if week.isMultiple(of: 4) && week < entry.durationWeeks {
+                        } else if ATHLTHGymCoachStrengthLibrary.program(for: entry.slug) == nil &&
+                                  week.isMultiple(of: 4) && week < entry.durationWeeks {
                             weekPhaseLabel(ATHLTHLocalization.choose(
                                 english: "RECOVERY WEEK", norwegian: "ROLIG UKE"
                             ))
@@ -5168,8 +5107,8 @@ struct TrainingPlanCatalogDetailView: View {
                 }
             }
                 }
-                .padding(.horizontal, 15)
-                .padding(.bottom, 16)
+                .padding(.horizontal, 8)
+                .padding(.bottom, 10)
             }
         }
         .background(.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -5217,7 +5156,7 @@ struct TrainingPlanCatalogDetailView: View {
         let key = "\(week):\(index)"
         return VStack(alignment: .leading, spacing: 0) {
             Button {
-                withAnimation(.easeInOut(duration: 0.18)) {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                     if !expandedSessionKeys.insert(key).inserted {
                         expandedSessionKeys.remove(key)
                     }
@@ -5233,8 +5172,8 @@ struct TrainingPlanCatalogDetailView: View {
 
             if expandedSessionKeys.contains(key) {
                 previewSessionSteps(workout)
-                    .padding(.horizontal, 10)
-                    .padding(.bottom, 10)
+                    .padding(.horizontal, 4)
+                    .padding(.bottom, 4)
             }
         }
         .background(ATHLTHPlanDesign.warmSurface,
@@ -5306,112 +5245,16 @@ struct TrainingPlanCatalogDetailView: View {
         .padding(11)
     }
 
-    @ViewBuilder
     private func previewSessionSteps(_ workout: PlannedSession) -> some View {
-        let blocks = workout.resolvedWorkoutBlocks.filter { $0.kind != .note }
-        VStack(alignment: .leading, spacing: 0) {
-            if blocks.isEmpty {
-                Text(ATHLTHLocalization.choose(
-                    english: "No exercise steps available for this session.",
-                    norwegian: "Ingen øvelsessteg er lagt til denne økten."
-                ))
-                .font(.caption)
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                .padding(12)
-            } else {
-                ForEach(blocks) { block in
-                    previewWorkoutBlock(block)
-                }
-            }
-        }
-    }
-
-    private func previewWorkoutBlock(_ block: WorkoutTemplateBlock) -> some View {
-        Button {
-            inspectedPlanStep = block
-        } label: {
-            HStack(alignment: .top, spacing: 9) {
-                Image(systemName: block.kind.systemImage)
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    .frame(width: 19)
-                    .padding(.top, 2)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(block.title)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                    previewBlockTargets(block)
-                }
-                Spacer(minLength: 2)
-                Image(systemName: "chevron.right")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-            }
-            .padding(.vertical, 8)
-            .padding(.horizontal, 6)
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint(ATHLTHLocalization.choose(
-            english: block.kind == .exercise
-                ? "Open the exercise in your library" : "Open workout step details",
-            norwegian: block.kind == .exercise
-                ? "Åpne øvelsen fra øvelsesbiblioteket" : "Åpne øktdelens mål"
-        ))
-    }
-
-    @ViewBuilder
-    private func previewBlockTargets(_ block: WorkoutTemplateBlock) -> some View {
-        LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: 100), spacing: 6)],
-            alignment: .leading,
-            spacing: 6
-        ) {
-            if let zone = ATHLTHWorkoutStepTargetSummary.zoneLabel(for: block) {
-                planTargetCell(
-                    ATHLTHLocalization.choose(english: "HR zone", norwegian: "Pulssone"),
-                    zone
-                )
-            }
-            if let seconds = block.durationSeconds, seconds > 0 {
-                planTargetCell(
-                    ATHLTHLocalization.choose(english: "Time", norwegian: "Tid"),
-                    ATHLTHWorkoutStepCopy.duration(seconds)
-                )
-            }
-            if let distance = block.distanceMeters, distance > 0 {
-                planTargetCell(
-                    ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse"),
-                    distance >= 1_000
-                        ? String(format: "%.2f km", distance / 1_000)
-                        : "\(Int(distance.rounded())) m"
-                )
-            }
-            if let reps = block.repetitions, reps > 0 {
-                let label = block.targetRepetitionsMaximum.map {
-                    $0 > reps ? "\(reps)–\($0)" : "\(reps)"
-                } ?? "\(reps)"
-                planTargetCell(
-                    ATHLTHLocalization.choose(english: "Reps", norwegian: "Reps"),
-                    label
-                )
-            }
-            if let sets = block.setCount, sets > 0 {
-                planTargetCell(
-                    ATHLTHLocalization.choose(english: "Sets", norwegian: "Sett"),
-                    "\(sets)"
-                )
-            }
-            if let rest = block.restBetweenSetsSeconds, rest > 0 {
-                planTargetCell(
-                    ATHLTHLocalization.choose(english: "Rest", norwegian: "Pause"),
-                    ATHLTHWorkoutStepCopy.duration(rest)
-                )
-            }
-            if let rir = block.targetRepsInReserve {
-                planTargetCell("RIR", "\(rir)")
-            }
-        }
+        ATHLTHWorkoutCompactOutlineView(
+            blocks: ATHLTHUnifiedWorkout.editorBlocks(from: workout),
+            isRunning: workout.kind == .running,
+            showsExerciseArtwork: true,
+            opensLibraryExerciseDetails: true,
+            showsPhaseLabels: true,
+            showsOverviewHeading: false,
+            showsIndividualSetTargetsInline: true
+        )
     }
 
     private func planTargetCell(_ label: String, _ value: String) -> some View {
@@ -5439,12 +5282,13 @@ struct TrainingPlanCatalogDetailView: View {
     private var premiumPlanOverview: some View {
         VStack(alignment: .leading, spacing: 17) {
             HStack(alignment: .top, spacing: 14) {
-                Image(systemName: entry.trainingTypeIcon)
-                    .font(.system(size: 23, weight: .medium))
-                    .foregroundStyle(detailAccent)
-                    .frame(width: 56, height: 56)
-                    .background(detailAccent.opacity(0.09),
-                                in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                Image(ATHLTHPlanWorkoutArtwork.asset(for: entry))
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 76, height: 76)
+                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 5) {
                     Text(entry.trainingTypeTitle.uppercased())
@@ -5452,7 +5296,7 @@ struct TrainingPlanCatalogDetailView: View {
                         .tracking(1.8)
                         .foregroundStyle(detailAccent)
                     Text(entry.title)
-                        .font(.system(size: 27, weight: .semibold, design: .serif))
+                        .font(.system(.title2, design: .serif).weight(.semibold))
                         .foregroundStyle(ATHLTHPlanDesign.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -5495,12 +5339,12 @@ struct TrainingPlanCatalogDetailView: View {
                 )
                 premiumMetricSeparator
                 premiumPlanMetric(
-                    String(entry.sessionsPerWeek),
+                    sessionsPerWeekLabel,
                     label: ATHLTHLocalization.choose(english: "Sessions / week", norwegian: "Økter / uke")
                 )
                 premiumMetricSeparator
                 premiumPlanMetric(
-                    String(entry.durationWeeks * entry.sessionsPerWeek),
+                    String(weeklySessionCounts.reduce(0, +)),
                     label: ATHLTHLocalization.choose(english: "Total sessions", norwegian: "Økter totalt")
                 )
             }
@@ -5530,34 +5374,30 @@ struct TrainingPlanCatalogDetailView: View {
             }
 
             if !displayedMuscleFocus.isEmpty {
-                Rectangle()
-                    .fill(ATHLTHPlanDesign.warmDivider)
-                    .frame(height: 1)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(ATHLTHLocalization.choose(
-                        english: "MUSCLE GROUPS IN THE PLAN",
-                        norwegian: "MUSKELGRUPPER I PLANEN"
-                    ))
-                    .font(.system(size: 10, weight: .semibold))
-                    .tracking(1.1)
-                    .foregroundStyle(detailAccent)
+                Divider()
+                DisclosureGroup(isExpanded: $showsMuscleFocus) {
                     Text(displayedMuscleFocus.joined(separator: " · "))
                         .font(.caption)
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 8)
+                } label: {
+                    HStack {
+                        Label(ATHLTHLocalization.choose(english: "Muscle groups", norwegian: "Muskelgrupper"),
+                              systemImage: "figure.strengthtraining.traditional")
+                            .font(.subheadline.weight(.medium))
+                        Spacer(minLength: 4)
+                        Text("\(displayedMuscleFocus.count)")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
                 }
+                .tint(detailAccent)
             }
         }
-        .padding(20)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: 23, style: .continuous)
-                .fill(LinearGradient(
-                    colors: [.white, Color(red: 0.988, green: 0.977, blue: 0.955)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ))
-        }
+        .background(.white, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 23, style: .continuous)
                 .strokeBorder(detailAccent.opacity(0.17), lineWidth: 0.8)
@@ -5565,6 +5405,24 @@ struct TrainingPlanCatalogDetailView: View {
         }
         .shadow(color: .black.opacity(0.035), radius: 15, y: 6)
         .accessibilityIdentifier("athlth-premium-plan-overview")
+    }
+
+    private var weeklySessionCounts: [Int] {
+        if let zoned = ATHLTHZonedPlanLibrary.plan(for: entry.slug) {
+            return zoned.weeks.map { ATHLTHZonedPlanLibrary.orderedRequiredSessions(in: $0).count }
+        }
+        if let coach = ATHLTHGymCoachStrengthLibrary.program(for: entry.slug) {
+            return (1...max(1, entry.durationWeeks)).map {
+                ATHLTHGymCoachStrengthLibrary.sourceWorkouts(for: coach, week: $0).count
+            }
+        }
+        return Array(repeating: entry.sessionsPerWeek, count: max(0, entry.durationWeeks))
+    }
+
+    private var sessionsPerWeekLabel: String {
+        let counts = weeklySessionCounts
+        guard let low = counts.min(), let high = counts.max() else { return "–" }
+        return low == high ? String(low) : "\(low)–\(high)"
     }
 
     private var distinctWorkoutKinds: [WorkoutKind] {
