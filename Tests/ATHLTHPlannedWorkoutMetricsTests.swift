@@ -611,4 +611,59 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
         XCTAssertFalse(Metrics.coachPlaceAllowed(.home, combined: true, shared: false, hasRoute: false, hasTreadmill: false))
     }
 
+    func testCoachSupplementRejectsDuplicateExercisesAndKeepsOriginalTargets() {
+        var original = makeRunBlock()
+        original.kind = .exercise
+        original.title = "Shoulder press"
+        original.exerciseID = UUID()
+        original.setCount = 4
+        original.repetitions = 8
+        original.targetWeightKilograms = 25
+        var duplicate = original
+        duplicate.editorDragID = UUID()
+        var addition = makeRunBlock(seconds: 120)
+        addition.kind = .exercise
+        addition.title = "Lateral raise"
+        addition.exerciseID = UUID()
+        var cooldown = makeRunBlock(seconds: 180)
+        cooldown.phase = .cooldown
+        let selected = ATHLTHPlannedWorkoutMetrics.coachSupplement(existing: [original, cooldown],
+            proposed: [duplicate, addition], phase: .main)
+        XCTAssertEqual(selected.map(\.title), [addition.title])
+        let revised = ATHLTHPlannedWorkoutMetrics.coachAppending(selected, to: [original, cooldown], phase: .main)
+        XCTAssertTrue(ATHLTHPlannedWorkoutMetrics.coachPreservesOriginal([original, cooldown], in: revised))
+        XCTAssertEqual(revised.first?.targetWeightKilograms, 25)
+        XCTAssertEqual(revised.first?.setCount, 4)
+        XCTAssertEqual(revised.last?.editorDragID, cooldown.editorDragID)
+        XCTAssertEqual(revised.count, 3)
+        var changed = revised
+        changed[0].repetitions = 1
+        XCTAssertFalse(ATHLTHPlannedWorkoutMetrics.coachPreservesOriginal([original, cooldown], in: changed))
+    }
+
+    func testCoachSupplementDoesNotSplitFormatOrChangeRoute() {
+        var route = makeRunBlock(meters: 4_364, indoor: false)
+        route.routeID = UUID()
+        var already = makeRunBlock()
+        already.kind = .exercise
+        already.title = "Existing exercise"
+        already.exerciseID = UUID()
+        let group = UUID()
+        var repeated = already
+        repeated.groupID = group
+        var newMember = makeRunBlock(seconds: 60)
+        newMember.kind = .exercise
+        newMember.title = "New exercise"
+        newMember.groupID = group
+        XCTAssertTrue(ATHLTHPlannedWorkoutMetrics.coachSupplement(existing: [already, route],
+            proposed: [repeated, newMember], phase: .main).isEmpty)
+        var warmup = makeRunBlock(seconds: 300)
+        warmup.phase = .warmup
+        let additions = ATHLTHPlannedWorkoutMetrics.coachSupplement(existing: [route], proposed: [warmup], phase: .warmup)
+        let revised = ATHLTHPlannedWorkoutMetrics.coachAppending(additions, to: [route], phase: .warmup)
+        XCTAssertTrue(ATHLTHPlannedWorkoutMetrics.coachPreservesOriginal([route], in: revised))
+        XCTAssertEqual(revised.last?.routeID, route.routeID)
+        XCTAssertEqual(revised.last?.distanceMeters, 4_364)
+    }
+
 }
