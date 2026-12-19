@@ -667,4 +667,39 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
             $0.wellnessGuideID != nil && $0.wellnessKind != nil
         } == true)
     }
+
+    @MainActor func testSharedCoachCanGenerateGymShouldersAfterOutdoorDefault() throws {
+        let names = ["Dumbbell shoulder press", "Dumbbell lateral raise",
+                     "Dumbbell front raise", "Dumbbell reverse fly"]
+        let entries = names.map { name -> ExerciseLibraryEntry in
+            let exercise = Exercise(id: UUID(), origin: .publicCatalog, ownerID: nil,
+                name: name, instructions: [], primaryMuscles: ["Shoulders"],
+                secondaryMuscles: [], equipment: ["Dumbbell"], imageURL: nil,
+                isVisibleOutsideOwnerLibrary: true)
+            return ExerciseLibraryEntry(id: exercise.id, exercise: exercise,
+                source: .athlthCatalog, sourceIdentifier: nil,
+                summary: nil, tips: [], category: "Strength", difficulty: "Beginner",
+                bodyPart: "Shoulders", imageStartURL: nil, imagePeakURL: nil)
+        }
+        var intake = ATHLTHCoachChatWorkoutIntake()
+        intake.focus = .fullBody
+        intake.muscleGroups = [.shoulders]
+        intake.method = .traditional
+        intake.forTogether = true
+        intake.minutes = 60
+        intake.alternatives = 1
+        intake.place = .outdoors
+        XCTAssertTrue(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries).isEmpty)
+        XCTAssertTrue(ATHLTHPlannedWorkoutMetrics.coachPlaceAllowed(.gym,
+            combined: false, shared: true, hasRoute: false, hasTreadmill: false))
+        intake.place = .gym
+        let draft = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries).first)
+        let work = draft.workout.resolvedWorkoutBlocks.filter { $0.kind == .exercise && $0.resolvedPhase == .main }
+        XCTAssertGreaterThanOrEqual(work.count, 2)
+        XCTAssertTrue(work.allSatisfy { $0.targetWeightKilograms == nil })
+        XCTAssertTrue(work.allSatisfy { block in entries.contains { $0.id == block.exerciseID } })
+        let seconds = try XCTUnwrap(ATHLTHWorkoutDurationEstimator.previewSeconds(for: draft.workout.resolvedWorkoutBlocks))
+        XCTAssertLessThanOrEqual(seconds, 3_600)
+    }
+
 }
