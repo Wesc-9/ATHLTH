@@ -140,6 +140,7 @@ struct ProductRootTabView: View {
     @State private var showingSideMenu = false
     @State private var sideMenuModalDestination: ATHLTHSideMenuDestination?
     @State private var sideMenuUtilityDestination: ATHLTHSideMenuDestination?
+    @State private var sideMenuSearchQuery = ""
     @State private var pushedWorkoutInviteID: UUID?
     @State private var sideMenuFullScreenDestination: ATHLTHSideMenuDestination?
     @State private var friendShareToast: ATHLTHFriendQuickShareKind?
@@ -231,6 +232,7 @@ struct ProductRootTabView: View {
         showingSideMenu = false
         sideMenuModalDestination = nil
         sideMenuUtilityDestination = nil
+        sideMenuSearchQuery = ""
         sideMenuFullScreenDestination = nil
 
         friendShareToastDismissTask?.cancel()
@@ -791,7 +793,11 @@ struct ProductRootTabView: View {
                     ATHLTHSideMenuView(
                         selectedTab: selectedTab,
                         onSelect: selectFromSideMenu,
-                        onDismiss: { showingSideMenu = false }
+                        onDismiss: { showingSideMenu = false },
+                        onExpandSearch: { query in
+                            sideMenuSearchQuery = query
+                            selectFromSideMenu(.search)
+                        }
                     )
                     .transition(
                         reduceMotion ? .opacity : .move(edge: .leading)
@@ -824,7 +830,8 @@ struct ProductRootTabView: View {
             // host presentation changes, so Home never peeks above the card.
             ATHLTHSideMenuUtilitiesView(
                 destination: destination,
-                workoutInviteID: destination == .inbox ? pushedWorkoutInviteID : nil
+                workoutInviteID: destination == .inbox ? pushedWorkoutInviteID : nil,
+                initialSearchQuery: destination == .search ? sideMenuSearchQuery : ""
             )
                 .accessibilityIdentifier("athlth-home-utility-fullscreen")
         }

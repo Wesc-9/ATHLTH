@@ -122,6 +122,7 @@ struct ATHLTHSideMenuView: View {
     let selectedTab: Int
     let onSelect: (ATHLTHSideMenuDestination) -> Void
     let onDismiss: () -> Void
+    var onExpandSearch: (String) -> Void = { _ in }
 
     @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.defaultTheme.rawValue
     private var menuSurface: Color { ATHLTHSidebarPalette.canvas }
@@ -148,11 +149,15 @@ struct ATHLTHSideMenuView: View {
                     .padding(.bottom, 16)
 
                 // Only the container scrolls on small screens / large text.
-                // Individual rows never expand or reveal submenus.
+                // Search alone can reveal a bounded list of quick results.
                 ScrollView {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(ATHLTHSideMenuDestination.phoneUtilityRows) { destination in
-                            staticRow(destination)
+                            if destination == .search {
+                                ATHLTHGlobalSearchView(embeddedInSideMenu: true, onExpand: onExpandSearch)
+                            } else {
+                                staticRow(destination)
+                            }
                         }
                         Divider().padding(.vertical, 12).padding(.horizontal, 7)
                         ForEach(ATHLTHSideMenuDestination.phonePrimaryRows) { destination in
@@ -163,6 +168,7 @@ struct ATHLTHSideMenuView: View {
                     .padding(.vertical, 8)
                 }
                 .scrollIndicators(.hidden)
+                .scrollDismissesKeyboard(.interactively)
 
                 Divider().padding(.horizontal, 18)
                 footer

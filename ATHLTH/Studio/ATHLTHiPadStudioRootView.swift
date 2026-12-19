@@ -207,6 +207,7 @@ struct ATHLTHiPadStudioRootView: View {
     @State private var showingInspector = false
     /// Secondary Studio tools also replace the detail column, not modal sheets.
     @State private var sidebarPage: ATHLTHSideMenuDestination?
+    @State private var sidebarSearchQuery = ""
     @SceneStorage("athlth.studio.libraryExpanded") private var libraryExpanded = false
     // A user-controlled, per-window preference independent of the active page.
     @SceneStorage("athlth.studio.sidebarUserVisible") private var sidebarUserVisible = true
@@ -963,7 +964,8 @@ struct ATHLTHiPadStudioRootView: View {
         } else if let sidebarPage {
             return AnyView(ATHLTHiPadSidebarPageView(
                 destination: sidebarPage,
-                onBack: { returnFromSidebarPage() }
+                onBack: { returnFromSidebarPage() },
+                initialSearchQuery: sidebarSearchQuery
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity))
         } else {
@@ -1096,12 +1098,11 @@ struct ATHLTHiPadStudioRootView: View {
                 selected: sidebarPage == .notifications
             ) { openSidebarPage(.notifications) }
 
-            sidebarAction(
-                ATHLTHLocalization.choose(english: "Search", norwegian: "Søk"),
-                symbol: "magnifyingglass",
-                selected: sidebarPage == .search
-            ) { openSidebarPage(.search) }
-            .keyboardShortcut("f", modifiers: [.command, .shift])
+            ATHLTHGlobalSearchView(embeddedInSideMenu: true, onExpand: { query in
+                sidebarSearchQuery = query
+                openSidebarPage(.search)
+            })
+            .id("studio-quick-search")
         }.frame(maxWidth: .infinity, alignment: .leading))
     }
 

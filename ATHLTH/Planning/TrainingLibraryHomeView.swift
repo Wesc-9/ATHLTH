@@ -431,9 +431,11 @@ struct ATHLTHLibraryPageCursor<ID: Hashable> {
 
 /// Mounted only for a nonempty search. The landing does not instantiate or
 /// refresh the catalogs. Public route search reuses the existing catalog RPC.
-private struct ATHLTHLibraryHubSearchResults: View {
+struct ATHLTHLibraryHubSearchResults: View {
     let query: String
-    let onStartRunning: (RunningWorkoutTemplate) -> Void
+    let onStartRunning: ((RunningWorkoutTemplate) -> Void)?
+    var filter: ATHLTHGlobalLibraryFilter = .all
+    var hideEmpty = false
     @EnvironmentObject private var library: ExerciseLibraryStore
     @EnvironmentObject private var session: AppSessionStore
     @StateObject private var plans = TrainingPlanLibraryStore()
@@ -449,7 +451,7 @@ private struct ATHLTHLibraryHubSearchResults: View {
     @State private var routeLoading = false
     @State private var routeUnavailable = false
     private let limit = 5
-    private var key: String { session.profile.userID.uuidString + "|" + query }
+    private var key: String { session.profile.userID.uuidString + "|" + filter.rawValue + "|" + query }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -463,7 +465,7 @@ private struct ATHLTHLibraryHubSearchResults: View {
                 if !routeMatches.isEmpty || routeLoading || routeUnavailable { routeSection }
                 if loading {
                     ProgressView().frame(maxWidth: .infinity)
-                } else if planMatches.isEmpty && workoutMatches.isEmpty && runningMatches.isEmpty &&
+                } else if !hideEmpty && planMatches.isEmpty && workoutMatches.isEmpty && runningMatches.isEmpty &&
                             personalMatches.isEmpty && exerciseMatches.isEmpty && routeMatches.isEmpty && !routeLoading && !routeUnavailable {
                     ContentUnavailableView(tr("No results", "Ingen treff"),
                         systemImage: "magnifyingglass",
@@ -595,19 +597,25 @@ private struct ATHLTHLibraryHubSearchResults: View {
             planMatches = []; workoutMatches = []; runningMatches = []; personalMatches = []; exerciseMatches = []
             return
         }
-        planMatches = plans.entries.filter {
-            ATHLTHWorkoutSearch.matches(query, texts: [$0.title, $0.summary, $0.goal,
+        planMatches = filter.includesPlans ? plans.entries.filter {
+            filter.matchesActivity($0.categoryTitle) && ATHLTHWorkoutSearch.matches(query, texts: [$0.title, $0.summary, $0.goal,
                 $0.level, $0.categoryTitle, $0.tags.joined(separator: " ")])
-        }.sorted { rank($0.title, before: $1.title, needle: needle) }
+        }.sorted { rank($0.title, before: $1.title, needle: needle) } : []
         let catalog = WorkoutTemplateCatalogStore.shared
-        workoutMatches = catalog.entries.filter { catalog.matchesSearch($0, normalizedNeedle: needle) }
-            .sorted { rank($0.title, before: $1.title, needle: needle) }
+        workoutMatches = filter.includesWorkouts ? catalog.entries.filter { filter.matchesActivity($0.category) && catalog.matchesSearch($0, normalizedNeedle: needle) }
+            .sorted { rank($0.title, before: $1.title, needle: needle) } : []
         let existingTitles = Set(workoutMatches.map { ATHLTHWorkoutSearch.normalized($0.title) })
-        runningMatches = RunningWorkoutLibraryStore.builtInTemplates.filter {
+        runningMatches = filter.includesWorkouts && filter.matchesActivity("running") ? RunningWorkoutLibraryStore.builtInTemplates.filter {
             !existingTitles.contains(ATHLTHWorkoutSearch.normalized($0.title)) &&
                 ATHLTHWorkoutSearch.matches(query, texts: [$0.title])
-        }.sorted { rank($0.title, before: $1.title, needle: needle) }
-        let matches = library.search(query: query)
+        }.sorted { rank($0.title, before: $1.title, needle: needle) } : []
+        let matches = filter.includesExercises ? library.search(query: query).filter { entry in
+            if filter == .strength || filter == .running || filter == .walking {
+                return filter.matchesActivity(entry.category ?? "") ||
+                    ExerciseLibraryStore.exerciseUseCases(entry).contains(filter.rawValue)
+            }
+            return true
+        } : []
         personalMatches = matches.filter { $0.source == .custom }
         exerciseMatches = matches.filter { $0.source != .custom }
     }
@@ -628,10 +636,11 @@ private struct ATHLTHLibraryHubSearchResults: View {
     private func search(query: String, key requestKey: String) async {
         do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
         guard !Task.isCancelled, requestKey == key else { return }
-        routeMatches = []; routeUnavailable = false; routeLoading = true
+        routeMatches = []; routeUnavailable = false; routeLoading = filter.includesRoutes
         loading = catalogOwner != session.profile.userID
         projectLocal(query)
         resultKey = requestKey
+        guard filter.includesRoutes else { return }
         var cursor = ATHLTHLibraryPageCursor<UUID>()
         do {
             while routeMatches.count <= limit {

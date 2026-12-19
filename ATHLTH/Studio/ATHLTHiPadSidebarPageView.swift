@@ -6,6 +6,7 @@ import SwiftUI
 struct ATHLTHiPadSidebarPageView: View {
     let destination: ATHLTHSideMenuDestination
     let onBack: () -> Void
+    var initialSearchQuery: String = ""
 
     private let ink = ATHLTHStudioStyle.ink
     private let gold = ATHLTHStudioStyle.gold
@@ -112,7 +113,8 @@ struct ATHLTHiPadSidebarPageView: View {
     private var destinationContent: some View {
         switch destination {
         case .search:
-            ATHLTHGlobalSearchView()
+            ATHLTHGlobalSearchView(initialQuery: initialSearchQuery, onClose: onBack)
+                .id(initialSearchQuery)
         case .notifications:
             ATHLTHNotificationCenterView()
         case .trainTogether:

@@ -7,8 +7,12 @@ struct ATHLTHSideMenuUtilitiesView: View {
 
     let destination: ATHLTHSideMenuDestination
     var workoutInviteID: UUID? = nil
+    var initialSearchQuery: String = ""
 
     var body: some View {
+        if destination == .search {
+            ATHLTHGlobalSearchView(initialQuery: initialSearchQuery)
+        } else {
         NavigationStack {
             destinationContent
                 .navigationTitle(title)
@@ -27,9 +31,8 @@ struct ATHLTHSideMenuUtilitiesView: View {
                     }
                 }
         }
-        // All three static phone shortcuts open their canonical full-screen
-        // destination. Search never expands or resizes the drawer.
         .background(ATHLTHTheme.canvasTop.ignoresSafeArea())
+        }
     }
 
     private var title: String {
@@ -55,7 +58,7 @@ struct ATHLTHSideMenuUtilitiesView: View {
     private var destinationContent: some View {
         switch destination {
         case .search:
-            ATHLTHGlobalSearchView()
+            ATHLTHGlobalSearchView(initialQuery: initialSearchQuery)
         case .inbox:
             MessageInboxDestinationView(
                 onBack: { dismiss() },

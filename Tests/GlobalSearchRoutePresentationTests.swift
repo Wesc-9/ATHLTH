@@ -3,6 +3,19 @@ import XCTest
 @testable import ATHLTH
 
 final class GlobalSearchRoutePresentationTests: XCTestCase {
+    func testLibraryFiltersSeparateActivityAndContentTypes() {
+        XCTAssertTrue(ATHLTHGlobalLibraryFilter.strength.matchesActivity("strength"))
+        XCTAssertFalse(ATHLTHGlobalLibraryFilter.strength.matchesActivity("running"))
+        XCTAssertTrue(ATHLTHGlobalLibraryFilter.running.matchesActivity("Løping"))
+        XCTAssertTrue(ATHLTHGlobalLibraryFilter.running.includesWorkouts)
+        XCTAssertFalse(ATHLTHGlobalLibraryFilter.running.includesRoutes)
+        XCTAssertTrue(ATHLTHGlobalLibraryFilter.routes.includesRoutes)
+        XCTAssertFalse(ATHLTHGlobalLibraryFilter.routes.includesExercises)
+        XCTAssertTrue(ATHLTHGlobalLibraryFilter.plans.includesPlans)
+        XCTAssertFalse(ATHLTHGlobalLibraryFilter.plans.includesWorkouts)
+        XCTAssertTrue(ATHLTHGlobalLibraryFilter.all.includesRoutes)
+    }
+
     func testShortFlatRouteHasUsefulWalkAndRunEstimates() {
         XCTAssertEqual(
             ATHLTHSearchRoutePresentation.estimatedMinutes(
