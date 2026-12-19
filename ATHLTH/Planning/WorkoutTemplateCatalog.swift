@@ -5193,6 +5193,7 @@ struct WorkoutTemplateBuilderView: View {
     @State private var actionNotice: String?
     @State private var collaborationInviteSending = false
     private let collaborationPartnerName: String?
+    private let collaborationPartnerID: UUID?
     private let collaborationWorkoutID: UUID?
     private let collaborationInviteSent: Bool
     private let collaborationRules: AnyView?
@@ -5274,6 +5275,7 @@ struct WorkoutTemplateBuilderView: View {
         onCopyToPlan: ((String, [WorkoutTemplateBlock], UUID?, Int?, [Int], ATHLTHWorkoutPlannerExtras) -> Bool)? = nil,
         onSaveToPlan: ((String, [WorkoutTemplateBlock], UUID?, Int?, Bool, ATHLTHWorkoutPlannerExtras) -> Bool)? = nil,
         collaborationPartnerName: String? = nil,
+        collaborationPartnerID: UUID? = nil,
         collaborationWorkoutID: UUID? = nil,
         collaborationInviteSent: Bool = false,
         onInviteToBuild: ((PlannedSession) async -> String?)? = nil,
@@ -5436,6 +5438,7 @@ struct WorkoutTemplateBuilderView: View {
         self.focusedPlannerDay = focusedPlannerDay
         self.draftDestinationDate = draftDestinationDate
         self.collaborationPartnerName = collaborationPartnerName
+        self.collaborationPartnerID = collaborationPartnerID
         self.collaborationWorkoutID = collaborationWorkoutID
         self.collaborationInviteSent = collaborationInviteSent
         self.onInviteToBuild = onInviteToBuild
@@ -5962,13 +5965,8 @@ struct WorkoutTemplateBuilderView: View {
         blocks.contains { $0.kind == .run && $0.routeID != nil }
     }
 
-    private var sharedVenueConflict: Bool {
-        usesDirectTrainTogetherSetup && studioBasicRunEnvironment == .outdoor &&
-            blocks.contains { $0.kind == .run && ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0) }
-    }
-
     private var canSave: Bool {
-        guard !blocks.exceedsExecutionLimit, !sharedVenueConflict else { return false }
+        guard !blocks.exceedsExecutionLimit else { return false }
         let routeDistanceGoal = activeRouteID != nil &&
             blocks.contains { $0.kind == .run &&
                 ($0.distanceMeters ?? 0) > 0 &&
@@ -6805,6 +6803,12 @@ struct WorkoutTemplateBuilderView: View {
     // One shared iPhone/iPad editor: only the presentation adapts.
     // All block operations, validation, draft recovery and save closures
     // remain in WorkoutTemplateBuilderView on both platforms.
+    private var studioTrainingPartner: SocialProfileCard? {
+        guard let id = collaborationPartnerID ?? requiredInitialFriendID,
+              !social.isMarketplaceCreatorBlocked(id) else { return nil }
+        return social.profile(for: id) ?? social.resolvedQuickTrainPartners([id]).first
+    }
+
     private var studioPlanHeader: some View {
         VStack(alignment: .leading, spacing: 10) {
             ATHLTHPlannedWorkoutStudioHeader(
@@ -6828,6 +6832,8 @@ struct WorkoutTemplateBuilderView: View {
                     }) : nil,
                 sharedTrainingEnvironment: usesDirectTrainTogetherSetup ? studioBasicRunEnvironment : nil,
                 trainingPartnerName: collaborationPartnerName,
+                trainingPartnerID: collaborationPartnerID ?? requiredInitialFriendID,
+                trainingPartnerProfile: studioTrainingPartner,
                 collaborationInviteSent: collaborationInviteSent,
                 collaborationInviteSending: collaborationInviteSending,
                 onInviteToBuild: nil
@@ -7139,18 +7145,10 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private func workbenchCoachPlaceAllowed(_ place: ATHLTHCoachChatPlanIntake.Place, combined: Bool) -> Bool {
-        if workbenchCoachImproving && usesDirectTrainTogetherSetup {
-            // The existing shared workout must not change venue when adding exercises.
-            guard (place == .outdoors) == (studioBasicRunEnvironment == .outdoor) else { return false }
-        }
+        // The selected place applies only to newly generated blocks.
         return ATHLTHPlannedWorkoutMetrics.coachPlaceAllowed(
             place, combined: combined, shared: usesDirectTrainTogetherSetup,
-            hasRoute: workbenchCoachImproving && (containsExplicitRoute || activeRouteID != nil),
-            hasTreadmill: workbenchCoachImproving && blocks.contains { $0.kind == .run && ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0) })
-    }
-
-    private var workbenchCoachSharedVenueLocked: Bool {
-        workbenchCoachImproving && usesDirectTrainTogetherSetup
+            hasRoute: false, hasTreadmill: false)
     }
 
     private var workbenchCoachSelectedEnvironment: RunEnvironment {
@@ -7289,7 +7287,10 @@ struct WorkoutTemplateBuilderView: View {
                 workout.workoutBlocks = workout.resolvedWorkoutBlocks.map { block in
                     guard block.kind == .run || block.kind == .exercise else { return block }
                     if usesDirectTrainTogetherSetup {
-                        return ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(block, environment: selectedEnvironment)
+                        if block.kind == .run && selectedEnvironment == .treadmill {
+                            return ATHLTHWorkoutRunEnvironmentSync.applying(.treadmill, to: block)
+                        }
+                        return ATHLTHPlannedRunStepEditor.applyingIndoor(selectedEnvironment != .outdoor, to: block)
                     }
                     if block.kind == .run && intake.treadmillMinutes == nil &&
                         intake.place == .gym && studioBasicRunEnvironment == .treadmill {
@@ -7717,12 +7718,9 @@ struct WorkoutTemplateBuilderView: View {
                 .disabled(!workbenchCoachPlaceAllowed(place, combined: workbenchCoachCombined))
                 .accessibilityIdentifier("athlth-workbench-coach-place-\(place.rawValue)")
             }
-            if workbenchCoachSharedVenueLocked {
-                Text(tr("Additions keep the existing shared workout location.", "Tilleggene beholder treningsstedet for fellesøkten."))
-                    .font(.caption).foregroundStyle(.secondary)
-            } else if usesDirectTrainTogetherSetup {
-                Text(tr("The selected location applies to the shared workout once you add the Coach proposal.",
-                        "Valgt treningssted gjelder hele fellesøkten når du legger til Coach-forslaget."))
+            if usesDirectTrainTogetherSetup {
+                Text(tr("The chosen location applies to the new exercises only.",
+                        "Valgt treningssted gjelder bare de nye øvelsene."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             if workbenchCoachCombined {
@@ -7819,6 +7817,10 @@ struct WorkoutTemplateBuilderView: View {
             candidate.kind = profile.workoutKind
             candidate.workoutCategory = profile.category
             candidate.durationMinutes = ATHLTHWorkoutDurationEstimator.previewSeconds(for: revised).map { Int(ceil($0 / 60)) }
+            if usesDirectTrainTogetherSetup {
+                candidate.trainTogetherIndoor = ATHLTHPlannedWorkoutMetrics.sharedIndoorFlag(
+                    for: revised, defaultIndoor: studioBasicRunEnvironment != .outdoor)
+            }
             if let issue = onValidateSave?(candidate) {
                 workbenchCoachNotice = issue
                 return
@@ -8622,11 +8624,8 @@ struct WorkoutTemplateBuilderView: View {
                 copyPickerSheet
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if blocks.exceedsExecutionLimit || sharedVenueConflict {
-                    Text(sharedVenueConflict
-                        ? tr("Choose Indoor or replace the treadmill step to train outdoors.",
-                             "Velg Innendørs eller bytt ut mølleøvelsen for å trene ute.")
-                        : [WorkoutTemplateBlock].executionLimitMessage)
+                if blocks.exceedsExecutionLimit {
+                    Text([WorkoutTemplateBlock].executionLimitMessage)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(ATHLTHTheme.primaryText)
                         .fixedSize(horizontal: false, vertical: true)
@@ -10432,7 +10431,7 @@ struct WorkoutTemplateBuilderView: View {
     @ViewBuilder private func overviewEnvironmentIcon(_ block: WorkoutTemplateBlock) -> some View {
         let treadmill = ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block)
         let indoor = treadmill || (block.isIndoor ?? (studioBasicRunEnvironment != .outdoor))
-        if block.routeID != nil || (usesDirectTrainTogetherSetup && containsExplicitRoute && !treadmill) {
+        if block.routeID != nil {
             Image(systemName: "tree").font(.caption2).foregroundStyle(.secondary)
                 .frame(width: 32, height: 28, alignment: .center)
                 .accessibilityLabel(tr("Outdoor", "Ute"))
@@ -10446,10 +10445,6 @@ struct WorkoutTemplateBuilderView: View {
                     Button {
                         guard let index = blocks.firstIndex(where: { $0.editorDragID == block.editorDragID }) else { return }
                         blocks[index] = ATHLTHPlannedRunStepEditor.applyingIndoor(value, to: blocks[index])
-                        if usesDirectTrainTogetherSetup {
-                            studioBasicRunEnvironment = value ? .indoor : .outdoor
-                            synchronizeRunningEnvironment()
-                        }
                         persistWorkoutDraft()
                     } label: {
                         Label(value ? tr("Indoor", "Inne") : tr("Outdoor", "Ute"), systemImage: value == indoor ? "checkmark" : value ? "house" : "tree")
@@ -11445,7 +11440,6 @@ struct WorkoutTemplateBuilderView: View {
     private func useRoute(_ route: TrainingRoute, in phase: WorkoutPhaseKind) {
         guard route.distanceKilometers.isFinite, route.distanceKilometers > 0 else { return }
         selectedPhase = phase
-        if usesDirectTrainTogetherSetup { studioBasicRunEnvironment = .outdoor }
         // A walking workout in a training plan may have no initialActivity:
         // its source category lives on the existing canonical walking block.
         let isWalkingRoute = ATHLTHWalkingRouteAssignmentPolicy.isWalking(
@@ -12388,23 +12382,30 @@ struct WorkoutTemplateBuilderView: View {
                             ? route.distanceKilometers * 1_000 : nil
                     },
                     onEnvironmentChange: { indoor in
-                        if usesDirectTrainTogetherSetup {
-                            studioBasicRunEnvironment = indoor ? .indoor : .outdoor
-                            synchronizeRunningEnvironment()
-                        }
                         if indoor && !blocks.contains(where: { $0.kind == .run && $0.isIndoor != true }) {
                             selectedRouteID = nil
                         }
                         let cardio = blocks.filter { $0.kind == .run }
-                        if cardio.allSatisfy({ $0.isIndoor == true }) { studioBasicRunEnvironment = .indoor }
-                        else if cardio.allSatisfy({ $0.isIndoor != true }) { studioBasicRunEnvironment = .outdoor }
+                        if !usesDirectTrainTogetherSetup {
+                            if cardio.allSatisfy({ $0.isIndoor == true }) { studioBasicRunEnvironment = .indoor }
+                            else if cardio.allSatisfy({ $0.isIndoor != true }) { studioBasicRunEnvironment = .outdoor }
+                        }
                     },
-                    environmentLocked: usesDirectTrainTogetherSetup && containsExplicitRoute,
+                    environmentLocked: block.routeID != nil,
                      headerArtwork: combinesRunHeader ? AnyView(blockArtwork(block, size: 68).accessibilityHidden(true)) : nil,
                     headerGuidance: combinesRunHeader && block.routeID == nil ? AnyView(compactExerciseInformation(block, showsExerciseIdentity: false)) : nil,
                     showsSummaryIdentity: summaryHeader
                 )
             case .exercise:
+                Picker(tr("Setting", "Miljø"), selection: Binding(
+                    get: { blocks[index].isIndoor ?? (studioBasicRunEnvironment != .outdoor) },
+                    set: { value in
+                        blocks[index] = ATHLTHPlannedRunStepEditor.applyingIndoor(value, to: blocks[index])
+                    })) {
+                        Text(tr("Outdoor", "Ute")).tag(false)
+                        Text(tr("Indoor", "Inne")).tag(true)
+                }
+                .pickerStyle(.segmented)
                 Toggle(
                     tr("Timed exercise", "Tidsstyrt øvelse"),
                     isOn: Binding(
@@ -13344,6 +13345,7 @@ struct WorkoutTemplateBuilderView: View {
             notes: nil, phase: selectedPhase
         )
         block.cardioActivity = activity
+        if usesDirectTrainTogetherSetup && groupID == nil { block.isIndoor = false }
         insertBlock(block, toGroup: groupID)
     }
 
@@ -13449,6 +13451,10 @@ struct WorkoutTemplateBuilderView: View {
         // Keep its original exercise reference, but use the existing run engine.
         if groupID == nil {
             block = ATHLTHRunningLibraryExerciseAdapter.adapt(block)
+            if usesDirectTrainTogetherSetup && block.kind == .run {
+                block = ATHLTHPlannedRunStepEditor.applyingIndoor(
+                    ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block), to: block)
+            }
         }
         // Apply the exercise's selected method AFTER activity adaptation:
         // a running library exercise may initially be a generic exercise.
@@ -13522,7 +13528,7 @@ struct WorkoutTemplateBuilderView: View {
             return ATHLTHPlannedRoutePreviewPolicy.lockingRoute(block, id: route.id, distanceMeters: route.distanceKilometers * 1_000)
         }
         return ATHLTHPlannedWorkoutMetrics.editorEnvironmentBlock(
-            block, environment: usesDirectTrainTogetherSetup && containsExplicitRoute ? .outdoor : studioBasicRunEnvironment,
+            block, environment: studioBasicRunEnvironment,
             shared: usesDirectTrainTogetherSetup,
             inheritsCardioDefault: initialActivity == .running || initialActivity == .walking
         )
@@ -13532,9 +13538,6 @@ struct WorkoutTemplateBuilderView: View {
         guard initialActivity == .running || initialActivity == .walking || usesDirectTrainTogetherSetup else { return }
         // Only fill unassigned environments. Explicit per-step choices survive
         // all later recipe edits, including adding a treadmill to another phase.
-        if usesDirectTrainTogetherSetup && containsExplicitRoute && studioBasicRunEnvironment != .outdoor {
-            studioBasicRunEnvironment = .outdoor
-        }
         let place = studioBasicRunEnvironment
         for index in blocks.indices where blocks[index].kind == .run ||
             (usesDirectTrainTogetherSetup && blocks[index].kind == .exercise) {
@@ -13543,7 +13546,7 @@ struct WorkoutTemplateBuilderView: View {
                 blocks[index] = updated
             }
         }
-        if !containsExplicitRoute && place != .outdoor && (usesDirectTrainTogetherSetup || !blocks.contains(where: { $0.kind == .run && $0.isIndoor != true })) {
+        if !containsExplicitRoute && place != .outdoor && !blocks.contains(where: { $0.kind == .run && $0.isIndoor != true }) {
             if selectedRouteID != nil { selectedRouteID = nil }
             if studioBasicRunMode == .route { studioBasicRunMode = .free }
         }
@@ -13618,8 +13621,9 @@ struct WorkoutTemplateBuilderView: View {
             workout.notes = "Open strength session · exercises can be added during training"
         }
         if usesDirectTrainTogetherSetup {
-            workout.trainTogetherIndoor = !containsExplicitRoute && studioBasicRunEnvironment != .outdoor
-            if !containsExplicitRoute && studioBasicRunEnvironment != .outdoor { workout.routeID = nil }
+            workout.trainTogetherIndoor = ATHLTHPlannedWorkoutMetrics.sharedIndoorFlag(
+                for: snapshotBlocks, defaultIndoor: studioBasicRunEnvironment != .outdoor)
+            if workout.trainTogetherIndoor == true { workout.routeID = nil }
         }
         if gearSelectionTouched {
             workout.gearIDs = Array(selectedWorkoutGearIDs)
@@ -14227,6 +14231,21 @@ private struct ATHLTHStudioQuickStepSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                if draft.kind == .run || draft.kind == .exercise {
+                    if draft.routeID != nil || ATHLTHRunningLibraryExerciseAdapter.isTreadmill(draft) {
+                        LabeledContent(ATHLTHLocalization.choose(english: "Setting", norwegian: "Miljø"),
+                            value: draft.routeID != nil ? ATHLTHLocalization.choose(english: "Outdoor", norwegian: "Ute") :
+                                ATHLTHLocalization.choose(english: "Indoor", norwegian: "Inne"))
+                    } else {
+                        Picker(ATHLTHLocalization.choose(english: "Setting", norwegian: "Miljø"), selection: Binding(
+                            get: { draft.isIndoor == true },
+                            set: { draft = ATHLTHPlannedRunStepEditor.applyingIndoor($0, to: draft) })) {
+                                Text(ATHLTHLocalization.choose(english: "Outdoor", norwegian: "Ute")).tag(false)
+                                Text(ATHLTHLocalization.choose(english: "Indoor", norwegian: "Inne")).tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                }
                 if draft.kind == .run {
                     if draft.routeID != nil {
                         LabeledContent(ATHLTHLocalization.choose(english: "Full route", norwegian: "Hele ruten"), value: ATHLTHPlannedRunStepEditor.readOnlyRouteDistance(draft.distanceMeters ?? 0))
