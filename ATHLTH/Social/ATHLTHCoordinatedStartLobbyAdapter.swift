@@ -263,7 +263,7 @@ struct TrainTogetherCreatorLobbyView: View {
                             place: workout.meetingPoint?.name ?? ATHLTHLocalization.choose(english: "Train wherever you like", norwegian: "Tren hvor du vil"),
                             placeDetail: workout.meetingPoint?.address,
                             workoutTitle: workout.title,
-                            environment: workout.trainTogetherIndoor.map { $0 ? ATHLTHLocalization.choose(english: "Indoors", norwegian: "Innendørs") : ATHLTHLocalization.choose(english: "Outdoors", norwegian: "Utendørs") }
+                            environment: Optional(ATHLTHPlannedWorkoutMetrics.sharedLocationTitle(for: workout.resolvedWorkoutBlocks, defaultIndoor: workout.trainTogetherIndoor))
                         )
                     }
                     ATHLTHLobbyPeopleCard(markers: participants.filter { $0.state != .declined }.map { person in
@@ -1241,13 +1241,7 @@ struct ATHLTHPlannedGroupRecipeCard: View {
             usesDirectTrainTogetherSetup: source.trainTogetherIndoor != nil,
             onSaveSharedRevision: { edited in
                 guard edited.routeID == source.routeID else { return "Ruten er låst i denne gruppeøkten." }
-                var recipe = TrainTogetherLiveDraftStore.mergingEditorRecipe(edited, into: source)
-                recipe.trainTogetherIndoor = source.trainTogetherIndoor
-                if let indoor = source.trainTogetherIndoor {
-                    recipe.workoutBlocks = recipe.workoutBlocks?.map {
-                        ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock($0, environment: indoor ? .indoor : .outdoor)
-                    }
-                }
+                let recipe = TrainTogetherLiveDraftStore.mergingEditorRecipe(edited, into: source)
                 return await social.savePlannedGroupRecipe(sessionID: source.id, revision: selection.revision, workout: recipe)
             },
             initialRunEnvironment: source.trainTogetherIndoor.map { $0 ? .indoor : .outdoor }
