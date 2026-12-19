@@ -3,6 +3,7 @@
 - Freeze 3.3.2 build 169 at `115c95020deb19c43a890e72991df8480a75b64e` in `release/v3.3.2`, `locked/v3.3.2`, and `backup/v3.3.2-locked-before-v3.3.3`. Never move or modify these refs. Freeze is repository policy and independent refs, not administrator-enforced branch protection.
 - TestFlight run 50418213461 successfully compiled, signed, validated and uploaded build 169 to Apple with a user-authorized one-time internal-only acceptance-test exception; tester availability is separate and unverified. Do not inherit that exception. All six ordinary exact-commit CI gates, physical archive, signing, Apple validation and fresh explicit user authorization are required before any 3.3.3 TestFlight upload. Branch creation must not initiate upload.
 - Preserve all previous locked versions, privacy and single workout ownership. No merge from divergent main or older releases. Backend review SQL remains unapplied unless separately authorized.
+- 2026-12-20: user explicitly authorized one internal-only TestFlight attempt of build 170 without additional acceptance tests, exact parent 00cc1195d4c184898864bac04940cb3891fa53a2. Require physical-device archive compilation, signing, validation, Apple upload validation, exact-head and duplicate protections. Skip ordinary acceptance jobs only on the exact authorized first push; subsequent pushes and reruns restore all six gates. No external distribution.
 - Initial 3.3.3 is a new development baseline, not a separately verified binary.
 
 ---
