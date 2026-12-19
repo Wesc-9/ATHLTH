@@ -483,12 +483,12 @@ extension SupabaseSocialService {
             .from("social_activities")
             .select()
             .eq("actor_id", value: currentUserID)
-            .eq("event_key", value: "workout-\(workoutID.uuidString)")
-            .limit(1)
+            .in("event_key", values: ["workout-\(workoutID.uuidString)", "strength-workout-\(workoutID.uuidString)"])
+            .order("created_at", ascending: false)
             .execute()
             .value
 
-        return rows.first
+        return rows.first { $0.visibility == "private" } ?? rows.first
     }
 
     func isActivityPublished(eventKey: String) async throws -> Bool {
@@ -522,7 +522,19 @@ extension SupabaseSocialService {
 
         let safeMetadata = WorkoutFeedSafety.sanitizedMetadata(metadata)
 
-        if try await isActivityPublished(eventKey: eventKey) {
+        // Older strength posts used a separate key. Update that existing
+        // record too, so switching a workout to Private cannot leave a public duplicate.
+        let activityKeys = eventKey.hasPrefix("workout-")
+            ? [eventKey, "strength-" + eventKey] : [eventKey]
+        let existing: [SocialActivityRecord] = try await client
+            .from("social_activities")
+            .select()
+            .eq("actor_id", value: currentUserID)
+            .in("event_key", values: activityKeys)
+            .execute()
+            .value
+
+        if !existing.isEmpty {
             try await client
                 .from("social_activities")
                 .update(
@@ -535,7 +547,7 @@ extension SupabaseSocialService {
                     )
                 )
                 .eq("actor_id", value: currentUserID)
-                .eq("event_key", value: eventKey)
+                .in("event_key", values: activityKeys)
                 .execute()
         } else {
             try await client
