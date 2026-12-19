@@ -6048,7 +6048,7 @@ struct ATHLTHHomeQuickStartCard: View {
             Button {
                 launch(category, choice: selectedDevice)
             } label: {
-                shortcut(title: category.title, icon: category.icon)
+                startWorkoutLabel
             }
             .buttonStyle(.plain)
             .contextMenu {
@@ -6144,30 +6144,42 @@ struct ATHLTHHomeQuickStartCard: View {
         onSelect(category, choice)
     }
 
-    private func shortcut(title: String, icon: String) -> some View {
+    /// Keep the free-training entry as a single primary action, distinct
+    /// from the two utility controls above it.
+    private var startWorkoutLabel: some View {
         HStack(spacing: 7) {
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
+            Image(systemName: "figure.mixed.cardio")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 28, height: 28)
+                .background(.white.opacity(0.13),
+                            in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .accessibilityHidden(true)
-            Text(title)
+
+            Text(ATHLTHLocalization.choose(english: "Start session", norwegian: "Start økt"))
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(ATHLTHTrainDesign.ink)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                .minimumScaleFactor(0.85)
+                .foregroundStyle(.white)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(0.78)
                 .fixedSize(horizontal: false, vertical: true)
                 .layoutPriority(1)
-            Spacer(minLength: 2)
-            Image(systemName: "arrow.right")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
+
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.82))
                 .accessibilityHidden(true)
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .background(ATHLTHTrainDesign.canvas.opacity(0.65),
-                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(
+            LinearGradient(
+                colors: [ATHLTHTheme.primaryAction, ATHLTHTheme.accentDeep],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+        )
         .contentShape(Rectangle())
     }
 }
