@@ -192,7 +192,8 @@ struct ATHLTHWorkoutContentMetric: Identifiable {
     }
 
     static func steps(_ block: WorkoutTemplateBlock, routeDistance: Double?,
-                      isRoute: Bool, zone: String?) -> [Self] {
+                      isRoute: Bool, zone: String?, route: TrainingRoute? = nil,
+                      muscle: String? = nil, equipment: String? = nil) -> [Self] {
         var result: [Self] = []
         func add(_ id: String, _ label: String, _ value: String, _ symbol: String) {
             result.append(Self(id: id, label: label, value: value, symbol: symbol))
@@ -212,6 +213,31 @@ struct ATHLTHWorkoutContentMetric: Identifiable {
             add("distance", tr("Distance", "Distanse"),
                 ATHLTHPlannedRunStepEditor.readOnlyRouteDistance(distance),
                 "point.topleft.down.to.point.bottomright.curvepath")
+            if block.kind == .run, isRoute || block.durationSeconds == nil {
+                let pace = positive(block.targetPaceSecondsPerKilometer)
+                    ?? ATHLTHPlannedWorkoutMetrics.fallbackPaceSecondsPerKilometer(for: block, defaultActivity: block.cardioActivity ?? .running)
+                let seconds = distance / 1_000 * pace
+                if seconds.isFinite && seconds > 0 {
+                    add("estimate", block.targetPaceSecondsPerKilometer == nil ? tr("Standard estimate", "Standardestimat") : tr("Estimated time", "Estimert tid"),
+                        "≈ " + ATHLTHWorkoutDurationEstimator.conciseDuration(seconds), "clock")
+                }
+            }
+        }
+        if let route {
+            if let gain = route.elevationGainMeters, gain.isFinite, gain >= 0 {
+                add("elevation", tr("Elevation gain", "Høydemeter"),
+                    gain.formatted(.number.precision(.fractionLength(0))) + " m", "mountain.2")
+            }
+            let surfaces = ATHLTHRouteDetailsPolicy.cleanedSurfaces(route.surfacePercentages ?? [:])
+            let labels = ATHLTHRouteSurface.allCases.compactMap { surface -> String? in
+                guard let percent = surfaces[surface.rawValue], percent > 0 else { return nil }
+                return surface.title + " " + String(percent) + " %"
+            }
+            if !labels.isEmpty {
+                let unknown = 100 - surfaces.values.reduce(0, +)
+                let values = unknown > 0 ? labels + [tr("Unknown", "Ukjent") + " \(unknown) %"] : labels
+                add("surface", tr("Surface", "Underlag"), values.joined(separator: " · "), "road.lanes")
+            }
         }
         if !isRoute, let duration = positive(block.durationSeconds) {
             add("duration", tr("Duration", "Varighet"),
@@ -225,14 +251,22 @@ struct ATHLTHWorkoutContentMetric: Identifiable {
             if count > 0 && block.groupID == nil {
                 add("sets", tr("Sets", "Sett"), String(count), "square.stack")
             }
-            if let reps = block.repetitions, reps > 0 {
+            let individual = block.individualSetTargets?.isEmpty == false
+            if let reps = block.repetitions, reps > 0, !individual {
                 let value = block.targetRepetitionsMaximum.flatMap { $0 > reps ? "\(reps)–\($0)" : nil } ?? String(reps)
                 add("reps", tr("Repetitions", "Repetisjoner"), value, "repeat")
             }
             if let resistance = block.targetResistanceLevel {
                 add("resistance", tr("Resistance", "Motstand"), "\(resistance)/10", "dial.medium")
-            } else if let weight = block.targetWeightKilograms, weight.isFinite, weight >= 0 {
+            } else if let weight = block.targetWeightKilograms, weight.isFinite, weight >= 0, !individual {
                 add("weight", tr("Weight", "Vekt"), weight.formatted(.number.precision(.fractionLength(0...2))) + " kg", "dumbbell")
+            }
+            if let muscle, !muscle.isEmpty { add("muscle", tr("Muscle group", "Muskelgruppe"), muscle, "figure.strengthtraining.traditional") }
+            if let equipment, !equipment.isEmpty { add("equipment", tr("Equipment", "Utstyr"), equipment, "dumbbell") }
+            if block.groupID == nil, block.durationSeconds == nil, block.targetRepetitionsMaximum == nil,
+               block.targetResistanceLevel == nil, let volume = plannedVolume(block) {
+                add("volume", tr("Planned load × reps", "Planlagt vekt × reps"),
+                    volume.formatted(.number.precision(.fractionLength(0...1))) + " kg", "sum")
             }
             if count > 1, block.groupID == nil, let rest = positive(block.restBetweenSetsSeconds) {
                 add("rest", tr("Between sets", "Settpause"),
@@ -259,6 +293,20 @@ struct ATHLTHWorkoutContentMetric: Identifiable {
         return result
     }
 
+    static func plannedVolume(_ block: WorkoutTemplateBlock) -> Double? {
+        guard block.kind == .exercise, block.groupID == nil, block.durationSeconds == nil,
+              block.targetRepetitionsMaximum == nil, block.targetResistanceLevel == nil else { return nil }
+        let targets = ATHLTHWorkoutSetExpansion.targets(for: block)
+        guard !targets.isEmpty else { return nil }
+        var total = 0.0
+        for target in targets {
+            guard let reps = target.repetitions, reps > 0,
+                  let kg = target.weightKilograms, kg.isFinite, kg > 0 else { return nil }
+            total += Double(reps) * kg
+        }
+        return total.isFinite && total > 0 ? total : nil
+    }
+
     static func format(_ kind: WorkoutBlockGroupKind, members: [WorkoutTemplateBlock]) -> [Self] {
         var values: [Self] = []
         let active = members.filter { !$0.isRestOrActiveRecovery }
@@ -280,6 +328,15 @@ struct ATHLTHWorkoutContentMetric: Identifiable {
                                    value: ATHLTHWorkoutDurationEstimator.conciseDuration(seconds), symbol: "clock"))
             }
         }
+        if !kind.usesGroupClock,
+           let duration = ATHLTHWorkoutDurationEstimator.previewSeconds(for: members),
+           duration.isFinite, duration > 0 {
+            let fixedTime = kind == .intervals && members.allSatisfy {
+                $0.durationSeconds.map { $0.isFinite && $0 > 0 } == true
+            }
+            values.append(Self(id: "duration", label: fixedTime ? tr("Duration", "Varighet") : tr("Estimated time", "Estimert tid"),
+                               value: (fixedTime ? "" : "≈ ") + ATHLTHWorkoutDurationEstimator.conciseDuration(duration), symbol: "clock"))
+        }
         return values
     }
 }
@@ -295,14 +352,22 @@ struct ATHLTHWorkoutContentCard<Artwork: View>: View {
     var summary: String? = nil
     let metrics: [ATHLTHWorkoutContentMetric]
     let artwork: Artwork
+    let route: TrainingRoute?
+    let step: WorkoutTemplateBlock?
+    let formatMembers: [WorkoutTemplateBlock]
 
     init(title: String, category: String, context: String? = nil, summary: String? = nil,
-         metrics: [ATHLTHWorkoutContentMetric], @ViewBuilder artwork: () -> Artwork) {
+         metrics: [ATHLTHWorkoutContentMetric], route: TrainingRoute? = nil,
+         step: WorkoutTemplateBlock? = nil, formatMembers: [WorkoutTemplateBlock] = [],
+         @ViewBuilder artwork: () -> Artwork) {
         self.title = title
         self.category = category
         self.context = context
         self.summary = summary
         self.metrics = metrics
+        self.route = route
+        self.step = step
+        self.formatMembers = formatMembers
         self.artwork = artwork()
     }
 
@@ -344,6 +409,12 @@ struct ATHLTHWorkoutContentCard<Artwork: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("athlth-step-exercise-instructions")
             }
+            if let route, route.coordinates.count >= 2 {
+                ATHLTHWorkoutRouteShapeLabel(route: route)
+            }
+            if !formatMembers.isEmpty {
+                ATHLTHWorkoutFormatTimeline(members: formatMembers)
+            }
             if !metrics.isEmpty {
                 Divider()
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 220 : 100), spacing: 10, alignment: .leading)], alignment: .leading, spacing: 12) {
@@ -354,7 +425,7 @@ struct ATHLTHWorkoutContentCard<Artwork: View>: View {
                                 .foregroundStyle(secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                             Text(metric.value)
-                                .font(.subheadline.weight(.semibold))
+                                .font(.headline.weight(.semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(ink)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -365,10 +436,106 @@ struct ATHLTHWorkoutContentCard<Artwork: View>: View {
                     }
                 }
             }
+            if let step, step.kind == .exercise, step.individualSetTargets?.isEmpty == false {
+                Divider()
+                ATHLTHWorkoutIndividualSetSummary(block: step)
+            }
         }
         .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
         .athlthTrainPaper()
         .accessibilityIdentifier("athlth-shared-workout-details")
+    }
+}
+
+
+/// Shape classification runs only while displaying this selected route, not
+/// for every target-field edit or scrolling workout row.
+private struct ATHLTHWorkoutRouteShapeLabel: View {
+    let route: TrainingRoute
+    @State private var shapeLabel: String?
+    var body: some View {
+        Group {
+            if let shapeLabel {
+                Label(shapeLabel, systemImage: "arrow.triangle.branch")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+        }
+        .task(id: route) {
+            shapeLabel = ATHLTHRouteDetailsPolicy.shape(route).label
+        }
+    }
+
+    // Keep the task on the containing view: the label is omitted until ready.
+}
+
+/// A bounded, nonanimated sequence graphic. Timed interval heights represent
+/// relative planned duration; mixed/open goals use equal-size stations.
+private struct ATHLTHWorkoutFormatTimeline: View {
+    let members: [WorkoutTemplateBlock]
+    @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
+    private var accent: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze }
+    private var shown: [WorkoutTemplateBlock] { Array(members.prefix(16)) }
+
+    var body: some View {
+        let timed = shown.allSatisfy { $0.durationSeconds.map { $0.isFinite && $0 > 0 } == true }
+        let maximum = timed ? (shown.compactMap(\.durationSeconds).max() ?? 1) : 1
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .bottom, spacing: 3) {
+                ForEach(Array(shown.enumerated()), id: \.offset) { _, member in
+                    let fraction = timed ? min(max((member.durationSeconds ?? 0) / maximum, 0.18), 1) : 0.8
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(member.isRestOrActiveRecovery ? ATHLTHPlanDesign.secondaryInk.opacity(0.30) : accent)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36 * CGFloat(fraction))
+                }
+            }
+            .frame(height: 36, alignment: .bottom)
+            .accessibilityHidden(true)
+            HStack(spacing: 12) {
+                Label(ATHLTHLocalization.choose(english: "Work", norwegian: "Arbeid"), systemImage: "square.fill")
+                    .foregroundStyle(accent)
+                if shown.contains(where: \.isRestOrActiveRecovery) {
+                    Label(ATHLTHLocalization.choose(english: "Recovery", norwegian: "Pause"), systemImage: "square.fill")
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+            }
+            .font(.caption)
+            if members.count > shown.count {
+                Text(ATHLTHLocalization.choose(english: "First \(shown.count) of \(members.count) steps", norwegian: "Første \(shown.count) av \(members.count) deløkter"))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct ATHLTHWorkoutIndividualSetSummary: View {
+    let block: WorkoutTemplateBlock
+    var body: some View {
+        let targets = ATHLTHWorkoutSetExpansion.targets(for: block)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(ATHLTHLocalization.choose(english: "Individual sets", norwegian: "Individuelle sett"))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+            ForEach(Array(targets.enumerated()), id: \.offset) { index, target in
+                HStack(spacing: 8) {
+                    Text(ATHLTHLocalization.choose(english: "Set \(index + 1)", norwegian: "Sett \(index + 1)"))
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    Spacer(minLength: 4)
+                    if let reps = target.repetitions, reps > 0 {
+                        Text("\(reps) " + ATHLTHLocalization.choose(english: "reps", norwegian: "reps"))
+                    }
+                    if let kg = target.weightKilograms, kg.isFinite, kg >= 0 {
+                        Text(kg.formatted(.number.precision(.fractionLength(0...2))) + " kg")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .accessibilityElement(children: .combine)
+            }
+        }
     }
 }
