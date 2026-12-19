@@ -5125,6 +5125,7 @@ struct WorkoutTemplateBuilderView: View {
     @State private var workbenchHistory = ATHLTHWorkoutWorkbenchHistory()
     @State private var showingWorkbenchCoach = false
     @State private var workbenchCoachIntake = ATHLTHCoachChatWorkoutIntake()
+    @State private var workbenchCoachPlaceTouched = false
     @ScaledMetric(relativeTo: .subheadline) private var workbenchCoachDurationTileWidth: CGFloat = 118
     @State private var workbenchCoachDrafts: [ATHLTHCoachChatWorkoutDraft] = []
     @State private var workbenchCoachRecoveryRequest: UUID?
@@ -6876,20 +6877,11 @@ struct WorkoutTemplateBuilderView: View {
             if studioAdvanced { finishWorkoutBuilder() }
             else { openWorkoutBuilder() }
         } label: {
-            if studioAdvanced {
-                Text(tr("Done", "Ferdig"))
-                    .font(.subheadline.weight(.semibold))
-            } else {
-                HStack(spacing: 5) {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 15, weight: .semibold))
-                    Text(tr("Workout builder", "Øktbygger"))
-                        .font(.caption.weight(.semibold))
-                        .lineLimit(1)
-                }
-                .frame(minHeight: 44)
+            Text(studioAdvanced ? tr("Done", "Ferdig") : tr("Workout builder", "Øktbygger"))
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
-            }
         }
         .foregroundStyle(studioAccent)
         .accessibilityIdentifier(studioAdvanced ? "athlth-workout-builder-done" : "athlth-workout-builder-open")
@@ -7162,11 +7154,15 @@ struct WorkoutTemplateBuilderView: View {
         workbenchCoachOriginal = blocks
         workbenchCoachSupplementPhase = .main
         workbenchCoachReplacement = nil
+        workbenchCoachPlaceTouched = false
         var intake = ATHLTHCoachChatWorkoutIntake()
         if !editorDestination.isShared {
             let preferences = ATHLTHTrainingProfile.load(userID: session.profile.userID).coachPreferences
             intake.experience = preferences?.experience ?? .beginner
-            if let place = preferences?.place, place != .seasonal { intake.place = place }
+            if let place = preferences?.place, place != .seasonal {
+                intake.place = place
+                workbenchCoachPlaceTouched = true
+            }
             intake.strengthGoal = preferences?.strengthGoal
         }
         if initialActivity == .running { intake.focus = .running }
@@ -7199,6 +7195,12 @@ struct WorkoutTemplateBuilderView: View {
             }
             if usesDirectTrainTogetherSetup {
                 intake.place = studioBasicRunEnvironment == .outdoor ? .outdoors : .gym
+            }
+        }
+        if !workbenchCoachPlaceTouched {
+            if intake.isStrengthFocus { intake.place = .gym }
+            else if intake.focus == .running || intake.focus == .walking {
+                intake.place = studioBasicRunEnvironment == .treadmill ? .gym : .outdoors
             }
         }
         let requested = workbenchCoachImproving ? 20 : ((resolvedDurationMinutes ?? 30) + 2) / 5 * 5
@@ -7364,6 +7366,10 @@ struct WorkoutTemplateBuilderView: View {
             next.excludedExerciseNames = nil
         }
         next.treadmillMinutes = nil
+        if !workbenchCoachPlaceTouched && next.focus != workbenchCoachIntake.focus {
+            if next.isStrengthFocus { next.place = .gym }
+            else if next.focus == .running || next.focus == .walking { next.place = .outdoors }
+        }
         if combined {
             next.place = .gym
             next.minutes = max(20, next.minutes)
@@ -7709,6 +7715,7 @@ struct WorkoutTemplateBuilderView: View {
         case .place:
             ForEach([ATHLTHCoachChatPlanIntake.Place.gym, .home, .outdoors], id: \.self) { place in
                 workbenchCoachOption(place.title, selected: workbenchCoachIntake.place == place) {
+                    workbenchCoachPlaceTouched = true
                     workbenchCoachIntake.place = place
                     workbenchCoachIntake.enduranceGoal = nil
                 }
@@ -8238,24 +8245,32 @@ struct WorkoutTemplateBuilderView: View {
             // The overview and builder share the current workout draft.
             .safeAreaInset(edge: .top, spacing: 0) {
                 if studioFullscreenEditing {
-                    HStack(spacing: 2) {
-                        if studioAdvanced && studioPanelCount > 1 && workbenchHistory.hasAvailableAction {
-                            workbenchHistoryBar
-                        } else {
-                            Label(studioAdvanced ? tr("Workout builder", "Øktbygger") : tr("Workout overview", "Øktoversikt"),
-                                  systemImage: studioAdvanced ? "slider.horizontal.3" : "list.bullet")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHPlanDesign.accentInk)
+                    HStack(spacing: 8) {
+                        Group {
+                            if studioAdvanced && studioPanelCount > 1 && workbenchHistory.hasAvailableAction {
+                                workbenchHistoryBar
+                            } else {
+                                Color.clear.frame(width: 1, height: 1)
+                                    .accessibilityHidden(true)
+                            }
                         }
-                        Spacer(minLength: 8)
-                        if !studioAdvanced && compactPlanWorkoutSettings {
-                            AnyView(compactLibrarySaveButton)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(studioAdvanced ? tr("Workout builder", "Øktbygger") : tr("Workout overview", "Øktoversikt"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHPlanDesign.accentInk)
+                            .lineLimit(1)
+                            .accessibilityAddTraits(.isHeader)
+                        HStack(spacing: 2) {
+                            if !studioAdvanced && compactPlanWorkoutSettings {
+                                AnyView(compactLibrarySaveButton)
+                            }
+                            if !studioAdvanced {
+                                AnyView(workoutExtrasMenu)
+                                    .accessibilityIdentifier("athlth-ipad-plan-workout-settings")
+                            }
+                            workoutBuilderToolbarButton
                         }
-                        if !studioAdvanced {
-                            AnyView(workoutExtrasMenu)
-                                .accessibilityIdentifier("athlth-ipad-plan-workout-settings")
-                        }
-                        workoutBuilderToolbarButton
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                     .padding(.horizontal, 18)
                     .padding(.vertical, studioAdvanced && studioPanelCount > 1 ? 0 : 2)
@@ -8649,15 +8664,22 @@ struct WorkoutTemplateBuilderView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if !studioFullscreenEditing {
-                    ToolbarItem(placement: .confirmationAction) {
-                        HStack(spacing: 2) {
-                            if !studioAdvanced {
-                                AnyView(workoutExtrasMenu)
-                                    .accessibilityIdentifier("athlth-workout-extra-settings")
-                            }
-                            workoutBuilderToolbarButton
+                    ToolbarItem(placement: .principal) {
+                        Text(studioAdvanced ? tr("Workout builder", "Øktbygger") : tr("Workout overview", "Øktoversikt"))
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                    if !studioAdvanced {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            AnyView(workoutExtrasMenu)
+                                .accessibilityIdentifier("athlth-workout-extra-settings")
+                                .disabled(quickStartBusy)
                         }
-                        .disabled(quickStartBusy)
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        workoutBuilderToolbarButton
+                            .disabled(quickStartBusy)
                     }
                 }
                 ToolbarItem(placement: .cancellationAction) {
@@ -8676,7 +8698,9 @@ struct WorkoutTemplateBuilderView: View {
                         }
                     } label: {
                         Text(tr("Cancel", "Avbryt"))
-                            .font(.subheadline.weight(.medium))
+                            .font(.caption.weight(.semibold))
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .disabled(quickStartBusy)
                     .accessibilityIdentifier("athlth-workout-studio-cancel")
@@ -10604,7 +10628,8 @@ struct WorkoutTemplateBuilderView: View {
             )
             return
         }
-        blocks = ATHLTHWorkoutPhasePlacement.importingWorkout(recipe, into: [])
+        blocks = ATHLTHWorkoutPhasePlacement.importingWorkout(
+            recipe.map(ATHLTHPlannedWorkoutMetrics.newExerciseEnvironment), into: [])
         studioBasicOwnedBlockIDs.removeAll()
         studioVisiblePhases = Set(blocks.map(\.resolvedPhase))
         selectedPhase = blocks.first?.resolvedPhase ?? .main
@@ -12711,7 +12736,8 @@ struct WorkoutTemplateBuilderView: View {
             discardIntervalFormat(id: draft.id, persist: false)
             let linked = ATHLTHIntervalCardioExercise.bindingMissingReferences(
                 recipe, entries: exerciseLibrary.selectableExercises)
-            blocks = ATHLTHWorkoutPhasePlacement.insertingRecipe(linked, into: blocks, destination: draft.phase)
+            blocks = ATHLTHWorkoutPhasePlacement.insertingRecipe(
+                linked.map(ATHLTHPlannedWorkoutMetrics.newExerciseEnvironment), into: blocks, destination: draft.phase)
             studioVisiblePhases.insert(draft.phase)
             selectedPhase = draft.phase
             persistWorkoutDraft()
@@ -12948,7 +12974,7 @@ struct WorkoutTemplateBuilderView: View {
             studioBasicRunEnvironment = coachEnvironment
         }
         blocks = ATHLTHWorkoutPhasePlacement.importingWorkout(
-            source.map { preparedEnvironmentBlock($0) }, into: blocks)
+            source.map { preparedEnvironmentBlock(ATHLTHPlannedWorkoutMetrics.newExerciseEnvironment($0)) }, into: blocks)
         if coachEnvironment != nil && usesDirectTrainTogetherSetup {
             synchronizeRunningEnvironment()
         }
@@ -13221,7 +13247,7 @@ struct WorkoutTemplateBuilderView: View {
         // The picker already returns an ordered, editable recipe. Insert
         // every effort and its recovery as one atomic sequence in the
         // selected section, irrespective of each block's source phase.
-        let inserted = selected.map { preparedEnvironmentBlock($0) }
+        let inserted = selected.map { preparedEnvironmentBlock(ATHLTHPlannedWorkoutMetrics.newExerciseEnvironment($0)) }
         if usesDirectTrainTogetherSetup && !blocks.contains(where: { $0.kind == .run }) && inserted.contains(where: { $0.kind == .run && $0.isIndoor == true && $0.treadmillInclinePercent != nil }) {
             studioBasicRunEnvironment = .indoor
         }
@@ -13285,7 +13311,7 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private func insertBlock(_ source: WorkoutTemplateBlock, toGroup groupID: UUID?) {
-        var block = preparedEnvironmentBlock(source)
+        var block = preparedEnvironmentBlock(ATHLTHPlannedWorkoutMetrics.newExerciseEnvironment(source))
         if let id = groupID,
            let first = blocks.first(where: { $0.groupID == id }) {
             block.groupID = id
@@ -13342,7 +13368,13 @@ struct WorkoutTemplateBuilderView: View {
             notes: nil, phase: selectedPhase
         )
         block.cardioActivity = activity
-        if usesDirectTrainTogetherSetup && groupID == nil { block.isIndoor = false }
+        if groupID == nil && !usesDirectTrainTogetherSetup &&
+            (initialActivity == .running || initialActivity == .walking) {
+            // Dedicated quick-start setup is an explicit environment choice.
+            block = ATHLTHWorkoutRunEnvironmentSync.applying(studioBasicRunEnvironment, to: block)
+        } else if groupID == nil && activity == .running {
+            block.isIndoor = false
+        }
         insertBlock(block, toGroup: groupID)
     }
 
@@ -13448,7 +13480,7 @@ struct WorkoutTemplateBuilderView: View {
         // Keep its original exercise reference, but use the existing run engine.
         if groupID == nil {
             block = ATHLTHRunningLibraryExerciseAdapter.adapt(block)
-            if usesDirectTrainTogetherSetup && block.kind == .run {
+            if block.kind == .run {
                 block = ATHLTHPlannedRunStepEditor.applyingIndoor(
                     ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block), to: block)
             }
