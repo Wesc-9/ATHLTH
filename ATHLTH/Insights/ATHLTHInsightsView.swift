@@ -2,16 +2,11 @@ import Combine
 import SwiftUI
 import UIKit
 
-/// Shared cover spacing policy: only Training uses the larger floating card.
-/// Keeping this as a pure function makes compact and accessibility layouts
-/// regression-testable without changing the data-source hierarchy.
+/// Every Insights section starts on the same baseline below the cover.
 enum ATHLTHInsightsCoverLayout {
-    static func contentTopInset(
-        section: ATHLTHInsightsSection,
-        accessibilitySize: Bool
-    ) -> CGFloat {
-        guard section == .training else { return -26 }
-        return accessibilitySize ? -36 : -58
+    static func contentTopInset(accessibilitySize: Bool) -> CGFloat {
+        // Leave more room for the longer header at accessibility text sizes.
+        accessibilitySize ? -16 : -26
     }
 }
 
@@ -279,12 +274,8 @@ struct ATHLTHInsightsView: View {
                             developmentSection
                         }
                     }
-                    // Training begins with the load/balance surface floating
-                    // over the cover image, matching Train's premium hero.
-                    // Keep the existing Overview/Development offset unchanged.
-                    // Reduce overlap for accessibility-sized titles.
+                    // Keep the first card on the same baseline across tabs.
                     .padding(.top, ATHLTHInsightsCoverLayout.contentTopInset(
-                        section: selectedSection,
                         accessibilitySize: dynamicTypeSize.isAccessibilitySize
                     ))
                     .padding(.bottom, 40)
@@ -1383,15 +1374,22 @@ private struct ATHLTHInsightsCoverHero: View {
                 .allowsHitTesting(false)
 
                 VStack(alignment: .leading, spacing: 0) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 7) {
-                            eyebrow
-                            Spacer(minLength: 3)
-                            ATHLTHInsightsNavigation(selection: $selection)
-                        }
+                    if dynamicTypeSize.isAccessibilitySize {
                         VStack(alignment: .leading, spacing: 8) {
                             eyebrow
                             ATHLTHInsightsNavigation(selection: $selection)
+                        }
+                    } else {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 7) {
+                                eyebrow
+                                Spacer(minLength: 3)
+                                ATHLTHInsightsNavigation(selection: $selection)
+                            }
+                            VStack(alignment: .leading, spacing: 8) {
+                                eyebrow
+                                ATHLTHInsightsNavigation(selection: $selection)
+                            }
                         }
                     }
 

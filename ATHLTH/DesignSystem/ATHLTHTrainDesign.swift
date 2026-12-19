@@ -44,6 +44,12 @@ enum ATHLTHTrainDesign {
     static let readingWidth: CGFloat = 760
     static let sectionSpacing: CGFloat = 26
     // Based on Today: white paper, quiet hairline and restrained depth.
+    // Shared editorial header selector: Train and Insights use the same footprint.
+    static let headerTabWidth: CGFloat = 62
+    static let headerWideTabWidth: CGFloat = 82
+    static let headerTabHeight: CGFloat = 44
+    static let headerTabSpacing: CGFloat = 1
+    static let headerTabPadding: CGFloat = 4
     static let cardSpacing: CGFloat = 16
     static let cardPadding: CGFloat = 15
     static let cardRadius: CGFloat = 23
@@ -211,14 +217,14 @@ struct ATHLTHTrainHeaderRow: View {
     }
 
     private var capsule: some View {
-        HStack(spacing: 1) {
+        HStack(spacing: ATHLTHTrainDesign.headerTabSpacing) {
             tab(.today, title: ATHLTHLocalization.choose(
                 english: "Today", norwegian: "I dag"))
             tab(.plan, title: "Plan")
             tab(.progress, title: ATHLTHLocalization.choose(
                 english: "Progress", norwegian: "Fremdrift"))
         }
-        .padding(4)
+        .padding(ATHLTHTrainDesign.headerTabPadding)
         .background(
             ATHLTHTrainDesign.paper.opacity(0.97),
             in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -245,7 +251,8 @@ struct ATHLTHTrainHeaderRow: View {
                 .minimumScaleFactor(0.76)
                 .foregroundStyle(active ? ATHLTHTrainDesign.ink
                                         : ATHLTHTrainDesign.secondary)
-                .frame(width: section == .progress ? 82 : 62, height: 44)
+                .frame(width: section == .progress ? ATHLTHTrainDesign.headerWideTabWidth : ATHLTHTrainDesign.headerTabWidth,
+                       height: ATHLTHTrainDesign.headerTabHeight)
                 .background {
                     if active {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)

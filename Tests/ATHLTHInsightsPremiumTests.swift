@@ -24,31 +24,9 @@ final class ATHLTHInsightsPremiumTests: XCTestCase {
         ))
     }
 
-    func testTrainingLoadCardFloatsOverCoverWithoutChangingOtherInsightsTabs() {
-        let normal = ATHLTHInsightsCoverLayout.contentTopInset(
-            section: .training, accessibilitySize: false
-        )
-        let largeText = ATHLTHInsightsCoverLayout.contentTopInset(
-            section: .training, accessibilitySize: true
-        )
-        XCTAssertLessThan(normal, -26)
-        XCTAssertGreaterThan(largeText, normal)
-        XCTAssertLessThan(largeText, 0)
-
-        for tab in [ATHLTHInsightsSection.overview, .development] {
-            XCTAssertEqual(
-                ATHLTHInsightsCoverLayout.contentTopInset(
-                    section: tab, accessibilitySize: false
-                ),
-                -26
-            )
-            XCTAssertEqual(
-                ATHLTHInsightsCoverLayout.contentTopInset(
-                    section: tab, accessibilitySize: true
-                ),
-                -26
-            )
-        }
+    func testInsightsUsesOneCoverBaselineWithRoomForAccessibilityText() {
+        XCTAssertEqual(ATHLTHInsightsCoverLayout.contentTopInset(accessibilitySize: false), -26)
+        XCTAssertEqual(ATHLTHInsightsCoverLayout.contentTopInset(accessibilitySize: true), -16)
     }
 
     func testSectionsAvoidRepeatingHomeHealthMetrics() {
@@ -292,6 +270,12 @@ final class ATHLTHInsightsPremiumTests: XCTestCase {
             let allowed = width - 32
             let size = controller.sizeThatFits(in: CGSize(width: allowed, height: 150))
             XCTAssertLessThanOrEqual(size.width, allowed + 1)
+            let sharedHeaderWidth = 2 * ATHLTHTrainDesign.headerTabWidth
+                + ATHLTHTrainDesign.headerWideTabWidth
+                + 2 * ATHLTHTrainDesign.headerTabSpacing
+                + 2 * ATHLTHTrainDesign.headerTabPadding
+            XCTAssertLessThanOrEqual(size.width, sharedHeaderWidth + 1)
+            XCTAssertGreaterThanOrEqual(size.height, ATHLTHTrainDesign.headerTabHeight)
         }
     }
 }

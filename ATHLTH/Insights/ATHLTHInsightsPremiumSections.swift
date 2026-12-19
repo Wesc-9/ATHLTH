@@ -50,12 +50,14 @@ enum ATHLTHInsightsSection: String, CaseIterable, Identifiable {
 struct ATHLTHInsightsNavigation: View {
     @Binding var selection: ATHLTHInsightsSection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(spacing: 1) {
+        HStack(spacing: ATHLTHTrainDesign.headerTabSpacing) {
             ForEach(ATHLTHInsightsSection.allCases) { section in
                 let active = selection == section
                 Button {
+                    guard selection != section else { return }
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                         selection = section
                     }
@@ -63,17 +65,24 @@ struct ATHLTHInsightsNavigation: View {
                     Text(section.title)
                         .font(.caption.weight(active ? .semibold : .medium))
                         .multilineTextAlignment(.center)
-                        .lineLimit(2)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                         .minimumScaleFactor(0.78)
                         .foregroundStyle(active ? ATHLTHInsightsStyle.ink :
                                          ATHLTHInsightsStyle.ink.opacity(0.76))
-                        .padding(.horizontal, 7)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(
+                            minWidth: ATHLTHTrainDesign.headerTabHeight,
+                            maxWidth: dynamicTypeSize.isAccessibilitySize
+                                ? .infinity
+                                : (section == .development
+                                    ? ATHLTHTrainDesign.headerWideTabWidth
+                                    : ATHLTHTrainDesign.headerTabWidth),
+                            minHeight: ATHLTHTrainDesign.headerTabHeight
+                        )
                         .background {
                             if active {
                                 RoundedRectangle(cornerRadius: 12,
                                                 style: .continuous)
-                                    .fill(Color.white.opacity(0.96))
+                                    .fill(ATHLTHTheme.isMidnight ? ATHLTHTheme.surfaceStone : Color.white.opacity(0.96))
                                     .shadow(color: .black.opacity(0.07), radius: 3, y: 2)
                             }
                         }
@@ -84,14 +93,15 @@ struct ATHLTHInsightsNavigation: View {
                 .accessibilityAddTraits(active ? .isSelected : [])
             }
         }
-        .padding(4)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .padding(ATHLTHTrainDesign.headerTabPadding)
+        .background(ATHLTHTrainDesign.paper.opacity(0.97),
+                    in: RoundedRectangle(cornerRadius: 16))
         .overlay {
             RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(.white.opacity(0.78), lineWidth: 0.7)
+                .strokeBorder(ATHLTHTrainDesign.rule.opacity(0.42), lineWidth: 0.8)
                 .allowsHitTesting(false)
         }
-        .shadow(color: .black.opacity(0.06), radius: 8, y: 3)
+        .shadow(color: ATHLTHTrainDesign.ink.opacity(0.08), radius: 9, y: 3)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(ATHLTHLocalization.choose(
             english: "Insights sections", norwegian: "Innsiktfaner"))
