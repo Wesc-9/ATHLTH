@@ -1583,7 +1583,21 @@ struct ATHLTHHomeView: View {
                         .padding(.leading, 16)
                         .padding(.top, 60)
                     }
-
+                    .overlay(alignment: .topTrailing) {
+                        Button {
+                            Task { await refreshHomeDashboard() }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 19, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 44, height: 44)
+                                .background(Color.black.opacity(0.27), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(ATHLTHLocalization.choose(english: "Refresh Home", norwegian: "Oppdater Hjem"))
+                        .padding(.trailing, 16)
+                        .padding(.top, 60)
+                    }
 
                 }
             } content: {
@@ -1967,48 +1981,6 @@ struct ATHLTHHomeView: View {
                 )
             }
             .athlthStablePresentationBoundary()
-            .refreshable {
-                async let communityRefresh: Void = community.refresh()
-                async let groupRefresh: Void =
-                    refreshHomeGroupCalendar()
-                async let activityRefresh: Void =
-                    social.refreshHomeFriendFeed(force: true)
-                async let friendsRefresh: Void =
-                    social.refreshHomeFriends(force: true)
-                async let socialStatusRefresh: Void =
-                    social.refreshHomeSocialStatus(challengeStore: challenges, force: true)
-
-                if !health.shouldDeferAutomaticHealthWork {
-                    _ = await health.refreshWorkoutImportInbox()
-                    await health.refreshAll()
-                    homeRecoveryTrendSnapshot =
-                        await health.recoveryTrendSnapshot(
-                            days: 14
-                        )
-
-                    async let streakRefresh: Void = loadHomeStreak()
-                    async let goalsRefresh: Void =
-                        goalStore.refreshAutomaticMilestones(
-                            health: health,
-                            strength: strengthWorkout
-                        )
-
-                    _ = await (
-                        streakRefresh,
-                        goalsRefresh
-                    )
-                } else {
-                    await loadHomeStreak()
-                }
-
-                _ = await (
-                    communityRefresh,
-                    groupRefresh,
-                    activityRefresh,
-                    friendsRefresh,
-                    socialStatusRefresh
-                )
-            }
             // Invitations open the same edge-to-edge inbox as the side menu.
             .fullScreenCover(isPresented: $showingHomeSocialInbox.keepingPresentedWhenInactive(homeScenePhase)) {
                 ATHLTHSideMenuUtilitiesView(destination: .inbox)
@@ -2185,13 +2157,12 @@ struct ATHLTHHomeView: View {
                 defer { ATHLTHPerformance.end("HomeSecondaryData", id: signpost) }
                 async let communityRefresh: Void = community.refresh()
                 async let groupRefresh: Void = refreshHomeGroupCalendar()
-                async let activityRefresh: Void = social.refreshHomeFriendFeed()
-                async let friendsRefresh: Void = social.refreshHomeFriends()
+                async let activityRefresh: Void = social.refreshHomeFriendsAndFeed()
                 async let socialStatusRefresh: Void =
                     social.refreshHomeSocialStatus(challengeStore: challenges)
                 _ = await (
                     communityRefresh, groupRefresh, activityRefresh,
-                    friendsRefresh, socialStatusRefresh
+                    socialStatusRefresh
                 )
                 guard !Task.isCancelled, isActive,
                       session.profile.userID == userID else { return }
@@ -2503,6 +2474,46 @@ struct ATHLTHHomeView: View {
     private var homeActiveChallenges: [ATHLTHChallenge] {
         challenges.trainingChallenges(for: session.profile.userID)
             .filter { $0.status == .active }
+    }
+
+    @MainActor
+    private func refreshHomeDashboard() async {
+        async let communityRefresh: Void = community.refresh()
+        async let groupRefresh: Void =
+            refreshHomeGroupCalendar()
+        async let activityRefresh: Void = social.refreshHomeFriendsAndFeed(force: true)
+        async let socialStatusRefresh: Void =
+            social.refreshHomeSocialStatus(challengeStore: challenges, force: true)
+
+        if !health.shouldDeferAutomaticHealthWork {
+            _ = await health.refreshWorkoutImportInbox()
+            await health.refreshAll()
+            homeRecoveryTrendSnapshot =
+                await health.recoveryTrendSnapshot(
+                    days: 14
+                )
+
+            async let streakRefresh: Void = loadHomeStreak()
+            async let goalsRefresh: Void =
+                goalStore.refreshAutomaticMilestones(
+                    health: health,
+                    strength: strengthWorkout
+                )
+
+            _ = await (
+                streakRefresh,
+                goalsRefresh
+            )
+        } else {
+            await loadHomeStreak()
+        }
+
+        _ = await (
+            communityRefresh,
+            groupRefresh,
+            activityRefresh,
+            socialStatusRefresh
+        )
     }
 
     /// At most one slim status row, so Recent Activity remains the focal feed.
