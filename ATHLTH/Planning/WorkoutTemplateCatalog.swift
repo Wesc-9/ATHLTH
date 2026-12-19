@@ -5037,7 +5037,10 @@ struct WorkoutTemplateBuilderView: View {
     @State private var resumeRunningPickerAfterWake = false
     @State private var resumeAuxiliarySheetAfterWake: String?
     @State private var quickStepDraft: WorkoutTemplateBlock?
-    @State private var showingWorkoutReviewCoach = false
+    @State private var workbenchCoachImproving = false
+    @State private var workbenchCoachOriginal: [WorkoutTemplateBlock] = []
+    @State private var workbenchCoachSupplementPhase: WorkoutPhaseKind = .main
+    @State private var workbenchCoachReplacement: ATHLTHCoachChatWorkoutDraft?
     @State private var selectedExerciseInfo: WorkoutTemplateBlock?
     @State private var overviewExerciseTargetIDs: Set<UUID> = []
     @State private var selectedExerciseReplacement: WorkoutTemplateBlock?
@@ -7136,16 +7139,18 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private func workbenchCoachPlaceAllowed(_ place: ATHLTHCoachChatPlanIntake.Place, combined: Bool) -> Bool {
-        ATHLTHPlannedWorkoutMetrics.coachPlaceAllowed(
+        if workbenchCoachImproving && usesDirectTrainTogetherSetup {
+            // The existing shared workout must not change venue when adding exercises.
+            guard (place == .outdoors) == (studioBasicRunEnvironment == .outdoor) else { return false }
+        }
+        return ATHLTHPlannedWorkoutMetrics.coachPlaceAllowed(
             place, combined: combined, shared: usesDirectTrainTogetherSetup,
-            hasRoute: containsExplicitRoute || activeRouteID != nil,
-            hasTreadmill: blocks.contains { $0.kind == .run && ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0) })
+            hasRoute: workbenchCoachImproving && (containsExplicitRoute || activeRouteID != nil),
+            hasTreadmill: workbenchCoachImproving && blocks.contains { $0.kind == .run && ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0) })
     }
 
     private var workbenchCoachSharedVenueLocked: Bool {
-        usesDirectTrainTogetherSetup &&
-            (containsExplicitRoute || activeRouteID != nil ||
-             blocks.contains { $0.kind == .run && ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0) })
+        workbenchCoachImproving && usesDirectTrainTogetherSetup
     }
 
     private var workbenchCoachSelectedEnvironment: RunEnvironment {
@@ -7153,11 +7158,15 @@ struct WorkoutTemplateBuilderView: View {
             place: workbenchCoachIntake.place, current: studioBasicRunEnvironment)
     }
 
-    private func openWorkbenchCoach() {
+    private func openWorkbenchCoach(improving: Bool = false) {
         guard session.signedIn else {
             actionNotice = tr("Sign in to use Coach.", "Logg inn for å bruke Coach.")
             return
         }
+        workbenchCoachImproving = improving && !blocks.isEmpty
+        workbenchCoachOriginal = blocks
+        workbenchCoachSupplementPhase = .main
+        workbenchCoachReplacement = nil
         var intake = ATHLTHCoachChatWorkoutIntake()
         if !editorDestination.isShared {
             let preferences = ATHLTHTrainingProfile.load(userID: session.profile.userID).coachPreferences
@@ -7173,7 +7182,32 @@ struct WorkoutTemplateBuilderView: View {
         if !workbenchCoachPlaceAllowed(intake.place, combined: false) {
             intake.place = workbenchCoachPlaceAllowed(.gym, combined: false) ? .gym : .outdoors
         }
-        intake.minutes = min(intake.durationRange.upperBound, max(intake.durationRange.lowerBound, ((resolvedDurationMinutes ?? 30) + 2) / 5 * 5))
+        if workbenchCoachImproving {
+            // Start from the actual workout, while allowing the athlete to
+            // choose a different training type or complementary muscle groups.
+            let strengthEntries = blocks.compactMap {
+                ATHLTHExerciseReferenceResolver.resolve($0, in: exerciseLibrary.selectableExercises)
+            }
+            if workbenchCoachFocuses.contains(.fullBody),
+               blocks.contains(where: { StudioTimeBudget.ordinaryStrength($0) }) {
+                intake.focus = .fullBody
+                let groups = ATHLTHCoachChatWorkoutIntake.MuscleGroup.allCases.filter { group in
+                    strengthEntries.contains { group.matches($0) }
+                }
+                intake.muscleGroups = groups.isEmpty ? nil : Set(groups.prefix(4))
+            } else if workbenchCoachFocuses.contains(.running),
+                      blocks.contains(where: { $0.kind == .run && $0.cardioActivity != .walking }) {
+                intake.focus = .running
+            } else if workbenchCoachFocuses.contains(.walking),
+                      blocks.contains(where: { $0.kind == .run }) {
+                intake.focus = .walking
+            }
+            if usesDirectTrainTogetherSetup {
+                intake.place = studioBasicRunEnvironment == .outdoor ? .outdoors : .gym
+            }
+        }
+        let requested = workbenchCoachImproving ? 20 : ((resolvedDurationMinutes ?? 30) + 2) / 5 * 5
+        intake.minutes = min(intake.durationRange.upperBound, max(intake.durationRange.lowerBound, requested))
         if editorDestination.isShared {
             intake.forTogether = true
             intake.ownOnly = false
@@ -7210,6 +7244,17 @@ struct WorkoutTemplateBuilderView: View {
             ? ATHLTHUniversalCoachPolicy.aerobicEvidence(workouts: healthWorkouts) : [:]
         let owner = session.profile.userID
         let originalIntake = workbenchCoachIntake
+        let original = workbenchCoachOriginal
+        let improving = workbenchCoachImproving
+        let supplementPhase = workbenchCoachSupplementPhase
+        let existingIDs = improving ? Set(original.compactMap(\.exerciseID)) : []
+        let library = exerciseLibrary.selectableExercises
+        let duplicateIDs = improving ? Set(library.filter { entry in
+            original.contains { block in
+                block.kind == .exercise &&
+                ATHLTHExerciseReferenceResolver.key(block.title) == ATHLTHExerciseReferenceResolver.key(entry.exercise.name)
+            }
+        }.map(\.id)) : []
         let history = historyAllowed ? strengthHistoryStore.workoutHistory : []
         let token = UUID()
         workbenchCoachRecoveryRequest = token
@@ -7225,18 +7270,21 @@ struct WorkoutTemplateBuilderView: View {
             }
             guard !Task.isCancelled, showingWorkbenchCoach, session.signedIn,
                   session.profile.userID == owner, workbenchCoachOwner == owner,
-                  workbenchCoachRecoveryRequest == token, workbenchCoachIntake == originalIntake else { return }
+                  workbenchCoachRecoveryRequest == token, workbenchCoachIntake == originalIntake,
+                  workbenchCoachSupplementPhase == supplementPhase,
+                  blocks == original, blocks.map(\.editorDragID) == original.map(\.editorDragID) else { return }
             let stillAllowed = historyAllowed && CoachHistoryPermission.isEnabled(userID: owner)
             let drafts = ATHLTHCoachChatWorkoutFactory.makeDrafts(
                 intake, library: exerciseLibrary.selectableExercises,
                 history: stillAllowed ? history : [],
                 aerobicEvidence: stillAllowed ? evidence : [:],
-                excludedExerciseIDs: editorDestination.isShared ? [] : ATHLTHCoachPreferences.excludedIDs(for: owner),
+                excludedExerciseIDs: (editorDestination.isShared ? Set<UUID>() : ATHLTHCoachPreferences.excludedIDs(for: owner))
+                    .union(existingIDs).union(duplicateIDs),
                 recoveryMuscles: stillAllowed ? recovery : []
             )
             // Keep the selected location in the preview. Do not change the
             // shared draft itself until the athlete accepts this proposal.
-            workbenchCoachDrafts = drafts.map { draft in
+            workbenchCoachDrafts = drafts.compactMap { draft in
                 var workout = draft.workout
                 workout.workoutBlocks = workout.resolvedWorkoutBlocks.map { block in
                     guard block.kind == .run || block.kind == .exercise else { return block }
@@ -7249,6 +7297,17 @@ struct WorkoutTemplateBuilderView: View {
                     }
                     return ATHLTHPlannedRunStepEditor.applyingIndoor(intake.place != .outdoors, to: block)
                 }
+                if improving {
+                    let additions = ATHLTHPlannedWorkoutMetrics.coachSupplement(
+                        existing: original, proposed: workout.resolvedWorkoutBlocks, phase: supplementPhase)
+                    guard !additions.isEmpty else { return nil }
+                    let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: additions)
+                    guard let seconds, seconds <= Double(intake.minutes * 60) else { return nil }
+                    workout.workoutBlocks = additions
+                    workout.durationMinutes = Int(ceil(seconds / 60))
+                    workout.routeID = nil
+                    workout.title = tr("Suggested additions", "Foreslåtte tillegg")
+                }
                 if usesDirectTrainTogetherSetup {
                     workout.trainTogetherIndoor = selectedEnvironment != .outdoor
                 }
@@ -7256,7 +7315,10 @@ struct WorkoutTemplateBuilderView: View {
                     used: draft.used, forTogether: draft.forTogether, requestedMinutes: draft.requestedMinutes)
             }
             if workbenchCoachDrafts.isEmpty {
-                if intake.isStrengthFocus && intake.place != .gym &&
+                if improving {
+                    workbenchCoachNotice = tr("No new suitable movements for these choices. Try other muscle groups, a different phase or more time.",
+                                              "Fant ingen nye passende øvelser med disse valgene. Prøv andre muskelgrupper, en annen del av økten eller mer tid.")
+                } else if intake.isStrengthFocus && intake.place != .gym &&
                     workbenchCoachPlaceAllowed(.gym, combined: false) {
                     workbenchCoachNotice = tr("No suitable workout for these muscles and the available equipment. Try the gym or choose more muscle groups.",
                                               "Fant ingen passende økt for muskelgruppene med tilgjengelig utstyr. Prøv treningssenter eller velg flere muskelgrupper.")
@@ -7276,7 +7338,7 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private var workbenchCoachCanCombine: Bool {
-        !editorDestination.isShared && workbenchCoachFocuses.contains(.running)
+        !workbenchCoachImproving && !editorDestination.isShared && workbenchCoachFocuses.contains(.running)
             && workbenchCoachFocuses.contains(.fullBody)
     }
 
@@ -7379,15 +7441,39 @@ struct WorkoutTemplateBuilderView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Label("ATHLTH COACH", systemImage: "sparkles")
                     .font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(studioAccent)
-                Text(tr("Your next workout.", "Din neste økt."))
+                Text(workbenchCoachImproving ? tr("Complete your workout.", "Bygg videre på økten.") : tr("Your next workout.", "Din neste økt."))
                     .font(.system(.largeTitle, design: .serif).weight(.semibold)).foregroundStyle(studioInk)
                     .accessibilityAddTraits(.isHeader)
-                Text(tr("Choose your training. Coach takes care of the recipe.",
-                        "Velg treningen din. Coach setter sammen økten."))
+                Text(workbenchCoachImproving
+                    ? tr("Choose what to add. Your existing exercises stay unchanged.", "Velg hva du vil supplere med. Øvelsene du har valgt beholdes uendret.")
+                    : tr("Choose your training. Coach creates a new workout.", "Velg treningen din. Coach bygger en helt ny økt."))
                     .font(.subheadline).foregroundStyle(.secondary)
             }
 
-            Text(tr("Training type", "Treningsform")).font(.headline).foregroundStyle(studioInk)
+            if workbenchCoachImproving {
+                VStack(alignment: .leading, spacing: 10) {
+                    Label(tr("Your current workout", "Økten din nå"), systemImage: "checkmark.circle")
+                        .font(.headline).foregroundStyle(studioInk)
+                    ATHLTHWorkoutCompactOutlineView(
+                        blocks: workbenchCoachOriginal,
+                        isRunning: resolvedWorkoutKind == .running,
+                        showsExerciseArtwork: true, opensLibraryExerciseDetails: true,
+                        showsPhaseLabels: true, showsCoachWeightSuggestions: false)
+                }
+                .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 16))
+                Text(tr("Where to add", "Hvilken del vil du supplere?")).font(.headline).foregroundStyle(studioInk)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: studioDynamicType.isAccessibilitySize ? 220 : 135), spacing: 10)], spacing: 10) {
+                    ForEach([WorkoutPhaseKind.warmup, .main, .cooldown]) { phase in
+                        workbenchCoachTile(phase.title, symbol: phase.symbol,
+                            selected: workbenchCoachSupplementPhase == phase) {
+                            workbenchCoachSupplementPhase = phase
+                        }
+                    }
+                }
+            }
+            Text(workbenchCoachImproving ? tr("What to add", "Hva vil du legge til?") : tr("Training type", "Treningsform"))
+                .font(.headline).foregroundStyle(studioInk)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: studioDynamicType.isAccessibilitySize ? 220 : 135), spacing: 10)], spacing: 10) {
                 if workbenchCoachFocuses.contains(.fullBody) {
                     workbenchCoachTile(tr("Strength", "Styrke"), symbol: "dumbbell",
@@ -7443,11 +7529,11 @@ struct WorkoutTemplateBuilderView: View {
                 Text(tr("Time & place", "Tid og sted")).font(.headline).foregroundStyle(studioInk)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) {
-                        workbenchCoachRow(tr("Duration", "Treningslengde"), value: "\(workbenchCoachIntake.minutes) min", symbol: "clock", menu: .duration)
+                        workbenchCoachRow(workbenchCoachImproving ? tr("Extra time", "Tid til tillegg") : tr("Duration", "Treningslengde"), value: "\(workbenchCoachIntake.minutes) min", symbol: "clock", menu: .duration)
                         workbenchCoachRow(tr("Location", "Treningssted"), value: workbenchCoachIntake.place.title, symbol: "mappin.and.ellipse", menu: .place)
                     }
                     VStack(spacing: 8) {
-                        workbenchCoachRow(tr("Duration", "Treningslengde"), value: "\(workbenchCoachIntake.minutes) min", symbol: "clock", menu: .duration)
+                        workbenchCoachRow(workbenchCoachImproving ? tr("Extra time", "Tid til tillegg") : tr("Duration", "Treningslengde"), value: "\(workbenchCoachIntake.minutes) min", symbol: "clock", menu: .duration)
                         workbenchCoachRow(tr("Location", "Treningssted"), value: workbenchCoachIntake.place.title, symbol: "mappin.and.ellipse", menu: .place)
                     }
                 }
@@ -7466,15 +7552,16 @@ struct WorkoutTemplateBuilderView: View {
                 HStack(spacing: 10) {
                     if workbenchCoachRecoveryRequest != nil { ProgressView().tint(.white) }
                     else { Image(systemName: "sparkles") }
-                    Text(workbenchCoachRecoveryRequest != nil ? tr("Building your workout", "Bygger økten din") :
-                            tr("Build my workout", "Bygg min økt")).font(.headline)
+                    Text(workbenchCoachRecoveryRequest != nil ? (workbenchCoachImproving ? tr("Finding additions", "Finner tillegg") : tr("Building your workout", "Bygger økten din")) :
+                            (workbenchCoachImproving ? tr("Suggest additions", "Foreslå tillegg") : tr("Build my workout", "Bygg min økt"))).font(.headline)
                 }
                 .foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 54)
                 .background(studioAccent, in: Capsule())
             }
             .buttonStyle(.plain).disabled(workbenchCoachRecoveryRequest != nil)
             .accessibilityIdentifier("athlth-workbench-coach-generate")
-            Text(tr("Review your workout before adding it.", "Gjennomgå økten før du legger den til."))
+            Text(workbenchCoachImproving ? tr("Review the new exercises before adding them.", "Se gjennom de nye øvelsene før du legger dem til.") :
+                tr("Review the new workout before using it.", "Se gjennom den nye økten før du tar den i bruk."))
                 .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
         }
     }
@@ -7527,7 +7614,7 @@ struct WorkoutTemplateBuilderView: View {
         case .muscles: return tr("Muscle groups", "Muskelgrupper")
         case .format, .endurance: return tr("Training method", "Treningsmetode")
         case .recovery: return tr("Recovery type", "Restitusjonsform")
-        case .duration: return tr("Duration", "Treningslengde")
+        case .duration: return workbenchCoachImproving ? tr("Extra time", "Tid til tillegg") : tr("Duration", "Treningslengde")
         case .place: return tr("Location", "Treningssted")
         case .additional: return tr("Further customization", "Ytterligere tilpasning")
         }
@@ -7631,8 +7718,7 @@ struct WorkoutTemplateBuilderView: View {
                 .accessibilityIdentifier("athlth-workbench-coach-place-\(place.rawValue)")
             }
             if workbenchCoachSharedVenueLocked {
-                Text(tr("An existing route or treadmill exercise requires its original location.",
-                        "En eksisterende rute eller tredemølleøvelse krever sitt opprinnelige treningssted."))
+                Text(tr("Additions keep the existing shared workout location.", "Tilleggene beholder treningsstedet for fellesøkten."))
                     .font(.caption).foregroundStyle(.secondary)
             } else if usesDirectTrainTogetherSetup {
                 Text(tr("The selected location applies to the shared workout once you add the Coach proposal.",
@@ -7701,12 +7787,80 @@ struct WorkoutTemplateBuilderView: View {
         .presentationDetents([.medium, .large])
     }
 
+    private func applyWorkbenchCoachDraft(_ draft: ATHLTHCoachChatWorkoutDraft) {
+        guard session.signedIn, session.profile.userID == workbenchCoachOwner,
+              blocks == workbenchCoachOriginal,
+              blocks.map(\.editorDragID) == workbenchCoachOriginal.map(\.editorDragID),
+              ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(draft.workout, library: exerciseLibrary.selectableExercises),
+              workbenchCoachPlaceAllowed(workbenchCoachIntake.place, combined: workbenchCoachCombined)
+        else {
+            workbenchCoachNotice = tr("The workout or library has changed. Generate again.", "Økten eller biblioteket er endret. Lag et nytt forslag.")
+            return
+        }
+        let workout = draft.workout
+        if workbenchCoachImproving {
+            let additions = libraryImportRecipe(workout)
+            guard !additions.isEmpty,
+                  allowsMixedRunningContent || ATHLTHStrengthModeAvailability.canImport(
+                    additions, initialActivity: initialActivity, containsStrength: hasStrength)
+            else {
+                workbenchCoachNotice = tr("These additions do not fit the workout.", "Tilleggene passer ikke i denne økten.")
+                return
+            }
+            let revised = ATHLTHPlannedWorkoutMetrics.coachAppending(
+                additions.map { preparedEnvironmentBlock($0) }, to: blocks, phase: workbenchCoachSupplementPhase)
+            guard ATHLTHPlannedWorkoutMetrics.coachPreservesOriginal(blocks, in: revised) else {
+                workbenchCoachNotice = tr("The additions would change existing exercises.", "Tilleggene ville endret øvelsene du allerede har valgt.")
+                return
+            }
+            var candidate = workoutSnapshot()
+            candidate.workoutBlocks = revised
+            let profile = ATHLTHUnifiedActivityProfile(blocks: revised, fallbackKind: candidate.kind)
+            candidate.kind = profile.workoutKind
+            candidate.workoutCategory = profile.category
+            candidate.durationMinutes = ATHLTHWorkoutDurationEstimator.previewSeconds(for: revised).map { Int(ceil($0 / 60)) }
+            if let issue = onValidateSave?(candidate) {
+                workbenchCoachNotice = issue
+                return
+            }
+            blocks = revised
+            studioVisiblePhases.formUnion(revised.map(\.resolvedPhase))
+            manualDurationMinutes = nil
+            durationInputText = ""
+            studioBasicOwnedBlockIDs.removeAll()
+            studioBasicRunMode = ATHLTHBasicFreeRunPolicy.initialMode(blocks: blocks, routeID: selectedRouteID)
+            studioBasicWorkoutTitle = nil
+            savedToMyWorkouts = false
+            persistWorkoutDraft()
+            showingWorkbenchCoach = false
+        } else {
+            if let issue = onValidateSave?(workout) {
+                workbenchCoachNotice = issue
+                return
+            }
+            let before = blocks
+            actionNotice = nil
+            appendSavedWorkout(workout, coachEnvironment: usesDirectTrainTogetherSetup ? workbenchCoachSelectedEnvironment : nil,
+                               replacingExisting: !before.isEmpty)
+            if before != blocks || (!blocks.isEmpty && actionNotice == nil) {
+                showingWorkbenchCoach = false
+            } else {
+                workbenchCoachNotice = actionNotice ?? tr("Could not build workout.", "Kunne ikke bygge økten.")
+            }
+        }
+    }
+
     private func workbenchCoachSheet(healthWorkouts: [WorkoutSummary]) -> some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     workbenchCoachSetup(healthWorkouts: healthWorkouts)
                     .onChange(of: workbenchCoachIntake) { _, _ in
+                        workbenchCoachRecoveryRequest = nil
+                        workbenchCoachDrafts = []
+                        workbenchCoachNotice = nil
+                    }
+                    .onChange(of: workbenchCoachSupplementPhase) { _, _ in
                         workbenchCoachRecoveryRequest = nil
                         workbenchCoachDrafts = []
                         workbenchCoachNotice = nil
@@ -7721,8 +7875,12 @@ struct WorkoutTemplateBuilderView: View {
                                 Text(tr("Estimated", "Estimert") + " \(minutes) min")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
-                            if let duration = draft.durationDescription {
+                            if !workbenchCoachImproving, let duration = draft.durationDescription {
                                 Label(duration, systemImage: "clock")
+                                    .font(.caption.weight(.medium)).foregroundStyle(studioAccent)
+                            }
+                            if workbenchCoachImproving {
+                                Label(tr("Existing exercises are kept", "Eksisterende øvelser beholdes"), systemImage: "checkmark.shield")
                                     .font(.caption.weight(.medium)).foregroundStyle(studioAccent)
                             }
                             ATHLTHCoachWorkoutRationale(blocks: draft.workout.resolvedWorkoutBlocks, kind: draft.workout.kind, reason: draft.recipeReason)
@@ -7731,32 +7889,12 @@ struct WorkoutTemplateBuilderView: View {
                                 isRunning: draft.workout.kind == .running,
                                 showsExerciseArtwork: true, opensLibraryExerciseDetails: true,
                                 showsPhaseLabels: true, showsCoachWeightSuggestions: true)
-                            Button(tr("Add to workout", "Legg til i økten")) {
-                                guard session.signedIn, session.profile.userID == workbenchCoachOwner,
-                                      ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(draft.workout, library: exerciseLibrary.selectableExercises)
-                                else {
-                                    workbenchCoachNotice = tr("An exercise is unavailable. Generate again.", "En øvelse er utilgjengelig. Lag et nytt forslag.")
-                                    return
-                                }
-                                let before = blocks
-                                let workout = draft.workout
-                                if let issue = onValidateSave?(workout) {
-                                    workbenchCoachNotice = issue
-                                    return
-                                }
-                                guard workbenchCoachPlaceAllowed(workbenchCoachIntake.place, combined: workbenchCoachCombined) else {
-                                    workbenchCoachNotice = tr("The workout location has changed. Generate again.", "Treningsstedet er endret. Lag et nytt forslag.")
-                                    return
-                                }
-                                appendSavedWorkout(workout, coachEnvironment: usesDirectTrainTogetherSetup ? workbenchCoachSelectedEnvironment : nil)
-                                if before.isEmpty, !blocks.isEmpty, title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                    title = workout.title
-                                    persistWorkoutDraft()
-                                }
-                                if before != blocks {
-                                    showingWorkbenchCoach = false
+                            Button(workbenchCoachImproving ? tr("Add exercises", "Legg til øvelser") :
+                                (workbenchCoachOriginal.isEmpty ? tr("Use workout", "Bruk økten") : tr("Replace with new workout", "Erstatt med ny økt"))) {
+                                if !workbenchCoachImproving && !workbenchCoachOriginal.isEmpty {
+                                    workbenchCoachReplacement = draft
                                 } else {
-                                    workbenchCoachNotice = actionNotice ?? tr("Could not add workout.", "Kunne ikke legge til økten.")
+                                    applyWorkbenchCoachDraft(draft)
                                 }
                             }
                             .buttonStyle(.borderedProminent)
@@ -7769,8 +7907,20 @@ struct WorkoutTemplateBuilderView: View {
                 }.padding(20).frame(maxWidth: 650).frame(maxWidth: .infinity)
             }
             .background(studioBackground)
-            .navigationTitle("ATHLTH Coach")
+            .navigationTitle(workbenchCoachImproving ? tr("Improve workout", "Forbedre økten") : "ATHLTH Coach")
             .navigationBarTitleDisplayMode(.inline)
+            .confirmationDialog(tr("Replace the current workout?", "Erstatte den nåværende økten?"),
+                isPresented: Binding(get: { workbenchCoachReplacement != nil },
+                    set: { if !$0 { workbenchCoachReplacement = nil } }), titleVisibility: .visible) {
+                Button(tr("Replace workout", "Erstatt økten"), role: .destructive) {
+                    if let draft = workbenchCoachReplacement { applyWorkbenchCoachDraft(draft) }
+                    workbenchCoachReplacement = nil
+                }
+                Button(tr("Cancel", "Avbryt"), role: .cancel) { workbenchCoachReplacement = nil }
+            } message: {
+                Text(tr("The existing exercises will be replaced by the new Coach workout.",
+                        "Øvelsene du har valgt erstattes av den nye Coach-økten."))
+            }
             .sheet(item: $workbenchCoachMenu) { menu in workbenchCoachMenuSheet(menu) }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -7845,7 +7995,7 @@ struct WorkoutTemplateBuilderView: View {
                     }
                     .accessibilityIdentifier("athlth-studio-universal-coach")
                     coachActionTile(tr("Improve with Coach", "Forbedre med Coach"), symbol: "checkmark.seal", primary: true) {
-                        showingWorkoutReviewCoach = true
+                        openWorkbenchCoach(improving: true)
                     }
                     .accessibilityIdentifier("athlth-studio-review-coach")
                 }
@@ -8057,24 +8207,6 @@ struct WorkoutTemplateBuilderView: View {
 
     private var editorWithPresentation: AnyView {
         AnyView(editorScrollContent
-            .sheet(isPresented: $showingWorkoutReviewCoach) {
-                ATHLTHStudioWorkoutReviewCoach(source: blocks, kind: resolvedWorkoutKind, plannedDay: plannedDate,
-                    usesPersonalEvidence: !editorDestination.isShared,
-                    requestedMinutes: manualDurationMinutes,
-                    alternatives: compatibleAlternatives,
-                    equipmentAlternatives: { replacementOptions(for: $0, sameEquipment: false) },
-                    replacement: compatibleReplacement) { original, revised in
-                    guard blocks == original, blocks.map(\.editorDragID) == original.map(\.editorDragID), session.signedIn else { return false }
-                    let previous = blocks
-                    blocks = revised
-                    if let issue = onValidateSave?(workoutSnapshot()) {
-                        blocks = previous; actionNotice = issue; return false
-                    }
-                    studioVisiblePhases.formUnion(revised.map(\.resolvedPhase))
-                    persistWorkoutDraft()
-                    return true
-                }
-            }
             .sheet(isPresented: $showingWorkbenchCoach) {
                 if editorDestination.isShared {
                     workbenchCoachSheet(healthWorkouts: [])
@@ -8086,7 +8218,7 @@ struct WorkoutTemplateBuilderView: View {
             }
             .onChange(of: session.profile.userID) { _, _ in
                 inlineFriendPlan = .init()
-                showingWorkoutReviewCoach = false
+                workbenchCoachReplacement = nil
                 selectedExerciseReplacement = nil
                 showingWorkbenchCoach = false
                 workbenchCoachOwner = nil
@@ -12795,7 +12927,7 @@ struct WorkoutTemplateBuilderView: View {
         insertBlock(block, toGroup: nil)
     }
 
-    private func appendSavedWorkout(_ workout: PlannedSession, coachEnvironment: RunEnvironment? = nil) {
+    private func appendSavedWorkout(_ workout: PlannedSession, coachEnvironment: RunEnvironment? = nil, replacingExisting: Bool = false) {
         // Read either current workoutBlocks or the legacy running/strength
         // recipe; an older library workout must never insert zero exercises.
         let source = libraryImportRecipe(workout)
@@ -12808,7 +12940,12 @@ struct WorkoutTemplateBuilderView: View {
             actionNotice = tr("This workout cannot be added here.", "Denne treningsøkten kan ikke legges til her.")
             return
         }
-        let wasEmpty = blocks.isEmpty
+        let wasEmpty = blocks.isEmpty || replacingExisting
+        if replacingExisting {
+            blocks = []
+            selectedRouteID = nil
+            studioVisiblePhases = []
+        }
         if let coachEnvironment, usesDirectTrainTogetherSetup {
             studioBasicRunEnvironment = coachEnvironment
         }
@@ -14428,424 +14565,6 @@ private struct ATHLTHWorkoutPersonalReferenceContent: View {
     }
 
 }
-
-private struct ATHLTHStudioWorkoutReviewCoach: View {
-    @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var health: HealthKitManager
-    @EnvironmentObject private var session: AppSessionStore
-    @EnvironmentObject private var strengthHistory: StrengthWorkoutStore
-    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
-    let source: [WorkoutTemplateBlock]
-    let kind: WorkoutKind
-    let plannedDay: Date?
-    let usesPersonalEvidence: Bool
-    let requestedMinutes: Int?
-    let alternatives: (WorkoutTemplateBlock) -> [ExerciseLibraryEntry]
-    let equipmentAlternatives: (WorkoutTemplateBlock) -> [ExerciseLibraryEntry]
-    let replacement: (WorkoutTemplateBlock, ExerciseLibraryEntry) -> WorkoutTemplateBlock
-    let onApply: ([WorkoutTemplateBlock], [WorkoutTemplateBlock]) -> Bool
-    @State private var timeLimit = 45
-    @State private var goal = ""
-    @State private var request: UUID?
-    @State private var keepWarmup = false
-    @State private var keepCooldown = false
-    @State private var keepSets = false
-    @State private var reviewFocus: ReviewFocus = .general
-    @State private var availableEquipment: Set<String> = []
-    @State private var equipmentChoices: [String] = []
-    @State private var analyzed = false
-    @State private var proposals: [Proposal] = []
-    @State private var notice: String?
-    private enum ReviewFocus: String, CaseIterable, Identifiable {
-        case general, warmup, time, equipment
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .general: return "Helhetlig gjennomgang"
-            case .warmup: return "Foreslå oppvarming"
-            case .time: return "Tilpass varighet"
-            case .equipment: return "Tilpass utstyr"
-            }
-        }
-    }
-
-    private var needsWarmup: Bool {
-        !source.contains { $0.resolvedPhase == .warmup }
-    }
-    private var canAdaptEquipment: Bool {
-        source.contains { StudioTimeBudget.ordinaryStrength($0) && $0.resolvedPhase == .main }
-    }
-    private func equipment(for block: WorkoutTemplateBlock) -> Set<String>? {
-        guard let entry = ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises) else { return nil }
-        let keys = Set(entry.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key))
-        return keys.isEmpty ? nil : keys
-    }
-    private func prepareEquipmentChoices() {
-        guard equipmentChoices.isEmpty else { return }
-        equipmentChoices = Array(Set(exerciseLibrary.selectableExercises.flatMap {
-            $0.exercise.equipment
-        })).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-    }
-
-    private struct Proposal: Identifiable {
-        var id = UUID()
-        let title: String
-        let reason: String
-        let revised: [WorkoutTemplateBlock]?
-    }
-    private var freshReadiness: RecoveryReadinessSummary? {
-        guard usesPersonalEvidence, plannedDay.map({ Calendar.current.isDateInToday($0) }) ?? true else { return nil }
-        return ATHLTHTrainRecoveryAdvisor.freshReadiness(health.recovery, sleepEnd: health.sleep.sleepEnd,
-            hrvDate: health.heart.hrvDate, restingDate: health.heart.restingHeartRateDate)
-    }
-    private func duration(_ recipe: [WorkoutTemplateBlock]) -> String {
-        ATHLTHWorkoutDurationEstimator.previewSeconds(for: recipe).map { ATHLTHWorkoutDurationEstimator.conciseDuration($0) } ?? "Ukjent varighet"
-    }
-    private func renumber(_ recipe: [WorkoutTemplateBlock]) -> [WorkoutTemplateBlock] {
-        recipe.enumerated().map { ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1) }
-    }
-    private func invalidate() {
-        request = nil
-        analyzed = false
-        proposals = []
-        notice = nil
-    }
-
-    private func analyze() async {
-        guard let token = request, session.signedIn else { return }
-        let owner = session.profile.userID
-        var muscleRecovery: [RecoveryAIMuscleInput] = []
-        if usesPersonalEvidence, (plannedDay.map { Calendar.current.isDateInToday($0) } ?? true),
-           CoachHistoryPermission.isEnabled(userID: owner) {
-            muscleRecovery = await ATHLTHCoachMuscleRecoveryContext.snapshot(
-                userID: owner, history: strengthHistory.workoutHistory, workouts: health.workouts)
-        }
-        guard !Task.isCancelled, request == token, session.signedIn,
-              session.profile.userID == owner else { return }
-        if !CoachHistoryPermission.isEnabled(userID: owner) { muscleRecovery = [] }
-        let loadedMuscles = muscleRecovery.filter { $0.recoveryPercent < 70 }
-        var result: [Proposal] = []
-        var localizedLoad = source
-        var affected: [String] = []
-        for index in source.indices where StudioTimeBudget.ordinaryStrength(source[index]) &&
-            source[index].resolvedPhase == .main {
-            let block = source[index]
-            guard let exercise = block.exerciseSnapshot ??
-                ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises)?.exercise.snapshot,
-                ATHLTHCoachChatWorkoutFactory.recoveryPenalty(primary: exercise.primaryMuscles,
-                    secondary: exercise.secondaryMuscles ?? [], muscles: loadedMuscles) > 0 else { continue }
-            affected.append(block.title)
-            if !keepSets, (block.setCount ?? 1) >= 3 {
-                localizedLoad[index].setCount = (block.setCount ?? 1) - 1
-            }
-            if let effort = block.targetEffortRPE, effort > 6 {
-                localizedLoad[index].targetEffortRPE = 6
-                localizedLoad[index].targetWeightKilograms = nil
-            }
-        }
-        if !affected.isEmpty {
-            let reason = "Registrert muskelbelastning påvirker " + affected.joined(separator: ", ") +
-                ". Vurder mindre belastning. Valgt treningsmål og øvelser beholdes; ingen endring uten godkjenning."
-            result.append(Proposal(title: "Muskelrestitusjon", reason: reason,
-                revised: localizedLoad == source ? nil : localizedLoad))
-        }
-        if let readiness = freshReadiness, readiness.state == .recover || readiness.state == .takeItEasy {
-            let lighter = StudioTimeBudget.reducedLoad(source)
-            result.append(Proposal(title: "Tilpass til dagsformen", reason: lighter == source ? "Ferske målinger tilsier en roligere økt. Vurder å redusere intensiteten manuelt; ingen trygg automatisk justering av disse deløktene." : "Færre arbeidssett eller lavere eksplisitt innsatsmål. Ingen økning i belastning.", revised: lighter == source ? nil : lighter))
-        } else if usesPersonalEvidence {
-            result.append(Proposal(title: "Dagsform", reason: freshReadiness == nil ? "Ingen fersk, relevant dagsform tilgjengelig. Coach gjetter ikke." : "Ingen automatisk økning i belastning basert på dagsformen.", revised: nil))
-        }
-        // Descriptive local estimates only, after the user requests analysis.
-        // Never write a historical speed or load into the workout recipe.
-        if usesPersonalEvidence, CoachHistoryPermission.isEnabled(userID: owner) {
-            let references = ATHLTHWorkoutPersonalReferences.make(
-                blocks: source, workouts: health.workouts,
-                strengthHistory: strengthHistory.workoutHistory, entries: exerciseLibrary.selectableExercises)
-            let cardioLines = references.cardio
-            let strengthLines = references.strength
-            // Show observations only in the consent-gated private review.
-            // A library identity describes a movement, not a physical machine.
-            var seenMachines = Set<UUID>()
-            var machineLines: [String] = []
-            for block in source where block.kind == .exercise && block.resolvedPhase == .main {
-                guard let id = block.exerciseID, seenMachines.insert(id).inserted,
-                      var snapshot = block.exerciseSnapshot ??
-                        ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises)?.exercise.snapshot,
-                      snapshot.defaultStrengthLoadKind == .resistanceLevel else { continue }
-                if snapshot.libraryExerciseID == nil { snapshot.libraryExerciseID = id }
-                guard let observation = ATHLTHCoachStrengthComparableHistory.recentMachineObservation(
-                    for: snapshot, history: strengthHistory.workoutHistory) else { continue }
-                var parts = [block.title, "Motstand \(observation.level)/10",
-                    ATHLTHWorkoutDurationEstimator.conciseDuration(Double(observation.seconds))]
-                if let meters = observation.meters {
-                    parts.append(meters.formatted(.number.precision(.fractionLength(0))) + " m")
-                }
-                if let effort = observation.effort {
-                    parts.append("RPE " + effort.formatted(.number.precision(.fractionLength(0...1))))
-                }
-                machineLines.append(parts.joined(separator: " · "))
-                if machineLines.count >= 4 { break }
-            }
-            if !machineLines.isEmpty {
-                result.append(Proposal(title: "Tidligere maskininnstillinger",
-                    reason: machineLines.joined(separator: "\n") +
-                    "\nSist registrerte arbeidsdrag. Kontroller maskinen og egen intensitet; motstand kan ikke sammenlignes direkte mellom maskiner.",
-                    revised: nil))
-            }
-            if !cardioLines.isEmpty {
-                result.append(Proposal(title: "Personlig tempoestimat",
-                    reason: cardioLines.joined(separator: "\n") +
-                    "\nBasert på medianen av nyere økter i samme miljø og aktivitet. Ikke et tempomål; terreng og intensitet kan avvike.",
-                    revised: nil))
-            }
-            if !strengthLines.isEmpty {
-                result.append(Proposal(title: "Historisk styrkebelastning",
-                    reason: strengthLines.joined(separator: "\n") +
-                    "\nTo sammenlignbare gjennomførte økter. Referanse, ikke et krav eller automatisk vektøkning.",
-                    revised: nil))
-            }
-        }
-        if needsWarmup {
-            let prepared = ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(source, kind: kind,
-                include: true, skip: false, maximumMinutes: timeLimit)
-            // An editor review does not confirm gym equipment. Use only
-            // bodyweight movement or the built-in timer unless known.
-            let warmupEntries = exerciseLibrary.selectableExercises.filter { entry in
-                entry.sourceIdentifier == ATHLTHFreeStrengthRecipePolicy.sourceSlug ||
-                    (!entry.exercise.equipment.isEmpty && entry.exercise.equipment.allSatisfy {
-                        ["bodyweight", "body weight", "none", "no equipment", "kroppsvekt"].contains($0.lowercased())
-                    })
-            }
-            let warmed = prepared.map { blocks in
-                kind == .strength
-                    ? ATHLTHUniversalCoachPolicy.executableGeneralStrengthPreparation(
-                        blocks, library: warmupEntries, rowingAvailable: false)
-                    : blocks
-            }
-            result.append(Proposal(title: "Oppvarming", reason: warmed == nil ? "Vurder oppvarming. Kan ikke legge den til innen valgt tid uten å endre andre mål." : "Legger til rolig forberedelse i eksisterende treningsmotor innen tidsrammen.", revised: warmed == source ? nil : warmed))
-        }
-        let main = source.indices.filter { source[$0].resolvedPhase == .main }
-        if main.count > 1, main.allSatisfy({ StudioTimeBudget.ordinaryStrength(source[$0]) }), main.last.map({ $0 - main[0] + 1 == main.count }) == true {
-            let ordered = main.map { source[$0] }.enumerated().sorted { lhs, rhs in
-                func rank(_ step: WorkoutTemplateBlock) -> Int {
-                    let pattern = ATHLTHUniversalCoachPolicy.movementPattern(name: step.title, primaryMuscles: "")
-                    return pattern == "core" || pattern == "accessory" ? 1 : 0
-                }
-                let a = rank(lhs.element), b = rank(rhs.element)
-                return a == b ? lhs.offset < rhs.offset : a < b
-            }.map(\.element)
-            var revised = source
-            for (index, block) in zip(main, ordered) { revised[index] = block }
-            if revised != source {
-                result.append(Proposal(title: "Øvelsesrekkefølge", reason: "Foreslår kjente hovedbevegelser før støtteøvelser. Behold opprinnelig rekkefølge hvis den er viktig for målet.", revised: renumber(revised)))
-            }
-        }
-        let durationProposalTitle: String
-        if let elapsed = ATHLTHWorkoutDurationEstimator.previewSeconds(for: source) {
-            let budget = StudioTimeBudget(source: source, timeLimit: timeLimit, keepWarmup: keepWarmup,
-                                          keepCooldown: keepCooldown, keepSets: keepSets)
-            let fit = budget.fitTime(elapsed)
-            durationProposalTitle = fit.title
-            result.insert(Proposal(title: fit.title, reason: fit.reason, revised: fit.revised), at: 0)
-        } else {
-            durationProposalTitle = "Varighet"
-            result.insert(Proposal(title: "Varighet", reason: "Sett et tidsmål for åpne deløkter for å beregne total tid.", revised: nil), at: 0)
-        }
-        let restPreview = StudioTimeBudget.restAdjusted(source, minimum: 60)
-        let shortRests = zip(source, restPreview).filter { $0.0.restBetweenSetsSeconds != $0.1.restBetweenSetsSeconds }
-        if !shortRests.isEmpty {
-            result.append(Proposal(title: "Pauser mellom sett", reason: "\(shortRests.count) øvelse(r) har under ett minutts pause. Vurder lengre pauser ved krevende arbeidssett; sirkeltrening og intervaller beholdes.", revised: nil))
-        }
-        // Evaluate alternatives only during the requested analysis, never while scrolling.
-        for index in source.indices where StudioTimeBudget.ordinaryStrength(source[index]) && source[index].resolvedPhase == .main {
-            let candidates = alternatives(source[index])
-            // Evaluate once per candidate on the view's actor. Keep the first equal match.
-            var best: ExerciseLibraryEntry?
-            var lowest = Double.infinity
-            for candidate in candidates {
-                let penalty = ATHLTHCoachChatWorkoutFactory.recoveryPenalty(
-                    primary: candidate.exercise.primaryMuscles, secondary: candidate.exercise.secondaryMuscles,
-                    muscles: muscleRecovery)
-                if penalty < lowest {
-                    lowest = penalty
-                    best = candidate
-                }
-                if lowest == 0 { break }
-            }
-            guard let entry = best else { continue }
-            var revised = source
-            revised[index] = replacement(source[index], entry)
-            result.append(Proposal(title: "Alternativ: " + source[index].title, reason: "Forslag: " + entry.canonicalName + ". Samme utstyr, bevegelsesmønster og overlappende primærmuskler. Sett og repetisjoner beholdes; vekt må velges på nytt.", revised: revised))
-            break
-        }
-        if reviewFocus == .equipment {
-            let allowed = Set(availableEquipment.map(ATHLTHExerciseReferenceResolver.key))
-            var revised = source
-            var changed: [String] = []
-            var unresolved: [String] = []
-            for index in source.indices where StudioTimeBudget.ordinaryStrength(source[index]) && source[index].resolvedPhase == .main {
-                guard let required = equipment(for: source[index]) else {
-                    unresolved.append(source[index].title)
-                    continue
-                }
-                if required.isSubset(of: allowed) { continue }
-                let candidates = equipmentAlternatives(source[index]).filter {
-                    let keys = Set($0.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key))
-                    return !keys.isEmpty && keys.isSubset(of: allowed)
-                }
-                guard let candidate = candidates.first else {
-                    unresolved.append(source[index].title)
-                    continue
-                }
-                revised[index] = replacement(source[index], candidate)
-                changed.append(source[index].title + " → " + candidate.canonicalName)
-            }
-            var reason = changed.isEmpty ? "Ingen sikre utstyrsbytter funnet." : changed.joined(separator: "\n")
-            if !unresolved.isEmpty {
-                reason += "\nMå vurderes manuelt: " + unresolved.joined(separator: ", ")
-            }
-            reason += "\nBevegelsesmønster, sett og repetisjoner beholdes. Velg belastning på nytt."
-            result.insert(Proposal(title: "Tilpass utstyr", reason: reason,
-                revised: changed.isEmpty ? nil : revised), at: 0)
-        }
-        if !goal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let options = result.map { $0.title + " " + $0.reason }
-            let order = try? await ATHLTHIntelligenceEngine.localPlanningOrder(
-                options: options, context: "Prioritize relevant workout changes. " + String(goal.prefix(400))
-            )
-            if let order {
-                let indices = order + result.indices.filter { !order.contains($0) }
-                result = indices.map { result[$0] }
-            }
-        }
-        guard !Task.isCancelled, request == token, session.signedIn,
-              session.profile.userID == owner else { return }
-        // Permission may have been revoked while local Coach ordered the
-        // proposals. Do not display newly computed personal references then.
-        if !CoachHistoryPermission.isEnabled(userID: owner) {
-            result.removeAll { ["Personlig tempoestimat", "Historisk styrkebelastning", "Muskelrestitusjon"].contains($0.title) }
-        }
-        // Explicit focus wins over general AI ordering.
-        let preferred: String? = switch reviewFocus {
-        case .general: nil
-        case .warmup: "Oppvarming"
-        case .time: durationProposalTitle
-        case .equipment: "Tilpass utstyr"
-        }
-        if let preferred, let index = result.firstIndex(where: { $0.title == preferred }) {
-            let first = result.remove(at: index)
-            result.insert(first, at: 0)
-        }
-        proposals = result
-        analyzed = true
-        request = nil
-    }
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    if !usesPersonalEvidence {
-                        Label("Fellesøkt – forslag basert på økten, ikke personlig helsehistorikk.", systemImage: "person.2")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                    Picker("Hva vil du forbedre?", selection: $reviewFocus) {
-                        Text(ReviewFocus.general.title).tag(ReviewFocus.general)
-                        if needsWarmup { Text(ReviewFocus.warmup.title).tag(ReviewFocus.warmup) }
-                        Text(ReviewFocus.time.title).tag(ReviewFocus.time)
-                        if canAdaptEquipment { Text(ReviewFocus.equipment.title).tag(ReviewFocus.equipment) }
-                    }
-                    if reviewFocus == .equipment {
-                        DisclosureGroup("Tilgjengelig treningsutstyr (\(availableEquipment.count))") {
-                            ForEach(equipmentChoices, id: \.self) { item in
-                                Toggle(item, isOn: Binding(
-                                    get: { availableEquipment.contains(item) },
-                                    set: { enabled in
-                                        if enabled { availableEquipment.insert(item) }
-                                        else { availableEquipment.remove(item) }
-                                    }
-                                ))
-                            }
-                        }
-                        Text("Velg utstyret du faktisk har tilgjengelig. My Gear brukes ikke som apparatliste.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                    TextField("Jeg har 35 minutter. Behold alle dragene.", text: $goal, axis: .vertical)
-                    LabeledContent("Nåværende varighet", value: duration(source))
-                    Stepper("Tidsgrense \(timeLimit) min", value: $timeLimit, in: 5...180)
-                    DisclosureGroup("Hva skal beholdes ved forkorting?") {
-                        Text("Intervaller og pauser beholdes alltid.").font(.footnote)
-                        Toggle("Hele oppvarmingen", isOn: $keepWarmup)
-                        Toggle("Hele nedtrappingen", isOn: $keepCooldown)
-                        Toggle("Alle styrkesett", isOn: $keepSets)
-                    }
-                    Button("Analyser økten") { request = UUID() }
-                        .disabled(request != nil || (reviewFocus == .equipment && availableEquipment.isEmpty)).tint(ATHLTHTrainDesign.bronze)
-                    if request != nil { ProgressView() }
-                }
-                if analyzed {
-                    ForEach(proposals) { proposal in
-                        Section(proposal.title) {
-                            Text(proposal.reason).font(.subheadline)
-                            if let revised = proposal.revised {
-                                LabeledContent("Estimert før / etter", value: duration(source) + " / " + duration(revised))
-                                DisclosureGroup("Se foreslått økt") {
-                                    ForEach(Array(revised.enumerated()), id: \.offset) { item in
-                                        let block = item.element
-                                        VStack(alignment: .leading) {
-                                            Text(block.title)
-                                            Text([block.setCount.map { "\($0) sett" }, block.repetitions.map { "\($0) reps" }, block.durationSeconds.map { ATHLTHWorkoutDurationEstimator.conciseDuration($0) }, block.targetEffortRPE.map { "RPE \($0)" }].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
-                                        }
-                                    }
-                                }
-                                Button("Godkjenn dette forslaget") {
-                                    if onApply(source, revised) { dismiss() }
-                                    else { notice = "Økten er endret eller forslaget kunne ikke valideres. Lukk og prøv igjen." }
-                                }.tint(ATHLTHTrainDesign.bronze)
-                            }
-                        }
-                    }
-                }
-                if let notice { Text(notice).foregroundStyle(.secondary) }
-            }.navigationTitle("Forbedre økten").navigationBarTitleDisplayMode(.inline)
-                .onAppear {
-                    if !analyzed {
-                        if let requestedMinutes {
-                            timeLimit = min(180, max(5, requestedMinutes))
-                            if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: source),
-                               seconds > Double(timeLimit * 60) { reviewFocus = .time }
-                        } else if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: source) {
-                            timeLimit = min(180, max(5, Int(ceil(seconds / 300)) * 5))
-                        }
-                    }
-                }
-                .onChange(of: goal) { _, text in
-                    invalidate()
-                    let lower = text.lowercased()
-                    if let match = lower.firstMatch(of: #/\b([0-9]{1,3})\s*(?:minutter|minutt|minutes|mins|min)\b/#),
-                       let minutes = Int(match.1), (5...180).contains(minutes) {
-                        timeLimit = minutes
-                    }
-                    if lower.contains("behold") || lower.contains("keep") {
-                        if lower.contains("oppvarm") || lower.contains("warm") { keepWarmup = true }
-                        if lower.contains("nedtrapp") || lower.contains("avslut") || lower.contains("cool") { keepCooldown = true }
-                        if lower.contains("sett") || lower.contains("sets") { keepSets = true }
-                    }
-                }
-                .onChange(of: reviewFocus) { _, focus in
-                    invalidate()
-                    if focus == .equipment { prepareEquipmentChoices() }
-                }
-                .onChange(of: availableEquipment) { _, _ in invalidate() }
-                .onChange(of: timeLimit) { _, _ in invalidate() }
-                .onChange(of: keepWarmup) { _, _ in invalidate() }
-                .onChange(of: keepCooldown) { _, _ in invalidate() }
-                .onChange(of: keepSets) { _, _ in invalidate() }
-                .task(id: request) { await analyze() }
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } } }
-        }
-    }
-}
-
 
 /// Local press feedback; no animation of the recipe or scroll layout.
 private struct ATHLTHOverviewActionPressStyle: ButtonStyle {
