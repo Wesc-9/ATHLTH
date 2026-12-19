@@ -8541,6 +8541,25 @@ struct ATHLTHProfileView: View {
     private var favoriteMomentSelectionRaw = ""
 
     var body: some View {
+        profileHeaderPresentation
+            .alert("ATHLTH", isPresented: profilePhotoErrorPresented) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(profilePhotoError ?? "")
+            }
+    }
+
+    private var profilePhotoErrorPresented: Binding<Bool> {
+        Binding<Bool>(
+            get: { profilePhotoError != nil },
+            set: { isPresented in
+                if !isPresented { profilePhotoError = nil }
+            }
+        )
+    }
+
+    // Keep the same modifier order, but limit the compiler's generic expression size.
+    private var profileBaseLayout: some View {
         ATHLTHPinnedHeroLayout(
             accent: ATHLTHTrainDesign.gold.opacity(0.16),
             // Reuse the Home fade and warm canvas. Disable the bright
@@ -8585,6 +8604,10 @@ struct ATHLTHProfileView: View {
                     height: 0
                 )
         }
+    }
+
+    private var profileLifecycle: some View {
+        profileBaseLayout
         .refreshable {
             // Pull-to-refresh bypasses the short cloud preview cache so
             // updates completed on iPad appear on iPhone immediately.
@@ -8672,6 +8695,10 @@ struct ATHLTHProfileView: View {
             scheduleMostTrainedRefresh()
             scheduleFeaturedRecordRefresh()
         }
+    }
+
+    private var profileAvatarPresentation: some View {
+        profileLifecycle
         .sheet(item: $selectedRecordShare) { payload in
             NavigationStack { ATHLTHPersonalRecordShareView(payload: payload) }
         }
@@ -8774,6 +8801,10 @@ struct ATHLTHProfileView: View {
                 )
             }
         }
+    }
+
+    private var profileHeaderPresentation: some View {
+        profileAvatarPresentation
         .sheet(
             isPresented:
                 $showingHeaderPicker
@@ -8892,32 +8923,6 @@ struct ATHLTHProfileView: View {
                     }
                 )
             }
-        }
-        .alert(
-            "ATHLTH",
-            isPresented:
-                Binding(
-                    get: {
-                        profilePhotoError !=
-                            nil
-                    },
-                    set: {
-                        if !$0 {
-                            profilePhotoError =
-                                nil
-                        }
-                    }
-                )
-        ) {
-            Button(
-                "OK",
-                role: .cancel
-            ) {}
-        } message: {
-            Text(
-                profilePhotoError ??
-                ""
-            )
         }
     }
 
