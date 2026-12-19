@@ -5122,6 +5122,7 @@ struct WorkoutTemplateBuilderView: View {
     @State private var workbenchHistory = ATHLTHWorkoutWorkbenchHistory()
     @State private var showingWorkbenchCoach = false
     @State private var workbenchCoachIntake = ATHLTHCoachChatWorkoutIntake()
+    @ScaledMetric(relativeTo: .subheadline) private var workbenchCoachDurationTileWidth: CGFloat = 118
     @State private var workbenchCoachDrafts: [ATHLTHCoachChatWorkoutDraft] = []
     @State private var workbenchCoachRecoveryRequest: UUID?
     @State private var workbenchCoachNotice: String?
@@ -7134,6 +7135,24 @@ struct WorkoutTemplateBuilderView: View {
         }
     }
 
+    private func workbenchCoachPlaceAllowed(_ place: ATHLTHCoachChatPlanIntake.Place, combined: Bool) -> Bool {
+        ATHLTHPlannedWorkoutMetrics.coachPlaceAllowed(
+            place, combined: combined, shared: usesDirectTrainTogetherSetup,
+            hasRoute: containsExplicitRoute || activeRouteID != nil,
+            hasTreadmill: blocks.contains { $0.kind == .run && ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0) })
+    }
+
+    private var workbenchCoachSharedVenueLocked: Bool {
+        usesDirectTrainTogetherSetup &&
+            (containsExplicitRoute || activeRouteID != nil ||
+             blocks.contains { $0.kind == .run && ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0) })
+    }
+
+    private var workbenchCoachSelectedEnvironment: RunEnvironment {
+        ATHLTHPlannedWorkoutMetrics.coachEnvironment(
+            place: workbenchCoachIntake.place, current: studioBasicRunEnvironment)
+    }
+
     private func openWorkbenchCoach() {
         guard session.signedIn else {
             actionNotice = tr("Sign in to use Coach.", "Logg inn for å bruke Coach.")
@@ -7150,6 +7169,9 @@ struct WorkoutTemplateBuilderView: View {
         if initialActivity == .walking { intake.focus = .walking }
         if initialActivity == .running || initialActivity == .walking || usesDirectTrainTogetherSetup {
             intake.place = studioBasicRunEnvironment == .outdoor ? .outdoors : .gym
+        }
+        if !workbenchCoachPlaceAllowed(intake.place, combined: false) {
+            intake.place = workbenchCoachPlaceAllowed(.gym, combined: false) ? .gym : .outdoors
         }
         intake.minutes = min(intake.durationRange.upperBound, max(intake.durationRange.lowerBound, ((resolvedDurationMinutes ?? 30) + 2) / 5 * 5))
         if editorDestination.isShared {
@@ -7168,6 +7190,12 @@ struct WorkoutTemplateBuilderView: View {
     private func generateWorkbenchSuggestions(healthWorkouts: [WorkoutSummary]) {
         guard session.signedIn, session.profile.userID == workbenchCoachOwner else { return }
         var intake = workbenchCoachIntake
+        guard workbenchCoachPlaceAllowed(intake.place, combined: workbenchCoachCombined) else {
+            workbenchCoachNotice = tr("The selected location conflicts with an existing route or treadmill step.",
+                                      "Treningsstedet passer ikke med en eksisterende rute eller tredemølleøvelse.")
+            return
+        }
+        let selectedEnvironment = workbenchCoachSelectedEnvironment
         intake.alternatives = 1
         intake.ownOnly = false
         intake.requiredExerciseNames = intake.requiredExerciseNames?.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
@@ -7206,14 +7234,14 @@ struct WorkoutTemplateBuilderView: View {
                 excludedExerciseIDs: editorDestination.isShared ? [] : ATHLTHCoachPreferences.excludedIDs(for: owner),
                 recoveryMuscles: stillAllowed ? recovery : []
             )
-            // Preserve the confirmed location in both preview and imported
-            // content; a shared editor's established venue remains authoritative.
+            // Keep the selected location in the preview. Do not change the
+            // shared draft itself until the athlete accepts this proposal.
             workbenchCoachDrafts = drafts.map { draft in
                 var workout = draft.workout
                 workout.workoutBlocks = workout.resolvedWorkoutBlocks.map { block in
                     guard block.kind == .run || block.kind == .exercise else { return block }
                     if usesDirectTrainTogetherSetup {
-                        return ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(block, environment: studioBasicRunEnvironment)
+                        return ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(block, environment: selectedEnvironment)
                     }
                     if block.kind == .run && intake.treadmillMinutes == nil &&
                         intake.place == .gym && studioBasicRunEnvironment == .treadmill {
@@ -7221,11 +7249,24 @@ struct WorkoutTemplateBuilderView: View {
                     }
                     return ATHLTHPlannedRunStepEditor.applyingIndoor(intake.place != .outdoors, to: block)
                 }
+                if usesDirectTrainTogetherSetup {
+                    workout.trainTogetherIndoor = selectedEnvironment != .outdoor
+                }
                 return ATHLTHCoachChatWorkoutDraft(id: draft.id, workout: workout, date: draft.date,
                     used: draft.used, forTogether: draft.forTogether, requestedMinutes: draft.requestedMinutes)
             }
-            workbenchCoachNotice = workbenchCoachDrafts.isEmpty
-                ? tr("No matching workout. Adjust the choices.", "Fant ingen passende økt. Endre valgene.") : nil
+            if workbenchCoachDrafts.isEmpty {
+                if intake.isStrengthFocus && intake.place != .gym &&
+                    workbenchCoachPlaceAllowed(.gym, combined: false) {
+                    workbenchCoachNotice = tr("No suitable workout for these muscles and the available equipment. Try the gym or choose more muscle groups.",
+                                              "Fant ingen passende økt for muskelgruppene med tilgjengelig utstyr. Prøv treningssenter eller velg flere muskelgrupper.")
+                } else {
+                    workbenchCoachNotice = tr("No suitable workout for these choices. Try a different training method, muscle group or exercise preferences.",
+                                              "Fant ingen passende økt med disse valgene. Prøv en annen treningsmetode, muskelgruppe eller juster øvelsesønskene.")
+                }
+            } else {
+                workbenchCoachNotice = nil
+            }
         }
     }
 
@@ -7269,10 +7310,8 @@ struct WorkoutTemplateBuilderView: View {
             next.treadmillMinutes = max(5, min(ATHLTHCoachChatWorkoutIntake.maximumHybridRun(total: next.minutes), next.minutes / 10 * 5))
             next.method = .traditional
         }
-        if usesDirectTrainTogetherSetup {
-            next.place = studioBasicRunEnvironment == .outdoor ? .outdoors : .gym
-        } else if (focus == .running || focus == .walking) && workbenchCoachIntake.focus != focus {
-            next.place = studioBasicRunEnvironment == .outdoor ? .outdoors : .gym
+        if !workbenchCoachPlaceAllowed(next.place, combined: combined) {
+            next.place = workbenchCoachPlaceAllowed(.gym, combined: combined) ? .gym : .outdoors
         }
         next.minutes = min(next.durationRange.upperBound, max(next.durationRange.lowerBound, next.minutes))
         workbenchCoachIntake = next
@@ -7444,13 +7483,43 @@ struct WorkoutTemplateBuilderView: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Text(title).font(.subheadline.weight(.medium)).foregroundStyle(studioInk)
-                Spacer()
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle").foregroundStyle(studioAccent)
+                    .accessibilityHidden(true)
             }
             .padding(14).frame(maxWidth: .infinity, minHeight: 48)
             .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 13))
         }
         .buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func workbenchCoachDurationOption(_ minutes: Int) -> some View {
+        let selected = workbenchCoachIntake.minutes == minutes
+        return Button {
+            workbenchCoachSetMinutes(minutes)
+        } label: {
+            HStack(spacing: 5) {
+                Text("\(minutes) min")
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.caption.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+            }
+            .foregroundStyle(selected ? Color.white : studioInk)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(selected ? studioAccent : ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 13))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("athlth-workbench-coach-duration-\(minutes)")
     }
 
     private func workbenchCoachMenuTitle(_ menu: WorkbenchCoachMenu) -> String {
@@ -7532,11 +7601,9 @@ struct WorkoutTemplateBuilderView: View {
                    in: Double(minimum)...Double(maximum), step: 5)
                 .tint(studioAccent)
                 .accessibilityLabel(tr("Workout duration", "Treningslengde"))
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 90))], spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: workbenchCoachDurationTileWidth), spacing: 8)], spacing: 8) {
                 ForEach([5, 10, 15, 20, 30, 45, 60, 75, 90, 120, 150, 180].filter { (minimum...maximum).contains($0) }, id: \.self) { minutes in
-                    workbenchCoachOption("\(minutes) min", selected: workbenchCoachIntake.minutes == minutes) {
-                        workbenchCoachSetMinutes(minutes)
-                    }
+                    workbenchCoachDurationOption(minutes)
                 }
             }
             if let running = workbenchCoachIntake.treadmillMinutes {
@@ -7560,11 +7627,16 @@ struct WorkoutTemplateBuilderView: View {
                     workbenchCoachIntake.place = place
                     workbenchCoachIntake.enduranceGoal = nil
                 }
-                .disabled((workbenchCoachCombined && place != .gym) ||
-                    (usesDirectTrainTogetherSetup && (place == .outdoors) != (studioBasicRunEnvironment == .outdoor)))
+                .disabled(!workbenchCoachPlaceAllowed(place, combined: workbenchCoachCombined))
+                .accessibilityIdentifier("athlth-workbench-coach-place-\(place.rawValue)")
             }
-            if usesDirectTrainTogetherSetup {
-                Text(tr("The shared workout keeps its agreed indoor or outdoor location.", "Fellesøkten beholder avtalt inne- eller utemiljø."))
+            if workbenchCoachSharedVenueLocked {
+                Text(tr("An existing route or treadmill exercise requires its original location.",
+                        "En eksisterende rute eller tredemølleøvelse krever sitt opprinnelige treningssted."))
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if usesDirectTrainTogetherSetup {
+                Text(tr("The selected location applies to the shared workout once you add the Coach proposal.",
+                        "Valgt treningssted gjelder hele fellesøkten når du legger til Coach-forslaget."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             if workbenchCoachCombined {
@@ -7672,7 +7744,11 @@ struct WorkoutTemplateBuilderView: View {
                                     workbenchCoachNotice = issue
                                     return
                                 }
-                                appendSavedWorkout(workout)
+                                guard workbenchCoachPlaceAllowed(workbenchCoachIntake.place, combined: workbenchCoachCombined) else {
+                                    workbenchCoachNotice = tr("The workout location has changed. Generate again.", "Treningsstedet er endret. Lag et nytt forslag.")
+                                    return
+                                }
+                                appendSavedWorkout(workout, coachEnvironment: usesDirectTrainTogetherSetup ? workbenchCoachSelectedEnvironment : nil)
                                 if before.isEmpty, !blocks.isEmpty, title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                     title = workout.title
                                     persistWorkoutDraft()
@@ -12719,7 +12795,7 @@ struct WorkoutTemplateBuilderView: View {
         insertBlock(block, toGroup: nil)
     }
 
-    private func appendSavedWorkout(_ workout: PlannedSession) {
+    private func appendSavedWorkout(_ workout: PlannedSession, coachEnvironment: RunEnvironment? = nil) {
         // Read either current workoutBlocks or the legacy running/strength
         // recipe; an older library workout must never insert zero exercises.
         let source = libraryImportRecipe(workout)
@@ -12733,8 +12809,14 @@ struct WorkoutTemplateBuilderView: View {
             return
         }
         let wasEmpty = blocks.isEmpty
+        if let coachEnvironment, usesDirectTrainTogetherSetup {
+            studioBasicRunEnvironment = coachEnvironment
+        }
         blocks = ATHLTHWorkoutPhasePlacement.importingWorkout(
             source.map { preparedEnvironmentBlock($0) }, into: blocks)
+        if coachEnvironment != nil && usesDirectTrainTogetherSetup {
+            synchronizeRunningEnvironment()
+        }
         studioBasicOwnedBlockIDs.removeAll()
         studioVisiblePhases.formUnion(blocks.map(\.resolvedPhase))
         if wasEmpty {
