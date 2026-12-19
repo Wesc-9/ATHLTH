@@ -1431,11 +1431,15 @@ struct ATHLTHClubsHubView: View {
     var showsNavigationBack = false
 
     let nearby: Bool
+    let onClose: (() -> Void)?
     @State private var requestedNearby = false
+    @State private var showingAllClubs = false
+    @State private var showingAllActivity = false
 
     init(showsNavigationBack: Bool = false, startInDiscovery: Bool = false, nearby: Bool = false,
-         initialQuery: String = "") {
+         initialQuery: String = "", onClose: (() -> Void)? = nil) {
         self.nearby = nearby
+        self.onClose = onClose
         self.showsNavigationBack = showsNavigationBack
         _discovery = State(initialValue: startInDiscovery || !initialQuery.isEmpty)
         _query = State(initialValue: initialQuery)
@@ -1457,6 +1461,8 @@ struct ATHLTHClubsHubView: View {
     @State private var settingsClub: CommunityGroupRecord?
     @State private var membersClub: CommunityGroupRecord?
     @State private var captainClub: CommunityGroupRecord?
+    @State private var matchClub: CommunityGroupRecord?
+    @State private var eventsClub: CommunityGroupRecord?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var social: SocialStore
     @StateObject private var locationStore = ChallengeLocationStore()
@@ -1503,11 +1509,24 @@ struct ATHLTHClubsHubView: View {
     }
 
     private var managed: [CommunityGroupRecord] { memberships.filter(manages) }
-    private var favorite: CommunityGroupRecord? { memberships.first { $0.id == pinnedClubID } }
+    private var orderedMemberships: [CommunityGroupRecord] {
+        ATHLTHClubHubPolicy.pinnedFirst(memberships, pinnedID: pinnedClubID)
+    }
     private var activity: [CommunityGroupActivityRecord] {
         let ids = Set(memberships.map(\.id))
-        return Array(groups.communityActivity.filter { ids.contains($0.groupID) }
-            .sorted { $0.createdAt > $1.createdAt }.prefix(5))
+        return groups.communityActivity.filter { ids.contains($0.groupID) }
+            .sorted { $0.createdAt > $1.createdAt }
+    }
+
+    private var discoveryPreview: [CommunityGroupRecord] {
+        guard session.signedIn else { return [] }
+        let candidates = ATHLTHClubHubPolicy.discovery(
+            groups.groups, excluded: Set(memberships.map(\.id) + invites.map(\.groupID)),
+            query: "", place: "", interest: .all
+        )
+        return Array(ATHLTHClubHubPolicy.ranked(candidates, preferred: preferredInterest,
+            friendCreators: friendCreators, distances: distances)
+            .prefix(ATHLTHClubHubPolicy.discoveryPreviewLimit(membershipCount: memberships.count)))
     }
 
     // The public club creator is visible in the directory. Private membership
@@ -1556,21 +1575,23 @@ struct ATHLTHClubsHubView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 14) {
                 if !showsNavigationBack || !adminRequests.isEmpty { hubActions }
-                Picker(tr("Club section", "Klubbseksjon"), selection: $discovery) {
-                    Text(tr("My clubs", "Mine klubber")).tag(false)
-                    Text(tr("Discover", "Utforsk")).tag(true)
-                }
-                .pickerStyle(.segmented)
-
-                if discovery {
-                    discoveryPage
-                } else {
-                    personalPage
-                }
+                personalPage
                 if let error = groups.errorMessage, !error.isEmpty {
-                    Text(error).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    HStack(spacing: 10) {
+                        Image(systemName: "exclamationmark.circle")
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        Text(tr("Could not update clubs", "Kunne ikke oppdatere klubber"))
+                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        Spacer(minLength: 0)
+                        Button(tr("Retry", "Prøv igjen")) {
+                            Task { await groups.refresh(force: true) }
+                        }
+                        .font(.caption.weight(.semibold))
+                        .frame(minHeight: 44)
+                    }
+                    .padding(.horizontal, 12).athlthPlanCard(radius: 15)
                 }
             }
             .padding(16)
@@ -1578,13 +1599,7 @@ struct ATHLTHClubsHubView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
-        .scrollBounceBehavior(.always)
         .scrollDismissesKeyboard(.interactively)
-        .onScrollGeometryChange(for: Bool.self) { geometry in
-            geometry.contentOffset.y + geometry.contentInsets.top < -28
-        } action: { _, pulling in
-            if pulling && discovery { searchExpanded = true }
-        }
         .background(ATHLTHPlanDesign.canvas)
         .accessibilityAction(named: Text(tr("Search clubs", "Søk i klubber"))) {
             discovery = true
@@ -1605,6 +1620,53 @@ struct ATHLTHClubsHubView: View {
                     .accessibilityIdentifier("athlth-create-club")
                 }
             }
+        }
+        .sheet(isPresented: $discovery) {
+            NavigationStack {
+                ScrollView {
+                    discoveryPage.padding(16).frame(maxWidth: 920)
+                        .frame(maxWidth: .infinity)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .background(ATHLTHPlanDesign.canvas)
+                .navigationTitle(tr("Discover clubs", "Oppdag klubber"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(tr("Done", "Ferdig")) { discovery = false }
+                    }
+                }
+            }
+        }
+        .navigationDestination(isPresented: $showingAllClubs) {
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(orderedMemberships) { club in
+                        membershipCard(club, featured: club.id == pinnedClubID)
+                        if club.id != orderedMemberships.last?.id { Divider() }
+                    }
+                }
+                .padding(.horizontal, 12).athlthPlanCard(radius: 20)
+                .padding(16)
+            }
+            .background(ATHLTHPlanDesign.canvas)
+            .navigationTitle(tr("Your clubs", "Dine klubber"))
+            .toolbar(.visible, for: .navigationBar)
+        }
+        .navigationDestination(isPresented: $showingAllActivity) {
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(activity) { item in
+                        activityRow(item)
+                        if item.id != activity.last?.id { Divider() }
+                    }
+                }
+                .padding(.horizontal, 12).athlthPlanCard(radius: 20)
+                .padding(16)
+            }
+            .background(ATHLTHPlanDesign.canvas)
+            .navigationTitle(tr("Club activity", "Klubbaktivitet"))
+            .toolbar(.visible, for: .navigationBar)
         }
         .sheet(isPresented: $showCreate, onDismiss: {
             Task { await groups.refresh(force: true) }
@@ -1630,6 +1692,12 @@ struct ATHLTHClubsHubView: View {
         }
         .navigationDestination(item: $captainClub) { club in
             ATHLTHClubCaptainsView(group: club)
+        }
+        .navigationDestination(item: $matchClub) { club in
+            ATHLTHClubMatchHubView(initialClubID: club.id)
+        }
+        .navigationDestination(item: $eventsClub) { club in
+            CommunityGroupDetailView(group: club, initialTab: .events)
         }
         .confirmationDialog(tr("Leave club?", "Forlate klubben?"), isPresented: Binding(
             get: { leavingClub != nil }, set: { if !$0 { leavingClub = nil } }
@@ -1690,11 +1758,12 @@ struct ATHLTHClubsHubView: View {
         }
         .onChange(of: session.profile.userID) { _, _ in
             query = ""; place = ""; interest = .all; discovery = false; searchExpanded = false
-            leavingClub = nil; notificationClub = nil; settingsClub = nil; membersClub = nil; captainClub = nil
+            leavingClub = nil; notificationClub = nil; settingsClub = nil; membersClub = nil; captainClub = nil; matchClub = nil; eventsClub = nil
             pinnedClubID = nil; preferredInterest = .all
             distances = [:]; locationNotice = nil; adminRequests = []
             busyGroup = nil; requestError = nil; loadingRequests = false
             showingAdministration = false; invitationClub = nil
+            showingAllClubs = false; showingAllActivity = false
             reloadPreferences()
         }
         .accessibilityIdentifier("athlth-standalone-clubs-hub")
@@ -1719,13 +1788,24 @@ struct ATHLTHClubsHubView: View {
             }
             if !showsNavigationBack {
                 Button { showCreate = true } label: {
-                    Label(tr("Create club", "Opprett klubb"), systemImage: "plus")
+                    Label(tr("New club", "Ny klubb"), systemImage: "plus")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(ATHLTHPlanDesign.accentInk)
                         .padding(.horizontal, 12).frame(minHeight: 44)
                         .background(ATHLTHPlanDesign.selectedSurface, in: Capsule())
                 }.buttonStyle(.plain)
+                .accessibilityLabel(tr("Create club", "Opprett klubb"))
                 .accessibilityIdentifier("athlth-create-club")
+            }
+            if let onClose {
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                        .frame(width: 44, height: 44)
+                        .background(ATHLTHPlanDesign.surface, in: Circle())
+                }.buttonStyle(.plain)
+                    .accessibilityLabel(tr("Close clubs", "Lukk klubber"))
             }
         }
     }
@@ -1744,151 +1824,201 @@ struct ATHLTHClubsHubView: View {
                     }
                 }
             }
-            if memberships.isEmpty {
-                empty(tr("Find your training community", "Finn ditt treningsfellesskap"),
-                      tr("Discover a club or create one.", "Utforsk en klubb eller opprett din egen."))
-                Button { discovery = true } label: {
-                    actionLabel(tr("Discover clubs", "Utforsk klubber"), "magnifyingglass")
-                }.buttonStyle(.plain)
-            } else {
-                if let favorite { membershipCard(favorite, featured: true) }
-                let remaining = memberships.filter { $0.id != favorite?.id }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 10)], spacing: 10) {
-                    ForEach(remaining) { club in membershipCard(club, featured: false) }
-                }
-                NavigationLink {
-                    ATHLTHClubMatchHubView(initialClubID: nil)
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "shield.lefthalf.filled")
-                            .font(.title2).foregroundStyle(ATHLTHPlanDesign.accentInk)
-                            .frame(width: 48, height: 48)
-                            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(tr("Club vs club", "Klubb mot klubb")).font(.headline)
-                                .foregroundStyle(ATHLTHPlanDesign.ink)
-                            Text(tr("Challenges between training communities", "Utfordringer mellom treningsfellesskap"))
-                                .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right").foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    }.padding(14).athlthPlanCard()
-                }.buttonStyle(.plain)
-            }
-            if !upcomingEvents.isEmpty {
-                heading(tr("Coming up", "Kommende"), "calendar")
-                ForEach(upcomingEvents) { event in
-                    if let club = groups.group(for: event.groupID) {
-                        NavigationLink {
-                            CommunityGroupEventDetailView(group: club, event: event)
-                        } label: {
-                            HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(event.title).font(.headline).foregroundStyle(ATHLTHPlanDesign.ink)
-                                    Text(club.name + " · " + event.startsAt.formatted(date: .abbreviated, time: .shortened))
-                                        .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                }
+            VStack(alignment: .leading, spacing: 0) {
+                if memberships.isEmpty {
+                    Text(tr("You have no clubs yet", "Du er ikke medlem av noen klubber ennå"))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .padding(.vertical, 12)
+                } else {
+                    ForEach(ATHLTHClubHubPolicy.membershipPreview(orderedMemberships)) { club in
+                        membershipCard(club, featured: club.id == pinnedClubID)
+                        Divider()
+                    }
+                    if memberships.count > ATHLTHClubHubPolicy.membershipPreviewLimit {
+                        Button { showingAllClubs = true } label: {
+                            HStack {
+                                Text(tr("All clubs (\(memberships.count))", "Alle klubber (\(memberships.count))"))
+                                    .font(.caption.weight(.semibold))
                                 Spacer()
-                                Image(systemName: "chevron.right").foregroundStyle(ATHLTHPlanDesign.accentInk)
-                            }.padding(12).athlthPlanCard()
+                                Image(systemName: "chevron.right").font(.caption)
+                            }.foregroundStyle(ATHLTHPlanDesign.accentInk).frame(minHeight: 44)
                         }.buttonStyle(.plain)
+                        Divider()
                     }
                 }
+                discoverySection
+            }
+            .padding(.horizontal, 12)
+            .athlthPlanCard(radius: 20)
+            if !upcomingEvents.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    heading(tr("Coming up", "Kommende"), "calendar").frame(minHeight: 44)
+                    ForEach(upcomingEvents) { event in
+                        if let club = groups.group(for: event.groupID) {
+                            NavigationLink {
+                                CommunityGroupEventDetailView(group: club, event: event)
+                            } label: {
+                                HStack(spacing: 10) {
+                                    clubArtwork(club, size: 34)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(event.title).font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(ATHLTHPlanDesign.ink).lineLimit(2)
+                                        Text(club.name + " · " + event.startsAt.formatted(date: .abbreviated, time: .shortened))
+                                            .font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(2)
+                                    }
+                                    Spacer(minLength: 4)
+                                    Image(systemName: "chevron.right").font(.caption)
+                                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                }.frame(minHeight: 50).contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                            if event.id != upcomingEvents.last?.id { Divider() }
+                        }
+                    }
+                }.padding(.horizontal, 12).padding(.bottom, 4).athlthPlanCard(radius: 18)
             }
             if !activity.isEmpty {
-                heading(tr("Latest activity", "Siste aktivitet"), "bolt")
-                ForEach(activity) { item in
-                    if let club = groups.group(for: item.groupID) {
-                        NavigationLink { CommunityGroupDetailView(group: club) } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(club.name).font(.caption.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                Text(item.headline).font(.subheadline).foregroundStyle(ATHLTHPlanDesign.ink)
-                                Text(item.createdAt.formatted(date: .abbreviated, time: .shortened))
-                                    .font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            }.frame(maxWidth: .infinity, alignment: .leading).padding(12).athlthPlanCard()
-                        }.buttonStyle(.plain)
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack {
+                        heading(tr("Latest activity", "Siste aktivitet"), "bolt")
+                        Spacer()
+                        if activity.count > 3 {
+                            Button(tr("See all", "Se alle")) { showingAllActivity = true }
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                .frame(minHeight: 44)
+                        }
+                    }.frame(minHeight: 44)
+                    ForEach(Array(activity.prefix(3))) { item in
+                        activityRow(item)
+                        if item.id != activity.prefix(3).last?.id { Divider() }
                     }
                 }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 4)
+                .athlthPlanCard(radius: 18)
             }
         }
     }
 
+    /// A compact row rather than a repeated tall card. Competition and
+    /// calendar remain available from each club's detail.
     private func membershipCard(_ club: CommunityGroupRecord, featured: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if featured {
-                NavigationLink { CommunityGroupDetailView(group: club) } label: {
-                    ZStack(alignment: .bottomLeading) {
-                        if let cover = club.headerImageURL {
-                            ATHLTHArtworkImage(reference: cover, fallbackAssetName: "CommunityClubsHero", maxPixelSize: 900)
-                                .athlthBoundedFill()
-                        } else {
-                            LinearGradient(colors: [ATHLTHTheme.primaryAction, ATHLTHPlanDesign.accentInk],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing)
+        HStack(spacing: 7) {
+            NavigationLink { CommunityGroupDetailView(group: club) } label: {
+                HStack(spacing: 10) {
+                    clubArtwork(club, size: 46)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 5) {
+                            Text(club.name).font(.subheadline.weight(.semibold))
+                                .foregroundStyle(ATHLTHPlanDesign.ink).lineLimit(1)
+                            if featured {
+                                Image(systemName: "pin.fill").font(.caption2)
+                                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                    .accessibilityLabel(tr("Pinned", "Festet"))
+                            }
                         }
-                        LinearGradient(colors: [.clear, .black.opacity(0.65)], startPoint: .top, endPoint: .bottom)
-                        Label(tr("Pinned club", "Festet klubb"), systemImage: "pin.fill")
-                            .font(.caption.weight(.semibold)).foregroundStyle(.white).padding(14)
+                        Text(roleLabel(club) + (club.locationName.isEmpty ? "" : " · " + club.locationName))
+                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(1)
+                        if let event = upcomingEvents.first(where: { $0.groupID == club.id }) {
+                            Label(event.title, systemImage: "calendar")
+                                .font(.caption2).foregroundStyle(ATHLTHPlanDesign.accentInk).lineLimit(1)
+                        } else if let members = groups.membersByGroup[club.id] {
+                            Text(members.count == 1 ? tr("1 member", "1 medlem") :
+                                    tr("\(members.count) members", "\(members.count) medlemmer"))
+                                .font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
                     }
-                    .frame(height: 130).clipped()
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                }.buttonStyle(.plain).padding([.top, .horizontal], 8)
+                    Spacer(minLength: 0)
+                    if groups.unreadClubGroupIDs.contains(club.id) {
+                        Circle().fill(ATHLTHPlanDesign.accent).frame(width: 7, height: 7)
+                            .accessibilityLabel(tr("Unread messages", "Uleste meldinger"))
+                    }
+                    Image(systemName: "chevron.right").font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk).accessibilityHidden(true)
+                }.frame(minHeight: 62).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            membershipMenu(club)
+        }
+        .padding(.vertical, 3)
+    }
+
+    private func clubArtwork(_ club: CommunityGroupRecord, size: CGFloat) -> some View {
+        Group {
+            if let image = club.imageURL ?? club.headerImageURL {
+                ATHLTHArtworkImage(reference: image, fallbackAssetName: "CommunityClubsHero", maxPixelSize: 180)
+                    .athlthBoundedFill()
+            } else {
+                Image(systemName: "shield.lefthalf.filled")
+                    .font(.system(size: 19, weight: .medium)).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(ATHLTHPlanDesign.selectedSurface)
             }
-            HStack(spacing: 12) {
+        }.frame(width: size, height: size).clipped()
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .accessibilityHidden(true)
+    }
+
+    private var discoverySection: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Button {
+                discovery = true
+                searchExpanded = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                    Text(tr("Discover clubs", "Oppdag klubber")).font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text(tr("Explore", "Utforsk")).font(.caption.weight(.medium))
+                    Image(systemName: "chevron.right").font(.caption)
+                }
+                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            ForEach(discoveryPreview) { club in
                 NavigationLink { CommunityGroupDetailView(group: club) } label: {
-                    HStack(spacing: 12) {
-                        Group {
-                            if let image = club.imageURL {
-                                ATHLTHArtworkImage(reference: image, fallbackAssetName: "CommunityClubsHero", maxPixelSize: 180)
-                                    .athlthBoundedFill()
-                            } else {
-                                Image(systemName: "shield.lefthalf.filled")
-                                    .font(.title2).foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                    .background(ATHLTHPlanDesign.selectedSurface)
-                            }
-                        }.frame(width: 58, height: 58).clipped().clipShape(RoundedRectangle(cornerRadius: 15))
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(club.name).font(featured ? .title3.weight(.semibold) : .headline)
-                                .foregroundStyle(ATHLTHPlanDesign.ink)
-                            Text(roleLabel(club) + (club.locationName.isEmpty ? "" : " · " + club.locationName))
-                                .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            if let members = groups.membersByGroup[club.id] {
-                                Text("\(members.count) " + tr("members", "medlemmer"))
-                                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            }
-                            if let event = upcomingEvents.first(where: { $0.groupID == club.id }) {
-                                Label(event.title, systemImage: "calendar").font(.caption)
-                                    .foregroundStyle(ATHLTHPlanDesign.accentInk).lineLimit(1)
-                            }
+                    HStack(spacing: 9) {
+                        clubArtwork(club, size: 36)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(club.name).font(.subheadline.weight(.medium))
+                                .foregroundStyle(ATHLTHPlanDesign.ink).lineLimit(1)
+                            Text(club.locationName.isEmpty ? tr("Public club", "Offentlig klubb") : club.locationName)
+                                .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(1)
                         }
-                        Spacer(minLength: 0)
-                        if groups.unreadClubGroupIDs.contains(club.id) {
-                            Circle().fill(ATHLTHPlanDesign.accent).frame(width: 8, height: 8)
-                                .accessibilityLabel(tr("Unread messages", "Uleste meldinger"))
-                        }
-                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    }.contentShape(Rectangle())
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }.frame(minHeight: 44).contentShape(Rectangle())
                 }.buttonStyle(.plain)
-                membershipMenu(club)
-            }.padding(12)
-            Divider().padding(.horizontal, 12)
-            HStack(spacing: 0) {
-                NavigationLink {
-                    ATHLTHClubMatchHubView(initialClubID: club.id)
-                } label: {
-                    Label(tr("Matches", "Oppgjør"), systemImage: "shield.lefthalf.filled")
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }.buttonStyle(.plain)
-                Divider().frame(height: 20)
-                NavigationLink {
-                    CommunityGroupDetailView(group: club, initialTab: .events)
-                } label: {
-                    Label(tr("Club sessions", "Fellesøkter"), systemImage: "calendar")
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }.buttonStyle(.plain)
-            }.font(.caption.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
-                .padding(.horizontal, 8).padding(.bottom, 4)
-        }.athlthPlanCard(radius: 20)
+            }
+        }.padding(.bottom, 8)
+    }
+
+    @ViewBuilder
+    private func activityRow(_ item: CommunityGroupActivityRecord) -> some View {
+        if let club = groups.group(for: item.groupID) {
+            NavigationLink { CommunityGroupDetailView(group: club, initialTab: .activities) } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: ATHLTHClubActivityPresentation.icon(kind: item.kind))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .frame(width: 30, height: 30)
+                        .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 9))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(ATHLTHClubActivityPresentation.localizedHeadline(item.headline))
+                            .font(.subheadline.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.ink).lineLimit(2)
+                        Text(club.name).font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Text(item.createdAt.formatted(date: .abbreviated, time: .omitted))
+                        .font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.right").font(.caption2)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }.frame(minHeight: 48).padding(.vertical, 3).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+        }
     }
 
     private func roleLabel(_ club: CommunityGroupRecord) -> String {
@@ -1899,6 +2029,9 @@ struct ATHLTHClubsHubView: View {
 
     private func membershipMenu(_ club: CommunityGroupRecord) -> some View {
         Menu {
+            Button(tr("Matches", "Oppgjør"), systemImage: "flag.checkered") { matchClub = club }
+            Button(tr("Club sessions", "Fellesøkter"), systemImage: "calendar") { eventsClub = club }
+            Divider()
             Button(pinnedClubID == club.id ? tr("Unpin club", "Løsne klubb") : tr("Pin club", "Fest klubb"),
                    systemImage: pinnedClubID == club.id ? "pin.slash" : "pin") { togglePinned(club) }
             if manages(club) {
@@ -2273,6 +2406,21 @@ struct ATHLTHClubsHubView: View {
 }
 
 enum ATHLTHClubHubPolicy {
+    static let membershipPreviewLimit = 3
+
+    static func discoveryPreviewLimit(membershipCount: Int) -> Int {
+        min(2, max(0, membershipPreviewLimit - max(0, membershipCount)))
+    }
+
+    static func membershipPreview(_ ordered: [CommunityGroupRecord]) -> [CommunityGroupRecord] {
+        Array(ordered.prefix(membershipPreviewLimit))
+    }
+
+    static func pinnedFirst(_ clubs: [CommunityGroupRecord], pinnedID: UUID?) -> [CommunityGroupRecord] {
+        guard let pinnedID, let pinned = clubs.first(where: { $0.id == pinnedID }) else { return clubs }
+        return [pinned] + clubs.filter { $0.id != pinnedID }
+    }
+
     static func ranked(_ clubs: [CommunityGroupRecord], preferred: CommunityInterest,
                        friendCreators: Set<UUID>, distances: [UUID: Double]) -> [CommunityGroupRecord] {
         clubs.sorted { lhs, rhs in
