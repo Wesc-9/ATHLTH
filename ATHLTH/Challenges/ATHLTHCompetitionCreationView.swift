@@ -120,12 +120,32 @@ enum ATHLTHCompetitionCreationPolicy {
         }
     }
 
-    static func canContinueToRules(name: String, ownerID: UUID, opponents: Set<UUID>,
-                                   format: ATHLTHCompetitionFormat) -> Bool {
+    // The format chooser never depends on a completed roster. These checks
+    // are applied before review and again before publishing from Rules.
+    static func canCompleteSetup(name: String, ownerID: UUID, opponents: Set<UUID>,
+                                 format: ATHLTHCompetitionFormat) -> Bool {
         let length = name.trimmingCharacters(in: .whitespacesAndNewlines).count
         return (3...80).contains(length) && !opponents.contains(ownerID) &&
             opponents.count >= minOpponents(format) &&
             opponents.count <= (format == .duel ? 1 : 20)
+    }
+
+    // Compatibility for callers still using the original policy name.
+    static func canContinueToRules(name: String, ownerID: UUID, opponents: Set<UUID>,
+                                   format: ATHLTHCompetitionFormat) -> Bool {
+        canCompleteSetup(name: name, ownerID: ownerID, opponents: opponents, format: format)
+    }
+
+    static func setupIssue(name: String, ownerID: UUID, opponents: Set<UUID>,
+                           availableFriends: Set<UUID>, format: ATHLTHCompetitionFormat) -> String? {
+        if !opponents.isSubset(of: availableFriends) { return "Sjekk deltakere som mangler i vennelisten." }
+        if !(3...80).contains(name.trimmingCharacters(in: .whitespacesAndNewlines).count) {
+            return "Navnet må ha 3–80 tegn."
+        }
+        let missing = minOpponents(format) - opponents.count
+        if missing > 0 { return missing == 1 ? "Legg til én deltaker til." : "Legg til \(missing) deltakere til." }
+        return canCompleteSetup(name: name, ownerID: ownerID, opponents: opponents, format: format)
+            ? nil : "Sjekk deltakerlisten."
     }
 
     static func opponentsAfterFormatChange(
@@ -262,7 +282,7 @@ struct ATHLTHCompetitionWorkspace: View {
     }
 }
 
-/// Shared step one: format, name, participants. Dates and sports are rules.
+/// Shared first step: choose the format. All details are edited in rules.
 /// A local recovery checkpoint, separate from saved/published competitions.
 struct ATHLTHCompetitionCreationCheckpoint: Codable {
     let owner: UUID
@@ -330,7 +350,6 @@ struct ATHLTHCompetitionCreationView: View {
     @State private var leagueStyle: ATHLTHTournamentFormat = .league
     @State private var competitionTitle = ""
     @State private var chosenIDs: Set<UUID> = []
-    @State private var showingParticipantChoices = false
     @State private var showingRules = false
     @State private var finishAfterRules = false
     @State private var ruleDraft: ATHLTHTournamentDraft?
@@ -347,29 +366,16 @@ struct ATHLTHCompetitionCreationView: View {
             (preselectedExerciseID.map { ".exercise." + $0.uuidString } ?? "") +
             (weeklyFriendChallenge ? ".weeklyFriend" : "")
     }
-    private var suggestedTitle: String {
-        if format == .duel {
-            let branches = ruleDraft?.allowedActivities.map(\.title) ??
-                (choosesActivityInRules ? [] : [ATHLTHCompetitionCreationPolicy.tournamentActivity(initialActivity).title])
-            return ATHLTHCompetitionCreationPolicy.duelName(
-                owner: session.profile.username.isEmpty ? "Du" : session.profile.username,
-                opponent: selectedPeople.first.map { $0.username ?? $0.resolvedName },
-                branches: branches)
-        }
-        return format.title
-    }
-    private var effectiveTitle: String {
-        let clean = competitionTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        return clean.isEmpty ? suggestedTitle : clean
-    }
-
     private func persistCheckpoint(inRules: Bool? = nil) {
         guard let owner = checkpointOwner, owner == session.profile.userID,
               session.signedIn, !finishAfterRules, !closeAfterDraftDecision else { return }
+        let latest = liveRuleCheckpoint.draft ?? ruleDraft
+        let roster = latest.map { Set($0.participants.map(\.id)).subtracting([owner]) } ?? chosenIDs
         ATHLTHCompetitionCreationCheckpoint(owner: owner, format: format.rawValue,
-            leagueStyle: leagueStyle, customTitle: competitionTitle,
-            opponents: chosenIDs.sorted { $0.uuidString < $1.uuidString },
-            rules: liveRuleCheckpoint.draft ?? ruleDraft, inRules: inRules ?? showingRules,
+            leagueStyle: format == .league ? (latest?.format ?? leagueStyle) : leagueStyle,
+            customTitle: latest?.title ?? competitionTitle,
+            opponents: roster.sorted { $0.uuidString < $1.uuidString },
+            rules: latest, inRules: inRules ?? showingRules,
             scrollID: liveRuleCheckpoint.draft == nil ? restoredRuleScrollID : liveRuleCheckpoint.scrollID).save(entry: checkpointEntry)
     }
     private func clearCheckpoint() {
@@ -379,22 +385,11 @@ struct ATHLTHCompetitionCreationView: View {
         }
     }
 
-    private var unavailableIDs: Set<UUID> {
-        chosenIDs.subtracting(selectedPeople.map(\.userID))
-    }
-
-    private var setupHint: String? {
-        if !unavailableIDs.isEmpty { return "Sjekk deltakere som mangler i vennelisten." }
-        if !(3...80).contains(effectiveTitle.count) { return "Navnet må ha 3–80 tegn." }
-        let missing = ATHLTHCompetitionCreationPolicy.minOpponents(format) - chosenIDs.count
-        if missing > 0 { return missing == 1 ? "Legg til én deltaker til." : "Legg til \(missing) deltakere til." }
-        return readyForRules ? nil : "Sjekk deltakerlisten."
-    }
-
-    private var readyForRules: Bool {
-        ATHLTHCompetitionCreationPolicy.canContinueToRules(
-            name: effectiveTitle, ownerID: session.profile.userID,
-            opponents: chosenIDs, format: format) && unavailableIDs.isEmpty
+    private func acceptRuleDraft(_ draft: ATHLTHTournamentDraft) {
+        ruleDraft = draft
+        competitionTitle = draft.title
+        chosenIDs = Set(draft.participants.map(\.id)).subtracting([draft.ownerID])
+        if format == .league { leagueStyle = draft.format }
     }
 
     private var participants: [ATHLTHTournamentParticipant] {
@@ -402,19 +397,17 @@ struct ATHLTHCompetitionCreationView: View {
             if let person = selectedPeople.first(where: { $0.userID == id }) {
                 return ATHLTHTournamentParticipant(id: id, username: person.username ?? person.resolvedName)
             }
-            return ruleDraft?.participants.first { $0.id == id }
+            if let friend = preselectedFriend, friend.userID == id {
+                return ATHLTHTournamentParticipant(id: id, username: friend.username ?? friend.resolvedName)
+            }
+            return ruleDraft?.participants.first { $0.id == id } ??
+                ATHLTHTournamentParticipant(id: id, username: "Utøver")
         }
     }
 
     var body: some View {
         NavigationStack {
-            Group {
-                if ATHLTHCompetitionWorkspacePolicy.usesLiveSummary {
-                    ATHLTHCompetitionWorkspace(editor: AnyView(setupEditor), summary: AnyView(setupSummary))
-                } else {
-                    setupEditor
-                }
-            }
+            setupEditor
             .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
             .navigationTitle("Konkurranse").navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -424,9 +417,6 @@ struct ATHLTHCompetitionCreationView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 4) {
-                    if let setupHint {
-                        Text(setupHint).font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
-                    }
                     Button {
                         liveRuleCheckpoint.reset()
                         showingRules = true
@@ -437,7 +427,6 @@ struct ATHLTHCompetitionCreationView: View {
                             .frame(maxWidth: .infinity, minHeight: 52)
                             .background(ATHLTHTrainDesign.bronze, in: RoundedRectangle(cornerRadius: 17))
                     }
-                    .disabled(!readyForRules).opacity(readyForRules ? 1 : 0.48)
                     .padding(.horizontal, 18).padding(.vertical, 10)
                     .background(ATHLTHTrainDesign.canvas)
                     .accessibilityIdentifier("athlth-competition-publish")
@@ -448,7 +437,7 @@ struct ATHLTHCompetitionCreationView: View {
             if finishAfterRules { clearCheckpoint(); dismiss() }
             else if scenePhase == .active {
                 if let latest = liveRuleCheckpoint.draft {
-                    ruleDraft = latest
+                    acceptRuleDraft(latest)
                     restoredRuleScrollID = liveRuleCheckpoint.scrollID
                     liveRuleCheckpoint.reset()
                 }
@@ -460,20 +449,21 @@ struct ATHLTHCompetitionCreationView: View {
                 fixedClubID: nil,
                 singleEventMode: format == .single || format == .duel,
                 duelMode: format == .duel,
-                initialTitle: effectiveTitle,
+                initialTitle: competitionTitle,
                 continuation: ruleDraft,
                 fixedInvitees: participants,
+                entryFormat: format,
+                entryHasRouteHint: preselectedRoute != nil || preselectedDistanceKM != nil,
                 initialActivity: choosesActivityInRules ? nil :
                     ATHLTHCompetitionCreationPolicy.tournamentActivity(initialActivity),
                 initialExerciseIDs: preselectedExerciseID.map { [$0] },
                 weeklyFriendChallenge: weeklyFriendChallenge,
                 onBack: { draft in
-                    ruleDraft = draft
+                    acceptRuleDraft(draft)
                     if liveRuleCheckpoint.draft != nil { restoredRuleScrollID = liveRuleCheckpoint.scrollID }
                     liveRuleCheckpoint.reset()
                     persistCheckpoint(inRules: false)
                 },
-                automaticDuelName: format == .duel && competitionTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                 restoredScrollID: restoredRuleScrollID,
                 onCheckpoint: { draft, scrollID in
                     guard !finishAfterRules, !closeAfterDraftDecision else { return }
@@ -511,12 +501,13 @@ struct ATHLTHCompetitionCreationView: View {
                 chosenIDs = Set(saved.opponents)
                 ruleDraft = saved.rules
                 restoredRuleScrollID = saved.scrollID
-                showingRules = saved.inRules && readyForRules
+                showingRules = saved.inRules || initialFormat != nil
                 return
             }
             if let friend = preselectedFriend, friend.userID != session.profile.userID {
                 chosenIDs = [friend.userID]
             }
+            if initialFormat != nil { showingRules = true }
             persistCheckpoint()
         }
         .onChange(of: competitionTitle) { _, _ in persistCheckpoint() }
@@ -554,240 +545,42 @@ struct ATHLTHCompetitionCreationView: View {
     }
 
     private var setupEditor: some View {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: ATHLTHTrainDesign.cardSpacing) {
-                    ATHLTHTrainPageTitle(title: format.title)
-                    Text(format.subtitle).font(ATHLTHTrainDesign.pageSubtitle)
-                        .foregroundStyle(ATHLTHTrainDesign.secondary)
-                    if initialFormat == nil {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Konkurranseform").font(ATHLTHTrainDesign.sectionHeading)
-                            ForEach(ATHLTHCompetitionFormat.allCases) { item in
-                                Button {
-                                    format = item
-                                    chosenIDs = ATHLTHCompetitionCreationPolicy.opponentsAfterFormatChange(
-                                        chosenIDs, format: item, preferred: preselectedFriend?.userID)
-                                    competitionTitle = item == .duel ? "" : item.title
-                                    ruleDraft = nil
-                                    restoredRuleScrollID = nil
-                                    liveRuleCheckpoint.reset()
-                                } label: {
-                                    ATHLTHCompetitionEntryView.compactArtworkCard(
-                                        artwork: ATHLTHCompetitionEntryView.artworkName(for: item),
-                                        participants: item == .duel ? "2 deltakere" :
-                                            "Minst \(ATHLTHCompetitionCreationPolicy.minOpponents(item) + 1) deltakere",
-                                        symbol: item.symbol,
-                                        title: item.title,
-                                        subtitle: item.subtitle,
-                                        showsArrow: false,
-                                        selected: format == item
-                                    )
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(Text(item.title + ", " + item.subtitle))
-                                .accessibilityAddTraits(format == item ? .isSelected : [])
-                                .accessibilityIdentifier("athlth-competition-setup-format-\(item.rawValue)")
-                            }
-                        }
-                    }
-                    detailsCard
-                    if format == .league { leagueCard }
-                    if preselectedRoute != nil || preselectedDistanceKM != nil {
-                        Text("Velg ønsket distanse eller øvelse i reglene. Ruteverifisering støttes ikke i alle konkurranseformer ennå.")
-                            .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
-                    }
-                    Text("Alle deltakerne må godkjenne de samme reglene før start.")
-                        .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
-                }
-                .padding(18)
-                .frame(maxWidth: ATHLTHCompetitionWorkspacePolicy.usesLiveSummary ? .infinity : 650)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-            }
-            .scrollDismissesKeyboard(.interactively)
-    }
-
-    private var setupSummary: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            Label(format.title, systemImage: format.symbol)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
-            Text(effectiveTitle)
-                .font(ATHLTHTrainDesign.cardTitle)
-                .fixedSize(horizontal: false, vertical: true)
-            Divider()
-            HStack {
-                Text("Deltakere").font(.subheadline.weight(.semibold))
-                Spacer()
-                Text("\(chosenIDs.count + 1)")
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(ATHLTHTrainDesign.secondary)
-            }
-            Label("Du (arrangør)", systemImage: "person.crop.circle")
-                .font(.subheadline)
-            ForEach(selectedPeople, id: \.userID) { friend in
-                HStack(spacing: 9) {
-                    SocialAvatar(profile: friend, size: 30)
-                    Text(friend.resolvedName).font(.subheadline)
-                }
-            }
-            if format == .league {
-                Divider()
-                Label(leagueStyle == .groups ? "Gruppeliga" : "Stor liga", systemImage: "list.number")
-                    .font(.subheadline)
-            }
-            if let draft = ruleDraft {
-                Divider()
-                Text(draft.allowedActivities.map(\.title).sorted().joined(separator: " · "))
-                    .font(.subheadline)
-                Text("\(draft.exerciseCount) konkurranseøvelser")
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHTrainDesign.secondary)
-            }
-            Divider()
-            Label(setupHint ?? "Klar for å velge regler",
-                  systemImage: readyForRules ? "checkmark.circle" : "info.circle")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(ATHLTHTrainDesign.secondary)
-            Text("Ingen invitasjon er sendt.")
-                .font(.caption)
-                .foregroundStyle(ATHLTHTrainDesign.secondary)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .athlthTrainEditorialCard()
-    }
-
-    /// Reflect edits in the same photo card as the original competition chooser.
-    private var competitionArtworkPreview: some View {
-        let count = chosenIDs.count + 1
-        let participantText = format == .duel
-            ? "\(count) av 2 deltakere" : "\(count) deltakere"
-        let exerciseText = ruleDraft.map { draft in
-            "\(draft.exerciseCount) konkurranseøvelser"
-        } ?? "Ingen øvelser valgt ennå"
-        return ATHLTHCompetitionEntryView.compactArtworkCard(
-            artwork: ATHLTHCompetitionEntryView.artworkName(for: format),
-            participants: format.title + " · " + participantText,
-            symbol: format.symbol,
-            title: effectiveTitle,
-            subtitle: format.subtitle + "\n" + exerciseText,
-            showsArrow: false
-        )
-        .accessibilityIdentifier("athlth-competition-setup-artwork")
-    }
-
-    private var detailsCard: some View {
-        VStack(alignment: .leading, spacing: 15) {
-            competitionArtworkPreview
-            Divider()
-            Text("Navn på konkurransen").font(ATHLTHTrainDesign.rowTitle)
-            TextField("", text: $competitionTitle, prompt: Text(suggestedTitle).foregroundStyle(ATHLTHTrainDesign.secondary))
-                .padding(12).background(ATHLTHTrainDesign.canvas, in: RoundedRectangle(cornerRadius: 12))
-                .onChange(of: competitionTitle) { _, value in
-                    if value.count > 80 { competitionTitle = String(value.prefix(80)) }
-                }
-            Divider()
-            HStack {
-                Text("Deltakere").font(ATHLTHTrainDesign.cardTitle)
-                Spacer()
-                Text(format == .duel ? "\(chosenIDs.count + 1)/2" :
-                    "\(chosenIDs.count + 1) deltakere")
-                    .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTrainDesign.bronze)
-            }
-            Label("Du (arrangør)", systemImage: "person.crop.circle.fill")
-                .font(.subheadline)
-            if !unavailableIDs.isEmpty {
-                Text("Finner ikke \(unavailableIDs.count) av de valgte i vennelisten. Vent på oppdatering eller fjern dem fra utkastet.")
-                    .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
-                Button("Fjern utilgjengelige deltakere") {
-                    let missing = unavailableIDs
-                    guard !missing.isEmpty else { return }
-                    chosenIDs.subtract(missing)
-                    ruleDraft = nil
-                    liveRuleCheckpoint.reset()
-                }
-            }
-            ForEach(selectedPeople, id: \.userID) { friend in
-                HStack {
-                    SocialAvatar(profile: friend, size: 36)
-                    Text(friend.resolvedName).font(.subheadline)
-                    Spacer()
-                    Button { chosenIDs.remove(friend.userID); ruleDraft = nil } label: {
-                        Image(systemName: "xmark.circle").frame(width: 44, height: 44)
-                            .accessibilityLabel("Fjern \(friend.resolvedName)")
-                    }.buttonStyle(.plain)
-                }
-            }
-            Button { showingParticipantChoices.toggle() } label: {
-                Label(format == .duel && !chosenIDs.isEmpty ? "Bytt motstander" : "Legg til venner",
-                    systemImage: showingParticipantChoices ? "chevron.up" : "plus.circle")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            }.buttonStyle(.plain)
-            .disabled(format != .duel && chosenIDs.count >= 20)
-            if format != .duel && chosenIDs.count >= 20 {
-                Text("Du har valgt maks 20 motstandere. Fjern én for å bytte.")
-                    .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
-            } else if showingParticipantChoices {
-                let available = social.mutualFollows.filter {
-                    $0.userID != session.profile.userID && !chosenIDs.contains($0.userID)
-                }
-                if available.isEmpty {
-                    Text("Ingen flere venner å velge. Dere må følge hverandre for å konkurrere.")
-                        .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
-                }
-                LazyVStack(spacing: 8) {
-                ForEach(available, id: \.userID) { friend in
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Konkurranseform").font(ATHLTHTrainDesign.sectionHeading)
+                ForEach(initialFormat.map { [$0] } ?? ATHLTHCompetitionFormat.allCases) { item in
                     Button {
-                        if format == .duel {
-                            chosenIDs = [friend.userID]
-                            showingParticipantChoices = false
-                        } else if chosenIDs.count < 20 { chosenIDs.insert(friend.userID) }
+                        guard format != item else { return }
+                        format = item
+                        leagueStyle = .league
+                        chosenIDs = ATHLTHCompetitionCreationPolicy.opponentsAfterFormatChange(
+                            chosenIDs, format: item, preferred: preselectedFriend?.userID)
+                        competitionTitle = item == .duel ? "" : item.title
                         ruleDraft = nil
+                        restoredRuleScrollID = nil
+                        liveRuleCheckpoint.reset()
                     } label: {
-                        HStack {
-                            SocialAvatar(profile: friend, size: 30)
-                            Text(friend.resolvedName)
-                            Spacer()
-                            Image(systemName: "plus.circle")
-                        }
-                        .font(.subheadline).padding(10)
-                        .foregroundStyle(ATHLTHTrainDesign.bronze)
-                        .athlthTrainEditorialCard(compact: true)
-                    }.buttonStyle(.plain)
-                }
+                        ATHLTHCompetitionEntryView.compactArtworkCard(
+                            artwork: ATHLTHCompetitionEntryView.artworkName(for: item),
+                            participants: item == .duel ? "2 deltakere" :
+                                "Minst \(ATHLTHCompetitionCreationPolicy.minOpponents(item) + 1) deltakere",
+                            symbol: item.symbol,
+                            title: item.title,
+                            subtitle: item.subtitle,
+                            showsArrow: false,
+                            selected: format == item
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(item.title + ", " + item.subtitle))
+                    .accessibilityAddTraits(format == item ? .isSelected : [])
+                    .accessibilityIdentifier("athlth-competition-setup-format-\(item.rawValue)")
                 }
             }
-            Text(format == .duel ? "Nøyaktig to deltakere, inkludert deg." :
-                "Minst \(ATHLTHCompetitionCreationPolicy.minOpponents(format) + 1) deltakere, inkludert deg.")
-                .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            .padding(18)
+            .frame(maxWidth: 650)
+            .frame(maxWidth: .infinity)
         }
-        .padding(ATHLTHTrainDesign.cardPadding)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .athlthTrainEditorialCard()
     }
 
-    private var leagueCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Ligatype").font(ATHLTHTrainDesign.cardTitle)
-            ForEach([ATHLTHTournamentFormat.league, .groups], id: \.self) { item in
-                Button { leagueStyle = item; ruleDraft = nil } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(item == .league ? "Stor liga" : "Gruppeliga").font(.subheadline.weight(.semibold))
-                            Text(item.subtitle).font(.caption)
-                        }
-                        Spacer()
-                        Image(systemName: leagueStyle == item ? "checkmark.circle.fill" : "circle")
-                    }
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                    .padding(12).athlthTrainEditorialCard(compact: true, selected: leagueStyle == item)
-                }.buttonStyle(.plain)
-            }
-        }
-        .padding(ATHLTHTrainDesign.cardPadding)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .athlthTrainEditorialCard()
-    }
 }

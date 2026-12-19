@@ -48,22 +48,34 @@ final class ATHLTHCompetitionCreationPolicyTests: XCTestCase {
         XCTAssertFalse(invalid.canCustomizeMeasure)
     }
 
-    func testUniversalFirstStepOnlyNeedsNameAndValidRoster() {
+    func testRulesRequireNameAndValidRosterBeforeReview() {
         let others = [rival, UUID(), UUID(), UUID()]
         for format in ATHLTHCompetitionFormat.allCases {
             let min = ATHLTHCompetitionCreationPolicy.minOpponents(format)
             let valid = Set(others.prefix(min))
-            XCTAssertTrue(ATHLTHCompetitionCreationPolicy.canContinueToRules(
+            XCTAssertTrue(ATHLTHCompetitionCreationPolicy.canCompleteSetup(
                 name: format.title, ownerID: owner, opponents: valid, format: format))
-            XCTAssertFalse(ATHLTHCompetitionCreationPolicy.canContinueToRules(
+            XCTAssertFalse(ATHLTHCompetitionCreationPolicy.canCompleteSetup(
                 name: format.title, ownerID: owner, opponents: Set(others.prefix(min - 1)), format: format))
-            XCTAssertFalse(ATHLTHCompetitionCreationPolicy.canContinueToRules(
+            XCTAssertFalse(ATHLTHCompetitionCreationPolicy.canCompleteSetup(
                 name: " ", ownerID: owner, opponents: valid, format: format))
-            XCTAssertFalse(ATHLTHCompetitionCreationPolicy.canContinueToRules(
+            XCTAssertFalse(ATHLTHCompetitionCreationPolicy.canCompleteSetup(
                 name: format.title, ownerID: owner, opponents: valid.union([owner]), format: format))
         }
-        XCTAssertFalse(ATHLTHCompetitionCreationPolicy.canContinueToRules(
+        XCTAssertFalse(ATHLTHCompetitionCreationPolicy.canCompleteSetup(
             name: "Duell", ownerID: owner, opponents: Set(others.prefix(2)), format: .duel))
+    }
+
+    func testRulesValidationRejectsMissingOrUnavailableFriends() {
+        for format in ATHLTHCompetitionFormat.allCases {
+            let roster = Set((0..<ATHLTHCompetitionCreationPolicy.minOpponents(format)).map { _ in UUID() })
+            XCTAssertNotNil(ATHLTHCompetitionCreationPolicy.setupIssue(
+                name: format.title, ownerID: owner, opponents: [], availableFriends: roster, format: format))
+            XCTAssertNotNil(ATHLTHCompetitionCreationPolicy.setupIssue(
+                name: format.title, ownerID: owner, opponents: roster, availableFriends: [], format: format))
+            XCTAssertNil(ATHLTHCompetitionCreationPolicy.setupIssue(
+                name: format.title, ownerID: owner, opponents: roster, availableFriends: roster, format: format))
+        }
     }
 
     func testChangingCompetitionFormatPreservesSelectedFriend() {

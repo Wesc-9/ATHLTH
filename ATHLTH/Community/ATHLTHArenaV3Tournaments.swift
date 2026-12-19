@@ -182,6 +182,7 @@ struct ATHLTHTournamentCreator: View {
     /// Review may include a valid draft with an unsupported measurement.
     /// Publication still requires all of the stricter server-backed rules.
     private var canReview: Bool {
+        entrySetupIssue == nil &&
         effectiveTitle.count >= 3 &&
         ATHLTHTournamentActivity.canCreate(with: allowedActivities) &&
         (isDuel ? participantCount == 2 : participantCount >= (isSingleEvent ? 3 : format == .cup ? 4 : 2)) &&
@@ -190,6 +191,7 @@ struct ATHLTHTournamentCreator: View {
     }
 
     private var reviewHint: String {
+        if let entrySetupIssue { return entrySetupIssue }
         if effectiveTitle.count < 3 { return "Legg til et navn på konkurransen." }
         if !ATHLTHTournamentActivity.canCreate(with: allowedActivities) { return "Velg minst én tilgjengelig treningsform." }
         if isDuel && participantCount != 2 { return "Velg én motstander." }
@@ -252,6 +254,11 @@ struct ATHLTHTournamentCreator: View {
     /// screen must not silently switch a group league into a cup.
     let restrictFormat: Bool
     let fixedInvitees: [ATHLTHTournamentParticipant]?
+    // The standard competition entry supplies initial invitees, but editing
+    // the roster takes place here. Other fixed-invitee callers stay locked.
+    let entryFormat: ATHLTHCompetitionFormat?
+    let entryHasRouteHint: Bool
+    @State private var showingParticipantChoices = false
     let fixedStartMode: ATHLTHCompetitionStartMode?
     let fixedStartDate: Date?
     let onBack: ((ATHLTHTournamentDraft) -> Void)?
@@ -323,6 +330,8 @@ struct ATHLTHTournamentCreator: View {
         initialTitle: String? = nil,
         continuation: ATHLTHTournamentDraft? = nil,
         fixedInvitees: [ATHLTHTournamentParticipant]? = nil,
+        entryFormat: ATHLTHCompetitionFormat? = nil,
+        entryHasRouteHint: Bool = false,
         fixedStartMode: ATHLTHCompetitionStartMode? = nil,
         fixedStartDate: Date? = nil,
         initialActivity: ATHLTHTournamentActivity? = nil,
@@ -344,6 +353,8 @@ struct ATHLTHTournamentCreator: View {
         self.fixedActivity = fixedActivity
         self.restrictFormat = fixedActivity != nil || continuation != nil || fixedInvitees != nil
         self.fixedInvitees = fixedInvitees
+        self.entryFormat = entryFormat
+        self.entryHasRouteHint = entryHasRouteHint
         self.fixedStartMode = fixedStartMode
         self.fixedStartDate = fixedStartDate
         self.onBack = onBack
@@ -463,6 +474,10 @@ struct ATHLTHTournamentCreator: View {
     }
 
     private var effectiveTitle: String {
+        if entryFormat != nil {
+            let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            return clean.isEmpty ? entrySuggestedTitle : clean
+        }
         if automaticDuelName && isDuel {
             let roster = athletes
             return ATHLTHCompetitionCreationPolicy.duelName(owner: roster.first?.username ?? "Du", opponent: roster.dropFirst().first?.username, branches: ATHLTHTournamentActivity.allCases.filter { allowedActivities.contains($0) }.map(\.title))
@@ -470,7 +485,33 @@ struct ATHLTHTournamentCreator: View {
         return String(title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
     }
 
+    private var entrySuggestedTitle: String {
+        guard isDuel else { return entryFormat?.title ?? "" }
+        let roster = athletes
+        return ATHLTHCompetitionCreationPolicy.duelName(
+            owner: roster.first?.username ?? "Du",
+            opponent: roster.dropFirst().first?.username,
+            branches: ATHLTHTournamentActivity.allCases.filter { allowedActivities.contains($0) }.map(\.title))
+    }
+
+    private var entrySelectedPeople: [SocialProfileCard] {
+        social.mutualFollows.filter { chosenIDs.contains($0.userID) }
+    }
+
+    private var entryUnavailableIDs: Set<UUID> {
+        chosenIDs.subtracting(entrySelectedPeople.map(\.userID))
+    }
+
+    private var entrySetupIssue: String? {
+        guard let entryFormat else { return nil }
+        return ATHLTHCompetitionCreationPolicy.setupIssue(
+            name: effectiveTitle, ownerID: session.profile.userID,
+            opponents: chosenIDs, availableFriends: Set(entrySelectedPeople.map(\.userID)),
+            format: entryFormat)
+    }
+
     private var publicationIssue: String? {
+        if let entrySetupIssue { return entrySetupIssue }
         if effectiveTitle.count < 3 { return "Legg til et navn på konkurransen." }
         if busy { return "Deltakerlisten oppdateres." }
         if !ATHLTHTournamentActivity.canCreate(with: allowedActivities) { return "Velg tilgjengelige konkurransegrener." }
@@ -837,7 +878,10 @@ struct ATHLTHTournamentCreator: View {
     private var rulesScreen: some View {
         ATHLTHCompetitionRulesScroll(work: rulesWork) {
             LazyVStack(alignment: .leading, spacing: 16) {
-                    if fixedInvitees == nil {
+                    if let entryFormat {
+                        entryDetailsCard(entryFormat).id("title")
+                        if entryFormat == .league { entryLeagueCard.id("format") }
+                    } else if fixedInvitees == nil {
                         titleSection.id("title")
                         formatSection.id("format")
                     }
@@ -1223,6 +1267,145 @@ struct ATHLTHTournamentCreator: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
+    }
+
+    /// Reflect edits in the same photo card as the original competition chooser.
+    private func entryArtworkPreview(_ entryFormat: ATHLTHCompetitionFormat) -> some View {
+        let count = chosenIDs.count + 1
+        let participantText = entryFormat == .duel
+            ? "\(count) av 2 deltakere" : "\(count) deltakere"
+        let exerciseText = totalExerciseCount > 0
+            ? "\(totalExerciseCount) konkurranseøvelser" : "Ingen øvelser valgt ennå"
+        return ATHLTHCompetitionEntryView.compactArtworkCard(
+            artwork: ATHLTHCompetitionEntryView.artworkName(for: entryFormat),
+            participants: entryFormat.title + " · " + participantText,
+            symbol: entryFormat.symbol,
+            title: effectiveTitle,
+            subtitle: entryFormat.subtitle + "\n" + exerciseText,
+            showsArrow: false
+        )
+        .accessibilityIdentifier("athlth-competition-setup-artwork")
+    }
+
+    private func entryDetailsCard(_ entryFormat: ATHLTHCompetitionFormat) -> some View {
+        VStack(alignment: .leading, spacing: 15) {
+            entryArtworkPreview(entryFormat)
+            Divider()
+            Text("Navn på konkurransen").font(ATHLTHTrainDesign.rowTitle)
+            TextField("", text: $title, prompt: Text(entrySuggestedTitle).foregroundStyle(ATHLTHTrainDesign.secondary))
+                .padding(12).background(ATHLTHTrainDesign.canvas, in: RoundedRectangle(cornerRadius: 12))
+                .onChange(of: title) { _, value in
+                    if value.count > 80 { title = String(value.prefix(80)) }
+                }
+            Divider()
+            HStack {
+                Text("Deltakere").font(ATHLTHTrainDesign.cardTitle)
+                Spacer()
+                Text(entryFormat == .duel ? "\(chosenIDs.count + 1)/2" :
+                    "\(chosenIDs.count + 1) deltakere")
+                    .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTrainDesign.bronze)
+            }
+            Label("Du (arrangør)", systemImage: "person.crop.circle.fill")
+                .font(.subheadline)
+            if !entryUnavailableIDs.isEmpty {
+                Text("Finner ikke \(entryUnavailableIDs.count) av de valgte i vennelisten. Vent på oppdatering eller fjern dem fra utkastet.")
+                    .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                Button("Fjern utilgjengelige deltakere") {
+                    let missing = entryUnavailableIDs
+                    guard !missing.isEmpty else { return }
+                    chosenIDs.subtract(missing)
+                    for id in missing { chosenNames.removeValue(forKey: id) }
+                }
+            }
+            ForEach(entrySelectedPeople, id: \.userID) { friend in
+                HStack {
+                    SocialAvatar(profile: friend, size: 36)
+                    Text(friend.resolvedName).font(.subheadline)
+                    Spacer()
+                    Button { chosenIDs.remove(friend.userID); chosenNames.removeValue(forKey: friend.userID) } label: {
+                        Image(systemName: "xmark.circle").frame(width: 44, height: 44)
+                            .accessibilityLabel("Fjern \(friend.resolvedName)")
+                    }.buttonStyle(.plain)
+                }
+            }
+            Button { showingParticipantChoices.toggle() } label: {
+                Label(entryFormat == .duel && !chosenIDs.isEmpty ? "Bytt motstander" : "Legg til venner",
+                    systemImage: showingParticipantChoices ? "chevron.up" : "plus.circle")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }.buttonStyle(.plain)
+            .disabled(entryFormat != .duel && chosenIDs.count >= 20)
+            if entryFormat != .duel && chosenIDs.count >= 20 {
+                Text("Du har valgt maks 20 motstandere. Fjern én for å bytte.")
+                    .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            } else if showingParticipantChoices {
+                let available = social.mutualFollows.filter {
+                    $0.userID != session.profile.userID && !chosenIDs.contains($0.userID)
+                }
+                if available.isEmpty {
+                    Text("Ingen flere venner å velge. Dere må følge hverandre for å konkurrere.")
+                        .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+                }
+                LazyVStack(spacing: 8) {
+                ForEach(available, id: \.userID) { friend in
+                    Button {
+                        if entryFormat == .duel {
+                            chosenIDs = [friend.userID]
+                            chosenNames = [friend.userID: friend.username ?? friend.resolvedName]
+                            showingParticipantChoices = false
+                        } else if chosenIDs.count < 20 {
+                            chosenIDs.insert(friend.userID)
+                            chosenNames[friend.userID] = friend.username ?? friend.resolvedName
+                        }
+                    } label: {
+                        HStack {
+                            SocialAvatar(profile: friend, size: 30)
+                            Text(friend.resolvedName)
+                            Spacer()
+                            Image(systemName: "plus.circle")
+                        }
+                        .font(.subheadline).padding(10)
+                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                        .athlthTrainEditorialCard(compact: true)
+                    }.buttonStyle(.plain)
+                }
+                }
+            }
+            Text(entryFormat == .duel ? "Nøyaktig to deltakere, inkludert deg." :
+                "Minst \(ATHLTHCompetitionCreationPolicy.minOpponents(entryFormat) + 1) deltakere, inkludert deg.")
+                .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            if entryHasRouteHint {
+                Text("Velg ønsket distanse eller øvelse i reglene. Ruteverifisering støttes ikke i alle konkurranseformer ennå.")
+                    .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
+            }
+        }
+        .padding(ATHLTHTrainDesign.cardPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .athlthTrainEditorialCard()
+    }
+
+    private var entryLeagueCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Ligatype").font(ATHLTHTrainDesign.cardTitle)
+            ForEach([ATHLTHTournamentFormat.league, .groups], id: \.self) { item in
+                Button { format = item } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(item == .league ? "Stor liga" : "Gruppeliga").font(.subheadline.weight(.semibold))
+                            Text(item.subtitle).font(.caption)
+                        }
+                        Spacer()
+                        Image(systemName: format == item ? "checkmark.circle.fill" : "circle")
+                    }
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    .padding(12).athlthTrainEditorialCard(compact: true, selected: format == item)
+                }.buttonStyle(.plain)
+            }
+        }
+        .padding(ATHLTHTrainDesign.cardPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .athlthTrainEditorialCard()
     }
 
     private var titleSection: some View {
