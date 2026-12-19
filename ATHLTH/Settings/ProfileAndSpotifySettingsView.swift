@@ -3407,12 +3407,19 @@ struct ATHLTHPrivacyCenterView: View {
                         icon: "person.2.wave.2.fill"
                     ) {
                         Toggle(
-                            tr("Share completed workouts automatically with friends",
-                               "Del fullførte økter automatisk med venner"),
+                            tr("Share workouts with friends by default",
+                               "Del økter med venner som standard"),
                             isOn: Binding(
                                 get: {
                                     guard let userID = social.currentUserID else { return false }
-                                    return FriendFeedSharingPreference.isEnabled(userID: userID)
+                                    return draft?.shareRecentActivity == true &&
+                                        draft?.recentActivityVisibility != "private" &&
+                                        FriendFeedSharingPreference.reviewVisibility(
+                                            configured: settings.defaultActivityVisibility,
+                                            profile: ProfileVisibility(rawValue: draft?.profileVisibility ?? "") ?? .privateOnly,
+                                            explicitChoice: FriendFeedSharingPreference.explicitChoice(userID: userID),
+                                            isNewCompletion: true
+                                        ) == .friends
                                 },
                                 set: { wantsToShare in
                                     if wantsToShare {
@@ -3439,8 +3446,8 @@ struct ATHLTHPrivacyCenterView: View {
                         .disabled(enablingAutoShare || saving || draft == nil)
 
                         Text(tr(
-                            "Only workout summaries are shared, and only after consent. Turning this off also hides previously shared workouts from friends. GPS routes and HealthKit measurements are never attached automatically.",
-                            "Bare øktoppsummeringer deles, og først etter samtykke. Slår du av, skjules også tidligere delte økter for venner. GPS-ruter og Apple Helse-målinger legges aldri ved automatisk."
+                            "Friends is selected when you save a new workout. Choose Private for any individual workout. Turning this off also hides previously shared workouts. GPS and HealthKit measurements stay private.",
+                            "Venner er forhåndsvalgt når du lagrer en ny økt. Velg Privat for enkeltøkter. Slår du av, skjules også tidligere delte økter. GPS og Apple Helse-målinger forblir private."
                         ))
                         .font(.caption)
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
@@ -3520,8 +3527,8 @@ struct ATHLTHPrivacyCenterView: View {
             ), role: .cancel) {}
         } message: {
             Text(ATHLTHLocalization.choose(
-                english: "Only new completed workout summaries will be posted automatically. No heart rate, calories, zones, HealthKit samples or GPS routes. You can hide posts individually.",
-                norwegian: "Bare nye øktoppsummeringer deles automatisk. Ingen puls, kalorier, pulssoner, Apple Helse-målinger eller GPS-ruter. Du kan skjule enkeltøkter."
+                english: "Friends will be selected by default, and summaries are shared when you save. Select Private to keep a workout to yourself. Previously shared posts may become visible again.",
+                norwegian: "Venner blir forhåndsvalgt, og oppsummeringen deles når du lagrer. Velg Privat for å holde en økt for deg selv. Tidligere delte innlegg kan bli synlige igjen."
             ))
         }
         .navigationBarTitleDisplayMode(.inline)
