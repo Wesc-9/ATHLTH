@@ -2801,24 +2801,27 @@ struct MessageSharePicker: View {
                                 workoutActivityFilters
                             }
                         } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
-                            ForEach(allowedKinds) { kind in
-                                Button { selectedKind = kind } label: {
-                                    VStack(spacing: 8) {
-                                        Image(systemName: kind.systemImage).font(.title2.weight(.medium))
-                                        Text(kind.localizedTitle)
-                                            .font(.caption.weight(.semibold))
-                                            .multilineTextAlignment(.center)
-                                            .fixedSize(horizontal: false, vertical: true)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(allowedKinds) { kind in
+                                        Button { selectedKind = kind } label: {
+                                            Label(kind.localizedTitle, systemImage: kind.systemImage)
+                                                .font(.caption.weight(.semibold))
+                                                .fixedSize(horizontal: true, vertical: false)
+                                                .padding(.horizontal, 12)
+                                                .frame(minHeight: 44)
+                                                .foregroundStyle(selectedKind == kind ? Color.white : ATHLTHTheme.primaryText)
+                                                .background(
+                                                    selectedKind == kind ? ATHLTHPlanDesign.outgoingMessage : ATHLTHPlanDesign.surface,
+                                                    in: Capsule()
+                                                )
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityAddTraits(selectedKind == kind ? .isSelected : [])
                                     }
-                                    .foregroundStyle(selectedKind == kind ? Color.white : ATHLTHTheme.primaryText)
-                                    .frame(maxWidth: .infinity, minHeight: 76)
-                                    .background(selectedKind == kind ? ATHLTHPlanDesign.outgoingMessage : ATHLTHPlanDesign.surface,
-                                                in: RoundedRectangle(cornerRadius: 15))
-                                }.buttonStyle(.plain)
-                                .accessibilityAddTraits(selectedKind == kind ? .isSelected : [])
+                                }
                             }
-                        }
+                            .accessibilityIdentifier("athlth-message-share-categories")
                         }
 
                         LazyVStack(
