@@ -26,6 +26,27 @@ final class ATHLTHTrainingProfileIntegrationTests: XCTestCase {
         XCTAssertEqual(insightsStore.todayEnergy, 4)
     }
 
+    func testTrainingDistributionUsesRecentDurationAndDeduplicates() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func strength(_ started: Date) -> WorkoutSummary {
+            WorkoutSummary(localStrengthWorkout: StrengthWorkoutLog(
+                id: UUID(), plannedSessionID: nil, watchSessionID: nil,
+                captureDevice: .iPhone, trackingMode: .simple, title: "Strength",
+                startedAt: started, endedAt: started.addingTimeInterval(1800),
+                exercises: [],
+                healthMetrics: LinkedHealthWorkoutMetrics(healthKitWorkoutUUID: nil,
+                    duration: 1800, activeCalories: nil, averageHeartRate: nil, maxHeartRate: nil)
+            ))
+        }
+        let recent = strength(now.addingTimeInterval(-3600))
+        let old = strength(now.addingTimeInterval(-35 * 86400))
+        let snapshot = ATHLTHDigitalTrainingProfile.build(workouts: [recent, recent, old], strength: [], recoveryScore: nil, now: now)
+        XCTAssertEqual(snapshot.activityShares.first(where: { $0.category == .strength })?.seconds, 1800)
+        XCTAssertEqual(snapshot.activityShares.first(where: { $0.category == .strength })?.fraction, 1)
+        XCTAssertEqual(snapshot.activityShares.first(where: { $0.category == .running })?.fraction, 0)
+        XCTAssertTrue(ATHLTHDigitalTrainingProfile.activityShares([]).isEmpty)
+    }
+
     func testTrainingProfileBodyMeasurementsRemainSingleSharedSource() {
         var profile = ATHLTHTrainingProfile()
         let initial = Date(timeIntervalSince1970: 1_700_000_000)

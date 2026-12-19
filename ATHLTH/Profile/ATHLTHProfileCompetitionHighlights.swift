@@ -227,7 +227,7 @@ struct ATHLTHProfileCompetitionCard: View {
 
     var body: some View {
         let snapshot = stats
-        return VStack(alignment: .leading, spacing: 15) {
+        return VStack(alignment: .leading, spacing: 11) {
             HStack(spacing: 8) {
                 Image(systemName: "trophy.fill")
                     .foregroundStyle(gold)
@@ -307,7 +307,7 @@ struct ATHLTHProfileCompetitionCard: View {
                       tint: Color, percent: Bool = false) -> some View {
         VStack(spacing: 5) {
             GeometryReader { geo in
-                let diameter = min(geo.size.width, 84.0)
+                let diameter = min(geo.size.width, 67.0)
                 ZStack {
                     Circle().stroke(tint.opacity(0.14), lineWidth: 5)
                     Circle()
@@ -317,7 +317,7 @@ struct ATHLTHProfileCompetitionCard: View {
                         .rotationEffect(.degrees(-90))
                     VStack(spacing: 1) {
                         Text(percent ? "\(value)%" : "\(value)")
-                            .font(.system(size: diameter > 65 ? 19 : 16,
+                            .font(.system(size: diameter > 60 ? 17 : 14,
                                           weight: .semibold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(ink)
@@ -333,7 +333,7 @@ struct ATHLTHProfileCompetitionCard: View {
                 .frame(width: diameter, height: diameter)
                 .frame(maxWidth: .infinity)
             }
-            .frame(height: 84)
+            .frame(height: 67)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
@@ -364,6 +364,7 @@ struct ATHLTHProfileCompetitionCard: View {
 /// The one owner-profile showcase: exactly four equally spaced positions.
 struct ATHLTHProfileCompactTrophyCard: View {
     let trophies: [TrophyProgressItem]
+    var embedded = false
     private let gold = ATHLTHPlanDesign.accentInk
 
     var body: some View {
@@ -392,7 +393,11 @@ struct ATHLTHProfileCompactTrophyCard: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .frame(maxWidth: .infinity)
-            .athlthTrainPaper()
+            .background {
+                if !embedded {
+                    RoundedRectangle(cornerRadius: 18).fill(ATHLTHPlanDesign.selectedSurface)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -404,6 +409,7 @@ struct ATHLTHProfileCompactTrophyCard: View {
 
 struct ATHLTHProfileMostTrainedCard: View {
     let items: [ATHLTHProfileHighlights.TrainedItem]
+    var compact = false
     @State private var filter: ATHLTHProfileHighlights.ActivityKind = .all
     private let ink = ATHLTHPlanDesign.ink
     private let dim = ATHLTHPlanDesign.secondaryInk
@@ -416,13 +422,13 @@ struct ATHLTHProfileMostTrainedCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 3) {
-                Image(systemName: "chart.bar.xaxis")
-                    .font(.caption)
-                    .foregroundStyle(gold)
+                if !compact {
+                    Image(systemName: "chart.bar.xaxis").font(.caption).foregroundStyle(gold)
+                }
                 Text(ATHLTHLocalization.choose(english: "Most trained", norwegian: "Mest trent"))
-                    .font(.system(size: 17, weight: .medium, design: .serif))
+                    .font(compact ? .caption.weight(.semibold) : .system(size: 17, weight: .medium, design: .serif))
                     .foregroundStyle(ink)
-                    .lineLimit(1)
+                    .lineLimit(compact ? 2 : 1)
                     .minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
                 Menu {
@@ -458,11 +464,13 @@ struct ATHLTHProfileMostTrainedCard: View {
             } else {
                 ForEach(top.indices, id: \.self) { index in
                     let item = top[index]
-                    HStack(alignment: .center, spacing: 6) {
-                        Text("\(index + 1).")
+                    HStack(alignment: .center, spacing: 4) {
+                        if !compact {
+                            Text("\(index + 1).")
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(gold)
                             .frame(width: 17, alignment: .leading)
+                        }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.title)
                                 .font(.caption.weight(.semibold))
@@ -488,7 +496,7 @@ struct ATHLTHProfileMostTrainedCard: View {
                 Spacer(minLength: 0)
             }
         }
-        .padding(13)
+        .padding(compact ? 9 : 13)
         .frame(maxWidth: .infinity, minHeight: 210, alignment: .topLeading)
         .athlthTrainPaper()
         .accessibilityIdentifier("athlth-profile-most-trained")

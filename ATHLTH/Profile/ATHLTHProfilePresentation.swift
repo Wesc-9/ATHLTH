@@ -10,7 +10,7 @@ enum ATHLTHProfileSection: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .activity: return ATHLTHLocalization.choose(english: "Training activity", norwegian: "Treningsaktivitet")
         case .records: return ATHLTHLocalization.choose(english: "Featured records", norwegian: "Utvalgte rekorder")
-        case .clubs: return ATHLTHLocalization.choose(english: "Clubs", norwegian: "Klubber")
+        case .clubs: return ATHLTHLocalization.choose(english: "Affiliated clubs", norwegian: "Tilknyttede klubber")
         case .competitions: return ATHLTHLocalization.choose(english: "Competitions", norwegian: "Konkurranser")
         case .trophies: return ATHLTHLocalization.choose(english: "Trophy cabinet", norwegian: "Troféskap")
         case .trainingProfile: return ATHLTHLocalization.choose(english: "Training profile", norwegian: "Treningsprofil")
@@ -23,13 +23,33 @@ enum ATHLTHProfileSection: String, Codable, CaseIterable, Identifiable {
 }
 
 struct ATHLTHProfileLayout: Codable, Equatable {
-    var order: [ATHLTHProfileSection] = ATHLTHProfileSection.allCases
+    static let defaultOrder: [ATHLTHProfileSection] = [.trophies, .records, .activity, .competitions, .gear, .trainingProfile, .clubs, .pets, .workouts, .moments]
+    var order: [ATHLTHProfileSection] = ATHLTHProfileLayout.defaultOrder
     var hidden: Set<ATHLTHProfileSection> = []
     var sections: [ATHLTHProfileSection] {
         var seen = Set<ATHLTHProfileSection>()
-        return (order + ATHLTHProfileSection.allCases).filter { seen.insert($0).inserted }
+        let preferred = order == ATHLTHProfileSection.allCases ? Self.defaultOrder : order
+        return (preferred + Self.defaultOrder).filter { seen.insert($0).inserted }
     }
     var visible: [ATHLTHProfileSection] { sections.filter { !hidden.contains($0) } }
+    /// Both cards in each pair share a presentation slot, while their
+    /// visibility preferences remain independently configurable.
+    var presentationSections: [ATHLTHProfileSection] {
+        var emittedAchievements = false
+        var emittedTraining = false
+        return visible.filter { section in
+            switch section {
+            case .records, .trophies:
+                guard !emittedAchievements else { return false }
+                emittedAchievements = true
+            case .trainingProfile, .clubs:
+                guard !emittedTraining else { return false }
+                emittedTraining = true
+            default: break
+            }
+            return true
+        }
+    }
     static func load(owner: UUID) -> Self {
         AccountLocalStorage.read(Self.self, name: "profileLayout", userID: owner) ?? Self()
     }
@@ -65,7 +85,7 @@ struct ATHLTHProfileLayoutEditor: View {
                 }
                 .onMove { draft.order.move(fromOffsets: $0, toOffset: $1) }
             } footer: {
-                Text(ATHLTHLocalization.choose(english: "Only changes your own view. Sharing is controlled separately in Privacy.", norwegian: "Endrer bare din egen visning. Deling styres separat under Personvern."))
+                Text(ATHLTHLocalization.choose(english: "Only changes your own view. Achievements and training cards are grouped. Sharing is controlled separately in Privacy.", norwegian: "Endrer bare din egen visning. Utmerkelser og treningskort grupperes. Deling styres separat under Personvern."))
             }
             Button(ATHLTHLocalization.choose(english: "Reset layout", norwegian: "Tilbakestill oppsett")) { draft = .init() }
         }
@@ -177,7 +197,7 @@ struct ATHLTHProfileActivityCard: View {
         }
         .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ATHLTHPlanDesign.selectedSurface.opacity(0.45), in: RoundedRectangle(cornerRadius: 22))
+         .background(ATHLTHPlanDesign.selectedSurface.opacity(0.45), in: RoundedRectangle(cornerRadius: 22))
         .foregroundStyle(ATHLTHPlanDesign.ink)
     }
 }
@@ -312,6 +332,15 @@ struct ATHLTHProfileClubRow: Identifiable, Hashable {
     let group: CommunityGroupRecord
     let role: String
     var id: UUID { group.id }
+    var roleLabel: String {
+        switch role {
+        case "owner": return ATHLTHLocalization.choose(english: "Owner", norwegian: "Eier")
+        case "admin": return ATHLTHLocalization.choose(english: "Admin", norwegian: "Administrator")
+        case "captain": return ATHLTHLocalization.choose(english: "Captain", norwegian: "Kaptein")
+        case "coach": return ATHLTHLocalization.choose(english: "Coach", norwegian: "Trener")
+        default: return ATHLTHLocalization.choose(english: "Member", norwegian: "Medlem")
+        }
+    }
 }
 
 struct ATHLTHProfileClubsCard: View {
@@ -320,19 +349,16 @@ struct ATHLTHProfileClubsCard: View {
     var body: some View {
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Label(ATHLTHLocalization.choose(english: "Clubs", norwegian: "Klubber"), systemImage: "shield").font(.headline)
+                Label(ATHLTHLocalization.choose(english: "Affiliated clubs", norwegian: "Tilknyttede klubber"), systemImage: "shield").font(.headline)
                 ForEach(rows) { row in
                     NavigationLink {
                         CommunityGroupDetailView(group: row.group)
                     } label: {
                         HStack(spacing: 12) {
-                            AsyncImage(url: row.group.imageURL.flatMap(URL.init(string:))) { image in
-                                image.resizable().scaledToFill()
-                            } placeholder: { Image(systemName: "shield.fill").foregroundStyle(ATHLTHPlanDesign.accentInk) }
-                            .frame(width: 38, height: 38).clipShape(RoundedRectangle(cornerRadius: 9))
+                            ATHLTHProfileClubArtwork(row: row, size: 38)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(row.group.name).font(.subheadline.bold())
-                                Text(roleLabel(row.role)).font(.caption).foregroundStyle(.secondary)
+                                Text(row.roleLabel).font(.caption).foregroundStyle(.secondary)
                                 if commonIDs.contains(row.id) {
                                     Text(ATHLTHLocalization.choose(english: "Common club", norwegian: "Felles klubb")).font(.caption2)
                                         .foregroundStyle(ATHLTHPlanDesign.accentInk)
@@ -346,18 +372,79 @@ struct ATHLTHProfileClubsCard: View {
                 }
             }
             .padding(15).frame(maxWidth: .infinity, alignment: .leading)
-            .background(ATHLTHPlanDesign.selectedSurface.opacity(0.45), in: RoundedRectangle(cornerRadius: 22))
+            .athlthTrainPaper()
             .foregroundStyle(ATHLTHPlanDesign.ink)
         }
     }
-    private func roleLabel(_ role: String) -> String {
-        switch role {
-        case "owner": return ATHLTHLocalization.choose(english: "Owner", norwegian: "Eier")
-        case "admin": return ATHLTHLocalization.choose(english: "Admin", norwegian: "Administrator")
-        case "captain": return ATHLTHLocalization.choose(english: "Captain", norwegian: "Kaptein")
-        case "coach": return ATHLTHLocalization.choose(english: "Coach", norwegian: "Trener")
-        default: return ATHLTHLocalization.choose(english: "Member", norwegian: "Medlem")
+
+}
+
+struct ATHLTHProfileClubArtwork: View {
+    let row: ATHLTHProfileClubRow
+    let size: CGFloat
+    var body: some View {
+        Group {
+            if let url = row.group.imageURL {
+                ATHLTHStorageImage(url: url, maxPixelSize: 160) { phase in
+                    switch phase {
+                    case .success(let image): image.resizable().scaledToFill()
+                    default: placeholder
+                    }
+                }
+            } else { placeholder }
         }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: 9))
+        .accessibilityHidden(true)
+    }
+    private var placeholder: some View {
+        Image(systemName: "shield.fill")
+            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(ATHLTHPlanDesign.selectedSurface)
+    }
+}
+
+struct ATHLTHProfileCompactClubsCard: View {
+    let rows: [ATHLTHProfileClubRow]
+    var body: some View {
+        NavigationLink {
+            ScrollView {
+                if rows.isEmpty {
+                    ContentUnavailableView(ATHLTHLocalization.choose(english: "No clubs", norwegian: "Ingen klubber"), systemImage: "shield")
+                } else {
+                    ATHLTHProfileClubsCard(rows: rows).padding(14)
+                }
+            }
+            .navigationTitle(ATHLTHLocalization.choose(english: "Affiliated clubs", norwegian: "Tilknyttede klubber"))
+        } label: {
+            VStack(alignment: .leading, spacing: 9) {
+                Text(ATHLTHLocalization.choose(english: "Affiliated clubs", norwegian: "Tilknyttede klubber"))
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(2)
+                Text(rows.count.formatted())
+                    .font(.title2.bold().monospacedDigit())
+                if rows.isEmpty {
+                    Text(ATHLTHLocalization.choose(english: "No clubs yet", norwegian: "Ingen klubber ennå"))
+                        .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                } else {
+                    ForEach(Array(rows.prefix(2))) { row in
+                        VStack(alignment: .leading, spacing: 3) {
+                            ATHLTHProfileClubArtwork(row: row, size: 25)
+                            Text(row.group.name).font(.caption.weight(.semibold)).lineLimit(1)
+                            Text(row.roleLabel).font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(1)
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, minHeight: 210, alignment: .topLeading)
+            .athlthTrainPaper()
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(ATHLTHPlanDesign.ink)
+        .accessibilityLabel(ATHLTHLocalization.choose(english: "Affiliated clubs", norwegian: "Tilknyttede klubber"))
     }
 }
 

@@ -21,6 +21,21 @@ final class ProfilePresentationRegressionTests: XCTestCase {
         XCTAssertEqual(Array(layout.visible.prefix(2)), [.gear, .records])
     }
 
+    func testNewProfileDefaultGroupsAchievementsAndTrainingWithoutLosingVisibility() {
+        let layout = ATHLTHProfileLayout()
+        XCTAssertEqual(Array(layout.presentationSections.prefix(5)), [.trophies, .activity, .competitions, .gear, .trainingProfile])
+        XCTAssertFalse(layout.presentationSections.contains(.records))
+        XCTAssertFalse(layout.presentationSections.contains(.clubs))
+        var hidden = layout
+        hidden.hidden = [.trophies, .trainingProfile]
+        XCTAssertTrue(hidden.presentationSections.contains(.records))
+        XCTAssertTrue(hidden.presentationSections.contains(.clubs))
+        XCTAssertFalse(hidden.presentationSections.contains(.trophies))
+        XCTAssertFalse(hidden.presentationSections.contains(.trainingProfile))
+        let previousDefault = ATHLTHProfileLayout(order: ATHLTHProfileSection.allCases)
+        XCTAssertEqual(previousDefault.presentationSections, layout.presentationSections)
+    }
+
     func testPreviewNeverWidensSectionScopeOrPrivateProfile() {
         var settings = SocialPrivacySettings.fallback(userID: UUID())
         settings.profileVisibility = "friends"

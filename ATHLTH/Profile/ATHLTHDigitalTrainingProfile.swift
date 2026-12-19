@@ -47,8 +47,60 @@ enum ATHLTHDigitalTrainingProfile {
         var id: String { axis.rawValue }
     }
 
+    enum ActivityCategory: String, CaseIterable, Identifiable {
+        case strength, running, walking, other
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .strength: return tr("Strength", "Styrke")
+            case .running: return tr("Running", "Løping")
+            case .walking: return tr("Walking", "Gåing")
+            case .other: return tr("Other", "Annet")
+            }
+        }
+        var tint: Color {
+            switch self {
+            case .strength: return ATHLTHPlanDesign.accentInk
+            case .running: return Color(red: 0.28, green: 0.46, blue: 0.66)
+            case .walking: return Color(red: 0.56, green: 0.42, blue: 0.26)
+            case .other: return ATHLTHPlanDesign.secondaryInk
+            }
+        }
+        static func classify(_ workout: WorkoutSummary) -> Self {
+            if workout.isSports { return .other }
+            switch workout.activity {
+            case .strength, .coreTraining: return .strength
+            case .running: return .running
+            case .walking: return .walking
+            default: return .other
+            }
+        }
+    }
+
+    struct ActivityShare: Identifiable, Equatable {
+        let category: ActivityCategory
+        let seconds: Double
+        let fraction: Double
+        var id: String { category.rawValue }
+    }
+
+    static func activityShares(_ workouts: [WorkoutSummary]) -> [ActivityShare] {
+        var totals: [ActivityCategory: Double] = [:]
+        var seen = Set<UUID>()
+        for workout in workouts where workout.duration.isFinite && workout.duration > 0 && seen.insert(workout.id).inserted {
+            totals[ActivityCategory.classify(workout), default: 0] += workout.duration
+        }
+        let total = totals.values.reduce(0, +)
+        guard total.isFinite, total > 0 else { return [] }
+        return ActivityCategory.allCases.map {
+            let seconds = totals[$0, default: 0]
+            return ActivityShare(category: $0, seconds: seconds, fraction: seconds / total)
+        }
+    }
+
     struct Snapshot: Equatable {
         var metrics: [Metric]
+        var activityShares: [ActivityShare] = []
         var availableCount: Int { metrics.compactMap(\.score).count }
         static var empty: Self {
             .init(metrics: Axis.allCases.map { .init(axis: $0, score: nil, evidence: tr("Not enough data", "For lite data")) })
@@ -178,12 +230,13 @@ enum ATHLTHDigitalTrainingProfile {
             .init(axis: .recovery, score: validRecovery, evidence: validRecovery.map { "\($0)/100" } ?? unavailable),
             .init(axis: .continuity, score: continuity, evidence: continuity == nil ? unavailable : "\(weeks.count)/4" + tr(" active weeks", " aktive uker")),
             .init(axis: .balance, score: diversity, evidence: diversity == nil ? unavailable : "\(cardioCount) / \(strengthCount) / \(sportCount) " + tr("sessions", "økter"))
-        ])
+        ], activityShares: activityShares(recent))
     }
 }
 
 struct ATHLTHDigitalTrainingProfileCard: View {
     let snapshot: ATHLTHDigitalTrainingProfile.Snapshot
+    var compact = false
     private let gold = ATHLTHPlanDesign.accentInk
     private let ink = ATHLTHPlanDesign.ink
     private let dim = ATHLTHPlanDesign.secondaryInk
@@ -196,21 +249,34 @@ struct ATHLTHDigitalTrainingProfileCard: View {
         } label: {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 4) {
-                    Image(systemName: "chart.xyaxis.line").font(.caption).foregroundStyle(gold)
+                    if !compact { Image(systemName: "chart.xyaxis.line").font(.caption).foregroundStyle(gold) }
                     Text(tr("Training profile", "Treningsprofil"))
-                        .font(.system(size: 17, weight: .medium, design: .serif))
-                        .foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.65)
+                        .font(compact ? .caption.weight(.semibold) : .system(size: 17, weight: .medium, design: .serif))
+                        .foregroundStyle(ink).lineLimit(compact ? 2 : 1).minimumScaleFactor(0.8)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.caption2).foregroundStyle(gold)
                 }.frame(minHeight: 31)
-                ATHLTHTrainingRadar(metrics: snapshot.metrics, compact: true)
-                    .frame(height: 132)
-                Text(snapshot.availableCount == 0 ? tr("Building your profile", "Bygger treningsprofilen") :
-                    tr("\(snapshot.availableCount) of 6 dimensions", "\(snapshot.availableCount) av 6 dimensjoner"))
-                    .font(.caption2).foregroundStyle(dim).lineLimit(1).minimumScaleFactor(0.7)
+                if snapshot.activityShares.isEmpty {
+                    Text(tr("No workouts yet", "Ingen økter ennå")).font(.caption).foregroundStyle(dim)
+                } else {
+                    ForEach(snapshot.activityShares) { share in
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 2) {
+                                Text(share.category.title).lineLimit(1)
+                                Spacer(minLength: 0)
+                                Text(share.fraction.formatted(.percent.precision(.fractionLength(0))))
+                                    .monospacedDigit()
+                            }.font(.caption2.weight(.medium)).foregroundStyle(ink)
+                            ProgressView(value: share.fraction).tint(share.category.tint)
+                                .accessibilityLabel(share.category.title)
+                        }
+                    }
+                }
+                Text(tr("28 days · time", "28 dager · tid"))
+                    .font(.caption2).foregroundStyle(dim)
                 Spacer(minLength: 0)
             }
-            .padding(13)
+            .padding(compact ? 9 : 13)
             .frame(maxWidth: .infinity, minHeight: 210, alignment: .topLeading)
             .athlthTrainPaper()
         }
@@ -220,7 +286,28 @@ struct ATHLTHDigitalTrainingProfileCard: View {
 
     private var detail: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                ATHLTHUnifiedCard {
+                    Text(tr("Training distribution · Last 28 days", "Treningsfordeling · Siste 28 dager")).font(.headline)
+                    if snapshot.activityShares.isEmpty {
+                        Text(tr("No recorded training", "Ingen registrert trening")).font(.subheadline).foregroundStyle(dim)
+                    }
+                    ForEach(snapshot.activityShares) { share in
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text(share.category.title)
+                                Spacer()
+                                Text(share.fraction.formatted(.percent.precision(.fractionLength(0))))
+                                    .monospacedDigit()
+                            }
+                            ProgressView(value: share.fraction).tint(share.category.tint)
+                            Text((share.seconds / 60).formatted(.number.precision(.fractionLength(0))) + " min")
+                                .font(.caption).foregroundStyle(dim)
+                        }
+                    }
+                    Text(tr("Share of recorded workout duration by primary workout type, not a fitness rating.", "Andel av registrert treningstid etter øktens hovedtype, ikke en vurdering av fysisk form."))
+                        .font(.caption).foregroundStyle(dim)
+                }
                 ATHLTHUnifiedCard {
                     ATHLTHTrainingRadar(metrics: snapshot.metrics, compact: false)
                         .frame(height: 260)

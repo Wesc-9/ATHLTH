@@ -5,9 +5,11 @@ import SwiftUI
 struct ATHLTHProfileRecordShelf<Content: View>: View {
     let destination: AnyView
     let content: Content
+    let embedded: Bool
 
-    init(destination: AnyView, @ViewBuilder content: () -> Content) {
+    init(destination: AnyView, embedded: Bool = false, @ViewBuilder content: () -> Content) {
         self.destination = destination
+        self.embedded = embedded
         self.content = content()
     }
 
@@ -23,20 +25,11 @@ struct ATHLTHProfileRecordShelf<Content: View>: View {
                         in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                     )
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(ATHLTHLocalization.choose(
-                        english: "YOUR BEST", norwegian: "DINE BESTE"
-                    ))
-                    .font(.system(size: 9, weight: .bold))
-                    .tracking(1.2)
-                    .foregroundStyle(ATHLTHTheme.accentDeep)
-
-                    Text(ATHLTHLocalization.choose(
-                        english: "Personal records", norwegian: "Personlige rekorder"
-                    ))
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(ATHLTHTheme.primaryText)
-                }
+                Text(ATHLTHLocalization.choose(
+                    english: "Personal records", norwegian: "Personlige rekorder"
+                ))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHTheme.primaryText)
 
                 Spacer(minLength: 8)
 
@@ -56,21 +49,11 @@ struct ATHLTHProfileRecordShelf<Content: View>: View {
 
             content
         }
-        .padding(12)
-        .background(
-            LinearGradient(
-                colors: [
-                    Color.white.opacity(0.98),
-                    ATHLTHTheme.premiumGoldSoft.opacity(0.17)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 21, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 21, style: .continuous)
-                .strokeBorder(ATHLTHTheme.premiumGold.opacity(0.17), lineWidth: 0.8)
+        .padding(embedded ? 0 : 12)
+        .background {
+            if !embedded {
+                RoundedRectangle(cornerRadius: 21).fill(ATHLTHPlanDesign.selectedSurface)
+            }
         }
     }
 }

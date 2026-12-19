@@ -15,25 +15,7 @@ struct ATHLTHSideMenuDeepLinkView: View {
             // removes it on Edit Profile and every pushed detail screen,
             // leaving the back button and Save as the only actions there.
             NavigationStack {
-                ATHLTHProfileView()
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button {
-                                dismiss()
-                            } label: {
-                                Image(systemName: "xmark")
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                    .frame(width: 44, height: 44)
-                                    .background(Color.black.opacity(0.32), in: Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(ATHLTHLocalization.choose(
-                                english: "Close profile",
-                                norwegian: "Lukk profil"
-                            ))
-                        }
-                    }
+                ATHLTHProfileView(onClose: { dismiss() })
             }
         } else if destination == .arena {
             // The competition header owns its close control. Do not add

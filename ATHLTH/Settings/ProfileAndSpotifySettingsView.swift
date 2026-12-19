@@ -9,10 +9,13 @@ struct ATHLTHEditProfileView: View {
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var gear: ProfileGearStore
     @EnvironmentObject private var settings: AppSettingsStore
+    @EnvironmentObject private var trophyStore: TrophyStore
 
     // Allows the same header picker and upload/cropping flow to be
     // reused from the profile hero instead of creating a second editor.
     var onEditHeader: (() -> Void)? = nil
+    var previewStats: ProfilePerformanceStats? = nil
+    var onProfileLayoutChanged: ((ATHLTHProfileLayout) -> Void)? = nil
 
     @State private var displayName = ""
     @State private var username = ""
@@ -21,6 +24,7 @@ struct ATHLTHEditProfileView: View {
     @State private var trainingFocusExpanded = false
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var selectedAvatarData: Data?
+    @State private var selectedAvatarPreview: UIImage?
     @State private var pendingAvatarCropImage: UIImage?
     @State private var showingAvatarCrop = false
     @State private var usernameAvailable: Bool?
@@ -55,13 +59,35 @@ struct ATHLTHEditProfileView: View {
 
     var body: some View {
         ZStack {
-            ATHLTHPremiumCanvas(
-                accent: ATHLTHTheme.premiumGold.opacity(0.34)
-            )
+            ATHLTHTrainDesign.canvas.ignoresSafeArea()
 
             ScrollView {
                 LazyVStack(spacing: 18) {
                     profileIdentityCard
+
+                    NavigationLink {
+                        ATHLTHProfileAudiencePreview(
+                            name: session.profile.displayName,
+                            username: session.profile.username,
+                            bio: session.profile.bio,
+                            privacy: social.privacy?.userID == session.profile.userID ? social.privacy : nil,
+                            stats: previewStats,
+                            gear: gear.items.filter { $0.userID == session.profile.userID },
+                            trophies: trophyStore.showcaseTrophies.filter { !$0.isPrivateGoalAward }
+                        )
+                    } label: {
+                        ATHLTHCard {
+                            HStack(spacing: 12) {
+                                Image(systemName: "eye").foregroundStyle(ATHLTHTheme.accentDeep)
+                                Text(ATHLTHLocalization.choose(english: "View profile as", norwegian: "Se som"))
+                                    .font(.subheadline.weight(.semibold))
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                            }
+                            .frame(minHeight: 44)
+                        }
+                    }
+                    .buttonStyle(.plain)
 
                     VStack(spacing: 12) {
                         ATHLTHSectionHeader(title: ATHLTHLocalization.choose(
@@ -110,7 +136,7 @@ struct ATHLTHEditProfileView: View {
                     }
 
                     NavigationLink {
-                        ATHLTHPrivacyCenterView()
+                        ATHLTHPrivacyCenterView(onProfileLayoutChanged: onProfileLayoutChanged)
                     } label: {
                         ATHLTHCard {
                             HStack(spacing: 13) {
@@ -310,6 +336,7 @@ struct ATHLTHEditProfileView: View {
                     },
                     onUse: { jpegData in
                         selectedAvatarData = jpegData
+                        selectedAvatarPreview = UIImage(data: jpegData)
                         selectedPhoto = nil
                         self.pendingAvatarCropImage = nil
                         showingAvatarCrop = false
@@ -519,7 +546,7 @@ struct ATHLTHEditProfileView: View {
         GeometryReader { viewport in
             Group {
                 if let url = session.profile.headerImageURL {
-                    ATHLTHStorageImage(url: url, maxPixelSize: 900) { phase in
+                    ATHLTHStorageImage(url: url, maxPixelSize: 640) { phase in
                         switch phase {
                         case .success(let image):
                             image.resizable().scaledToFill()
@@ -953,8 +980,7 @@ struct ATHLTHEditProfileView: View {
 
     @ViewBuilder
     private var avatarPreview: some View {
-        if let selectedAvatarData,
-           let image = UIImage(data: selectedAvatarData) {
+        if let image = selectedAvatarPreview {
             SwiftUI.Image(uiImage: image)
                 .resizable()
                 .scaledToFill()
@@ -975,11 +1001,7 @@ struct ATHLTHEditProfileView: View {
                             lineWidth: 3
                         )
                 }
-                .shadow(
-                    color: ATHLTHTheme.accentDeep.opacity(0.16),
-                    radius: 14,
-                    y: 7
-                )
+                
         } else if let avatarURL = session.profile.avatarURL {
             ATHLTHStorageImage(
                 url: avatarURL,
@@ -1011,11 +1033,7 @@ struct ATHLTHEditProfileView: View {
                         lineWidth: 3
                     )
             }
-            .shadow(
-                color: ATHLTHTheme.accentDeep.opacity(0.16),
-                radius: 14,
-                y: 7
-            )
+            
         } else {
             avatarFallback
                 .frame(width: 118, height: 118)
@@ -1026,11 +1044,7 @@ struct ATHLTHEditProfileView: View {
                             lineWidth: 3
                         )
                 }
-                .shadow(
-                    color: ATHLTHTheme.accentDeep.opacity(0.12),
-                    radius: 12,
-                    y: 6
-                )
+                
         }
     }
 
@@ -1141,6 +1155,7 @@ struct ATHLTHEditProfileView: View {
         // A removal from the photo's X always removes the displayed avatar.
         // Discard any pending replacement as well, so Save cannot restore it.
         selectedAvatarData = nil
+        selectedAvatarPreview = nil
         selectedPhoto = nil
         guard session.profile.avatarURL != nil else { return }
 
@@ -1212,6 +1227,7 @@ struct ATHLTHEditProfileView: View {
             session.setProfileTrainingFocuses(selectedTrainingFocuses)
 
             selectedAvatarData = nil
+            selectedAvatarPreview = nil
             hasEditedATHLTHProfile = true
             dismiss()
         } catch {
@@ -3157,6 +3173,8 @@ struct ATHLTHPrivacyCenterView: View {
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var realtime: ATHLTHRealtimeSocialStore
 
+    var onProfileLayoutChanged: ((ATHLTHProfileLayout) -> Void)? = nil
+    @State private var showingProfileLayout = false
     @State private var draft: SocialPrivacySettings?
     @State private var saving = false
     @State private var saveError: String?
@@ -3171,6 +3189,23 @@ struct ATHLTHPrivacyCenterView: View {
             ATHLTHTrainDesign.canvas.ignoresSafeArea()
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
+                    Button {
+                        showingProfileLayout = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "slider.horizontal.3")
+                            Text(tr("Customize profile", "Tilpass profil")).font(.subheadline.weight(.semibold))
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption)
+                        }
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                        .frame(minHeight: 44)
+                        .padding(14)
+                        .athlthTrainPaper()
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!session.signedIn)
+
                     if let binding = draftBinding {
                         privacyPanel(
                             title: tr("Social & messages", "Sosialt og meldinger"),
@@ -3492,6 +3527,16 @@ struct ATHLTHPrivacyCenterView: View {
             english: "Sharing & privacy",
             norwegian: "Deling og personvern"
         ))
+        .sheet(isPresented: $showingProfileLayout) {
+            NavigationStack {
+                let owner = session.profile.userID
+                ATHLTHProfileLayoutEditor(layout: ATHLTHProfileLayout.load(owner: owner)) { layout in
+                    guard session.signedIn, session.profile.userID == owner else { return }
+                    AccountLocalStorage.write(layout, name: "profileLayout", userID: owner)
+                    onProfileLayoutChanged?(layout)
+                }
+            }
+        }
         .confirmationDialog(
             tr("Share performance and gear with friends?",
                "Dele prestasjoner og utstyr med venner?"),

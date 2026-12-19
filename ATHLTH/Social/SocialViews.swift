@@ -1565,43 +1565,30 @@ struct FriendProfileView: View {
                     if !profile.canViewDetails {
                         privateProfileNotice(profile.card)
                     } else {
-                        // The friend's profile uses the same warm paper cards
-                        // as My Profile, led by their *consented* workout feed.
-                        let workouts = profile.recentActivities.filter {
-                            $0.activity.kind == "workout"
+                        // Preserve the server-scoped content and follow the
+                        // owner's new order: achievements, activity, competition, gear, clubs.
+                        if !profile.trophies.isEmpty {
+                            trophyCard(profile.trophies)
                         }
-                        if !workouts.isEmpty {
-                            workoutHistoryCard(workouts)
-                            ATHLTHProfileActivityCard(days: sharedActivityDays, shared: true)
-                        }
-                        if visitScope.isMutual {
-                            sharedFriendContext(profile)
-                        }
-
                         if let performance = profile.performance,
                            performance.fastest1KSeconds != nil || performance.fastest5KSeconds != nil ||
                            performance.fastestMarathonSeconds != nil || performance.longestRunMeters != nil ||
                            performance.longestWorkoutSeconds != nil || performance.longestDistanceMeters != nil {
-                            performanceCard(
-                                performance,
-                                activities: profile.recentActivities
-                            )
+                            performanceCard(performance, activities: profile.recentActivities)
                         }
-
-                        // Gear has the same prominence as on My Profile.
-                        // The backend only supplies rows the viewer may see.
-                        if !profile.gear.isEmpty { remoteGearCard(profile.gear) }
-                        ATHLTHProfileClubsCard(rows: profile.publicClubs, commonIDs: visitScope.isMutual
-                            ? Set(communityGroups.ownMemberships.filter { $0.userID == visitScope.viewer }.map(\.groupID)) : [])
-
+                        let workouts = profile.recentActivities.filter { $0.activity.kind == "workout" }
+                        if !workouts.isEmpty {
+                            ATHLTHProfileActivityCard(days: sharedActivityDays, shared: true)
+                        }
                         ATHLTHProfileCompetitionCard(
                             userID: profile.card.userID,
                             limitedToVisibleCompetitions: true
                         )
-
-                        if !profile.trophies.isEmpty {
-                            trophyCard(profile.trophies)
-                        }
+                        if !profile.gear.isEmpty { remoteGearCard(profile.gear) }
+                        if visitScope.isMutual { sharedFriendContext(profile) }
+                        ATHLTHProfileClubsCard(rows: profile.publicClubs, commonIDs: visitScope.isMutual
+                            ? Set(communityGroups.ownMemberships.filter { $0.userID == visitScope.viewer }.map(\.groupID)) : [])
+                        if !workouts.isEmpty { workoutHistoryCard(workouts) }
 
                         if !profile.publicPets.isEmpty {
                             remotePetsCard(profile.publicPets)

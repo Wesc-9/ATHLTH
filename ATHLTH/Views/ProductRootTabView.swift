@@ -8468,11 +8468,20 @@ struct ATHLTHProfileView: View {
     @EnvironmentObject private var challenges:
         ChallengeStore
 
+    var onClose: (() -> Void)? = nil
+
+    init(onClose: (() -> Void)? = nil) { self.onClose = onClose }
+
     private enum ProfileTool: String, Identifiable {
-        case layout, preview, share
+        case share
         var id: String { rawValue }
     }
     @State private var profileTool: ProfileTool?
+    private enum AchievementPicker: String, Identifiable {
+        case trophies, records
+        var id: String { rawValue }
+    }
+    @State private var achievementPicker: AchievementPicker?
     @State private var selectedRecordShare: ATHLTHPersonalRecordSharePayload?
     @State private var profileLayout = ATHLTHProfileLayout()
     @State private var layoutOwner: UUID?
@@ -8569,9 +8578,8 @@ struct ATHLTHProfileView: View {
             profileHero
         } content: {
             LazyVStack(spacing: 12) {
-                profileTools
-                ForEach((layoutOwner == session.profile.userID ? profileLayout : ATHLTHProfileLayout()).visible) { section in
-                    profileSectionContent(section)
+                ForEach(currentLayout.presentationSections) { section in
+                    VStack(spacing: 0) { profileSectionContent(section) }
                 }
             }
             .padding(.horizontal, 14)
@@ -8592,6 +8600,29 @@ struct ATHLTHProfileView: View {
             .dark,
             for: .navigationBar
         )
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if social.privacy?.userID == session.profile.userID,
+                   social.privacy?.profileVisibility == "public" {
+                    Button {
+                        profileTool = .share
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 13, weight: .medium))
+                            .accessibilityLabel(ATHLTHLocalization.choose(english: "Share profile", norwegian: "Del profil"))
+                    }
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    if let onClose { onClose() } else { dismiss() }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 16, weight: .semibold))
+                        .accessibilityLabel(ATHLTHLocalization.choose(english: "Close profile", norwegian: "Lukk profil"))
+                }
+            }
+        }
         .background {
             ATHLTHSwipeBackEnabler()
                 .frame(
@@ -8749,6 +8780,17 @@ struct ATHLTHProfileView: View {
         profileLifecycle
         .sheet(item: $selectedRecordShare) { payload in
             NavigationStack { ATHLTHPersonalRecordShareView(payload: payload) }
+        }
+        .sheet(item: $achievementPicker) { choice in
+            NavigationStack {
+                switch choice {
+                case .trophies:
+                    TrophyCollectionView(startInCabinet: true)
+                case .records:
+                    ProfileRecordShowcasePickerView(stats: performanceStats, healthRecords: personalRecords)
+                        .environmentObject(strengthWorkout)
+                }
+            }
         }
         .sheet(item: $profileTool) { tool in
             NavigationStack {
@@ -8994,56 +9036,35 @@ struct ATHLTHProfileView: View {
         }
     }
 
-    private var profileTools: some View {
-        HStack(spacing: 12) {
-            Button {
-                profileTool = .preview
-            } label: {
-                Label(ATHLTHLocalization.choose(english: "View as", norwegian: "Se som"), systemImage: "eye")
-                    .frame(maxWidth: .infinity, minHeight: 44)
+    private var currentLayout: ATHLTHProfileLayout {
+        layoutOwner == session.profile.userID ? profileLayout : .init()
+    }
+
+    private var editProfileDestination: some View {
+        let owner = session.profile.userID
+        return ATHLTHEditProfileView(
+            onEditHeader: { showingHeaderPicker = true },
+            previewStats: profileRefreshOwner == owner ? performanceStats : nil,
+            onProfileLayoutChanged: { updated in
+                guard session.signedIn, session.profile.userID == owner else { return }
+                profileLayout = updated
+                layoutOwner = owner
             }
-            Button {
-                profileTool = .layout
-            } label: {
-                Label(ATHLTHLocalization.choose(english: "Customize", norwegian: "Tilpass"), systemImage: "slider.horizontal.3")
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            if social.privacy?.userID == session.profile.userID,
-               social.privacy?.profileVisibility == "public" {
-                Button {
-                    profileTool = .share
-                } label: {
-                    Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44)
-                }
-                .accessibilityLabel(ATHLTHLocalization.choose(english: "Share profile", norwegian: "Del profil"))
-            }
-        }
-        .font(.subheadline.weight(.medium))
-        .buttonStyle(.plain)
-        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+        )
     }
 
     @ViewBuilder
     private func profileToolContent(_ tool: ProfileTool, owner: UUID) -> some View {
-        switch tool {
-        case .layout:
-            ATHLTHProfileLayoutEditor(layout: layoutOwner == owner ? profileLayout : .init()) { layout in
-                guard session.signedIn, session.profile.userID == owner, layoutOwner == owner else { return }
-                profileLayout = layout
-                AccountLocalStorage.write(layout, name: "profileLayout", userID: owner)
-            }
-        case .preview:
-            ATHLTHProfileAudiencePreview(
-                name: session.profile.displayName, username: session.profile.username, bio: session.profile.bio,
-                privacy: social.privacy?.userID == owner ? social.privacy : nil,
-                stats: profileRefreshOwner == owner ? performanceStats : nil,
-                gear: gear.items.filter { $0.userID == owner },
-                trophies: profileTrophySlots
-            )
-        case .share:
-            if social.privacy?.userID == owner, social.privacy?.profileVisibility == "public" {
-                ATHLTHProfileShareView(link: .init(id: owner))
-            }
+        if social.privacy?.userID == owner, social.privacy?.profileVisibility == "public" {
+            ATHLTHProfileShareView(link: .init(id: owner))
+        }
+    }
+
+    private var profileClubRows: [ATHLTHProfileClubRow] {
+        communityGroups.ownMemberships.filter {
+            $0.userID == session.profile.userID
+        }.compactMap { member in
+            communityGroups.group(for: member.groupID).map { ATHLTHProfileClubRow(group: $0, role: member.role) }
         }
     }
 
@@ -9052,24 +9073,16 @@ struct ATHLTHProfileView: View {
         switch section {
         case .activity:
             if !weeklyActivity.isEmpty { ATHLTHProfileActivityCard(days: weeklyActivity) }
-        case .records: personalRecordsSection
-        case .clubs:
-            ATHLTHProfileClubsCard(rows: communityGroups.ownMemberships.filter {
-                $0.userID == session.profile.userID
-            }.compactMap { member in
-                communityGroups.group(for: member.groupID).map { ATHLTHProfileClubRow(group: $0, role: member.role) }
-            })
+        case .records, .trophies:
+            profileAchievements
         case .competitions: ATHLTHProfileCompetitionCard(userID: session.profile.userID)
-        case .trophies: compactProfileTrophies
-        case .trainingProfile:
+        case .trainingProfile, .clubs:
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 10) {
-                    ATHLTHDigitalTrainingProfileCard(snapshot: digitalTrainingProfile)
-                    ATHLTHProfileMostTrainedCard(items: mostTrainedItems)
+                HStack(alignment: .top, spacing: 7) {
+                    profileTrainingColumns
                 }
                 VStack(spacing: 10) {
-                    ATHLTHDigitalTrainingProfileCard(snapshot: digitalTrainingProfile)
-                    ATHLTHProfileMostTrainedCard(items: mostTrainedItems)
+                    profileTrainingColumns
                 }
             }
         case .gear: gearSection
@@ -9077,6 +9090,59 @@ struct ATHLTHProfileView: View {
         case .workouts: ATHLTHProfilePublishedWorkoutFeed()
         case .moments: workoutMomentsSection
         }
+    }
+
+    @ViewBuilder
+    private var profileTrainingColumns: some View {
+        if currentLayout.visible.contains(.trainingProfile) {
+            ATHLTHDigitalTrainingProfileCard(snapshot: digitalTrainingProfile, compact: true)
+                .frame(minWidth: 100)
+            ATHLTHProfileMostTrainedCard(items: mostTrainedItems, compact: true)
+                .frame(minWidth: 100)
+        }
+        if currentLayout.visible.contains(.clubs) {
+            ATHLTHProfileCompactClubsCard(rows: profileClubRows)
+                .frame(minWidth: 94)
+        }
+    }
+
+    private var profileAchievements: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label(ATHLTHLocalization.choose(english: "Achievements", norwegian: "Utmerkelser"), systemImage: "rosette")
+                    .font(.headline)
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                Spacer()
+                Menu {
+                    Button {
+                        achievementPicker = .trophies
+                    } label: {
+                        Label(ATHLTHLocalization.choose(english: "Choose trophies", norwegian: "Velg trofeer"), systemImage: "trophy")
+                    }
+                    Button {
+                        achievementPicker = .records
+                    } label: {
+                        Label(ATHLTHLocalization.choose(english: "Choose records", norwegian: "Velg rekorder"), systemImage: "medal")
+                    }
+                } label: {
+                    Label(ATHLTHLocalization.choose(english: "Choose", norwegian: "Velg"), systemImage: "plus")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .frame(minHeight: 44)
+                }
+            }
+            if currentLayout.visible.contains(.trophies) {
+                Text(ATHLTHLocalization.choose(english: "Trophies", norwegian: "Trofeer"))
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                compactProfileTrophies
+            }
+            if currentLayout.visible.contains(.records) {
+                personalRecordsSection
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .athlthTrainPaper()
     }
 
     private var profileHero: some View {
@@ -9139,11 +9205,7 @@ struct ATHLTHProfileView: View {
                     ) {
                         ZStack(alignment: .bottomTrailing) {
                             NavigationLink {
-                                ATHLTHEditProfileView(
-                                    onEditHeader: {
-                                        showingHeaderPicker = true
-                                    }
-                                )
+                                editProfileDestination
                             } label: {
                                 profileAvatar
                                     .overlay {
@@ -9182,11 +9244,7 @@ struct ATHLTHProfileView: View {
                             )
 
                             NavigationLink {
-                                ATHLTHEditProfileView(
-                                    onEditHeader: {
-                                        showingHeaderPicker = true
-                                    }
-                                )
+                                editProfileDestination
                             } label: {
                                 Group {
                                     if updatingProfilePhoto {
@@ -9419,7 +9477,7 @@ struct ATHLTHProfileView: View {
     /// One low, full-width trophy shelf above the paired profile cards.
     private var compactProfileTrophies: some View {
         ATHLTHProfileCompactTrophyCard(
-            trophies: profileTrophySlots
+            trophies: profileTrophySlots, embedded: true
         )
     }
 
@@ -9555,7 +9613,8 @@ struct ATHLTHProfileView: View {
                     stats: performanceStats,
                     healthRecords: personalRecords
                 )
-            )
+            ),
+            embedded: true
         ) {
             LazyVGrid(
                 columns: [
@@ -9861,63 +9920,46 @@ struct ATHLTHProfileView: View {
         let value = profileRecords.value(for: kind, local: cachedFeaturedRecordValues[kind] ?? "—")
         let canShare = session.signedIn && profileRefreshOwner == session.profile.userID &&
             !value.isEmpty && value != "—" && value != "-"
-        return HStack(spacing: 9) {
-            Image(systemName: kind.icon)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(ATHLTHTheme.accentDeep)
-                .frame(width: 31, height: 31)
-                .background(
-                    ATHLTHTheme.premiumGoldSoft.opacity(0.52),
-                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                )
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(value)
-                .font(.system(size: 17, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(ATHLTHTheme.primaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.62)
-                .contentTransition(.numericText())
-
-                Text(kind.title)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(ATHLTHTheme.mutedText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.74)
-            }
-            Spacer(minLength: 0)
-            if canShare {
-                Image(systemName: "square.and.arrow.up")
-                    .font(.caption2)
-                    .foregroundStyle(ATHLTHTheme.mutedText)
-                    .accessibilityHidden(true)
-            }
-        }
-        .padding(.horizontal, 9)
-        .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
-        .background(Color.white.opacity(0.91),
-                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(ATHLTHTheme.premiumGold.opacity(0.13), lineWidth: 0.7)
-        }
-        .accessibilityElement(children: .combine)
-        .onTapGesture {
+        return Button {
             if canShare { selectedRecordShare = .init(owner: session.profile.userID, title: kind.title, value: value) }
-        }
-        .accessibilityAction(named: Text(ATHLTHLocalization.choose(english: "Share record", norwegian: "Del rekord"))) {
-            if canShare { selectedRecordShare = .init(owner: session.profile.userID, title: kind.title, value: value) }
-        }
-        .contextMenu {
-            if canShare {
-                Button {
-                    selectedRecordShare = .init(owner: session.profile.userID, title: kind.title, value: value)
-                } label: {
-                    Label(ATHLTHLocalization.choose(english: "Share record", norwegian: "Del rekord"), systemImage: "square.and.arrow.up")
+            else { achievementPicker = .records }
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Image(systemName: kind.icon)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHTheme.accentDeep)
+                        .frame(width: 32, height: 32)
+                        .background(ATHLTHTheme.premiumGoldSoft.opacity(0.62), in: RoundedRectangle(cornerRadius: 10))
+                    Spacer(minLength: 2)
+                    if canShare {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHTheme.mutedText)
+                            .accessibilityHidden(true)
+                    }
                 }
+                Text(value)
+                    .font(.title3.bold().monospacedDigit())
+                    .foregroundStyle(ATHLTHTheme.primaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Text(kind.title)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(ATHLTHTheme.mutedText)
+                    .lineLimit(2)
+                    .frame(minHeight: 28, alignment: .topLeading)
+            }
+            .padding(11)
+            .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
+            .background(ATHLTHPlanDesign.selectedSurface.opacity(0.6), in: RoundedRectangle(cornerRadius: 15))
+            .overlay {
+                RoundedRectangle(cornerRadius: 15)
+                    .strokeBorder(ATHLTHTheme.premiumGold.opacity(0.23), lineWidth: 0.7)
             }
         }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
     }
 
     private var emptyRecordShowcaseCard: some View {
@@ -9939,7 +9981,7 @@ struct ATHLTHProfileView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 9)
-        .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
         .background(Color.white.opacity(0.64),
                     in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {

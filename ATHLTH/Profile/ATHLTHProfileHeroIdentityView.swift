@@ -86,6 +86,16 @@ struct ATHLTHProfileHeroIdentityView: View {
         }
         .frame(height: Self.reservedHeight, alignment: .topLeading)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Localized contrast behind bright artwork, without blurring or
+        // sampling the header on every scroll frame.
+        .background {
+            RoundedRectangle(cornerRadius: 16)
+                .fill(Color.black.opacity(0.58))
+                .padding(.horizontal, -8)
+                .padding(.vertical, -2)
+                .allowsHitTesting(false)
+        }
+        .shadow(color: .black.opacity(0.65), radius: 2, y: 1)
         .accessibilityElement(children: .combine)
     }
 }
