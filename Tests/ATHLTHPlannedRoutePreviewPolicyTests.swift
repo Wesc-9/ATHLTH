@@ -88,4 +88,21 @@ final class ATHLTHPlannedRoutePreviewPolicyTests: XCTestCase {
         XCTAssertEqual(ATHLTHPlannedRoutePreviewPolicy.activeRouteID(selectedRouteID: first, routeTitle: a.title, blocks: [free, b]), second)
         XCTAssertEqual(ATHLTHPlannedRoutePreviewPolicy.distanceKilometers(for: blocks) ?? 0, 7.6, accuracy: 0.000001)
     }
+    func testRouteRemainsOutdoorAndUsesExactDistance() {
+        let id = UUID()
+        var route = run("Route", meters: 1000)
+        route.routeID = id
+        route.isIndoor = true
+        route.durationSeconds = 60
+        route.treadmillInclinePercent = 5
+        XCTAssertEqual(ATHLTHPlannedRoutePreviewPolicy.explicitRouteIDs(in: [route]), [id])
+        let fixed = ATHLTHPlannedRoutePreviewPolicy.lockingRoute(route, id: id, distanceMeters: 4364)
+        XCTAssertEqual(fixed.distanceMeters, 4364)
+        XCTAssertEqual(fixed.routeID, id)
+        XCTAssertEqual(fixed.isIndoor, false)
+        XCTAssertNil(fixed.durationSeconds)
+        XCTAssertNil(fixed.treadmillInclinePercent)
+        XCTAssertEqual(ATHLTHPlannedRunStepEditor.applying(.time, to: fixed), fixed)
+        XCTAssertEqual(ATHLTHPlannedRunStepEditor.applying(.open, to: fixed), fixed)
+    }
 }

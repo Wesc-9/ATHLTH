@@ -190,6 +190,43 @@ enum RouteMapSnapshotCache {
         images.object(forKey: requestID as NSString)
     }
 
+    /// Small static raster for the workout editor. Never requests MapKit tiles.
+    static func workoutTraceImage(for route: TrainingRoute, requestID: String) -> UIImage? {
+        let key = requestID + "|workout-trace"
+        if let image = cachedImage(requestID: key) { return image }
+        let coordinates = route.coordinates.sorted { $0.sequence < $1.sequence }.map(\.coordinate)
+        let strideBy = max(1, (coordinates.count + 239) / 240)
+        var sampled = Swift.stride(from: 0, to: coordinates.count, by: strideBy).map { coordinates[$0] }
+        if let last = coordinates.last, coordinates.count > 1 { sampled.append(last) }
+        let side: CGFloat = 88
+        let points = ATHLTHOfflineLiveRouteProjection.project(
+            planned: sampled, recorded: [], position: nil,
+            size: CGSize(width: side, height: side), follow: false
+        ).planned
+        guard points.count >= 2 else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        format.opaque = false
+        let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { context in
+            let cg = context.cgContext
+            cg.setStrokeColor(UIColor(red: 0.19, green: 0.29, blue: 0.38, alpha: 1).cgColor)
+            cg.setLineWidth(4)
+            cg.setLineCap(.round)
+            cg.setLineJoin(.round)
+            let pixelPoints = points
+            cg.addLines(between: pixelPoints)
+            cg.strokePath()
+            if let start = pixelPoints.first, let end = pixelPoints.last {
+                cg.setFillColor(UIColor(red: 0.19, green: 0.29, blue: 0.38, alpha: 1).cgColor)
+                cg.fillEllipse(in: CGRect(x: start.x - 3, y: start.y - 3, width: 6, height: 6))
+                cg.setFillColor(UIColor(red: 0.69, green: 0.45, blue: 0.19, alpha: 1).cgColor)
+                cg.fillEllipse(in: CGRect(x: end.x - 3, y: end.y - 3, width: 6, height: 6))
+            }
+        }
+        cacheImage(image, key: key as NSString)
+        return image
+    }
+
     private static func validPreviewSize(_ size: CGSize) -> Bool {
         size.width.isFinite && size.height.isFinite &&
             size.width > 0 && size.height > 0

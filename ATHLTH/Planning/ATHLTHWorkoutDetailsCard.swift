@@ -7,6 +7,7 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
     @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     let activityTitle: String
     let symbol: String
+    var routeArtwork: TrainingRoute? = nil
     var name: Binding<String>? = nil
     var scheduledAt: Binding<Date>? = nil
     var namePlaceholder: String? = nil
@@ -19,6 +20,7 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
     init(
         activityTitle: String,
         symbol: String,
+        routeArtwork: TrainingRoute? = nil,
         name: Binding<String>? = nil,
         scheduledAt: Binding<Date>? = nil,
         namePlaceholder: String? = nil,
@@ -29,6 +31,7 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
     ) {
         self.activityTitle = activityTitle
         self.symbol = symbol
+        self.routeArtwork = routeArtwork
         self.name = name
         self.scheduledAt = scheduledAt
         self.namePlaceholder = namePlaceholder
@@ -59,6 +62,9 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 9) {
+                if let routeArtwork {
+                    ATHLTHWorkoutRouteThumbnail(route: routeArtwork, size: 44)
+                } else {
                 Image(systemName: symbol)
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTheme.primaryText)
@@ -67,6 +73,7 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
                         ATHLTHTheme.planPaleGold,
                         in: RoundedRectangle(cornerRadius: 13)
                     )
+                }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(ATHLTHLocalization.choose(

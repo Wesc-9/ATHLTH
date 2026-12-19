@@ -8,7 +8,7 @@ enum ATHLTHPlannedRoutePreviewPolicy {
     static func explicitRouteIDs(in blocks: [WorkoutTemplateBlock]) -> [UUID] {
         var seen = Set<UUID>()
         return blocks.compactMap { block in
-            guard block.kind == .run, block.isIndoor != true,
+            guard block.kind == .run,
                   let id = block.routeID, seen.insert(id).inserted else { return nil }
             return id
         }
@@ -18,8 +18,9 @@ enum ATHLTHPlannedRoutePreviewPolicy {
     /// ID is only a backwards-compatible fallback for legacy recipes.
     static func routeID(for block: WorkoutTemplateBlock, in blocks: [WorkoutTemplateBlock],
                         selectedRouteID: UUID?, routeTitle: String?) -> UUID? {
-        guard block.kind == .run, block.isIndoor != true else { return nil }
+        guard block.kind == .run else { return nil }
         if let id = block.routeID { return id }
+        guard block.isIndoor != true else { return nil }
         guard explicitRouteIDs(in: blocks).isEmpty, let selectedRouteID else { return nil }
         if let routeTitle, block.title == routeTitle { return selectedRouteID }
         let eligible = blocks.filter {
@@ -54,6 +55,18 @@ enum ATHLTHPlannedRoutePreviewPolicy {
              (block.routeID == nil && routeTitle != nil &&
               block.title == routeTitle))
         return removedRoute ? nil : selectedRouteID
+    }
+
+    /// A route's stored geometry/distance, not an editable cardio target, is authoritative.
+    static func lockingRoute(_ block: WorkoutTemplateBlock, id: UUID, distanceMeters: Double) -> WorkoutTemplateBlock {
+        guard block.kind == .run, distanceMeters.isFinite, distanceMeters > 0 else { return block }
+        var updated = block
+        updated.routeID = id
+        updated.distanceMeters = distanceMeters
+        updated.durationSeconds = nil
+        updated.isIndoor = false
+        updated.treadmillInclinePercent = nil
+        return updated
     }
 
     static func distanceKilometers(for blocks: [WorkoutTemplateBlock]) -> Double? {

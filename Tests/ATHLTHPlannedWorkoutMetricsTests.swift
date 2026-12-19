@@ -144,8 +144,8 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
         XCTAssertEqual(prepare(explicitOutdoor), explicitOutdoor)
         XCTAssertEqual(prepare(route).routeID, route.routeID)
         XCTAssertEqual(prepare(route).isIndoor, false)
-        XCTAssertEqual(prepare(route, shared: true).isIndoor, true)
-        XCTAssertNil(prepare(route, shared: true).routeID)
+        XCTAssertEqual(prepare(route, shared: true).isIndoor, false)
+        XCTAssertEqual(prepare(route, shared: true).routeID, route.routeID)
         XCTAssertEqual(prepare(treadmill).isIndoor, true)
         XCTAssertEqual(prepare(treadmill).treadmillInclinePercent, 0)
         XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.runningLocation(for: [treadmill]), .treadmill)
@@ -154,7 +154,7 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
         XCTAssertEqual(prepare(strength, shared: true).isIndoor, true)
         XCTAssertEqual(prepare(pause, shared: true), pause)
         XCTAssertEqual(prepare(prepare(unset)), prepare(unset))
-        XCTAssertNil(ATHLTHWorkoutRunEnvironmentSync.applying(.indoor, to: route).routeID)
+        XCTAssertEqual(ATHLTHWorkoutRunEnvironmentSync.applying(.indoor, to: route).routeID, route.routeID)
     }
 
     func testSharedIndoorSettingPreservesTreadmillIncline() {

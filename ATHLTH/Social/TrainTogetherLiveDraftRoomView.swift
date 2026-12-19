@@ -241,7 +241,13 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
         result.workoutBlocks = edited.workoutBlocks
         // A revision without an explicit venue change keeps the agreed
         // shared environment. Normalize newly authored steps as well.
-        result.trainTogetherIndoor = edited.trainTogetherIndoor ?? source.trainTogetherIndoor
+        let explicitRoutes = ATHLTHPlannedRoutePreviewPolicy.explicitRouteIDs(in: edited.resolvedWorkoutBlocks)
+        if let routeID = explicitRoutes.first {
+            result.routeID = routeID
+            result.trainTogetherIndoor = false
+        } else {
+            result.trainTogetherIndoor = edited.trainTogetherIndoor ?? source.trainTogetherIndoor
+        }
         if let indoor = result.trainTogetherIndoor {
             result.workoutBlocks = result.workoutBlocks?.map {
                 ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(

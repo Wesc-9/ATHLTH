@@ -5954,6 +5954,10 @@ struct WorkoutTemplateBuilderView: View {
         quickStartFooter != nil && initialActivity == .strength && blocks.isEmpty
     }
 
+    private var containsExplicitRoute: Bool {
+        blocks.contains { $0.kind == .run && $0.routeID != nil }
+    }
+
     private var sharedVenueConflict: Bool {
         usesDirectTrainTogetherSetup && studioBasicRunEnvironment == .outdoor &&
             blocks.contains { $0.kind == .run && ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0) }
@@ -6816,7 +6820,7 @@ struct WorkoutTemplateBuilderView: View {
                         for index in blocks.indices where blocks[index].kind == .run || blocks[index].kind == .exercise {
                             blocks[index] = ATHLTHPlannedRunStepEditor.applyingIndoor(value != .outdoor, to: blocks[index])
                         }
-                        if value != .outdoor { selectedRouteID = nil }
+                        if value != .outdoor && !containsExplicitRoute { selectedRouteID = nil }
                     }) : nil,
                 sharedTrainingEnvironment: usesDirectTrainTogetherSetup ? studioBasicRunEnvironment : nil,
                 trainingPartnerName: collaborationPartnerName,
@@ -9004,8 +9008,9 @@ struct WorkoutTemplateBuilderView: View {
                             VStack(alignment: .leading, spacing: 15) {
                                 ATHLTHWorkoutDetailsCard(
                                     activityTitle: localizedBlockTitle(blocks[index]),
-                                    symbol: blocks[index].isActiveRecovery
-                                        ? "figure.walk" : blocks[index].kind.systemImage,
+                                    symbol: blocks[index].routeID != nil ? "map" : (blocks[index].isActiveRecovery
+                                        ? "figure.walk" : blocks[index].kind.systemImage),
+                                    routeArtwork: routeForRunBlock(index),
                                     showsTimingLabel: false
                                 ) {
                                     VStack(alignment: .leading, spacing: 9) {
@@ -9029,7 +9034,9 @@ struct WorkoutTemplateBuilderView: View {
                                                 "athlth-step-interval-position"
                                             )
                                         }
-                                        Text(guidance.instructions)
+                                        Text(blocks[index].routeID != nil
+                                             ? tr("Follow the entire selected route.", "Følg hele den valgte ruten.")
+                                             : guidance.instructions)
                                             .font(.subheadline)
                                             .foregroundStyle(
                                                 ATHLTHPlanDesign.secondaryInk
@@ -10274,7 +10281,11 @@ struct WorkoutTemplateBuilderView: View {
     @ViewBuilder private func overviewEnvironmentIcon(_ block: WorkoutTemplateBlock) -> some View {
         let treadmill = ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block)
         let indoor = treadmill || (block.isIndoor ?? (studioBasicRunEnvironment != .outdoor))
-        if treadmill {
+        if block.routeID != nil || (usesDirectTrainTogetherSetup && containsExplicitRoute && !treadmill) {
+            Image(systemName: "tree").font(.caption2).foregroundStyle(.secondary)
+                .frame(width: 32, height: 28, alignment: .center)
+                .accessibilityLabel(tr("Outdoor", "Ute"))
+        } else if treadmill {
             Image(systemName: "house").font(.caption2).foregroundStyle(.secondary)
                 .frame(width: 32, height: 28, alignment: .center)
                 .accessibilityLabel(tr("Indoor treadmill", "Tredemølle innendørs"))
@@ -10303,6 +10314,7 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private func openQuickStep(_ id: UUID) {
+        updateRouteStepIfNeeded(id)
         guard let step = blocks.first(where: { $0.editorDragID == id }), step.groupID == nil,
               !step.isRestOrActiveRecovery, step.assessmentMethod == nil,
               step.kind == .run || step.kind == .exercise else { return }
@@ -11228,6 +11240,7 @@ struct WorkoutTemplateBuilderView: View {
               let selection = ATHLTHWorkoutStudioStepEditorSelection(
                 blockID: blockID, blocks: blocks
               ) else { return }
+        updateRouteStepIfNeeded(blockID)
         if canOpenInlineStepInspector {
             inlineStudioIntervalID = nil
             inlineStudioStepID = blockID
@@ -11281,6 +11294,7 @@ struct WorkoutTemplateBuilderView: View {
     private func useRoute(_ route: TrainingRoute, in phase: WorkoutPhaseKind) {
         guard route.distanceKilometers.isFinite, route.distanceKilometers > 0 else { return }
         selectedPhase = phase
+        if usesDirectTrainTogetherSetup { studioBasicRunEnvironment = .outdoor }
         // A walking workout in a training plan may have no initialActivity:
         // its source category lives on the existing canonical walking block.
         let isWalkingRoute = ATHLTHWalkingRouteAssignmentPolicy.isWalking(
@@ -11301,10 +11315,12 @@ struct WorkoutTemplateBuilderView: View {
             blocks[0].title = route.title
             blocks[0].distanceMeters = route.distanceKilometers * 1_000
             blocks[0].isIndoor = false
+            blocks[0].durationSeconds = nil
             blocks[0].cardioActivity = isWalkingRoute ? .walking : .running
             selectedRouteID = route.id
             studioVisiblePhases.insert(phase)
             resequence()
+            if usesDirectTrainTogetherSetup { synchronizeRunningEnvironment() }
             persistWorkoutDraft()
             return
         }
@@ -11324,6 +11340,7 @@ struct WorkoutTemplateBuilderView: View {
         routeRun.routeID = route.id
         routeRun.isIndoor = false
         insertBlock(routeRun, toGroup: nil)
+        if usesDirectTrainTogetherSetup { synchronizeRunningEnvironment() }
         persistWorkoutDraft()
     }
 
@@ -12079,9 +12096,12 @@ struct WorkoutTemplateBuilderView: View {
     private func blockArtwork(_ block: WorkoutTemplateBlock, size: CGFloat) -> some View {
         if let index = blocks.firstIndex(where: { $0.editorDragID == block.editorDragID }),
            let route = routeForRunBlock(index) {
-            RouteMapSnapshotThumbnail(route: route, height: size)
+            ATHLTHWorkoutRouteThumbnail(route: route, size: size)
+        } else if block.routeID != nil {
+            Image(systemName: "map")
+                .foregroundStyle(studioInk.opacity(0.82))
                 .frame(width: size, height: size)
-                .clipShape(RoundedRectangle(cornerRadius: 11))
+                .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 11))
         } else if let match = exerciseLibrary.entryForWorkoutArtwork(block) {
             ExerciseArtwork(entry: match, size: size).equatable()
         } else if block.kind == .run,
@@ -12120,13 +12140,11 @@ struct WorkoutTemplateBuilderView: View {
               let route = routeForRunBlock(index),
               route.distanceKilometers.isFinite,
               route.distanceKilometers > 0 else { return }
-        let distance = route.distanceKilometers * 1_000
-        guard blocks[index].routeID != route.id ||
-              blocks[index].distanceMeters != distance ||
-              blocks[index].durationSeconds != nil else { return }
-        blocks[index].routeID = route.id
-        blocks[index].distanceMeters = distance
-        blocks[index].durationSeconds = nil
+        let updated = ATHLTHPlannedRoutePreviewPolicy.lockingRoute(
+            blocks[index], id: route.id, distanceMeters: route.distanceKilometers * 1_000
+        )
+        if blocks[index] != updated { blocks[index] = updated }
+        if usesDirectTrainTogetherSetup { synchronizeRunningEnvironment() }
     }
 
     @ViewBuilder
@@ -12140,7 +12158,7 @@ struct WorkoutTemplateBuilderView: View {
     private func blockDetails(_ index: Int, inlineInspector: Bool = false) -> some View {
         let block = blocks[index]
         let combinesRunHeader = inlineInspector && block.kind == .run && !block.isRestOrActiveRecovery
-        if !block.isRestOrActiveRecovery && !combinesRunHeader {
+        if block.routeID == nil && !block.isRestOrActiveRecovery && !combinesRunHeader {
             compactExerciseInformation(block, showsExerciseIdentity: !inlineInspector)
         }
         if block.isRestOrActiveRecovery {
@@ -12181,8 +12199,9 @@ struct WorkoutTemplateBuilderView: View {
                         if cardio.allSatisfy({ $0.isIndoor == true }) { studioBasicRunEnvironment = .indoor }
                         else if cardio.allSatisfy({ $0.isIndoor != true }) { studioBasicRunEnvironment = .outdoor }
                     },
-                    headerArtwork: combinesRunHeader ? AnyView(blockArtwork(block, size: 68).accessibilityHidden(true)) : nil,
-                    headerGuidance: combinesRunHeader ? AnyView(compactExerciseInformation(block, showsExerciseIdentity: false)) : nil
+                    environmentLocked: usesDirectTrainTogetherSetup && containsExplicitRoute,
+                     headerArtwork: combinesRunHeader ? AnyView(blockArtwork(block, size: 68).accessibilityHidden(true)) : nil,
+                    headerGuidance: combinesRunHeader && block.routeID == nil ? AnyView(compactExerciseInformation(block, showsExerciseIdentity: false)) : nil
                 )
             case .exercise:
                 Toggle(
@@ -13286,8 +13305,12 @@ struct WorkoutTemplateBuilderView: View {
     /// for the run blocks in both Basic and Advanced. Preserve explicit
     /// treadmill inclines instead of resetting every selection to 0%.
     private func preparedEnvironmentBlock(_ block: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
-        ATHLTHPlannedWorkoutMetrics.editorEnvironmentBlock(
-            block, environment: studioBasicRunEnvironment,
+        if block.kind == .run, let id = block.routeID,
+           let route = session.savedRoutes.first(where: { $0.id == id || $0.sharedSourceRouteID == id }) {
+            return ATHLTHPlannedRoutePreviewPolicy.lockingRoute(block, id: route.id, distanceMeters: route.distanceKilometers * 1_000)
+        }
+        return ATHLTHPlannedWorkoutMetrics.editorEnvironmentBlock(
+            block, environment: usesDirectTrainTogetherSetup && containsExplicitRoute ? .outdoor : studioBasicRunEnvironment,
             shared: usesDirectTrainTogetherSetup,
             inheritsCardioDefault: initialActivity == .running || initialActivity == .walking
         )
@@ -13297,6 +13320,9 @@ struct WorkoutTemplateBuilderView: View {
         guard initialActivity == .running || initialActivity == .walking || usesDirectTrainTogetherSetup else { return }
         // Only fill unassigned environments. Explicit per-step choices survive
         // all later recipe edits, including adding a treadmill to another phase.
+        if usesDirectTrainTogetherSetup && containsExplicitRoute && studioBasicRunEnvironment != .outdoor {
+            studioBasicRunEnvironment = .outdoor
+        }
         let place = studioBasicRunEnvironment
         for index in blocks.indices where blocks[index].kind == .run ||
             (usesDirectTrainTogetherSetup && blocks[index].kind == .exercise) {
@@ -13305,7 +13331,7 @@ struct WorkoutTemplateBuilderView: View {
                 blocks[index] = updated
             }
         }
-        if place != .outdoor && (usesDirectTrainTogetherSetup || !blocks.contains(where: { $0.kind == .run && $0.isIndoor != true })) {
+        if !containsExplicitRoute && place != .outdoor && (usesDirectTrainTogetherSetup || !blocks.contains(where: { $0.kind == .run && $0.isIndoor != true })) {
             if selectedRouteID != nil { selectedRouteID = nil }
             if studioBasicRunMode == .route { studioBasicRunMode = .free }
         }
@@ -13380,8 +13406,8 @@ struct WorkoutTemplateBuilderView: View {
             workout.notes = "Open strength session · exercises can be added during training"
         }
         if usesDirectTrainTogetherSetup {
-            workout.trainTogetherIndoor = studioBasicRunEnvironment != .outdoor
-            if studioBasicRunEnvironment != .outdoor { workout.routeID = nil }
+            workout.trainTogetherIndoor = !containsExplicitRoute && studioBasicRunEnvironment != .outdoor
+            if !containsExplicitRoute && studioBasicRunEnvironment != .outdoor { workout.routeID = nil }
         }
         if gearSelectionTouched {
             workout.gearIDs = Array(selectedWorkoutGearIDs)
@@ -13977,7 +14003,9 @@ private struct ATHLTHStudioQuickStepSheet: View {
         NavigationStack {
             Form {
                 if draft.kind == .run {
-                    if draft.routeID == nil && draft.assessmentMethod == nil {
+                    if draft.routeID != nil {
+                        LabeledContent(ATHLTHLocalization.choose(english: "Full route", norwegian: "Hele ruten"), value: ATHLTHPlannedRunStepEditor.readOnlyRouteDistance(draft.distanceMeters ?? 0))
+                    } else if draft.assessmentMethod == nil {
                         Picker("Delmål", selection: Binding(get: { ATHLTHPlannedRunStepEditor.endGoal(for: draft) }, set: { draft = ATHLTHPlannedRunStepEditor.applying($0, to: draft) })) {
                             Text("Uten delmål").tag(ATHLTHPlannedRunStepEditor.EndGoal.open)
                             Text("Tid").tag(ATHLTHPlannedRunStepEditor.EndGoal.time)

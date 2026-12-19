@@ -8,6 +8,7 @@ enum ATHLTHWorkoutRunEnvironmentSync {
         to block: WorkoutTemplateBlock
     ) -> WorkoutTemplateBlock {
         guard block.kind == .run else { return block }
+        if block.routeID != nil { return ATHLTHPlannedRunStepEditor.applyingIndoor(false, to: block) }
         if ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) { return ATHLTHPlannedRunStepEditor.applyingIndoor(true, to: block) }
         var updated = block
         updated.isIndoor = environment != .outdoor
@@ -26,6 +27,10 @@ struct ATHLTHPlannedRunStepEditor: View {
     @Environment(\.locale) private var locale
     var onEnvironmentChange: ((Bool) -> Void)? = nil
     var showsRecoveryActivityPicker = true
+    var environmentLocked = false
+
+    private var isRouteStep: Bool { block.routeID != nil || routeDistanceMeters != nil }
+    private var fixedRouteDistance: Double? { routeDistanceMeters ?? block.distanceMeters }
     // The wide iPad inspector supplies its artwork and guidance here so the
     // editable title and environment control appear only once.
     var headerArtwork: AnyView? = nil
@@ -74,7 +79,7 @@ struct ATHLTHPlannedRunStepEditor: View {
         Binding(
             get: { Self.endGoal(for: block) },
             set: { goal in
-                guard routeDistanceMeters == nil else { return }
+                guard !isRouteStep else { return }
                 block = Self.applying(goal, to: block)
             }
         )
@@ -82,6 +87,12 @@ struct ATHLTHPlannedRunStepEditor: View {
 
     static func applyingIndoor(_ indoor: Bool, to block: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
         var updated = block
+        if block.kind == .run, block.routeID != nil {
+            updated.isIndoor = false
+            updated.treadmillInclinePercent = nil
+            updated.durationSeconds = nil
+            return updated
+        }
         let indoor = indoor || ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block)
         updated.isIndoor = indoor
         if indoor {
@@ -98,7 +109,13 @@ struct ATHLTHPlannedRunStepEditor: View {
     }
 
     @ViewBuilder private var environmentMenu: some View {
-        if ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) {
+        if isRouteStep || (environmentLocked && !ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block)) {
+            Label(tr("Outdoor", "Ute"), systemImage: "tree")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .padding(.horizontal, 12).frame(minHeight: 44)
+                .background(ATHLTHPlanDesign.selectedSurface, in: Capsule())
+        } else if ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) {
             Image(systemName: "house").font(.caption).foregroundStyle(.secondary)
                 .accessibilityLabel(tr("Indoor treadmill", "Tredemølle innendørs"))
         } else {
@@ -173,7 +190,7 @@ struct ATHLTHPlannedRunStepEditor: View {
                 headerGuidance
             }
 
-            if showsRecoveryActivityPicker && Self.allowsRecoveryActivitySelection(for: block) {
+            if !isRouteStep && showsRecoveryActivityPicker && Self.allowsRecoveryActivitySelection(for: block) {
                 ATHLTHIntervalActivityPicker(block: $block, recovery: true,
                                             allowsPassiveRecovery: false)
             }
@@ -185,20 +202,20 @@ struct ATHLTHPlannedRunStepEditor: View {
                     .tracking(1.1)
                     .foregroundStyle(ATHLTHTrainDesign.bronze)
                     .accessibilityAddTraits(.isHeader)
-                Label(tr("Step goal", "Delmål"), systemImage: "flag.checkered")
+                Label(isRouteStep ? tr("Full route", "Hele ruten") : tr("Step goal", "Delmål"), systemImage: "flag.checkered")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.ink)
-                if let routeDistanceMeters {
+                if isRouteStep {
                     HStack(spacing: 12) {
                         Text(tr("Distance", "Distanse"))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Text(Self.readOnlyRouteDistance(routeDistanceMeters))
+                        Text(Self.readOnlyRouteDistance(fixedRouteDistance ?? 0))
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.secondary)
                             .accessibilityLabel(tr("Route distance", "Rutedistanse") +
-                                ": " + Self.readOnlyRouteDistance(routeDistanceMeters))
+                                ": " + Self.readOnlyRouteDistance(fixedRouteDistance ?? 0))
                     }
                     .frame(minHeight: 44)
                 } else {
@@ -269,7 +286,7 @@ struct ATHLTHPlannedRunStepEditor: View {
             }
             Divider()
             ATHLTHPlannedIntensityEditor(block: $block, embedded: true)
-            if Self.endGoal(for: block) != .open || routeDistanceMeters != nil {
+            if Self.endGoal(for: block) != .open || isRouteStep {
                 Divider()
                 Picker(tr("Next step", "Neste deløkt"), selection: Binding(
                     get: { block.manuallyAdvance == true },

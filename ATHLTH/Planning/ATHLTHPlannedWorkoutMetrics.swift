@@ -57,15 +57,13 @@ enum ATHLTHPlannedWorkoutMetrics {
         shared: Bool,
         inheritsCardioDefault: Bool
     ) -> WorkoutTemplateBlock {
+        if block.kind == .run, block.routeID != nil {
+            return ATHLTHPlannedRunStepEditor.applyingIndoor(false, to: block)
+        }
         if shared { return sharedEnvironmentBlock(block, environment: environment) }
         guard block.kind == .run else { return block }
         if ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) {
             return ATHLTHPlannedRunStepEditor.applyingIndoor(true, to: block)
-        }
-        // A saved outdoor route is an explicit environment, not an unset
-        // preference. Never discard it through default inheritance.
-        if block.routeID != nil, block.isIndoor == nil {
-            return ATHLTHPlannedRunStepEditor.applyingIndoor(false, to: block)
         }
         guard inheritsCardioDefault else { return block }
         return ATHLTHPlannedRunStepEditor.inheritingIndoor(environment != .outdoor, to: block)
