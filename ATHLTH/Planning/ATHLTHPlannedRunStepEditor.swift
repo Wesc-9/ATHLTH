@@ -36,6 +36,7 @@ struct ATHLTHPlannedRunStepEditor: View {
     // editable title and environment control appear only once.
     var headerArtwork: AnyView? = nil
     var headerGuidance: AnyView? = nil
+    var showsSummaryIdentity = false
 
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
@@ -210,15 +211,22 @@ struct ATHLTHPlannedRunStepEditor: View {
             VStack(alignment: .leading, spacing: 9) {
                 HStack(alignment: .center, spacing: 8) {
                 if let headerArtwork { headerArtwork }
+                if showsSummaryIdentity {
+                    Image(systemName: "pencil")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .accessibilityHidden(true)
+                }
                 TextField(
                     tr("Step name", "Navn på deløkt"),
                     text: $block.title,
                     axis: .vertical
                 )
-                .font((headerArtwork == nil ? Font.title2 : Font.title3).weight(.semibold))
+                .font((showsSummaryIdentity ? Font.subheadline : (headerArtwork == nil ? Font.title2 : Font.title3)).weight(.medium))
                 .foregroundStyle(ATHLTHPlanDesign.ink)
                 .lineLimit(1...4)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(tr("Edit step name", "Rediger navn på deløkt"))
                 .accessibilityIdentifier("athlth-run-step-name")
                 environmentMenu
                 }
