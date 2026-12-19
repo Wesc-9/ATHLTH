@@ -589,4 +589,26 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
         XCTAssertNil(ATHLTHWorkoutContentMetric.plannedVolume(block))
     }
 
+
+    func testCoachSharedVenueChoiceIsNotLockedToDefault() {
+        typealias Metrics = ATHLTHPlannedWorkoutMetrics
+        XCTAssertTrue(Metrics.coachPlaceAllowed(.gym, combined: false, shared: true, hasRoute: false, hasTreadmill: false))
+        XCTAssertTrue(Metrics.coachPlaceAllowed(.home, combined: false, shared: true, hasRoute: false, hasTreadmill: false))
+        XCTAssertTrue(Metrics.coachPlaceAllowed(.outdoors, combined: false, shared: true, hasRoute: false, hasTreadmill: false))
+        XCTAssertEqual(Metrics.coachEnvironment(place: .gym, current: .outdoor), .indoor)
+        XCTAssertEqual(Metrics.coachEnvironment(place: .home, current: .outdoor), .indoor)
+        XCTAssertEqual(Metrics.coachEnvironment(place: .outdoors, current: .indoor), .outdoor)
+        XCTAssertEqual(Metrics.coachEnvironment(place: .gym, current: .treadmill), .treadmill)
+    }
+
+    func testCoachSharedVenuePreservesRouteAndTreadmillConstraints() {
+        typealias Metrics = ATHLTHPlannedWorkoutMetrics
+        XCTAssertTrue(Metrics.coachPlaceAllowed(.outdoors, combined: false, shared: true, hasRoute: true, hasTreadmill: false))
+        XCTAssertFalse(Metrics.coachPlaceAllowed(.gym, combined: false, shared: true, hasRoute: true, hasTreadmill: false))
+        XCTAssertFalse(Metrics.coachPlaceAllowed(.home, combined: false, shared: true, hasRoute: true, hasTreadmill: false))
+        XCTAssertTrue(Metrics.coachPlaceAllowed(.gym, combined: false, shared: true, hasRoute: false, hasTreadmill: true))
+        XCTAssertFalse(Metrics.coachPlaceAllowed(.outdoors, combined: false, shared: true, hasRoute: false, hasTreadmill: true))
+        XCTAssertFalse(Metrics.coachPlaceAllowed(.home, combined: true, shared: false, hasRoute: false, hasTreadmill: false))
+    }
+
 }
