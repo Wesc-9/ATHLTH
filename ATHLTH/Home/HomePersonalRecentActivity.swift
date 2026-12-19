@@ -1562,7 +1562,7 @@ struct HomePersonalRecentActivitySection: View {
         }
         .task(id: accountID) {
             guard !session.previewModeEnabled, accountID != nil else { return }
-            await social.refreshHomeFriendFeed()
+            await social.refreshHomeFriendsAndFeed()
         }
         .onChange(of: accountID) { _, _ in visibleLimit = 6 }
         .onChange(of: social.followingIDs.intersection(social.followerIDs)) { _, _ in
@@ -1575,7 +1575,7 @@ struct HomePersonalRecentActivitySection: View {
             if !session.previewModeEnabled { Task { await social.refreshHomeFriendFeed(force: true) } }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active && !session.previewModeEnabled { Task { await social.refreshHomeFriendFeed() } }
+            if phase == .active && !session.previewModeEnabled { Task { await social.refreshHomeFriendsAndFeed(force: true) } }
         }
     }
 
