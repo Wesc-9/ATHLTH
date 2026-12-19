@@ -1645,8 +1645,6 @@ struct ATHLTHHomeView: View {
 
                     homeSocialStatusStrip
 
-                    AnyView(HomeWeeklyFriendChallengeShortcut())
-
                     HomePersonalRecentActivitySection()
                 }
                 .padding(.horizontal, 16)
