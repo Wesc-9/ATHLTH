@@ -629,7 +629,7 @@ struct ATHLTHIntervalIndividualStepEditor: View {
                     .tint(ATHLTHTrainDesign.bronze)
                     ATHLTHIntervalActivityPicker(block: $step, recovery: recovery)
                     if step.kind == .run {
-                        ATHLTHPlannedRunStepEditor(block: $step, showsRecoveryActivityPicker: false)
+                        ATHLTHPlannedRunStepEditor(block: $step, showsRecoveryActivityPicker: false, showsSummaryIdentity: true)
                     } else {
                         ATHLTHPlannedDurationEditor(durationSeconds: $step.durationSeconds)
                     }
