@@ -3,6 +3,67 @@ import Foundation
 /// Read-only preview statistics for the advanced workout editor.
 /// Never creates recorded distances or changes the saved workout recipe.
 enum ATHLTHPlannedWorkoutMetrics {
+    /// Select only the requested section. Never remove part of an interval or
+    /// strength group to work around an exercise already in the workout.
+    static func coachSupplement(
+        existing: [WorkoutTemplateBlock], proposed: [WorkoutTemplateBlock], phase: WorkoutPhaseKind
+    ) -> [WorkoutTemplateBlock] {
+        let existingIDs = Set(existing.compactMap(\.exerciseID))
+        let existingNames = Set(existing.filter { $0.kind == .exercise }.map {
+            ATHLTHExerciseReferenceResolver.key($0.title)
+        })
+        func duplicates(_ block: WorkoutTemplateBlock) -> Bool {
+            guard block.kind == .exercise else { return false }
+            return block.exerciseID.map { existingIDs.contains($0) } == true ||
+                existingNames.contains(ATHLTHExerciseReferenceResolver.key(block.title))
+        }
+        let phases = ATHLTHWorkoutPhaseDeletionPolicy.presentedPhases(
+            for: proposed, visiblePhases: Set(WorkoutPhaseKind.allCases))
+        let groups = Set(proposed.indices.compactMap { index -> UUID? in
+            phases[index] == phase && !proposed[index].isRestOrActiveRecovery ? proposed[index].groupID : nil
+        })
+        let rejectedGroups = Set(proposed.filter(duplicates).compactMap(\.groupID))
+        let selected = proposed.indices.compactMap { index -> WorkoutTemplateBlock? in
+            let block = proposed[index]
+            if let group = block.groupID {
+                return groups.contains(group) && !rejectedGroups.contains(group) ? block : nil
+            }
+            guard phases[index] == phase, !duplicates(block) else { return nil }
+            // An independent passive break without its preceding movement has
+            // no meaning after filtering. Movement-level rests are retained.
+            if block.kind == .rest { return nil }
+            return block
+        }
+        guard selected.contains(where: { !$0.isRestOrActiveRecovery &&
+            ($0.kind == .exercise || $0.kind == .run || $0.wellnessKind != nil) }) else { return [] }
+        return selected
+    }
+
+    /// Add one complete phase at a group-safe boundary; retain every original
+    /// field (including legacy assessment metadata), apart from sequence.
+    static func coachAppending(
+        _ additions: [WorkoutTemplateBlock], to original: [WorkoutTemplateBlock], phase: WorkoutPhaseKind
+    ) -> [WorkoutTemplateBlock] {
+        let inserted = ATHLTHWorkoutPhasePlacement.insertingRecipe(additions, into: original, destination: phase)
+        let originals = Dictionary(original.map { ($0.editorDragID, $0) }, uniquingKeysWith: { first, _ in first })
+        return inserted.map { block in
+            guard var saved = originals[block.editorDragID] else { return block }
+            saved.sequence = block.sequence
+            return saved
+        }
+    }
+
+    static func coachPreservesOriginal(_ original: [WorkoutTemplateBlock], in revised: [WorkoutTemplateBlock]) -> Bool {
+        let ids = Set(original.map(\.editorDragID))
+        let retained = revised.filter { ids.contains($0.editorDragID) }
+        guard retained.map(\.editorDragID) == original.map(\.editorDragID), revised.count > original.count else { return false }
+        return zip(original, retained).allSatisfy { pair in
+            var copy = pair.1
+            copy.sequence = pair.0.sequence
+            return copy == pair.0
+        }
+    }
+
     /// Count only authored strength movements, never cardio, wellness,
     /// recovery, free strength placeholders, or expanded sets/rounds.
     static func strengthExerciseCount(for blocks: [WorkoutTemplateBlock]) -> Int {
