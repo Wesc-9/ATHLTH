@@ -1469,7 +1469,6 @@ struct AppRootView: View {
     @State private var pendingWorkoutReview: SocialPublishableWorkout?
     @State private var reviewPresentationTiming: (id: UUID, started: TimeInterval)?
     @State private var pendingWorkoutReviewVisibilityOverride: ProfileVisibility?
-    @State private var pendingFirstWorkoutSharePrompt: SocialPublishableWorkout?
     @State private var queuedWorkoutReviewIDs: Set<UUID> = []
     @State private var lastQueuedWorkoutReview: SocialPublishableWorkout?
     @State private var lastFullLifecycleRefreshAt: Date?
@@ -3760,34 +3759,6 @@ struct AppRootView: View {
         .onChange(of: spotifyPlayback.connectionState) { _, _ in
             settings.spotifyConnected = spotifyPlayback.isConnected
         }
-        .confirmationDialog(
-            "Share your first workout?",
-            isPresented: Binding(
-                get: { pendingFirstWorkoutSharePrompt != nil },
-                set: { shown in
-                    if !shown {
-                        pendingFirstWorkoutSharePrompt = nil
-                    }
-                }
-            ),
-            titleVisibility: .visible
-        ) {
-            Button("Review & Share") {
-                reviewFirstWorkoutForSharing()
-            }
-
-            Button("Turn On Auto Share") {
-                enableAutoShareFromFirstWorkout()
-            }
-
-            Button("Keep Private") {
-                keepFirstWorkoutPrivate()
-            }
-        } message: {
-            Text(
-                "Workout summaries are private until you choose otherwise. Auto Share posts future summaries to friends without heart rate, zones, calories or GPS routes. You can turn it off in Settings or hide any individual workout."
-            )
-        }
         .sheet(isPresented: $showingNotificationPermissionPrimer) {
             ATHLTHNotificationPermissionPrimerView(
                 onAllow: {
@@ -4984,96 +4955,14 @@ struct AppRootView: View {
         queuedWorkoutReviewIDs.insert(workout.id)
         lastQueuedWorkoutReview = workout
 
-        let autoShare = FriendFeedSharingPreference.isEnabled(
-            userID: appSession.profile.userID
+        pendingWorkoutReviewVisibilityOverride = FriendFeedSharingPreference.reviewVisibility(
+            configured: settings.defaultActivityVisibility,
+            profile: social.privacy.flatMap { ProfileVisibility(rawValue: $0.profileVisibility) }
+                ?? settings.profileVisibility,
+            explicitChoice: FriendFeedSharingPreference.explicitChoice(userID: appSession.profile.userID),
+            isNewCompletion: true
         )
-        if !settings.workoutSharingChoiceCompleted && !autoShare {
-            pendingFirstWorkoutSharePrompt = workout
-            return
-        }
-
-        pendingWorkoutReviewVisibilityOverride =
-            autoShare ? .friends : .privateOnly
-
-        // Post-workout review stays available even when the social summary
-        // was posted with the account owner's explicit auto-share consent.
         presentPendingWorkoutReview(workout)
-    }
-
-    @MainActor
-    private func reviewFirstWorkoutForSharing() {
-        guard let workout = pendingFirstWorkoutSharePrompt else {
-            return
-        }
-
-        settings.workoutSharingChoiceCompleted = true
-        pendingFirstWorkoutSharePrompt = nil
-        pendingWorkoutReviewVisibilityOverride = .friends
-        presentPendingWorkoutReview(workout)
-    }
-
-    @MainActor
-    private func keepFirstWorkoutPrivate() {
-        guard let workout = pendingFirstWorkoutSharePrompt else {
-            return
-        }
-
-        settings.workoutSharingChoiceCompleted = true
-        settings.autoPublishCompletedWorkouts = false
-        FriendFeedSharingPreference.setEnabled(
-            false, userID: appSession.profile.userID
-        )
-        pendingFirstWorkoutSharePrompt = nil
-        pendingWorkoutReviewVisibilityOverride = .privateOnly
-        presentPendingWorkoutReview(workout)
-    }
-
-    @MainActor
-    private func enableAutoShareFromFirstWorkout() {
-        guard let workout = pendingFirstWorkoutSharePrompt else {
-            return
-        }
-
-        Task { @MainActor in
-            let userID = appSession.profile.userID
-            if social.privacy == nil {
-                await social.refresh()
-            }
-
-            // A local toggle alone is not enough. Server-enforced profile
-            // sharing must match the user's explicit first-workout choice.
-            guard var privacy = social.privacy,
-                  privacy.userID == userID else {
-                settings.autoPublishCompletedWorkouts = false
-                settings.workoutSharingChoiceCompleted = true
-                pendingFirstWorkoutSharePrompt = nil
-                pendingWorkoutReviewVisibilityOverride = .friends
-                presentPendingWorkoutReview(workout)
-                return
-            }
-
-            if privacy.profileVisibility == "private" {
-                privacy.profileVisibility = "friends"
-            }
-            privacy.shareRecentActivity = true
-            privacy.recentActivityVisibility = "friends"
-
-            switch await social.updatePrivacy(privacy) {
-            case .success:
-                FriendFeedSharingPreference.setEnabled(true, userID: userID)
-                settings.autoPublishCompletedWorkouts = true
-                settings.defaultActivityVisibility = .friends
-            case .failure:
-                FriendFeedSharingPreference.setEnabled(false, userID: userID)
-                settings.autoPublishCompletedWorkouts = false
-            }
-
-            settings.includeWorkoutHealthDataByDefault = false
-            settings.workoutSharingChoiceCompleted = true
-            pendingFirstWorkoutSharePrompt = nil
-            pendingWorkoutReviewVisibilityOverride = .friends
-            presentPendingWorkoutReview(workout)
-        }
     }
 
     /// A terminated app must not lose the user's post-workout decision.
