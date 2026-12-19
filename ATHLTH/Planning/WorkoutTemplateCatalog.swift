@@ -9093,7 +9093,9 @@ struct WorkoutTemplateBuilderView: View {
             if !blocks.isEmpty {
                 basicWorkoutContents
                 // Read-only local estimates never enter the shared recipe.
-                ATHLTHWorkoutPersonalReferenceCard(blocks: blocks)
+                if !editorDestination.isShared {
+                    ATHLTHWorkoutPersonalReferenceCard(blocks: blocks)
+                }
             }
 
             Text(tr("Make it yours", "Gjør økten til din"))
@@ -10020,7 +10022,7 @@ struct WorkoutTemplateBuilderView: View {
                             title: summary.title,
                             category: tr("Workout format", "Treningsformat"),
                             summary: summary.detail,
-                            metrics: ATHLTHWorkoutContentMetric.format(kind, members: members)
+                            metrics: ATHLTHWorkoutContentMetric.format(kind, members: members), formatMembers: members
                         ) {
                             ATHLTHWorkoutFormatArtwork(kind: kind, size: 88)
                         }
@@ -12104,20 +12106,28 @@ struct WorkoutTemplateBuilderView: View {
         let librarySummary = entry.flatMap { exerciseLibrary.localizedExerciseSummary($0) }
         let title = route?.title ?? localizedBlockTitle(block)
         let category = isRoute ? tr("Route", "Rute") : block.groupKind?.title ?? tr("Exercise", "Øvelse")
-        return ATHLTHWorkoutContentCard(
-            title: title,
-            category: block.resolvedPhase.title + " · " + category,
-            context: guidance.context != block.title &&
-                guidance.context != ATHLTHWorkoutNameSuggestion.displayStepTitle(block) &&
-                guidance.context != title ? guidance.context : nil,
-            summary: isRoute ? tr("Follow the entire selected route.", "Følg hele den valgte ruten.")
-                : (librarySummary?.isEmpty == false ? librarySummary : guidance.instructions),
-            metrics: ATHLTHWorkoutContentMetric.steps(
-                block, routeDistance: route.map { $0.distanceKilometers * 1_000 },
-                isRoute: isRoute, zone: guidance.zone
-            )
-        ) {
-            blockArtwork(block, size: 88)
+        let muscle = block.kind == .exercise ? (entry?.bodyPart).map { exerciseLibrary.localizedBodyPartTitle($0) } : nil
+        let equipment = block.kind == .exercise ? entry?.exercise.equipment.map { exerciseLibrary.localizedEquipmentTitle($0) }.joined(separator: " · ") : nil
+        return VStack(alignment: .leading, spacing: 10) {
+            ATHLTHWorkoutContentCard(
+                title: title,
+                category: block.resolvedPhase.title + " · " + category,
+                context: guidance.context != block.title &&
+                    guidance.context != ATHLTHWorkoutNameSuggestion.displayStepTitle(block) &&
+                    guidance.context != title ? guidance.context : nil,
+                summary: isRoute ? tr("Follow the entire selected route.", "Følg hele den valgte ruten.")
+                    : (librarySummary?.isEmpty == false ? librarySummary : guidance.instructions),
+                metrics: ATHLTHWorkoutContentMetric.steps(
+                    block, routeDistance: route.map { $0.distanceKilometers * 1_000 },
+                    isRoute: isRoute, zone: guidance.zone, route: route,
+                    muscle: muscle, equipment: equipment
+                ), route: route, step: block
+            ) {
+                blockArtwork(block, size: 88)
+            }
+            if !editorDestination.isShared && (block.kind == .run || block.kind == .exercise) {
+                ATHLTHWorkoutPersonalReferenceCard(blocks: [block], stepDetails: true, route: route)
+            }
         }
     }
 
@@ -12126,7 +12136,19 @@ struct WorkoutTemplateBuilderView: View {
         let block = blocks[index]
         let combinesRunHeader = inlineInspector && !summaryHeader && block.kind == .run && !block.isRestOrActiveRecovery
         if routeForRunBlock(index) == nil && block.routeID == nil && !block.isRestOrActiveRecovery && !combinesRunHeader {
-            compactExerciseInformation(block, showsExerciseIdentity: !inlineInspector && !summaryHeader)
+            if summaryHeader && exerciseLibrary.entryForWorkoutArtwork(block) == nil && (block.kind == .run || block.kind == .exercise) {
+                DisclosureGroup(tr("How to perform", "Slik gjør du øvelsen")) {
+                    Text(ATHLTHWorkoutStepGuidance.detail(for: block, in: blocks).instructions)
+                        .font(.subheadline)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .tint(studioAccent)
+                .padding(10)
+                .athlthPlanCard(radius: 14)
+            } else {
+                compactExerciseInformation(block, showsExerciseIdentity: !inlineInspector && !summaryHeader)
+            }
         }
         if block.isRestOrActiveRecovery {
             Picker(tr("Recovery type", "Pausetype"), selection: Binding<Bool>(
@@ -13917,7 +13939,7 @@ private struct ATHLTHStudioExerciseInfoRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Button {
-                withAnimation(.easeInOut(duration: 0.18)) { expanded.toggle() }
+                expanded.toggle()
             } label: {
                 HStack(spacing: 10) {
                     if showsExerciseIdentity {
@@ -13935,8 +13957,9 @@ private struct ATHLTHStudioExerciseInfoRow: View {
                     Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTrainDesign.bronze)
                 }.frame(minHeight: showsExerciseIdentity ? 48 : 44).contentShape(Rectangle())
             }.buttonStyle(.plain)
+                .accessibilityValue(expanded ? ATHLTHLocalization.choose(english: "Expanded", norwegian: "Åpen") : ATHLTHLocalization.choose(english: "Collapsed", norwegian: "Lukket"))
             if expanded {
-                if let summary = library.localizedExerciseSummary(entry), !summary.isEmpty {
+                if showsExerciseIdentity, let summary = library.localizedExerciseSummary(entry), !summary.isEmpty {
                     Text(summary).font(.subheadline).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
                 let instructions = library.localizedExerciseInstructions(entry)
@@ -13949,6 +13972,18 @@ private struct ATHLTHStudioExerciseInfoRow: View {
                             Text("\(index + 1).").monospacedDigit().foregroundStyle(ATHLTHTrainDesign.bronze)
                             Text(instruction).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         }.font(.caption)
+                    }
+                }
+                let tips = library.localizedExerciseTips(entry)
+                if !tips.isEmpty {
+                    Text(ATHLTHLocalization.choose(english: "Technique tips", norwegian: "Teknikktips"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    ForEach(Array(tips.enumerated()), id: \.offset) { _, tip in
+                        Label(tip, systemImage: "checkmark")
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -14124,14 +14159,14 @@ private enum ATHLTHWorkoutPersonalReferences {
     }
 
     static func make(blocks: [WorkoutTemplateBlock], workouts: [WorkoutSummary],
-                     strengthHistory: [StrengthWorkoutLog], entries: [ExerciseLibraryEntry]) -> Result {
+                     strengthHistory: [StrengthWorkoutLog], entries: [ExerciseLibraryEntry], includeAllPhases: Bool = false) -> Result {
         let runs = workouts.filter { $0.activity == .running }
             .map { ATHLTHCoachRunningIntelligence.Exposure($0) }
         let walks = workouts.filter { $0.activity == .walking }
             .map { ATHLTHCoachRunningIntelligence.Exposure($0) }
         var cardioLines: [String] = []
         var strengthLines: [String] = []
-        for block in blocks where block.resolvedPhase == .main {
+        for block in blocks where includeAllPhases || block.resolvedPhase == .main {
             if cardioLines.count < 4,
                let estimate = ATHLTHCoachRunningIntelligence.steadyPreview(
                 for: block, history: block.cardioActivity == .walking ? walks : runs
@@ -14165,17 +14200,19 @@ private enum ATHLTHWorkoutPersonalReferences {
 private struct ATHLTHWorkoutPersonalReferenceCard: View {
     @EnvironmentObject private var session: AppSessionStore
     let blocks: [WorkoutTemplateBlock]
+    var stepDetails = false
+    var route: TrainingRoute? = nil
     @State private var expanded = false
 
     var body: some View {
         if session.signedIn && CoachHistoryPermission.isEnabled(userID: session.profile.userID) {
             DisclosureGroup(isExpanded: $expanded) {
                 if expanded {
-                    ATHLTHWorkoutPersonalReferenceContent(blocks: blocks)
+                    ATHLTHWorkoutPersonalReferenceContent(blocks: blocks, stepDetails: stepDetails, route: route)
                         .id(session.profile.userID)
                 }
             } label: {
-                Label(ATHLTHLocalization.choose(english: "Personal estimates", norwegian: "Personlige estimater"),
+                Label(stepDetails ? ATHLTHLocalization.choose(english: "Personal estimates and last workout", norwegian: "Personlig estimat og sist utført") : ATHLTHLocalization.choose(english: "Personal estimates", norwegian: "Personlige estimater"),
                       systemImage: "chart.line.uptrend.xyaxis")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.ink)
@@ -14195,7 +14232,10 @@ private struct ATHLTHWorkoutPersonalReferenceContent: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @EnvironmentObject private var strengthHistory: StrengthWorkoutStore
+    @EnvironmentObject private var phoneHistory: IPhoneWorkoutStore
     let blocks: [WorkoutTemplateBlock]
+    var stepDetails = false
+    var route: TrainingRoute? = nil
 
     var body: some View {
         ATHLTHCoachWorkoutEvidenceReader { workouts in
@@ -14208,11 +14248,19 @@ private struct ATHLTHWorkoutPersonalReferenceContent: View {
             if session.signedIn && CoachHistoryPermission.isEnabled(userID: session.profile.userID) {
                 let refs = ATHLTHWorkoutPersonalReferences.make(
                     blocks: blocks, workouts: workouts,
-                    strengthHistory: strengthHistory.workoutHistory, entries: exerciseLibrary.selectableExercises)
+                    strengthHistory: strengthHistory.recordingAccountID == session.profile.userID ? strengthHistory.workoutHistory : [],
+                    entries: exerciseLibrary.selectableExercises, includeAllPhases: stepDetails)
+                let last = stepDetails ? lastPerformance() : nil
                 VStack(alignment: .leading, spacing: 9) {
-                    if refs.cardio.isEmpty && refs.strength.isEmpty {
+                    if let last {
+                        Label(last, systemImage: "clock.arrow.circlepath")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if refs.cardio.isEmpty && refs.strength.isEmpty && last == nil {
                         Text(ATHLTHLocalization.choose(english: "Not enough comparable workouts for a personal estimate.", norwegian: "Ikke nok sammenlignbare økter til et personlig estimat."))
-                    } else {
+                    } else if !refs.cardio.isEmpty || !refs.strength.isEmpty {
                         ForEach(Array((refs.cardio + refs.strength).enumerated()), id: \.offset) { _, line in
                             Text(line).foregroundStyle(ATHLTHPlanDesign.ink)
                         }
@@ -14225,6 +14273,74 @@ private struct ATHLTHWorkoutPersonalReferenceContent: View {
                 .padding(.bottom, 12)
             }
     }
+
+    private func lastPerformance() -> String? {
+        guard let block = blocks.first else { return nil }
+        let prefix = ATHLTHLocalization.choose(english: "Last completed", norwegian: "Sist utført")
+        if let route {
+            guard phoneHistory.recordingAccountID == session.profile.userID else { return nil }
+            let ids = Set([route.id, route.sharedSourceRouteID].compactMap { $0 })
+            let match = phoneHistory.history.filter { workout in
+                guard let end = workout.end, end <= Date(), workout.start <= end,
+                      workout.walking == (block.cardioActivity == .walking),
+                      let id = workout.plannedComparisonRouteID ?? workout.plannedRouteID,
+                      ids.contains(id),
+                      workout.finalLeaderboardEligible == true,
+                      (workout.structuredRunningWorkout?.steps.count ?? 1) == 1 else { return false }
+                let elapsed = workout.elapsed(at: end)
+                return elapsed.isFinite && elapsed > 0
+            }.max { ($0.end ?? $0.start) < ($1.end ?? $1.start) }
+            guard let match, let end = match.end else { return nil }
+            return prefix + " · " + end.formatted(.dateTime.day().month().year()) + " · " +
+                ATHLTHWorkoutDurationEstimator.conciseDuration(match.elapsed(at: end))
+        }
+        if block.kind == .run, block.routeID == nil {
+            guard phoneHistory.recordingAccountID == session.profile.userID else { return nil }
+            let walking = block.cardioActivity == .walking
+            let expectedEnvironment: RunEnvironment = block.treadmillInclinePercent != nil
+                ? .treadmill : (block.isIndoor == true ? .indoor : .outdoor)
+            let latest = phoneHistory.history.filter { workout in
+                guard let end = workout.end, end <= Date(), workout.start <= end,
+                      workout.walking == walking, workout.runEnvironment == expectedEnvironment,
+                      workout.plannedRouteID == nil,
+                      (workout.structuredRunningWorkout?.steps.count ?? 1) == 1,
+                      workout.distanceMeters.isFinite, workout.distanceMeters > 0 else { return false }
+                let elapsed = workout.elapsed(at: end)
+                return elapsed.isFinite && elapsed > 0
+            }.max { ($0.end ?? $0.start) < ($1.end ?? $1.start) }
+            if let latest, let end = latest.end {
+                return ATHLTHLocalization.choose(english: "Last similar workout", norwegian: "Sist lignende økt") + " · " +
+                    end.formatted(.dateTime.day().month().year()) + " · " +
+                    ATHLTHPlannedRunStepEditor.readOnlyRouteDistance(latest.distanceMeters) + " · " +
+                    ATHLTHWorkoutDurationEstimator.conciseDuration(latest.elapsed(at: end))
+            }
+        }
+        if block.kind == .exercise, strengthHistory.recordingAccountID == session.profile.userID,
+           let snapshot = block.exerciseSnapshot ??
+               ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises)?.exercise.snapshot {
+            let recent = ATHLTHCoachStrengthComparableHistory.independentCompletedWorkouts(
+                strengthHistory.workoutHistory, now: Date(), earliest: .distantPast)
+            for workout in recent {
+                let matching = workout.exercises.filter {
+                    $0.isEmbeddedRunningInterval != true &&
+                    ATHLTHCoachStrengthComparableHistory.isSameExercise(snapshot, $0.exercise)
+                }
+                guard matching.count == 1, let exercise = matching.first else { continue }
+                let sets = exercise.sets.filter(\.countsTowardTrainingLoad)
+                guard !sets.isEmpty else { continue }
+                let values = sets.compactMap { set -> String? in
+                    guard let reps = set.resolvedCompletedReps, reps > 0 else { return nil }
+                    guard let kg = set.completedWeightKilograms, kg.isFinite, kg >= 0 else { return "\(reps) reps" }
+                    return "\(reps) × " + kg.formatted(.number.precision(.fractionLength(0...2))) + " kg"
+                }
+                let result = values.isEmpty ? "\(sets.count) " + ATHLTHLocalization.choose(english: "sets", norwegian: "sett")
+                    : values.prefix(4).joined(separator: " · ") + (values.count > 4 ? " …" : "")
+                return prefix + " · " + (workout.endedAt ?? workout.startedAt).formatted(.dateTime.day().month().year()) + " · " + result
+            }
+        }
+        return nil
+    }
+
 }
 
 private struct ATHLTHStudioWorkoutReviewCoach: View {
