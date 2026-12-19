@@ -7893,19 +7893,8 @@ struct WorkoutTemplateBuilderView: View {
             }
             if let id = inlineStudioStepID,
                let index = blocks.firstIndex(where: { $0.editorDragID == id }) {
-                if blocks[index].kind != .run || blocks[index].isRestOrActiveRecovery {
-                    HStack(alignment: .center, spacing: 10) {
-                        blockArtwork(blocks[index], size: 68)
-                            .accessibilityHidden(true)
-                        Text(ATHLTHWorkoutNameSuggestion.displayStepTitle(blocks[index]))
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(studioInk)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                    }
-                    Divider()
-                }
-                AnyView(blockDetails(index, inlineInspector: true))
+                studioStepSummary(index)
+                AnyView(blockDetails(index, inlineInspector: true, summaryHeader: true))
                     .id(id)
                 Group {
                     workbenchAction(blocks[index].spotifyTrack?.title ?? tr("Music for this segment", "Musikk for denne øktdelen"), symbol: "music.note") {
@@ -9002,72 +8991,9 @@ struct WorkoutTemplateBuilderView: View {
                 NavigationStack {
                     ScrollView {
                         if let index = selection.index(in: blocks) {
-                            let guidance = ATHLTHWorkoutStepGuidance.detail(
-                                for: blocks[index], in: blocks
-                            )
                             VStack(alignment: .leading, spacing: 15) {
-                                ATHLTHWorkoutDetailsCard(
-                                    activityTitle: localizedBlockTitle(blocks[index]),
-                                    symbol: blocks[index].routeID != nil ? "map" : (blocks[index].isActiveRecovery
-                                        ? "figure.walk" : blocks[index].kind.systemImage),
-                                    routeArtwork: routeForRunBlock(index),
-                                    showsTimingLabel: false
-                                ) {
-                                    VStack(alignment: .leading, spacing: 9) {
-                                        Label(
-                                            ATHLTHWorkoutNameSuggestion.displayStepTitle(
-                                                blocks[index]
-                                            ),
-                                            systemImage: blocks[index].isRestOrActiveRecovery
-                                                ? "pause.circle" : "list.number"
-                                        )
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(studioInk)
-
-                                        if guidance.context != blocks[index].title &&
-                                           guidance.context != ATHLTHWorkoutNameSuggestion.displayStepTitle(blocks[index]) {
-                                        Text(guidance.context)
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(ATHLTHTrainDesign.bronze)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                            .accessibilityIdentifier(
-                                                "athlth-step-interval-position"
-                                            )
-                                        }
-                                        Text(blocks[index].routeID != nil
-                                             ? tr("Follow the entire selected route.", "Følg hele den valgte ruten.")
-                                             : guidance.instructions)
-                                            .font(.subheadline)
-                                            .foregroundStyle(
-                                                ATHLTHPlanDesign.secondaryInk
-                                            )
-                                            .fixedSize(horizontal: false, vertical: true)
-                                            .accessibilityIdentifier(
-                                                "athlth-step-exercise-instructions"
-                                            )
-                                        if blocks[index].kind == .run {
-                                            HStack(spacing: 10) {
-                                                Label(blocks[index].isIndoor == true ? tr("Indoor", "Inne") : tr("Outdoor", "Ute"), systemImage: blocks[index].isIndoor == true ? "house" : "tree")
-                                                if let seconds = blocks[index].durationSeconds { Label(ATHLTHWorkoutDurationEstimator.conciseDuration(seconds), systemImage: "clock") }
-                                                if let meters = blocks[index].distanceMeters { Label(ATHLTHPlannedRunStepEditor.readOnlyRouteDistance(meters), systemImage: "point.topleft.down.to.point.bottomright.curvepath") }
-                                            }.font(.caption).foregroundStyle(studioInk.opacity(0.75))
-                                        }
-                                        if let zone = guidance.zone {
-                                            Label(
-                                                tr("Heart-rate target: ",
-                                                   "Pulssone: ") + zone,
-                                                systemImage: "heart"
-                                            )
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(ATHLTHTrainDesign.bronze)
-                                            .accessibilityIdentifier(
-                                                "athlth-step-heart-rate-zone"
-                                            )
-                                        }
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                blockDetails(index)
+                                studioStepSummary(index)
+                                blockDetails(index, summaryHeader: true)
                                 Button {
                                     showingStudioStepSongPicker = true
                                 } label: {
@@ -10090,16 +10016,23 @@ struct WorkoutTemplateBuilderView: View {
             NavigationStack {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 12) {
-                            ATHLTHWorkoutFormatArtwork(kind: kind, size: 60)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(summary.title).font(.title2.weight(.semibold))
-                                Text(summary.detail).font(.subheadline).foregroundStyle(.secondary)
-                            }
+                        ATHLTHWorkoutContentCard(
+                            title: summary.title,
+                            category: tr("Workout format", "Treningsformat"),
+                            summary: summary.detail,
+                            metrics: ATHLTHWorkoutContentMetric.format(kind, members: members)
+                        ) {
+                            ATHLTHWorkoutFormatArtwork(kind: kind, size: 88)
                         }
                         if kind.isStrengthGroup {
-                            Text(ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(kind: kind, members: members))
-                                .font(.subheadline).foregroundStyle(.secondary)
+                            DisclosureGroup(tr("How to perform", "Slik gjennomføres formatet")) {
+                                Text(ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(kind: kind, members: members))
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .tint(studioAccent)
+                            .padding(12)
+                            .athlthPlanCard(radius: 14)
                             if kind != .amrap && kind != .dropSet {
                                 Stepper(tr("Rounds", "Runder") + ": \(members.first?.groupRounds ?? 1)",
                                         value: Binding(get: { members.first?.groupRounds ?? 1 },
@@ -10117,31 +10050,39 @@ struct WorkoutTemplateBuilderView: View {
                                 }
                             }
                         }
+                        Text(tr("Workout contents", "Dette inneholder økten"))
+                            .font(.headline)
+                            .foregroundStyle(studioInk)
                         ForEach(Array(members.enumerated()), id: \.element.editorDragID) { index, member in
                             Button {
                                 basicFormatStepAfterDismiss = member.editorDragID
                                 basicFormatSelection = nil
                             } label: {
-                                HStack(spacing: 10) {
-                                    if member.isRestOrActiveRecovery {
-                                        Image(systemName: "pause.circle").frame(width: 40)
-                                    } else {
-                                        blockArtwork(member, size: 40).accessibilityHidden(true)
+                                HStack(spacing: 12) {
+                                    blockArtwork(member, size: 52).accessibilityHidden(true)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(member.isRestOrActiveRecovery && kind.canInsertRoundPause && index == members.count - 1
+                                             ? tr("Rest between rounds", "Pause mellom rundene") : ATHLTHWorkoutSelectionOverview.baseExerciseTitle(member))
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(studioInk)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        if let targets = member.targetText, !targets.isEmpty {
+                                            Text(targets)
+                                                .font(.caption)
+                                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                        }
                                     }
-                                    Text(member.isRestOrActiveRecovery && kind.canInsertRoundPause && index == members.count - 1
-                                         ? tr("Rest between rounds", "Pause mellom rundene") : ATHLTHWorkoutSelectionOverview.baseExerciseTitle(member))
-                                        .font(.subheadline)
                                     Spacer(minLength: 4)
-                                    Text(member.durationSeconds.map { ATHLTHWorkoutDurationEstimator.conciseDuration($0) } ??
-                                         member.repetitions.map { "\($0) reps" } ?? "")
-                                        .font(.caption).foregroundStyle(.secondary)
                                     Image(systemName: "chevron.right").font(.caption)
+                                        .foregroundStyle(studioAccent)
                                 }
-                                .frame(minHeight: 44)
+                                .frame(minHeight: 52)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
+
                     }
                     .padding(16)
                     .frame(maxWidth: 720)
@@ -12154,12 +12095,38 @@ struct WorkoutTemplateBuilderView: View {
         }
     }
 
-    @ViewBuilder
-    private func blockDetails(_ index: Int, inlineInspector: Bool = false) -> some View {
+    private func studioStepSummary(_ index: Int) -> some View {
         let block = blocks[index]
-        let combinesRunHeader = inlineInspector && block.kind == .run && !block.isRestOrActiveRecovery
-        if block.routeID == nil && !block.isRestOrActiveRecovery && !combinesRunHeader {
-            compactExerciseInformation(block, showsExerciseIdentity: !inlineInspector)
+        let route = routeForRunBlock(index)
+        let isRoute = route != nil || block.routeID != nil
+        let guidance = ATHLTHWorkoutStepGuidance.detail(for: block, in: blocks)
+        let entry = isRoute ? nil : exerciseLibrary.entryForWorkoutArtwork(block)
+        let librarySummary = entry.flatMap { exerciseLibrary.localizedExerciseSummary($0) }
+        let title = route?.title ?? localizedBlockTitle(block)
+        let category = isRoute ? tr("Route", "Rute") : block.groupKind?.title ?? tr("Exercise", "Øvelse")
+        return ATHLTHWorkoutContentCard(
+            title: title,
+            category: block.resolvedPhase.title + " · " + category,
+            context: guidance.context != block.title &&
+                guidance.context != ATHLTHWorkoutNameSuggestion.displayStepTitle(block) &&
+                guidance.context != title ? guidance.context : nil,
+            summary: isRoute ? tr("Follow the entire selected route.", "Følg hele den valgte ruten.")
+                : (librarySummary?.isEmpty == false ? librarySummary : guidance.instructions),
+            metrics: ATHLTHWorkoutContentMetric.steps(
+                block, routeDistance: route.map { $0.distanceKilometers * 1_000 },
+                isRoute: isRoute, zone: guidance.zone
+            )
+        ) {
+            blockArtwork(block, size: 88)
+        }
+    }
+
+    @ViewBuilder
+    private func blockDetails(_ index: Int, inlineInspector: Bool = false, summaryHeader: Bool = false) -> some View {
+        let block = blocks[index]
+        let combinesRunHeader = inlineInspector && !summaryHeader && block.kind == .run && !block.isRestOrActiveRecovery
+        if routeForRunBlock(index) == nil && block.routeID == nil && !block.isRestOrActiveRecovery && !combinesRunHeader {
+            compactExerciseInformation(block, showsExerciseIdentity: !inlineInspector && !summaryHeader)
         }
         if block.isRestOrActiveRecovery {
             Picker(tr("Recovery type", "Pausetype"), selection: Binding<Bool>(
