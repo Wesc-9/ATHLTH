@@ -50,7 +50,7 @@ struct CustomQuickIPhoneWorkoutView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    hero
+                    if configuration.activity != .sports || !isTimed || savedRecord != nil { hero }
 
                     if let savedRecord {
                         savedSummary(savedRecord)
@@ -219,17 +219,28 @@ struct CustomQuickIPhoneWorkoutView: View {
 
     private var liveTimer: some View {
         VStack(spacing: 13) {
-            Text(tr("ELAPSED TIME", "MEDGÅTT TID"))
-                .font(.caption.weight(.bold))
-                .tracking(1.8)
-                .foregroundStyle(muted)
+            if configuration.activity != .sports {
+                Text(tr("ELAPSED TIME", "MEDGÅTT TID"))
+                    .font(.caption.weight(.bold))
+                    .tracking(1.8)
+                    .foregroundStyle(muted)
+            }
 
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 VStack(spacing: 9) {
-                    Text(clockText(seconds: elapsed(at: context.date)))
-                        .font(.system(size: 52, weight: .light, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(ink)
+                    if configuration.activity == .sports {
+                        ATHLTHSportTimerPanel(
+                            category: configuration.sportCategory ?? .other,
+                            elapsedText: clockText(seconds: elapsed(at: context.date)),
+                            status: resumedAt == nil ? tr("Paused", "På pause") : tr("In progress", "Pågår"),
+                            paused: resumedAt == nil
+                        )
+                    } else {
+                        Text(clockText(seconds: elapsed(at: context.date)))
+                            .font(.system(size: 52, weight: .light, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(ink)
+                    }
                     if elapsed(at: context.date) >= approvedTimeLimit {
                         Text(tr("Time limit reached · confirm to continue", "Tidsgrense nådd · bekreft for å fortsette"))
                             .font(.caption.weight(.semibold))
@@ -272,8 +283,8 @@ struct CustomQuickIPhoneWorkoutView: View {
             }
 
         }
-        .padding(23)
-        .background(.white, in: RoundedRectangle(cornerRadius: 24))
+        .padding(configuration.activity == .sports ? 0 : 23)
+        .background(configuration.activity == .sports ? Color.clear : Color.white, in: RoundedRectangle(cornerRadius: 24))
     }
 
     private var retrospectiveTime: some View {
@@ -548,6 +559,9 @@ struct CustomQuickIPhoneWorkoutView: View {
         }
         accumulatedSeconds = seconds
         resumedAt = nil
+        if configuration.activity == .sports, let category = configuration.sportCategory {
+            ATHLTHSportCategory.save(category, workoutID: record.id, userID: session.profile.userID)
+        }
         savedRecord = CustomQuickWorkoutJournal.load(userID: session.profile.userID).first(where: { $0.id == record.id }) ?? record
     }
 

@@ -2541,6 +2541,7 @@ struct WatchWorkoutResult: Identifiable, Codable, Hashable {
     /// HealthKit UUID and queued result receipt. Nil in legacy results.
     var universalWorkoutID: UUID? = nil
     var isSports: Bool? = nil
+    var sportCategory: ATHLTHSportCategory? = nil
 }
 
 /// The same saved HKWorkout may be delivered with different transfer
@@ -2694,6 +2695,7 @@ enum WatchWorkoutMirrorState: String, Codable, Hashable {
 }
 
 struct WatchWorkoutLiveSnapshot: Codable, Hashable {
+    var sportCategory: ATHLTHSportCategory? = nil
     // Optional recorder-owned zone boundaries; no duration or health history.
     var appleLiveHeartRateZones: [ATHLTHRecordedHeartRateZone]? = nil
     /// Actual completed steps from the existing Watch recording, not prescribed values.
@@ -3302,6 +3304,13 @@ struct WatchRemoteLaunchIdentity: Codable, Hashable {
     let requestID: UUID
     let kind: WatchWorkoutKind
     let issuedAt: Date
+    var sportCategory: ATHLTHSportCategory? = nil
+    var sportOwnerID: UUID? = nil
+
+    func selectedSport(owner: UUID, isSports: Bool, at date: Date = Date()) -> ATHLTHSportCategory? {
+        guard isSports, kind == .other, sportOwnerID == owner, isFresh(at: date) else { return nil }
+        return sportCategory
+    }
 
     func isFresh(at date: Date = Date()) -> Bool {
         abs(date.timeIntervalSince(issuedAt)) <= 45

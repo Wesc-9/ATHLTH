@@ -56,6 +56,7 @@ struct CustomQuickWorkoutRecord: Identifiable, Codable, Hashable {
     /// Retains "Fri trening" when a generic .other session is completed.
     /// Optional for backward-compatible decoding of existing workout history.
     var titleOverride: String? = nil
+    var sportCategory: ATHLTHSportCategory? = nil
     var measuredSensors: CustomQuickMeasuredSensorMetrics? = nil
 
     var title: String {
@@ -130,7 +131,8 @@ struct CustomQuickWorkoutRecord: Identifiable, Codable, Hashable {
             perceivedEffort: perceivedEffort,
             notes: notes,
             evidence: evidence,
-            titleOverride: configuration.titleOverride
+            titleOverride: configuration.titleOverride,
+            sportCategory: configuration.sportCategory
         )
     }
 }

@@ -7939,11 +7939,7 @@ struct ATHLTHTrainView: View {
         }
         customQuickInitialActivity = activity
         isFreeTrainingQuickStart = activity == .sports
-        if activity == .sports && !watchConnection.isReady {
-            startFreeTrainingQuick(as: .sports)
-        } else {
-            showingCustomQuickStart = true
-        }
+        showingCustomQuickStart = true
     }
 
     /// One-tap free training starts the existing open-ended iPhone timer.
@@ -8029,7 +8025,11 @@ struct ATHLTHTrainView: View {
             return
         }
 
-        if category == .sports || category == .freeTraining || category == .custom {
+        if category == .sports {
+            startCustomQuick(as: .sports)
+            return
+        }
+        if category == .freeTraining || category == .custom {
             var configuration = CustomQuickWorkoutConfiguration.openTimed(
                 activity: category == .sports ? .sports : .other
             )
@@ -8193,7 +8193,8 @@ struct ATHLTHTrainView: View {
                 )
                 try await watchConnection.startWorkoutOnWatch(
                     configuration.activity.watchKind,
-                    isSports: configuration.activity == .sports
+                    isSports: configuration.activity == .sports,
+                    sportCategory: configuration.sportCategory
                 )
                 if !configuration.selectedFriendIDs.isEmpty {
                     _ = await social.confirmCurrentJoinedWorkoutStarted()

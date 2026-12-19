@@ -17,6 +17,7 @@ struct ATHLTHManualTimedCheckpoint: Codable, Equatable {
     let restSeconds: Int
     let rounds: Int
     let titleOverride: String?
+    var sportCategory: ATHLTHSportCategory? = nil
     var accumulatedSeconds: TimeInterval
     var resumedAt: Date?
     var approvedTimeLimit: TimeInterval
@@ -29,7 +30,7 @@ struct ATHLTHManualTimedCheckpoint: Codable, Equatable {
             activity: activity, method: method,
             durationMinutes: durationMinutes,
             workSeconds: workSeconds, restSeconds: restSeconds,
-            rounds: rounds, titleOverride: titleOverride
+            rounds: rounds, titleOverride: titleOverride, sportCategory: sportCategory
         )
     }
 
@@ -200,7 +201,8 @@ enum ATHLTHManualTimedCapture {
                     active.workSeconds == max(1, min(900, configuration.workSeconds)) &&
                     active.restSeconds == max(0, min(900, configuration.restSeconds)) &&
                     active.rounds == max(1, min(100, configuration.rounds)) &&
-                    active.titleOverride == configuration.titleOverride else {
+                    active.titleOverride == configuration.titleOverride &&
+                    active.sportCategory == configuration.sportCategory else {
                 throw CaptureError.anotherWorkoutActive
             }
             return active
@@ -230,6 +232,7 @@ enum ATHLTHManualTimedCapture {
             restSeconds: max(0, min(900, configuration.restSeconds)),
             rounds: max(1, min(100, configuration.rounds)),
             titleOverride: configuration.titleOverride,
+            sportCategory: configuration.sportCategory,
             accumulatedSeconds: 0,
             resumedAt: now, approvedTimeLimit: 5 * 3600
         )

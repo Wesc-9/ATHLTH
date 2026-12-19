@@ -1563,74 +1563,7 @@ enum ATHLTHSharedPulseSeries {
 
 /// Presentation-only sport subtype; does not change the recorded HealthKit
 /// activity, duration or evidence. Stable identifiers travel with feed posts.
-enum ATHLTHSportCategory: String, CaseIterable, Identifiable, Codable {
-    case football, cageball, futsal, handball, basketball, volleyball, tennis, padel, badminton, squash, floorball, hockey, golf, climbing, martialArts, other
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .football: return tr("Football", "Fotball")
-        case .cageball: return "Cageball"
-        case .futsal: return "Futsal"
-        case .handball: return tr("Handball", "Håndball")
-        case .basketball: return "Basketball"
-        case .volleyball: return "Volleyball"
-        case .tennis: return "Tennis"
-        case .padel: return "Padel"
-        case .badminton: return "Badminton"
-        case .squash: return "Squash"
-        case .floorball: return tr("Floorball", "Innebandy")
-        case .hockey: return tr("Hockey", "Hockey")
-        case .golf: return "Golf"
-        case .climbing: return tr("Climbing", "Klatring")
-        case .martialArts: return tr("Martial arts", "Kampsport")
-        case .other: return tr("Other sports", "Annen idrett")
-        }
-    }
-    private func tr(_ en: String, _ no: String) -> String {
-        ATHLTHLocalization.choose(english: en, norwegian: no)
-    }
-
-    static func isSport(metadata: [String: String]?) -> Bool {
-        let kind = metadata?["kind"]?.lowercased() ?? ""
-        let subtype = metadata?["activity_subtype"]?.lowercased() ?? ""
-        return ["sports", "sport", "idrett", "play"].contains(kind) ||
-            ["sports", "sport", "idrett", "play"].contains(subtype) ||
-            metadata?["sport_category"].flatMap(Self.init(rawValue:)) != nil ||
-            specificName(metadata?["sport_name"]) != nil
-    }
-
-    private static func specificName(_ value: String?) -> String? {
-        guard let name = value?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !name.isEmpty, !isGenericTitle(name) else { return nil }
-        if let category = allCases.first(where: { $0.rawValue.caseInsensitiveCompare(name) == .orderedSame }) {
-            return category.title
-        }
-        return name
-    }
-
-    static func isGenericTitle(_ title: String) -> Bool {
-        ["", "workout", "workout completed", "other", "other completed", "other workout",
-         "sports", "sport", "sports session", "sports workout", "sports completed", "play",
-         "idrett", "idrettsøkt", "generell idrett", "økt", "trening", "fri trening", "free training"]
-            .contains(title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
-    }
-
-    static func title(from metadata: [String: String]?) -> String {
-        metadata?["sport_category"].flatMap(Self.init(rawValue:))?.title ??
-            specificName(metadata?["sport_name"]) ??
-            ATHLTHLocalization.choose(english: "Sports", norwegian: "Idrett")
-    }
-
-    static func feedTitle(_ title: String, metadata: [String: String]?) -> String {
-        guard isSport(metadata: metadata) else { return title }
-        if let custom = metadata?["custom_workout_title"], !custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return custom }
-        if metadata?["sport_category"].flatMap(Self.init(rawValue:)) != nil || specificName(metadata?["sport_name"]) != nil {
-            return Self.title(from: metadata)
-        }
-        return isGenericTitle(title) ? Self.title(from: metadata) : title
-    }
-
+extension ATHLTHSportCategory {
     static func load(userID: UUID) -> [String: Self] {
         AccountLocalStorage.read([String: Self].self, name: "completedSportCategories", userID: userID, defaults: .standard) ?? [:]
     }
@@ -2025,7 +1958,9 @@ struct SocialPublishableWorkout: Identifiable, Hashable {
     init(watchResult: WatchWorkoutResult) {
         id = watchResult.healthKitWorkoutUUID ?? watchResult.id
         isSports = watchResult.isSports == true
-        title = isSports ? ATHLTHLocalization.choose(english: "Sports", norwegian: "Idrett") : "\(watchResult.kind.title) completed"
+        sportCategory = isSports ? watchResult.sportCategory : nil
+        sportName = sportCategory?.title
+        title = isSports ? (sportCategory?.title ?? ATHLTHLocalization.choose(english: "Sports", norwegian: "Idrett")) : "\(watchResult.kind.title) completed"
         recordedAverageHeartRate = watchResult.averageHeartRate
         recordedMaximumHeartRate = watchResult.maxHeartRate
 

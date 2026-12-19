@@ -82,6 +82,7 @@ final class WatchStartGuardContinuation: @unchecked Sendable {
 
 struct WatchPersistedWorkoutState: Codable {
     var kind: WatchWorkoutKind
+    var sportCategory: ATHLTHSportCategory? = nil
     /// Exact ID of the original session; absent for older checkpoints.
     var universalWorkoutID: UUID? = nil
     var startedAt: Date?

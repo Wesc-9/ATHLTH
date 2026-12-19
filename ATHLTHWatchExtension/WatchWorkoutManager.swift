@@ -481,6 +481,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         )
     }
 
+    @Published private(set) var activeSportCategory: ATHLTHSportCategory?
     private var workoutInitiatedLocallyOnWatch = false
     private let pendingRelayIdentityKey = "athlth.watch.pendingRemoteLaunch.v1"
     private let relayCompletionOutboxKey = "athlth.watch.remoteCompletionOutbox.v1"
@@ -492,6 +493,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     /// This merely stages an ID and never creates a recording.
     func stageRemoteLaunchIdentity(_ identity: WatchRemoteLaunchIdentity) -> Bool {
         guard identity.isFresh(),
+              identity.sportCategory == nil || identity.sportOwnerID == WatchRouteStore.shared.companionAccountID,
               state == .idle,
               workoutSession == nil,
               !recoveryInProgress,
@@ -500,7 +502,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
         if let queued = pendingRemoteLaunchIdentity(),
            queued.isFresh(),
-           queued.requestID != identity.requestID {
+           queued.requestID != identity.requestID,
+           queued.sportCategory == nil || identity.sportCategory == nil {
             return false
         }
         UserDefaults.standard.set(data, forKey: pendingRelayIdentityKey)
@@ -4528,6 +4531,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             collectingHybridTreadmillDistance = false
             finishing = false
             kind = recoveredKind
+            activeSportCategory = configuration.activityType == .play ? .other : nil
             universalWorkoutID = nil
             // A missing or unrelated checkpoint must not inherit the
             // previous recorder's account or relay identity. Recovery
@@ -4721,6 +4725,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         let snapshot =
             WatchPersistedWorkoutState(
                 kind: kind,
+                sportCategory: activeSportCategory,
                 universalWorkoutID: universalWorkoutID,
                 startedAt: startedAt,
                 accountOwnerID: workoutOwnerID,
@@ -4823,6 +4828,9 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             universalWorkoutID = nil
         }
         workoutOwnerID = snapshot.accountOwnerID
+        if expectedKind == .other, workoutSession?.workoutConfiguration.activityType == .play {
+            activeSportCategory = snapshot.sportCategory ?? .other
+        }
         workoutInitiatedLocallyOnWatch =
             snapshot.initiatedLocallyOnWatch ?? false
         activeRelayRequestID = snapshot.relayRequestID
@@ -4974,7 +4982,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     func start(
         kind: WatchWorkoutKind,
         route: WatchRouteTransfer? = nil,
-        isSports: Bool = false
+        isSports: Bool = false,
+        sportCategory: ATHLTHSportCategory? = nil
     ) async {
         guard ATHLTHWatchStartPreflightAdmissionPolicy.canReserve(
             pendingID: pendingWorkoutStartAdmissionID
@@ -5030,7 +5039,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         await start(
             configuration: configuration,
             kind: kind,
-            route: route
+            route: route,
+            selectedSportCategory: sportCategory
         )
     }
 
@@ -5383,7 +5393,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     private func start(
         configuration: HKWorkoutConfiguration,
         kind: WatchWorkoutKind,
-        route: WatchRouteTransfer?
+        route: WatchRouteTransfer?,
+        selectedSportCategory: ATHLTHSportCategory? = nil
     ) async -> UUID? {
         guard let admittedStartID = pendingWorkoutStartAdmissionID,
               ATHLTHWatchWorkoutStartAdmissionPolicy.canPrepare(
@@ -5400,14 +5411,15 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             return nil
         }
         lastDiscardedWorkoutID = nil
-        if workoutInitiatedLocallyOnWatch {
-            activeRelayRequestID = nil
-        } else if let staged = pendingRemoteLaunchIdentity(),
-                  staged.kind == kind {
+        let staged = workoutInitiatedLocallyOnWatch ? nil : pendingRemoteLaunchIdentity()
+        if let staged, staged.kind == kind, staged.sportCategory == nil {
             activeRelayRequestID = staged.requestID
         } else {
             activeRelayRequestID = nil
         }
+        activeSportCategory = configuration.activityType == .play
+            ? (selectedSportCategory ?? staged?.selectedSport(owner: linkedOwner, isSports: true) ?? .other)
+            : nil
 
         workoutOwnerID = linkedOwner
         // Locally started Watch runs can invite a phone to own only the
@@ -10111,6 +10123,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             }
         }
         result.isSports = workout.workoutActivityType == .play ? true : nil
+        result.sportCategory = result.isSports == true ? activeSportCategory : nil
         if workout.workoutActivityType == .running {
             // Read only Apple's actual statistics from this saved workout.
             // Unsupported or unavailable measurements stay absent.
@@ -10722,6 +10735,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         // by its sport or by a nearby finish/start timestamp.
         snapshot.strengthWorkoutID =
             kind == .strength ? strengthSession?.workoutID : nil
+        snapshot.sportCategory = activeSportCategory
+        if let activeSportCategory { snapshot.workoutDisplayTitle = activeSportCategory.title }
         snapshot.universalWorkoutID = universalWorkoutID
         snapshot.accountOwnerID = workoutOwnerID
         snapshot.appleLiveHeartRateZones = effectiveAppleLiveHeartRateZones

@@ -703,7 +703,8 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         indoor: Bool? = nil,
         outdoorHybrid: Bool = false,
         relayRequestID: UUID? = nil,
-        isSports: Bool = false
+        isSports: Bool = false,
+        sportCategory: ATHLTHSportCategory? = nil
     ) async throws {
         guard !outdoorHybrid || (kind == .strength && indoor == false) else {
             throw NSError(
@@ -804,6 +805,12 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
             try await stageRemoteLaunchIdentity(
                 requestID: relayRequestID, kind: kind
             )
+        } else if isSports, kind == .other, let sportCategory,
+                  let owner = currentATHLTHAccountID {
+            try await stageRemoteLaunchIdentity(
+                requestID: UUID(), kind: kind,
+                sportCategory: sportCategory, sportOwnerID: owner
+            )
         }
 
         // The relay acknowledgement above can suspend across an account
@@ -839,14 +846,16 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
     /// Only iPad-relayed launches require this synchronous handshake.
     /// Never report a successful handoff when Watch did not store its ID.
     private func stageRemoteLaunchIdentity(
-        requestID: UUID, kind: WatchWorkoutKind
+        requestID: UUID, kind: WatchWorkoutKind,
+        sportCategory: ATHLTHSportCategory? = nil, sportOwnerID: UUID? = nil
     ) async throws {
         guard let session,
               session.activationState == .activated,
               session.isReachable,
               let data = try? JSONEncoder().encode(
                 WatchRemoteLaunchIdentity(
-                    requestID: requestID, kind: kind, issuedAt: Date()
+                    requestID: requestID, kind: kind, issuedAt: Date(),
+                    sportCategory: sportCategory, sportOwnerID: sportOwnerID
                 )
               )
         else {
@@ -1979,6 +1988,10 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
             resultOwnerID: result.accountOwnerID,
             signedInUserID: currentATHLTHAccountID
         ) {
+            if result.isSports == true, let category = result.sportCategory,
+               let owner = currentATHLTHAccountID {
+                ATHLTHSportCategory.save(category, workoutID: result.healthKitWorkoutUUID ?? result.id, userID: owner)
+            }
             if let segments = result.petSegments {
                 ATHLTHPetStore.shared.acceptCompletedWatchPetSegments(segments)
             }

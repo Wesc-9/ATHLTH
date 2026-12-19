@@ -32,7 +32,7 @@ struct WatchWorkoutStartView: View {
                 }
 
                 if otherActivitiesOnly {
-                    workoutButton(.other, sports: true)
+                    sportsPickerLink
                     workoutButton(.other)
                     workoutButton(.cycling)
                     workoutButton(.hiit)
@@ -82,6 +82,7 @@ struct WatchWorkoutStartView: View {
 
                     if showingMoreActivities {
                         VStack(spacing: 8) {
+                            sportsPickerLink
                             workoutButton(.cycling)
                             workoutButton(.hiit)
                             workoutButton(.functional)
@@ -105,6 +106,31 @@ struct WatchWorkoutStartView: View {
         }
         .background(WatchTheme.canvas.ignoresSafeArea())
         .navigationTitle(route == nil ? "Workout" : "Start Route")
+    }
+
+    private var sportsPickerLink: some View {
+        NavigationLink {
+            ScrollView {
+                LazyVStack(spacing: 6) {
+                    ForEach(ATHLTHSportCategory.allCases) { sport in
+                        Button {
+                            Task {
+                                await workoutManager.start(kind: .other, isSports: true, sportCategory: sport)
+                            }
+                        } label: {
+                            Label(sport.title, systemImage: sport.systemImage)
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+            }
+            .navigationTitle(ATHLTHLocalization.choose(english: "Choose sport", norwegian: "Velg idrett"))
+        } label: {
+            Label(ATHLTHLocalization.choose(english: "Sports", norwegian: "Idrett"), systemImage: "sportscourt.fill")
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     @ViewBuilder
@@ -441,6 +467,15 @@ struct WatchActiveWorkoutView: View {
     private var activeContent: some View {
         Group {
             // Strength, including embedded cardio, is rendered by strengthOneScreenPage.
+            if workoutManager.kind == .other, let category = workoutManager.activeSportCategory {
+                ATHLTHSportTimerPanel(
+                    category: category,
+                    elapsedText: durationText(workoutManager.elapsedTime),
+                    status: stateTitle,
+                    paused: workoutManager.state == .paused,
+                    compact: true
+                )
+            } else {
                 VStack(spacing: 8) {
                     HStack {
                         Label(
@@ -480,6 +515,7 @@ struct WatchActiveWorkoutView: View {
                 }
                 .padding(11)
                 .watchSurface(radius: 18)
+            }
             if let structured =
                         workoutManager.structuredRunningWorkout,
                       let step =
@@ -1795,7 +1831,7 @@ struct WatchActiveWorkoutView: View {
                     nativeRunningMetrics: result.nativeRunningMetrics
                 )
                 Text(result.isSports == true
-                    ? ATHLTHLocalization.choose(english: "Sports", norwegian: "Idrett")
+                    ? (result.sportCategory?.title ?? ATHLTHLocalization.choose(english: "Sports", norwegian: "Idrett"))
                     : result.kind.title)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(WatchTheme.planSecondary)

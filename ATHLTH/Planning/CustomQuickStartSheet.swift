@@ -212,6 +212,7 @@ struct CustomQuickWorkoutConfiguration: Hashable {
     /// Optional presentation label for universal free sessions. The real
     /// recording category and its Watch activity stay unchanged.
     var titleOverride: String? = nil
+    var sportCategory: ATHLTHSportCategory? = nil
     var audioCoach: WatchAudioCoachConfiguration = .disabled
     var selectedFriendIDs: Set<UUID> = []
     var socialMode: SocialWorkoutParticipationMode = .physical
@@ -242,11 +243,12 @@ struct CustomQuickWorkoutConfiguration: Hashable {
 }
 
 extension CustomQuickWorkoutConfiguration {
-    static func openTimed(activity: CustomQuickWorkoutActivity = .other) -> Self {
+    static func openTimed(activity: CustomQuickWorkoutActivity = .other, sportCategory: ATHLTHSportCategory? = nil) -> Self {
         .init(activity: activity, method: .open, durationMinutes: 45,
               workSeconds: 40, restSeconds: 20, rounds: 8,
-              titleOverride: activity == .sports ? activity.localizedTitle :
-                ATHLTHLocalization.choose(english: "Free training", norwegian: "Fri trening"))
+              titleOverride: activity == .sports ? (sportCategory?.title ?? activity.localizedTitle) :
+                ATHLTHLocalization.choose(english: "Free training", norwegian: "Fri trening"),
+              sportCategory: activity == .sports ? sportCategory : nil)
     }
 
     var trainTogetherInvitePayload: SocialWorkoutInvitePayload {
@@ -293,6 +295,7 @@ struct CustomQuickStartSheet: View {
 
     @State private var shareThisWorkoutOnIPad = false
     @State private var activity: CustomQuickWorkoutActivity = .hiit
+    @State private var sportCategory: ATHLTHSportCategory = .other
     @State private var showingOtherActivities = false
     @State private var method: CustomQuickWorkoutMethod = .open
     @State private var durationMinutes = 20
@@ -343,6 +346,7 @@ struct CustomQuickStartSheet: View {
                 VStack(alignment: .leading, spacing: 19) {
                     if simpleFreeTraining {
                         freeTrainingIntro
+                        if activity == .sports { sportDisciplinePicker }
                     } else {
                     ATHLTHSimpleWorkoutIdentityCard(
                         title: previewConfiguration.title,
@@ -543,15 +547,45 @@ struct CustomQuickStartSheet: View {
 
     private var freeTrainingIntro: some View {
         ATHLTHSimpleWorkoutIdentityCard(
-            title: activity == .sports ? activity.localizedTitle : tr("Free training", "Fri trening"),
+            title: activity == .sports ? sportCategory.title : tr("Free training", "Fri trening"),
             summary: activity == .sports
                 ? tr("Play or practice. iPhone measures time; Apple Watch can also record heart rate and calories when available.",
                      "Kamp eller trening. iPhone måler tid; Apple Watch kan også registrere puls og kalorier når tilgjengelig.")
                 : tr("No plan or targets. Start training and stop whenever you are done.",
                      "Ingen plan eller mål. Start treningen og avslutt når du er ferdig."),
-            symbol: activity == .sports ? activity.systemImage : "figure.cross.training"
+            symbol: activity == .sports ? sportCategory.systemImage : "figure.cross.training"
         )
         .accessibilityIdentifier("athlth-free-training-quick-start")
+    }
+
+    private var sportDisciplinePicker: some View {
+        Menu {
+            Picker(tr("Sport", "Sportsgren"), selection: $sportCategory) {
+                ForEach(ATHLTHSportCategory.allCases) { sport in
+                    Label(sport.title, systemImage: sport.systemImage).tag(sport)
+                }
+            }
+        } label: {
+            HStack(spacing: 13) {
+                Image(systemName: sportCategory.systemImage)
+                    .font(.title2.weight(.semibold))
+                    .frame(width: 46, height: 46)
+                    .background(ATHLTHTheme.accentSoft, in: RoundedRectangle(cornerRadius: 14))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(tr("Sport", "Sportsgren")).font(.caption).foregroundStyle(muted)
+                    Text(sportCategory.title).font(.headline).foregroundStyle(ink)
+                }
+                Spacer()
+                Image(systemName: "chevron.up.chevron.down").font(.subheadline)
+            }
+            .foregroundStyle(accent)
+            .padding(14).frame(maxWidth: .infinity, minHeight: 64)
+            .background(.white, in: RoundedRectangle(cornerRadius: 20))
+            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(ATHLTHTheme.border, lineWidth: 0.7) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tr("Choose sport", "Velg sportsgren"))
+        .accessibilityValue(sportCategory.title)
     }
 
     private var availableMethods: [CustomQuickWorkoutMethod] {
@@ -607,7 +641,7 @@ struct CustomQuickStartSheet: View {
     }
 
     private var previewConfiguration: CustomQuickWorkoutConfiguration {
-        if simpleFreeTraining { return .openTimed(activity: activity) }
+        if simpleFreeTraining { return .openTimed(activity: activity, sportCategory: activity == .sports ? sportCategory : nil) }
         return CustomQuickWorkoutConfiguration(
             activity: activity,
             method: method,

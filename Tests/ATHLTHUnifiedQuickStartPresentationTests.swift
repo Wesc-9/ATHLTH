@@ -2,6 +2,29 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHUnifiedQuickStartPresentationTests: XCTestCase {
+    func testSportsDisciplineRemainsOpenAndSurvivesJournalEncoding() throws {
+        let config = CustomQuickWorkoutConfiguration.openTimed(activity: .sports, sportCategory: .padel)
+        XCTAssertEqual(config.sportCategory, .padel)
+        XCTAssertEqual(config.method, .open)
+        let record = try XCTUnwrap(CustomQuickWorkoutRecord.make(
+            configuration: config, recordedAt: Date(), durationSeconds: 60,
+            distanceKilometers: nil, perceivedEffort: nil, notes: nil, evidence: .phoneTimer
+        ))
+        let decoded = try JSONDecoder().decode(CustomQuickWorkoutRecord.self, from: JSONEncoder().encode(record))
+        XCTAssertEqual(decoded.sportCategory, .padel)
+        XCTAssertNil(CustomQuickWorkoutConfiguration.openTimed(activity: .other, sportCategory: .padel).sportCategory)
+    }
+
+    func testRemoteSportIdentityRequiresMatchingAccountActivityAndFreshness() {
+        let owner = UUID()
+        let now = Date()
+        let identity = WatchRemoteLaunchIdentity(requestID: UUID(), kind: .other, issuedAt: now, sportCategory: .football, sportOwnerID: owner)
+        XCTAssertEqual(identity.selectedSport(owner: owner, isSports: true, at: now), .football)
+        XCTAssertNil(identity.selectedSport(owner: UUID(), isSports: true, at: now))
+        XCTAssertNil(identity.selectedSport(owner: owner, isSports: false, at: now))
+        XCTAssertNil(identity.selectedSport(owner: owner, isSports: true, at: now.addingTimeInterval(60)))
+    }
+
     @MainActor
     func testStudioTrainFeaturedActivitiesMatchApprovedOrder() {
         let featured = ATHLTHStudioTrainLandingView.featuredActivities

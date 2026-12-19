@@ -1881,7 +1881,18 @@ struct MirroredWorkoutLiveView: View {
     private func mirroredOtherSportHeader(
         _ snapshot: WatchWorkoutLiveSnapshot
     ) -> some View {
-        if snapshot.kind != .strength {
+        if let category = snapshot.sportCategory, snapshot.kind == .other {
+            TimelineView(.periodic(from: .now, by: 1)) { tick in
+                let delayed = snapshot.state == .running &&
+                    !ATHLTHPhoneMirroredClock.isFresh(snapshotAt: snapshot.capturedAt, now: tick.date)
+                ATHLTHSportTimerPanel(
+                    category: category,
+                    elapsedText: durationText(displayedElapsedTime(snapshot: snapshot, now: tick.date)),
+                    status: delayed ? ATHLTHLocalization.choose(english: "Delayed", norwegian: "Forsinket") : statusTitle(snapshot.state),
+                    paused: delayed || snapshot.state == .paused
+                )
+            }
+        } else if snapshot.kind != .strength {
             let measuredCycling =
                 ATHLTHOtherSportLiveResolver.resolve(
                     kind: snapshot.kind,
