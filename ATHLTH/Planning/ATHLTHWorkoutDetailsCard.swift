@@ -218,7 +218,7 @@ struct ATHLTHWorkoutContentMetric: Identifiable {
                     ?? ATHLTHPlannedWorkoutMetrics.fallbackPaceSecondsPerKilometer(for: block, defaultActivity: block.cardioActivity ?? .running)
                 let seconds = distance / 1_000 * pace
                 if seconds.isFinite && seconds > 0 {
-                    add("estimate", block.targetPaceSecondsPerKilometer == nil ? tr("Standard estimate", "Standardestimat") : tr("Estimated time", "Estimert tid"),
+                    add("estimate", positive(block.targetPaceSecondsPerKilometer) == nil ? tr("Standard estimate", "Standardestimat") : tr("Estimated time", "Estimert tid"),
                         "≈ " + ATHLTHWorkoutDurationEstimator.conciseDuration(seconds), "clock")
                 }
             }
