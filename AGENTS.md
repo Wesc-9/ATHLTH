@@ -1,3 +1,12 @@
+# ACTIVE ATHLTH DEVELOPMENT (2026-12-19 — 3.3.3)
+- Current active development: `release/v3.3.3`, marketing version 3.3.3, build 170. All new app code, fixes, tests and release workflow changes belong exclusively here.
+- Freeze 3.3.2 build 169 at `115c95020deb19c43a890e72991df8480a75b64e` in `release/v3.3.2`, `locked/v3.3.2`, and `backup/v3.3.2-locked-before-v3.3.3`. Never move or modify these refs. Freeze is repository policy and independent refs, not administrator-enforced branch protection.
+- TestFlight run 50418213461 successfully compiled, signed, validated and uploaded build 169 to Apple with a user-authorized one-time internal-only acceptance-test exception; tester availability is separate and unverified. Do not inherit that exception. All six ordinary exact-commit CI gates, physical archive, signing, Apple validation and fresh explicit user authorization are required before any 3.3.3 TestFlight upload. Branch creation must not initiate upload.
+- Preserve all previous locked versions, privacy and single workout ownership. No merge from divergent main or older releases. Backend review SQL remains unapplied unless separately authorized.
+- Initial 3.3.3 is a new development baseline, not a separately verified binary.
+
+---
+
 # ACTIVE ATHLTH DEVELOPMENT (2026-12-17 — 3.3.2)
 - Current active development: `release/v3.3.2`, marketing version 3.3.2, build 169. All new app code, fixes, tests and release workflow changes belong exclusively here.
 - Freeze 3.3.1 build 167 at `009ca1dac9c3557026f5ea1030868991bad66f87` in `release/v3.3.1`, `locked/v3.3.1`, and `backup/v3.3.1-locked-before-v3.3.2`. Never move or modify these refs. Freeze is repository policy and independent refs, not administrator-enforced branch protection.

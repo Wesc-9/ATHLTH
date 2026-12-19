@@ -82,6 +82,7 @@ on:
       - release/v3.3.0
       - release/v3.3.1
       - release/v3.3.2
+      - release/v3.3.3
     paths:
       - Tests/**
       - UITests/**
@@ -169,7 +170,7 @@ jobs:
           # From 3.1.5 exercise the optimized app, not only Debug rendering.
           CONFIGURATION=Debug
           OPTIMIZATION=-Onone
-          if [ "$GITHUB_REF_NAME" = "release/v3.1.5" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.6" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.8" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.9" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.0" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.1" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.2" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.3" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.4" ] || [ "$GITHUB_REF_NAME" = "release/v3.3.0" ] || [ "$GITHUB_REF_NAME" = "release/v3.3.1" ] || [ "$GITHUB_REF_NAME" = "release/v3.3.2" ]; then
+          if [ "$GITHUB_REF_NAME" = "release/v3.1.5" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.6" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.8" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.9" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.0" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.1" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.2" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.3" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.4" ] || [ "$GITHUB_REF_NAME" = "release/v3.3.0" ] || [ "$GITHUB_REF_NAME" = "release/v3.3.1" ] || [ "$GITHUB_REF_NAME" = "release/v3.3.2" ] || [ "$GITHUB_REF_NAME" = "release/v3.3.3" ]; then
             CONFIGURATION=Release
             OPTIMIZATION=-O
           fi
