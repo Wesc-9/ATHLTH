@@ -1330,6 +1330,49 @@ struct CommunityGroupActivityRecord:
     }
 }
 
+/// Presentation for stable system-generated club events. Preserve custom
+/// content and localize only the known server-written English strings.
+enum ATHLTHClubActivityPresentation {
+    static func norwegianHeadline(_ headline: String) -> String {
+        switch headline {
+        case "New member joined": return "Nytt medlem i klubben"
+        case "New group update": return "Ny klubboppdatering"
+        default:
+            if headline.hasPrefix("New event: ") {
+                return "Nytt arrangement: " + String(headline.dropFirst("New event: ".count))
+            }
+            if headline.hasPrefix("New challenge: ") {
+                return "Ny utfordring: " + String(headline.dropFirst("New challenge: ".count))
+            }
+            return headline
+        }
+    }
+
+    static func localizedHeadline(_ headline: String) -> String {
+        ATHLTHLocalization.choose(english: headline, norwegian: norwegianHeadline(headline))
+    }
+
+    static func icon(kind: String) -> String {
+        switch kind {
+        case "member_joined": return "person.badge.plus"
+        case "event_created": return "calendar"
+        case "challenge_created": return "flag.checkered"
+        case "announcement": return "megaphone"
+        default: return "bolt"
+        }
+    }
+}
+
+/// Cancellation is an ordinary view/task lifecycle event, not a failed
+/// member operation. Preserve genuine server and connectivity errors.
+enum ATHLTHCommunityGroupErrorPolicy {
+    static func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        let nsError = error as NSError
+        return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
+    }
+}
+
 enum ClubChatReadPolicy {
     static func receiptIDs(_ messages: [CommunityGroupMessageRecord], owner: UUID, acknowledge: Bool) -> [UUID] {
         messages.compactMap { acknowledge || $0.senderID == owner ? $0.id : nil }
@@ -2116,6 +2159,11 @@ final class CommunityGroupStore: ObservableObject {
     @Published private(set) var isLoading = false
     @Published var errorMessage: String?
 
+    private func reportError(_ error: Error) {
+        guard !Task.isCancelled, !ATHLTHCommunityGroupErrorPolicy.isCancellation(error) else { return }
+        errorMessage = error.localizedDescription
+    }
+
     private let client: SupabaseClient
     private var lastRefreshAt: Date?
     private var lastClubRefreshOwner: UUID?
@@ -2553,7 +2601,7 @@ final class CommunityGroupStore: ObservableObject {
         )
 
         guard requestedQuery.count >= 2,
-              currentUserID != nil
+              let searchOwner = currentUserID
         else {
             searchResults = []
             return
@@ -2592,7 +2640,7 @@ final class CommunityGroupStore: ObservableObject {
                 summaryRows
             )
 
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, currentUserID == searchOwner else { return }
 
             var seen = Set<UUID>()
             let results = (names + locations + summaries)
@@ -2604,7 +2652,7 @@ final class CommunityGroupStore: ObservableObject {
         } catch is CancellationError {
             return
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, currentUserID == searchOwner else { return }
             searchResults = []
         }
     }
@@ -2836,7 +2884,7 @@ final class CommunityGroupStore: ObservableObject {
         } catch {
             guard !Task.isCancelled, currentUserID == userID,
                   activeClubRefresh?.token == token else { return }
-            errorMessage = error.localizedDescription
+            reportError(error)
         }
     }
 
@@ -3018,7 +3066,7 @@ final class CommunityGroupStore: ObservableObject {
         } catch {
             guard ownsRequest() else { return }
             // Keep the last successful snapshot for the exact week when offline.
-            errorMessage = error.localizedDescription
+            reportError(error)
         }
     }
 
@@ -3117,8 +3165,7 @@ final class CommunityGroupStore: ObservableObject {
             guard !Task.isCancelled, currentUserID == userID else {
                 return
             }
-            errorMessage =
-                error.localizedDescription
+            reportError(error)
         }
     }
 
@@ -3374,9 +3421,11 @@ final class CommunityGroupStore: ObservableObject {
                 groupID,
                 reportErrors: false
             )
+            guard !Task.isCancelled, currentUserID == contentOwner else { return }
             errorMessage = nil
         } catch {
-            errorMessage = error.localizedDescription
+            guard currentUserID == contentOwner else { return }
+            reportError(error)
         }
     }
 
@@ -3591,7 +3640,7 @@ final class CommunityGroupStore: ObservableObject {
             await loadGroupContent(groupID)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -3668,7 +3717,7 @@ final class CommunityGroupStore: ObservableObject {
             await refresh(force: true)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -3713,7 +3762,7 @@ final class CommunityGroupStore: ObservableObject {
             await refresh(force: true)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -3746,7 +3795,7 @@ final class CommunityGroupStore: ObservableObject {
             await refresh(force: true)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -3791,7 +3840,7 @@ final class CommunityGroupStore: ObservableObject {
             await refresh(force: true)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -3828,8 +3877,7 @@ final class CommunityGroupStore: ObservableObject {
             await refresh(force: true)
             return true
         } catch {
-            errorMessage =
-                error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -3863,7 +3911,7 @@ final class CommunityGroupStore: ObservableObject {
             await refresh(force: true)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -3903,7 +3951,7 @@ final class CommunityGroupStore: ObservableObject {
             await refresh(force: true)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -3948,7 +3996,7 @@ final class CommunityGroupStore: ObservableObject {
             errorMessage = nil
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -3990,7 +4038,7 @@ final class CommunityGroupStore: ObservableObject {
             await loadGroupContent(groupID)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -4046,7 +4094,7 @@ final class CommunityGroupStore: ObservableObject {
             await refreshLeaderboard(groupID)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -4075,7 +4123,7 @@ final class CommunityGroupStore: ObservableObject {
             announcementReactionsByGroup[groupID] = rows
         } catch {
             if reportErrors {
-                errorMessage = error.localizedDescription
+                reportError(error)
             }
         }
     }
@@ -4099,7 +4147,7 @@ final class CommunityGroupStore: ObservableObject {
             announcementCommentsByGroup[groupID] = rows
         } catch {
             if reportErrors {
-                errorMessage = error.localizedDescription
+                reportError(error)
             }
         }
     }
@@ -4143,7 +4191,7 @@ final class CommunityGroupStore: ObservableObject {
             await refreshAnnouncementComments(groupID)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -4168,7 +4216,7 @@ final class CommunityGroupStore: ObservableObject {
             await refreshAnnouncementComments(groupID)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -4200,7 +4248,7 @@ final class CommunityGroupStore: ObservableObject {
             guard currentUserID == owner, !Task.isCancelled else { return }
             leaderboardByGroup[groupID] = nil
             if reportErrors {
-                errorMessage = error.localizedDescription
+                reportError(error)
             }
         }
     }
@@ -4226,7 +4274,7 @@ final class CommunityGroupStore: ObservableObject {
             await loadGroupContent(groupID)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -4256,7 +4304,7 @@ final class CommunityGroupStore: ObservableObject {
             await loadGroupContent(groupID)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -4287,7 +4335,7 @@ final class CommunityGroupStore: ObservableObject {
 
             return result
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return "error"
         }
     }
@@ -4314,7 +4362,7 @@ final class CommunityGroupStore: ObservableObject {
             for profile in profiles { profileCardsByID[profile.userID] = profile }
         } catch {
             guard !Task.isCancelled, currentUserID == account else { return }
-            errorMessage = error.localizedDescription
+            reportError(error)
         }
     }
 
@@ -4370,7 +4418,7 @@ final class CommunityGroupStore: ObservableObject {
             await loadGroupContent(groupID)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -4398,7 +4446,7 @@ final class CommunityGroupStore: ObservableObject {
 
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -4426,7 +4474,7 @@ final class CommunityGroupStore: ObservableObject {
 
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -4463,7 +4511,7 @@ final class CommunityGroupStore: ObservableObject {
                 record
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -4501,7 +4549,7 @@ final class CommunityGroupStore: ObservableObject {
             await loadGroupContent(groupID)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -4535,7 +4583,7 @@ final class CommunityGroupStore: ObservableObject {
             await loadGroupContent(groupID)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -4571,7 +4619,7 @@ final class CommunityGroupStore: ObservableObject {
             await loadGroupContent(groupID)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -4607,7 +4655,7 @@ final class CommunityGroupStore: ObservableObject {
             eventRSVPsByGroup[group.id] = nil
             notificationPreferencesByGroup[group.id] = nil
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
         }
     }
 
@@ -4672,7 +4720,7 @@ final class CommunityGroupStore: ObservableObject {
             await refreshLeaderboard(groupID)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -4700,7 +4748,7 @@ final class CommunityGroupStore: ObservableObject {
             return true
         } catch {
             guard !Task.isCancelled, currentUserID == owner, chatRequests[groupID] == request else { return false }
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -4894,7 +4942,7 @@ final class CommunityGroupStore: ObservableObject {
                 )
             }
 
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -5011,7 +5059,7 @@ final class CommunityGroupStore: ObservableObject {
                 )
             }
 
-            errorMessage = error.localizedDescription
+            reportError(error)
             return false
         }
     }
@@ -5300,7 +5348,7 @@ final class CommunityGroupStore: ObservableObject {
                 )
             }
         } catch {
-            errorMessage = error.localizedDescription
+            reportError(error)
         }
     }
 }
@@ -5707,7 +5755,7 @@ struct CommunityGroupDetailView: View {
                     .foregroundStyle(ATHLTHPlanDesign.ink)
                 ForEach(activity.prefix(20)) { item in
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(item.headline).font(.subheadline.weight(.semibold))
+                        Text(ATHLTHClubActivityPresentation.localizedHeadline(item.headline)).font(.subheadline.weight(.semibold))
                             .foregroundStyle(ATHLTHPlanDesign.ink)
                         if let detail = item.detail, !detail.isEmpty {
                             Text(detail).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
@@ -6289,7 +6337,7 @@ struct CommunityGroupDetailView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(Array(latest)) { item in
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(item.headline).font(.subheadline.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.ink)
+                                Text(ATHLTHClubActivityPresentation.localizedHeadline(item.headline)).font(.subheadline.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.ink)
                                 Text(item.createdAt.formatted(date: .abbreviated, time: .shortened))
                                     .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                             }.frame(maxWidth: .infinity, alignment: .leading)
