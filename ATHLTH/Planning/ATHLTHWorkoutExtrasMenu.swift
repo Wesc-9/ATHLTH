@@ -101,9 +101,9 @@ struct ATHLTHWorkoutExtrasMenu: View {
                 .contentShape(RoundedRectangle(cornerRadius: 16))
             } else if usesCompactHeaderLabel {
                 Image(systemName: "gearshape")
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHPlanDesign.accentInk)
-                    .frame(minWidth: 36, minHeight: 44)
+                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             } else {
                 ATHLTHWorkoutHeaderSettingsLabel()
