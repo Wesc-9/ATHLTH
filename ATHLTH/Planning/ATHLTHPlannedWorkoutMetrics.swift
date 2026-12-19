@@ -34,6 +34,32 @@ enum ATHLTHPlannedWorkoutMetrics {
         case outdoor, indoor, treadmill, mixed
     }
 
+    /// Coach selects equipment/location before generation. For a shared
+    /// recipe, the venue is committed only after accepting the preview.
+    /// Existing outdoor routes and explicit treadmill steps are hard
+    /// constraints, unlike an empty editor's default venue.
+    static func coachPlaceAllowed(
+        _ place: ATHLTHCoachChatPlanIntake.Place,
+        combined: Bool,
+        shared: Bool,
+        hasRoute: Bool,
+        hasTreadmill: Bool
+    ) -> Bool {
+        if combined && place != .gym { return false }
+        if shared && hasRoute { return place == .outdoors }
+        if shared && hasTreadmill { return place == .gym }
+        return place != .seasonal
+    }
+
+    static func coachEnvironment(
+        place: ATHLTHCoachChatPlanIntake.Place,
+        current: RunEnvironment
+    ) -> RunEnvironment {
+        if place == .outdoors { return .outdoor }
+        if place == .gym && current == .treadmill { return .treadmill }
+        return .indoor
+    }
+
     /// The shared workout setup owns indoor/outdoor for cardio and strength.
     /// Preserve explicit treadmill settings and leave stationary pauses alone.
     static func sharedEnvironmentBlock(_ block: WorkoutTemplateBlock, environment: RunEnvironment) -> WorkoutTemplateBlock {
