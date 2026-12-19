@@ -934,7 +934,7 @@ final class SocialStore: ObservableObject {
                   friends == followingIDs.intersection(followerIDs)
                       .subtracting(mutedUserIDs.union(socialBlockedIDs)).subtracting([owner])
             else { return }
-            homeFriendFeed = scopedFeed((loadMore ? homeFriendFeed : []) + page.items)
+            homeFriendFeed = scopedHomeFeed((loadMore ? homeFriendFeed : []) + page.items)
             homeFriendFeedOffset = page.nextOffset
             homeFriendFeedHasMore = page.hasMore
             homeFriendFeedRefreshedAt = Date()
@@ -3109,8 +3109,10 @@ final class SocialStore: ObservableObject {
                 workoutSessionID: resolvedSession?.id
             )
 
+            homeFriendFeedRefreshedAt = nil
             if ownPublishedWorkoutsOwner == currentUserID { await refreshOwnPublishedWorkouts() }
             feed = scopedFeed(try await service.loadFeed())
+            if homeFriendFeedOwner == currentUserID { await refreshHomeFriendFeed(force: true) }
             return true
         } catch {
             errorMessage = error.localizedDescription
@@ -3186,8 +3188,10 @@ final class SocialStore: ObservableObject {
                 workoutSessionID: linkedSession?.id
             )
 
+            homeFriendFeedRefreshedAt = nil
             if ownPublishedWorkoutsOwner == currentUserID { await refreshOwnPublishedWorkouts() }
             feed = scopedFeed(try await service.loadFeed())
+            if homeFriendFeedOwner == currentUserID { await refreshHomeFriendFeed(force: true) }
             return true
         } catch {
             errorMessage = error.localizedDescription
@@ -3218,7 +3222,7 @@ final class SocialStore: ObservableObject {
             )
 
         let ownedMatches =
-            Dictionary((feed + ownPublishedWorkouts).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }).values.filter { item in
+            Dictionary((feed + ownPublishedWorkouts + homeFriendFeed).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }).values.filter { item in
                 guard item.activity.actorID == currentUserID,
                       item.activity.kind == "workout"
                 else {
@@ -3266,6 +3270,8 @@ final class SocialStore: ObservableObject {
                 }
             }
             ownPublishedWorkouts.removeAll { item in ownedMatches.contains { $0.id == item.id } }
+            homeFriendFeed.removeAll { item in ownedMatches.contains { $0.id == item.id } }
+            homeFriendFeedRefreshedAt = nil
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -4514,8 +4520,17 @@ final class SocialStore: ObservableObject {
 
     private func pruneHomeFeed() {
         guard !homeFriendFeed.isEmpty else { return }
-        let visible = scopedFeed(homeFriendFeed)
+        let visible = scopedHomeFeed(homeFriendFeed)
         if visible.count != homeFriendFeed.count { homeFriendFeed = visible }
+    }
+
+    private func scopedHomeFeed(_ loaded: [SocialFeedItem]) -> [SocialFeedItem] {
+        let mutual = followingIDs.intersection(followerIDs)
+        let excluded = mutedUserIDs.union(socialBlockedIDs)
+        return scopedFeed(loaded).filter {
+            ATHLTHHomeSocialFeedPolicy.includes($0.activity, owner: currentUserID,
+                mutualFriends: mutual, excluded: excluded)
+        }
     }
 
     private func scopedFeed(

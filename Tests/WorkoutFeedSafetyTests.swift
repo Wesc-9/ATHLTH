@@ -116,7 +116,7 @@ final class ATHLTHProfilePublishedFeedPolicyTests: XCTestCase {
 
 
 final class ATHLTHHomeSocialFeedPolicyTests: XCTestCase {
-    func testOnlyAuthorizedFriendActivitiesAndAchievementsAppearOnHome() {
+    func testOnlyAuthorizedOwnAndFriendActivitiesAndAchievementsAppearOnHome() {
         let owner = UUID(), friend = UUID(), stranger = UUID()
         func row(_ actor: UUID, _ kind: String, _ visibility: String = "friends") -> SocialActivityRecord {
             .init(id: UUID(), actorID: actor, kind: kind, title: "Activity", subtitle: nil,
@@ -127,14 +127,26 @@ final class ATHLTHHomeSocialFeedPolicyTests: XCTestCase {
         }
         for kind in ["workout", "personal_record", "trophy"] {
             XCTAssertTrue(includes(row(friend, kind)))
+            XCTAssertTrue(includes(row(owner, kind)))
+            XCTAssertTrue(includes(row(owner, kind, "public")))
         }
-        XCTAssertFalse(includes(row(owner, "workout")))
+        XCTAssertFalse(includes(row(owner, "workout", "private")))
+        XCTAssertFalse(includes(row(owner, "goal")))
+        XCTAssertFalse(includes(row(owner, "challenge")))
+        XCTAssertTrue(ATHLTHHomeSocialFeedPolicy.includes(row(owner, "workout"), owner: owner, mutualFriends: [], excluded: []))
         XCTAssertFalse(includes(row(stranger, "workout", "public")))
         XCTAssertFalse(includes(row(friend, "workout", "private")))
         XCTAssertFalse(includes(row(friend, "workout"), excluded: [friend]))
         XCTAssertFalse(includes(row(friend, "challenge")))
         XCTAssertFalse(includes(row(friend, "goal")))
         XCTAssertFalse(ATHLTHHomeSocialFeedPolicy.includes(row(friend, "workout"), owner: nil, mutualFriends: [friend], excluded: []))
+    }
+
+    func testHomeQueryIncludesOwnerEvenWithoutMutualFriends() {
+        let owner = UUID(), friend = UUID(), blocked = UUID()
+        XCTAssertEqual(ATHLTHHomeSocialFeedPolicy.allowedActors(owner: owner, mutualFriends: [], excluded: []), [owner])
+        XCTAssertEqual(ATHLTHHomeSocialFeedPolicy.allowedActors(owner: owner, mutualFriends: [friend, blocked], excluded: [blocked]), [owner, friend])
+        XCTAssertTrue(ATHLTHHomeSocialFeedPolicy.allowedActors(owner: nil, mutualFriends: [friend], excluded: []).isEmpty)
     }
 
     func testOnlyBooleanIndoorClassificationIsShared() {

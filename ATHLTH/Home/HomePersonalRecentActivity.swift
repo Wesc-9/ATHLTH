@@ -1400,10 +1400,15 @@ private struct HomeFriendQuickActionsPopover: View {
 }
 
 enum ATHLTHHomeSocialFeedPolicy {
+    static func allowedActors(owner: UUID?, mutualFriends: Set<UUID>, excluded: Set<UUID>) -> Set<UUID> {
+        guard let owner else { return [] }
+        return mutualFriends.subtracting(excluded).union([owner])
+    }
+
     static func includes(_ activity: SocialActivityRecord, owner: UUID?,
                          mutualFriends: Set<UUID>, excluded: Set<UUID>) -> Bool {
-        guard let owner, !activity.isPrivateGoalContent, activity.actorID != owner,
-              mutualFriends.contains(activity.actorID), !excluded.contains(activity.actorID),
+        guard let owner, !activity.isPrivateGoalContent,
+              activity.actorID == owner || (mutualFriends.contains(activity.actorID) && !excluded.contains(activity.actorID)),
               ["friends", "public"].contains(activity.visibility) else { return false }
         return ["workout", "personal_record", "trophy"].contains(activity.kind)
     }
@@ -1514,8 +1519,8 @@ struct HomePersonalRecentActivitySection: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(tr("No shared activities yet", "Ingen delte aktiviteter ennå"))
                             .font(.subheadline.weight(.semibold))
-                        Text(tr("Friends' shared workouts and achievements appear here. Your own workouts are in your profile.",
-                                "Venners delte økter og prestasjoner vises her. Dine egne økter finner du på profilen."))
+                        Text(tr("Your and your friends' shared workouts and achievements appear here.",
+                                "Dine og vennenes delte økter og prestasjoner vises her."))
                             .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
                     }
                     Spacer(minLength: 0)
@@ -1596,8 +1601,9 @@ struct HomePersonalRecentActivitySection: View {
 
         private func likeIfNeeded() {
             guard let viewerID, social.currentUserID == viewerID,
-                  social.isMutualFollow(item.actor.userID), !social.isMuted(item.actor.userID),
-                  !social.blockedUsers.contains(where: { $0.profile.userID == item.actor.userID }),
+                  item.actor.userID == viewerID || (social.isMutualFollow(item.actor.userID) &&
+                    !social.isMuted(item.actor.userID) &&
+                    !social.blockedUsers.contains(where: { $0.profile.userID == item.actor.userID })),
                   !social.pendingReactionIDs.contains(item.id),
                   !item.reactions.contains(where: { $0.userID == viewerID && $0.reaction == .heart }) else { return }
             Task { await social.setReaction(activityID: item.id, reaction: .heart) }
@@ -1606,7 +1612,11 @@ struct HomePersonalRecentActivitySection: View {
         var body: some View {
             VStack(alignment: .leading, spacing: 0) {
                 NavigationLink {
-                    FriendProfileView(userID: item.actor.userID)
+                    if item.actor.userID == viewerID {
+                        ATHLTHProfileView()
+                    } else {
+                        FriendProfileView(userID: item.actor.userID)
+                    }
                 } label: {
                     HomeRecentAuthorLine(
                         avatar: SocialAvatar(profile: item.actor, size: 34),
