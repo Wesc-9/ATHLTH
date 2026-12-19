@@ -376,6 +376,7 @@ struct ATHLTHHomeScrollingLayout<Hero: View, Content: View>: View {
                 content
             }
             .frame(maxWidth: .infinity)
+            .background { ATHLTHHomeBounceControl().frame(width: 0, height: 0) }
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
@@ -383,5 +384,41 @@ struct ATHLTHHomeScrollingLayout<Hero: View, Content: View>: View {
         .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
         .ignoresSafeArea(edges: .top)
         .accessibilityIdentifier("athlth-home-dashboard-scroll")
+    }
+}
+
+/// Disable rubber-banding only on the dashboard scroll view, not on other tabs.
+private struct ATHLTHHomeBounceControl: UIViewRepresentable {
+    final class Probe: UIView {
+        override func didMoveToSuperview() {
+            super.didMoveToSuperview()
+            configure()
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            configure()
+        }
+
+        func configure() {
+            var ancestor = superview
+            while let view = ancestor {
+                if let scroll = view as? UIScrollView {
+                    scroll.bounces = false
+                    return
+                }
+                ancestor = view.superview
+            }
+        }
+    }
+
+    func makeUIView(context: Context) -> Probe {
+        let view = Probe()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ uiView: Probe, context: Context) {
+        uiView.configure()
     }
 }
