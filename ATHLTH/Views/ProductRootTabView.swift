@@ -8606,98 +8606,151 @@ struct ATHLTHProfileView: View {
         }
     }
 
-    private var profileLifecycle: some View {
+    private var profileAccountLoading: some View {
         profileBaseLayout
-        .refreshable {
-            // Pull-to-refresh bypasses the short cloud preview cache so
-            // updates completed on iPad appear on iPhone immediately.
-            lastMostTrainedSyncAt = nil
-            await refreshProfile(forceRefresh: true)
-            scheduleMostTrainedRefresh()
-            scheduleFeaturedRecordRefresh()
-            await pets.refresh()
-        }
-        .task(id: session.profile.userID) {
-            let owner = session.profile.userID
-            profileLayout = ATHLTHProfileLayout.load(owner: owner)
-            layoutOwner = owner
-            // Keep the first frame free of disk decoding and full history
-            // aggregation. The pet card loads its own data when necessary.
-            scheduleMostTrainedRefresh()
-            scheduleFeaturedRecordRefresh()
-            async let profile: Void = refreshProfile()
-            async let clubs: Void = communityGroups.refresh()
-            _ = await (profile, clubs)
-        }
-        .onChange(of: session.profile.userID) { _, _ in
-            profileTool = nil
-            profileLayout = .init()
-            layoutOwner = nil
-            weeklyActivity = []
-            personalRecords = []
-            performanceStats = nil
-            selectedProfilePhoto = nil
-            pendingProfileCropImage = nil
-            pendingProfilePhotoUploadData = nil
-            showingProfileCrop = false
-            showingProfilePhotoUploadPreview = false
-            selectedHeaderPhoto = nil
-            pendingHeaderCropRequest = nil
-            pendingProfileHeaderUploadData = nil
-            showingProfileHeaderUploadPreview = false
-            showingHeaderPicker = false
-            selectedRecordShare = nil
-            profilePhotoError = nil
-            cachedFeaturedRecordValues = [:]
-            digitalTrainingProfile = .empty
-            profilePerformanceWorkoutHistory = []
-            mostTrainedItems = []
-            mostTrainedSyncTask?.cancel()
-            mostTrainedPendingItems = nil
-            mostTrainedPendingUserID = nil
-            lastMostTrainedSyncAt = nil
-            scheduleMostTrainedRefresh()
-            scheduleFeaturedRecordRefresh()
-        }
-        .onChange(of: session.signedIn) { _, signedIn in
-            if !signedIn { selectedRecordShare = nil; profileTool = nil; weeklyActivity = []; profileLayout = .init(); layoutOwner = nil }
-            lastMostTrainedSyncAt = nil
-            scheduleMostTrainedRefresh()
-        }
-        .onChange(of: featuredRecordSelectionRaw) { _, _ in
-            scheduleFeaturedRecordRefresh()
-        }
-        .onChange(of: health.workouts) { _, _ in
-            scheduleFeaturedRecordRefresh()
-        }
-        .onChange(of: health.recovery) { _, _ in
-            scheduleFeaturedRecordRefresh()
-        }
-        .onChange(of: phone.history) { _, _ in
-            scheduleFeaturedRecordRefresh()
-        }
-        .onChange(of: strengthWorkout.workoutHistory) { _, _ in
-            scheduleMostTrainedRefresh()
-            scheduleFeaturedRecordRefresh()
-        }
-        .onDisappear {
-            mostTrainedRefreshTask?.cancel()
-            mostTrainedSyncTask?.cancel()
-            mostTrainedPendingItems = nil
-            mostTrainedPendingUserID = nil
-            featuredRecordRefreshTask?.cancel()
-        }
-        .onReceive(
-            NotificationCenter.default.publisher(for: .athlthTrainingDataDidChange)
-        ) { notification in
-            guard let userID = notification.object as? UUID,
-                  userID == session.profile.userID else { return }
-            scheduleMostTrainedRefresh()
-            scheduleFeaturedRecordRefresh()
-        }
+            .refreshable {
+                await refreshProfileFromPull()
+            }
+            .task(id: session.profile.userID) {
+                await loadProfileForCurrentAccount()
+            }
     }
 
-    private var profileAvatarPresentation: some View {
+    private var profileAccountChanges: some View {
+        profileAccountLoading
+            .onChange(of: session.profile.userID) { _, _ in
+                resetProfileForAccountChange()
+            }
+            .onChange(of: session.signedIn) { _, signedIn in
+                handleProfileSignInChange(signedIn)
+            }
+    }
+
+    private var profileRecordChanges: some View {
+        profileAccountChanges
+            .onChange(of: featuredRecordSelectionRaw) { _, _ in
+                scheduleFeaturedRecordRefresh()
+            }
+            .onReceive(health.$workouts.dropFirst()) { _ in
+                scheduleFeaturedRecordRefresh()
+            }
+            .onChange(of: health.recovery) { _, _ in
+                scheduleFeaturedRecordRefresh()
+            }
+    }
+
+    // Observe published workout histories rather than requiring every
+    // PhoneWorkout to conform to Equatable. The existing delayed refreshes
+    // read the committed store values after each publication.
+    private var profileHistoryChanges: some View {
+        profileRecordChanges
+            .onReceive(phone.$history.dropFirst()) { _ in
+                scheduleFeaturedRecordRefresh()
+            }
+            .onReceive(strengthWorkout.$workoutHistory.dropFirst()) { _ in
+                scheduleMostTrainedRefresh()
+                scheduleFeaturedRecordRefresh()
+            }
+    }
+
+    private var profileLifecycle: some View {
+        profileHistoryChanges
+            .onDisappear {
+                cancelProfileRefreshTasks()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .athlthTrainingDataDidChange)) { notification in
+                handleProfileTrainingDataChange(notification)
+            }
+    }
+
+    @MainActor
+    private func refreshProfileFromPull() async {
+        // Pull-to-refresh bypasses the short cloud preview cache so
+        // updates completed on iPad appear on iPhone immediately.
+        lastMostTrainedSyncAt = nil
+        await refreshProfile(forceRefresh: true)
+        scheduleMostTrainedRefresh()
+        scheduleFeaturedRecordRefresh()
+        await pets.refresh()
+    }
+
+    @MainActor
+    private func loadProfileForCurrentAccount() async {
+        let owner = session.profile.userID
+        profileLayout = ATHLTHProfileLayout.load(owner: owner)
+        layoutOwner = owner
+        // Keep the first frame free of disk decoding and full history
+        // aggregation. The pet card loads its own data when necessary.
+        scheduleMostTrainedRefresh()
+        scheduleFeaturedRecordRefresh()
+        async let profile: Void = refreshProfile()
+        async let clubs: Void = communityGroups.refresh()
+        _ = await (profile, clubs)
+    }
+
+    @MainActor
+    private func resetProfileForAccountChange() {
+        profileTool = nil
+        profileLayout = .init()
+        layoutOwner = nil
+        weeklyActivity = []
+        personalRecords = []
+        performanceStats = nil
+        selectedProfilePhoto = nil
+        pendingProfileCropImage = nil
+        pendingProfilePhotoUploadData = nil
+        showingProfileCrop = false
+        showingProfilePhotoUploadPreview = false
+        selectedHeaderPhoto = nil
+        pendingHeaderCropRequest = nil
+        pendingProfileHeaderUploadData = nil
+        showingProfileHeaderUploadPreview = false
+        showingHeaderPicker = false
+        selectedRecordShare = nil
+        profilePhotoError = nil
+        cachedFeaturedRecordValues = [:]
+        digitalTrainingProfile = .empty
+        profilePerformanceWorkoutHistory = []
+        mostTrainedItems = []
+        mostTrainedSyncTask?.cancel()
+        mostTrainedPendingItems = nil
+        mostTrainedPendingUserID = nil
+        lastMostTrainedSyncAt = nil
+        scheduleMostTrainedRefresh()
+        scheduleFeaturedRecordRefresh()
+    }
+
+    @MainActor
+    private func handleProfileSignInChange(_ signedIn: Bool) {
+        if !signedIn {
+            selectedRecordShare = nil
+            profileTool = nil
+            weeklyActivity = []
+            profileLayout = .init()
+            layoutOwner = nil
+        }
+        lastMostTrainedSyncAt = nil
+        scheduleMostTrainedRefresh()
+    }
+
+    @MainActor
+    private func cancelProfileRefreshTasks() {
+        mostTrainedRefreshTask?.cancel()
+        mostTrainedSyncTask?.cancel()
+        mostTrainedPendingItems = nil
+        mostTrainedPendingUserID = nil
+        featuredRecordRefreshTask?.cancel()
+    }
+
+    @MainActor
+    private func handleProfileTrainingDataChange(_ notification: Notification) {
+        guard let userID = notification.object as? UUID,
+              userID == session.profile.userID else { return }
+        scheduleMostTrainedRefresh()
+        scheduleFeaturedRecordRefresh()
+    }
+
+    private var profileToolPresentation: some View {
         profileLifecycle
         .sheet(item: $selectedRecordShare) { payload in
             NavigationStack { ATHLTHPersonalRecordShareView(payload: payload) }
@@ -8707,6 +8760,10 @@ struct ATHLTHProfileView: View {
                 profileToolContent(tool, owner: session.profile.userID)
             }
         }
+    }
+
+    private var profileAvatarPickerPresentation: some View {
+        profileToolPresentation
         .photosPicker(
             isPresented:
                 $showingProfilePhotoPicker,
@@ -8727,6 +8784,10 @@ struct ATHLTHProfileView: View {
                 )
             }
         }
+    }
+
+    private var profileAvatarCropPresentation: some View {
+        profileAvatarPickerPresentation
         .fullScreenCover(
             isPresented:
                 $showingProfileCrop
@@ -8758,6 +8819,10 @@ struct ATHLTHProfileView: View {
                 )
             }
         }
+    }
+
+    private var profileAvatarPresentation: some View {
+        profileAvatarCropPresentation
         .sheet(
             isPresented:
                 $showingProfilePhotoUploadPreview
@@ -8803,7 +8868,7 @@ struct ATHLTHProfileView: View {
         }
     }
 
-    private var profileHeaderPresentation: some View {
+    private var profileHeaderPickerPresentation: some View {
         profileAvatarPresentation
         .sheet(
             isPresented:
@@ -8866,6 +8931,10 @@ struct ATHLTHProfileView: View {
                 )
             }
         }
+    }
+
+    private var profileHeaderCropPresentation: some View {
+        profileHeaderPickerPresentation
         .fullScreenCover(
             item:
                 $pendingHeaderCropRequest
@@ -8881,6 +8950,10 @@ struct ATHLTHProfileView: View {
                     true
             }
         }
+    }
+
+    private var profileHeaderPresentation: some View {
+        profileHeaderCropPresentation
         .sheet(
             isPresented:
                 $showingProfileHeaderUploadPreview

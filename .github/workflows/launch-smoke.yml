@@ -111,7 +111,7 @@ permissions:
 
 jobs:
   build-smoke-app:
-    if: ${{ !(github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '49184ab9175852825357075ee4149db7a209a639' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 retry after profile compiler fix') }}
+    if: ${{ !(github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'f91a84cca28d9162f03d63b6ffa46e0b7f0f4fcd' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 retry after profile history observer fix') }}
     name: Build shared iPhone simulator app
     runs-on: xcode-27
     timeout-minutes: 180
@@ -238,7 +238,7 @@ jobs:
           retention-days: 3
 
   launch-smoke:
-    if: ${{ !(github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '49184ab9175852825357075ee4149db7a209a639' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 retry after profile compiler fix') }}
+    if: ${{ !(github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'f91a84cca28d9162f03d63b6ffa46e0b7f0f4fcd' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 retry after profile history observer fix') }}
     name: iPhone smoke (${{ matrix.size }})
     needs: build-smoke-app
     runs-on: xcode-27
