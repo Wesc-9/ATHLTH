@@ -121,23 +121,25 @@ enum ATHLTHPlannedWorkoutMetrics {
         return .indoor
     }
 
-    /// The shared workout setup owns indoor/outdoor for cardio and strength.
-    /// Preserve explicit treadmill settings and leave stationary pauses alone.
+    /// The shared venue is only a default for blocks without a chosen setting.
+    /// A route remains outside and a treadmill remains inside even if the
+    /// next activity takes place somewhere else.
     static func sharedEnvironmentBlock(_ block: WorkoutTemplateBlock, environment: RunEnvironment) -> WorkoutTemplateBlock {
-        if block.kind == .exercise {
-            return ATHLTHPlannedRunStepEditor.applyingIndoor(environment != .outdoor, to: block)
+        guard block.kind == .run || block.kind == .exercise else { return block }
+        if block.kind == .run && block.routeID != nil {
+            return ATHLTHPlannedRunStepEditor.applyingIndoor(false, to: block)
         }
-        guard block.kind == .run else { return block }
-        let target: RunEnvironment = environment == .indoor && block.isIndoor == true && block.treadmillInclinePercent != nil
-            ? .treadmill : environment
-        var updated = ATHLTHWorkoutRunEnvironmentSync.applying(target, to: block)
-        if updated.isIndoor == true { updated.routeID = nil }
-        return updated
+        if ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) {
+            return ATHLTHPlannedRunStepEditor.applyingIndoor(true, to: block)
+        }
+        guard block.isIndoor == nil else { return block }
+        if block.kind == .run && environment == .treadmill {
+            return ATHLTHWorkoutRunEnvironmentSync.applying(.treadmill, to: block)
+        }
+        return ATHLTHPlannedRunStepEditor.applyingIndoor(environment != .outdoor, to: block)
     }
 
-    /// One editor admission rule for individual steps, compound recipes,
-    /// imported workouts and the final saved snapshot. A shared workout has
-    /// an authoritative venue; ordinary workouts inherit only unset values.
+    /// One editor admission rule for individual steps and imported recipes.
     static func editorEnvironmentBlock(
         _ block: WorkoutTemplateBlock,
         environment: RunEnvironment,
@@ -157,41 +159,52 @@ enum ATHLTHPlannedWorkoutMetrics {
     }
 
     static func runningLocation(for blocks: [WorkoutTemplateBlock], sharedEnvironment: RunEnvironment? = nil) -> RunningLocation? {
-        if let sharedEnvironment {
-            switch sharedEnvironment {
-            case .outdoor:
-                let runs = blocks.filter { $0.kind == .run }
-                if runs.contains(where: { ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0) }) {
-                    return runs.allSatisfy { ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0) } ? .treadmill : .mixed
-                }
-                return .outdoor
-            case .treadmill: return .treadmill
-            case .indoor:
-                let runs = blocks.filter { $0.kind == .run && !$0.isActiveRecovery }
-                return !runs.isEmpty && runs.allSatisfy({ $0.isIndoor == true && $0.treadmillInclinePercent != nil })
-                    ? .treadmill : .indoor
-            }
-        }
         let runs = blocks.filter { $0.kind == .run && !$0.isActiveRecovery }
-        guard !runs.isEmpty else { return nil }
         func treadmill(_ block: WorkoutTemplateBlock) -> Bool {
-            ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) ||
-                (block.isIndoor == true && block.treadmillInclinePercent != nil)
+            block.routeID == nil && (ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) ||
+                (block.isIndoor == true && block.treadmillInclinePercent != nil))
         }
+        if let sharedEnvironment {
+            let location = workoutLocation(for: blocks, defaultIndoor: sharedEnvironment != .outdoor)
+            let movements = blocks.filter { ($0.kind == .run || $0.kind == .exercise) && !$0.isRestOrActiveRecovery }
+            if !movements.isEmpty && movements.allSatisfy({ $0.kind == .run && treadmill($0) }) { return .treadmill }
+            if movements.isEmpty && sharedEnvironment == .treadmill { return .treadmill }
+            return location
+        }
+        guard !runs.isEmpty else { return nil }
         if runs.allSatisfy({ treadmill($0) }) { return .treadmill }
-        if runs.allSatisfy({ treadmill($0) || $0.isIndoor == true }) { return .indoor }
-        if runs.allSatisfy({ !treadmill($0) && $0.isIndoor != true }) { return .outdoor }
+        if runs.allSatisfy({ $0.routeID == nil && (treadmill($0) || $0.isIndoor == true) }) { return .indoor }
+        if runs.allSatisfy({ $0.routeID != nil || (!treadmill($0) && $0.isIndoor != true) }) { return .outdoor }
         return .mixed
     }
 
     /// Overview setting is derived from all exercise settings, not just runs.
     static func workoutLocation(for blocks: [WorkoutTemplateBlock], defaultIndoor: Bool) -> RunningLocation {
         let exercises = blocks.filter { ($0.kind == .run || $0.kind == .exercise) && !$0.isRestOrActiveRecovery }
-        let indoor = exercises.map { ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0) || ($0.isIndoor ?? defaultIndoor) }
+        let indoor = exercises.map { block in
+            block.routeID == nil && (ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) || (block.isIndoor ?? defaultIndoor))
+        }
         if indoor.isEmpty { return defaultIndoor ? .indoor : .outdoor }
         if indoor.allSatisfy({ $0 }) { return .indoor }
         if indoor.allSatisfy({ !$0 }) { return .outdoor }
         return .mixed
+    }
+
+    /// Legacy session flag remains compatible with route/ghost consumers:
+    /// true means every authored movement is inside, never a mixed recipe.
+    static func sharedIndoorFlag(for blocks: [WorkoutTemplateBlock], defaultIndoor: Bool) -> Bool {
+        workoutLocation(for: blocks, defaultIndoor: defaultIndoor) == .indoor
+    }
+
+    static func sharedLocationTitle(for blocks: [WorkoutTemplateBlock], defaultIndoor: Bool?) -> String {
+        if blocks.isEmpty && defaultIndoor == nil {
+            return ATHLTHLocalization.choose(english: "Not specified", norwegian: "Ikke oppgitt")
+        }
+        switch workoutLocation(for: blocks, defaultIndoor: defaultIndoor ?? false) {
+        case .indoor, .treadmill: return ATHLTHLocalization.choose(english: "Indoors", norwegian: "Innendørs")
+        case .outdoor: return ATHLTHLocalization.choose(english: "Outdoors", norwegian: "Utendørs")
+        case .mixed: return ATHLTHLocalization.choose(english: "Indoor + outdoor", norwegian: "Inne og ute")
+        }
     }
 
     /// Time-based distances require a real target pace. Unknown run targets
