@@ -202,7 +202,6 @@ enum ATHLTHGlobalLibraryFilter: String, CaseIterable, Identifiable {
 struct ATHLTHGlobalSearchView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var social: SocialStore
-    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @EnvironmentObject private var routes: RouteDiscoveryStore
     @EnvironmentObject private var community: CommunityEventStore
     @EnvironmentObject private var challenges: ChallengeStore
@@ -325,6 +324,7 @@ struct ATHLTHGlobalSearchView: View {
                 .autocorrectionDisabled()
                 .submitLabel(.search)
                 .focused($searchFocused)
+                .accessibilityLabel(embeddedInSideMenu ? tr("Search people and clubs", "Søk etter brukere og klubber") : tr("Search ATHLTH", "Søk i ATHLTH"))
                 .accessibilityIdentifier(embeddedInSideMenu ? "athlth-side-menu-search" : "athlth-global-search-field")
             if !query.isEmpty && !embeddedInSideMenu {
                 Button { query = "" } label: {
@@ -447,23 +447,6 @@ struct ATHLTHGlobalSearchView: View {
             QuickHit(id: "club-\(group.id)", title: group.name, subtitle: tr("Club", "Klubb"), icon: "person.3",
                      destination: { AnyView(CommunityGroupDetailView(group: group)) })
         }
-        hits += exerciseLibrary.search(query: cleanQuery).prefix(5).map { entry in
-            QuickHit(id: "exercise-\(entry.id)", title: exerciseLibrary.localizedExerciseName(entry), subtitle: tr("Exercise", "Øvelse"), icon: "dumbbell",
-                     destination: { AnyView(ExerciseDetailView(entry: entry, selectionTitle: nil, onSelect: nil)) })
-        }
-        hits += matchingRoutes.prefix(5).map { route in
-            QuickHit(id: "route-\(route.id)", title: route.title, subtitle: tr("Route", "Rute"), icon: "map",
-                     destination: { AnyView(ATHLTHGlobalRouteDetailView(route: route)) })
-        }
-        let catalog = WorkoutTemplateCatalogStore.shared
-        hits += catalog.entries.filter { catalog.matchesSearch($0, normalizedNeedle: normalizedQuery) }.prefix(5).map { entry in
-            QuickHit(id: "workout-\(entry.id)", title: entry.title, subtitle: entry.localizedCategoryTitle, icon: entry.systemImage,
-                     destination: { AnyView(WorkoutTemplateDetailView(entry: entry)) })
-        }
-        hits += RunningWorkoutLibraryStore.builtInTemplates.filter { searchScore([$0.title]) < Int.max }.prefix(5).map { entry in
-            QuickHit(id: "running-\(entry.id)", title: entry.title, subtitle: tr("Running", "Løping"), icon: "figure.run",
-                     destination: { AnyView(RunningWorkoutDetailView(workout: entry, selectionTitle: nil, onSelect: nil, onStart: nil)) })
-        }
         return Array(hits.sorted {
             let l = searchScore([$0.title]), r = searchScore([$1.title])
             return l == r ? $0.title.localizedStandardCompare($1.title) == .orderedAscending : l < r
@@ -498,7 +481,7 @@ struct ATHLTHGlobalSearchView: View {
                         }.buttonStyle(.plain).foregroundStyle(searchGraphite)
                     }
                     if isSearchingRemote { ProgressView().controlSize(.small).frame(maxWidth: .infinity) }
-                    else if hits.isEmpty { Text(tr("No quick results", "Ingen hurtigtreff")).font(.caption) }
+                    else if hits.isEmpty { Text(tr("No people or clubs found", "Ingen brukere eller klubber funnet")).font(.caption) }
                     Button(action: expandSearch) {
                         Label(tr("Full search", "Utvidet søk"), systemImage: "arrow.up.right")
                             .font(.caption.weight(.semibold))
@@ -919,8 +902,7 @@ struct ATHLTHGlobalSearchView: View {
             if embeddedInSideMenu {
                 async let people: Void = social.search(requestedQuery)
                 async let clubs: Void = groups.search(requestedQuery)
-                async let routeResults: Void = routes.search(requestedQuery)
-                _ = await (people, clubs, routeResults)
+                _ = await (people, clubs)
                 break
             }
             async let peopleSearch: Void =
