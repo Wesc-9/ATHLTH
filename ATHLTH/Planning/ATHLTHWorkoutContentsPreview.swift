@@ -199,7 +199,7 @@ struct ATHLTHWorkoutContentsPreview: View {
                         }
                     }
                 }
-                .padding(.leading, 30)
+                .padding(.leading, 58)
                 .padding(.top, 11)
             } label: {
                 rowHeader(row)
@@ -255,12 +255,8 @@ struct ATHLTHWorkoutContentsPreview: View {
 
     private func rowHeader(_ row: ATHLTHWorkoutSelectionOverview.Row) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: row.isPause
-                  ? "pause.fill" : row.first.kind.systemImage)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
-                .frame(width: 30, height: 30)
-                .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+            ATHLTHWorkoutPreviewArtwork(block: row.first, size: 48)
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(row.title)
@@ -337,5 +333,39 @@ struct ATHLTHWorkoutContentsPreview: View {
         ))
         .font(.caption)
         .foregroundStyle(ATHLTHTheme.mutedText)
+    }
+}
+
+
+/// Artwork is only resolved in the full workout inspection, not in compact
+/// scrolling Library/Plan cards. Route images share the existing cache.
+private struct ATHLTHWorkoutPreviewArtwork: View {
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
+    let block: WorkoutTemplateBlock
+    let size: CGFloat
+
+    var body: some View {
+        if let id = block.routeID {
+            if let route = session.savedRoutes.first(where: { $0.id == id || $0.sharedSourceRouteID == id }) {
+                ATHLTHWorkoutRouteThumbnail(route: route, size: size)
+            } else {
+                fallback("map")
+            }
+        } else if let entry = exerciseLibrary.entryForWorkoutArtwork(block) {
+            ExerciseArtwork(entry: entry, size: size).equatable()
+        } else if let kind = block.groupKind, block.kind != .exercise && block.kind != .run {
+            ATHLTHWorkoutFormatArtwork(kind: kind, size: size)
+        } else {
+            fallback(block.kind.systemImage)
+        }
+    }
+
+    private func fallback(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(ATHLTHTrainDesign.bronze)
+            .frame(width: size, height: size)
+            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 11))
     }
 }
