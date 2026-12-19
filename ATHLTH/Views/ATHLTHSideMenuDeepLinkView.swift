@@ -44,6 +44,13 @@ struct ATHLTHSideMenuDeepLinkView: View {
             }
             .background(ATHLTHArenaV3Style.cream.ignoresSafeArea())
             .accessibilityIdentifier("athlth-side-menu-full-screen-destination")
+        } else if destination == .clubs {
+            NavigationStack {
+                ATHLTHClubsHubView(onClose: { dismiss() })
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+            .accessibilityIdentifier("athlth-side-menu-full-screen-destination")
         } else {
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
