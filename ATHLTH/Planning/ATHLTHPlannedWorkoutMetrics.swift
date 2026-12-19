@@ -121,6 +121,21 @@ enum ATHLTHPlannedWorkoutMetrics {
         return .indoor
     }
 
+    /// New exercise selections use their activity-specific default rather
+    /// than the venue of the preceding step. Saved explicit choices remain
+    /// unchanged, and route/treadmill requirements always win.
+    static func newExerciseEnvironment(_ block: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
+        guard block.kind == .run || block.kind == .exercise else { return block }
+        if block.kind == .run && block.routeID != nil {
+            return ATHLTHPlannedRunStepEditor.applyingIndoor(false, to: block)
+        }
+        if ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) {
+            return ATHLTHPlannedRunStepEditor.applyingIndoor(true, to: block)
+        }
+        guard block.isIndoor == nil else { return block }
+        return ATHLTHPlannedRunStepEditor.applyingIndoor(block.kind == .exercise, to: block)
+    }
+
     /// The shared venue is only a default for blocks without a chosen setting.
     /// A route remains outside and a treadmill remains inside even if the
     /// next activity takes place somewhere else.
