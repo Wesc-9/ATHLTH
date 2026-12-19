@@ -545,4 +545,48 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
             for: [run, walk, strength, activePause, rest(seconds: 30)]), 3)
     }
 
+
+    func testContentCardSeparatesEstimatedTimeFromAuthoredDuration() {
+        let run = makeRunBlock(meters: 5_000, pace: 360)
+        let metrics = ATHLTHWorkoutContentMetric.steps(run, routeDistance: nil, isRoute: false, zone: nil)
+        XCTAssertTrue(metrics.contains { $0.id == "estimate" })
+        XCTAssertFalse(metrics.contains { $0.id == "duration" })
+        let open = ATHLTHWorkoutContentMetric.steps(makeRunBlock(), routeDistance: nil, isRoute: false, zone: nil)
+        XCTAssertFalse(open.contains { $0.id == "estimate" })
+        XCTAssertTrue(open.contains { $0.id == "open" })
+    }
+
+    func testRouteCardUsesFixedDistanceAndSuppressesLegacyDuration() {
+        let metrics = ATHLTHWorkoutContentMetric.steps(
+            makeRunBlock(seconds: 60, meters: 1_000, indoor: true),
+            routeDistance: 4_364, isRoute: true, zone: nil)
+        XCTAssertEqual(metrics.first { $0.id == "distance" }?.value,
+                       ATHLTHPlannedRunStepEditor.readOnlyRouteDistance(4_364))
+        XCTAssertFalse(metrics.contains { $0.id == "duration" || $0.id == "open" })
+        XCTAssertTrue(metrics.contains { $0.id == "estimate" })
+    }
+
+    func testIndividualSetVolumeUsesEveryActualPlannedTarget() {
+        var block = makeRunBlock()
+        block.kind = .exercise
+        block.repetitions = 10
+        block.targetWeightKilograms = 10
+        block.setCount = 2
+        block.individualSetTargets = [
+            ATHLTHStrengthSetTarget(repetitions: 8, weightKilograms: 15),
+            ATHLTHStrengthSetTarget(repetitions: 6, weightKilograms: 20)
+        ]
+        XCTAssertEqual(ATHLTHWorkoutContentMetric.plannedVolume(block), 240)
+        let metrics = ATHLTHWorkoutContentMetric.steps(block, routeDistance: nil, isRoute: false, zone: nil)
+        XCTAssertFalse(metrics.contains { $0.id == "reps" || $0.id == "weight" })
+        XCTAssertTrue(metrics.contains { $0.id == "volume" })
+        block.individualSetTargets = [
+            ATHLTHStrengthSetTarget(repetitions: 8, weightKilograms: 15),
+            ATHLTHStrengthSetTarget(repetitions: 6, weightKilograms: nil)
+        ]
+        XCTAssertNil(ATHLTHWorkoutContentMetric.plannedVolume(block))
+        block.groupID = UUID()
+        XCTAssertNil(ATHLTHWorkoutContentMetric.plannedVolume(block))
+    }
+
 }
