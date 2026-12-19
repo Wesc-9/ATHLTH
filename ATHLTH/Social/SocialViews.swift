@@ -1501,6 +1501,8 @@ struct FriendProfileView: View {
     @State private var loadedProfile: SocialFriendProfile?
     @State private var loadedScope: ATHLTHVisitedProfileScope?
     @State private var loadID = UUID()
+    @State private var loadingScope: ATHLTHVisitedProfileScope?
+    @State private var profileLoadFailed = false
     private var visitScope: ATHLTHVisitedProfileScope {
         .init(viewer: social.currentUserID, target: userID,
               isFollowing: social.isFollowing(userID), isMutual: social.isMutualFollow(userID),
@@ -1537,12 +1539,12 @@ struct FriendProfileView: View {
                 remoteProfileHero(profile)
             } else {
                 Color.clear
-                    .frame(height: 236)
+                    .frame(height: 72)
             }
         } content: {
             LazyVStack(spacing: 12) {
                 if loading && profile == nil {
-                    ProgressView("Loading profile…")
+                    ProgressView(ATHLTHLocalization.choose(english: "Loading profile…", norwegian: "Laster profil …"))
                         .padding(.top, 70)
                 } else if let profile {
                     if visitScope.isMutual && profile.canViewDetails {
@@ -1611,14 +1613,25 @@ struct FriendProfileView: View {
 
                     }
                 } else {
-                    ContentUnavailableView(
-                        "Profile unavailable",
-                        systemImage: "person.crop.circle.badge.questionmark",
-                        description: Text(
-                            "This profile may be private or unavailable."
+                    VStack(spacing: 12) {
+                        ContentUnavailableView(
+                            profileLoadFailed
+                                ? ATHLTHLocalization.choose(english: "Could not load profile", norwegian: "Kunne ikke laste profilen")
+                                : ATHLTHLocalization.choose(english: "Profile unavailable", norwegian: "Profilen er utilgjengelig"),
+                            systemImage: profileLoadFailed ? "wifi.exclamationmark" : "person.crop.circle.badge.questionmark",
+                            description: Text(profileLoadFailed
+                                ? ATHLTHLocalization.choose(english: "Try again in a moment.", norwegian: "Prøv igjen om et øyeblikk.")
+                                : ATHLTHLocalization.choose(english: "You may not have access to this profile.", norwegian: "Du har kanskje ikke tilgang til denne profilen."))
                         )
-                    )
-                    .padding(.top, 70)
+                        if profileLoadFailed {
+                            Button(ATHLTHLocalization.choose(english: "Try again", norwegian: "Prøv igjen")) {
+                                Task { await load() }
+                            }.buttonStyle(.borderedProminent).tint(ATHLTHTheme.accentDeep)
+                        }
+                        Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) { dismiss() }
+                            .buttonStyle(.bordered)
+                    }
+                    .padding(.top, 24)
                 }
             }
             .padding(.horizontal, 14)
@@ -3317,8 +3330,11 @@ struct FriendProfileView: View {
     @MainActor
     private func load() async {
         let scope = visitScope
+        guard loadingScope != scope else { return }
         let request = UUID()
         loadID = request
+        loadingScope = scope
+        profileLoadFailed = false
         // Never display the previous audience while the server revalidates it.
         loadedProfile = nil
         loadedScope = nil
@@ -3326,18 +3342,31 @@ struct FriendProfileView: View {
         sharedActivityDays = []
         showingComparison = false
         loading = true
-        defer { if request == loadID { loading = false } }
+        defer {
+            if request == loadID {
+                loading = false
+                loadingScope = nil
+            }
+        }
         guard scope.viewer != nil, !scope.isBlocked else { return }
-        async let profileTask = social.loadFriendProfile(userID)
+        async let profileTask = social.loadFriendProfileResult(userID)
         async let followTask = social.loadFollowOverview(for: userID)
-        let (newProfile, overview) = await (profileTask, followTask)
-        guard !Task.isCancelled, loadID == request, visitScope == scope else { return }
-        loadedScope = scope
-        loadedProfile = newProfile
-        followOverview = overview
-        sharedActivityDays = ATHLTHProfileActivityDay.week(dates: (newProfile?.recentActivities ?? []).filter {
-            $0.activity.kind == "workout"
-        }.map { $0.activity.createdAt })
+        let (result, overview) = await (profileTask, followTask)
+        guard loadID == request, visitScope == scope else { return }
+        guard !Task.isCancelled else { profileLoadFailed = true; return }
+        switch result {
+        case .loaded(let newProfile):
+            loadedScope = scope
+            loadedProfile = newProfile
+            followOverview = overview
+            sharedActivityDays = ATHLTHProfileActivityDay.week(dates: newProfile.recentActivities.filter {
+                $0.activity.kind == "workout"
+            }.map { $0.activity.createdAt })
+        case .unavailable:
+            break
+        case .retry:
+            profileLoadFailed = true
+        }
     }
 
     private func formatTime(_ seconds: Double?) -> String {

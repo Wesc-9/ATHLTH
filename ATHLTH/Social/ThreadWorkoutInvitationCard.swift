@@ -60,7 +60,9 @@ struct ThreadWorkoutInvitationCard: View {
         PlannedWorkoutInvitationPresentationState.resolve(
             start: workout.scheduledStart,
             decision: response?.decision,
-            organizerCancelled: lifecycleUpdate?.kind == .cancelled || roomPhase == .cancelled
+            organizerCancelled: lifecycleUpdate?.kind == .cancelled,
+            snapshotCancelled: workout.cancelledAt != nil,
+            roomPhase: roomPhase
         )
     }
 

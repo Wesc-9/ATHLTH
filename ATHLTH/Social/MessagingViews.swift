@@ -496,17 +496,7 @@ struct MessageInboxView: View {
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(ATHLTHTheme.primaryText)
                             .frame(width: 48, height: 48)
-                            .background(
-                                ATHLTHTheme.premiumGoldSoft.opacity(0.72),
-                                in: Circle()
-                            )
-                            .overlay {
-                                Circle()
-                                    .strokeBorder(
-                                        ATHLTHTheme.premiumGold.opacity(0.24),
-                                        lineWidth: 1
-                                    )
-                            }
+                            .athlthConversationGloss(in: Circle(), tint: ATHLTHTheme.premiumGoldSoft)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(
@@ -878,17 +868,8 @@ struct MessageInboxView: View {
                     )
                     .padding(.horizontal, 9)
                     .frame(height: 40)
-                    .background(
-                        selectedFilter == filter
-                            ? ATHLTHTheme.accentSoft
-                            : Color.white.opacity(0.74),
-                        in: Capsule()
-                    )
-                    .overlay {
-                        Capsule()
-                            .strokeBorder(Color.black.opacity(0.035),
-                                          lineWidth: 0.7)
-                    }
+                    .athlthConversationGloss(in: Capsule(), tint: selectedFilter == filter
+                        ? ATHLTHTheme.accentSoft : ATHLTHTheme.card)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(
@@ -924,12 +905,8 @@ struct MessageInboxView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(ATHLTHTheme.mutedText)
                     .frame(width: 37, height: 40)
-                    .background(
-                        selectedFilter == .archive
-                            ? ATHLTHTheme.accentSoft
-                            : Color.white.opacity(0.74),
-                        in: Capsule()
-                    )
+                    .athlthConversationGloss(in: Capsule(), tint: selectedFilter == .archive
+                        ? ATHLTHTheme.accentSoft : ATHLTHTheme.card)
             }
             .accessibilityLabel(MessageInboxFilter.archive.title)
         }
@@ -1006,17 +983,7 @@ struct MessageInboxView: View {
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(ATHLTHTheme.primaryText)
                 .frame(width: 42, height: 42)
-                .background(
-                    Color.white.opacity(0.74),
-                    in: Circle()
-                )
-                .overlay {
-                    Circle()
-                        .stroke(
-                            Color.white.opacity(0.90),
-                            lineWidth: 0.8
-                        )
-                }
+                .athlthConversationGloss(in: Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityLabel)

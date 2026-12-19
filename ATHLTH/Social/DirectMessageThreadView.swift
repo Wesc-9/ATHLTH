@@ -27,6 +27,7 @@ struct DirectMessageThreadView: View {
     @State private var visibleMessageCount = ATHLTHDirectMessageDisplayPolicy.pageSize
     @State private var threadScroll = ThreadScrollContext()
     @State private var renderMemo = ThreadRenderMemo()
+    @State private var cancelledSharedWorkoutIDs: Set<UUID> = []
     @State private var nearThreadBottom = true
     @State private var hasNewMessagesBelow = false
     @State private var pendingOwnSendScroll = false
@@ -383,6 +384,8 @@ struct DirectMessageThreadView: View {
     private func sharedRoomPhase(for invitation: DirectMessageRecord) -> SocialWorkoutExecutionPhase? {
         guard invitation.attachmentKind == .workout, invitation.shareVersion == 2,
               let id = invitation.sourceObjectID else { return nil }
+        if cancelledSharedWorkoutIDs.contains(id) { return .cancelled }
+        if renderMemo.snapshot(invitation, as: PlannedSession.self)?.cancelledAt != nil { return .cancelled }
         return renderMemo.roomPhase(source: id, creator: invitation.senderID)
     }
 
@@ -391,7 +394,7 @@ struct DirectMessageThreadView: View {
               session.signedIn, !session.previewModeEnabled else { return nil }
         let messages = messaging.messages(in: conversationID)
         renderMemo.prepareRoomIndex(social.workoutSessions)
-        return renderMemo.pinned(messages: messages, rooms: social.workoutSessions, owner: session.profile.userID, friend: friend.userID) {
+        return renderMemo.pinned(messages: messages, rooms: social.workoutSessions, cancelled: cancelledSharedWorkoutIDs, owner: session.profile.userID, friend: friend.userID) {
             let grouped = Dictionary(grouping: messages, by: \.sourceObjectID)
             return messages.compactMap { invitation -> ThreadPinnedWorkout? in
                 guard invitation.deletedAt == nil, invitation.attachmentKind == .workout,
@@ -407,7 +410,7 @@ struct DirectMessageThreadView: View {
                 guard lifecycle?.kind != .cancelled, response?.decision != .declined,
                       phase != .completed, phase != .cancelled else { return nil }
                 let workout = latestSharedWorkout(for: invitation, in: related) ?? original
-                guard let date = workout.scheduledStart, date > Date() else { return nil }
+                guard workout.cancelledAt == nil, let date = workout.scheduledStart, date > Date() else { return nil }
                 return ThreadPinnedWorkout(id: id, workout: workout, invitation: invitation,
                     canRespond: invitation.senderID == friend.userID && response == nil)
             }.min { ($0.workout.scheduledStart ?? .distantFuture) < ($1.workout.scheduledStart ?? .distantFuture) }
@@ -468,7 +471,8 @@ struct DirectMessageThreadView: View {
             subtitle:
                 threadStatusText,
             solidBackground: ATHLTHTheme.planPaleGold,
-            heroHeight: 132,
+            heroHeight: 180,
+            identityTopSpacing: 28,
             onBack: {
                 dismiss()
             },
@@ -590,17 +594,7 @@ struct DirectMessageThreadView: View {
                     width: 42,
                     height: 42
                 )
-                .background(
-                    ATHLTHTheme.card,
-                    in: Circle()
-                )
-                .overlay {
-                    Circle()
-                        .stroke(
-                            ATHLTHTheme.border,
-                            lineWidth: 0.8
-                        )
-                }
+                .athlthConversationGloss(in: Circle())
             }
         }
     }
@@ -1051,6 +1045,9 @@ struct DirectMessageThreadView: View {
             }
             guard !Task.isCancelled, conversationID == id else { return }
             visibleMessageCount = ATHLTHDirectMessageDisplayPolicy.nextCount(after: visibleMessageCount)
+            if let owner = draftOwner {
+                Task { await refreshSharedWorkoutCancellation(id, owner: owner) }
+            }
             await Task.yield()
             if let anchor {
                 proxy.scrollTo(anchor, anchor: .top)
@@ -2126,6 +2123,7 @@ struct DirectMessageThreadView: View {
             }
             session.syncApprovedSharedWorkouts(from: messaging.messages(in: id))
             session.syncSharedWorkoutLifecycles(from: messaging.messages(in: id))
+            await refreshSharedWorkoutCancellation(id, owner: owner)
             if ATHLTHNetworkAvailability.permitsNetworkAttempt {
                 await social.refreshChallenges(challengeStore: challengeStore)
                 guard ownsThread() else { return }
@@ -2180,10 +2178,42 @@ struct DirectMessageThreadView: View {
         await messaging.refreshConversation(id, polling: true)
         guard ownsThread() else { return }
         let updated = messaging.messages(in: id)
+        await refreshSharedWorkoutCancellation(id, owner: owner)
+        guard ownsThread() else { return }
         // Plain text and read receipts cannot change personal training plans.
         if ATHLTHDirectMessagePresentationPolicy.workoutEventsChanged(previous, updated) {
             session.syncApprovedSharedWorkouts(from: updated)
             session.syncSharedWorkoutLifecycles(from: updated)
+        }
+    }
+
+    /// Read cancellation flags for the loaded invitations in batches and
+    /// retain positive terminal results for the lifetime of this conversation.
+    private func refreshSharedWorkoutCancellation(_ id: UUID, owner: UUID) async {
+        guard session.signedIn, !session.previewModeEnabled, draftOwner == owner,
+              session.profile.userID == owner, conversationID == id,
+              ATHLTHNetworkAvailability.permitsNetworkAttempt else { return }
+        let sources = Set(messaging.messages(in: id).compactMap { message -> UUID? in
+            guard message.attachmentKind == .workout, message.shareVersion == 2,
+                  message.deletedAt == nil,
+                  Set([message.senderID, message.recipientID]) == Set([owner, friend.userID])
+            else { return nil }
+            return message.sourceObjectID
+        })
+        let local = Set(session.standalonePlannedSessions.compactMap { workout -> UUID? in
+            guard workout.cancelledAt != nil else { return nil }
+            return workout.sharedSourceSessionID ?? workout.id
+        }).intersection(sources)
+        if !local.isSubset(of: cancelledSharedWorkoutIDs) { cancelledSharedWorkoutIDs.formUnion(local) }
+        let pending = sources.subtracting(cancelledSharedWorkoutIDs)
+        guard !pending.isEmpty, renderMemo.shouldCheckCancellation(pending) else { return }
+        do {
+            let result = try await social.cancelledSharedWorkoutIDs(Array(pending), friendID: friend.userID)
+            guard !Task.isCancelled, draftOwner == owner, session.profile.userID == owner,
+                  conversationID == id else { return }
+            if !result.isSubset(of: cancelledSharedWorkoutIDs) { cancelledSharedWorkoutIDs.formUnion(result) }
+        } catch {
+            // A missing connection or row is not evidence of cancellation.
         }
     }
 
@@ -3031,8 +3061,7 @@ private struct ThreadComposerInput: View {
                         Image(systemName: "plus").font(.system(size: 18, weight: .semibold))
                             .foregroundStyle(ATHLTHTheme.primaryText)
                             .frame(width: 44, height: 44)
-                            .background(ATHLTHPlanDesign.surface, in: Circle())
-                            .overlay { Circle().strokeBorder(ATHLTHTheme.border, lineWidth: 0.8) }
+                            .athlthConversationGloss(in: Circle())
                     }.buttonStyle(.plain).disabled(sending)
                     .accessibilityLabel(ATHLTHLocalization.choose(english: "Share", norwegian: "Del"))
                 }
@@ -3043,14 +3072,13 @@ private struct ThreadComposerInput: View {
                     .focused(focused).lineLimit(1...5).submitLabel(.send)
                     .onSubmit { if canSend && !sending { onSend() } }
                     .padding(.horizontal, 15).padding(.vertical, 11)
-                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 20))
-                    .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(ATHLTHTheme.border, lineWidth: 0.8) }
+                    .athlthConversationGloss(in: RoundedRectangle(cornerRadius: 20))
                 Button(action: onSend) {
                     Group {
                         if sending { ProgressView().tint(.white) }
                         else { Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(.white) }
                     }.frame(width: 44, height: 44)
-                        .background(ATHLTHPlanDesign.outgoingMessage, in: Circle())
+                        .athlthConversationGloss(in: Circle(), tint: ATHLTHPlanDesign.outgoingMessage, dark: true)
                 }.buttonStyle(.plain).disabled(!canSend || sending).opacity(canSend ? 1 : 0.45)
                     .accessibilityLabel(ATHLTHLocalization.choose(english: "Send message", norwegian: "Send melding"))
             }.padding(.horizontal, 14).padding(.bottom, 9)
@@ -3190,18 +3218,31 @@ private final class ThreadRenderMemo {
         return roomsBySource[RoomKey(source: source, creator: creator)]?.resolvedWorkoutPhase
     }
 
+    private var checkedCancellationSources: Set<UUID> = []
+    private var cancellationCheckTime = Date.distantPast
+
+    func shouldCheckCancellation(_ sources: Set<UUID>) -> Bool {
+        let now = Date()
+        guard sources != checkedCancellationSources || now.timeIntervalSince(cancellationCheckTime) >= 30 else { return false }
+        checkedCancellationSources = sources
+        cancellationCheckTime = now
+        return true
+    }
+
+    private var pinnedCancellationIDs: Set<UUID> = []
     private var pinnedMessages: [DirectMessageRecord] = []
     private var pinnedRooms: [SocialWorkoutSessionRecord] = []
     private var pinnedOwner: UUID?
     private var pinnedFriend: UUID?
     private var pinnedValue: ThreadPinnedWorkout?
 
-    func pinned(messages: [DirectMessageRecord], rooms: [SocialWorkoutSessionRecord], owner: UUID, friend: UUID,
+    func pinned(messages: [DirectMessageRecord], rooms: [SocialWorkoutSessionRecord], cancelled: Set<UUID>, owner: UUID, friend: UUID,
                 build: () -> ThreadPinnedWorkout?) -> ThreadPinnedWorkout? {
-        if pinnedOwner != owner || pinnedFriend != friend || pinnedMessages != messages || pinnedRooms != rooms ||
+        if pinnedOwner != owner || pinnedFriend != friend || pinnedMessages != messages || pinnedRooms != rooms || pinnedCancellationIDs != cancelled ||
             (pinnedValue?.workout.scheduledStart.map { $0 <= Date() } ?? false) {
             pinnedMessages = messages
             pinnedRooms = rooms
+            pinnedCancellationIDs = cancelled
             pinnedOwner = owner
             pinnedFriend = friend
             pinnedValue = build()

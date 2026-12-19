@@ -444,13 +444,43 @@ final class SupabaseSocialService: Sendable {
         } catch { return [] }
     }
 
+    /// Batch status query; never fetch individual chat rows separately.
+    func cancelledSharedWorkoutIDs(_ sourceIDs: [UUID], friendID: UUID) async throws -> Set<UUID> {
+        guard let owner = currentUserID, !sourceIDs.isEmpty else { return [] }
+        struct DraftStatus: Decodable {
+            let sourceID: UUID
+            let ownerID: UUID
+            let partnerID: UUID
+            let cancelledAt: Date?
+            enum CodingKeys: String, CodingKey {
+                case sourceID = "source_workout_id"
+                case ownerID = "owner_id"
+                case partnerID = "partner_id"
+                case cancelledAt = "cancelled_at"
+            }
+        }
+        var cancelled = Set<UUID>()
+        for start in stride(from: 0, to: sourceIDs.count, by: 100) {
+            let batch = Array(sourceIDs[start..<min(start + 100, sourceIDs.count)])
+            let rows: [DraftStatus] = try await client.from("social_workout_draft_lobbies")
+                .select("source_workout_id,owner_id,partner_id,cancelled_at")
+                .in("source_workout_id", values: batch).execute().value
+            guard currentUserID == owner, !Task.isCancelled else { throw CancellationError() }
+            for row in rows where row.cancelledAt != nil &&
+                Set([row.ownerID, row.partnerID]) == Set([owner, friendID]) && batch.contains(row.sourceID) {
+                cancelled.insert(row.sourceID)
+            }
+        }
+        return cancelled
+    }
+
     func loadFriendProfile(_ userID: UUID) async throws -> SocialFriendProfile {
         guard let owner = currentUserID else { throw SocialServiceError.notAuthenticated }
-        async let rawCardTask: SocialProfileCard = client
+        async let rawCardTask: [SocialProfileCard] = client
             .from("social_profile_cards")
             .select()
             .eq("user_id", value: userID)
-            .single()
+            .limit(1)
             .execute()
             .value
 
@@ -461,17 +491,17 @@ final class SupabaseSocialService: Sendable {
             .execute()
             .value
 
-        let (rawCard, detailRows) = try await (
-            rawCardTask,
-            detailRowsTask
-        )
+        let rawCards = try await rawCardTask
+        guard let rawCard = rawCards.first else { throw SocialServiceError.profileUnavailable }
+        let detailRows = (try? await detailRowsTask) ?? []
 
         guard currentUserID == owner, !Task.isCancelled, rawCard.userID == userID else { throw CancellationError() }
         // A blocked user's directory identity can still be available to the
         // blocker for the unblock screen, but never for a visited profile.
         let ownBlocks: [BackendBlockRecord] = try await client.from("user_blocks").select()
             .eq("blocker_id", value: owner).eq("blocked_id", value: userID).execute().value
-        guard currentUserID == owner, !Task.isCancelled, ownBlocks.isEmpty else { throw CancellationError() }
+        guard currentUserID == owner, !Task.isCancelled else { throw CancellationError() }
+        guard ownBlocks.isEmpty else { throw SocialServiceError.profileUnavailable }
         var mutual = false
         if owner != userID, rawCard.profileVisibility == "friends" {
             async let outgoing: [SocialFollowRecord] = client.from("profile_follows").select()
@@ -571,25 +601,16 @@ final class SupabaseSocialService: Sendable {
             .execute()
             .value
 
-        let (
-            focusRows,
-            presenceRows,
-            performanceRows,
-            trophyRows,
-            gearRows,
-            workoutMedia,
-            loadedActivities,
-            publicPets, publicClubs
-        ) = try await (
-            focusRowsTask,
-            presenceRowsTask,
-            performanceRowsTask,
-            trophyRowsTask,
-            gearRowsTask,
-            workoutMediaTask,
-            activitiesTask,
-            publicPetsTask, publicClubsTask
-        )
+        // Optional sections remain independently authorized by RLS.
+        let focusRows = (try? await focusRowsTask) ?? []
+        let presenceRows = (try? await presenceRowsTask) ?? []
+        let performanceRows = await performanceRowsTask
+        let trophyRows = (try? await trophyRowsTask) ?? []
+        let gearRows = (try? await gearRowsTask) ?? []
+        let workoutMedia = (try? await workoutMediaTask) ?? []
+        let loadedActivities = (try? await activitiesTask) ?? []
+        let publicPets = (try? await publicPetsTask) ?? []
+        let publicClubs = await publicClubsTask
 
         // Do not load reactions/comments from every athlete in Community.
         // Only records for activities the viewer can already read.
@@ -617,7 +638,8 @@ final class SupabaseSocialService: Sendable {
                 .limit(400)
                 .execute()
                 .value
-            (reactions, comments) = try await (scopedReactions, scopedComments)
+            reactions = (try? await scopedReactions) ?? []
+            comments = (try? await scopedComments) ?? []
         }
 
         guard currentUserID == owner, !Task.isCancelled else { throw CancellationError() }
@@ -1939,12 +1961,15 @@ final class SupabaseSocialService: Sendable {
 enum SocialServiceError: LocalizedError {
     case notAuthenticated
     case invalidFriendRequestState
+    case profileUnavailable
     case invalidWorkoutMedia(String)
 
     var errorDescription: String? {
         switch self {
         case .notAuthenticated:
             return "Sign in to use ATHLTH social features."
+        case .profileUnavailable:
+            return "Profile unavailable."
         case .invalidFriendRequestState:
             return "That friend request action is not available."
         case .invalidWorkoutMedia(let message):

@@ -10,6 +10,22 @@ final class ATHLTHDirectMessageDeliveryTests: XCTestCase {
             shareVersion: 1, sourceObjectID: nil, sourceOwnerID: nil)
     }
 
+    func testAuthoritativeCancellationOverridesAcceptedInvitation() {
+        let past = Date(timeIntervalSince1970: 100)
+        let now = Date(timeIntervalSince1970: 200)
+        typealias State = PlannedWorkoutInvitationPresentationState
+        XCTAssertEqual(State.resolve(start: past, decision: .accepted, organizerCancelled: false,
+            snapshotCancelled: true, now: now), .cancelled)
+        XCTAssertEqual(State.resolve(start: past, decision: .accepted, organizerCancelled: false,
+            roomPhase: .cancelled, now: now), .cancelled)
+        XCTAssertEqual(State.resolve(start: past, decision: .accepted, organizerCancelled: false,
+            roomPhase: .completed, now: now), .accepted)
+        XCTAssertEqual(State.resolve(start: past, decision: .accepted, organizerCancelled: false,
+            now: now), .accepted)
+        XCTAssertFalse(State.resolve(start: past, decision: .accepted, organizerCancelled: false,
+            roomPhase: .cancelled, now: now).canRespond)
+    }
+
     func testExplicitRetryIDIsEncodedInInsert() throws {
         let id = UUID()
         let insert = message(id: id)

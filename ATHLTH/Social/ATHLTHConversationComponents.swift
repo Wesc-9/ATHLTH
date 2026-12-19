@@ -92,6 +92,7 @@ struct ATHLTHConversationHero<
     private let trailing: Trailing
 
     private let heroHeight: CGFloat
+    private let identityTopSpacing: CGFloat
 
     init(
         title: String,
@@ -99,6 +100,7 @@ struct ATHLTHConversationHero<
         backgroundAsset: String? = nil,
         solidBackground: Color? = nil,
         heroHeight: CGFloat = 252,
+        identityTopSpacing: CGFloat = 10,
         onBack: @escaping () -> Void,
         onProfileTap: (() -> Void)? = nil,
         @ViewBuilder avatar: () -> Avatar,
@@ -109,6 +111,7 @@ struct ATHLTHConversationHero<
         self.backgroundAsset = backgroundAsset
         self.solidBackground = solidBackground
         self.heroHeight = heroHeight
+        self.identityTopSpacing = identityTopSpacing
         self.onBack = onBack
         self.onProfileTap = onProfileTap
         self.avatar = avatar()
@@ -209,19 +212,9 @@ struct ATHLTHConversationHero<
                             width: 42,
                             height: 42
                         )
-                        .background(
-                            solidBackground == nil ? Color.black.opacity(0.18) : ATHLTHTheme.card,
-                            in: Circle()
-                        )
-                        .background(.ultraThinMaterial, in: Circle())
-                        .overlay {
-                            Circle()
-                                .stroke(
-                                    solidBackground == nil ? Color.white.opacity(0.30) : ATHLTHTheme.border,
-                                    lineWidth:
-                                        0.8
-                                )
-                        }
+                        .athlthConversationGloss(in: Circle(),
+                            tint: solidBackground == nil ? ATHLTHTheme.accentDeep : ATHLTHTheme.card,
+                            dark: solidBackground == nil)
                     }
                     .buttonStyle(.plain)
 
@@ -305,7 +298,7 @@ struct ATHLTHConversationHero<
                 // remains full bleed all the way to the top edge.
                 .padding(
                     .top,
-                    safeTop + 10
+                    safeTop + identityTopSpacing
                 )
             }
             .frame(
@@ -320,6 +313,27 @@ struct ATHLTHConversationHero<
 }
 
 extension View {
+    /// A glass-like static highlight rather than live backdrop blur.
+    func athlthConversationGloss<S: InsettableShape>(in shape: S, tint: Color = ATHLTHTheme.card, dark: Bool = false) -> some View {
+        self
+            .background {
+                shape.fill(tint)
+                    .overlay {
+                        shape.fill(LinearGradient(colors: [
+                            Color.white.opacity(dark ? 0.20 : 0.88),
+                            Color.white.opacity(dark ? 0.06 : 0.20),
+                            Color.black.opacity(dark ? 0.20 : 0.035)
+                        ], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    }
+            }
+            .overlay {
+                shape.strokeBorder(LinearGradient(colors: [
+                    Color.white.opacity(dark ? 0.40 : 0.95),
+                    ATHLTHTheme.border.opacity(dark ? 0.35 : 0.92)
+                ], startPoint: .top, endPoint: .bottom), lineWidth: 0.8)
+            }
+    }
+
     func athlthConversationPanelChrome()
         -> some View {
         self

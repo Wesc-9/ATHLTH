@@ -219,9 +219,11 @@ enum PlannedWorkoutInvitationPresentationState: Equatable {
         start: Date?,
         decision: PlannedWorkoutInviteDecision?,
         organizerCancelled: Bool,
+        snapshotCancelled: Bool = false,
+        roomPhase: SocialWorkoutExecutionPhase? = nil,
         now: Date = Date()
     ) -> Self {
-        if organizerCancelled { return .cancelled }
+        if organizerCancelled || snapshotCancelled || roomPhase == .cancelled { return .cancelled }
         switch decision {
         case .accepted: return .accepted
         case .declined: return .declined

@@ -1302,29 +1302,51 @@ final class SocialStore: ObservableObject {
         }
     }
 
-    func loadFriendProfile(
-        _ userID: UUID
-    ) async -> SocialFriendProfile? {
-        guard let owner = currentUserID else { return nil }
+    enum FriendProfileLoadResult {
+        case loaded(SocialFriendProfile)
+        case unavailable
+        case retry
+    }
+
+    func loadFriendProfile(_ userID: UUID) async -> SocialFriendProfile? {
+        if case let .loaded(profile) = await loadFriendProfileResult(userID) { return profile }
+        return nil
+    }
+
+    func loadFriendProfileResult(_ userID: UUID) async -> FriendProfileLoadResult {
+        guard let owner = currentUserID else { return .unavailable }
         prepareSocialAccount(owner)
-        guard let scope = workoutLobbyRefreshScope, !socialBlockedIDs.contains(userID) else { return nil }
-        let revision = socialRevision
-
-        // Remote profile sections are permission-bearing data. Revalidate on
-        // each visit rather than retaining a snapshot after privacy changes.
-        errorMessage = nil
-
-        do {
-            let profile = try await service.loadFriendProfile(userID)
-            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled),
-                  revision == socialRevision, !socialBlockedIDs.contains(userID) else { return nil }
-            return profile
-        } catch {
-            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled),
-                  revision == socialRevision else { return nil }
-            errorMessage = error.localizedDescription
-            return nil
+        guard let scope = workoutLobbyRefreshScope, !socialBlockedIDs.contains(userID) else { return .unavailable }
+        for _ in 0..<2 {
+            let revision = socialRevision
+            do {
+                let profile = try await service.loadFriendProfile(userID)
+                guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled),
+                      !socialBlockedIDs.contains(userID) else { return .retry }
+                if revision != socialRevision { continue }
+                return .loaded(profile)
+            } catch {
+                guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled),
+                      !socialBlockedIDs.contains(userID) else { return .retry }
+                if revision != socialRevision { continue }
+                if let serviceError = error as? SocialServiceError, case .profileUnavailable = serviceError {
+                    return .unavailable
+                }
+                return .retry
+            }
         }
+        return .retry
+    }
+
+    func cancelledSharedWorkoutIDs(_ sourceIDs: [UUID], friendID: UUID) async throws -> Set<UUID> {
+        guard let owner = currentUserID, !socialBlockedIDs.contains(friendID) else { return [] }
+        prepareSocialAccount(owner)
+        guard let scope = workoutLobbyRefreshScope else { return [] }
+        let revision = socialRevision
+        let result = try await service.cancelledSharedWorkoutIDs(sourceIDs, friendID: friendID)
+        guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled),
+              revision == socialRevision, !socialBlockedIDs.contains(friendID) else { throw CancellationError() }
+        return result
     }
 
     func loadFollowOverview(
