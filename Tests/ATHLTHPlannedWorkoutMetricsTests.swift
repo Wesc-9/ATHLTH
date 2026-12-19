@@ -689,4 +689,32 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
         }
     }
 
+    func testNewExercisesDefaultByActivityWithoutOverwritingExplicitVenue() {
+        var strength = makeRunBlock()
+        strength.kind = .exercise
+        strength.title = "Squat"
+        strength.repetitions = 10
+        let run = makeRunBlock(seconds: 300)
+        var treadmill = run
+        treadmill.exerciseSlug = "treadmill-running"
+        var route = run
+        route.routeID = UUID()
+        route.distanceMeters = 4_364
+        route.isIndoor = true
+        let pause = rest(seconds: 30)
+        let defaults = [strength, run, treadmill, route, pause].map(ATHLTHPlannedWorkoutMetrics.newExerciseEnvironment)
+        XCTAssertEqual(defaults[0].isIndoor, true)
+        XCTAssertEqual(defaults[1].isIndoor, false)
+        XCTAssertEqual(defaults[2].isIndoor, true)
+        XCTAssertEqual(defaults[3].isIndoor, false)
+        XCTAssertEqual(defaults[3].routeID, route.routeID)
+        XCTAssertEqual(defaults[3].distanceMeters, 4_364)
+        XCTAssertEqual(defaults[4], pause)
+        strength.isIndoor = false
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.newExerciseEnvironment(strength), strength)
+        var indoorRun = run
+        indoorRun.isIndoor = true
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.newExerciseEnvironment(indoorRun), indoorRun)
+    }
+
 }
