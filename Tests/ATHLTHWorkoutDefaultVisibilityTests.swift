@@ -11,35 +11,43 @@ final class ATHLTHWorkoutDefaultVisibilityTests: XCTestCase {
         return defaults
     }
 
-    func testNewWorkoutVisibilityDefaultsToPublicWithoutEnablingAutoPublish() {
+    func testNewWorkoutVisibilityDefaultsToFriendsWithoutPublishingBeforeSave() {
         let defaults = freshDefaults()
         let settings = AppSettingsStore(defaults: defaults)
 
-        XCTAssertEqual(settings.defaultActivityVisibility, .publicProfile)
+        XCTAssertEqual(settings.defaultActivityVisibility, .friends)
         XCTAssertFalse(settings.autoPublishCompletedWorkouts)
         XCTAssertEqual(
             defaults.string(forKey: "settings.defaultActivityVisibility"),
-            ProfileVisibility.publicProfile.rawValue
+            ProfileVisibility.friends.rawValue
         )
     }
 
-    func testOneTimeMigrationMovesLegacyFriendsDefaultToPublic() {
+    func testStoredAudienceIsPreservedWithoutWidening() {
         let defaults = freshDefaults()
-        defaults.set(
-            ProfileVisibility.friends.rawValue,
-            forKey: "settings.defaultActivityVisibility"
-        )
+        defaults.set(ProfileVisibility.friends.rawValue, forKey: "settings.defaultActivityVisibility")
+        let settings = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(settings.defaultActivityVisibility, .friends)
+        settings.defaultActivityVisibility = .publicProfile
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).defaultActivityVisibility, .publicProfile)
+    }
 
-        let migrated = AppSettingsStore(defaults: defaults)
-        XCTAssertEqual(migrated.defaultActivityVisibility, .publicProfile)
-        XCTAssertTrue(defaults.bool(
-            forKey: "settings.workoutsPublicByDefault.v207"
-        ))
-
-        // New preferences are respected after migration, not reset on launch.
-        migrated.defaultActivityVisibility = .friends
-        let reloaded = AppSettingsStore(defaults: defaults)
-        XCTAssertEqual(reloaded.defaultActivityVisibility, .friends)
+    func testNewCompletionReviewDefaultsToFriendsExceptExplicitPrivacyChoices() {
+        func audience(_ configured: ProfileVisibility = .friends,
+                      _ profile: ProfileVisibility = .publicProfile,
+                      _ choice: Bool? = nil,
+                      _ new: Bool = true) -> ProfileVisibility {
+            FriendFeedSharingPreference.reviewVisibility(
+                configured: configured, profile: profile,
+                explicitChoice: choice, isNewCompletion: new)
+        }
+        XCTAssertEqual(audience(), .friends)
+        XCTAssertEqual(audience(.publicProfile), .friends)
+        XCTAssertEqual(audience(.privateOnly), .privateOnly)
+        XCTAssertEqual(audience(.friends, .privateOnly), .privateOnly)
+        XCTAssertEqual(audience(.friends, .publicProfile, false), .privateOnly)
+        XCTAssertEqual(audience(.friends, .publicProfile, true), .friends)
+        XCTAssertEqual(audience(.friends, .publicProfile, nil, false), .privateOnly)
     }
 
     func testExplicitPrivateChoiceIsNotMadePublic() {
@@ -61,7 +69,7 @@ final class ATHLTHWorkoutDefaultVisibilityTests: XCTestCase {
         )
         let settings = AppSettingsStore(defaults: defaults)
         XCTAssertEqual(settings.profileVisibility, .privateOnly)
-        XCTAssertEqual(settings.defaultActivityVisibility, .publicProfile)
+        XCTAssertEqual(settings.defaultActivityVisibility, .friends)
         XCTAssertFalse(settings.autoPublishCompletedWorkouts)
     }
 }
