@@ -1493,7 +1493,7 @@ struct ATHLTHHomeView: View {
 
     var body: some View {
         NavigationStack {
-            ATHLTHHomeScrollingLayout {
+            ATHLTHHomeScrollingLayout(onRefresh: refreshHomeDashboard) {
                 ZStack(alignment: .topTrailing) {
                     let activeAction = homeActiveActionTitle
                     let displayed = activeAction == nil ? homeTodayPlanWorkout : nil
@@ -1583,21 +1583,7 @@ struct ATHLTHHomeView: View {
                         .padding(.leading, 16)
                         .padding(.top, 60)
                     }
-                    .overlay(alignment: .topTrailing) {
-                        Button {
-                            Task { await refreshHomeDashboard() }
-                        } label: {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 19, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .frame(width: 44, height: 44)
-                                .background(Color.black.opacity(0.27), in: Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(ATHLTHLocalization.choose(english: "Refresh Home", norwegian: "Oppdater Hjem"))
-                        .padding(.trailing, 16)
-                        .padding(.top, 60)
-                    }
+
 
                 }
             } content: {
@@ -1664,7 +1650,7 @@ struct ATHLTHHomeView: View {
                     HomePersonalRecentActivitySection()
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 14)
+                // The compact pull-refresh strip provides the top spacing.
                 // Let Home's scrolling sheet continue underneath the floating
                 // tab bar instead of ending in a fixed gray bottom rectangle.
                 // Extra inset keeps the final card reachable above the bar.
