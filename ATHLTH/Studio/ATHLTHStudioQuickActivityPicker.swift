@@ -231,8 +231,9 @@ struct ATHLTHStudioTrainLandingView: View {
 
     private var toolsSection: some View {
         LazyVGrid(columns: columns(maximum: 5, minimum: dynamicTypeSize.isAccessibilitySize ? 200 : 125), spacing: 12) {
-            tool("Ghost Race", "flag.checkered", action: onGhost)
             tool(tr("Competition", "Konkurranse"), "trophy", action: onCompetition)
+            tool("Ghost Race", "flag.checkered", action: onGhost)
+                .accessibilityIdentifier("athlth-train-ghost-race-entry")
             tool(tr("From library", "Fra bibliotek"), "book", action: onLibrary)
             tool(tr("Plan workout", "Planlegg økt"), "calendar.badge.plus", action: onPlan)
             tool(tr("Custom", "Egendefinert"), "figure.mixed.cardio", action: onCustom)

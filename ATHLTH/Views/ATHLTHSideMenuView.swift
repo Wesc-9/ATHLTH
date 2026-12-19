@@ -280,6 +280,7 @@ struct ATHLTHSideMenuView: View {
         case .trainingLibrary: item = ("Library", "Bibliotek", "books.vertical", "training-library-open")
         case .clubs: item = ("Club", "Klubb", "person.3", "clubs")
         case .arena: item = ("Competition", "Konkurranse", "trophy", "competition")
+        case .ghostRace: item = ("Ghost Race", "Ghost Race", "flag.checkered", "ghost-race")
         default: item = ("", "", "circle", destination.rawValue)
         }
         let count = destination == .notifications ? badges.notifications :

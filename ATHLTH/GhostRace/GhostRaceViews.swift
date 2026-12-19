@@ -3975,6 +3975,7 @@ struct ATHLTHGhostRuntimeObserver: View {
 
 struct ATHLTHSoloGhostSetupView: View {
     var onStarted: () -> Void
+    var showsCloseButton = true
     @EnvironmentObject private var session: AppSessionStore
     @State private var templates: [ATHLTHSoloGhostTemplate] = []
     @State private var routeTemplates: [ATHLTHRouteGhostTemplate] = []
@@ -4067,7 +4068,11 @@ struct ATHLTHSoloGhostSetupView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { reloadTemplates() }
         .onChange(of: session.profile.userID) { _, _ in reloadTemplates() }
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } } }
+        .toolbar {
+            if showsCloseButton {
+                ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } }
+            }
+        }
         .sheet(isPresented: $showingBuilder, onDismiss: {
             if createdRoute != nil { openCreatedRoute = true }
         }) {

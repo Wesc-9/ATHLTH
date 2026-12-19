@@ -5116,7 +5116,8 @@ struct ATHLTHTrainView: View {
         .navigationDestination(
             isPresented: $showingGhostHub
         ) {
-            ATHLTHCompetitionEntryView(openGhostInitially: true)
+            ATHLTHSoloGhostSetupView(onStarted: { showingGhostHub = false }, showsCloseButton: false)
+                .toolbar(.visible, for: .navigationBar)
         }
         .navigationDestination(
             isPresented: $showingTrainPlanWorkspace
@@ -7047,7 +7048,8 @@ struct ATHLTHTrainView: View {
             onQuickCycling: { startCyclingQuick() },
             onQuickCustom: { activity in startCustomQuick(as: activity) },
             onQuickFreeTraining: { startFreeTrainingQuick() },
-            onCompetition: { showingCompetitionHub = true }
+            onCompetition: { showingCompetitionHub = true },
+            onGhost: { showingGhostHub = true }
             )
             .onAppear {
                 recordTrainDashboardSmokeReadiness()

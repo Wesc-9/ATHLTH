@@ -109,6 +109,7 @@ struct ATHLTHTrainTodayPremiumView: View {
     let onQuickCustom: (CustomQuickWorkoutActivity) -> Void
     let onQuickFreeTraining: () -> Void
     let onCompetition: () -> Void
+    let onGhost: () -> Void
 
     @State private var quickActivityTapCounts: [String: Int] = [:]
     @State private var temporarilyFeaturedGoalID: UUID?
@@ -208,6 +209,8 @@ struct ATHLTHTrainTodayPremiumView: View {
             ATHLTHTrainDeferredContent { AnyView(quickTrainSection) }
             if diagnosticStage >= 4 {
                 ATHLTHTrainDeferredContent { AnyView(competitionSection) }
+                    .frame(maxWidth: .infinity)
+                ATHLTHTrainDeferredContent { AnyView(ghostRaceShortcut) }
                     .frame(maxWidth: .infinity)
                 ATHLTHTrainDeferredContent { AnyView(additionalWorkoutOptions) }
             }
@@ -1257,6 +1260,40 @@ struct ATHLTHTrainTodayPremiumView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("athlth-train-competition-entry")
+    }
+
+    private var ghostRaceShortcut: some View {
+        Button(action: onGhost) {
+            HStack(spacing: 13) {
+                Image(systemName: "flag.checkered")
+                    .font(.title2.weight(.medium))
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    .frame(width: 44, height: 44)
+                    .background(ATHLTHTrainDesign.paleGold.opacity(0.4),
+                                in: RoundedRectangle(cornerRadius: 12))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Ghost Race")
+                        .font(ATHLTHTrainDesign.cardTitle)
+                        .foregroundStyle(ink)
+                    Text(tr("Race a route, time or previous run.", "Løp mot en rute, måltid eller tidligere økt."))
+                        .font(.caption)
+                        .foregroundStyle(muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    .accessibilityHidden(true)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 79, alignment: .leading)
+            .athlthTrainEditorialCard()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("athlth-train-ghost-race-entry")
     }
 
     @inline(never)

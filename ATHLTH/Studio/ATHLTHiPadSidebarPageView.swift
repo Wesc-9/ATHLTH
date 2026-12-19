@@ -120,7 +120,7 @@ struct ATHLTHiPadSidebarPageView: View {
         case .arena:
             ATHLTHCompetitionEntryView(usesStudioHubLayout: true)
         case .ghostRace:
-            ATHLTHCompetitionEntryView(openGhostInitially: true)
+            ATHLTHSoloGhostSetupView(onStarted: onBack, showsCloseButton: false)
         case .profile:
             ATHLTHProfileView()
         case .clubs:

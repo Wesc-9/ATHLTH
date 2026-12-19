@@ -1143,6 +1143,13 @@ struct ATHLTHiPadStudioRootView: View {
             .keyboardShortcut("7", modifiers: [.command])
 
             sidebarAction(
+                "Ghost Race",
+                symbol: "flag.checkered",
+                selected: sidebarPage == .ghostRace
+            ) { openSidebarPage(.ghostRace) }
+            .accessibilityIdentifier("athlth-ipad-sidebar-ghost-race")
+
+            sidebarAction(
                 ATHLTHLocalization.choose(english: "Clubs", norwegian: "Klubber"),
                 symbol: "person.3",
                 selected: sidebarPage == .clubs
