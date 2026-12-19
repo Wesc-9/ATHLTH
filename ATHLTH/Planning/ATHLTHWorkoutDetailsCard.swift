@@ -8,6 +8,7 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
     let activityTitle: String
     let symbol: String
     var routeArtwork: TrainingRoute? = nil
+    var showsActivityArtwork = true
     var name: Binding<String>? = nil
     var scheduledAt: Binding<Date>? = nil
     var namePlaceholder: String? = nil
@@ -21,6 +22,7 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
         activityTitle: String,
         symbol: String,
         routeArtwork: TrainingRoute? = nil,
+        showsActivityArtwork: Bool = true,
         name: Binding<String>? = nil,
         scheduledAt: Binding<Date>? = nil,
         namePlaceholder: String? = nil,
@@ -32,6 +34,7 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
         self.activityTitle = activityTitle
         self.symbol = symbol
         self.routeArtwork = routeArtwork
+        self.showsActivityArtwork = showsActivityArtwork
         self.name = name
         self.scheduledAt = scheduledAt
         self.namePlaceholder = namePlaceholder
@@ -64,7 +67,7 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
             HStack(alignment: .top, spacing: 9) {
                 if let routeArtwork {
                     ATHLTHWorkoutRouteThumbnail(route: routeArtwork, size: 44)
-                } else {
+                } else if showsActivityArtwork {
                 Image(systemName: symbol)
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTheme.primaryText)
