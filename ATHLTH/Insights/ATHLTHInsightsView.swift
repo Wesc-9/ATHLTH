@@ -21,6 +21,7 @@ struct ATHLTHInsightsView: View {
     @EnvironmentObject private var phone: IPhoneWorkoutStore
     @State private var recordingProjection = ATHLTHRecordedWorkoutProjection()
     @State private var trainingWeekReview: ATHLTHTrainingWeekReview.Snapshot?
+    @State private var recordedSummary = ATHLTHInsightsRecordedSummary()
     @EnvironmentObject private var session: AppSessionStore
     #if ATHLTH_GARMIN_PERSONAL && DEBUG
     @ObservedObject private var garminStore = GarminPersonalLocalStore.shared
@@ -37,7 +38,6 @@ struct ATHLTHInsightsView: View {
     @State private var showingReadinessExplanation = false
     @State private var recoverySnapshot = RecoveryTrendSnapshot.empty
     @State private var reports: [ATHLTHPeriodReport] = []
-    @State private var trainingDays: [ATHLTHInsightsTrainingDay] = []
     @State private var muscleSummary: ATHLTHInsightsMuscleSummary = .empty
     @State private var motionInsight: ATHLTHMotionHistoryInsight?
     @State private var muscleRecoveryStatuses: [MuscleRecoveryStatus] = []
@@ -178,7 +178,7 @@ struct ATHLTHInsightsView: View {
                 lastInsightsWorkouts = nil
                 reports = []
                 trainingWeekReview = nil
-                trainingDays = []
+                recordedSummary = .init()
                 muscleSummary = .empty
                 motionInsight = nil
                 muscleRecoveryStatuses = []
@@ -240,6 +240,7 @@ struct ATHLTHInsightsView: View {
             .onReceive(NotificationCenter.default.publisher(for: .athlthTrainingDataDidChange)) { notification in
                 guard isActive, notification.object as? UUID == session.profile.userID else { return }
                 refreshRecoveryHistory()
+                updateWorkoutProjection(health.workouts)
                 refreshMuscleRecovery(strength.workoutHistory)
                 scheduleRecoverySignalsRefresh()
             }
@@ -308,10 +309,10 @@ struct ATHLTHInsightsView: View {
                     if selectedSection == .overview && wide {
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], alignment: .leading, spacing: 16) {
                             readinessOverviewCard
+                            if !cachedPersonalFindings.isEmpty { personalInsightsHighlights }
                             muscleRecoveryCard
                             ATHLTHInsightsDailyRhythmCard()
                             ATHLTHInsightsSleepStagesCard()
-                            personalInsightsHighlights
                             ATHLTHInsightsHealthLibraryEntry()
                         }
                     } else {
@@ -350,13 +351,10 @@ struct ATHLTHInsightsView: View {
         defer { ATHLTHPerformance.end("InsightsWorkoutDerivedData", id: signpost) }
         let updated = InsightsSessionBaselines.calculate(workouts: workouts, at: now)
         if sessionBaselines != updated { sessionBaselines = updated }
-        let start = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now)) ?? now
-        trainingDays = ATHLTHInsightsTrainingDay.make(
-            from: WorkoutSummary.completedHistory(workouts, from: start, through: now), at: now
-        )
         reports = workouts.isEmpty && !(health.hasRequestedAuthorization && health.healthDataAvailable)
             ? [] : ATHLTHPeriodReport.completedPeriods(workouts, now: now, calendar: calendar)
         trainingWeekReview = ATHLTHTrainingWeekReview.calculate(workouts, now: now, calendar: calendar)
+        recordedSummary = ATHLTHInsightsRecordedSummary.calculate(workouts, now: now, calendar: calendar)
     }
 
     private func updateMuscleProjection(_ history: [StrengthWorkoutLog]) {
@@ -448,18 +446,18 @@ struct ATHLTHInsightsView: View {
     private var overviewSection: some View {
         Group {
             readinessOverviewCard
-            ATHLTHInsightsDailyRhythmCard()
+            if !cachedPersonalFindings.isEmpty { personalInsightsHighlights }
             muscleRecoveryCard
+            ATHLTHInsightsDailyRhythmCard()
             ATHLTHInsightsSleepStagesCard()
-            personalInsightsHighlights
             ATHLTHInsightsHealthLibraryEntry()
         }
     }
     private var trainingSection: some View {
         Group {
             ATHLTHInsightsTrainingSignalsCard(
-                trainingLoad: recoverySnapshot.trainingLoad,
-                trainingDays: trainingDays, reports: reports, weekReview: trainingWeekReview
+                reports: reports, weekReview: trainingWeekReview,
+                recordedSummary: session.signedIn ? recordedSummary : .init()
             )
             if session.signedIn, let motionInsight { motionInsightCard(motionInsight) }
             recoveryHistoryCard
@@ -565,6 +563,7 @@ struct ATHLTHInsightsView: View {
     private var developmentSection: some View {
         Group {
             whatChangedCard
+            if session.signedIn { recordedHighlightsCard }
             personalInsightsLibrary
             ATHLTHInsightsDailyCheckInCard(store: checkInStore) {
                 showingCheckIn = true
@@ -582,6 +581,62 @@ struct ATHLTHInsightsView: View {
             }
             whatIfCard
         }
+    }
+
+    private var recordedHighlightsCard: some View {
+        insightsPaper {
+            Label(tr("Personal records", "Personlige rekorder"), systemImage: "rosette")
+                .font(ATHLTHTrainDesign.cardTitle)
+                .foregroundStyle(ATHLTHInsightsStyle.ink)
+            if let run = recordedSummary.longestRun, let distance = run.distanceMeters {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(tr("Longest recorded run", "Lengste registrerte løp"))
+                            .font(.caption).foregroundStyle(ATHLTHInsightsStyle.muted)
+                        Text((distance / 1000).formatted(.number.precision(.fractionLength(2))) + " km")
+                            .font(.title2.weight(.semibold)).monospacedDigit()
+                        Text(run.startDate.formatted(date: .abbreviated, time: .omitted))
+                            .font(.caption2).foregroundStyle(ATHLTHInsightsStyle.muted)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "figure.run").font(.title2)
+                        .foregroundStyle(ATHLTHInsightsStyle.accent).accessibilityHidden(true)
+                }
+            }
+            if let workout = recordedSummary.longestWorkout {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(tr("Longest recorded workout", "Lengste registrerte økt"))
+                            .font(.caption).foregroundStyle(ATHLTHInsightsStyle.muted)
+                        Text(formatDuration(workout.duration))
+                            .font(.title2.weight(.semibold)).monospacedDigit()
+                        Text(workout.startDate.formatted(date: .abbreviated, time: .omitted))
+                            .font(.caption2).foregroundStyle(ATHLTHInsightsStyle.muted)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "timer").font(.title2)
+                        .foregroundStyle(ATHLTHInsightsStyle.accent).accessibilityHidden(true)
+                }
+            }
+            if !recordedSummary.hasRecordedHistory {
+                Text(tr("No recorded workouts yet.", "Ingen registrerte økter ennå."))
+                    .font(.subheadline).foregroundStyle(ATHLTHInsightsStyle.muted)
+            }
+            NavigationLink {
+                PerformanceStatsView(stats: nil)
+            } label: {
+                HStack {
+                    Text(tr("All records and progress", "Alle rekorder og prestasjoner"))
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHInsightsStyle.accent)
+                .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+        }
+        .foregroundStyle(ATHLTHInsightsStyle.ink)
     }
 
     /// All observations are compared locally. No health data is sent to
@@ -671,7 +726,7 @@ struct ATHLTHInsightsView: View {
     private var personalInsightsHighlights: some View {
         ATHLTHPersonalInsightsView(
             findings: cachedPersonalFindings,
-            maxVisible: 2,
+            maxVisible: 1,
             onShowAll: {
                 selectedSection = .development
             },
@@ -872,6 +927,14 @@ struct ATHLTHInsightsView: View {
             }
             if isActive, let selection = ATHLTHTodayWorkoutSelection.next(session: session, health: health, strength: strength) {
                 todayWorkoutLink(selection)
+            } else if isActive {
+                Button { onSelectTab(1) } label: {
+                    Label(tr("See training options", "Se treningsmulighetene"), systemImage: "arrow.right")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
             }
             if garminReading(.sleep) != nil || garminReading(.restingHeartRate) != nil || garminReading(.hrv) != nil {
                 Text(tr("Garmin measurements are displayed here. Measured recovery still uses the Apple Health baseline.",
@@ -982,8 +1045,8 @@ struct ATHLTHInsightsView: View {
 
                         Text(
                             health.hasRequestedAuthorization
-                                ? "Your recent 28-day pattern is broadly similar to the previous period, or there is not enough comparable data yet."
-                                : "Connect Apple Health to let ATHLTH compare your training and health trends."
+                                ? tr("Your recent pattern is similar, or there is not enough comparable data yet.", "Mønsteret er stabilt, eller det er foreløpig for lite sammenlignbare data.")
+                                : tr("Connect Apple Health to compare your trends.", "Koble til Apple Helse for å sammenligne utviklingen.")
                         )
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -1212,14 +1275,14 @@ struct ATHLTHInsightsView: View {
         icon: String,
         tint: Color
     ) {
-        guard let percent,
+        guard let percent, percent.isFinite,
               abs(percent) >= threshold
         else {
             return
         }
 
         let direction = percent >= 0 ? "up" : "down"
-        let title = "\(noun): \(percent >= 0 ? tr("økt", "økt") : tr("reduced", "redusert")) \(Int(abs(percent).rounded())) %"
+        let title = "\(noun): \(percent >= 0 ? tr("increased", "økt") : tr("reduced", "redusert")) \(Int(abs(percent).rounded())) %"
 
         items.append(
             InsightsChangeItem(

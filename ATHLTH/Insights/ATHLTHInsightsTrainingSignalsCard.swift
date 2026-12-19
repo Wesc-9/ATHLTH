@@ -41,14 +41,107 @@ struct ATHLTHInsightZoneDistribution: Equatable {
     }
 }
 
+/// Read-only, deduplicated workout projection, shared by the visible Insights cards.
+struct ATHLTHInsightsRecordedSummary: Equatable {
+    enum Category: String, CaseIterable, Identifiable {
+        case strength, running, walking, sports, other
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .strength: return ATHLTHLocalization.choose(english: "Strength", norwegian: "Styrke")
+            case .running: return ATHLTHLocalization.choose(english: "Running", norwegian: "Løping")
+            case .walking: return ATHLTHLocalization.choose(english: "Walking", norwegian: "Gåing")
+            case .sports: return ATHLTHLocalization.choose(english: "Sports", norwegian: "Idrett")
+            case .other: return ATHLTHLocalization.choose(english: "Other", norwegian: "Annet")
+            }
+        }
+        var icon: String {
+            switch self {
+            case .strength: return "dumbbell.fill"
+            case .running: return "figure.run"
+            case .walking: return "figure.walk"
+            case .sports: return "sportscourt.fill"
+            case .other: return "figure.mixed.cardio"
+            }
+        }
+        static func classify(_ workout: WorkoutSummary) -> Self {
+            if workout.isSports { return .sports }
+            switch workout.activity {
+            case .strength, .coreTraining: return .strength
+            case .running: return .running
+            case .walking, .hiking: return .walking
+            default: return .other
+            }
+        }
+    }
+    struct Entry: Identifiable, Equatable {
+        let category: Category
+        let seconds: Double
+        let sessions: Int
+        var id: Category { category }
+    }
+    var entries: [Entry] = []
+    var recentSeconds: Double = 0
+    var recentSessions = 0
+    var recentActiveDays = 0
+    var hasRecordedHistory = false
+    var longestRun: WorkoutSummary?
+    var longestWorkout: WorkoutSummary?
+    var totalSeconds: Double { entries.reduce(0) { $0 + $1.seconds } }
+    var weeklyRatio: Double? {
+        guard totalSeconds > 0 else { return nil }
+        let ratio = recentSeconds / (totalSeconds / 4)
+        return ratio.isFinite ? ratio : nil
+    }
+
+    static func calculate(_ workouts: [WorkoutSummary], now: Date, calendar: Calendar) -> Self {
+        let completed = WorkoutSummary.completedHistory(workouts, from: .distantPast, through: now)
+        let today = calendar.startOfDay(for: now)
+        let monthStart = calendar.date(byAdding: .day, value: -27, to: today) ?? today
+        let weekStart = calendar.date(byAdding: .day, value: -6, to: today) ?? today
+        var result = Self()
+        result.hasRecordedHistory = !completed.isEmpty
+        var days = Set<Date>()
+        var counts: [Category: Int] = [:]
+        var seconds: [Category: Double] = [:]
+        for workout in completed {
+            if result.longestWorkout.map({ workout.duration > $0.duration }) ?? true {
+                result.longestWorkout = workout
+            }
+            if Category.classify(workout) == .running, let distance = workout.distanceMeters,
+               distance.isFinite, distance > 0,
+               result.longestRun.map({ distance > ($0.distanceMeters ?? 0) }) ?? true {
+                result.longestRun = workout
+            }
+            guard workout.startDate >= monthStart else { continue }
+            let category = Category.classify(workout)
+            counts[category, default: 0] += 1
+            seconds[category, default: 0] += workout.duration
+            if workout.startDate >= weekStart {
+                result.recentSeconds += workout.duration
+                result.recentSessions += 1
+                days.insert(calendar.startOfDay(for: workout.startDate))
+            }
+        }
+        result.recentActiveDays = days.count
+        result.entries = Category.allCases.compactMap { category in
+            guard let duration = seconds[category], duration > 0 else { return nil }
+            return Entry(category: category, seconds: duration, sessions: counts[category, default: 0])
+        }
+        return result
+    }
+}
+
 /// Advanced, training-specific Insights. All colors and surfaces are reused
 /// from ATHLTHInsightsStyle; no global theme or Overview changes are made.
 struct ATHLTHInsightsTrainingSignalsCard: View {
-    let trainingLoad: RecoveryTrainingLoadSummary
-    let trainingDays: [ATHLTHInsightsTrainingDay]
     let reports: [ATHLTHPeriodReport]
     var weekReview: ATHLTHTrainingWeekReview.Snapshot? = nil
+    let recordedSummary: ATHLTHInsightsRecordedSummary
     @State private var showMonth = false
+    @State private var showingLoadExplanation = false
+    @State private var measuredSignalsKey: String?
+    @State private var recoverySignalsKey: String?
 
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var session: AppSessionStore
@@ -64,15 +157,11 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
     }
 
-    private var count: Int { trainingDays.reduce(0) { $0 + $1.sessions } }
-    private var activeDays: Int { trainingDays.filter { $0.sessions > 0 }.count }
-    private var restDays: Int { max(0, trainingDays.count - activeDays) }
+    private var count: Int { recordedSummary.recentSessions }
+    private var restDays: Int { max(0, 7 - recordedSummary.recentActiveDays) }
 
     private var loadPercent: Double? {
-        guard health.hasRequestedAuthorization, health.healthDataAvailable,
-              let reference = trainingLoad.chronicWeeklyAverageMinutes,
-              reference > 0 else { return nil }
-        return (trainingLoad.acuteMinutes / reference - 1) * 100
+        recordedSummary.weeklyRatio.map { ($0 - 1) * 100 }
     }
 
     private func percentLabel(_ value: Double) -> String {
@@ -90,18 +179,19 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
     }
 
     private var primaryLoadText: String {
-        guard health.hasRequestedAuthorization,
-              health.healthDataAvailable else { return "—" }
-        return durationLabel(trainingLoad.acuteMinutes)
+        recordedSummary.hasRecordedHistory ? durationLabel(recordedSummary.recentSeconds / 60) : "—"
     }
 
     private var relativeLoadText: String {
-        guard health.hasRequestedAuthorization, health.healthDataAvailable,
-              let ratio = trainingLoad.ratio,
-              ratio.isFinite else { return "—" }
-        return ratio.formatted(
-            .number.precision(.fractionLength(2))
-        ) + "×"
+        guard let ratio = recordedSummary.weeklyRatio else { return "—" }
+        return ratio.formatted(.number.precision(.fractionLength(2))) + "×"
+    }
+
+    private var volumeStatus: String {
+        guard let change = loadPercent else { return tr("No comparison yet", "Ingen sammenligning ennå") }
+        if change >= 15 { return tr("Above four-week average", "Over fireukerssnittet") }
+        if change <= -25 { return tr("Below four-week average", "Under fireukerssnittet") }
+        return tr("Near four-week average", "Nær fireukerssnittet")
     }
 
     private var signalsRefreshKey: String {
@@ -111,12 +201,8 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
     }
 
     private var loadExplanation: String {
-        guard health.hasRequestedAuthorization,
-              health.healthDataAvailable else {
-            return tr(
-                "Connect Apple Health to view your training load.",
-                "Koble til Apple Helse for å se treningsbelastningen din."
-            )
+        guard recordedSummary.hasRecordedHistory else {
+            return tr("No completed workouts are available.", "Ingen fullførte økter er tilgjengelige.")
         }
         guard let change = loadPercent else {
             return tr(
@@ -194,11 +280,12 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        LazyVStack(alignment: .leading, spacing: 16) {
             // Training's first card sits directly over the cover artwork.
             // The old floating "Training signals" title repeated the tab name
             // and visually separated the load card from the image.
             loadCard
+            trainingMixCard
             if let report = reports.first(where: { $0.monthly == showMonth }) {
                 reportCard(report)
                 if !showMonth, let weekReview, weekReview.recordedWorkoutCount > 0 {
@@ -206,7 +293,9 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
                 }
             }
             qualityCard
+                .task(id: signalsRefreshKey) { await refreshMeasuredSignals() }
             responseCard
+                .task(id: signalsRefreshKey) { await refreshRecoveryMeasurement() }
             coachingCard
         }
         .onChange(of: session.profile.userID) { _, _ in
@@ -214,9 +303,8 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
             runs = []
             cachedRunComparison = nil
             recoveryDays = []
-        }
-        .task(id: signalsRefreshKey) {
-            await refreshMeasuredSignals()
+            measuredSignalsKey = nil
+            recoverySignalsKey = nil
         }
     }
 
@@ -231,31 +319,47 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
             Text(report.start.formatted(date: .abbreviated, time: .omitted) + " – " +
                  report.lastDay.formatted(date: .abbreviated, time: .omitted))
                 .font(.caption).foregroundStyle(ATHLTHInsightsStyle.muted)
-            if report.sessions == 0 {
-                Text(tr("No workouts recorded in this period.", "Ingen registrerte økter i perioden."))
-                    .font(.subheadline)
-            } else {
-                Text(durationLabel(report.minutes))
-                    .font(.title2.weight(.semibold).monospacedDigit())
-                let sessions = report.sessions == 1 ? tr("1 workout", "1 økt") :
-                    tr("\(report.sessions) workouts", "\(report.sessions) økter")
-                let days = report.days == 1 ? tr("1 active day", "1 aktiv dag") :
-                    tr("\(report.days) active days", "\(report.days) aktive dager")
-                Text(sessions + " · " + days).font(.subheadline)
-                if let delta = report.deltaMinutes {
-                    let period = report.monthly ? tr("the month before", "måneden før") :
-                        tr("the week before", "uken før")
-                    let difference = delta > 0
-                        ? tr("\(delta) min more than ", "\(delta) min mer enn ")
-                        : tr("\(-delta) min less than ", "\(-delta) min mindre enn ")
-                    Text(delta == 0 ? tr("Same training time as ", "Like lang treningstid som ") + period
-                                     : difference + period)
-                        .font(.subheadline.weight(.medium))
-                } else {
-                    Text(tr("No recorded time in the preceding period.",
-                            "Ingen registrert treningstid i perioden før."))
-                        .font(.caption).foregroundStyle(ATHLTHInsightsStyle.muted)
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(tr("Selected period", "Valgt periode")).font(.caption)
+                    Text(durationLabel(report.minutes)).font(.title2.weight(.semibold).monospacedDigit())
+                    Text(tr("\(report.sessions) workouts", "\(report.sessions) økter"))
+                        .font(.caption)
+                    Text(tr("\(report.days) active days", "\(report.days) aktive dager"))
+                        .font(.caption)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(tr("Previous period", "Perioden før")).font(.caption)
+                    Text(report.previousSessions > 0 ? durationLabel(report.previousMinutes) : "—")
+                        .font(.title2.weight(.semibold).monospacedDigit())
+                    Text(tr("\(report.previousSessions) workouts", "\(report.previousSessions) økter"))
+                        .font(.caption)
+                    if let start = report.previousStart, let end = report.previousLastDay {
+                        Text(start.formatted(date: .abbreviated, time: .omitted) + " – " +
+                             end.formatted(date: .abbreviated, time: .omitted))
+                            .font(.caption2)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if report.sessions == 0 {
+                Text(tr("No workouts recorded in the selected period.", "Ingen registrerte økter i valgt periode."))
+                    .font(.caption).foregroundStyle(ATHLTHInsightsStyle.muted)
+            }
+            if let delta = report.deltaMinutes {
+                Label(delta == 0 ? tr("Same recorded time", "Like mye registrert tid") :
+                      tr("\(abs(delta)) min " + (delta > 0 ? "more" : "less"),
+                         "\(abs(delta)) min " + (delta > 0 ? "mer" : "mindre")),
+                      systemImage: delta == 0 ? "equal" : delta > 0 ? "arrow.up.right" : "arrow.down.right")
+                    .font(.subheadline.weight(.semibold))
+            } else {
+                Text(tr("No recorded time in the preceding period.", "Ingen registrert treningstid i perioden før."))
+                    .font(.caption).foregroundStyle(ATHLTHInsightsStyle.muted)
+            }
+            if report.monthly {
+                Text(tr("Calendar months may have different lengths.", "Kalendermåneder kan ha ulik lengde."))
+                    .font(.caption2).foregroundStyle(ATHLTHInsightsStyle.muted)
             }
         }
         .foregroundStyle(ATHLTHInsightsStyle.ink)
@@ -265,88 +369,105 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
     }
 
     private var loadCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            heading(tr("Load and balance", "Belastning og balanse"),
-                    icon: "chart.bar.xaxis")
-
-            HStack(alignment: .top, spacing: 14) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(tr("Weekly volume", "Ukesbelastning"))
-                        .font(.caption)
+        VStack(alignment: .leading, spacing: 11) {
+            HStack {
+                heading(tr("Load and balance", "Belastning og balanse"), icon: "chart.bar.xaxis")
+                Spacer(minLength: 0)
+                Button { showingLoadExplanation = true } label: {
+                    Image(systemName: "info.circle")
+                        .font(.title3)
                         .foregroundStyle(ATHLTHInsightsStyle.muted)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tr("How volume is calculated", "Slik beregnes treningsmengden"))
+            }
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(tr("Training volume · 7 days", "Treningsmengde · 7 dager"))
+                        .font(.caption).foregroundStyle(ATHLTHInsightsStyle.muted)
+                    Text(primaryLoadText)
+                        .font(.system(.largeTitle, design: .serif).weight(.semibold))
+                        .monospacedDigit().minimumScaleFactor(0.7).lineLimit(1)
+                    Text(tr("Recorded time", "Registrert treningstid"))
+                        .font(.caption2).foregroundStyle(ATHLTHInsightsStyle.muted)
+                }
+                Spacer(minLength: 0)
+                VStack(alignment: .trailing, spacing: 4) {
                     Text(relativeLoadText)
-                        .font(.system(size: 30, weight: .medium, design: .serif))
-                        .monospacedDigit()
-                        .foregroundStyle(ATHLTHInsightsStyle.ink)
-                        .minimumScaleFactor(0.7)
-                        .lineLimit(1)
+                        .font(.title2.weight(.semibold)).monospacedDigit()
+                    Text(volumeStatus)
+                        .font(.caption.weight(.medium))
+                        .multilineTextAlignment(.trailing)
                     if let change = loadPercent {
-                        Text(percentLabel(change) + tr(
-                            " vs four-week average", " mot 4-ukers snitt"
-                        ))
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(ATHLTHInsightsStyle.accent)
-                    } else {
-                        Text(tr("Four-week baseline unavailable",
-                                "Mangler fireukersgrunnlag"))
-                            .font(.caption2)
-                            .foregroundStyle(ATHLTHInsightsStyle.muted)
+                        Text(percentLabel(change)).font(.caption2.monospacedDigit())
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(trainingLoad.title)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ATHLTHInsightsStyle.accent)
-                    Text(loadExplanation)
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHInsightsStyle.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-
+            .foregroundStyle(ATHLTHInsightsStyle.ink)
             Divider().overlay(ATHLTHInsightsStyle.track)
-
             HStack(alignment: .top, spacing: 8) {
-                miniMetric(
-                    tr("Training time", "Treningstid"),
-                    value: primaryLoadText,
-                    detail: tr("Last 7 days", "Siste 7 dager"),
-                    symbol: "timer"
-                )
-                miniMetric(
-                    tr("Workouts", "Økter"),
-                    value: health.hasRequestedAuthorization &&
-                        health.healthDataAvailable ? "\(count)" : "—",
-                    detail: tr("Last 7 days", "Siste 7 dager"),
-                    symbol: "figure.run"
-                )
-                miniMetric(
-                    tr("No workout", "Uten økt"),
-                    value: health.hasRequestedAuthorization &&
-                        health.healthDataAvailable &&
-                        trainingDays.count == 7
-                        ? "\(restDays)" : "—",
-                    detail: tr("of 7 days", "av 7 dager"),
-                    symbol: "calendar"
-                )
+                miniMetric(tr("Workouts", "Økter"),
+                           value: recordedSummary.hasRecordedHistory ? "\(count)" : "—",
+                           detail: tr("Last 7 days", "Siste 7 dager"), symbol: "figure.run")
+                miniMetric(tr("Active days", "Aktive dager"),
+                           value: recordedSummary.hasRecordedHistory ? "\(recordedSummary.recentActiveDays)" : "—",
+                           detail: tr("of 7 days", "av 7 dager"), symbol: "calendar")
+                miniMetric(tr("No workout", "Uten økt"),
+                           value: recordedSummary.hasRecordedHistory ? "\(restDays)" : "—",
+                           detail: tr("of 7 days", "av 7 dager"), symbol: "calendar.badge.minus")
             }
-            Text(tr(
-                "The primary value is recorded weekly workout time relative to your four-week average—not an arbitrary training-load score. A day without a workout is not necessarily a recovery day.",
-                "Hovedtallet viser ukens treningsminutter relativt til fireukerssnittet, ikke en kunstig belastningsscore. En dag uten økt er ikke nødvendigvis en hviledag."
-            ))
-            .font(.caption2)
-            .foregroundStyle(ATHLTHInsightsStyle.muted)
+            Text(tr("Intensity is shown separately below.", "Intensitet vises separat lenger ned."))
+                .font(.caption).foregroundStyle(ATHLTHInsightsStyle.muted)
         }
         .padding(16)
+        .athlthInsightsSurface()
+        .alert(tr("Training volume", "Treningsmengde"), isPresented: $showingLoadExplanation) {
+            Button(tr("Done", "Ferdig"), role: .cancel) {}
+        } message: {
+            Text(loadExplanation + "\n\n" + tr(
+                "Recorded minutes over the last seven calendar days are compared with the weekly average of the last 28 days (including the current seven). Time does not measure intensity or fatigue. Days without recorded workouts are not necessarily rest days.",
+                "Registrerte minutter siste sju kalenderdager sammenlignes med ukesnittet for de siste 28 dagene (inkludert de siste sju). Tid måler ikke intensitet eller utmattelse. Dager uten registrert økt er ikke nødvendigvis hviledager."))
+        }
+    }
+
+    private var trainingMixCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            heading(tr("Training mix", "Treningsfordeling"), icon: "chart.bar.fill")
+            Text(tr("Last 28 days · share of recorded time", "Siste 28 dager · andel registrert tid"))
+                .font(.caption).foregroundStyle(ATHLTHInsightsStyle.muted)
+            if recordedSummary.entries.isEmpty {
+                Text(tr("No recorded time in this period.", "Ingen registrert treningstid i perioden."))
+                    .font(.subheadline).foregroundStyle(ATHLTHInsightsStyle.muted)
+            } else {
+                ForEach(recordedSummary.entries) { entry in
+                    let fraction = entry.seconds / recordedSummary.totalSeconds
+                    VStack(spacing: 5) {
+                        HStack {
+                            Label(entry.category.title, systemImage: entry.category.icon)
+                                .font(.subheadline.weight(.medium))
+                            Spacer(minLength: 4)
+                            Text(durationLabel(entry.seconds / 60) + " · " +
+                                 fraction.formatted(.percent.precision(.fractionLength(0))))
+                                .font(.caption.monospacedDigit())
+                        }
+                        ProgressView(value: fraction)
+                            .tint(ATHLTHInsightsStyle.accent)
+                            .accessibilityHidden(true)
+                    }
+                    .foregroundStyle(ATHLTHInsightsStyle.ink)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .athlthInsightsSurface()
     }
 
     private var qualityCard: some View {
         VStack(alignment: .leading, spacing: 13) {
-            heading(tr("Workout quality", "Kvalitet i øktene"),
+            heading(tr("Training intensity", "Treningsintensitet"),
                     icon: "bolt.fill")
             HStack(alignment: .firstTextBaseline) {
                 Text(tr("Heart-rate zone distribution",
@@ -386,6 +507,14 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
                             .frame(width: 42, alignment: .trailing)
                     }
                 }
+                HStack {
+                    Text(tr("Time in Z4–Z5", "Tid i Z4–Z5"))
+                    Spacer()
+                    Text(durationLabel(zones.totalSeconds * (zones.fraction(for: 3) + zones.fraction(for: 4)) / 60))
+                        .monospacedDigit()
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHInsightsStyle.ink)
                 Text(tr(
                     "Recorded heart-rate time across \(zones.matchedWorkouts) workouts. Sensor gaps and readings below Z1 are excluded.",
                     "Målt pulstid fra \(zones.matchedWorkouts) økter. Sensorhull og puls under Z1 er utelatt."
@@ -652,46 +781,55 @@ struct ATHLTHInsightsTrainingSignalsCard: View {
 
     @MainActor
     private func refreshMeasuredSignals() async {
-        guard health.hasRequestedAuthorization,
-              health.healthDataAvailable,
+        let key = signalsRefreshKey
+        guard health.hasRequestedAuthorization, health.healthDataAvailable,
               !health.shouldDeferAutomaticHealthWork else {
             zones = nil
             runs = []
             cachedRunComparison = nil
-            recoveryDays = []
+            measuredSignalsKey = nil
             isLoading = false
             return
         }
-
+        guard measuredSignalsKey != key else { return }
         let owner = session.profile.userID
         isLoading = true
         let hrMax = session.onboardingProfile?.maximumHeartRateBPM
-        async let zoneQuery = health.insightHeartRateZoneDistribution(
-            maximumHeartRateBPM: hrMax, days: 7
-        )
+        async let zoneQuery = health.insightHeartRateZoneDistribution(maximumHeartRateBPM: hrMax, days: 7)
         async let runningQuery = health.insightRunningPerformanceSessions(days: 90)
-        async let recoveryQuery = health.insightDailyValues(
-            for: .heartRateRecovery, days: 56
-        )
-
-        let (distribution, runValues, recoveryValues) = await (
-            zoneQuery, runningQuery, recoveryQuery
-        )
+        let (distribution, runValues) = await (zoneQuery, runningQuery)
         guard !Task.isCancelled, owner == session.profile.userID,
-              health.hasRequestedAuthorization, !health.shouldDeferAutomaticHealthWork else { return }
+              key == signalsRefreshKey, health.hasRequestedAuthorization,
+              health.healthDataAvailable, !health.shouldDeferAutomaticHealthWork else { return }
         zones = distribution
         let sortedRuns = runValues.sorted { $0.endDate > $1.endDate }
         runs = sortedRuns
         cachedRunComparison = sortedRuns.first(where: {
-            $0.averageRunningPowerWatts != nil ||
-                $0.averageSpeedKPH != nil
+            $0.averageRunningPowerWatts != nil || $0.averageSpeedKPH != nil
         }).flatMap {
-            ATHLTHInsightsRunComparisonPolicy.closestComparable(
-                to: $0, among: sortedRuns
-            )
+            ATHLTHInsightsRunComparisonPolicy.closestComparable(to: $0, among: sortedRuns)
         }
-        recoveryDays = recoveryValues
+        measuredSignalsKey = key
         isLoading = false
+    }
+
+    @MainActor
+    private func refreshRecoveryMeasurement() async {
+        let key = signalsRefreshKey
+        guard health.hasRequestedAuthorization, health.healthDataAvailable,
+              !health.shouldDeferAutomaticHealthWork else {
+            recoveryDays = []
+            recoverySignalsKey = nil
+            return
+        }
+        guard recoverySignalsKey != key else { return }
+        let owner = session.profile.userID
+        let values = await health.insightDailyValues(for: .heartRateRecovery, days: 56)
+        guard !Task.isCancelled, owner == session.profile.userID,
+              key == signalsRefreshKey, health.hasRequestedAuthorization,
+              health.healthDataAvailable, !health.shouldDeferAutomaticHealthWork else { return }
+        recoveryDays = values
+        recoverySignalsKey = key
     }
 }
 
@@ -705,6 +843,10 @@ struct ATHLTHPeriodReport {
     let days: Int
     let minutes: Double
     let deltaMinutes: Int?
+    var previousMinutes: Double = 0
+    var previousSessions: Int = 0
+    var previousStart: Date? = nil
+    var previousLastDay: Date? = nil
 
     static func completedPeriods(_ workouts: [WorkoutSummary], now: Date,
                                  calendar: Calendar) -> [Self] {
@@ -722,9 +864,11 @@ struct ATHLTHPeriodReport {
             var sessions = 0
             var seconds = 0.0
             var prior = 0.0
+            var priorSessions = 0
             for workout in completed where workout.startDate < end {
                 if workout.startDate < start {
                     prior += workout.duration
+                    priorSessions += 1
                 } else {
                     days.insert(calendar.startOfDay(for: workout.startDate))
                     sessions += 1
@@ -735,7 +879,9 @@ struct ATHLTHPeriodReport {
             let change = minutes.rounded() - (prior / 60).rounded()
             return Self(monthly: unit == .month, start: start, lastDay: last,
                         sessions: sessions, days: days.count, minutes: minutes,
-                        deltaMinutes: prior > 0 ? Int(exactly: change) : nil)
+                        deltaMinutes: prior > 0 ? Int(exactly: change) : nil,
+                        previousMinutes: prior / 60, previousSessions: priorSessions,
+                        previousStart: previous, previousLastDay: calendar.date(byAdding: .day, value: -1, to: start))
         }
     }
 }

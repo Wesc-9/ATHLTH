@@ -29,6 +29,37 @@ final class ATHLTHInsightsPremiumTests: XCTestCase {
         XCTAssertEqual(ATHLTHInsightsCoverLayout.contentTopInset(accessibilitySize: true), -16)
     }
 
+    func testTrainingMixDeduplicatesAndKeepsSportsDistinctFromRunning() {
+        let calendar = Calendar.current
+        let anchor = calendar.startOfDay(for: now).addingTimeInterval(23 * 3600)
+        let run = workout(daysAgo: 2, durationMinutes: 30)
+        var sport = workout(daysAgo: 3, durationMinutes: 60)
+        sport.isSports = true
+        let older = workout(daysAgo: 15, durationMinutes: 30)
+        let historical = workout(daysAgo: 40, durationMinutes: 90)
+        let future = workout(daysAgo: -1, durationMinutes: 30)
+        let result = ATHLTHInsightsRecordedSummary.calculate(
+            [run, run, sport, older, historical, future], now: anchor, calendar: calendar
+        )
+        XCTAssertEqual(result.recentSessions, 2)
+        XCTAssertEqual(result.recentActiveDays, 2)
+        XCTAssertEqual(result.recentSeconds, 90 * 60)
+        XCTAssertEqual(result.totalSeconds, 120 * 60)
+        XCTAssertEqual(result.entries.first { $0.category == .running }?.sessions, 2)
+        XCTAssertEqual(result.entries.first { $0.category == .sports }?.seconds, 60 * 60)
+        XCTAssertEqual(result.weeklyRatio ?? -1, 3, accuracy: 0.001)
+        XCTAssertEqual(result.longestWorkout?.id, historical.id)
+    }
+
+    func testEmptyTrainingHistoryHasNoInventedComparison() {
+        let result = ATHLTHInsightsRecordedSummary.calculate([], now: now, calendar: .current)
+        XCTAssertFalse(result.hasRecordedHistory)
+        XCTAssertTrue(result.entries.isEmpty)
+        XCTAssertNil(result.weeklyRatio)
+        XCTAssertNil(result.longestRun)
+        XCTAssertNil(result.longestWorkout)
+    }
+
     func testSectionsAvoidRepeatingHomeHealthMetrics() {
         XCTAssertEqual(
             ATHLTHInsightsSection.allCases,
@@ -304,6 +335,10 @@ extension ATHLTHInsightsPremiumTests {
         XCTAssertEqual(week.days, 2)
         XCTAssertEqual(week.minutes, 50)
         XCTAssertEqual(week.deltaMinutes, 10)
+        XCTAssertEqual(week.previousMinutes, 40)
+        XCTAssertEqual(week.previousSessions, 1)
+        XCTAssertNotNil(week.previousStart)
+        XCTAssertNotNil(week.previousLastDay)
         let month = try XCTUnwrap(reports.first { $0.monthly })
         XCTAssertEqual(month.sessions, 4)
         XCTAssertEqual(month.minutes, 180)
