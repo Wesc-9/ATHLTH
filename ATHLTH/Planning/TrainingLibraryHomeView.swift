@@ -6228,27 +6228,16 @@ struct MyTrainingPlansLibraryView: View {
         )
         return ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                HStack(spacing: 10) {
-                    Text(ATHLTHLocalization.choose(
+                ATHLTHLibraryCollectionBar(
+                    countLabel: ATHLTHLocalization.choose(
                         english: "\(templates.count + scheduled.count) plans",
                         norwegian: "\(templates.count + scheduled.count) planer"
-                    ))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                    Spacer(minLength: 4)
-                    Button { searchExpanded.toggle() } label: {
-                        Image(systemName: "magnifyingglass")
-                            .frame(width: 38, height: 38)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(ATHLTHLocalization.choose(
-                        english: "Search plans", norwegian: "Søk i planer"
-                    ))
-                    ATHLTHLibraryDisplayPicker(
-                        selection: $displayMode,
-                        columns: $preferredColumns
-                    )
-                }
+                    ),
+                    searchLabel: ATHLTHLocalization.choose(english: "Search plans", norwegian: "Søk i planer"),
+                    searchExpanded: $searchExpanded,
+                    mode: $displayMode,
+                    columns: $preferredColumns
+                )
                 if showsFavoritesFilter {
                 HStack(spacing: 8) {
                     Button { favoritesOnly.toggle() } label: {
@@ -7575,6 +7564,7 @@ enum LibraryFavoriteExerciseArtworkPolicy {
 }
 
 struct LibraryFavoritesView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var favorites: LibraryFavoritesStore
     @EnvironmentObject private var recents: LibraryRecentsStore
@@ -7603,18 +7593,30 @@ struct LibraryFavoritesView: View {
     @State private var compoundAccount: UUID?
     @State private var libraryWidth: CGFloat = 390
     @State private var searchQuery = ""
+    @State private var searchExpanded = false
+    @State private var displayMode: ATHLTHLibraryDisplayMode = .list
+    @State private var preferredColumns = 0
     @State private var visibleLimit = ATHLTHLibraryPagination.pageSize
     @State private var visibleStartIndex = 0
     @State private var alphabetJumpRevision = 0
     @State private var lastOpenedFavoriteID: String?
     @State private var pendingFavoriteReturnID: String?
 
-    private var favoriteColumns: [GridItem] {
+    private func favoriteColumns(hasAlphabet: Bool) -> [GridItem] {
         ATHLTHLibraryResponsiveLayout.columns(
-            mode: .list,
+            mode: displayMode,
             width: libraryWidth,
-            reservedHorizontalSpace: 36
+            reservedHorizontalSpace: hasAlphabet ? 60 : 36,
+            accessibilityText: dynamicTypeSize.isAccessibilitySize,
+            preferredColumns: preferredColumns
         )
+    }
+
+    private func countLabel(_ count: Int) -> String {
+        if let kind = initialKind ?? selectedKind {
+            return "\(count) \(kind.title.lowercased())"
+        }
+        return ATHLTHLocalization.choose(english: "\(count) favorites", norwegian: "\(count) favoritter")
     }
 
     private var eligibleFavorites: [LibraryFavoriteRecord] {
@@ -7730,53 +7732,24 @@ struct LibraryFavoritesView: View {
         let alphabet = ATHLTHLibraryAlphabetLookup(
             items: matches, id: { $0.id }, title: { $0.title }
         )
+        let hasAlphabet = matches.count > ATHLTHLibraryPagination.pageSize && !alphabet.targets.isEmpty
         return ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                if initialKind == nil {
-                LibraryPremiumIntro(
-                    eyebrow: ATHLTHLocalization.choose(
-                        english: "FAVORITES", norwegian: "FAVORITTER"
-                    ),
-                    title: ATHLTHLocalization.choose(
-                        english: "Your fastest way back", norwegian: "Alt du har lagret"
-                    ),
-                    subtitle: ATHLTHLocalization.choose(
-                        english: "Keep the plans, workouts, exercises and routes you return to most in one place.",
-                        norwegian: "Planene, øktene, øvelsene og rutene du bruker mest, samlet på ett sted."
-                    ),
-                    icon: "star.fill",
-                    accent: ATHLTHTheme.premiumGold
-                ) {
-                    HStack(spacing: 8) {
-                        LibraryStatPill(
-                            value: "\(eligible.count)",
-                            label: ATHLTHLocalization.choose(
-                                english: "saved", norwegian: "lagret"
-                            ),
-                            icon: "star.fill",
-                            tint: ATHLTHTheme.premiumGold
-                        )
+                ATHLTHLibraryCollectionBar(
+                    countLabel: countLabel(matches.count),
+                    searchLabel: ATHLTHLocalization.choose(english: "Search favorites", norwegian: "Søk i favoritter"),
+                    searchExpanded: $searchExpanded,
+                    mode: $displayMode,
+                    columns: $preferredColumns
+                )
 
-                        if let selectedKind {
-                            LibraryStatPill(
-                                value: "\(eligible.filter { $0.itemType == selectedKind }.count)",
-                                label: selectedKind.title.lowercased(),
-                                icon: selectedKind.systemImage,
-                                tint: favoriteTint(selectedKind)
-                            )
-                        } else {
-                            LibraryStatPill(
-                                value: "\(Set(eligible.map(\.itemType)).count)",
-                                label: ATHLTHLocalization.choose(
-                                    english: "types", norwegian: "typer"
-                                ),
-                                icon: "square.grid.2x2.fill",
-                                tint: ATHLTHTheme.accent
-                            )
-                        }
-                    }
-                }
+                if searchExpanded || !searchQuery.isEmpty {
+                    ATHLTHLibrarySearchField(
+                        text: $searchQuery,
+                        englishPlaceholder: "Search favorites",
+                        norwegianPlaceholder: "Søk i favoritter"
+                    )
                 }
 
                 if initialKind == nil {
@@ -7824,7 +7797,7 @@ struct LibraryFavoritesView: View {
                     .padding(.vertical, 2)
                     .padding(.trailing, 42)
                 }
-                .padding(.trailing, -(alphabet.targets.isEmpty ? 18 : 42))
+                .padding(.trailing, -(hasAlphabet ? 42 : 18))
                 }
 
                 if favorites.pendingSyncCount > 0 {
@@ -7851,91 +7824,24 @@ struct LibraryFavoritesView: View {
                                 in: RoundedRectangle(cornerRadius: 14))
                 }
 
-                ATHLTHLibrarySearchField(
-                    text: $searchQuery,
-                    englishPlaceholder: "Search favorites",
-                    norwegianPlaceholder: "Søk i favoritter"
-                )
-
                 if matches.isEmpty {
-                    VStack(spacing: 15) {
-                        Image(systemName: "star")
-                            .font(.system(size: 27, weight: .medium))
-                            .foregroundStyle(
-                                ATHLTHTheme.premiumGold
-                            )
-                            .frame(width: 66, height: 66)
-                            .background(
-                                ATHLTHTheme.premiumGold.opacity(0.10),
-                                in: Circle()
-                            )
-
-                        VStack(spacing: 5) {
-                            Text(ATHLTHLocalization.choose(
-                                english: "Nothing saved here yet",
-                                norwegian: "Ingen lagrede favoritter ennå"
-                            ))
-                                .font(.title3.weight(.semibold))
-
-                            Text(
-                                ATHLTHLocalization.choose(
-                                    english: "Tap the star on a plan, workout, exercise or route and it will appear here.",
-                                    norwegian: "Trykk på stjernen ved en plan, økt, øvelse eller rute for å lagre den her."
-                                )
-                            )
-                            .font(.subheadline)
-                            .foregroundStyle(
-                                ATHLTHTheme.mutedText
-                            )
-                            .multilineTextAlignment(.center)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 34)
-                    .padding(.horizontal, 22)
-                    .background(
-                        Color.white.opacity(0.78),
-                        in: RoundedRectangle(
-                            cornerRadius: 25,
-                            style: .continuous
-                        )
+                    ContentUnavailableView(
+                        searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            ? ATHLTHLocalization.choose(english: "No favorites yet", norwegian: "Ingen favoritter ennå")
+                            : ATHLTHLocalization.choose(english: "No matching favorites", norwegian: "Ingen treff i favoritter"),
+                        systemImage: searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "star" : "magnifyingglass",
+                        description: Text(searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            ? ATHLTHLocalization.choose(
+                                english: "Mark an item with a star to save it here.",
+                                norwegian: "Trykk på stjernen i biblioteket for å lagre en favoritt her.")
+                            : ATHLTHLocalization.choose(english: "Try another search.", norwegian: "Prøv et annet søkeord."))
                     )
+                    .padding(.top, 36)
+                    .frame(maxWidth: .infinity)
                 } else {
-                    LazyVGrid(columns: favoriteColumns, spacing: 10) {
+                    LazyVGrid(columns: favoriteColumns(hasAlphabet: hasAlphabet), spacing: 10) {
                         ForEach(page) { item in
-                            HStack(spacing: 8) {
-                                ATHLTHStudioLibraryDetailLink(id: item.id) {
-                                    favoriteDestination(item)
-                                        .onAppear { lastOpenedFavoriteID = item.id }
-                                } label: {
-                                    favoriteRow(
-                                        item,
-                                        exerciseEntry: item.itemType == .exercise
-                                            ? UUID(uuidString: item.itemID).flatMap { exerciseLibrary.entry(withID: $0) }
-                                            : nil
-                                    )
-                                }
-                                .buttonStyle(.plain)
-                                .simultaneousGesture(
-                                    TapGesture().onEnded {
-                                        recents.markUsed(
-                                            item.itemType,
-                                            itemID: item.itemID,
-                                            title: item.title,
-                                            subtitle: item.subtitle,
-                                            icon: item.icon
-                                        )
-                                    }
-                                )
-
-                                LibraryFavoriteButton(
-                                    kind: item.itemType,
-                                    itemID: item.itemID,
-                                    title: item.title,
-                                    subtitle: item.subtitle,
-                                    icon: item.icon
-                                )
-                            }
+                            favoriteCell(item)
                             .id(item.id)
                             .onAppear {
                                 let end = min(matches.count, visibleStartIndex + visibleLimit)
@@ -7957,7 +7863,7 @@ struct LibraryFavoritesView: View {
                 }
             }
             .padding(.leading, 18)
-            .padding(.trailing, alphabet.targets.isEmpty ? 18 : 42)
+            .padding(.trailing, hasAlphabet ? 42 : 18)
             .padding(.vertical, 18)
             .frame(maxWidth: .infinity)
         }
@@ -7982,7 +7888,7 @@ struct LibraryFavoritesView: View {
             pendingFavoriteReturnID = nil
         }
         .overlay(alignment: .trailing) {
-            if !alphabet.targets.isEmpty {
+            if hasAlphabet {
                 ATHLTHExerciseAlphabetIndex(targets: alphabet.targets) { target in
                     guard let index = alphabet.index(for: target) else { return }
                     lastOpenedFavoriteID = nil
@@ -8017,9 +7923,24 @@ struct LibraryFavoritesView: View {
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) {
             libraryWidth = $0
         }
+        .onAppear {
+            displayMode = .load(userID: session.profile.userID)
+            preferredColumns = ATHLTHLibraryColumnPreference.load(userID: session.profile.userID)
+        }
+        .onChange(of: displayMode) { _, mode in
+            mode.save(userID: session.profile.userID)
+        }
+        .onChange(of: preferredColumns) { _, count in
+            ATHLTHLibraryColumnPreference.save(count, userID: session.profile.userID)
+        }
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top < -28
+        } action: { _, pulling in
+            if pulling { searchExpanded = true }
+        }
         .background(
             ATHLTHPremiumCanvas(
-                accent: ATHLTHTheme.premiumGold.opacity(0.20)
+                accent: ATHLTHTheme.accent.opacity(0.26)
             )
         )
         .navigationTitle(ATHLTHLocalization.choose(
@@ -8032,7 +7953,11 @@ struct LibraryFavoritesView: View {
                 lastOpenedFavoriteID = nil
             }
         }
-        .onChange(of: session.profile.userID) { _, _ in
+        .onChange(of: session.profile.userID) { _, userID in
+            displayMode = .load(userID: userID)
+            preferredColumns = ATHLTHLibraryColumnPreference.load(userID: userID)
+            searchExpanded = false
+            searchQuery = ""
             lastOpenedFavoriteID = nil
             pendingFavoriteReturnID = nil
             visibleStartIndex = 0
@@ -8056,6 +7981,74 @@ struct LibraryFavoritesView: View {
             if catalogs.contains(.compound), !Task.isCancelled { refreshCompoundFavorites() }
         }
         }
+    }
+
+    @ViewBuilder
+    private func favoriteCell(_ item: LibraryFavoriteRecord) -> some View {
+        if displayMode == .grid {
+            VStack(alignment: .leading, spacing: 4) {
+                favoriteLink(item)
+                HStack {
+                    Spacer(minLength: 0)
+                    favoriteStar(item)
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 18))
+        } else {
+            HStack(spacing: 8) {
+                favoriteLink(item)
+                favoriteStar(item)
+            }
+        }
+    }
+
+    private func favoriteStar(_ item: LibraryFavoriteRecord) -> some View {
+        LibraryFavoriteButton(
+            kind: item.itemType, itemID: item.itemID,
+            title: item.title, subtitle: item.subtitle, icon: item.icon
+        )
+    }
+
+    private func favoriteLink(_ item: LibraryFavoriteRecord) -> some View {
+        let entry = item.itemType == .exercise
+            ? UUID(uuidString: item.itemID).flatMap { exerciseLibrary.entry(withID: $0) }
+            : nil
+        return ATHLTHStudioLibraryDetailLink(id: item.id) {
+            favoriteDestination(item).onAppear { lastOpenedFavoriteID = item.id }
+        } label: {
+            if displayMode == .grid {
+                favoriteGridTile(item, exerciseEntry: entry)
+            } else {
+                favoriteRow(item, exerciseEntry: entry)
+            }
+        }
+        .buttonStyle(.plain)
+        .simultaneousGesture(
+            TapGesture().onEnded {
+                recents.markUsed(item.itemType, itemID: item.itemID,
+                    title: item.title, subtitle: item.subtitle, icon: item.icon)
+            }
+        )
+    }
+
+    private func favoriteGridTile(_ item: LibraryFavoriteRecord, exerciseEntry: ExerciseLibraryEntry?) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            favoriteArtwork(for: item, exerciseEntry: exerciseEntry, size: 54)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(item.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .lineLimit(2, reservesSpace: true)
+                .multilineTextAlignment(.leading)
+            Text(item.subtitle ?? item.itemType.title)
+                .font(.caption)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     @ViewBuilder
@@ -8195,7 +8188,8 @@ struct LibraryFavoritesView: View {
     @ViewBuilder
     private func favoriteArtwork(
         for item: LibraryFavoriteRecord,
-        exerciseEntry: ExerciseLibraryEntry?
+        exerciseEntry: ExerciseLibraryEntry?,
+        size: CGFloat = 46
     ) -> some View {
         let tint = favoriteTint(item.itemType)
 
@@ -8208,7 +8202,7 @@ struct LibraryFavoritesView: View {
            ) {
             // Same cached/bundled images and native artwork as the exercise
             // library, including its failed-image placeholder.
-            ExerciseArtwork(entry: exerciseEntry, size: 46)
+            ExerciseArtwork(entry: exerciseEntry, size: size)
                 .overlay {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(Color.white.opacity(0.75), lineWidth: 0.8)
@@ -8220,7 +8214,7 @@ struct LibraryFavoritesView: View {
             )
             .font(.system(size: 17, weight: .semibold))
             .foregroundStyle(tint)
-            .frame(width: 46, height: 46)
+            .frame(width: size, height: size)
             .background(
                 tint.opacity(0.10),
                 in: RoundedRectangle(cornerRadius: 14, style: .continuous)

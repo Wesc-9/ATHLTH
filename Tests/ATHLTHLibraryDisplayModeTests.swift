@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import XCTest
 @testable import ATHLTH
 
@@ -46,6 +47,21 @@ final class ATHLTHLibraryDisplayModeTests: XCTestCase {
         XCTAssertEqual(ATHLTHLibraryColumnPreference.load(userID: second), 5)
         ATHLTHLibraryColumnPreference.save(99, userID: first)
         XCTAssertEqual(ATHLTHLibraryColumnPreference.load(userID: first), 5)
+    }
+
+    func testSharedCollectionBarFitsCompactPhoneWidth() {
+        for width in [320.0, 390.0, 768.0] {
+            let bar = ATHLTHLibraryCollectionBar(
+                countLabel: "0 favoritter", searchLabel: "Søk i favoritter",
+                searchExpanded: .constant(false), mode: .constant(.list),
+                columns: .constant(0)
+            )
+            let host = UIHostingController(rootView: bar)
+            host.loadViewIfNeeded()
+            let size = host.sizeThatFits(in: CGSize(width: width - 36, height: 110))
+            XCTAssertLessThanOrEqual(size.width, width - 35)
+            XCTAssertGreaterThanOrEqual(size.height, 44)
+        }
     }
 
     func testIconsAndCasesCoverBothLayouts() {

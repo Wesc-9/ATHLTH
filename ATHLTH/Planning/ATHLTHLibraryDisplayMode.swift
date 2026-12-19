@@ -145,6 +145,35 @@ struct ATHLTHLibraryDisplayPicker: View {
     }
 }
 
+/// Shared count, disclosure search and layout row for personal collections.
+struct ATHLTHLibraryCollectionBar: View {
+    let countLabel: String
+    let searchLabel: String
+    @Binding var searchExpanded: Bool
+    @Binding var mode: ATHLTHLibraryDisplayMode
+    @Binding var columns: Int
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(countLabel)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .lineLimit(2)
+            Spacer(minLength: 4)
+            Button { searchExpanded.toggle() } label: {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .frame(width: 38, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(searchLabel)
+            .accessibilityAddTraits(searchExpanded ? [.isSelected] : [])
+            ATHLTHLibraryDisplayPicker(selection: $mode, columns: $columns)
+        }
+    }
+}
+
 /// Personal layout preference, not a server-side workout or route setting.
 /// Stored by account so multiple users on one device do not affect each other.
 enum ATHLTHLibraryColumnPreference {
