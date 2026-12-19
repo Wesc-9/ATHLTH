@@ -27,6 +27,9 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
     /// Present only for a direct, mutually followed training partner.
     /// The editor remains the single source of truth for the workout.
     let trainingPartnerName: String?
+    let trainingPartnerID: UUID?
+    let trainingPartnerProfile: SocialProfileCard?
+    @State private var showingTrainingPartnerProfile = false
     let collaborationInviteSent: Bool
     let collaborationInviteSending: Bool
     let onInviteToBuild: (() -> Void)?
@@ -46,6 +49,8 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         runningEnvironment: Binding<RunEnvironment>? = nil,
         sharedTrainingEnvironment: RunEnvironment? = nil,
         trainingPartnerName: String? = nil,
+        trainingPartnerID: UUID? = nil,
+        trainingPartnerProfile: SocialProfileCard? = nil,
         collaborationInviteSent: Bool = false,
         collaborationInviteSending: Bool = false,
         onInviteToBuild: (() -> Void)? = nil
@@ -64,6 +69,8 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         self.runningEnvironment = runningEnvironment
         self.sharedTrainingEnvironment = sharedTrainingEnvironment
         self.trainingPartnerName = trainingPartnerName
+        self.trainingPartnerID = trainingPartnerID
+        self.trainingPartnerProfile = trainingPartnerProfile
         self.collaborationInviteSent = collaborationInviteSent
         self.collaborationInviteSending = collaborationInviteSending
         self.onInviteToBuild = onInviteToBuild
@@ -258,37 +265,15 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                         .foregroundStyle(ink)
                 }
                 if let trainingPartnerName {
-                    HStack(alignment: .center, spacing: 10) {
-                        Image(systemName: "person.2.fill")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(bronze)
-                            .frame(width: 38, height: 38)
-                            .background(
-                                (advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHPlanDesign.selectedSurface),
-                                in: RoundedRectangle(cornerRadius: 12)
-                            )
-
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(ATHLTHLocalization.choose(
-                                english: "TRAINING WITH",
-                                norwegian: "TRENER SAMMEN MED"
-                            ))
-                            .font(.system(size: 9, weight: .bold))
-                            .tracking(1.0)
-                            .foregroundStyle(.secondary)
-                            Text(trainingPartnerName)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(ink)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 4)
-                        if collaborationInviteSent {
-                            Label(ATHLTHLocalization.choose(
-                                english: "Invited",
-                                norwegian: "Invitert"
-                            ), systemImage: "checkmark.circle.fill")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(bronze)
+                    Group {
+                        if trainingPartnerID != nil {
+                            Button { showingTrainingPartnerProfile = true } label: {
+                                partnerRow(name: trainingPartnerName, showsChevron: true)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityHint(ATHLTHLocalization.choose(english: "Opens profile", norwegian: "Åpner profilen"))
+                        } else {
+                            partnerRow(name: trainingPartnerName, showsChevron: false)
                         }
                     }
                     .accessibilityIdentifier("athlth-workout-partner-in-details")
@@ -359,6 +344,56 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
             }
         }
         .accessibilityIdentifier("athlth-planned-shared-workout-details")
+        .sheet(isPresented: $showingTrainingPartnerProfile) {
+            if let trainingPartnerID {
+                NavigationStack {
+                    FriendProfileView(userID: trainingPartnerID)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) {
+                                    showingTrainingPartnerProfile = false
+                                }
+                            }
+                        }
+                }
+            }
+        }
+    }
+
+    private func partnerRow(name: String, showsChevron: Bool) -> some View {
+        HStack(spacing: 10) {
+            if let trainingPartnerProfile {
+                SocialAvatar(profile: trainingPartnerProfile, size: 44)
+                    .accessibilityHidden(true)
+            } else {
+                Text(String(name.prefix(1)).uppercased())
+                    .font(.headline.weight(.semibold))
+                    .frame(width: 44, height: 44)
+                    .foregroundStyle(bronze)
+                    .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(ATHLTHLocalization.choose(english: "Training with", norwegian: "Trener sammen med"))
+                    .font(.caption).foregroundStyle(.secondary)
+                Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                if collaborationInviteSent {
+                    Label(ATHLTHLocalization.choose(english: "Invited", norwegian: "Invitert"),
+                          systemImage: "checkmark.circle.fill")
+                        .font(.caption2.weight(.medium)).foregroundStyle(bronze)
+                }
+            }
+            Spacer(minLength: 4)
+            if showsChevron {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     /// Count authored exercise rows once, not expanded sets, rounds or pauses.
