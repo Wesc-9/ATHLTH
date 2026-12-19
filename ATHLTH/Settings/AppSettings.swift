@@ -870,25 +870,13 @@ final class AppSettingsStore: ObservableObject {
 
         appearance = .light
         profileVisibility = ProfileVisibility(rawValue: defaults.string(forKey: "settings.profileVisibility") ?? "") ?? .publicProfile
-        // New workouts default to public in the share/review UI, but the user
-        // must still confirm publishing. Preserve an explicit Private choice.
-        // Migrate the old Friends default once for existing installations;
-        // later user changes are never overwritten on a subsequent launch.
+        // Friends is the default for new summaries. Never widen an existing
+        // explicit audience, especially Private, during an update.
         let activityVisibilityKey = "settings.defaultActivityVisibility"
-        let publicDefaultMigrationKey = "settings.workoutsPublicByDefault.v207"
-        let storedActivityVisibility = ProfileVisibility(
+        defaultActivityVisibility = ProfileVisibility(
             rawValue: defaults.string(forKey: activityVisibilityKey) ?? ""
-        )
-        if !defaults.bool(forKey: publicDefaultMigrationKey) {
-            let newDefault: ProfileVisibility =
-                storedActivityVisibility == .privateOnly
-                    ? .privateOnly : .publicProfile
-            defaultActivityVisibility = newDefault
-            defaults.set(newDefault.rawValue, forKey: activityVisibilityKey)
-            defaults.set(true, forKey: publicDefaultMigrationKey)
-        } else {
-            defaultActivityVisibility = storedActivityVisibility ?? .publicProfile
-        }
+        ) ?? .friends
+        defaults.set(defaultActivityVisibility.rawValue, forKey: activityVisibilityKey)
         shareTrainingPresence = defaults.object(forKey: "settings.shareTrainingPresence") as? Bool ?? false
         hideRouteStartAndEnd = defaults.object(forKey: "settings.hideRouteStartAndEnd") as? Bool ?? true
 
