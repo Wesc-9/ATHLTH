@@ -239,24 +239,23 @@ final class TrainTogetherLiveDraftStore: ObservableObject {
         result.routeID = edited.routeID
         result.workoutCategory = edited.workoutCategory
         result.workoutBlocks = edited.workoutBlocks
-        // A revision without an explicit venue change keeps the agreed
-        // shared environment. Normalize newly authored steps as well.
+        // The venue flag is a fallback for legacy recipes. Preserve each
+        // explicit environment across revisions and retain any outdoor route.
         let explicitRoutes = ATHLTHPlannedRoutePreviewPolicy.explicitRouteIDs(in: edited.resolvedWorkoutBlocks)
-        if let routeID = explicitRoutes.first {
-            result.routeID = routeID
-            result.trainTogetherIndoor = false
-        } else {
-            result.trainTogetherIndoor = edited.trainTogetherIndoor ?? source.trainTogetherIndoor
-        }
-        if let indoor = result.trainTogetherIndoor {
+        if let routeID = explicitRoutes.first { result.routeID = routeID }
+        if let fallback = edited.trainTogetherIndoor ?? source.trainTogetherIndoor {
             result.workoutBlocks = result.workoutBlocks?.map {
                 ATHLTHPlannedWorkoutMetrics.sharedEnvironmentBlock(
-                    $0, environment: indoor ? .indoor : .outdoor)
+                    $0, environment: fallback ? .indoor : .outdoor)
             }
-            if indoor {
+            result.trainTogetherIndoor = explicitRoutes.isEmpty && ATHLTHPlannedWorkoutMetrics.sharedIndoorFlag(
+                for: result.resolvedWorkoutBlocks, defaultIndoor: fallback)
+            if result.trainTogetherIndoor == true {
                 result.routeID = nil
                 result.routeAlertConfiguration = nil
             }
+        } else if !explicitRoutes.isEmpty {
+            result.trainTogetherIndoor = false
         }
         // The unified blocks supersede legacy recipes, never duplicate them.
         result.exercises = edited.exercises
@@ -1449,10 +1448,9 @@ struct TrainTogetherLiveDraftRoomView: View {
                     if draft.isPhysical, let address = workout.meetingPoint?.address, address != workout.meetingPoint?.name {
                         Text(address).font(.caption).foregroundStyle(.secondary)
                     }
-                    if let indoor = workout.trainTogetherIndoor {
-                        Text(indoor ? tr("Indoors", "Innendørs") : tr("Outdoors", "Utendørs"))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
+                    Text(ATHLTHPlannedWorkoutMetrics.sharedLocationTitle(
+                        for: workout.resolvedWorkoutBlocks, defaultIndoor: workout.trainTogetherIndoor))
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 4)
                 if draft.isPhysical, let url = meetingMapURL(workout) {
@@ -1633,7 +1631,8 @@ struct TrainTogetherLiveDraftRoomView: View {
             placeDetail: draft.isPhysical && workout.meetingPoint?.address != workout.meetingPoint?.name ? workout.meetingPoint?.address : nil,
             placeIcon: draft.isPhysical ? "mappin.and.ellipse" : "network",
             pendingDate: draft.proposedDate,
-            environment: workout.trainTogetherIndoor.map { $0 ? tr("Indoors", "Innendørs") : tr("Outdoors", "Utendørs") } ?? tr("Not specified", "Ikke oppgitt"),
+            environment: ATHLTHPlannedWorkoutMetrics.sharedLocationTitle(
+                for: workout.resolvedWorkoutBlocks, defaultIndoor: workout.trainTogetherIndoor),
             goals: paceMode == "none" ? [] : paceLines(workout, draft: draft),
             informationTitle: nil,
             mapURL: draft.isPhysical ? meetingMapURL(workout) : nil,
@@ -2982,6 +2981,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             plannedDate: source.scheduledStart,
             initialActivity: nil,
             collaborationPartnerName: selection.partnerName,
+            collaborationPartnerID: live.draft.map { otherID($0) },
             collaborationWorkoutID: source.id,
             collaborationInviteSent: true,
             saveButtonTitle: tr("Save shared workout", "Lagre fellesøkt"),
