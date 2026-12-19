@@ -84,6 +84,7 @@ struct ATHLTHConversationHero<
     let title: String
     let subtitle: String
     let backgroundAsset: String?
+    let solidBackground: Color?
     let onBack: () -> Void
     let onProfileTap: (() -> Void)?
 
@@ -96,6 +97,7 @@ struct ATHLTHConversationHero<
         title: String,
         subtitle: String,
         backgroundAsset: String? = nil,
+        solidBackground: Color? = nil,
         heroHeight: CGFloat = 252,
         onBack: @escaping () -> Void,
         onProfileTap: (() -> Void)? = nil,
@@ -105,6 +107,7 @@ struct ATHLTHConversationHero<
         self.title = title
         self.subtitle = subtitle
         self.backgroundAsset = backgroundAsset
+        self.solidBackground = solidBackground
         self.heroHeight = heroHeight
         self.onBack = onBack
         self.onProfileTap = onProfileTap
@@ -123,7 +126,11 @@ struct ATHLTHConversationHero<
             ZStack(
                 alignment: .top
             ) {
-                if let backgroundAsset {
+                if let solidBackground {
+                    solidBackground
+                        .frame(width: proxy.size.width, height: heroHeight)
+                        .accessibilityHidden(true)
+                } else if let backgroundAsset {
                     // Preserve photographic resolution: aspect-fill at the
                     // view's exact display size, no thumbnail or screenshots.
                     Image(backgroundAsset)
@@ -155,31 +162,33 @@ struct ATHLTHConversationHero<
                     }
                 }
 
-                LinearGradient(
-                    stops: [
-                        .init(
-                            color:
-                                Color.black
-                                    .opacity(0.34),
-                            location: 0
-                        ),
-                        .init(
-                            color:
-                                Color.black
-                                    .opacity(0.08),
-                            location: 0.46
-                        ),
-                        .init(
-                            color:
-                                Color.black
-                                    .opacity(0.22),
-                            location: 1
-                        )
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .allowsHitTesting(false)
+                if solidBackground == nil {
+                    LinearGradient(
+                        stops: [
+                            .init(
+                                color:
+                                    Color.black
+                                        .opacity(0.34),
+                                location: 0
+                            ),
+                            .init(
+                                color:
+                                    Color.black
+                                        .opacity(0.08),
+                                location: 0.46
+                            ),
+                            .init(
+                                color:
+                                    Color.black
+                                        .opacity(0.22),
+                                location: 1
+                            )
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .allowsHitTesting(false)
+                }
 
                 HStack(spacing: 10) {
                     Button(
@@ -195,29 +204,20 @@ struct ATHLTHConversationHero<
                                 weight: .bold
                             )
                         )
-                        .foregroundStyle(
-                            .white
-                        )
+                        .foregroundStyle(solidBackground == nil ? Color.white : ATHLTHTheme.primaryText)
                         .frame(
                             width: 42,
                             height: 42
                         )
                         .background(
-                            Color.black
-                                .opacity(0.18),
+                            solidBackground == nil ? Color.black.opacity(0.18) : ATHLTHTheme.card,
                             in: Circle()
                         )
-                        .background(
-                            .ultraThinMaterial,
-                            in: Circle()
-                        )
+                        .background(.ultraThinMaterial, in: Circle())
                         .overlay {
                             Circle()
                                 .stroke(
-                                    Color.white
-                                        .opacity(
-                                            0.30
-                                        ),
+                                    solidBackground == nil ? Color.white.opacity(0.30) : ATHLTHTheme.border,
                                     lineWidth:
                                         0.8
                                 )
@@ -236,10 +236,7 @@ struct ATHLTHConversationHero<
                             )
                             .shadow(
                                 color:
-                                    Color.black
-                                        .opacity(
-                                            0.16
-                                        ),
+                                    Color.black.opacity(solidBackground == nil ? 0.16 : 0),
                                 radius: 7,
                                 y: 3
                             )
@@ -253,9 +250,7 @@ struct ATHLTHConversationHero<
                                     .headline
                                         .weight(.bold)
                                 )
-                                .foregroundStyle(
-                                    .white
-                                )
+                                .foregroundStyle(solidBackground == nil ? Color.white : ATHLTHTheme.primaryText)
                                 .lineLimit(1)
                                 .minimumScaleFactor(
                                     0.78
@@ -264,10 +259,7 @@ struct ATHLTHConversationHero<
                             Text(subtitle)
                                 .font(.caption)
                                 .foregroundStyle(
-                                    Color.white
-                                        .opacity(
-                                            0.88
-                                        )
+                                    solidBackground == nil ? Color.white.opacity(0.88) : ATHLTHTheme.mutedText
                                 )
                                 .lineLimit(1)
                                 .minimumScaleFactor(
@@ -276,8 +268,7 @@ struct ATHLTHConversationHero<
                         }
                         .shadow(
                             color:
-                                Color.black
-                                    .opacity(0.30),
+                                Color.black.opacity(solidBackground == nil ? 0.30 : 0),
                             radius: 5,
                             y: 2
                         )
