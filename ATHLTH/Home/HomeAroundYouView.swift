@@ -1194,7 +1194,11 @@ struct AroundYouExploreView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .allowsHitTesting(true)
 
-            if selectedRoute == nil {
+            if ATHLTHExploreRouteMapPolicy.showsBrowseControls(
+                hasRoute: selectedRoute != nil,
+                hasEvent: selectedEvent != nil,
+                hasPublicWorkout: selectedPublicWorkout != nil
+            ) {
                 exploreMapQuickActions
                     .frame(
                         maxWidth: .infinity,
@@ -1202,6 +1206,20 @@ struct AroundYouExploreView: View {
                         alignment: .trailing
                     )
                     .padding(.trailing, embeddedInStudio ? 16 : 12)
+
+                ExploreBottomActionDock(
+                    hasSavedRoutes: !session.savedRoutes.isEmpty,
+                    onDiscover: { creationMode = .discover },
+                    onRecommendations: { showDiscoveryList = true },
+                    onManualRoute: { creationMode = .manual },
+                    onCoachRoute: { creationMode = .coach }
+                )
+                .frame(maxWidth: 460)
+                .padding(.horizontal, 14)
+                // MapKit's legal link and the OSM/Kartverket credit remain
+                // in their existing bottom positions, below the action dock.
+                .padding(.bottom, ATHLTHExploreRouteMapPolicy.browseDockAttributionClearance)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1666,7 +1684,7 @@ struct AroundYouExploreView: View {
                     .font(.subheadline)
                     .foregroundStyle(ATHLTHTheme.mutedText)
                     .padding(.horizontal, 13)
-                    .frame(height: 42)
+                    .frame(minHeight: 44)
                     .background(.regularMaterial, in: Capsule())
                 }
                 .buttonStyle(.plain)
@@ -1724,7 +1742,7 @@ struct AroundYouExploreView: View {
                         ATHLTHTheme.primaryText.opacity(0.72)
                     )
                     .padding(.horizontal, 12)
-                    .frame(height: 32)
+                    .frame(minHeight: 44)
                     .background(
                         .regularMaterial,
                         in: Capsule()
@@ -1739,24 +1757,6 @@ struct AroundYouExploreView: View {
                 .disabled(isSearchingVisibleArea)
             }
 
-            if (filter == .all || filter == .routes) && selectedRoute == nil && selectedEvent == nil && selectedPublicWorkout == nil {
-                HStack(spacing: 8) {
-                    Button { creationMode = .discover } label: {
-                        Label(ATHLTHLocalization.choose(english: "Discover a route", norwegian: "Oppdag rute"), systemImage: "sparkles")
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 12).frame(height: 36)
-                            .background(.regularMaterial, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    Button { showDiscoveryList = true } label: {
-                        Label(ATHLTHLocalization.choose(english: "For you", norwegian: "For deg"), systemImage: "list.bullet")
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 12).frame(height: 36)
-                            .background(.regularMaterial, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
             exploreTrailStatusOverlay
         }
         .padding(.horizontal, 12)
@@ -1812,61 +1812,6 @@ struct AroundYouExploreView: View {
             .accessibilityLabel(ATHLTHLocalization.choose(
                 english: is3DMapEnabled ? "Switch to 2D map" : "Switch to 3D map",
                 norwegian: is3DMapEnabled ? "Bytt til 2D-kart" : "Bytt til 3D-kart"
-            ))
-
-            Menu {
-                Button { creationMode = .manual } label: {
-                    Label(ATHLTHLocalization.choose(english: "Create route manually", norwegian: "Lag egen rute"), systemImage: "point.topleft.down.to.point.bottomright.curvepath")
-                }
-                Button { creationMode = .coach } label: {
-                    Label(ATHLTHLocalization.choose(english: "Create with ATHLTH Coach", norwegian: "Lag rute med ATHLTH Coach"), systemImage: "sparkles")
-                }
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(ATHLTHTheme.primaryText)
-                    .frame(width: 48, height: 48)
-                    .background(
-                        ATHLTHInsightsStyle.accent,
-                        in: RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 15, style: .continuous)
-                            .stroke(.white.opacity(0.72), lineWidth: 1)
-                    }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(ATHLTHLocalization.choose(
-                english: "Create a new route", norwegian: "Opprett ny rute"
-            ))
-
-            NavigationLink {
-                SavedRoutesView()
-            } label: {
-                ZStack(alignment: .topTrailing) {
-                    Image(systemName: "bookmark")
-                        .font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(ATHLTHTheme.accentDeep)
-                        .frame(width: 48, height: 48)
-                        .background(
-                            .regularMaterial,
-                            in: RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        )
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                .stroke(.white.opacity(0.72), lineWidth: 1)
-                        }
-                    if !session.savedRoutes.isEmpty {
-                        Circle()
-                            .fill(ATHLTHInsightsStyle.accent)
-                            .frame(width: 8, height: 8)
-                            .offset(x: -6, y: 6)
-                    }
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(ATHLTHLocalization.choose(
-                english: "My routes", norwegian: "Mine ruter"
             ))
         }
         .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
@@ -4878,6 +4823,122 @@ private struct ExploreRouteMapStyleControl: View {
                 }
             }
         }
+    }
+}
+
+
+/// One lightweight action surface, separate from MapKit's camera controls.
+/// Uses the existing discovery/list/editor destinations instead of creating
+/// another route library or initiating additional searches.
+private struct ExploreBottomActionDock: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let hasSavedRoutes: Bool
+    let onDiscover: () -> Void
+    let onRecommendations: () -> Void
+    let onManualRoute: () -> Void
+    let onCoachRoute: () -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                discoverButton
+                secondaryActions
+            }
+            VStack(spacing: 6) {
+                discoverButton
+                secondaryActions
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(7)
+        .background(ATHLTHTheme.card.opacity(0.96), in: RoundedRectangle(cornerRadius: 27))
+        .overlay {
+            RoundedRectangle(cornerRadius: 27)
+                .strokeBorder(.white.opacity(0.85), lineWidth: 1)
+                .allowsHitTesting(false)
+        }
+        .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
+        .accessibilityIdentifier("athlth-explore-bottom-actions")
+    }
+
+    private var discoverButton: some View {
+        Button(action: onDiscover) {
+            Label(
+                ATHLTHLocalization.choose(english: "Discover a route", norwegian: "Oppdag rute"),
+                systemImage: "sparkles"
+            )
+            .font(.subheadline.weight(.semibold))
+            .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .foregroundStyle(.white)
+            .background(ATHLTHTheme.accentDeep, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("athlth-explore-discover-route")
+    }
+
+    private var secondaryActions: some View {
+        HStack(spacing: 2) {
+            Button(action: onRecommendations) {
+                actionIcon("list.bullet", title: ATHLTHLocalization.choose(english: "For you", norwegian: "For deg"))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-explore-for-you")
+
+            Menu {
+                Button(action: onManualRoute) {
+                    Label(ATHLTHLocalization.choose(english: "Create route manually", norwegian: "Lag egen rute"),
+                          systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                }
+                Button(action: onCoachRoute) {
+                    Label(ATHLTHLocalization.choose(english: "Create with ATHLTH Coach", norwegian: "Lag rute med ATHLTH Coach"),
+                          systemImage: "sparkles")
+                }
+            } label: {
+                actionIcon("plus", title: ATHLTHLocalization.choose(english: "Create", norwegian: "Lag rute"))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-explore-create-route")
+
+            NavigationLink {
+                SavedRoutesView()
+            } label: {
+                actionIcon("bookmark", title: ATHLTHLocalization.choose(english: "My routes", norwegian: "Mine ruter"))
+                    .overlay(alignment: .topTrailing) {
+                        if hasSavedRoutes {
+                            Circle()
+                                .fill(ATHLTHTheme.premiumGold)
+                                .frame(width: 6, height: 6)
+                                .padding(5)
+                                .accessibilityHidden(true)
+                        }
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-explore-saved-routes")
+        }
+    }
+
+    private func actionIcon(_ symbol: String, title: String) -> some View {
+        VStack(spacing: 3) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .semibold))
+                .accessibilityHidden(true)
+            if !dynamicTypeSize.isAccessibilitySize {
+                Text(title)
+                    .font(.caption2.weight(.medium))
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+        }
+        .foregroundStyle(ATHLTHTheme.primaryText)
+        .padding(.horizontal, 5)
+        .frame(minWidth: 44, minHeight: 48)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
     }
 }
 

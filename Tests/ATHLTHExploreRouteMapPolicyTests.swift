@@ -5,6 +5,18 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHExploreRouteMapPolicyTests: XCTestCase {
+    func testBrowseControlsYieldToEverySelectionPreview() {
+        XCTAssertTrue(ATHLTHExploreRouteMapPolicy.showsBrowseControls(
+            hasRoute: false, hasEvent: false, hasPublicWorkout: false))
+        XCTAssertFalse(ATHLTHExploreRouteMapPolicy.showsBrowseControls(
+            hasRoute: true, hasEvent: false, hasPublicWorkout: false))
+        XCTAssertFalse(ATHLTHExploreRouteMapPolicy.showsBrowseControls(
+            hasRoute: false, hasEvent: true, hasPublicWorkout: false))
+        XCTAssertFalse(ATHLTHExploreRouteMapPolicy.showsBrowseControls(
+            hasRoute: false, hasEvent: false, hasPublicWorkout: true))
+        XCTAssertGreaterThan(ATHLTHExploreRouteMapPolicy.browseDockAttributionClearance, 39)
+    }
+
     func testSelectedRouteFitsAboveMeasuredPhonePreview() throws {
         let points = [point(63.429, 10.39), point(63.45, 10.43), point(63.435, 10.48)]
         let size = CGSize(width: 390, height: 760)

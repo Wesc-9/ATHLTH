@@ -5,6 +5,14 @@ import MapKit
 /// Map-only route picking and signposting. This must never modify the saved
 /// track, its GPS evidence or the start/finish used by the workout engine.
 enum ATHLTHExploreRouteMapPolicy {
+    // Public-data credit occupies 26 pt, inset 13 pt from the map bottom.
+    // Keep a visible gap above that credit without guessing the tab safe area.
+    static let browseDockAttributionClearance: CGFloat = 45
+
+    static func showsBrowseControls(hasRoute: Bool, hasEvent: Bool, hasPublicWorkout: Bool) -> Bool {
+        !hasRoute && !hasEvent && !hasPublicWorkout
+    }
+
     struct Candidate {
         let id: UUID
         let points: [CLLocationCoordinate2D]
