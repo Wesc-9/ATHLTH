@@ -99,9 +99,24 @@ enum FriendFeedSharingPreference {
         userID: UUID,
         defaults: UserDefaults = .standard
     ) -> Bool {
+        explicitChoice(userID: userID, defaults: defaults) == true
+    }
+
+    static func explicitChoice(userID: UUID, defaults: UserDefaults = .standard) -> Bool? {
         AccountLocalStorage.read(
             Bool.self, name: storageName, userID: userID, defaults: defaults
-        ) == true
+        )
+    }
+
+    /// Default the review to Friends, but never override a deliberate opt-out,
+    /// a private profile, or a private default. The review still requires Save.
+    static func reviewVisibility(
+        configured: ProfileVisibility, profile: ProfileVisibility,
+        explicitChoice: Bool?, isNewCompletion: Bool
+    ) -> ProfileVisibility {
+        guard isNewCompletion, configured != .privateOnly, profile != .privateOnly,
+              explicitChoice != false else { return .privateOnly }
+        return .friends
     }
 
     static func setEnabled(
