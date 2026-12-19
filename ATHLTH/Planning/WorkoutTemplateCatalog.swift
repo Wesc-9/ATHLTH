@@ -5194,6 +5194,7 @@ struct WorkoutTemplateBuilderView: View {
     @State private var collaborationInviteSending = false
     private let collaborationPartnerName: String?
     private let collaborationPartnerID: UUID?
+    private let collaborationPartnerProfile: SocialProfileCard?
     private let collaborationWorkoutID: UUID?
     private let collaborationInviteSent: Bool
     private let collaborationRules: AnyView?
@@ -5276,6 +5277,7 @@ struct WorkoutTemplateBuilderView: View {
         onSaveToPlan: ((String, [WorkoutTemplateBlock], UUID?, Int?, Bool, ATHLTHWorkoutPlannerExtras) -> Bool)? = nil,
         collaborationPartnerName: String? = nil,
         collaborationPartnerID: UUID? = nil,
+        collaborationPartnerProfile: SocialProfileCard? = nil,
         collaborationWorkoutID: UUID? = nil,
         collaborationInviteSent: Bool = false,
         onInviteToBuild: ((PlannedSession) async -> String?)? = nil,
@@ -5439,6 +5441,7 @@ struct WorkoutTemplateBuilderView: View {
         self.draftDestinationDate = draftDestinationDate
         self.collaborationPartnerName = collaborationPartnerName
         self.collaborationPartnerID = collaborationPartnerID
+        self.collaborationPartnerProfile = collaborationPartnerProfile
         self.collaborationWorkoutID = collaborationWorkoutID
         self.collaborationInviteSent = collaborationInviteSent
         self.onInviteToBuild = onInviteToBuild
@@ -6803,12 +6806,6 @@ struct WorkoutTemplateBuilderView: View {
     // One shared iPhone/iPad editor: only the presentation adapts.
     // All block operations, validation, draft recovery and save closures
     // remain in WorkoutTemplateBuilderView on both platforms.
-    private var studioTrainingPartner: SocialProfileCard? {
-        guard let id = collaborationPartnerID ?? requiredInitialFriendID,
-              !social.isMarketplaceCreatorBlocked(id) else { return nil }
-        return social.profile(for: id) ?? social.resolvedQuickTrainPartners([id]).first
-    }
-
     private var studioPlanHeader: some View {
         VStack(alignment: .leading, spacing: 10) {
             ATHLTHPlannedWorkoutStudioHeader(
@@ -6833,7 +6830,7 @@ struct WorkoutTemplateBuilderView: View {
                 sharedTrainingEnvironment: usesDirectTrainTogetherSetup ? studioBasicRunEnvironment : nil,
                 trainingPartnerName: collaborationPartnerName,
                 trainingPartnerID: collaborationPartnerID ?? requiredInitialFriendID,
-                trainingPartnerProfile: studioTrainingPartner,
+                trainingPartnerProfile: collaborationPartnerProfile,
                 collaborationInviteSent: collaborationInviteSent,
                 collaborationInviteSending: collaborationInviteSending,
                 onInviteToBuild: nil
