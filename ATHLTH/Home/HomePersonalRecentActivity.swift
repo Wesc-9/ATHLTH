@@ -1466,6 +1466,8 @@ struct HomePersonalRecentActivitySection: View {
     @State private var needsScopeRefresh = false
     var isActive = true
     var parentOwnsInitialRefresh = false
+    var onOpenWorkout: ((SocialFeedItem) -> Void)? = nil
+    @State private var fallbackWorkout: SocialFeedItem?
 
     // Explicit simulator preview flag only. No backend reads or actions are
     // performed for this deterministic mixed feed performance workload.
@@ -1535,7 +1537,10 @@ struct HomePersonalRecentActivitySection: View {
             } else {
                 LazyVStack(spacing: 12) {
                     ForEach(Array(authorized.prefix(visibleLimit))) { item in
-                        HomeSocialActivityCard(item: item, viewerID: accountID)
+                        HomeSocialActivityCard(item: item, viewerID: accountID, onOpenWorkout: {
+                            if let onOpenWorkout { onOpenWorkout(item) }
+                            else { fallbackWorkout = item }
+                        })
                             .equatable()
                             .allowsHitTesting(!usesScrollFixture)
                     }
@@ -1582,7 +1587,11 @@ struct HomePersonalRecentActivitySection: View {
         }
         .onChange(of: accountID) { _, _ in
             visibleLimit = 6
+            fallbackWorkout = nil
             scopeRefreshTask?.cancel()
+        }
+        .sheet(item: $fallbackWorkout) { item in
+            NavigationStack { HomeFollowingWorkoutDetailView(item: item) }
         }
         // Privacy is enforced immediately by the authorized projection above.
         // Coalesce relationship/mute/block changes that arrive in one refresh.
@@ -1619,8 +1628,13 @@ struct HomePersonalRecentActivitySection: View {
     private struct HomeSocialActivityCard: View, Equatable {
         let item: SocialFeedItem
         let viewerID: UUID?
+        let onOpenWorkout: () -> Void
         @EnvironmentObject private var social: SocialStore
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @State private var showingAuthor = false
+        @State private var likeInFlight = false
+        @State private var heartPulse = 0
+        @State private var showingHeart = false
         nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
             lhs.item == rhs.item && lhs.viewerID == rhs.viewerID
         }
@@ -1637,9 +1651,16 @@ struct HomePersonalRecentActivitySection: View {
                   item.actor.userID == viewerID || (social.isMutualFollow(item.actor.userID) &&
                     !social.isMuted(item.actor.userID) &&
                     !social.blockedUsers.contains(where: { $0.profile.userID == item.actor.userID })),
-                  !social.pendingReactionIDs.contains(item.id),
-                  !item.reactions.contains(where: { $0.userID == viewerID && $0.reaction == .heart }) else { return }
-            Task { await social.setReaction(activityID: item.id, reaction: .heart) }
+                  !likeInFlight, !social.pendingReactionIDs.contains(item.id) else { return }
+            let current = social.homeFriendFeedSnapshot(for: viewerID).first { $0.id == item.id } ?? item
+            guard !current.reactions.contains(where: { $0.userID == viewerID && $0.reaction == .heart }) else { return }
+            likeInFlight = true
+            showingHeart = true
+            heartPulse += 1
+            Task { @MainActor in
+                await social.setReaction(activityID: item.id, reaction: .heart)
+                likeInFlight = false
+            }
         }
 
         var body: some View {
@@ -1667,16 +1688,46 @@ struct HomePersonalRecentActivitySection: View {
                 }
 
                 if isWorkout {
-                    NavigationLink {
-                        HomeFollowingWorkoutDetailView(item: item)
-                    } label: {
-                        HomeFollowingWorkoutArtwork(item: item, activity: activity,
-                            height: ATHLTHRecentActivityLayoutPolicy.homeFeedArtworkHeight,
-                            embeddedInFeedCard: true, summaryOnly: true)
-                            .equatable()
-                            .frame(maxWidth: .infinity)
-                            .clipped()
-                    }.buttonStyle(.plain)
+                    HomeFollowingWorkoutArtwork(item: item, activity: activity,
+                        height: ATHLTHRecentActivityLayoutPolicy.homeFeedArtworkHeight,
+                        embeddedInFeedCard: true, summaryOnly: true)
+                        .equatable()
+                        .frame(maxWidth: .infinity)
+                        .clipped()
+                        .overlay {
+                            if showingHeart {
+                                Image(systemName: "heart.fill")
+                                    .font(.system(size: 54, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .shadow(color: .black.opacity(0.32), radius: 8, y: 3)
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                        // Exclusive recognition delays the single tap until
+                        // a double tap has failed; neither claims a drag.
+                        .gesture(TapGesture(count: 2).exclusively(before: TapGesture())
+                            .onEnded { result in
+                                switch result {
+                                case .first: likeIfNeeded()
+                                case .second: onOpenWorkout()
+                                }
+                            })
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { onOpenWorkout() }
+                        .accessibilityAction(named: Text(ATHLTHLocalization.choose(english: "Like activity", norwegian: "Lik aktivitet"))) {
+                            likeIfNeeded()
+                        }
+                        .accessibilityIdentifier("athlth-home-feed-workout-artwork")
+                        .task(id: heartPulse) {
+                            guard showingHeart else { return }
+                            do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
+                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) {
+                                showingHeart = false
+                            }
+                        }
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
@@ -5039,7 +5090,7 @@ private struct HomePersonalActivityDestination:
 /// The feed has one detail surface for the author's own workout and a
 /// friend's published workout. Private HealthKit detail is only resolved on
 /// the signed-in author's device, by exact recording identity.
-private struct HomeFollowingWorkoutDetailView: View {
+struct HomeFollowingWorkoutDetailView: View {
     let item: SocialFeedItem
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var social: SocialStore

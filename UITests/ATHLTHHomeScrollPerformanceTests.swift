@@ -3,6 +3,24 @@ import UIKit
 
 final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
     @MainActor
+    func testPhoneExploreSearchIsAboveCompactRouteDock() throws {
+        guard UIDevice.current.userInterfaceIdiom != .pad else {
+            throw XCTSkip("Studio keeps its existing top search controls")
+        }
+        let app = XCUIApplication()
+        app.launchArguments = ["--athlth-compatibility-preview", "--athlth-compatibility-tab=3"]
+        app.launch()
+        let search = app.buttons["athlth-explore-search"].firstMatch
+        let discover = app.buttons["athlth-explore-discover-route"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 60))
+        XCTAssertTrue(discover.waitForExistence(timeout: 15))
+        XCTAssertTrue(search.isHittable && discover.isHittable)
+        XCTAssertLessThanOrEqual(search.frame.maxY, discover.frame.minY + 2)
+        XCTAssertGreaterThanOrEqual(search.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(discover.frame.height, 44)
+    }
+
+    @MainActor
     func testHomeScrollingPerformance() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

@@ -1446,6 +1446,7 @@ struct ATHLTHHomeView: View {
     #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)
     @ObservedObject private var garminStore = GarminPersonalLocalStore.shared
     #endif
+    @State private var selectedHomeFeedWorkout: SocialFeedItem?
     @State private var homeDailyForm: RecoverySorenessEntry?
     @State private var homeRecordingProjection = ATHLTHRecordedWorkoutProjection()
     private struct HomeCalendarRecordingsKey: Equatable {
@@ -1691,7 +1692,10 @@ struct ATHLTHHomeView: View {
 
                     homeSocialStatusStrip
 
-                    HomePersonalRecentActivitySection(isActive: isActive, parentOwnsInitialRefresh: true)
+                    HomePersonalRecentActivitySection(isActive: isActive, parentOwnsInitialRefresh: true, onOpenWorkout: { item in
+                        guard session.signedIn, social.currentUserID == session.profile.userID else { return }
+                        selectedHomeFeedWorkout = item
+                    })
                 }
                 .padding(.horizontal, 16)
                 // Keep the Home content aligned directly below the hero.
@@ -1729,6 +1733,13 @@ struct ATHLTHHomeView: View {
             }
             // Erase the large Home content before attaching modal sheets.
             .athlthStablePresentationBoundary()
+            .navigationDestination(item: $selectedHomeFeedWorkout) { item in
+                HomeFollowingWorkoutDetailView(item: item)
+            }
+            .onChange(of: session.profile.userID) { _, _ in selectedHomeFeedWorkout = nil }
+            .onChange(of: session.signedIn) { _, signedIn in
+                if !signedIn { selectedHomeFeedWorkout = nil }
+            }
             .sheet(
                 isPresented:
                     $showingGettingStartedPopup.keepingPresentedWhenInactive(homeScenePhase)

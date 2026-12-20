@@ -1181,18 +1181,20 @@ struct AroundYouExploreView: View {
                            value: selectedPublicWorkout?.id)
             }
 
-            exploreFloatingControls
-                .frame(maxWidth: embeddedInStudio
-                    ? ATHLTHExploreStudioLayoutPolicy.controlsWidth(width: studioMapWidth) ?? .infinity
-                    : .infinity)
-                .padding(.trailing, embeddedInStudio && !studioWideMap ? 44 : 0)
-                .padding(.top, embeddedInStudio ? 10 : 0)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                    let rounded = ceil(height / 8) * 8
-                    if mapControlsHeight != rounded { mapControlsHeight = rounded }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .allowsHitTesting(true)
+            // Studio retains its wide-map search alignment. On iPhone
+            // the browsing controls live together above the bottom dock.
+            if embeddedInStudio {
+                exploreFloatingControls
+                    .frame(maxWidth: ATHLTHExploreStudioLayoutPolicy.controlsWidth(width: studioMapWidth) ?? .infinity)
+                    .padding(.trailing, !studioWideMap ? 44 : 0)
+                    .padding(.top, 10)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        let rounded = ceil(height / 8) * 8
+                        if mapControlsHeight != rounded { mapControlsHeight = rounded }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .allowsHitTesting(true)
+            }
 
             if ATHLTHExploreRouteMapPolicy.showsBrowseControls(
                 hasRoute: selectedRoute != nil,
@@ -1206,18 +1208,20 @@ struct AroundYouExploreView: View {
                         alignment: .trailing
                     )
                     .padding(.trailing, embeddedInStudio ? 16 : 12)
+                    .padding(.bottom, embeddedInStudio ? 0 : 72)
 
-                ExploreBottomActionDock(
-                    hasSavedRoutes: !session.savedRoutes.isEmpty,
-                    onDiscover: { creationMode = .discover },
-                    onRecommendations: { showDiscoveryList = true },
-                    onManualRoute: { creationMode = .manual },
-                    onCoachRoute: { creationMode = .coach }
-                )
+                VStack(spacing: 6) {
+                    if !embeddedInStudio {
+                        exploreVisibleAreaControl
+                        exploreTrailStatusOverlay
+                        exploreCategoryPicker
+                        exploreSearchRow
+                    }
+                    exploreActionDock
+                }
                 .frame(maxWidth: 460)
                 .padding(.horizontal, 14)
-                // MapKit's legal link and the OSM/Kartverket credit remain
-                // in their existing bottom positions, below the action dock.
+                // Keep all required attributions in their existing positions.
                 .padding(.bottom, ATHLTHExploreRouteMapPolicy.browseDockAttributionClearance)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             }
@@ -1670,97 +1674,115 @@ struct AroundYouExploreView: View {
         }
     }
 
-    private var exploreFloatingControls:
-        some View {
+    private var exploreFloatingControls: some View {
         VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Button { showMapSearch = true } label: {
-                    HStack(spacing: 9) {
-                        Image(systemName: "magnifyingglass")
-                        Text(ATHLTHLocalization.choose(english: "Search places or routes", norwegian: "Søk etter sted eller rute"))
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(ATHLTHTheme.mutedText)
-                    .padding(.horizontal, 13)
-                    .frame(minHeight: 44)
-                    .background(.regularMaterial, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("athlth-explore-search")
-                Button {
-                    locationStore.start()
-                    centerOnUser()
-                } label: {
-                    ExploreMapToolIcon(symbol: "location.north.fill", active: false)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(ATHLTHLocalization.choose(english: "Center on my location", norwegian: "Sentrer på min posisjon"))
-            }
-
-            Picker("Map filter", selection: $filter) {
-                ForEach(AroundYouFilter.allCases) { option in
-                    Text(option.title).tag(option)
-                }
-            }
-            .pickerStyle(.segmented)
-            .padding(3)
-            .background(.regularMaterial, in: Capsule())
-            .accessibilityLabel(ATHLTHLocalization.choose(english: "Map filters", norwegian: "Kartfiltre"))
-
-            if selectedRoute == nil && ExploreVisibleRegionSearchPolicy.showsSearchControl(
-                hasVisibleRegion: visibleRegion != nil,
-                needsSearch: shouldSearchVisibleArea,
-                isSearching: isSearchingVisibleArea
-            ) {
-                Button {
-                    Task {
-                        await searchVisibleArea()
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        if isSearchingVisibleArea {
-                            ProgressView()
-                                .controlSize(.small)
-                        } else {
-                            Image(
-                                systemName:
-                                    "magnifyingglass"
-                            )
-                        }
-
-                        Text(ATHLTHLocalization.choose(
-                            english: isSearchingVisibleArea
-                                ? "Searching visible map area…" : "Search this area",
-                            norwegian: isSearchingVisibleArea
-                                ? "Søker i kartutsnittet…" : "Søk i dette området"
-                        ))
-                    }
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(
-                        ATHLTHTheme.primaryText.opacity(0.72)
-                    )
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 44)
-                    .background(
-                        .regularMaterial,
-                        in: Capsule()
-                    )
-                    .overlay {
-                        Capsule().stroke(
-                            Color.white.opacity(0.55), lineWidth: 0.8
-                        )
-                    }
-                }
-                .buttonStyle(.plain)
-                .disabled(isSearchingVisibleArea)
-            }
-
+            exploreSearchRow
+            exploreCategoryPicker
+            exploreVisibleAreaControl
             exploreTrailStatusOverlay
         }
         .padding(.horizontal, 12)
-        .padding(.top, embeddedInTab ? 0 : 0)
+    }
+
+    private var exploreActionDock: some View {
+        ExploreBottomActionDock(
+            hasSavedRoutes: !session.savedRoutes.isEmpty,
+            onDiscover: { creationMode = .discover },
+            onRecommendations: { showDiscoveryList = true },
+            onManualRoute: { creationMode = .manual },
+            onCoachRoute: { creationMode = .coach }
+        )
+    }
+
+    private var exploreSearchRow: some View {
+        HStack(spacing: 8) {
+            Button { showMapSearch = true } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "magnifyingglass")
+                    Text(ATHLTHLocalization.choose(english: "Search places or routes", norwegian: "Søk etter sted eller rute"))
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .font(.subheadline)
+                .foregroundStyle(ATHLTHTheme.mutedText)
+                .padding(.horizontal, 13)
+                .frame(minHeight: 44)
+                .background(.regularMaterial, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-explore-search")
+            Button {
+                locationStore.start()
+                centerOnUser()
+            } label: {
+                ExploreMapToolIcon(symbol: "location.north.fill", active: false)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "Center on my location", norwegian: "Sentrer på min posisjon"))
+        }
+    }
+
+    private var exploreCategoryPicker: some View {
+        Picker("Map filter", selection: $filter) {
+            ForEach(AroundYouFilter.allCases) { option in
+                Text(option.title).tag(option)
+            }
+        }
+        .pickerStyle(.segmented)
+        .padding(3)
+        .background(.regularMaterial, in: Capsule())
+        .accessibilityLabel(ATHLTHLocalization.choose(english: "Map filters", norwegian: "Kartfiltre"))
+    }
+
+    @ViewBuilder
+    private var exploreVisibleAreaControl: some View {
+        if selectedRoute == nil && ExploreVisibleRegionSearchPolicy.showsSearchControl(
+            hasVisibleRegion: visibleRegion != nil,
+            needsSearch: shouldSearchVisibleArea,
+            isSearching: isSearchingVisibleArea
+        ) {
+            Button {
+                Task {
+                    await searchVisibleArea()
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    if isSearchingVisibleArea {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Image(
+                            systemName:
+                                "magnifyingglass"
+                        )
+                    }
+
+                    Text(ATHLTHLocalization.choose(
+                        english: isSearchingVisibleArea
+                            ? "Searching visible map area…" : "Search this area",
+                        norwegian: isSearchingVisibleArea
+                            ? "Søker i kartutsnittet…" : "Søk i dette området"
+                    ))
+                }
+                .font(.caption.weight(.medium))
+                .foregroundStyle(
+                    ATHLTHTheme.primaryText.opacity(0.72)
+                )
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .background(
+                    .regularMaterial,
+                    in: Capsule()
+                )
+                .overlay {
+                    Capsule().stroke(
+                        Color.white.opacity(0.55), lineWidth: 0.8
+                    )
+                }
+            }
+            .buttonStyle(.plain)
+            .disabled(isSearchingVisibleArea)
+        }
     }
 
     private var exploreMapQuickActions: some View {
@@ -3743,7 +3765,9 @@ struct AroundYouExploreView: View {
         // The wide iPad places the card on the left; use the available
         // space to its right. On iPhone use the map above the card.
         let sideBySide = studioWideMap && studioMapWidth - routePreviewSize.width >= 180
-        let top = max(64, mapControlsHeight) + (embeddedInStudio ? 8 : 22)
+        // Browsing controls are hidden while a phone route preview is open,
+        // so fit the route into the actual space above its preview.
+        let top = embeddedInStudio ? max(64, mapControlsHeight) + 8 : 22
         guard let rect = ATHLTHExploreRouteMapPolicy.focusRect(
             points: route.coordinates.map(\.coordinate),
             viewport: CGSize(width: studioMapWidth, height: studioMapHeight),
@@ -4840,21 +4864,21 @@ private struct ExploreBottomActionDock: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
+            HStack(spacing: 5) {
                 discoverButton
                 secondaryActions
             }
-            VStack(spacing: 6) {
+            VStack(spacing: 4) {
                 discoverButton
                 secondaryActions
                     .frame(maxWidth: .infinity)
             }
         }
-        .padding(7)
-        .background(ATHLTHTheme.card.opacity(0.96), in: RoundedRectangle(cornerRadius: 27))
+        .padding(4)
+        .background(ATHLTHTheme.card.opacity(0.97), in: RoundedRectangle(cornerRadius: 23))
         .overlay {
-            RoundedRectangle(cornerRadius: 27)
-                .strokeBorder(.white.opacity(0.85), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 23)
+                .strokeBorder(.white.opacity(0.85), lineWidth: 0.8)
                 .allowsHitTesting(false)
         }
         .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
@@ -4870,9 +4894,9 @@ private struct ExploreBottomActionDock: View {
             .font(.subheadline.weight(.semibold))
             .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
             .multilineTextAlignment(.center)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 4)
-            .frame(maxWidth: .infinity, minHeight: 48)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 3)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .foregroundStyle(.white)
             .background(ATHLTHTheme.accentDeep, in: Capsule())
         }
@@ -4923,9 +4947,9 @@ private struct ExploreBottomActionDock: View {
     }
 
     private func actionIcon(_ symbol: String, title: String) -> some View {
-        VStack(spacing: 3) {
+        VStack(spacing: 2) {
             Image(systemName: symbol)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(size: 16, weight: .medium))
                 .accessibilityHidden(true)
             if !dynamicTypeSize.isAccessibilitySize {
                 Text(title)
@@ -4934,8 +4958,8 @@ private struct ExploreBottomActionDock: View {
             }
         }
         .foregroundStyle(ATHLTHTheme.primaryText)
-        .padding(.horizontal, 5)
-        .frame(minWidth: 44, minHeight: 48)
+        .padding(.horizontal, 4)
+        .frame(minWidth: 44, minHeight: 44)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
