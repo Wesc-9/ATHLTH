@@ -80,6 +80,28 @@ struct ATHLTHCoachChatPlanIntake: Codable, Hashable {
         }
     }
 
+    enum TrainingObjective: String, CaseIterable, Codable {
+        case generalFitness, strength, muscleGrowth, endurance
+        var title: String {
+            switch self {
+            case .generalFitness: ATHLTHLocalization.choose(english: "General fitness", norwegian: "Generell form")
+            case .strength: ATHLTHLocalization.choose(english: "Strength", norwegian: "Maksimal styrke")
+            case .muscleGrowth: ATHLTHLocalization.choose(english: "Muscle growth", norwegian: "Muskelvekst")
+            case .endurance: ATHLTHLocalization.choose(english: "Endurance", norwegian: "Utholdenhet")
+            }
+        }
+    }
+    enum PlanPriority: String, CaseIterable, Codable {
+        case balanced, strength, cardio
+        var title: String {
+            switch self {
+            case .balanced: ATHLTHLocalization.choose(english: "Balanced", norwegian: "Jevn fordeling")
+            case .strength: ATHLTHLocalization.choose(english: "Prioritize strength", norwegian: "Prioriter styrke")
+            case .cardio: ATHLTHLocalization.choose(english: "Prioritize walking / running", norwegian: "Prioriter gåing / løping")
+            }
+        }
+    }
+
     enum Place: String, CaseIterable, Codable {
         case gym, outdoors, home, seasonal
         var title: String {
@@ -146,6 +168,10 @@ struct ATHLTHCoachChatPlanIntake: Codable, Hashable {
     // Optional to preserve decoding of previously saved chat drafts.
     var strengthInclusion: StrengthInclusion? = nil
     var activeStrengthInclusion: StrengthInclusion { strengthInclusion ?? .strengthOnly }
+    var trainingObjective: TrainingObjective? = nil
+    var activeTrainingObjective: TrainingObjective { trainingObjective ?? .generalFitness }
+    var planPriority: PlanPriority? = nil
+    var activePlanPriority: PlanPriority { planPriority ?? .balanced }
     var place: Place = .gym
     var experience: Experience = .beginner
     var startDate = Calendar.current.startOfDay(for: Date())
@@ -263,19 +289,18 @@ enum ATHLTHCoachChatPlanFactory {
                     case .legs:
                         blueprint = slot < 2 ? (outside ? .home : (slot == 0 ? .quads : .legs)) : (outside ? .walking : .upperBody)
                     case .strength:
-                        switch intake.activeStrengthInclusion {
-                        case .strengthOnly:
+                        let modality = hybridModality(
+                            slot: slot, sessions: intake.sessionsPerWeek,
+                            inclusion: intake.activeStrengthInclusion,
+                            priority: intake.activePlanPriority
+                        )
+                        switch modality {
+                        case .strength:
                             blueprint = outside ? .home : (slot % 2 == 0 ? .upperBody : .lowerBody)
-                        case .strengthWalking:
-                            blueprint = slot % 2 == 0 ? (outside ? .home : .upperBody) : .walking
-                        case .strengthRunning:
-                            blueprint = slot % 2 == 0 ? (outside ? .home : .upperBody) : .easyRun
-                        case .strengthWalkingRunning:
-                            switch slot % 3 {
-                            case 0: blueprint = outside ? .home : .upperBody
-                            case 1: blueprint = .walking
-                            default: blueprint = .easyRun
-                            }
+                        case .walking:
+                            blueprint = .walking
+                        case .running:
+                            blueprint = .easyRun
                         }
                     case .running:
                         blueprint = .easyRun
@@ -288,8 +313,9 @@ enum ATHLTHCoachChatPlanFactory {
                     var workout = ATHLTHCatalogPlanSessionFactory.session(entry: source, blueprint: blueprint, week: week)
                     if workout.kind == .strength && !intake.activeMuscleFocus.isEmpty {
                         guard let eligibleLibrary, let focused = focusedStrengthSession(
-                            intake, library: eligibleLibrary, bodyweight: outside, variation: (week - 1) * intake.sessionsPerWeek + slot,
-                            favoriteExerciseIDs: favoriteExerciseIDs
+                            intake, library: eligibleLibrary, bodyweight: outside,
+                            variation: (week - 1) * intake.sessionsPerWeek + slot,
+                            week: week, favoriteExerciseIDs: favoriteExerciseIDs
                         ) else { return nil }
                         workout = focused
                     }
@@ -382,9 +408,49 @@ enum ATHLTHCoachChatPlanFactory {
         return ATHLTHCoachChatPlanDraft(intake: intake, program: program)
     }
 
+    private enum HybridModality { case strength, walking, running }
+
+    /// Assign modalities across the week, keeping both forms represented while
+    /// allowing a clear emphasis when the athlete chooses one.
+    private static func hybridModality(
+        slot: Int, sessions: Int,
+        inclusion: ATHLTHCoachChatPlanIntake.StrengthInclusion,
+        priority: ATHLTHCoachChatPlanIntake.PlanPriority
+    ) -> HybridModality {
+        let modalities: [HybridModality]
+        switch inclusion {
+        case .strengthOnly:
+            modalities = Array(repeating: .strength, count: sessions)
+        case .strengthWalking:
+            modalities = sessions == 2 ? [.strength, .walking] :
+                priority == .strength ? [.strength, .strength, .walking, .strength].prefix(sessions).map { $0 } :
+                priority == .cardio ? [.strength, .walking, .walking, .strength].prefix(sessions).map { $0 } :
+                (sessions == 3 ? [.strength, .walking, .strength] : [.strength, .walking, .strength, .walking])
+        case .strengthRunning:
+            modalities = sessions == 2 ? [.strength, .running] :
+                priority == .strength ? [.strength, .strength, .running, .strength].prefix(sessions).map { $0 } :
+                priority == .cardio ? [.strength, .running, .running, .strength].prefix(sessions).map { $0 } :
+                (sessions == 3 ? [.strength, .running, .strength] : [.strength, .running, .strength, .running])
+        case .strengthWalkingRunning:
+            if sessions == 2 {
+                modalities = priority == .cardio ? [.running, .strength] : [.strength, .walking]
+            } else if sessions == 3 {
+                modalities = priority == .strength ? [.strength, .strength, .running] :
+                    priority == .cardio ? [.strength, .running, .walking] : [.strength, .walking, .running]
+            } else {
+                modalities = priority == .strength
+                    ? [.strength, .strength, .walking, .running]
+                    : priority == .cardio
+                        ? [.strength, .running, .walking, .running]
+                        : [.strength, .walking, .strength, .running]
+            }
+        }
+        return modalities[min(slot, modalities.count - 1)]
+    }
+
     private static func focusedStrengthSession(
         _ intake: ATHLTHCoachChatPlanIntake, library: [ExerciseLibraryEntry],
-        bodyweight: Bool, variation: Int, favoriteExerciseIDs: Set<UUID>
+        bodyweight: Bool, variation: Int, week: Int, favoriteExerciseIDs: Set<UUID>
     ) -> PlannedSession? {
         let groups = intake.activeMuscleFocus
         guard !groups.isEmpty else { return nil }
@@ -426,10 +492,25 @@ enum ATHLTHCoachChatPlanFactory {
             }
         }
         guard picked.count >= 2 else { return nil }
+        // Progressive overload is conservative and objective-specific. Build
+        // volume in small blocks, then reduce it on every fourth week for recovery.
+        let baseSets: Int
+        let repetitions: Int
+        switch intake.activeTrainingObjective {
+        case .generalFitness: baseSets = intake.experience == .beginner ? 2 : 3; repetitions = 10
+        case .strength: baseSets = intake.experience == .beginner ? 2 : 3; repetitions = 6
+        case .muscleGrowth: baseSets = intake.experience == .beginner ? 2 : 3; repetitions = 10
+        case .endurance: baseSets = 2; repetitions = 15
+        }
+        let buildBlock = min(2, max(0, (week - 1) / 3))
+        let recoveryWeek = week % 4 == 0
+        let progressedSets = min(4, baseSets + buildBlock) - (recoveryWeek ? 1 : 0)
+        let targetSets = max(2, progressedSets)
         let exercises = picked.map { entry in
             PlannedExercise(id: UUID(), exerciseID: entry.id, embeddedExercise: entry.exercise.snapshot,
-                sets: intake.experience == .beginner ? 2 : 3, reps: 10,
-                targetWeightKilograms: nil, targetRPE: nil, restSeconds: 90, notes: nil)
+                sets: targetSets, reps: repetitions,
+                targetWeightKilograms: nil, targetRPE: nil,
+                restSeconds: intake.activeTrainingObjective == .strength ? 150 : 90, notes: nil)
         }
         let title = intake.muscleFocusTitle
         let minutes = max(30, picked.count * (intake.experience == .beginner ? 7 : 9))
