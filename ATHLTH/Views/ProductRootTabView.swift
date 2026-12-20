@@ -1500,7 +1500,7 @@ struct ATHLTHHomeView: View {
 
     var body: some View {
         NavigationStack {
-            ATHLTHHomeScrollingLayout(onRefresh: refreshHomeDashboard) {
+            ATHLTHHomeScrollingLayout {
                 ZStack(alignment: .topTrailing) {
                     let activeAction = homeActiveActionTitle
                     let displayed = activeAction == nil ? homeTodayPlanWorkout : nil
@@ -1655,7 +1655,7 @@ struct ATHLTHHomeView: View {
                     HomePersonalRecentActivitySection()
                 }
                 .padding(.horizontal, 16)
-                // The compact pull-refresh strip provides the top spacing.
+                // Keep the Home content aligned directly below the hero.
                 // Let Home's scrolling sheet continue underneath the floating
                 // tab bar instead of ending in a fixed gray bottom rectangle.
                 // Extra inset keeps the final card reachable above the bar.
