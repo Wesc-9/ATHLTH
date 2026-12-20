@@ -486,7 +486,7 @@ struct ATHLTHCoachChatPlanPreview: View {
                     .font(.subheadline)
                     .foregroundStyle(ATHLTHTrainDesign.secondary)
             } else {
-                ForEach(day.sessions.indices, id: \\.self) { index in
+                ForEach(day.sessions.indices, id: \.self) { index in
                     let workout = day.sessions[index]
                     VStack(alignment: .leading, spacing: 11) {
                         HStack(alignment: .top, spacing: 10) {
@@ -501,7 +501,7 @@ struct ATHLTHCoachChatPlanPreview: View {
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(ATHLTHTrainDesign.ink)
                                 if let minutes = workout.durationMinutes {
-                                    Text("\\(minutes) min")
+                                    Text("\(minutes) min")
                                         .font(.caption)
                                         .foregroundStyle(ATHLTHTrainDesign.secondary)
                                 }
