@@ -517,7 +517,7 @@ enum ATHLTHCoachChatPlanFactory {
             picked.append(entry)
             used.insert(entry.id)
         }
-        let targetCount = max(4, min(8, intake.activeSessionDuration.rawValue / 10, max(groups.count, 4)))
+        let targetCount = min(8, max(4, max(intake.activeSessionDuration.rawValue / 10, groups.count)))
         let remaining = candidates.filter { !used.contains($0.id) }
         if !remaining.isEmpty {
             for offset in 0..<min(max(0, targetCount - picked.count), remaining.count) {
