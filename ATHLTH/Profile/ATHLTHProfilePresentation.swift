@@ -384,7 +384,8 @@ struct ATHLTHProfileClubArtwork: View {
     let size: CGFloat
     var body: some View {
         Group {
-            if let url = row.group.imageURL {
+            if let value = row.group.imageURL,
+               let url = URL(string: value) {
                 ATHLTHStorageImage(url: url, maxPixelSize: 160) { phase in
                     switch phase {
                     case .success(let image): image.resizable().scaledToFill()
