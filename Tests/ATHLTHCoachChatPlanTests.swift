@@ -28,6 +28,55 @@ final class ATHLTHCoachChatPlanTests: XCTestCase {
         XCTAssertEqual(intake.sessionsPerWeek, 3)
         XCTAssertFalse(ATHLTHCoachChatPlanIntake.isCreationRequest("Endre treningsplanen min"))
     }
+
+    func testHybridPlanBalancesIncludedTrainingFormsAndHonorsPriority() {
+        typealias Inclusion = ATHLTHCoachChatPlanIntake.StrengthInclusion
+        typealias Priority = ATHLTHCoachChatPlanIntake.PlanPriority
+        typealias Modality = ATHLTHCoachChatPlanFactory.HybridModality
+        func week(_ count: Int, _ inclusion: Inclusion, _ priority: Priority) -> [Modality] {
+            (0..<count).map {
+                ATHLTHCoachChatPlanFactory.hybridModality(
+                    slot: $0, sessions: count, inclusion: inclusion, priority: priority
+                )
+            }
+        }
+
+        XCTAssertEqual(week(4, .strengthRunning, .balanced),
+                       [.strength, .running, .strength, .running])
+        XCTAssertEqual(week(4, .strengthRunning, .strength),
+                       [.strength, .strength, .running, .strength])
+        XCTAssertEqual(week(4, .strengthWalkingRunning, .balanced),
+                       [.strength, .walking, .strength, .running])
+        XCTAssertEqual(week(3, .strengthWalking, .cardio),
+                       [.strength, .walking, .walking])
+        XCTAssertEqual(week(2, .strengthRunning, .balanced),
+                       [.strength, .running])
+    }
+
+    func testStrengthPrescriptionProgressesAndDeloadsByObjective() {
+        var intake = ATHLTHCoachChatPlanIntake()
+        intake.experience = .regular
+        intake.trainingObjective = .muscleGrowth
+        XCTAssertEqual(ATHLTHCoachChatPlanFactory.strengthPrescription(intake: intake, week: 1).sets, 3)
+        XCTAssertEqual(ATHLTHCoachChatPlanFactory.strengthPrescription(intake: intake, week: 3).sets, 3)
+        XCTAssertEqual(ATHLTHCoachChatPlanFactory.strengthPrescription(intake: intake, week: 4).sets, 2)
+        XCTAssertEqual(ATHLTHCoachChatPlanFactory.strengthPrescription(intake: intake, week: 7).sets, 4)
+
+        intake.trainingObjective = .strength
+        XCTAssertEqual(ATHLTHCoachChatPlanFactory.strengthPrescription(intake: intake, week: 1).repetitions, 6)
+        intake.trainingObjective = .endurance
+        XCTAssertEqual(ATHLTHCoachChatPlanFactory.strengthPrescription(intake: intake, week: 1).repetitions, 15)
+    }
+
+    func testNewPlanChoicesRemainOptionalForLegacyDraftDecoding() throws {
+        let intake = ATHLTHCoachChatPlanIntake()
+        let data = try JSONEncoder().encode(intake)
+        let restored = try JSONDecoder().decode(ATHLTHCoachChatPlanIntake.self, from: data)
+        XCTAssertEqual(restored.activeStrengthInclusion, .strengthOnly)
+        XCTAssertEqual(restored.activePlanPriority, .balanced)
+        XCTAssertEqual(restored.activeTrainingObjective, .generalFitness)
+    }
+
     func testDraftRoundTripsThroughChat() throws {
         var intake = ATHLTHCoachChatPlanIntake()
         intake.goal = .legs
