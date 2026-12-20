@@ -3,6 +3,65 @@ import XCTest
 @testable import ATHLTH
 
 final class AppleWatchConnectionPolicyTests: XCTestCase {
+    @MainActor
+    func testWatchPreflightRetriesTransientFailureAndStopsAfterConfirmation() async throws {
+        var attempts = 0
+        let confirmed = try await AppleWatchLaunchPreflightRetry.confirm(
+            budget: .seconds(2), pause: .milliseconds(1), validate: {}
+        ) {
+            attempts += 1
+            return attempts == 3
+        }
+        XCTAssertTrue(confirmed)
+        XCTAssertEqual(attempts, 3)
+    }
+
+    @MainActor
+    func testWatchPreflightNeverTreatsTimeoutAsConfirmation() async throws {
+        var attempts = 0
+        let confirmed = try await AppleWatchLaunchPreflightRetry.confirm(
+            budget: .zero, validate: {}
+        ) {
+            attempts += 1
+            return false
+        }
+        XCTAssertFalse(confirmed)
+        XCTAssertEqual(attempts, 1)
+    }
+
+    @MainActor
+    func testWatchPreflightRejectsAccountChangeEvenAfterPositiveReply() async throws {
+        let original = UUID()
+        var generation = original
+        do {
+            _ = try await AppleWatchLaunchPreflightRetry.confirm(
+                validate: {
+                    guard generation == original else { throw CancellationError() }
+                }
+            ) {
+                generation = UUID()
+                return true
+            }
+            XCTFail("A reply from a previous account must not start a workout")
+        } catch is CancellationError {
+            // Expected.
+        }
+    }
+
+    @MainActor
+    func testWatchPreflightDoesNotRetryConfirmedActiveRecording() async throws {
+        var attempts = 0
+        do {
+            _ = try await AppleWatchLaunchPreflightRetry.confirm(validate: {}) {
+                attempts += 1
+                throw AppleWatchWorkoutLaunchError.workoutAlreadyActive
+            }
+            XCTFail("An active recording must stop preflight")
+        } catch AppleWatchWorkoutLaunchError.workoutAlreadyActive {
+            XCTAssertEqual(attempts, 1)
+        }
+    }
+
     func testPendingLaunchRejectsCancellationAndAccountGenerationChange() {
         let original = UUID(), replacement = UUID()
         XCTAssertTrue(AppleWatchLinkVerificationPolicy.permitsPendingLaunch(
