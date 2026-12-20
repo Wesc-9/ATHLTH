@@ -543,30 +543,46 @@ struct OnboardingFlowView: View {
     }
 
     private var accountBrand: some View {
-        VStack(spacing: 9) {
-            ATHLTHMarkShape()
-                .fill(.white)
-                .frame(width: 58, height: 40)
+        let tagline = ATHLTHLocalization.choose(
+            english: "Train smarter, go further",
+            norwegian: "Tren smartere, gå lengre"
+        )
+
+        return VStack(spacing: 10) {
+            Color.white
+                .frame(width: 66, height: 51)
+                .mask {
+                    Image("ATHLTHOfficialBrandMaster")
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(width: 84, height: 84)
+                        .colorInvert()
+                        .contrast(2)
+                        .luminanceToAlpha()
+                }
                 .shadow(color: .black.opacity(0.18), radius: 8, x: 0, y: 4)
+                .accessibilityHidden(true)
 
             Text("ATHLTH")
-                .font(.system(size: 31, weight: .medium, design: .default))
-                .tracking(9.5)
+                .font(.system(size: 30, weight: .medium, design: .default))
+                .tracking(7)
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .fixedSize()
 
-            Text("YOUR BODY. YOUR DATA. YOUR PROGRESS.")
-                .font(.system(size: 10.5, weight: .semibold))
-                .tracking(2.2)
-                .foregroundStyle(.white.opacity(0.86))
+            Text(verbatim: tagline)
+                .font(.system(size: 15, weight: .medium))
+                .tracking(0.4)
+                .foregroundStyle(.white.opacity(0.96))
+                .shadow(color: .black.opacity(0.5), radius: 4, x: 0, y: 1)
                 .multilineTextAlignment(.center)
                 .lineLimit(1)
-                .minimumScaleFactor(0.78)
+                .minimumScaleFactor(0.85)
                 .frame(maxWidth: .infinity)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("ATHLTH. Your body. Your data. Your progress.")
+        .accessibilityLabel(Text(verbatim: "ATHLTH. \(tagline)"))
     }
 
     private var accountSignInPanel: some View {
