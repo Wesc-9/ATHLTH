@@ -118,7 +118,10 @@ targets:
         LSApplicationQueriesSchemes:
           - spotify
           - instagram
+          - instagram-stories
           - snapchat
+        ATHLTHInstagramAppID: "$(ATHLTH_META_APP_ID)"
+        ATHLTHSnapClientID: "$(ATHLTH_SNAP_CLIENT_ID)"
         ATHLTHSpotifyClientID: "$(ATHLTH_SPOTIFY_CLIENT_ID)"
         ATHLTHSpotifyRedirectURI: "athlth-spotify-login://callback"
         ATHLTHHomeAssistantClientID: "$(ATHLTH_HOME_ASSISTANT_CLIENT_ID)"
@@ -130,6 +133,9 @@ targets:
         ATHLTH_LEGAL_OPERATOR_NAME: ""
         ATHLTH_PRIVACY_CONTACT_EMAIL: "contact@athlth.com"
         ATHLTH_SUPPORT_URL: ""
+        # Public identifiers only; blank until ATHLTH is registered.
+        ATHLTH_META_APP_ID: ""
+        ATHLTH_SNAP_CLIENT_ID: ""
         ATHLTH_SPOTIFY_CLIENT_ID: "d041cc7596a84f80be94e884a98b26ac"
         ATHLTH_HOME_ASSISTANT_CLIENT_ID: "https://hnkybbzxffvyhzrstqdo.supabase.co/functions/v1/athlth-home-assistant-oauth"
         CODE_SIGN_ENTITLEMENTS: ATHLTH/Resources/ATHLTH.entitlements

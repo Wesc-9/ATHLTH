@@ -432,6 +432,113 @@ enum ATHLTHWorkoutShareRenderer {
     }
 }
 
+/// IDs are public application identifiers, not secrets or access tokens.
+enum ATHLTHStoryPlatform: String, CaseIterable {
+    case instagram, snapchat
+
+    var appName: String { self == .instagram ? "Instagram" : "Snapchat" }
+    var openAppURL: URL? { URL(string: self == .instagram ? "instagram://" : "snapchat://") }
+    var configurationKey: String {
+        self == .instagram ? "ATHLTHInstagramAppID" : "ATHLTHSnapClientID"
+    }
+
+    func validatedID(_ value: String?) -> String? {
+        guard let id = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !id.isEmpty, id.count <= 128 else { return nil }
+        if self == .instagram {
+            return id.allSatisfy { $0.isASCII && $0.isNumber } && id.count >= 5 ? id : nil
+        }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
+        guard id.count >= 8, id.unicodeScalars.allSatisfy(allowed.contains) else { return nil }
+        return id
+    }
+
+    var configuredID: String? {
+        validatedID(Bundle.main.object(forInfoDictionaryKey: configurationKey) as? String)
+    }
+}
+
+/// Transport is separate from rendering and account state. Only a user-tapped
+/// export of the currently selected image is handed off. No login, Graph API,
+/// tracking identifiers, caption, route or raw health samples are transmitted.
+struct ATHLTHStoryTransfer {
+    let platform: ATHLTHStoryPlatform
+    let clientID: String
+    let format: ATHLTHWorkoutShareFormat
+    let png: Data
+    var stickerWidth: Int = 200
+    var stickerHeight: Int = 120
+    var ink: ATHLTHWorkoutShareInk = .light
+
+    var isValid: Bool {
+        platform.validatedID(clientID) == clientID && !png.isEmpty &&
+            (format == .story || format == .sticker) &&
+            !(platform == .snapchat && format == .sticker && png.count > 1_000_000)
+    }
+
+    var pasteboardItem: [String: Any] {
+        guard isValid else { return [:] }
+        switch platform {
+        case .instagram:
+            if format == .story {
+                return ["com.instagram.sharedSticker.backgroundImage": png]
+            }
+            let color = ink == .light ? "#152638" : "#F2EBDE"
+            return ["com.instagram.sharedSticker.stickerImage": png,
+                    "com.instagram.sharedSticker.backgroundTopColor": color,
+                    "com.instagram.sharedSticker.backgroundBottomColor": color]
+        case .snapchat:
+            var item: [String: Any] = ["com.snapchat.creativekit.clientID": clientID]
+            if format == .story {
+                item["com.snapchat.creativekit.backgroundImage"] = png
+            } else {
+                item["com.snapchat.creativekit.stickerImage"] = png
+                let stickerMetadata: [String: Any] = ["posX": 0.5, "posY": 0.5, "rotation": 0,
+                                                      "widthDp": stickerWidth, "heightDp": stickerHeight]
+                item["com.snapchat.creativekit.payloadMetadata"] = ["stickerMetadata": stickerMetadata]
+            }
+            return item
+        }
+    }
+
+    func destinationURL(changeCount: Int = 0) -> URL? {
+        guard isValid else { return nil }
+        switch platform {
+        case .instagram:
+            var components = URLComponents(string: "instagram-stories://share")
+            components?.queryItems = [URLQueryItem(name: "source_application", value: clientID)]
+            return components?.url
+        case .snapchat:
+            let resource = format == .story ? "preview" : "camera"
+            var components = URLComponents(string: "snapchat://creativekit/\(resource)/1")
+            components?.queryItems = [
+                URLQueryItem(name: "checkcount", value: String(changeCount)),
+                URLQueryItem(name: "clientId", value: clientID),
+                URLQueryItem(name: "appDisplayName", value: "ATHLTH")
+            ]
+            return components?.url
+        }
+    }
+
+    /// Snap accepts one static sticker under 1 MB. Keep alpha when reducing
+    /// larger stickers; never substitute a flattened JPEG for a transparent PNG.
+    @MainActor static func snapStickerPNG(_ data: Data) -> Data? {
+        guard let source = UIImage(data: data), source.size.width > 0, source.size.height > 0 else { return nil }
+        if data.count <= 1_000_000 { return data }
+        var size = source.size
+        let rendererFormat = UIGraphicsImageRendererFormat()
+        rendererFormat.scale = 1
+        rendererFormat.opaque = false
+        for _ in 0..<7 {
+            size = CGSize(width: max(1, floor(size.width * 0.73)), height: max(1, floor(size.height * 0.73)))
+            let renderer = UIGraphicsImageRenderer(size: size, format: rendererFormat)
+            let result = renderer.pngData { _ in source.draw(in: CGRect(origin: .zero, size: size)) }
+            if result.count <= 1_000_000 { return result }
+        }
+        return nil
+    }
+}
+
 private struct ATHLTHWorkoutShareImage: Identifiable {
     let id = UUID()
     let image: UIImage
@@ -557,6 +664,17 @@ struct ATHLTHWorkoutShareComposer: View {
                 Button(tr("Share to apps…", "Del til apper…")) { sharePNG() }
                 Button(tr("Save current image", "Lagre bildet i Bilder")) { Task { await savePNG() } }
                 Button(tr("Copy transparent sticker", "Kopier transparent sticker")) { copyPNG(formatOverride: .sticker) }
+                if format != .square {
+                    ForEach(ATHLTHStoryPlatform.allCases, id: \.rawValue) { platform in
+                        if platform.configuredID != nil {
+                            Button(format == .sticker
+                                ? tr("Sticker to", "Sticker til") + " " + platform.appName
+                                : tr("Story to", "Story til") + " " + platform.appName) {
+                                Task { await shareDirectly(to: platform) }
+                            }
+                        }
+                    }
+                }
                 if format == .story {
                     Button(tr("Save Story and open Instagram", "Lagre Story og åpne Instagram")) {
                         Task { await savePNG(opening: .instagram) }
@@ -823,13 +941,60 @@ struct ATHLTHWorkoutShareComposer: View {
         notice = tr("Transparent sticker copied. Paste in an app that supports images.", "Transparent sticker kopiert. Lim inn i en app som støtter bilder.")
     }
 
-    private enum SocialDestination: Equatable {
-        case instagram, snapchat
-        var appName: String { self == .instagram ? "Instagram" : "Snapchat" }
-        var url: URL? { URL(string: self == .instagram ? "instagram://" : "snapchat://") }
+    /// Launch the platform's editor, not a posting API. Only the platform
+    /// can confirm import and the athlete explicitly publishes in its UI.
+    @MainActor private func shareDirectly(to platform: ATHLTHStoryPlatform) async {
+        guard !busy, session.signedIn, format != .square, let id = platform.configuredID else { return }
+        saving = true
+        defer { saving = false }
+        let owner = session.profile.userID
+        let exportFormat = format
+        guard var data = png() else {
+            notice = tr("Could not create image.", "Kunne ikke lage bildet."); return
+        }
+        var width = 200, height = 120
+        if platform == .snapchat && exportFormat == .sticker {
+            guard let smaller = ATHLTHStoryTransfer.snapStickerPNG(data),
+                  let image = UIImage(data: smaller) else {
+                notice = tr("Sticker is too large. Use Copy sticker or Story instead.", "Stickeren er for stor. Bruk Kopier sticker eller Story i stedet.")
+                return
+            }
+            data = smaller
+            let longest = max(image.size.width, image.size.height)
+            width = max(1, Int((image.size.width / longest * 240).rounded()))
+            height = max(1, Int((image.size.height / longest * 240).rounded()))
+        }
+
+        let transfer = ATHLTHStoryTransfer(platform: platform, clientID: id, format: exportFormat,
+            png: data, stickerWidth: width, stickerHeight: height, ink: ink)
+        guard let initialURL = transfer.destinationURL(), UIApplication.shared.canOpenURL(initialURL) else {
+            notice = platform.appName + " " + tr("is not available. Use Share, Copy sticker or Save to Photos instead.",
+                                                  "er ikke tilgjengelig. Bruk Del, Kopier sticker eller Lagre i Bilder i stedet.")
+            return
+        }
+        guard !Task.isCancelled, session.signedIn, session.profile.userID == owner else { return }
+        let pasteboard = UIPasteboard.general
+        pasteboard.setItems([transfer.pasteboardItem], options: [.localOnly: true,
+            .expirationDate: Date().addingTimeInterval(5 * 60)])
+        let changeCount = pasteboard.changeCount
+        let opened: Bool
+        if let url = transfer.destinationURL(changeCount: changeCount) {
+            opened = await UIApplication.shared.open(url)
+        } else {
+            opened = false
+        }
+        if !opened {
+            // Don't erase something copied by the user or another app while
+            // the OS was resolving the share destination.
+            if pasteboard.changeCount == changeCount { pasteboard.setItems([], options: [:]) }
+            if session.signedIn, session.profile.userID == owner {
+                notice = tr("Could not open the Story editor. Use Share or Save to Photos instead.",
+                            "Kunne ikke åpne Story-editoren. Bruk Del eller Lagre i Bilder i stedet.")
+            }
+        }
     }
 
-    @MainActor private func savePNG(opening destination: SocialDestination? = nil) async {
+    @MainActor private func savePNG(opening destination: ATHLTHStoryPlatform? = nil) async {
         guard !busy, session.signedIn, destination == nil || format == .story else { return }
         saving = true
         defer { saving = false }
@@ -851,7 +1016,7 @@ struct ATHLTHWorkoutShareComposer: View {
                 // This is deliberately save + launch, not an undocumented
                 // direct posting API. The user chooses the saved photo in the
                 // destination app. No app is opened before saving succeeds.
-                if let url = destination.url, UIApplication.shared.canOpenURL(url),
+                if let url = destination.openAppURL, UIApplication.shared.canOpenURL(url),
                    await UIApplication.shared.open(url) {
                     return
                 }

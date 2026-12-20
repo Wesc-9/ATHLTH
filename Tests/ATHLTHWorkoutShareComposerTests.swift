@@ -117,3 +117,49 @@ extension ATHLTHWorkoutShareComposerTests {
         XCTAssertEqual(after.y - before.y, -50, accuracy: 0.001)
     }
 }
+
+extension ATHLTHWorkoutShareComposerTests {
+    func testDirectStoryNeedsRealConfiguredPublicIDAndSupportedFormat() {
+        XCTAssertNil(ATHLTHStoryPlatform.instagram.validatedID(""))
+        XCTAssertNil(ATHLTHStoryPlatform.instagram.validatedID("$(ATHLTH_META_APP_ID)"))
+        XCTAssertNil(ATHLTHStoryPlatform.snapchat.validatedID("$(ATHLTH_SNAP_CLIENT_ID)"))
+        let unsupported = ATHLTHStoryTransfer(platform: .instagram, clientID: "123456789",
+            format: .square, png: Data([0x01]))
+        XCTAssertFalse(unsupported.isValid)
+        XCTAssertNil(unsupported.destinationURL())
+        XCTAssertTrue(unsupported.pasteboardItem.isEmpty)
+    }
+
+    func testInstagramDirectStoryAndStickerUseDifferentImageKeys() {
+        let data = Data([0x01])
+        let story = ATHLTHStoryTransfer(platform: .instagram, clientID: "123456789",
+                                       format: .story, png: data)
+        XCTAssertEqual(story.pasteboardItem["com.instagram.sharedSticker.backgroundImage"] as? Data, data)
+        XCTAssertNil(story.pasteboardItem["com.instagram.sharedSticker.stickerImage"])
+        let url = story.destinationURL()
+        XCTAssertEqual(url?.scheme, "instagram-stories")
+        XCTAssertEqual(URLComponents(url: url!, resolvingAgainstBaseURL: false)?.queryItems?.first?.value, "123456789")
+        let sticker = ATHLTHStoryTransfer(platform: .instagram, clientID: "123456789",
+                                        format: .sticker, png: data)
+        XCTAssertEqual(sticker.pasteboardItem["com.instagram.sharedSticker.stickerImage"] as? Data, data)
+        XCTAssertNil(sticker.pasteboardItem["com.instagram.sharedSticker.backgroundImage"])
+    }
+
+    func testSnapStoryOpensPreviewAndStickerOpensCameraWithPasteboardScope() {
+        let id = "test-public-client-id"
+        let data = Data([0x01])
+        let story = ATHLTHStoryTransfer(platform: .snapchat, clientID: id, format: .story, png: data)
+        XCTAssertEqual(story.destinationURL(changeCount: 27)?.path, "/preview/1")
+        XCTAssertEqual(story.pasteboardItem["com.snapchat.creativekit.backgroundImage"] as? Data, data)
+        let queries = URLComponents(url: story.destinationURL(changeCount: 27)!, resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertEqual(queries?.first(where: { $0.name == "checkcount" })?.value, "27")
+        let sticker = ATHLTHStoryTransfer(platform: .snapchat, clientID: id, format: .sticker, png: data)
+        XCTAssertEqual(sticker.destinationURL()?.path, "/camera/1")
+        XCTAssertNil(sticker.pasteboardItem["com.snapchat.creativekit.backgroundImage"])
+        XCTAssertEqual(sticker.pasteboardItem["com.snapchat.creativekit.stickerImage"] as? Data, data)
+        XCTAssertNotNil(sticker.pasteboardItem["com.snapchat.creativekit.payloadMetadata"])
+        let oversized = ATHLTHStoryTransfer(platform: .snapchat, clientID: id,
+            format: .sticker, png: Data(repeating: 1, count: 1_000_001))
+        XCTAssertFalse(oversized.isValid)
+    }
+}

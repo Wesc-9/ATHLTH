@@ -1,0 +1,32 @@
+# Direct sharing: Instagram and Snapchat
+
+The iOS workout share editor supports native handoff to a destination's editor, not automatic publishing. Direct options appear only with valid public application identifiers. Native iOS image sharing, Photos and transparent PNG copy are still available without registration.
+
+## Register ATHLTH
+
+### Snap Creative Kit
+
+- Open https://kit.snapchat.com/ using the project owner's verified Snapchat account.
+- Create the ATHLTH organization/project. In Setup, add iOS platform identifier `com.wesc9.athlth` for Staging; add the intended tester as a Demo User.
+- Enable Creative Kit. Use the **public Staging client ID** for a test build. After device validation and Snap review, switch to the public Production client ID.
+- Provide the app icon, factual app description, actual public privacy policy URL and a demo video to Snap for review. Disclose that an athlete can deliberately share selected workout statistics, including optional pulse/calories, as an image.
+- Official documentation: https://developers.snap.com/snap-kit/developer-portal/developing-your-app and https://github.com/Snapchat/creative-kit.
+
+### Instagram Sharing to Stories
+
+- Open https://developers.facebook.com/apps/ using the project owner's Meta developer account.
+- Create the ATHLTH app, configure the iOS platform with the bundle identifier `com.wesc9.athlth` and record its numeric Meta App ID.
+- Use the Story-sharing integration, not Instagram Graph API, login/password collection, automatic publishing or access to another user's data.
+- Documentation: https://developers.facebook.com/docs/instagram-platform/sharing-to-stories/.
+
+## Configure the build
+
+The iOS target settings in project.yml are empty by default. Insert the project's public IDs into `ATHLTH_META_APP_ID` and `ATHLTH_SNAP_CLIENT_ID` (or override those build settings for the appropriate environment). They are expanded into the app Info.plist. Do not use confidential OAuth client secrets, tokens or passwords in the app or repository.
+
+## Device acceptance
+
+- Story (1080 × 1920) opens each destination editor with the complete image.
+- Transparent sticker opens Instagram's Story editor or the Snapchat camera with the selected logo and statistics. Snapchat sticker PNG is reduced to at most 1 MB without flattening alpha.
+- A missing ID or missing destination app leaves ordinary sharing and saving available. A successful system URL launch is not evidence of successful content import; verify on a real signed device.
+- Verify selected fields, optional health-data opt-in, account switching, no location or route export, no automatic publishing, and no reuse of stale payload.
+- Production requires platform registration, applicable review/approval, signed-device validation, and separate TestFlight authorization.
