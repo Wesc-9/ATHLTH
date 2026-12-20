@@ -77,7 +77,7 @@ struct ATHLTHCoachChatPlanIntakeCard: View {
             sectionHeading(planText("Plan", "Plan"))
             VStack(spacing: 0) {
                 choiceMenu(planText("Training goal", "Treningsmål"), symbol: "target",
-                           options: ATHLTHCoachChatPlanIntake.Goal.allCases,
+                           options: [.walking, .running, .strength],
                            selection: binding(\.goal), title: { $0.title })
                     .accessibilityIdentifier("athlth-coach-plan-goal")
                 separator
@@ -104,20 +104,47 @@ struct ATHLTHCoachChatPlanIntakeCard: View {
         VStack(alignment: .leading, spacing: 6) {
             sectionHeading(planText("Preferences", "Preferanser"))
             VStack(spacing: 0) {
-                choiceMenu(planText("Training place", "Treningssted"), symbol: "mappin.and.ellipse",
-                           options: ATHLTHCoachChatPlanIntake.Place.allCases,
-                           selection: binding(\.place), title: { $0.title })
-                separator
+                if intake.supportsMuscleFocus {
+                    muscleMenu
+                    separator
+                    strengthInclusionMenu
+                    separator
+                }
                 choiceMenu(planText("Experience", "Nivå"), symbol: "chart.bar.xaxis",
                            options: ATHLTHCoachChatPlanIntake.Experience.allCases,
                            selection: binding(\.experience), title: { $0.title })
-                if intake.supportsMuscleFocus {
-                    separator
-                    muscleMenu
-                }
+                separator
+                choiceMenu(planText("Training place", "Treningssted"), symbol: "mappin.and.ellipse",
+                           options: ATHLTHCoachChatPlanIntake.Place.allCases,
+                           selection: binding(\.place), title: { $0.title })
             }
             .modifier(CoachPlanFieldSurface())
         }
+    }
+
+    private var strengthInclusionMenu: some View {
+        Menu {
+            Picker(planText("Include in plan", "Inkluder i planen"),
+                   selection: Binding(
+                    get: { intake.activeStrengthInclusion },
+                    set: { value in
+                        var updated = intake
+                        updated.strengthInclusion = value
+                        onChange(updated)
+                    }
+                   )) {
+                ForEach(ATHLTHCoachChatPlanIntake.StrengthInclusion.allCases, id: \.self) { option in
+                    Text(option.title).tag(option)
+                }
+            }
+        } label: {
+            choiceLabel(planText("Include in plan", "Inkluder i planen"),
+                        symbol: "arrow.left.arrow.right",
+                        value: intake.activeStrengthInclusion.title)
+        }
+        .accessibilityLabel(planText("Include in plan", "Inkluder i planen"))
+        .accessibilityValue(intake.activeStrengthInclusion.title)
+        .accessibilityIdentifier("athlth-coach-plan-strength-inclusion")
     }
 
     private var footer: some View {
