@@ -251,12 +251,27 @@ struct WatchHomeView: View {
             .accessibilityValue(dailyForm?.validScore.map { String($0) + " / 100" } ?? tr("Unavailable", "Ikke tilgjengelig"))
             Spacer(minLength: 0)
             HStack(spacing: 4) {
-                ATHLTHMarkShape(strokeScale: 0.72)
-                    .fill(Color.black).frame(width: 24, height: 19)
+                // Use the exact approved iPhone side-menu artwork and mask,
+                // scaled uniformly to fit the compact Watch header.
+                Color.black
+                    .frame(width: 26, height: 26 * 34 / 44)
+                    .mask {
+                        Image("ATHLTHOfficialBrandMaster")
+                            .resizable()
+                            .interpolation(.high)
+                            .scaledToFit()
+                            .frame(width: 26 * 56 / 44, height: 26 * 56 / 44)
+                            .colorInvert()
+                            .contrast(2)
+                            .luminanceToAlpha()
+                    }
                     .accessibilityHidden(true)
-                Text("ATHLTH").font(.system(size: 11, weight: .semibold)).tracking(2)
+                Text("ATHLTH").font(.system(size: 11, weight: .medium)).tracking(2)
                     .lineLimit(1).minimumScaleFactor(0.75)
-            }.foregroundStyle(.black)
+            }
+            .foregroundStyle(.black)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("ATHLTH")
             Spacer(minLength: 0)
             Button { shortcutPath.append(.connection) } label: {
                 Group {
