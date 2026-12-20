@@ -530,7 +530,8 @@ enum ATHLTHDirectMessagePresentationPolicy {
     }
 
     static func replyExcerpt(_ original: DirectMessageRecord) -> String {
-        String((original.body ?? "").split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").prefix(140))
+        String(ATHLTHSharedActivityReference.preview(original.body ?? "")
+            .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").prefix(140))
     }
 
     static func canPinCompetition(_ challenge: ATHLTHChallenge, owner: UUID, friend: UUID, now: Date) -> Bool {

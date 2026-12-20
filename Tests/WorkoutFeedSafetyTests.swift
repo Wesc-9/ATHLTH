@@ -165,6 +165,18 @@ final class ATHLTHSharedActivityReferenceTests: XCTestCase {
         XCTAssertEqual(body, "ATHLTH-ACTIVITY:" + id.uuidString)
     }
 
+    func testOptionalNoteRoundTripsWithinTheSameMessage() {
+        let id = UUID()
+        let body = ATHLTHSharedActivityReference.body(for: id, note: "  Bra økt!\nPrøv denne.  ")
+        let parsed = ATHLTHSharedActivityReference.decode(body)
+        XCTAssertEqual(parsed?.id, id)
+        XCTAssertEqual(parsed?.note, "Bra økt!\nPrøv denne.")
+        XCTAssertEqual(ATHLTHSharedActivityReference.parse(body), id)
+        XCTAssertEqual(ATHLTHSharedActivityReference.body(for: id, note: "  "), ATHLTHSharedActivityReference.body(for: id))
+        XCTAssertNil(ATHLTHSharedActivityReference.decode(ATHLTHSharedActivityReference.body(for: id))?.note)
+        XCTAssertFalse(ATHLTHSharedActivityReference.preview(body).contains(id.uuidString))
+    }
+
     func testRejectsMalformedOrMixedContent() {
         let body = ATHLTHSharedActivityReference.body(for: UUID())
         XCTAssertNil(ATHLTHSharedActivityReference.parse("hello " + body))

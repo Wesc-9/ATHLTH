@@ -1620,6 +1620,7 @@ struct HomePersonalRecentActivitySection: View {
         let item: SocialFeedItem
         let viewerID: UUID?
         @EnvironmentObject private var social: SocialStore
+        @State private var showingAuthor = false
         nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
             lhs.item == rhs.item && lhs.viewerID == rhs.viewerID
         }
@@ -1643,12 +1644,9 @@ struct HomePersonalRecentActivitySection: View {
 
         var body: some View {
             VStack(alignment: .leading, spacing: 0) {
-                NavigationLink {
-                    if item.actor.userID == viewerID {
-                        ATHLTHProfileView()
-                    } else {
-                        FriendProfileView(userID: item.actor.userID)
-                    }
+                Button {
+                    guard let viewerID, social.currentUserID == viewerID else { return }
+                    showingAuthor = true
                 } label: {
                     HomeRecentAuthorLine(
                         avatar: SocialAvatar(profile: item.actor, size: 34),
@@ -1659,7 +1657,14 @@ struct HomePersonalRecentActivitySection: View {
                         date: item.activity.createdAt
                     )
                     .padding(.horizontal, 13).padding(.vertical, 9)
-                }.buttonStyle(.plain)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Open profile", norwegian: "Åpne profil") + ": " + item.actor.resolvedName)
+                .accessibilityIdentifier("athlth-home-feed-open-profile")
+                .sheet(isPresented: $showingAuthor) {
+                    HomeFeedAuthorProfileSheet(authorID: item.actor.userID, viewerID: viewerID)
+                        .presentationDetents([.large])
+                }
 
                 if isWorkout {
                     NavigationLink {
@@ -1714,6 +1719,40 @@ struct HomePersonalRecentActivitySection: View {
                     .allowsHitTesting(false)
             }
             .accessibilityIdentifier("athlth-home-recent-following-card")
+        }
+    }
+
+    private struct HomeFeedAuthorProfileSheet: View {
+        @Environment(\.dismiss) private var dismiss
+        @EnvironmentObject private var social: SocialStore
+        let authorID: UUID
+        let viewerID: UUID?
+
+        var body: some View {
+            NavigationStack {
+                if let viewerID, social.currentUserID == viewerID {
+                    if authorID == viewerID {
+                        ATHLTHProfileView(onClose: { dismiss() })
+                    } else {
+                        FriendProfileView(userID: authorID)
+                            .toolbar {
+                                ToolbarItem(placement: .topBarLeading) {
+                                    Button { dismiss() } label: {
+                                        Image(systemName: "xmark")
+                                            .accessibilityLabel(ATHLTHLocalization.choose(english: "Close profile", norwegian: "Lukk profil"))
+                                    }
+                                }
+                            }
+                    }
+                } else {
+                    ContentUnavailableView(ATHLTHLocalization.choose(english: "Profile unavailable", norwegian: "Profil utilgjengelig"), systemImage: "person.crop.circle")
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) { dismiss() }
+                            }
+                        }
+                }
+            }
         }
     }
 
@@ -1970,6 +2009,9 @@ private struct HomeCompactActivityEngagementRow:
             .disabled(current == nil)
 
             Spacer(minLength: 0)
+            if snapshotOnly, let current {
+                ATHLTHSharedPostSendButton(item: current)
+            }
         }
         .font(
             .system(
@@ -2002,16 +2044,36 @@ private struct HomeCompactActivityEngagementRow:
     }
 }
 
-/// The message contains a reference only: never copy workout details, names,
-/// health information or route metadata into a recipient's permanent chat.
+/// A reference and optional sender-authored note; never copy workout details,
+/// health information, names or route metadata into a recipient's permanent chat.
 enum ATHLTHSharedActivityReference {
     private static let prefix = "ATHLTH-ACTIVITY:"
-    static func body(for id: UUID) -> String { prefix + id.uuidString }
-    static func parse(_ body: String) -> UUID? {
+    struct Content: Equatable {
+        let id: UUID
+        let note: String?
+    }
+
+    static func body(for id: UUID, note: String = "") -> String {
+        let clean = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        return prefix + id.uuidString + (clean.isEmpty ? "" : "\n" + clean)
+    }
+
+    static func decode(_ body: String) -> Content? {
         guard body.hasPrefix(prefix) else { return nil }
-        let value = String(body.dropFirst(prefix.count))
-        guard value.count == 36 else { return nil }
-        return UUID(uuidString: value)
+        let value = body.dropFirst(prefix.count)
+        let parts = value.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+        guard let first = parts.first, first.count == 36,
+              let id = UUID(uuidString: String(first)) else { return nil }
+        let note = parts.count == 2 ? String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        return Content(id: id, note: note.isEmpty ? nil : note)
+    }
+
+    static func parse(_ body: String) -> UUID? { decode(body)?.id }
+
+    static func preview(_ body: String) -> String {
+        guard let content = decode(body) else { return body }
+        let label = ATHLTHLocalization.choose(english: "Shared activity", norwegian: "Delt aktivitet")
+        return content.note.map { label + ": " + $0 } ?? label
     }
 
     @MainActor
@@ -2038,70 +2100,161 @@ struct ATHLTHSharedPostSendButton: View {
            ATHLTHFeedWorkoutExportPolicy.allows(item.activity, displayedActorID: item.actor.userID, owner: owner),
            ATHLTHSharedActivityReference.authorized(item, social: social, owner: owner) {
             Button { showing = true } label: {
-                Image(systemName: "square.and.arrow.up")
+                Image(systemName: "paperplane")
+                    .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(ATHLTHTheme.mutedText)
                     .frame(minWidth: 44, minHeight: 44)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(ATHLTHLocalization.choose(english: "Share activity", norwegian: "Del aktivitet"))
-            .sheet(isPresented: $showing) { ATHLTHActivityForwardSheet(activityID: item.id) }
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "Send activity", norwegian: "Send aktivitet"))
+            .accessibilityIdentifier("athlth-home-feed-send-activity")
+            .sheet(isPresented: $showing) {
+                ATHLTHActivityForwardSheet(activityID: item.id, expectedOwnerID: owner)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
         }
     }
 }
 
 struct ATHLTHActivityForwardSheet: View {
     let activityID: UUID
+    var expectedOwnerID: UUID? = nil
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var messaging: MessagingStore
     @State private var recipientID: UUID?
+    @State private var query = ""
+    @State private var note = ""
     @State private var sending = false
     @State private var error: String?
     @State private var sent = false
     private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
 
+    private func canSend(to id: UUID, owner: UUID) -> Bool {
+        social.currentUserID == owner && messaging.currentUserID == owner &&
+        (expectedOwnerID == nil || expectedOwnerID == owner) && id != owner &&
+        social.isMutualFollow(id) && !social.isMuted(id) &&
+        !social.blockedUsers.contains(where: { $0.profile.userID == id })
+    }
+
+    private var friends: [SocialProfileCard] {
+        guard let owner = social.currentUserID else { return [] }
+        return social.mutualFollows.filter { canSend(to: $0.userID, owner: owner) }
+    }
+
+    private var filteredFriends: [SocialProfileCard] {
+        let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !search.isEmpty else { return friends }
+        return friends.filter {
+            $0.resolvedName.localizedCaseInsensitiveContains(search) ||
+            $0.usernameLabel.localizedCaseInsensitiveContains(search)
+        }
+    }
+
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    Text(tr("Only a reference is sent. The recipient must have access to the original activity.",
-                            "Kun en lenke til innlegget sendes. Mottakeren må ha tilgang til originalaktiviteten."))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Section(tr("Choose friend", "Velg venn")) {
-                    ForEach(social.mutualFollows.filter { !social.isMuted($0.userID) }) { friend in
-                        Button {
-                            recipientID = friend.userID
-                        } label: {
-                            HStack {
-                                SocialAvatar(profile: friend, size: 34)
-                                Text(friend.resolvedName)
-                                Spacer()
-                                Image(systemName: recipientID == friend.userID ? "checkmark.circle.fill" : "circle")
-                            }.foregroundStyle(ATHLTHTheme.primaryText)
-                        }.buttonStyle(.plain)
-                        .disabled(sending || sent)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if sent {
+                        Label(tr("Activity sent", "Aktivitet sendt"), systemImage: "checkmark.circle.fill")
+                            .font(.headline)
+                            .foregroundStyle(ATHLTHTheme.accentDeep)
+                            .padding(16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 16))
+                    } else {
+                        HStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass").foregroundStyle(ATHLTHTheme.mutedText)
+                            TextField(tr("Search friends", "Søk etter venner"), text: $query)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        }
+                        .padding(12)
+                        .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 14))
+                        if filteredFriends.isEmpty {
+                            Text(friends.isEmpty ? tr("No available friends", "Ingen tilgjengelige venner") :
+                                    tr("No matching friends", "Ingen venner funnet"))
+                                .font(.subheadline).foregroundStyle(ATHLTHTheme.mutedText)
+                                .padding(.vertical, 12)
+                        } else {
+                            LazyVStack(spacing: 0) {
+                                ForEach(filteredFriends) { friend in
+                                    Button {
+                                        recipientID = friend.userID
+                                    } label: {
+                                        HStack(spacing: 10) {
+                                            SocialAvatar(profile: friend, size: 38)
+                                            VStack(alignment: .leading, spacing: 3) {
+                                                Text(friend.resolvedName).font(.subheadline.weight(.semibold))
+                                                Text(friend.usernameLabel).font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+                                            }
+                                            Spacer(minLength: 0)
+                                            Image(systemName: recipientID == friend.userID ? "checkmark.circle.fill" : "circle")
+                                                .foregroundStyle(ATHLTHTheme.accentDeep)
+                                        }
+                                        .padding(10)
+                                        .contentShape(Rectangle())
+                                        .foregroundStyle(ATHLTHTheme.primaryText)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityAddTraits(recipientID == friend.userID ? .isSelected : [])
+                                    .disabled(sending)
+                                }
+                            }
+                            .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 16))
+                        }
+                        TextField(tr("Write a message (optional)", "Skriv en melding (valgfritt)"), text: $note, axis: .vertical)
+                            .lineLimit(2...4)
+                            .padding(12)
+                            .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 14))
+                            .disabled(sending)
+                        Text(tr("Only friends with access to the original can open it.",
+                                "Kun venner med tilgang til originalen kan åpne aktiviteten."))
+                            .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
                     }
+                    if let error { Text(error).font(.caption).foregroundStyle(.red) }
                 }
-                if let error { Text(error).font(.caption).foregroundStyle(.red) }
-                if sent { Label(tr("Sent", "Sendt"), systemImage: "checkmark.circle").foregroundStyle(.green) }
+                .padding(16)
+                .frame(maxWidth: 600)
+                .frame(maxWidth: .infinity)
             }
-            .navigationTitle(tr("Share activity", "Del aktivitet"))
+            .scrollDismissesKeyboard(.interactively)
+            .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+            .navigationTitle(tr("Send activity", "Send aktivitet"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("Close", "Lukk")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("Send", "Send")) { Task { await send() } }
-                        .disabled(recipientID == nil || sending || sent)
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("Close", "Lukk")) { dismiss() }.disabled(sending)
                 }
             }
+            .safeAreaInset(edge: .bottom) {
+                Button {
+                    if sent { dismiss() } else { Task { await send() } }
+                } label: {
+                    HStack(spacing: 8) {
+                        if sending { ProgressView().tint(.white) }
+                        else { Image(systemName: sent ? "checkmark" : "paperplane.fill") }
+                        Text(sent ? tr("Done", "Ferdig") : tr("Send", "Send"))
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(ATHLTHTheme.accentDeep)
+                .disabled(!sent && (sending || !friends.contains { $0.userID == recipientID }))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(.regularMaterial)
+            }
+            .interactiveDismissDisabled(sending)
         }
     }
 
     private func send() async {
-        guard !sending, !sent, let owner = social.currentUserID, messaging.currentUserID == owner,
-              let recipientID, social.isMutualFollow(recipientID), !social.isMuted(recipientID),
-              !social.blockedUsers.contains(where: { $0.profile.userID == recipientID }) else { return }
+        guard !sending, !sent, let owner = social.currentUserID,
+              let recipientID, canSend(to: recipientID, owner: owner) else { return }
+        let message = ATHLTHSharedActivityReference.body(for: activityID, note: note)
         sending = true; error = nil
         defer { sending = false }
         do {
@@ -2111,12 +2264,10 @@ struct ATHLTHActivityForwardSheet: View {
                 error = tr("This activity is no longer available.", "Aktiviteten er ikke lenger tilgjengelig.")
                 return
             }
+            guard canSend(to: recipientID, owner: owner) else { return }
             let conversation = try await messaging.openConversation(with: recipientID)
-            guard social.currentUserID == owner, messaging.currentUserID == owner,
-                  social.isMutualFollow(recipientID), !social.isMuted(recipientID),
-                  !social.blockedUsers.contains(where: { $0.profile.userID == recipientID }) else { return }
-            sent = await messaging.send(to: recipientID, conversationID: conversation,
-                body: ATHLTHSharedActivityReference.body(for: activityID))
+            guard canSend(to: recipientID, owner: owner) else { return }
+            sent = await messaging.send(to: recipientID, conversationID: conversation, body: message)
             if !sent { error = messaging.errorMessage ?? tr("Could not send.", "Kunne ikke sende.") }
         } catch { self.error = error.localizedDescription }
     }

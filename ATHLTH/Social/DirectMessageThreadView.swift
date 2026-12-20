@@ -4416,8 +4416,12 @@ private struct MessageBubble: View {
                                             in: RoundedRectangle(cornerRadius: 10))
                             }.buttonStyle(.plain).disabled(replyOriginal == nil)
                         }
-                        if let activityID = ATHLTHSharedActivityReference.parse(body) {
-                            ATHLTHSharedActivityMessageLink(activityID: activityID)
+                        if let shared = ATHLTHSharedActivityReference.decode(body) {
+                            ATHLTHSharedActivityMessageLink(activityID: shared.id)
+                            if let note = shared.note {
+                                Text(note).font(.body)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
                         } else {
                             Text(body).font(.body)
                         }

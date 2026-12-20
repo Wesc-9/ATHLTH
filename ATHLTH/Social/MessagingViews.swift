@@ -2447,7 +2447,7 @@ private struct MessagePersonRow: View {
         if let body =
                 item.lastMessage?.body,
            !body.isEmpty {
-            return body
+            return ATHLTHSharedActivityReference.preview(body)
         }
 
         if let title =
