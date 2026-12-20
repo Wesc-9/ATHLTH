@@ -320,15 +320,15 @@ enum ATHLTHCoachChatPlanFactory {
                         workout = focused
                     }
                     if intake.activeMuscleFocus.isEmpty, workout.kind == .strength, var blocks = workout.workoutBlocks {
-                        if intake.activeMuscleFocus.isEmpty && intake.goal == .legs && outside {
+                        if intake.goal == .legs && outside {
                             let names = ["Bodyweight Squat", "Glute Bridge", "Bodyweight Reverse Lunge"]
                             blocks = blocks.filter { $0.kind != .exercise || names.contains($0.title) }
                             workout.title = ATHLTHLocalization.choose(english: "Bodyweight leg strength", norwegian: "Beinstyrke uten utstyr")
                         }
-                        if intake.experience == .beginner {
-                            for index in blocks.indices where blocks[index].kind == .exercise {
-                                if let sets = blocks[index].setCount { blocks[index].setCount = min(sets, 2) }
-                            }
+                        let prescription = strengthPrescription(intake: intake, week: week)
+                        for index in blocks.indices where blocks[index].kind == .exercise {
+                            if blocks[index].setCount != nil { blocks[index].setCount = prescription.sets }
+                            if blocks[index].repetitions != nil { blocks[index].repetitions = prescription.repetitions }
                         }
                         workout.workoutBlocks = ATHLTHCatalogPlanSessionFactory.resequencedBlocks(blocks)
                     }
@@ -406,6 +406,30 @@ enum ATHLTHCoachChatPlanFactory {
             maximumSessionsPerWeek: intake.sessionsPerWeek, requireFullWeeks: true,
             requireExecutableWorkouts: true).isEmpty else { return nil }
         return ATHLTHCoachChatPlanDraft(intake: intake, program: program)
+    }
+
+    private static func strengthPrescription(
+        intake: ATHLTHCoachChatPlanIntake, week: Int
+    ) -> (sets: Int, repetitions: Int) {
+        let baseSets: Int
+        let repetitions: Int
+        switch intake.activeTrainingObjective {
+        case .generalFitness:
+            baseSets = intake.experience == .beginner ? 2 : 3
+            repetitions = 10
+        case .strength:
+            baseSets = intake.experience == .beginner ? 2 : 3
+            repetitions = 6
+        case .muscleGrowth:
+            baseSets = intake.experience == .beginner ? 2 : 3
+            repetitions = 10
+        case .endurance:
+            baseSets = 2
+            repetitions = 15
+        }
+        let buildBlock = min(2, max(0, (week - 1) / 3))
+        let recoveryWeek = week % 4 == 0
+        return (max(2, min(4, baseSets + buildBlock) - (recoveryWeek ? 1 : 0)), repetitions)
     }
 
     private enum HybridModality { case strength, walking, running }
@@ -492,23 +516,10 @@ enum ATHLTHCoachChatPlanFactory {
             }
         }
         guard picked.count >= 2 else { return nil }
-        // Progressive overload is conservative and objective-specific. Build
-        // volume in small blocks, then reduce it on every fourth week for recovery.
-        let baseSets: Int
-        let repetitions: Int
-        switch intake.activeTrainingObjective {
-        case .generalFitness: baseSets = intake.experience == .beginner ? 2 : 3; repetitions = 10
-        case .strength: baseSets = intake.experience == .beginner ? 2 : 3; repetitions = 6
-        case .muscleGrowth: baseSets = intake.experience == .beginner ? 2 : 3; repetitions = 10
-        case .endurance: baseSets = 2; repetitions = 15
-        }
-        let buildBlock = min(2, max(0, (week - 1) / 3))
-        let recoveryWeek = week % 4 == 0
-        let progressedSets = min(4, baseSets + buildBlock) - (recoveryWeek ? 1 : 0)
-        let targetSets = max(2, progressedSets)
+        let prescription = strengthPrescription(intake: intake, week: week)
         let exercises = picked.map { entry in
             PlannedExercise(id: UUID(), exerciseID: entry.id, embeddedExercise: entry.exercise.snapshot,
-                sets: targetSets, reps: repetitions,
+                sets: prescription.sets, reps: prescription.repetitions,
                 targetWeightKilograms: nil, targetRPE: nil,
                 restSeconds: intake.activeTrainingObjective == .strength ? 150 : 90, notes: nil)
         }
