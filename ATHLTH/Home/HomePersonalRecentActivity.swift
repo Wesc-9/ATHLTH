@@ -1539,35 +1539,41 @@ struct HomePersonalRecentActivitySection: View {
                             .equatable()
                             .allowsHitTesting(!usesScrollFixture)
                     }
-                    if authorized.count > visibleLimit {
-                        Button { visibleLimit += 6 } label: {
-                            Label(tr("Show more", "Vis flere"), systemImage: "chevron.down")
-                                .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(ATHLTHTheme.accentDeep)
-                        .accessibilityIdentifier("athlth-home-feed-show-more")
-                    }
                 }
                 .accessibilityIdentifier("athlth-home-recent-vertical-feed")
             }
             if !usesScrollFixture && social.homeFriendFeedLoading {
                 ProgressView().frame(maxWidth: .infinity).padding(8)
-            } else if !usesScrollFixture && accountID != nil && (social.homeFriendFeedHasMore || social.homeFriendFeedFailed) {
+            } else if authorized.count > visibleLimit ||
+                        (!usesScrollFixture && accountID != nil &&
+                         (social.homeFriendFeedHasMore || social.homeFriendFeedFailed)) {
                 Button {
-                    Task {
-                        if social.homeFriendFeedFailed { await social.refreshHomeFriendFeed(force: true) }
-                        else { await social.refreshHomeFriendFeed(loadMore: true) }
+                    if authorized.count > visibleLimit {
+                        visibleLimit += 6
+                    } else if let owner = accountID {
+                        let hadActivities = !authorized.isEmpty
+                        Task { @MainActor in
+                            guard accountID == owner, !social.homeFriendFeedLoading else { return }
+                            if social.homeFriendFeedHasMore {
+                                await social.refreshHomeFriendFeed(loadMore: true)
+                            } else {
+                                await social.refreshHomeFriendFeed(force: true)
+                            }
+                            guard accountID == owner, !social.homeFriendFeedFailed else { return }
+                            // Keep the first successful page at six; reveal another
+                            // six only after a user-requested older-page load.
+                            if hadActivities { visibleLimit += 6 }
+                        }
                     }
                 } label: {
-                    Label(social.homeFriendFeedFailed ? tr("Try again", "Prøv igjen") : tr("Load older activities", "Last eldre aktiviteter"),
+                    Label(tr("Load older activities", "Last inn eldre aktiviteter"),
                           systemImage: "chevron.down")
-                        .font(.caption.weight(.semibold))
+                        .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(ATHLTHTheme.accentDeep)
+                .accessibilityIdentifier("athlth-home-feed-show-more")
             }
         }
         .task(id: "\(isActive)|\(accountID?.uuidString ?? "")") {

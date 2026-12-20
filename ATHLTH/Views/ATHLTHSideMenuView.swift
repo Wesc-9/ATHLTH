@@ -288,6 +288,7 @@ struct ATHLTHSideMenuView: View {
         case .inbox: item = ("Messages", "Meldinger", "bubble.left.and.bubble.right", "inbox")
         case .trainNow: item = ("Train now", "Tren nå", "play.circle", "train-now")
         case .trainingLibrary: item = ("Library", "Bibliotek", "books.vertical", "training-library-open")
+        case .community: item = ("Community", "Fellesskap", "person.3.fill", "community")
         case .clubs: item = ("Club", "Klubb", "person.3", "clubs")
         case .arena: item = ("Competition", "Konkurranse", "trophy", "competition")
         case .ghostRace: item = ("Ghost Race", "Ghost Race", "flag.checkered", "ghost-race")

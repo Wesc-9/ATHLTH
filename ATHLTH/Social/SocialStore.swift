@@ -928,7 +928,7 @@ final class SocialStore: ObservableObject {
         }
         do {
             let page = try await service.loadHomeFriendFeedPage(friends: friends, excluded: excluded,
-                offset: loadMore ? homeFriendFeedOffset : 0)
+                offset: loadMore ? homeFriendFeedOffset : 0, limit: 6)
             guard !Task.isCancelled, currentUserID == owner,
                   homeFriendFeedGeneration == generation,
                   friends == followingIDs.intersection(followerIDs)

@@ -1000,7 +1000,9 @@ private struct ATHLTHCompatibilityPreviewRootView: View {
             ATHLTHExploreView()
 
         case 4:
-            ATHLTHCommunityV5View()
+            NavigationStack {
+                ATHLTHProfileView(showsCloseButton: false)
+            }
 
         default:
             ATHLTHHomeView(

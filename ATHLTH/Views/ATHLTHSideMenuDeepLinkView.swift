@@ -17,6 +17,9 @@ struct ATHLTHSideMenuDeepLinkView: View {
             NavigationStack {
                 ATHLTHProfileView(onClose: { dismiss() })
             }
+        } else if destination == .community {
+            ATHLTHCommunityV5View(onClose: { dismiss() })
+                .accessibilityIdentifier("athlth-side-menu-full-screen-destination")
         } else if destination == .arena {
             // The competition header owns its close control. Do not add
             // a second grey toolbar above its editorial header.
@@ -87,6 +90,8 @@ struct ATHLTHSideMenuDeepLinkView: View {
             return ATHLTHLocalization.choose(
                 english: "My profile", norwegian: "Min profil"
             )
+        case .community:
+            return ATHLTHLocalization.choose(english: "Community", norwegian: "Fellesskap")
         case .trainTogether:
             return ATHLTHLocalization.choose(
                 english: "Train Together", norwegian: "Tren sammen"
@@ -111,6 +116,9 @@ struct ATHLTHSideMenuDeepLinkView: View {
             // Full-screen profile presentation, rather than the previous
             // 90%-height sheet. The entire existing profile view is reused.
             ATHLTHProfileView()
+
+        case .community:
+            ATHLTHCommunityV5View()
 
         case .trainTogether:
             TrainTogetherMarketplaceView()

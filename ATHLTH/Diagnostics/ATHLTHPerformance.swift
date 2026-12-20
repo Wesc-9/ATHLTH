@@ -411,7 +411,7 @@ enum ATHLTHOptionalScrollWork {
 // Process-local aggregate only. Never persist account IDs, SQL, error strings or GPS.
 enum ATHLTHRuntimeDiagnostics {
     enum Metric: String, CaseIterable, Sendable {
-        case home, train, insights, explore, community, history
+        case home, train, insights, explore, community, profile, history
     }
 
     struct Snapshot: Sendable {

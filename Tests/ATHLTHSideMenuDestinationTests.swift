@@ -10,9 +10,9 @@ final class ATHLTHSideMenuDestinationTests: XCTestCase {
 
     func testPhonePrimaryRowsAreStaticAndOrdered() {
         XCTAssertEqual(ATHLTHSideMenuDestination.phonePrimaryRows.map(\.rawValue),
-                       ["trainNow", "trainingLibrary", "clubs", "arena", "ghostRace"])
+                       ["trainNow", "trainingLibrary", "community", "clubs", "arena", "ghostRace"])
         let visible = ATHLTHSideMenuDestination.phoneUtilityRows + ATHLTHSideMenuDestination.phonePrimaryRows
-        XCTAssertEqual(Set(visible.map(\.id)).count, 8)
+        XCTAssertEqual(Set(visible.map(\.id)).count, 9)
         XCTAssertFalse(visible.contains(.home))
         XCTAssertFalse(visible.contains(.myExercises))
         XCTAssertFalse(visible.contains(.trainTogether))

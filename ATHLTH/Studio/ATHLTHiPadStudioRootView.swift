@@ -1415,6 +1415,10 @@ struct ATHLTHiPadStudioRootView: View {
     }
 
     private func openSidebarPage(_ destination: ATHLTHSideMenuDestination) {
+        if destination == .community {
+            openStudio(.community)
+            return
+        }
         clearWeekInspectorIfNeeded()
         focusedPlanningDate = nil
         resetDetailNavigation(force: true)

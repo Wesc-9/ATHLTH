@@ -139,6 +139,7 @@ struct ATHLTHCommunityV5View: View {
     /// TabView may initialize non-selected views. Defer the Community refresh
     /// until its tab is actually foregrounded, keeping its cached UI alive.
     var isActive = true
+    var onClose: (() -> Void)?
     @EnvironmentObject private var groups: CommunityGroupStore
     @EnvironmentObject private var weekly: OfficialWeeklyChallengeStore
     @EnvironmentObject private var challenges: ChallengeStore
@@ -151,8 +152,9 @@ struct ATHLTHCommunityV5View: View {
 
 
     /// Single overview; keep the initializer compatible with restored Studio state.
-    init(initialTab: ATHLTHCommunityMainTab = .overview, isActive: Bool = true) {
+    init(initialTab: ATHLTHCommunityMainTab = .overview, isActive: Bool = true, onClose: (() -> Void)? = nil) {
         self.isActive = isActive
+        self.onClose = onClose
     }
     @State private var tournamentSnapshot: TournamentSnapshot?
     private struct TournamentSnapshot {
@@ -284,9 +286,17 @@ struct ATHLTHCommunityV5View: View {
     // SwiftUI still owns presentation, identity and environment propagation.
     private func cover(onArtwork: Bool) -> some View {
         HStack(alignment: .center, spacing: 10) {
+            if let onClose {
+                Button(action: onClose) {
+                    headerIcon("chevron.left", tr("Back", "Tilbake"))
+                }
+                .buttonStyle(.plain)
+            }
             VStack(alignment: .leading, spacing: 5) {
                 Text(tr("Community", "Fellesskap"))
-                    .font(.system(size: 34, weight: .medium, design: .serif))
+                    .font(.system(size: onClose == nil ? 34 : 27, weight: .medium, design: .serif))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .foregroundStyle(onArtwork ? Color.white : CommunityReferenceStyle.ink)
                     .accessibilityAddTraits(.isHeader)
                 if !onArtwork {

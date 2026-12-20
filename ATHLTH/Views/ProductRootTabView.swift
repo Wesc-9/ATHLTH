@@ -215,10 +215,18 @@ struct ProductRootTabView: View {
                 return
             }
 
-            if let destination = ATHLTHRootNotificationTabPolicy.destinationTab(
+            if let destination = ATHLTHRootNotificationTabPolicy.destination(
                 for: info["athlth_kind"] as? String
             ) {
-                selectedTab = destination
+                switch destination {
+                case .home:
+                    selectedTab = 0
+                case .community:
+                    showingSideMenu = false
+                    sideMenuModalDestination = nil
+                    sideMenuUtilityDestination = nil
+                    sideMenuFullScreenDestination = .community
+                }
             }
     }
 
@@ -392,11 +400,16 @@ struct ProductRootTabView: View {
                 }
                 .tag(3)
 
-            ATHLTHCommunityV5View(isActive: selectedTab == 4)
-                .tabItem { Label("Community", systemImage: "person.3.fill") }
+            NavigationStack {
+                ATHLTHProfileView(isActive: selectedTab == 4, showsCloseButton: false)
+            }
+                .tabItem {
+                    Label(ATHLTHLocalization.choose(english: "Profile", norwegian: "Profil"),
+                          systemImage: "person.crop.circle.fill")
+                }
                 .onAppear {
                     if let start = appearanceTiming.finish(4, since: renderStart) {
-                        ATHLTHRuntimeDiagnostics.record(.community, since: start)
+                        ATHLTHRuntimeDiagnostics.record(.profile, since: start)
                     }
                 }
                 .tag(4)
@@ -587,7 +600,7 @@ struct ProductRootTabView: View {
             case 1: ATHLTHPerformance.event("TabTrain")
             case 2: ATHLTHPerformance.event("TabInsights")
             case 3: ATHLTHPerformance.event("TabExplore")
-            case 4: ATHLTHPerformance.event("TabCommunity")
+            case 4: ATHLTHPerformance.event("TabProfile")
             default: break
             }
             // Never reschedule notifications synchronously on a tab tap.
@@ -897,7 +910,10 @@ struct ProductRootTabView: View {
             trainNavigationRequest = .ghost
             selectedTab = 1
 
-        case .profile, .trainTogether, .challenges, .arena, .clubs:
+        case .profile:
+            selectedTab = 4
+
+        case .community, .trainTogether, .challenges, .arena, .clubs:
             sideMenuFullScreenDestination = destination
 
         case .settings:
@@ -8479,8 +8495,14 @@ struct ATHLTHProfileView: View {
         ChallengeStore
 
     var onClose: (() -> Void)? = nil
+    var isActive: Bool
+    var showsCloseButton: Bool
 
-    init(onClose: (() -> Void)? = nil) { self.onClose = onClose }
+    init(onClose: (() -> Void)? = nil, isActive: Bool = true, showsCloseButton: Bool = true) {
+        self.onClose = onClose
+        self.isActive = isActive
+        self.showsCloseButton = showsCloseButton
+    }
 
     private enum ProfileTool: String, Identifiable {
         case share
@@ -8623,13 +8645,15 @@ struct ATHLTHProfileView: View {
                     }
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    if let onClose { onClose() } else { dismiss() }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 16, weight: .semibold))
-                        .accessibilityLabel(ATHLTHLocalization.choose(english: "Close profile", norwegian: "Lukk profil"))
+            if showsCloseButton {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        if let onClose { onClose() } else { dismiss() }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 16, weight: .semibold))
+                            .accessibilityLabel(ATHLTHLocalization.choose(english: "Close profile", norwegian: "Lukk profil"))
+                    }
                 }
             }
         }
@@ -8647,7 +8671,8 @@ struct ATHLTHProfileView: View {
             .refreshable {
                 await refreshProfileFromPull()
             }
-            .task(id: session.profile.userID) {
+            .task(id: "\(isActive)|\(session.profile.userID)") {
+                guard isActive else { return }
                 await loadProfileForCurrentAccount()
             }
     }
@@ -8691,6 +8716,9 @@ struct ATHLTHProfileView: View {
 
     private var profileLifecycle: some View {
         profileHistoryChanges
+            .onChange(of: isActive) { _, active in
+                if !active { cancelProfileRefreshTasks() }
+            }
             .onDisappear {
                 cancelProfileRefreshTasks()
             }
@@ -9493,6 +9521,7 @@ struct ATHLTHProfileView: View {
 
     @MainActor
     private func scheduleMostTrainedRefresh() {
+        guard isActive else { return }
         mostTrainedRefreshTask?.cancel()
         mostTrainedRefreshTask = Task { @MainActor in
             // Coalesce bursts of training/import notifications.
@@ -9564,6 +9593,7 @@ struct ATHLTHProfileView: View {
 
     @MainActor
     private func scheduleFeaturedRecordRefresh() {
+        guard isActive else { return }
         featuredRecordRefreshTask?.cancel()
         featuredRecordRefreshTask = Task { @MainActor in
             do { try await Task.sleep(for: .milliseconds(150)) }
@@ -10883,7 +10913,7 @@ struct ATHLTHProfileView: View {
         forceRefresh: Bool = false
     ) async {
         let refreshOwner = session.profile.userID
-        guard session.signedIn, !loadingProfileData || profileRefreshOwner != refreshOwner else { return }
+        guard isActive, session.signedIn, !loadingProfileData || profileRefreshOwner != refreshOwner else { return }
         let request = UUID()
         profileRefreshID = request
         profileRefreshOwner = refreshOwner
