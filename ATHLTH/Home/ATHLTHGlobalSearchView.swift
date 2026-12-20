@@ -455,39 +455,48 @@ struct ATHLTHGlobalSearchView: View {
 
     private var quickSearch: some View {
         VStack(alignment: .leading, spacing: 6) {
+            // The search field stays fixed; only the suggestion list scrolls.
             premiumSearchField
             if !cleanQuery.isEmpty {
-                if normalizedQuery.count < 2 {
-                    Text(tr("At least two characters", "Minst to tegn")).font(.caption)
-                } else {
-                    let hits = quickHits
-                    ForEach(hits) { hit in
-                        Button {
-                            searchFocused = false
-                            quickSelection = hit
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: hit.icon).foregroundStyle(searchWarmAccent).frame(width: 21)
-                                    .accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(hit.title).font(.subheadline.weight(.medium)).lineLimit(2)
-                                    Text(hit.subtitle).font(.caption2).foregroundStyle(ATHLTHTheme.mutedText).lineLimit(1)
-                                }
-                                Spacer(minLength: 0)
-                                Image(systemName: "chevron.right").font(.caption2).accessibilityHidden(true)
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if normalizedQuery.count < 2 {
+                            Text(tr("At least two characters", "Minst to tegn"))
+                                .font(.caption)
+                                .padding(.vertical, 6)
+                        } else {
+                            let hits = quickHits
+                            ForEach(hits) { hit in
+                                Button {
+                                    searchFocused = false
+                                    quickSelection = hit
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: hit.icon).foregroundStyle(searchWarmAccent).frame(width: 21)
+                                            .accessibilityHidden(true)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(hit.title).font(.subheadline.weight(.medium)).lineLimit(2)
+                                            Text(hit.subtitle).font(.caption2).foregroundStyle(ATHLTHTheme.mutedText).lineLimit(1)
+                                        }
+                                        Spacer(minLength: 0)
+                                        Image(systemName: "chevron.right").font(.caption2).accessibilityHidden(true)
+                                    }
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                                }.buttonStyle(.plain).foregroundStyle(searchGraphite)
                             }
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                        }.buttonStyle(.plain).foregroundStyle(searchGraphite)
+                            if isSearchingRemote { ProgressView().controlSize(.small).frame(maxWidth: .infinity) }
+                            else if hits.isEmpty { Text(tr("No people or clubs found", "Ingen brukere eller klubber funnet")).font(.caption) }
+                            Button(action: expandSearch) {
+                                Label(tr("Full search", "Utvidet søk"), systemImage: "arrow.up.right")
+                                    .font(.caption.weight(.semibold))
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            }.buttonStyle(.plain).foregroundStyle(ATHLTHTheme.accentDeep)
+                        }
                     }
-                    if isSearchingRemote { ProgressView().controlSize(.small).frame(maxWidth: .infinity) }
-                    else if hits.isEmpty { Text(tr("No people or clubs found", "Ingen brukere eller klubber funnet")).font(.caption) }
-                    Button(action: expandSearch) {
-                        Label(tr("Full search", "Utvidet søk"), systemImage: "arrow.up.right")
-                            .font(.caption.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }.buttonStyle(.plain).foregroundStyle(ATHLTHTheme.accentDeep)
                 }
+                .frame(maxHeight: 180)
+                .scrollIndicators(.hidden)
             }
         }
         .foregroundStyle(ATHLTHTheme.mutedText)
