@@ -1675,7 +1675,7 @@ struct ATHLTHHomeView: View {
 
                     homeSocialStatusStrip
 
-                    HomePersonalRecentActivitySection()
+                    HomePersonalRecentActivitySection(isActive: isActive, parentOwnsInitialRefresh: true)
                 }
                 .padding(.horizontal, 16)
                 // Keep the Home content aligned directly below the hero.
@@ -2665,8 +2665,11 @@ struct ATHLTHHomeView: View {
             account: session.profile.userID,
             phoneAccount: phoneWorkout.recordingAccountID,
             phoneRevision: phoneWorkout.historyRevision,
-            health: health.workouts,
-            strength: strengthWorkout.workoutHistory,
+            // The calendar merge consumes at most 24 records per source.
+            // Avoid repeatedly comparing the full history during unrelated
+            // Home/Watch/social updates. HealthKit refresh itself is unchanged.
+            health: Array(health.workouts.prefix(24)),
+            strength: Array(strengthWorkout.workoutHistory.lazy.filter(\.isFinished).prefix(24)),
             norwegian: ATHLTHLocalization.isNorwegian,
             locale: Locale.current.identifier,
             translationRevision: NorwegianExerciseAutoTranslation.shared.revision

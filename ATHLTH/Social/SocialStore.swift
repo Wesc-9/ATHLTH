@@ -934,9 +934,11 @@ final class SocialStore: ObservableObject {
                   friends == followingIDs.intersection(followerIDs)
                       .subtracting(mutedUserIDs.union(socialBlockedIDs)).subtracting([owner])
             else { return }
-            homeFriendFeed = scopedHomeFeed((loadMore ? homeFriendFeed : []) + page.items)
+            let updated = scopedHomeFeed((loadMore ? homeFriendFeed : []) + page.items)
+            // Equal snapshots do not need to invalidate every Home card.
+            if homeFriendFeed != updated { homeFriendFeed = updated }
             homeFriendFeedOffset = page.nextOffset
-            homeFriendFeedHasMore = page.hasMore
+            if homeFriendFeedHasMore != page.hasMore { homeFriendFeedHasMore = page.hasMore }
             homeFriendFeedRefreshedAt = Date()
         } catch {
             guard !Task.isCancelled, currentUserID == owner, homeFriendFeedGeneration == generation else { return }

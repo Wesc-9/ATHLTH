@@ -6147,39 +6147,28 @@ struct ATHLTHHomeQuickStartCard: View {
     /// Keep the free-training entry as a single primary action, distinct
     /// from the two utility controls above it.
     private var startWorkoutLabel: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "figure.mixed.cardio")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 28, height: 28)
-                .background(.white.opacity(0.13),
-                            in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .accessibilityHidden(true)
-
-            Text(ATHLTHLocalization.choose(english: "Start session", norwegian: "Start økt"))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                .minimumScaleFactor(0.78)
-                .fixedSize(horizontal: false, vertical: true)
-                .layoutPriority(1)
-
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.82))
-                .accessibilityHidden(true)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .background(
-            LinearGradient(
-                colors: [ATHLTHTheme.primaryAction, ATHLTHTheme.accentDeep],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 13, style: .continuous)
-        )
-        .contentShape(Rectangle())
+        Text(ATHLTHLocalization.choose(english: "Start training", norwegian: "Start trening"))
+            .font(.headline.weight(.semibold))
+            .foregroundStyle(.white)
+            .multilineTextAlignment(.center)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+            .minimumScaleFactor(0.8)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(
+                LinearGradient(
+                    colors: [ATHLTHTheme.primaryAction, ATHLTHTheme.accentDeep],
+                    startPoint: .topLeading, endPoint: .bottomTrailing
+                ),
+                in: RoundedRectangle(cornerRadius: 14)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 14)
+                    .strokeBorder(Color.white.opacity(0.13), lineWidth: 0.8)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Rectangle())
     }
 }

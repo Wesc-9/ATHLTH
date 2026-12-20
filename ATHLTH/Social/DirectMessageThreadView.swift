@@ -142,10 +142,6 @@ struct DirectMessageThreadView: View {
                 .zIndex(2)
             }
         }
-        .ignoresSafeArea(
-            .container,
-            edges: .top
-        )
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(
@@ -470,9 +466,8 @@ struct DirectMessageThreadView: View {
                 friend.resolvedName,
             subtitle:
                 threadStatusText,
-            solidBackground: ATHLTHTheme.planPaleGold,
-            heroHeight: 180,
-            identityTopSpacing: 28,
+            solidBackground: ATHLTHPlanDesign.surface,
+            compactCentered: true,
             onBack: {
                 dismiss()
             },
@@ -482,7 +477,7 @@ struct DirectMessageThreadView: View {
         ) {
             SocialAvatar(
                 profile: friend,
-                size: 44
+                size: 34
             )
             .overlay {
                 Circle().stroke(friendPresence ?? ATHLTHTheme.card,
@@ -591,10 +586,11 @@ struct DirectMessageThreadView: View {
                 )
                 .foregroundStyle(ATHLTHTheme.primaryText)
                 .frame(
-                    width: 42,
-                    height: 42
+                    width: 44,
+                    height: 44
                 )
                 .athlthConversationGloss(in: Circle())
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Conversation options", norwegian: "Samtalevalg"))
             }
         }
     }
@@ -623,10 +619,7 @@ struct DirectMessageThreadView: View {
                 ? ATHLTHLocalization.choose(english: "Training now", norwegian: "Trener nå")
                 : ATHLTHLocalization.choose(english: "Online", norwegian: "Pålogget")
         }
-        return ATHLTHLocalization.choose(
-            english: "ATHLTH conversation",
-            norwegian: "ATHLTH-samtale"
-        )
+        return ""
     }
 
     private var threadStatusIcon: String {

@@ -486,8 +486,7 @@ struct ATHLTHCoachChatPlanPreview: View {
                     .font(.subheadline)
                     .foregroundStyle(ATHLTHTrainDesign.secondary)
             } else {
-                ForEach(day.sessions.indices, id: \.self) { index in
-                    let workout = day.sessions[index]
+                ForEach(Array(day.sessions.enumerated()), id: \.offset) { _, workout in
                     VStack(alignment: .leading, spacing: 11) {
                         HStack(alignment: .top, spacing: 10) {
                             Image(systemName: workout.kind.systemImage)

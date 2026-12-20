@@ -20,7 +20,17 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
                 scroll.swipeUp()
             }
             XCTAssertTrue(feed.exists && feed.isHittable, "Mixed social activity feed was not exercised")
-            for _ in 0..<10 { scroll.swipeDown() }
+            // Loading additional rows is explicit. Exercise a second batch
+            // without relying on layout-driven onAppear pagination.
+            let more = app.buttons["athlth-home-feed-show-more"].firstMatch
+            for _ in 0..<12 {
+                if more.exists && more.isHittable { break }
+                scroll.swipeUp()
+            }
+            XCTAssertTrue(more.exists && more.isHittable)
+            more.tap()
+            XCTAssertEqual(app.state, .runningForeground)
+            for _ in 0..<12 { scroll.swipeDown() }
         }
         try measureScrolling(app, scroll: scroll, area: "HOME")
     }

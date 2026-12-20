@@ -93,6 +93,7 @@ struct ATHLTHConversationHero<
 
     private let heroHeight: CGFloat
     private let identityTopSpacing: CGFloat
+    private let compactCentered: Bool
 
     init(
         title: String,
@@ -101,6 +102,7 @@ struct ATHLTHConversationHero<
         solidBackground: Color? = nil,
         heroHeight: CGFloat = 252,
         identityTopSpacing: CGFloat = 10,
+        compactCentered: Bool = false,
         onBack: @escaping () -> Void,
         onProfileTap: (() -> Void)? = nil,
         @ViewBuilder avatar: () -> Avatar,
@@ -112,6 +114,7 @@ struct ATHLTHConversationHero<
         self.solidBackground = solidBackground
         self.heroHeight = heroHeight
         self.identityTopSpacing = identityTopSpacing
+        self.compactCentered = compactCentered
         self.onBack = onBack
         self.onProfileTap = onProfileTap
         self.avatar = avatar()
@@ -119,6 +122,68 @@ struct ATHLTHConversationHero<
     }
 
     var body: some View {
+        if compactCentered {
+            centeredHeader
+        } else {
+            artworkHeader
+        }
+    }
+
+    private var centeredHeader: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Button(action: onBack) {
+                Image(systemName: "chevron.left")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(ATHLTHTheme.primaryText)
+                    .frame(width: 44, height: 44)
+                    .athlthConversationGloss(in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "Back", norwegian: "Tilbake"))
+
+            Button {
+                onProfileTap?()
+            } label: {
+                VStack(spacing: 4) {
+                    avatar
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHTheme.primaryText)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHTheme.mutedText)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(onProfileTap == nil)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint(ATHLTHLocalization.choose(english: "View profile", norwegian: "Vis profil"))
+
+            trailing
+                .frame(width: 44, height: 44)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .background {
+            (solidBackground ?? ATHLTHPlanDesign.surface)
+                .ignoresSafeArea(edges: .top)
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(ATHLTHTheme.border.opacity(0.55))
+                .frame(height: 0.5)
+                .allowsHitTesting(false)
+        }
+    }
+
+    private var artworkHeader: some View {
         GeometryReader { proxy in
             let safeTop =
                 max(

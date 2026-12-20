@@ -221,7 +221,9 @@ for obsolete in (
     if obsolete in cards + sections:
         fail(f"Retired Insights component has returned: {obsolete}")
 for token in (
-    "RecoveryTrendSnapshot", "ATHLTHInsightsTrainingDay",
+    "RecoveryTrendSnapshot",
+    "ATHLTHTrainingWeekReview.calculate(workouts",
+    "ATHLTHInsightsRecordedSummary.calculate(workouts",
     "RecoveryTrainingLoadSummary", "RecoverySorenessStore",
 ):
     if token not in insights + cards:

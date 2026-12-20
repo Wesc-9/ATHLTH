@@ -1462,6 +1462,10 @@ struct HomePersonalRecentActivitySection: View {
     @EnvironmentObject private var social: SocialStore
     @Environment(\.scenePhase) private var scenePhase
     @State private var visibleLimit = 6
+    @State private var scopeRefreshTask: Task<Void, Never>?
+    @State private var needsScopeRefresh = false
+    var isActive = true
+    var parentOwnsInitialRefresh = false
 
     // Explicit simulator preview flag only. No backend reads or actions are
     // performed for this deterministic mixed feed performance workload.
@@ -1505,7 +1509,7 @@ struct HomePersonalRecentActivitySection: View {
             $0.actor.userID == $0.activity.actorID &&
             ATHLTHHomeSocialFeedPolicy.includes($0.activity, owner: accountID, mutualFriends: mutual, excluded: excluded)
         }
-        return VStack(alignment: .leading, spacing: 12) {
+        return LazyVStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(tr("Activity feed", "Aktivitetsfeed"))
                     .font(.headline.weight(.bold))
@@ -1543,7 +1547,7 @@ struct HomePersonalRecentActivitySection: View {
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(ATHLTHTheme.accentDeep)
-                        .onAppear { visibleLimit += 6 }
+                        .accessibilityIdentifier("athlth-home-feed-show-more")
                     }
                 }
                 .accessibilityIdentifier("athlth-home-recent-vertical-feed")
@@ -1566,22 +1570,43 @@ struct HomePersonalRecentActivitySection: View {
                 .foregroundStyle(ATHLTHTheme.accentDeep)
             }
         }
-        .task(id: accountID) {
-            guard !session.previewModeEnabled, accountID != nil else { return }
+        .task(id: "\(isActive)|\(accountID?.uuidString ?? "")") {
+            guard isActive, !parentOwnsInitialRefresh, !session.previewModeEnabled, accountID != nil else { return }
             await social.refreshHomeFriendsAndFeed()
         }
-        .onChange(of: accountID) { _, _ in visibleLimit = 6 }
-        .onChange(of: social.followingIDs.intersection(social.followerIDs)) { _, _ in
-            if !session.previewModeEnabled { Task { await social.refreshHomeFriendFeed(force: true) } }
+        .onChange(of: accountID) { _, _ in
+            visibleLimit = 6
+            scopeRefreshTask?.cancel()
         }
-        .onChange(of: social.mutedUserIDs) { _, _ in
-            if !session.previewModeEnabled { Task { await social.refreshHomeFriendFeed(force: true) } }
+        // Privacy is enforced immediately by the authorized projection above.
+        // Coalesce relationship/mute/block changes that arrive in one refresh.
+        .onChange(of: mutual.subtracting(excluded)) { _, _ in
+            needsScopeRefresh = true
+            scheduleScopeRefresh()
         }
-        .onChange(of: social.blockedUsers.map { $0.profile.userID }) { _, _ in
-            if !session.previewModeEnabled { Task { await social.refreshHomeFriendFeed(force: true) } }
+        .onChange(of: isActive) { _, active in
+            if !active { scopeRefreshTask?.cancel() }
+            else if needsScopeRefresh { scheduleScopeRefresh() }
         }
+        .onDisappear { scopeRefreshTask?.cancel() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active && !session.previewModeEnabled { Task { await social.refreshHomeFriendsAndFeed(force: true) } }
+            guard phase == .active, isActive, !session.previewModeEnabled, accountID != nil else { return }
+            scopeRefreshTask?.cancel()
+            scopeRefreshTask = Task { @MainActor in
+                await social.refreshHomeFriendsAndFeed()
+            }
+        }
+    }
+
+    private func scheduleScopeRefresh() {
+        scopeRefreshTask?.cancel()
+        guard isActive, !session.previewModeEnabled, let owner = accountID else { return }
+        scopeRefreshTask = Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            guard !Task.isCancelled, social.currentUserID == owner else { return }
+            // A changed scope invalidates the store's cache automatically.
+            await social.refreshHomeFriendFeed()
+            if !Task.isCancelled, social.currentUserID == owner { needsScopeRefresh = false }
         }
     }
 
@@ -2779,7 +2804,7 @@ private struct HomeFollowingWorkoutArtwork:
         }
         .frame(height: height)
         .clipped()
-        .task(id: item.activity.metadata?["route_preview"]) {
+        .task(id: summaryOnly ? nil : item.activity.metadata?["route_preview"]) {
             guard embeddedInFeedCard, !summaryOnly else { return }
             sharedRouteImage = nil
             guard activity == .running || activity == .walking || activity == .hiking || activity == .cycling else { return }
