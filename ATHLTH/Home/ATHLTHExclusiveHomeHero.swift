@@ -353,16 +353,13 @@ struct ATHLTHHomeDashboardHero: View {
 struct ATHLTHHomeScrollingLayout<Hero: View, Content: View>: View {
     private let hero: Hero
     private let content: Content
-    private let onRefresh: (@MainActor () async -> Void)?
 
     init(
-        onRefresh: (@MainActor () async -> Void)? = nil,
         @ViewBuilder hero: () -> Hero,
         @ViewBuilder content: () -> Content
     ) {
         self.hero = hero()
         self.content = content()
-        self.onRefresh = onRefresh
     }
 
     var body: some View {
@@ -379,9 +376,6 @@ struct ATHLTHHomeScrollingLayout<Hero: View, Content: View>: View {
                         .accessibilityHidden(true)
                     }
                     .accessibilityIdentifier("athlth-home-scrolling-hero")
-                if let onRefresh {
-                    ATHLTHHomePullRefreshStrip(onRefresh: onRefresh)
-                }
                 content
             }
             .frame(maxWidth: .infinity)
@@ -393,78 +387,6 @@ struct ATHLTHHomeScrollingLayout<Hero: View, Content: View>: View {
         .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
         .ignoresSafeArea(edges: .top)
         .accessibilityIdentifier("athlth-home-dashboard-scroll")
-    }
-}
-
-/// A swipe that starts in the gap below the hero refreshes without
-/// moving the hero or enabling scroll-view rubber-banding anywhere.
-enum ATHLTHHomePullRefreshPolicy {
-    static func shouldRefresh(translation: CGSize) -> Bool {
-        let upward = -translation.height
-        return upward >= 44 && upward > abs(translation.width) * 1.4
-    }
-}
-
-private struct ATHLTHHomePullRefreshStrip: View {
-    let onRefresh: @MainActor () async -> Void
-    @GestureState private var armed = false
-    @State private var isRefreshing = false
-
-    var body: some View {
-        ZStack {
-            if isRefreshing {
-                ProgressView()
-                    .controlSize(.small)
-                    .accessibilityLabel(ATHLTHLocalization.choose(
-                        english: "Refreshing", norwegian: "Oppdaterer"
-                    ))
-            } else {
-                VStack(spacing: 3) {
-                    Image(systemName: "chevron.up")
-                        .font(.system(size: 9, weight: .semibold))
-                    Capsule()
-                        .frame(width: 30, height: 3)
-                }
-                .foregroundStyle(ATHLTHTrainDesign.secondary.opacity(armed ? 1 : 0.50))
-                .accessibilityHidden(true)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 36)
-        .contentShape(Rectangle())
-        .highPriorityGesture(
-            DragGesture(minimumDistance: 10)
-                .updating($armed) { value, state, _ in
-                    state = ATHLTHHomePullRefreshPolicy.shouldRefresh(translation: value.translation)
-                }
-                .onEnded { value in
-                    if ATHLTHHomePullRefreshPolicy.shouldRefresh(translation: value.translation) {
-                        startRefresh()
-                    }
-                }
-        )
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(ATHLTHLocalization.choose(
-            english: "Refresh Home", norwegian: "Oppdater Hjem"
-        ))
-        .accessibilityValue(isRefreshing ? ATHLTHLocalization.choose(
-            english: "Refreshing", norwegian: "Oppdaterer"
-        ) : "")
-        .accessibilityHint(ATHLTHLocalization.choose(
-            english: "Swipe up to refresh", norwegian: "Dra opp for å oppdatere"
-        ))
-        .accessibilityAction { startRefresh() }
-        .accessibilityIdentifier("athlth-home-pull-refresh")
-    }
-
-    @MainActor
-    private func startRefresh() {
-        guard !isRefreshing else { return }
-        isRefreshing = true
-        Task { @MainActor in
-            defer { isRefreshing = false }
-            await onRefresh()
-        }
     }
 }
 
