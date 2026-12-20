@@ -117,6 +117,8 @@ targets:
               - athlth-spotify-login
         LSApplicationQueriesSchemes:
           - spotify
+          - instagram
+          - snapchat
         ATHLTHSpotifyClientID: "$(ATHLTH_SPOTIFY_CLIENT_ID)"
         ATHLTHSpotifyRedirectURI: "athlth-spotify-login://callback"
         ATHLTHHomeAssistantClientID: "$(ATHLTH_HOME_ASSISTANT_CLIENT_ID)"

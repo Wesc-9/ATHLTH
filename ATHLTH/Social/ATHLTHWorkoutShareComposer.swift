@@ -155,6 +155,33 @@ enum ATHLTHWorkoutShareInk: String, CaseIterable, Identifiable {
     var color: Color { self == .light ? .white : Color(red: 0.10, green: 0.18, blue: 0.27) }
 }
 
+enum ATHLTHWorkoutShareLook: String, CaseIterable, Identifiable {
+    case signature, minimal, editorial
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .signature: return "Signature"
+        case .minimal: return "Minimal"
+        case .editorial: return "Editorial"
+        }
+    }
+}
+
+enum ATHLTHWorkoutShareBackground: String, CaseIterable, Identifiable {
+    case photo, midnight, ivory
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .photo: return ATHLTHLocalization.choose(english: "Photo", norwegian: "Bilde")
+        case .midnight: return "Midnight"
+        case .ivory: return ATHLTHLocalization.choose(english: "Ivory", norwegian: "Krem")
+        }
+    }
+    var color: Color {
+        self == .ivory ? Color(red: 0.95, green: 0.92, blue: 0.86) : Color(red: 0.07, green: 0.12, blue: 0.18)
+    }
+}
+
 /// Exact official raster brand master, masked into either ink color. The
 /// white source background is removed; no redrawn icon or opaque logo tile.
 struct ATHLTHShareOfficialBrand: View {
@@ -197,6 +224,18 @@ struct ATHLTHWorkoutSharePlacement: Equatable {
         return result
     }
 
+    /// Convert screen movement using the actual fitted canvas, including
+    /// the same limits used by export. Never drift between preview and PNG.
+    func translated(by delta: CGSize, canvasHeight: CGFloat, contentHeight: CGFloat, story: Bool) -> Self {
+        let fitted = fitted(canvasHeight: canvasHeight, contentHeight: contentHeight, story: story)
+        let spanX = max(0, 336 - 326 * fitted.scale)
+        let spanY = max(0, canvasHeight - (story ? 96 : 24) - contentHeight * fitted.scale)
+        var next = normalized
+        if spanX > 0 { next.x += delta.width / spanX }
+        if spanY > 0 { next.y += delta.height / spanY }
+        return next.normalized
+    }
+
     func center(canvasHeight: CGFloat, contentHeight: CGFloat, story: Bool) -> CGPoint {
         let value = fitted(canvasHeight: canvasHeight, contentHeight: contentHeight, story: story)
         let halfWidth = 163 * value.scale
@@ -217,6 +256,9 @@ private struct ATHLTHWorkoutShareCanvas: View {
     let photo: UIImage?
     var placement = ATHLTHWorkoutSharePlacement()
     var muscleImage: UIImage? = nil
+    var look: ATHLTHWorkoutShareLook = .signature
+    var background: ATHLTHWorkoutShareBackground = .photo
+    var fitPhoto = false
 
     private var fields: [ATHLTHWorkoutSharePayload.Field] {
         ATHLTHWorkoutSharePayload.Field.allCases.filter { selected.contains($0) && payload.metrics[$0] != nil }
@@ -228,20 +270,59 @@ private struct ATHLTHWorkoutShareCanvas: View {
 
     private var contentHeight: CGFloat { Self.contentHeight(fieldCount: fields.count, muscle: muscleImage != nil) }
     private var height: CGFloat { format == .sticker ? contentHeight + 20 : format.height }
-    private var contentInk: Color { format == .sticker ? ink.color : .white }
+    private var contentInk: Color {
+        if format == .sticker { return ink.color }
+        if background == .ivory { return ATHLTHWorkoutShareInk.midnight.color }
+        return .white
+    }
+    private var panelColor: Color {
+        if background == .ivory { return Color.white.opacity(look == .editorial ? 0.92 : 0.52) }
+        return Color(red: 0.06, green: 0.10, blue: 0.15).opacity(look == .editorial ? 0.94 : 0.56)
+    }
+
+    @ViewBuilder private var backdrop: some View {
+        if background == .photo {
+            ZStack {
+                ATHLTHWorkoutShareBackground.midnight.color
+                if let photo {
+                    if fitPhoto { Image(uiImage: photo).resizable().scaledToFit() }
+                    else { Image(uiImage: photo).resizable().scaledToFill() }
+                } else {
+                    Image(payload.artwork).resizable().scaledToFill()
+                }
+                if look == .minimal {
+                    LinearGradient(colors: [.black.opacity(0.30), .clear, .black.opacity(0.48)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+            }
+        } else {
+            LinearGradient(colors: [background.color,
+                background == .ivory ? Color(red: 0.86, green: 0.81, blue: 0.72) : Color(red: 0.15, green: 0.23, blue: 0.32)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+    }
+
+    @ViewBuilder private var styledStatistics: some View {
+        if look == .minimal {
+            statistics.padding(8)
+                .shadow(color: background == .photo ? .black.opacity(0.8) : .clear, radius: 4, y: 1)
+        } else {
+            statistics.padding(8)
+                .background(panelColor, in: RoundedRectangle(cornerRadius: look == .editorial ? 4 : 17))
+                .overlay {
+                    RoundedRectangle(cornerRadius: look == .editorial ? 4 : 17)
+                        .strokeBorder(contentInk.opacity(0.18), lineWidth: 0.8)
+                }
+        }
+    }
 
     var body: some View {
         ZStack {
             if format != .sticker {
-                Group {
-                    if let photo { Image(uiImage: photo).resizable().scaledToFill() }
-                    else { Image(payload.artwork).resizable().scaledToFill() }
-                }
-                .frame(width: 360, height: height)
-                .clipped()
-                statistics
-                    .padding(8)
-                    .background(Color.black.opacity(0.42), in: RoundedRectangle(cornerRadius: 14))
+                backdrop
+                    .frame(width: 360, height: height)
+                    .clipped()
+                styledStatistics
                     .scaleEffect(placement.fitted(canvasHeight: height, contentHeight: contentHeight + 16, story: format == .story).scale)
                     .position(placement.center(canvasHeight: height, contentHeight: contentHeight + 16, story: format == .story))
             } else {
@@ -281,7 +362,9 @@ private struct ATHLTHWorkoutShareCanvas: View {
     private func metric(_ field: ATHLTHWorkoutSharePayload.Field) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(payload.metrics[field] ?? "")
-                .font(.system(size: 23, weight: .semibold))
+                .font(.system(size: look == .minimal ? 27 : 23,
+                              weight: look == .editorial ? .medium : .semibold,
+                              design: look == .editorial ? .serif : .default))
                 .monospacedDigit().lineLimit(1).minimumScaleFactor(0.55)
             Text(field.title).font(.system(size: 11, weight: .medium))
                 .lineLimit(1).minimumScaleFactor(0.7)
@@ -334,10 +417,13 @@ enum ATHLTHWorkoutShareRenderer {
                     selected: Set<ATHLTHWorkoutSharePayload.Field>,
                     format: ATHLTHWorkoutShareFormat, ink: ATHLTHWorkoutShareInk,
                     photo: UIImage? = nil, placement: ATHLTHWorkoutSharePlacement = .init(),
-                    muscleImage: UIImage? = nil) -> Data? {
+                    muscleImage: UIImage? = nil,
+                    look: ATHLTHWorkoutShareLook = .signature,
+                    background: ATHLTHWorkoutShareBackground = .photo,
+                    fitPhoto: Bool = false) -> Data? {
         let renderer = ImageRenderer(content:
             ATHLTHWorkoutShareCanvas(payload: payload, selected: selected, format: format, ink: ink, photo: photo,
-                placement: placement, muscleImage: muscleImage)
+                placement: placement, muscleImage: muscleImage, look: look, background: background, fitPhoto: fitPhoto)
                 .environment(\.dynamicTypeSize, .large)
                 .environment(\.colorScheme, .light))
         renderer.scale = format.scale
@@ -380,6 +466,12 @@ struct ATHLTHWorkoutShareComposer: View {
     @State private var muscleImage: UIImage?
     @State private var placement = ATHLTHWorkoutSharePlacement()
     @State private var editingPlacement = false
+    @State private var look: ATHLTHWorkoutShareLook = .signature
+    @State private var background: ATHLTHWorkoutShareBackground = .photo
+    @State private var fitPhoto = false
+    @State private var showingDestinations = false
+    @State private var showMetricSettings = true
+    @AppStorage("athlth.share.look") private var savedLook = ATHLTHWorkoutShareLook.signature.rawValue
     @GestureState private var drag: CGSize = .zero
     @GestureState private var magnification: CGFloat = 1
     @AppStorage("athlth.share.format") private var savedFormat = ATHLTHWorkoutShareFormat.story.rawValue
@@ -389,112 +481,59 @@ struct ATHLTHWorkoutShareComposer: View {
     @State private var forwarding = false
 
     private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
+    private var busy: Bool { saving || photoLoading || exported != nil || !initialized }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Picker(tr("Format", "Format"), selection: $format) {
-                        ForEach(ATHLTHWorkoutShareFormat.allCases) { Text($0.title).tag($0) }
+                        Text("Story · 9:16").tag(ATHLTHWorkoutShareFormat.story)
+                        Text(tr("Post · 1:1", "Innlegg · 1:1")).tag(ATHLTHWorkoutShareFormat.square)
+                        Text(tr("Sticker", "Sticker")).tag(ATHLTHWorkoutShareFormat.sticker)
                     }.pickerStyle(.segmented)
 
                     preview
-                    if format == .sticker {
-                        Picker(tr("Text color", "Tekstfarge"), selection: $ink) {
-                            ForEach(ATHLTHWorkoutShareInk.allCases) { Text($0.title).tag($0) }
-                        }.pickerStyle(.segmented)
-                        Text(tr("Copy the transparent PNG, then paste it where supported. Or create a Story image using your own photo.",
-                                "Kopier den transparente PNG-en og lim den inn der det støttes. Eller lag et Story-bilde med ditt eget foto."))
-                            .font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        HStack {
-                            PhotosPicker(selection: $photoSelection, matching: .images) {
-                                Label(tr("Choose photo", "Velg eget bilde"), systemImage: "photo")
-                            }
-                            if photo != nil {
-                                Spacer()
-                                Button(tr("Remove", "Fjern")) { photoSelection = nil; photo = nil }
-                            }
-                        }.font(.subheadline)
+                    HStack {
+                        Label(format == .sticker ? tr("Transparent PNG", "Transparent PNG") :
+                              format == .story ? "1080 × 1920" : "1080 × 1080",
+                              systemImage: format == .sticker ? "square.dashed" : "aspectratio")
+                            .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                        Spacer()
+                        if format != .sticker {
+                            Button {
+                                editingPlacement.toggle()
+                            } label: {
+                                Label(editingPlacement ? tr("Done", "Ferdig") : tr("Move stats", "Flytt statistikk"),
+                                      systemImage: editingPlacement ? "checkmark" : "arrow.up.and.down.and.arrow.left.and.right")
+                                    .font(.caption.weight(.semibold))
+                            }.buttonStyle(.bordered)
+                        }
                     }
 
-                    if format != .sticker {
-                        Toggle(tr("Move and resize statistics", "Flytt og skaler statistikken"), isOn: $editingPlacement)
-                            .font(.subheadline)
-                        if editingPlacement {
-                            Text(tr("Drag or pinch the preview. Turn off editing to scroll.", "Dra eller klyp i forhåndsvisningen. Slå av redigering for å scrolle."))
-                                .font(.caption).foregroundStyle(.secondary)
-                            Button(tr("Reset placement", "Nullstill plassering")) { placement = .init() }
-                                .font(.caption.weight(.semibold))
-                        }
-                        if photoLoading { ProgressView() }
-                    }
-                    if !payload.muscleGroups.isEmpty {
-                        Toggle(tr("Muscle groups", "Muskelgrupper"), isOn: $includeMuscles)
-                            .font(.subheadline)
-                            .onChange(of: includeMuscles) { _, enabled in
-                                muscleImage = enabled ? ATHLTHShareMusclePreview.image(groups: payload.muscleGroups) : nil
-                            }
-                    }
-                    Text(tr("Show in image", "Vis i bildet")).font(.headline)
-                    VStack(spacing: 8) {
-                        ForEach(ATHLTHWorkoutSharePayload.Field.allCases.filter { payload.metrics[$0] != nil }) { field in
-                            Toggle(isOn: Binding(get: { selected.contains(field) }, set: { enabled in
-                                if enabled { selected.insert(field) } else { selected.remove(field) }
-                            })) {
-                                HStack {
-                                    Text(field.title)
-                                    Spacer()
-                                    Text(payload.metrics[field] ?? "").foregroundStyle(.secondary)
-                                }.font(.subheadline)
-                            }
-                        }
-                    }
-                    Text(tr("Heart rate and calories are off by default. No location, account name or GPS route is exported.",
-                            "Puls og kalorier er av som standard. Ingen posisjon, kontonavn eller GPS-rute eksporteres."))
-                        .font(.caption).foregroundStyle(.secondary)
-                    Button { sharePNG() } label: {
-                        Label(tr("Share image", "Del bilde"), systemImage: "square.and.arrow.up")
-                            .font(.headline).frame(maxWidth: .infinity, minHeight: 48)
-                    }.buttonStyle(.borderedProminent).tint(ATHLTHTrainDesign.bronze)
-                    .disabled(saving || photoLoading || exported != nil)
-                    if format == .sticker {
-                        Button {
-                            format = .story
-                        } label: {
-                            Label(tr("Create Instagram / Snapchat story image", "Lag Story-bilde til Instagram / Snapchat"), systemImage: "photo.on.rectangle")
-                                .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }.buttonStyle(.bordered)
-                    }
-                    HStack {
-                        Button { copyPNG() } label: {
-                            Label(tr("Copy PNG", "Kopier PNG"), systemImage: "doc.on.doc")
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        Button { Task { await savePNG() } } label: {
-                            Label(tr("Save to Photos", "Lagre i Bilder"), systemImage: "square.and.arrow.down")
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                    }.font(.subheadline).buttonStyle(.bordered)
-                    .disabled(saving || photoLoading || exported != nil)
+                    customizationCard
+                    metricSettingsCard
+
                     if session.signedIn {
-                        Button { showingPublish = true } label: {
-                            Label(tr("Publish in ATHLTH", "Del i ATHLTH"), systemImage: "person.2")
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }.buttonStyle(.bordered)
-                        Button { Task { await findForwardReference() } } label: {
-                            Label(tr("Send to friend", "Send til venn"), systemImage: "paperplane")
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }.buttonStyle(.bordered).disabled(forwarding)
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(tr("In ATHLTH", "I ATHLTH")).font(.subheadline.weight(.semibold))
+                            HStack(spacing: 8) {
+                                Button { showingPublish = true } label: {
+                                    Label(tr("Publish", "Publiser"), systemImage: "person.2")
+                                        .frame(maxWidth: .infinity, minHeight: 40)
+                                }.buttonStyle(.bordered)
+                                Button { Task { await findForwardReference() } } label: {
+                                    Label(tr("Send to friend", "Send til venn"), systemImage: "paperplane")
+                                        .frame(maxWidth: .infinity, minHeight: 40)
+                                }.buttonStyle(.bordered).disabled(forwarding)
+                            }.font(.subheadline)
+                        }
                     }
-                    Text(tr("For Instagram or Snapchat, use Story format with a photo. If the app is not in the share menu, save to Photos and select the image inside that app. Transparent sticker paste support varies.",
-                            "Til Instagram eller Snapchat: bruk Story-format med bilde. Hvis appen ikke vises i delingsmenyen, lagre i Bilder og velg bildet inne i appen. Støtte for transparente klistremerker varierer."))
-                        .font(.caption2).foregroundStyle(.secondary)
                 }
                 .padding(18).frame(maxWidth: 540).frame(maxWidth: .infinity)
             }
             .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom, spacing: 0) { exportBar }
             .navigationTitle(tr("Share workout", "Del økt"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Done", "Ferdig")) { dismiss() } } }
@@ -503,14 +542,34 @@ struct ATHLTHWorkoutShareComposer: View {
                 selected = payload.defaultFields
                 format = ATHLTHWorkoutShareFormat(rawValue: savedFormat) ?? .story
                 ink = ATHLTHWorkoutShareInk(rawValue: savedInk) ?? .light
+                look = ATHLTHWorkoutShareLook(rawValue: savedLook) ?? .signature
                 initialized = true
             }
             .onChange(of: format) { _, value in savedFormat = value.rawValue; editingPlacement = false; placement = .init() }
             .onChange(of: ink) { _, value in savedInk = value.rawValue }
+            .onChange(of: look) { _, value in savedLook = value.rawValue }
             .task(id: photoSelection) { await loadPhoto() }
             .sheet(isPresented: $showingPublish) { WorkoutPublishView(initialWorkoutID: payload.workoutID, initialVisibility: .friends) }
             .sheet(isPresented: Binding(get: { forwardReference != nil }, set: { if !$0 { forwardReference = nil } })) {
                 if let forwardReference { ATHLTHActivityForwardSheet(activityID: forwardReference) }
+            }
+            .confirmationDialog(tr("Share image", "Del bilde"), isPresented: $showingDestinations, titleVisibility: .visible) {
+                Button(tr("Share to apps…", "Del til apper…")) { sharePNG() }
+                Button(tr("Save current image", "Lagre bildet i Bilder")) { Task { await savePNG() } }
+                Button(tr("Copy transparent sticker", "Kopier transparent sticker")) { copyPNG(formatOverride: .sticker) }
+                if format == .story {
+                    Button(tr("Save Story and open Instagram", "Lagre Story og åpne Instagram")) {
+                        Task { await savePNG(opening: .instagram) }
+                    }
+                    Button(tr("Save Story and open Snapchat", "Lagre Story og åpne Snapchat")) {
+                        Task { await savePNG(opening: .snapchat) }
+                    }
+                } else {
+                    Button(tr("Switch to Story format", "Bytt til Story-format")) { format = .story }
+                }
+                Button(tr("Cancel", "Avbryt"), role: .cancel) {}
+            } message: {
+                Text(tr("Save and open lets you select the exported Story inside the social app.", "Lagre og åpne lar deg velge Story-bildet inne i den sosiale appen."))
             }
             .sheet(item: $exported) { export in
                 ATHLTHWorkoutPNGActivitySheet(image: export.image)
@@ -526,6 +585,169 @@ struct ATHLTHWorkoutShareComposer: View {
         .presentationDetents([.large])
     }
 
+    private var exportBar: some View {
+        HStack(spacing: 10) {
+            Button { copyPNG(formatOverride: .sticker) } label: {
+                Label(tr("Copy sticker", "Kopier sticker"), systemImage: "square.on.square")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .foregroundStyle(ATHLTHTrainDesign.ink)
+            }
+            .buttonStyle(.bordered)
+            Button {
+                showingDestinations = true
+            } label: {
+                HStack(spacing: 8) {
+                    if saving { ProgressView().tint(.white) }
+                    else { Image(systemName: "square.and.arrow.up") }
+                    Text(tr("Share", "Del"))
+                }
+                .font(.headline)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .foregroundStyle(.white)
+            }.buttonStyle(.borderedProminent).tint(ATHLTHTrainDesign.bronze)
+        }
+        .disabled(busy)
+        .padding(.horizontal, 18).padding(.vertical, 10)
+        .frame(maxWidth: 540).frame(maxWidth: .infinity)
+        .background(.regularMaterial)
+    }
+
+    private var customizationCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(tr("Design", "Design")).font(.headline)
+                Spacer()
+                Button(tr("Reset", "Nullstill")) {
+                    look = .signature; background = .photo; placement = .init()
+                    selected = payload.defaultFields; ink = .light; fitPhoto = false
+                    includeMuscles = false; muscleImage = nil
+                }.font(.caption.weight(.semibold))
+            }
+
+            Picker(tr("Style", "Stil"), selection: $look) {
+                ForEach(ATHLTHWorkoutShareLook.allCases) { Text($0.title).tag($0) }
+            }.pickerStyle(.segmented)
+
+            if format == .sticker {
+                Picker(tr("Sticker color", "Stickerfarge"), selection: $ink) {
+                    ForEach(ATHLTHWorkoutShareInk.allCases) { Text($0.title).tag($0) }
+                }.pickerStyle(.segmented)
+                Text(tr("The copied sticker contains only the logo and selected statistics.", "Stickeren inneholder kun logoen og valgt statistikk."))
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Picker(tr("Background", "Bakgrunn"), selection: $background) {
+                    ForEach(ATHLTHWorkoutShareBackground.allCases) { Text($0.title).tag($0) }
+                }.pickerStyle(.segmented)
+                if background == .photo {
+                    HStack(spacing: 10) {
+                        PhotosPicker(selection: $photoSelection, matching: .images) {
+                            Label(photo == nil ? tr("Choose your photo", "Velg eget bilde") : tr("Replace photo", "Bytt bilde"), systemImage: "photo")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        Spacer()
+                        if photoLoading { ProgressView() }
+                        if photo != nil {
+                            Button(tr("Remove", "Fjern")) { photoSelection = nil; photo = nil; fitPhoto = false }
+                                .font(.caption.weight(.semibold))
+                        }
+                    }
+                    if photo != nil {
+                        Toggle(tr("Show entire photo", "Vis hele bildet"), isOn: $fitPhoto)
+                            .font(.subheadline)
+                    }
+                }
+                if editingPlacement {
+                    Text(tr("Drag or pinch to position your statistics. Tap Done to stop editing.", "Dra eller klyp på bildet for å plassere statistikken. Trykk Ferdig når du er klar."))
+                        .font(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        Text(tr("Size", "Størrelse")).font(.subheadline)
+                        Slider(value: $placement.scale, in: 0.45...1)
+                        Button { placement = .init() } label: { Image(systemName: "arrow.counterclockwise") }
+                            .accessibilityLabel(tr("Reset placement", "Nullstill plassering"))
+                    }
+                    HStack {
+                        ForEach([0.0, 0.5, 1.0], id: \.self) { alignment in
+                            Button {
+                                placement.y = CGFloat(alignment)
+                            } label: {
+                                Text(alignment == 0 ? tr("Top", "Topp") : alignment == 0.5 ? tr("Middle", "Midt") : tr("Bottom", "Bunn"))
+                                    .font(.caption.weight(.semibold))
+                                    .frame(maxWidth: .infinity, minHeight: 36)
+                            }.buttonStyle(.bordered)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private var metricSettingsCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            DisclosureGroup(isExpanded: $showMetricSettings) {
+                HStack {
+                    Button(tr("Essentials", "Nøkkeltall")) { selected = payload.defaultFields }
+                        .buttonStyle(.bordered)
+                    Spacer()
+                    Text(tr("Tap to select", "Trykk for å velge")).font(.caption).foregroundStyle(.secondary)
+                }.font(.caption.weight(.semibold)).padding(.top, 10)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                    ForEach(ATHLTHWorkoutSharePayload.Field.allCases.filter { payload.metrics[$0] != nil }) { field in
+                        metricChoice(field)
+                    }
+                }.padding(.top, 6)
+                if !payload.muscleGroups.isEmpty {
+                    Toggle(tr("Muscle groups", "Muskelgrupper"), isOn: $includeMuscles)
+                        .font(.subheadline).padding(.top, 8)
+                        .onChange(of: includeMuscles) { _, enabled in
+                            muscleImage = enabled ? ATHLTHShareMusclePreview.image(groups: payload.muscleGroups) : nil
+                        }
+                }
+                if payload.metrics.keys.contains(where: { $0.isOptionalHealthData }) {
+                    Text(tr("Pulse and calories are only included if you select them.", "Puls og kalorier tas kun med hvis du velger dem."))
+                        .font(.caption).foregroundStyle(.secondary).padding(.top, 6)
+                }
+            } label: {
+                HStack {
+                    Text(tr("Statistics", "Statistikk")).font(.headline)
+                    Spacer()
+                    Text("\(selected.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(14)
+        .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func metricChoice(_ field: ATHLTHWorkoutSharePayload.Field) -> some View {
+        let isSelected = selected.contains(field)
+        return Button {
+            if isSelected { selected.remove(field) } else { selected.insert(field) }
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 4) {
+                    Text(field.title).font(.caption).lineLimit(1)
+                    Spacer(minLength: 2)
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(isSelected ? ATHLTHTrainDesign.bronze : .secondary)
+                }
+                Text(payload.metrics[field] ?? "")
+                    .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(ATHLTHTrainDesign.ink)
+            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+            .background(ATHLTHTrainDesign.canvas, in: RoundedRectangle(cornerRadius: 12))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12).strokeBorder(
+                    isSelected ? ATHLTHTrainDesign.bronze : ATHLTHTrainDesign.rule.opacity(0.35), lineWidth: isSelected ? 1.2 : 0.7)
+            }
+        }.buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+
     private var previewHeight: CGFloat {
         format == .sticker ? ATHLTHWorkoutShareCanvas.contentHeight(
             fieldCount: selected.intersection(Set(payload.metrics.keys)).count, muscle: muscleImage != nil) + 20 : format.height
@@ -535,12 +757,13 @@ struct ATHLTHWorkoutShareComposer: View {
         GeometryReader { geometry in
             let width: CGFloat = format == .sticker ? 330 : 360
             let factor = min(geometry.size.width / width, geometry.size.height / previewHeight)
-            let moving = ATHLTHWorkoutSharePlacement(
-                x: placement.x + drag.width / max(20, 360 * factor - 310 * placement.scale * factor),
-                y: placement.y + drag.height / max(20, (previewHeight - 130) * factor),
-                scale: placement.scale * magnification).normalized
+            let height = ATHLTHWorkoutShareCanvas.contentHeight(fieldCount: selected.intersection(Set(payload.metrics.keys)).count,
+                                                               muscle: muscleImage != nil) + 16
+            let scaled = ATHLTHWorkoutSharePlacement(x: placement.x, y: placement.y, scale: placement.scale * magnification).normalized
+            let moving = scaled.translated(by: CGSize(width: drag.width / max(factor, 0.001), height: drag.height / max(factor, 0.001)),
+                                           canvasHeight: previewHeight, contentHeight: height, story: format == .story)
             ATHLTHWorkoutShareCanvas(payload: payload, selected: selected, format: format, ink: ink, photo: photo,
-                placement: moving, muscleImage: muscleImage)
+                placement: moving, muscleImage: muscleImage, look: look, background: background, fitPhoto: fitPhoto)
                 .environment(\.dynamicTypeSize, .large)
                 .scaleEffect(factor)
                 .frame(width: geometry.size.width, height: geometry.size.height)
@@ -548,9 +771,9 @@ struct ATHLTHWorkoutShareComposer: View {
                 .gesture(DragGesture(minimumDistance: 8)
                     .updating($drag) { value, state, _ in state = value.translation }
                     .onEnded { value in
-                        placement.x += value.translation.width / max(20, 360 * factor - 310 * placement.scale * factor)
-                        placement.y += value.translation.height / max(20, (previewHeight - 130) * factor)
-                        placement = placement.normalized
+                        placement = placement.translated(by: CGSize(width: value.translation.width / max(factor, 0.001),
+                                                                       height: value.translation.height / max(factor, 0.001)),
+                                                         canvasHeight: previewHeight, contentHeight: height, story: format == .story)
                     }, including: editingPlacement ? .all : .none)
                 .simultaneousGesture(MagnifyGesture()
                     .updating($magnification) { value, state, _ in state = value.magnification }
@@ -579,42 +802,64 @@ struct ATHLTHWorkoutShareComposer: View {
         } catch { notice = tr("Could not find the shared workout.", "Kunne ikke finne den delte økten.") }
     }
 
-    @MainActor private func png() -> Data? {
+    @MainActor private func png(formatOverride: ATHLTHWorkoutShareFormat? = nil) -> Data? {
         ATHLTHWorkoutShareRenderer.png(payload: payload, selected: selected,
-            format: format, ink: ink, photo: photo, placement: placement, muscleImage: muscleImage)
+            format: formatOverride ?? format, ink: ink, photo: photo, placement: placement, muscleImage: muscleImage,
+            look: look, background: background, fitPhoto: fitPhoto)
     }
 
     private func sharePNG() {
-        guard !saving, !photoLoading, exported == nil,
+        guard !busy, session.signedIn,
               let data = png(), let image = UIImage(data: data) else {
             notice = tr("Could not create image.", "Kunne ikke lage bildet."); return
         }
         exported = .init(image: image)
     }
 
-    private func copyPNG() {
-        guard !saving, !photoLoading, let data = png() else { notice = tr("Could not create image.", "Kunne ikke lage bildet."); return }
+    private func copyPNG(formatOverride: ATHLTHWorkoutShareFormat? = nil) {
+        guard !busy, session.signedIn, let data = png(formatOverride: formatOverride) else { notice = tr("Could not create image.", "Kunne ikke lage bildet."); return }
         UIPasteboard.general.setItems([[UTType.png.identifier: data]],
             options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(900)])
-        notice = tr("PNG copied. Paste in an app that supports images.", "PNG kopiert. Lim inn i en app som støtter bilder.")
+        notice = tr("Transparent sticker copied. Paste in an app that supports images.", "Transparent sticker kopiert. Lim inn i en app som støtter bilder.")
     }
 
-    @MainActor private func savePNG() async {
-        guard !saving, !photoLoading else { return }
+    private enum SocialDestination: Equatable {
+        case instagram, snapchat
+        var appName: String { self == .instagram ? "Instagram" : "Snapchat" }
+        var url: URL? { URL(string: self == .instagram ? "instagram://" : "snapchat://") }
+    }
+
+    @MainActor private func savePNG(opening destination: SocialDestination? = nil) async {
+        guard !busy, session.signedIn, destination == nil || format == .story else { return }
         saving = true
         defer { saving = false }
         guard let data = png() else { notice = tr("Could not create image.", "Kunne ikke lage bildet."); return }
         let owner = session.profile.userID
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-        guard !Task.isCancelled, session.profile.userID == owner else { return }
+        guard !Task.isCancelled, session.signedIn, session.profile.userID == owner else { return }
         guard status == .authorized || status == .limited else {
             notice = tr("Allow adding images in Settings to save to Photos.", "Tillat å legge til bilder i Innstillinger for å lagre i Bilder."); return
         }
         do {
             try await PHPhotoLibrary.shared().performChanges {
-                PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
+                let options = PHAssetResourceCreationOptions()
+                options.uniformTypeIdentifier = UTType.png.identifier
+                PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: options)
             }
-            notice = tr("Image saved.", "Bildet er lagret.")
+            guard !Task.isCancelled, session.signedIn, session.profile.userID == owner else { return }
+            if let destination {
+                // This is deliberately save + launch, not an undocumented
+                // direct posting API. The user chooses the saved photo in the
+                // destination app. No app is opened before saving succeeds.
+                if let url = destination.url, UIApplication.shared.canOpenURL(url),
+                   await UIApplication.shared.open(url) {
+                    return
+                }
+                notice = tr("Image saved to Photos. Open", "Bildet er lagret i Bilder. Åpne") +
+                    " " + destination.appName + " " + tr("and choose it there.", "og velg bildet der.")
+            } else {
+                notice = tr("Image saved to Photos.", "Bildet er lagret i Bilder.")
+            }
         } catch { notice = tr("Could not save image.", "Kunne ikke lagre bildet.") }
     }
 
@@ -635,6 +880,8 @@ struct ATHLTHWorkoutShareComposer: View {
                 return
             }
             photo = UIImage(cgImage: cg)
+            background = .photo
+            fitPhoto = false
             if format == .sticker { format = .story }
         } catch {
             if !Task.isCancelled && photoSelection == item { notice = tr("Could not load photo.", "Kunne ikke hente bildet.") }

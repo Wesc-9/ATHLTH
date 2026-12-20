@@ -92,3 +92,28 @@ extension ATHLTHWorkoutShareComposerTests {
         XCTAssertNil(payload.metrics[.calories])
     }
 }
+
+extension ATHLTHWorkoutShareComposerTests {
+    @MainActor func testShareStylesAndBackgroundPreserveExportAspectRatio() throws {
+        let payload = ATHLTHWorkoutSharePayload(publishedWorkoutID: UUID(), title: "Run",
+            artwork: "GoalRunning", metrics: [.duration: "25:00", .distance: "5.00 km"])
+        for look in ATHLTHWorkoutShareLook.allCases {
+            let bytes = try XCTUnwrap(ATHLTHWorkoutShareRenderer.png(payload: payload,
+                selected: payload.defaultFields, format: .story, ink: .light,
+                look: look, background: .ivory, fitPhoto: true))
+            let image = try XCTUnwrap(UIImage(data: bytes)?.cgImage)
+            XCTAssertEqual(image.width, 1080)
+            XCTAssertEqual(image.height, 1920)
+        }
+    }
+
+    func testDragUsesExportPlacementLimits() {
+        let start = ATHLTHWorkoutSharePlacement(x: 0.5, y: 0.5, scale: 0.75)
+        let before = start.center(canvasHeight: 640, contentHeight: 200, story: true)
+        let moved = start.translated(by: CGSize(width: 20, height: -50),
+            canvasHeight: 640, contentHeight: 200, story: true)
+        let after = moved.center(canvasHeight: 640, contentHeight: 200, story: true)
+        XCTAssertEqual(after.x - before.x, 20, accuracy: 0.001)
+        XCTAssertEqual(after.y - before.y, -50, accuracy: 0.001)
+    }
+}
