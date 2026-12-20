@@ -80,6 +80,10 @@ struct ATHLTHCoachChatPlanIntake: Codable, Hashable {
         }
     }
 
+    enum SessionDuration: Int, CaseIterable, Codable {
+        case minutes30 = 30, minutes45 = 45, minutes60 = 60, minutes75 = 75, minutes90 = 90
+        var title: String { "\(rawValue) min" }
+    }
     enum TrainingObjective: String, CaseIterable, Codable {
         case generalFitness, strength, muscleGrowth, endurance
         var title: String {
@@ -172,6 +176,8 @@ struct ATHLTHCoachChatPlanIntake: Codable, Hashable {
     var activeTrainingObjective: TrainingObjective { trainingObjective ?? .generalFitness }
     var planPriority: PlanPriority? = nil
     var activePlanPriority: PlanPriority { planPriority ?? .balanced }
+    var sessionDuration: SessionDuration? = nil
+    var activeSessionDuration: SessionDuration { sessionDuration ?? .minutes60 }
     var place: Place = .gym
     var experience: Experience = .beginner
     var startDate = Calendar.current.startOfDay(for: Date())
@@ -318,6 +324,9 @@ enum ATHLTHCoachChatPlanFactory {
                             week: week, favoriteExerciseIDs: favoriteExerciseIDs
                         ) else { return nil }
                         workout = focused
+                    }
+                    if workout.kind == .strength {
+                        workout.durationMinutes = intake.activeSessionDuration.rawValue
                     }
                     if intake.activeMuscleFocus.isEmpty, workout.kind == .strength, var blocks = workout.workoutBlocks {
                         if intake.goal == .legs && outside {
@@ -508,7 +517,7 @@ enum ATHLTHCoachChatPlanFactory {
             picked.append(entry)
             used.insert(entry.id)
         }
-        let targetCount = max(4, groups.count)
+        let targetCount = max(4, min(8, intake.activeSessionDuration.rawValue / 10, max(groups.count, 4)))
         let remaining = candidates.filter { !used.contains($0.id) }
         if !remaining.isEmpty {
             for offset in 0..<min(max(0, targetCount - picked.count), remaining.count) {
@@ -524,7 +533,7 @@ enum ATHLTHCoachChatPlanFactory {
                 restSeconds: intake.activeTrainingObjective == .strength ? 150 : 90, notes: nil)
         }
         let title = intake.muscleFocusTitle
-        let minutes = max(30, picked.count * (intake.experience == .beginner ? 7 : 9))
+        let minutes = intake.activeSessionDuration.rawValue
         var workout = PlannedSession(id: UUID(), title: title, kind: .strength,
             scheduledStart: nil, durationMinutes: minutes, targetDistanceKilometers: nil,
             targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: exercises, notes: nil)
