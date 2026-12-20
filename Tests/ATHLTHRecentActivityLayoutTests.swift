@@ -8,6 +8,13 @@ final class ATHLTHRecentActivityLayoutTests: XCTestCase {
         XCTAssertEqual(ATHLTHRecentActivityLayoutPolicy.historyArtworkHeight, 190)
     }
 
+    func testHomeFeedPhotosHaveMoreRoomButRemainShorterThanHistory() {
+        XCTAssertGreaterThan(ATHLTHRecentActivityLayoutPolicy.homeFeedArtworkHeight,
+                             ATHLTHRecentActivityLayoutPolicy.artworkHeight(horizontal: false))
+        XCTAssertLessThan(ATHLTHRecentActivityLayoutPolicy.homeFeedArtworkHeight,
+                          ATHLTHRecentActivityLayoutPolicy.historyArtworkHeight)
+    }
+
     func testIPhoneCardsUseFullWidthMediaAboveText() {
         for width: CGFloat in [280, 320, 375, 393, 440, 600] {
             XCTAssertFalse(

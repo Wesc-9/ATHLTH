@@ -37,6 +37,17 @@ final class ATHLTHHomeFeedArtworkTests: XCTestCase {
         XCTAssertNil(ATHLTHHomeFeedFallbackPolicy.imageName(for: .cycling))
     }
 
+    func testCompactStrengthUsesTheActivityHistoryPhoto() {
+        XCTAssertEqual(ATHLTHStrengthCompletedHeroCard.backgroundAssetName, "StrengthQuickHero")
+        XCTAssertNotNil(UIImage(named: ATHLTHStrengthCompletedHeroCard.backgroundAssetName))
+    }
+
+    func testTreadmillPhotoSelectionKeepsOutdoorRunningDistinct() {
+        XCTAssertTrue(HomeTreadmillRecentArtwork.usesTreadmillPhoto(for: .running, isIndoor: true))
+        XCTAssertFalse(HomeTreadmillRecentArtwork.usesTreadmillPhoto(for: .running, isIndoor: false))
+        XCTAssertFalse(HomeTreadmillRecentArtwork.usesTreadmillPhoto(for: .strength, isIndoor: true))
+    }
+
     func testSportsFeedUsesBundledArtworkAndStableCategory() {
         XCTAssertNotNil(UIImage(named: ATHLTHHomeSportsFeedPhoto.assetName))
         XCTAssertEqual(ATHLTHSportCategory.title(from: ["sport_category": "cageball"]), "Cageball")

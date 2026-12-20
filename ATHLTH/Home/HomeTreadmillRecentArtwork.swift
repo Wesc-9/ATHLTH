@@ -14,6 +14,30 @@ struct HomeTreadmillRecentArtwork: View {
     /// identity instead of reusing an outdoor running photo in the feed.
     static let backgroundAssetName = "TreadmillRecentCardHero"
 
+    nonisolated static func usesTreadmillPhoto(for activity: WorkoutActivity, isIndoor: Bool) -> Bool {
+        activity == .running && isIndoor
+    }
+
+    static var artworkTitle: String {
+        ATHLTHLocalization.choose(english: "Treadmill", norwegian: "Tredemølle")
+    }
+
+    var body: some View {
+        ATHLTHFeedArtworkOverlay(
+            title: Self.artworkTitle,
+            icon: "figure.run", height: height,
+            metrics: .init(duration: workout.duration, distanceMeters: workout.distanceMeters),
+            averageHeartRate: averageHeartRate
+        ) {
+            HomeTreadmillRecentPhoto(height: height)
+        }
+    }
+}
+
+/// The same photographic background for the activity log and Home feed.
+/// The shared loader retains the bundled asset fallback and bounded decode.
+struct HomeTreadmillRecentPhoto: View {
+    let height: CGFloat
     @Environment(\.displayScale) private var displayScale
     private static let photoURL = Bundle.main.url(
         forResource: "TreadmillRecentCardHeroFull", withExtension: "jpg"
@@ -27,24 +51,22 @@ struct HomeTreadmillRecentArtwork: View {
     }
 
     var body: some View {
-        ATHLTHFeedArtworkOverlay(
-            title: ATHLTHLocalization.choose(english: "Treadmill", norwegian: "Tredemølle"),
-            icon: "figure.run", height: height,
-            metrics: .init(duration: workout.duration, distanceMeters: workout.distanceMeters),
-            averageHeartRate: averageHeartRate
-        ) {
-            GeometryReader { geometry in
-                ATHLTHStorageImage(url: Self.photoURL, maxPixelSize: pixelLimit(geometry.size)) { phase in
-                    switch phase {
-                    case .success(let image): image.resizable().scaledToFill()
-                    case .empty where Self.photoURL != nil: Color.black.opacity(0.2)
-                    default: Image(Self.backgroundAssetName).resizable().scaledToFill()
-                    }
+        GeometryReader { geometry in
+            ATHLTHStorageImage(url: Self.photoURL, maxPixelSize: pixelLimit(geometry.size)) { phase in
+                switch phase {
+                case .success(let image): image.resizable().scaledToFill()
+                default:
+                    // Show the original bundled photograph immediately,
+                    // including while any full-resolution decode is pending.
+                    Image(HomeTreadmillRecentArtwork.backgroundAssetName)
+                        .resizable().scaledToFill()
                 }
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .clipped()
             }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .clipped()
         }
+        .frame(height: height)
+        .accessibilityHidden(true)
     }
 }
 

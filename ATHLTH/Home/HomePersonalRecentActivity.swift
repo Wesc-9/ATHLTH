@@ -1634,7 +1634,8 @@ struct HomePersonalRecentActivitySection: View {
                     NavigationLink {
                         HomeFollowingWorkoutDetailView(item: item)
                     } label: {
-                        HomeFollowingWorkoutArtwork(item: item, activity: activity, height: 132,
+                        HomeFollowingWorkoutArtwork(item: item, activity: activity,
+                            height: ATHLTHRecentActivityLayoutPolicy.homeFeedArtworkHeight,
                             embeddedInFeedCard: true, summaryOnly: true)
                             .equatable()
                             .frame(maxWidth: .infinity)
@@ -2702,6 +2703,19 @@ private struct HomeFollowingWorkoutArtwork:
         lhs.item.activity.metadata == rhs.item.activity.metadata
     }
 
+    private var usesTreadmillPhoto: Bool {
+        !ATHLTHSportCategory.isSport(metadata: item.activity.metadata) &&
+        HomeTreadmillRecentArtwork.usesTreadmillPhoto(
+            for: activity, isIndoor: item.activity.metadata?["is_indoor"] == "true")
+    }
+
+    private var artworkTitle: String {
+        if ATHLTHSportCategory.isSport(metadata: item.activity.metadata) {
+            return ATHLTHSportCategory.title(from: item.activity.metadata)
+        }
+        return usesTreadmillPhoto ? HomeTreadmillRecentArtwork.artworkTitle : HomeRecentCardFormat.activity(activity)
+    }
+
     private var strengthMuscleProfile:
         StrengthMuscleProfile {
         guard activity == .strength,
@@ -2749,7 +2763,7 @@ private struct HomeFollowingWorkoutArtwork:
         Group {
             if embeddedInFeedCard {
                 ATHLTHFeedArtworkOverlay(
-                    title: ATHLTHSportCategory.isSport(metadata: item.activity.metadata) ? ATHLTHSportCategory.title(from: item.activity.metadata) : HomeRecentCardFormat.activity(activity), icon: ATHLTHSportCategory.isSport(metadata: item.activity.metadata) ? "sportscourt.fill" : activity.icon, height: height,
+                    title: artworkTitle, icon: ATHLTHSportCategory.isSport(metadata: item.activity.metadata) ? "sportscourt.fill" : activity.icon, height: height,
                     metrics: .init(
                         duration: HomeRecentCardFormat.number(item, key: "duration_seconds"),
                         distanceMeters: HomeRecentCardFormat.number(item, key: "distance_meters"),
@@ -2792,8 +2806,8 @@ private struct HomeFollowingWorkoutArtwork:
                         .frame(width: min(150, height * 1.1), height: height - 12)
                         .padding(.trailing, 8)
                 }
-        } else if activity == .running && item.activity.metadata?["is_indoor"] == "true" {
-            HomeFeedBundledPhoto(name: HomeTreadmillRecentArtwork.backgroundAssetName, height: height)
+        } else if usesTreadmillPhoto {
+            HomeTreadmillRecentPhoto(height: height)
         } else if summaryOnly && (activity == .walking || activity == .hiking) {
             HomeFeedBundledPhoto(name: "GoalWalking", height: height)
         } else if activity == .strength {
@@ -4334,22 +4348,9 @@ private struct HomeFeedStrengthSummaryArtwork: View {
     let height: CGFloat
 
     var body: some View {
-        GeometryReader { geometry in
-            Image("StrengthFeedGym")
-                .resizable()
-                .scaledToFill()
-                .frame(width: geometry.size.width, height: geometry.size.height)
-                .clipped()
-                .overlay {
-                    LinearGradient(
-                        colors: [.clear, .black.opacity(0.30)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                }
-        }
-        .frame(height: height)
-        .accessibilityHidden(true)
+        // Same original barbell photograph as the activity log, without
+        // starting the full anatomy renderer during feed scrolling.
+        HomeFeedBundledPhoto(name: ATHLTHStrengthCompletedHeroCard.backgroundAssetName, height: height)
     }
 }
 

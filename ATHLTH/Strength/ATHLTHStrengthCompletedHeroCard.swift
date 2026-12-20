@@ -20,6 +20,8 @@ enum ATHLTHStrengthFocusTint {
 /// Home's recent-activity strip. The 2400px studio photograph is bundled:
 /// no blurry 3 KB thumbnail, network fetch or duplicated card artwork.
 struct ATHLTHStrengthCompletedHeroCard: View {
+    static let backgroundAssetName = "StrengthQuickHero"
+
     let profile: StrengthMuscleProfile
     let duration: TimeInterval
     let exerciseCount: Int?
@@ -108,7 +110,7 @@ struct ATHLTHStrengthCompletedHeroCard: View {
                 // Reuse the original user-supplied barbell photograph on every
                 // strength-completion surface (never the treadmill photo).
                 // The anatomical figures are drawn as separate native vectors.
-                Image("StrengthQuickHero")
+                Image(Self.backgroundAssetName)
                     .resizable()
                     .interpolation(.high)
                     .scaledToFill()

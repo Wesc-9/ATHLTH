@@ -13,6 +13,10 @@ enum ATHLTHRecentActivityLayoutPolicy {
     /// Full history uses a single height for own and friends' artwork.
     static let historyArtworkHeight: CGFloat = 190
 
+    // Home's full-width feed is shorter than history, but a little taller
+    // than the old 132pt strip so the original photographs lose less detail.
+    static let homeFeedArtworkHeight: CGFloat = 156
+
     static func artworkHeight(horizontal: Bool) -> CGFloat {
         horizontal ? 158 : 132
     }
