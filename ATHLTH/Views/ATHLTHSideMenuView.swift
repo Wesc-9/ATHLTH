@@ -146,18 +146,22 @@ struct ATHLTHSideMenuView: View {
                 header
                     .padding(.horizontal, 18)
                     .padding(.top, max(geometry.safeAreaInsets.top, 48) + 4)
-                    .padding(.bottom, 16)
+                    .padding(.bottom, 10)
 
-                // Only the container scrolls on small screens / large text.
-                // Search alone can reveal a bounded list of quick results.
+                // Keep search anchored above the independently scrolling menu.
+                // Typing and expanding quick results must never scroll the field
+                // out of view or push the profile/settings footer over the menu.
+                ATHLTHGlobalSearchView(
+                    embeddedInSideMenu: true,
+                    onExpand: onExpandSearch
+                )
+                .padding(.horizontal, 11)
+                .padding(.bottom, 8)
+
                 ScrollView {
                     VStack(alignment: .leading, spacing: 4) {
-                        ForEach(ATHLTHSideMenuDestination.phoneUtilityRows) { destination in
-                            if destination == .search {
-                                ATHLTHGlobalSearchView(embeddedInSideMenu: true, onExpand: onExpandSearch)
-                            } else {
-                                staticRow(destination)
-                            }
+                        ForEach(ATHLTHSideMenuDestination.phoneUtilityRows.filter { $0 != .search }) { destination in
+                            staticRow(destination)
                         }
                         Divider().padding(.vertical, 12).padding(.horizontal, 7)
                         ForEach(ATHLTHSideMenuDestination.phonePrimaryRows) { destination in
