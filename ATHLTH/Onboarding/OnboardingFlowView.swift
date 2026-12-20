@@ -544,8 +544,8 @@ struct OnboardingFlowView: View {
 
     private var accountBrand: some View {
         let tagline = ATHLTHLocalization.choose(
-            english: "Train smarter, go further",
-            norwegian: "Tren smartere, gå lengre"
+            english: "Your body. Your data. Your progress.",
+            norwegian: "Din kropp. Dine data. Din fremgang."
         )
 
         return VStack(spacing: 10) {
