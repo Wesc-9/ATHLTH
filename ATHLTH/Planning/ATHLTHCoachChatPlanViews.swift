@@ -487,9 +487,10 @@ struct ATHLTHCoachChatPlanPreview: View {
                     .foregroundStyle(ATHLTHTrainDesign.secondary)
             } else {
                 ForEach(Array(day.sessions.enumerated()), id: \.offset) { _, workout in
+                    let planned = workout.makePlannedSession(exerciseLibrary: exerciseLibrary.selectableExercises)
                     VStack(alignment: .leading, spacing: 11) {
                         HStack(alignment: .top, spacing: 10) {
-                            Image(systemName: workout.kind.systemImage)
+                            Image(systemName: ATHLTHPlannedWorkoutType.from(planned).symbol)
                                 .font(.system(size: 17, weight: .semibold))
                                 .foregroundStyle(ATHLTHTrainDesign.bronze)
                                 .frame(width: 34, height: 34)
@@ -515,7 +516,7 @@ struct ATHLTHCoachChatPlanPreview: View {
                             )
                         } else {
                             ATHLTHWorkoutContentsPreview(
-                                workout: workout,
+                                workout: planned,
                                 maximumVisibleBlocks: nil
                             )
                         }
