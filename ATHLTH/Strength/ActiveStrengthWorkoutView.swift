@@ -39,7 +39,14 @@ struct ActiveStrengthWorkoutView: View {
     @StateObject private var socialCompanion =
         SocialWorkoutCompanionStore()
     @State private var showingFinishConfirmation = false
-    @State private var finishInProgress = false
+    @State private var localFinishInProgress = false
+    private var finishInProgress: Bool {
+        get {
+            localFinishInProgress ||
+                (strength.activeWorkout.map { workoutMirroring.backgroundFinishWorkoutID == $0.id } ?? false)
+        }
+        nonmutating set { localFinishInProgress = newValue }
+    }
     @State private var presentedCompletedWorkoutID: UUID?
     @State private var finishRequestedAt: Date?
     @State private var confirmingTemplateUpdate = false
@@ -50,8 +57,6 @@ struct ActiveStrengthWorkoutView: View {
               let id = presentedCompletedWorkoutID else { return nil }
         return strength.workoutHistory.first { $0.id == id && $0.isFinished }
     }
-    @State private var watchFinishTimeoutTask:
-        Task<Void, Never>?
     @State private var watchFinishError: String?
     @State private var showingExerciseLibrary = false
     @State private var showingAppendWorkout = false
@@ -640,6 +645,12 @@ struct ActiveStrengthWorkoutView: View {
             }
             .onAppear {
                 if finalizeWatchStrengthFromMirrorIfNeeded() { return }
+                if let id = strength.activeWorkout?.id, workoutMirroring.backgroundFinishErrorWorkoutID == id {
+                    watchFinishError = ATHLTHLocalization.choose(
+                        english: "Apple Watch has not confirmed the finish yet. Your workout is preserved. Try again or finish it on your Watch.",
+                        norwegian: "Apple Watch har ennå ikke bekreftet avslutningen. Økten er bevart. Prøv igjen eller avslutt den på klokken."
+                    )
+                }
                 loadDefaultsFromCurrentSet()
                 configureAdvancedRuntime()
                 scheduleRestCues(
@@ -651,8 +662,7 @@ struct ActiveStrengthWorkoutView: View {
             .onDisappear {
                 restCueTask?.cancel()
                 statusCoachTask?.cancel()
-                watchFinishTimeoutTask?.cancel()
-                watchFinishTimeoutTask = nil
+
                 strengthCoach.stop()
 
                 ATHLTHWorkoutScreenAwake.set(
@@ -679,8 +689,7 @@ struct ActiveStrengthWorkoutView: View {
                 restCueTask?.cancel()
                 statusCoachTask?.cancel()
                 strengthCoach.stop()
-                watchFinishTimeoutTask?.cancel()
-                watchFinishTimeoutTask = nil
+
                 finishInProgress = false
                 spotify.endLinkedWorkoutPlaybackSession()
                 appSession.endTrainingStatus()
@@ -2173,39 +2182,44 @@ struct ActiveStrengthWorkoutView: View {
         case .appleWatch:
             // A cached completed snapshot may predate this view. Only a
             // matching terminal proof can consume the original strength log.
-            if finalizeWatchStrengthFromMirrorIfNeeded() { return }
-
-            requestWatchStrengthFinish(workout)
-            watchFinishTimeoutTask?.cancel()
-            let workoutID = workout.id
-
-            watchFinishTimeoutTask = Task { @MainActor in
-                // Retry both channels after reconnect instead of waiting
-                // 45 seconds for a command that may never have been sent.
-                for delay in [3, 7, 10, 15, 10] {
-                    do { try await Task.sleep(for: .seconds(delay)) }
-                    catch { return }
-                    guard !Task.isCancelled,
-                          let current = strength.activeWorkout,
-                          current.id == workoutID,
-                          appSession.signedIn,
-                          strength.isLoaded(for: appSession.profile.userID)
-                    else { return }
-
-                    // A stale .completed snapshot must not terminate this
-                    // retry loop or leave finishInProgress stuck forever.
-                    if finalizeWatchStrengthFromMirrorIfNeeded() { return }
-                    requestWatchStrengthFinish(current)
+            if finalizeWatchStrengthFromMirrorIfNeeded() {
+                if strength.activeWorkout == nil {
+                    dismiss()
+                    ATHLTHWorkoutFinishNavigation.requestHome(ownerID: appSession.profile.userID)
                 }
-
-                // Preserve the original journal when HealthKit has not
-                // provided proof. Never fabricate a phone HealthKit workout.
-                finishInProgress = false
-                watchFinishError = ATHLTHLocalization.choose(
-                    english: "Apple Watch has not confirmed the finish yet. Your strength log is preserved. If the workout is still running on your Watch, finish it there, then open ATHLTH on iPhone. You can also retry here.",
-                    norwegian: "Apple Watch har ennå ikke bekreftet avslutningen. Styrkeloggen er bevart. Hvis økten fortsatt går på klokken, avslutt den der og åpne ATHLTH på iPhone. Du kan også prøve igjen her."
-                )
+                return
             }
+
+            let owner = appSession.profile.userID
+            let workoutID = workout.id
+            let startedAt = workout.startedAt
+            let store = strength
+            let mirror = workoutMirroring
+            let connection = watchConnection
+            let session = appSession
+            let matches: @MainActor () -> Bool = {
+                session.signedIn && session.profile.userID == owner &&
+                    store.isLoaded(for: owner) && store.activeWorkout?.id == workoutID
+            }
+            guard matches() else {
+                finishInProgress = false
+                return
+            }
+            mirror.beginBackgroundFinish(workoutID: workoutID, stillPending: matches) { [weak mirror] in
+                guard matches(), let mirror else { return }
+                if let snapshot = mirror.snapshot,
+                   ATHLTHWorkoutMirrorContinuity.canRequestStrengthFinish(
+                       snapshot: snapshot, workoutID: workoutID,
+                       workoutStartedAt: startedAt
+                   ) {
+                    _ = mirror.sendCommand(.end)
+                }
+                connection.sendWorkoutCommand(.end, workoutID: workoutID)
+            }
+            finishInProgress = false
+            mirror.minimizeWorkout()
+            dismiss()
+            ATHLTHWorkoutFinishNavigation.requestHome(ownerID: owner)
 
             return
 
@@ -2219,9 +2233,8 @@ struct ActiveStrengthWorkoutView: View {
                 return
             }
 
-            // Commit the ATHLTH log and reveal the summary immediately.
-            // A slow HealthKit write must NEVER block the completed-workout
-            // screen, leave a spinner for many seconds, or lose the sets.
+            // Commit the ATHLTH log before returning Home. HealthKit export
+            // remains owned by the app-level completion observer.
             guard strength.finish(
                 healthKitWorkoutUUID: nil,
                 duration: strength.elapsedSessionSeconds(
@@ -2234,28 +2247,13 @@ struct ActiveStrengthWorkoutView: View {
             }
 
             appSession.endTrainingStatus()
-            presentedCompletedWorkoutID = workout.id
             finishInProgress = false
+            dismiss()
+            ATHLTHWorkoutFinishNavigation.requestHome(ownerID: appSession.profile.userID)
             // The app-level completion observer creates exactly one
             // HealthKit workout and backfills its UUID after durable save.
             // This view deliberately does not start another HKWorkoutBuilder.
         }
-    }
-
-    @MainActor
-    private func requestWatchStrengthFinish(_ workout: StrengthWorkoutLog) {
-        guard appSession.signedIn,
-              strength.isLoaded(for: appSession.profile.userID),
-              strength.activeWorkout?.id == workout.id else { return }
-        if let snapshot = workoutMirroring.snapshot,
-           ATHLTHWorkoutMirrorContinuity.canRequestStrengthFinish(
-               snapshot: snapshot, workoutID: workout.id,
-               workoutStartedAt: workout.startedAt
-           ) {
-            _ = workoutMirroring.sendCommand(.end)
-        }
-        // WCSession is the durable, workout-ID-scoped fallback.
-        watchConnection.sendWorkoutCommand(.end, workoutID: workout.id)
     }
 
     @MainActor
@@ -2278,8 +2276,6 @@ struct ActiveStrengthWorkoutView: View {
             return false
         }
 
-        watchFinishTimeoutTask?.cancel()
-        watchFinishTimeoutTask = nil
         watchFinishError = nil
         finishInProgress = false
 

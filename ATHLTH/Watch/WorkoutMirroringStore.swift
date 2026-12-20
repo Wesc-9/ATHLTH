@@ -33,6 +33,79 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
     @Published private(set) var lastCoachMessage: String?
     @Published private(set) var ghostDisableRequestGeneration = 0
     private var lastSentSharedClockNotice: WatchSharedClockNotice?
+    @Published private(set) var backgroundFinishWorkoutID: UUID?
+    @Published private(set) var backgroundFinishErrorWorkoutID: UUID?
+    private var backgroundFinishTask: Task<Void, Never>?
+
+    /// A remote finish belongs to the store, not to the temporary live view.
+    /// Retain the recording lock until the actual Watch completion arrives.
+    func beginBackgroundFinish(
+        workoutID: UUID,
+        stillPending: @escaping @MainActor () -> Bool,
+        send: @escaping @MainActor () -> Void
+    ) {
+        guard backgroundFinishWorkoutID != workoutID, stillPending() else { return }
+        backgroundFinishTask?.cancel()
+        backgroundFinishWorkoutID = workoutID
+        backgroundFinishErrorWorkoutID = nil
+        send()
+        backgroundFinishTask = Task { @MainActor [weak self] in
+            for delay in [3, 7, 10, 15, 10] {
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                guard let self, self.backgroundFinishWorkoutID == workoutID else { return }
+                guard stillPending() else {
+                    self.backgroundFinishWorkoutID = nil
+                    self.backgroundFinishTask = nil
+                    return
+                }
+                send()
+            }
+            guard let self, self.backgroundFinishWorkoutID == workoutID else { return }
+            self.backgroundFinishWorkoutID = nil
+            if stillPending() { self.backgroundFinishErrorWorkoutID = workoutID }
+            self.backgroundFinishTask = nil
+        }
+    }
+
+    /// Navigation is immediate, completion remains independently reconciled
+    /// by the original recording owner and the app-level result pipeline.
+    func requestBackgroundMirroredFinish(
+        appSession: AppSessionStore,
+        watchConnection: AppleWatchConnectionStore
+    ) -> Bool {
+        guard appSession.signedIn, let original = snapshot,
+              original.accountOwnerID == appSession.profile.userID,
+              let startedAt = original.startedAt,
+              original.state == .running || original.state == .paused else { return false }
+        let owner = appSession.profile.userID
+        guard let id = original.universalWorkoutID else {
+            // Legacy mirror with no durable identity: only the existing
+            // start-scoped mirror transport is safe.
+            guard sendCommand(.end) else { return false }
+            minimizeWorkout()
+            return true
+        }
+        let matches: @MainActor () -> Bool = { [weak self] in
+            guard let self, appSession.signedIn, appSession.profile.userID == owner else { return false }
+            guard let current = self.snapshot else { return true }
+            return current.accountOwnerID == owner &&
+                current.universalWorkoutID == id && current.startedAt == startedAt &&
+                self.hasActiveMirroredWorkout
+        }
+        beginBackgroundFinish(workoutID: id, stillPending: matches) { [weak self] in
+            guard matches(), let self else { return }
+            if self.snapshot?.state == .running || self.snapshot?.state == .paused {
+                _ = self.sendCommand(.end)
+            }
+            // The Watch validates this stable identity even if the mirror
+            // temporarily disconnects. Never send an unscoped fallback.
+            if self.snapshot?.state != .ending {
+                watchConnection.sendWorkoutCommand(.end, workoutID: id)
+            }
+        }
+        minimizeWorkout()
+        return true
+    }
 
     func setAIConversationActive(_ active: Bool) {
         guard aiConversationActive != active else { return }

@@ -526,6 +526,14 @@ struct ProductRootTabView: View {
             handleRemoteNotification(notification)
         }
         .onReceive(NotificationCenter.default.publisher(
+            for: ATHLTHWorkoutFinishNavigation.returnHome
+        )) { notification in
+            guard session.signedIn, notification.object as? UUID == session.profile.userID else { return }
+            selectedTab = 0
+            trainNavigationRequest = nil
+            showingSideMenu = false
+        }
+        .onReceive(NotificationCenter.default.publisher(
             for: .athlthFriendQuickShareDidSucceed
         )) { notification in
             handleFriendQuickShareSuccess(notification)
@@ -1119,12 +1127,11 @@ private struct ATHLTHRootLiveWorkoutPills: View {
             }
         }
 
-        if strengthWorkout.activeWorkout != nil {
+        if let workout = strengthWorkout.activeWorkout {
             ATHLTHMinimizedWorkoutReturnPill(
-                title: ATHLTHLocalization.choose(
-                    english: "View workout status",
-                    norwegian: "Se øktstatus"
-                ),
+                title: workoutMirroring.backgroundFinishWorkoutID == workout.id
+                    ? ATHLTHLocalization.choose(english: "Saving workout", norwegian: "Lagrer økten")
+                    : ATHLTHLocalization.choose(english: "View workout status", norwegian: "Se øktstatus"),
                 systemImage: "dumbbell.fill",
                 showsBrandMark: true,
                 translucent: true
@@ -1143,10 +1150,11 @@ private struct ATHLTHRootLiveWorkoutPills: View {
             ((workoutMirroring.hasActiveMirroredWorkout && workoutMirroring.isUserMinimized) ||
              (!workoutMirroring.hasActiveMirroredWorkout && watchConnection.hasActiveWatchWorkout)) {
             ATHLTHMinimizedWorkoutReturnPill(
-                title: ATHLTHLocalization.choose(
-                    english: "View workout status",
-                    norwegian: "Se øktstatus"
-                ),
+                title: (workoutMirroring.snapshot?.state == .ending ||
+                        (workoutMirroring.backgroundFinishWorkoutID != nil &&
+                         workoutMirroring.backgroundFinishWorkoutID == workoutMirroring.snapshot?.universalWorkoutID))
+                    ? ATHLTHLocalization.choose(english: "Saving workout", norwegian: "Lagrer økten")
+                    : ATHLTHLocalization.choose(english: "View workout status", norwegian: "Se øktstatus"),
                 systemImage: "applewatch",
                 showsBrandMark: true,
                 translucent: true

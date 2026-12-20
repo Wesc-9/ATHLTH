@@ -2,6 +2,15 @@ import Foundation
 import SwiftUI
 import UIKit
 
+@MainActor
+enum ATHLTHWorkoutFinishNavigation {
+    static let returnHome = Notification.Name("athlth.workout.returnHome")
+
+    static func requestHome(ownerID: UUID) {
+        NotificationCenter.default.post(name: returnHome, object: ownerID)
+    }
+}
+
 /// Actual values confirmed on the live screen, never fabricated from a plan.
 struct StructuredWorkoutStepResult: Codable, Hashable {
     var stepID: String
@@ -726,7 +735,11 @@ struct StructuredWorkoutSessionView: View {
             saving: false,
             onFinish: {
                 finishWorkout()
-                if savedCompletion { showingFinishConfirmation = false }
+                if savedCompletion {
+                    showingFinishConfirmation = false
+                    dismiss()
+                    ATHLTHWorkoutFinishNavigation.requestHome(ownerID: session.profile.userID)
+                }
             },
             onContinue: { showingFinishConfirmation = false },
             canFinish: !savedCompletion &&

@@ -2105,7 +2105,7 @@ final class IPhoneWorkoutStore:
         message = nil
     }
 
-    func finish() async {
+    func finish(onLocalCommit: (() -> Void)? = nil) async {
         if historyReadFailed, let accountID {
             do {
                 history = try WorkoutHistoryDatabase.load(PhoneWorkout.self, "phoneHistory", accountID)
@@ -2309,6 +2309,7 @@ final class IPhoneWorkoutStore:
         // workout identity or downstream progress.
         completionStartedWorkout = workout
         reviewReadyFinishTiming = (workout.id, finishTime)
+        onLocalCommit?()
 
         await saveToHealth(
             workout,

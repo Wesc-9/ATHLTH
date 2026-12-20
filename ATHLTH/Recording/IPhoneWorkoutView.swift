@@ -2052,10 +2052,13 @@ struct IPhoneWorkoutView: View {
                         ),
                         saving: recorder.saving,
                         onFinish: {
+                            let owner = session.profile.userID
                             Task {
-                                await recorder.finish()
+                                await recorder.finish(onLocalCommit: {
+                                    confirmFinish = false
+                                    ATHLTHWorkoutFinishNavigation.requestHome(ownerID: owner)
+                                })
                                 guard recorder.active == nil else { return }
-                                confirmFinish = false
                                 await realtime.leaveCurrentLiveWorkout()
                             }
                         },

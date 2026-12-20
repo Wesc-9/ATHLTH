@@ -103,10 +103,14 @@ struct MirroredWorkoutLiveView: View {
                         english: "Finish the entire workout. Apple Watch saves your recording to Apple Health.",
                         norwegian: "Avslutt hele økten. Apple Watch lagrer opptaket i Apple Health."
                     ),
-                    saving: snapshot.state == .ending,
+                    saving: snapshot.state == .ending ||
+                        (snapshot.universalWorkoutID.map { mirroring.backgroundFinishWorkoutID == $0 } ?? false),
                     onFinish: {
                         guard isCurrentLiveAction(.finish) else { return }
-                        if mirroring.sendCommand(.end) { clearLiveAction() }
+                        if mirroring.requestBackgroundMirroredFinish(appSession: appSession, watchConnection: watchConnection) {
+                            clearLiveAction()
+                            ATHLTHWorkoutFinishNavigation.requestHome(ownerID: appSession.profile.userID)
+                        }
                     },
                     onContinue: { clearLiveAction() },
                     simpleMode: true,
@@ -729,13 +733,13 @@ struct MirroredWorkoutLiveView: View {
                             title: snapshot.kind.title,
                             subtitle: mirroredTopSummary(snapshot),
                             spotifyExpanded: showingSpotifyControls,
-                            addEnabled: supportsMirroredAdd(snapshot) && snapshot.liveExercisePauseActive != true,
+                            addEnabled: supportsMirroredAdd(snapshot) && snapshot.liveExercisePauseActive != true && !isBackgroundFinishing(snapshot),
                             finishDisabled: snapshot.state == .preparing ||
-                                snapshot.state == .ending,
+                                snapshot.state == .ending || isBackgroundFinishing(snapshot),
                             anchorsLiveAddMenu: true,
                             liveAddMenuExpanded: pendingLiveAction == .add,
                             recordingPaused: snapshot.state == .paused,
-                            onToggleRecordingPause: (snapshot.state == .running || snapshot.state == .paused)
+                            onToggleRecordingPause: (!isBackgroundFinishing(snapshot) && (snapshot.state == .running || snapshot.state == .paused))
                                 ? { toggleMirroredRecordingPause(snapshot) } : nil,
                             onMinimize: {
                                 clearLiveAction()
@@ -890,8 +894,12 @@ struct MirroredWorkoutLiveView: View {
         )
     }
 
+    private func isBackgroundFinishing(_ snapshot: WatchWorkoutLiveSnapshot) -> Bool {
+        snapshot.universalWorkoutID.map { mirroring.backgroundFinishWorkoutID == $0 } ?? false
+    }
+
     private func beginLiveAction(_ action: LiveAction, snapshot: WatchWorkoutLiveSnapshot) {
-        guard mirroring.hasActiveMirroredWorkout, let start = snapshot.startedAt,
+        guard mirroring.hasActiveMirroredWorkout, !isBackgroundFinishing(snapshot), let start = snapshot.startedAt,
               snapshot.state == .running || snapshot.state == .paused else { return }
         pendingActionWorkoutStart = start
         pendingLiveAction = action
@@ -2436,7 +2444,7 @@ struct MirroredWorkoutLiveView: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .disabled(snapshot.state == .preparing || snapshot.state == .ending)
+            .disabled(snapshot.state == .preparing || snapshot.state == .ending || isBackgroundFinishing(snapshot))
             .accessibilityIdentifier("athlth-mirrored-full-width-pause")
             .accessibilityHint(ATHLTHLocalization.choose(
                 english: "This pauses Apple Health, not rest between sets or intervals.",
