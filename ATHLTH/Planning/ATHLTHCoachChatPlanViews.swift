@@ -108,6 +108,12 @@ struct ATHLTHCoachChatPlanIntakeCard: View {
                     muscleMenu
                     separator
                     strengthInclusionMenu
+                    if intake.activeStrengthInclusion != .strengthOnly {
+                        separator
+                        planPriorityMenu
+                    }
+                    separator
+                    trainingObjectiveMenu
                     separator
                 }
                 choiceMenu(planText("Experience", "Nivå"), symbol: "chart.bar.xaxis",
@@ -145,6 +151,32 @@ struct ATHLTHCoachChatPlanIntakeCard: View {
         .accessibilityLabel(planText("Include in plan", "Inkluder i planen"))
         .accessibilityValue(intake.activeStrengthInclusion.title)
         .accessibilityIdentifier("athlth-coach-plan-strength-inclusion")
+    }
+
+    private var planPriorityMenu: some View {
+        choiceMenu(planText("Training emphasis", "Prioritering"), symbol: "slider.horizontal.3",
+                   options: ATHLTHCoachChatPlanIntake.PlanPriority.allCases,
+                   selection: Binding(
+                    get: { intake.activePlanPriority },
+                    set: { value in
+                        var updated = intake
+                        updated.planPriority = value
+                        onChange(updated)
+                    }), title: { $0.title })
+            .accessibilityIdentifier("athlth-coach-plan-priority")
+    }
+
+    private var trainingObjectiveMenu: some View {
+        choiceMenu(planText("Development goal", "Utviklingsmål"), symbol: "chart.line.uptrend.xyaxis",
+                   options: ATHLTHCoachChatPlanIntake.TrainingObjective.allCases,
+                   selection: Binding(
+                    get: { intake.activeTrainingObjective },
+                    set: { value in
+                        var updated = intake
+                        updated.trainingObjective = value
+                        onChange(updated)
+                    }), title: { $0.title })
+            .accessibilityIdentifier("athlth-coach-plan-objective")
     }
 
     private var footer: some View {
