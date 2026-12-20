@@ -408,7 +408,7 @@ enum ATHLTHCoachChatPlanFactory {
         return ATHLTHCoachChatPlanDraft(intake: intake, program: program)
     }
 
-    private static func strengthPrescription(
+    static func strengthPrescription(
         intake: ATHLTHCoachChatPlanIntake, week: Int
     ) -> (sets: Int, repetitions: Int) {
         let baseSets: Int
@@ -432,11 +432,11 @@ enum ATHLTHCoachChatPlanFactory {
         return (max(2, min(4, baseSets + buildBlock) - (recoveryWeek ? 1 : 0)), repetitions)
     }
 
-    private enum HybridModality { case strength, walking, running }
+    enum HybridModality: Equatable { case strength, walking, running }
 
     /// Assign modalities across the week, keeping both forms represented while
     /// allowing a clear emphasis when the athlete chooses one.
-    private static func hybridModality(
+    static func hybridModality(
         slot: Int, sessions: Int,
         inclusion: ATHLTHCoachChatPlanIntake.StrengthInclusion,
         priority: ATHLTHCoachChatPlanIntake.PlanPriority
