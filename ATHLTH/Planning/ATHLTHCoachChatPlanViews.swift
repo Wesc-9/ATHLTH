@@ -95,6 +95,18 @@ struct ATHLTHCoachChatPlanIntakeCard: View {
                 separator
                 numberRow(planText("Workouts per week", "Økter per uke"), symbol: "repeat",
                           value: binding(\.sessionsPerWeek), range: 2...4)
+                separator
+                choiceMenu(planText("Target duration per workout", "Ønsket varighet per økt"),
+                           symbol: "clock",
+                           options: ATHLTHCoachChatPlanIntake.SessionDuration.allCases,
+                           selection: Binding(
+                            get: { intake.activeSessionDuration },
+                            set: { value in
+                                var updated = intake
+                                updated.sessionDuration = value
+                                onChange(updated)
+                            }), title: { $0.title })
+                    .accessibilityIdentifier("athlth-coach-plan-duration")
             }
             .modifier(CoachPlanFieldSurface())
         }
