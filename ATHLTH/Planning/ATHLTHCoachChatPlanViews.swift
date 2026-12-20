@@ -113,9 +113,9 @@ struct ATHLTHCoachChatPlanIntakeCard: View {
                         planPriorityMenu
                     }
                     separator
-                    trainingObjectiveMenu
-                    separator
                 }
+                trainingObjectiveMenu
+                separator
                 choiceMenu(planText("Experience", "Nivå"), symbol: "chart.bar.xaxis",
                            options: ATHLTHCoachChatPlanIntake.Experience.allCases,
                            selection: binding(\.experience), title: { $0.title })
@@ -168,7 +168,9 @@ struct ATHLTHCoachChatPlanIntakeCard: View {
 
     private var trainingObjectiveMenu: some View {
         choiceMenu(planText("Development goal", "Utviklingsmål"), symbol: "chart.line.uptrend.xyaxis",
-                   options: ATHLTHCoachChatPlanIntake.TrainingObjective.allCases,
+                   options: intake.goal == .running || intake.goal == .walking
+                    ? [.generalFitness, .endurance]
+                    : ATHLTHCoachChatPlanIntake.TrainingObjective.allCases,
                    selection: Binding(
                     get: { intake.activeTrainingObjective },
                     set: { value in
