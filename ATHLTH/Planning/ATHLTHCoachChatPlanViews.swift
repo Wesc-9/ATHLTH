@@ -476,33 +476,68 @@ struct ATHLTHCoachChatPlanPreview: View {
     }
 
     private func dayView(_ day: AIProgramDraftDay) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(day.title).font(.headline)
-            if day.sessions.isEmpty { Text(planText("Rest day", "Hviledag")).font(.caption).foregroundStyle(.secondary) }
-            ForEach(day.sessions.indices, id: \.self) { index in
-                let workout = day.sessions[index]
-                DisclosureGroup {
-                    if let authored = workout.authoredWorkout {
-                        ForEach(Array(authored.resolvedWorkoutBlocks.enumerated()), id: \.offset) { item in
-                            HStack(alignment: .top) {
-                                Text(item.element.title)
-                                Spacer()
-                                if let sets = item.element.setCount, let reps = item.element.repetitions {
-                                    Text("\(sets) × \(reps)").foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 12) {
+            Text(day.title)
+                .font(.headline)
+                .foregroundStyle(ATHLTHTrainDesign.ink)
+
+            if day.sessions.isEmpty {
+                Label(planText("Rest day", "Hviledag"), systemImage: "leaf")
+                    .font(.subheadline)
+                    .foregroundStyle(ATHLTHTrainDesign.secondary)
+            } else {
+                ForEach(day.sessions.indices, id: \\.self) { index in
+                    let workout = day.sessions[index]
+                    VStack(alignment: .leading, spacing: 11) {
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: workout.kind.systemImage)
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                                .frame(width: 34, height: 34)
+                                .background(ATHLTHTrainDesign.paleGold.opacity(0.55),
+                                            in: RoundedRectangle(cornerRadius: 10))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(workout.title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(ATHLTHTrainDesign.ink)
+                                if let minutes = workout.durationMinutes {
+                                    Text("\\(minutes) min")
+                                        .font(.caption)
+                                        .foregroundStyle(ATHLTHTrainDesign.secondary)
                                 }
-                            }.font(.subheadline)
+                            }
+                            Spacer(minLength: 0)
+                        }
+
+                        if let authored = workout.authoredWorkout {
+                            ATHLTHWorkoutContentsPreview(
+                                blocks: authored.resolvedWorkoutBlocks,
+                                maximumVisibleBlocks: nil
+                            )
+                        } else {
+                            ATHLTHWorkoutContentsPreview(
+                                workout: workout,
+                                maximumVisibleBlocks: nil
+                            )
+                        }
+
+                        if let notes = workout.notes, !notes.isEmpty {
+                            Text(notes)
+                                .font(.caption)
+                                .foregroundStyle(ATHLTHTrainDesign.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    if let notes = workout.notes { Text(notes).font(.caption).foregroundStyle(.secondary) }
-                } label: {
-                    VStack(alignment: .leading) {
-                        Text(workout.title).font(.subheadline.weight(.semibold))
-                        if let minutes = workout.durationMinutes { Text("\(minutes) min").font(.caption).foregroundStyle(.secondary) }
-                    }
+                    .padding(13)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 15))
                 }
             }
-        }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white, in: RoundedRectangle(cornerRadius: 14))
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ATHLTHTrainDesign.canvas.opacity(0.45),
+                    in: RoundedRectangle(cornerRadius: 16))
     }
 
     @MainActor private func apply() {
