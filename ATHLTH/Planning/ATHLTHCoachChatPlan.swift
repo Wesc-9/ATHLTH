@@ -60,6 +60,26 @@ struct ATHLTHCoachChatPlanIntake: Codable, Hashable {
             }
         }
     }
+    enum StrengthInclusion: String, CaseIterable, Codable {
+        case strengthOnly
+        case strengthWalking
+        case strengthRunning
+        case strengthWalkingRunning
+
+        var title: String {
+            switch self {
+            case .strengthOnly:
+                ATHLTHLocalization.choose(english: "Strength only", norwegian: "Kun styrke")
+            case .strengthWalking:
+                ATHLTHLocalization.choose(english: "Strength + walking", norwegian: "Styrke + gåing")
+            case .strengthRunning:
+                ATHLTHLocalization.choose(english: "Strength + running", norwegian: "Styrke + løping")
+            case .strengthWalkingRunning:
+                ATHLTHLocalization.choose(english: "Strength + walking + running", norwegian: "Styrke + gåing + løping")
+            }
+        }
+    }
+
     enum Place: String, CaseIterable, Codable {
         case gym, outdoors, home, seasonal
         var title: String {
@@ -123,6 +143,9 @@ struct ATHLTHCoachChatPlanIntake: Codable, Hashable {
             : activeMuscleFocus.map(\.title).joined(separator: ", ")
     }
     var goal: Goal = .strength
+    // Optional to preserve decoding of previously saved chat drafts.
+    var strengthInclusion: StrengthInclusion? = nil
+    var activeStrengthInclusion: StrengthInclusion { strengthInclusion ?? .strengthOnly }
     var place: Place = .gym
     var experience: Experience = .beginner
     var startDate = Calendar.current.startOfDay(for: Date())
@@ -149,9 +172,11 @@ struct ATHLTHCoachChatPlanIntake: Codable, Hashable {
         if let count = preferences?.sessionsPerWeek, (2...4).contains(count) { result.sessionsPerWeek = count }
         let text = source.lowercased()
         if ["lår", "bein", "benstyrke", "quadriceps", "leg strength", "thigh"].contains(where: { text.contains($0) }) {
-            result.goal = .legs
+            result.goal = .strength
+            result.muscleFocus = [.legs]
         } else if text.contains("løp") && text.contains("styrke") || text.contains("running") && text.contains("strength") {
-            result.goal = .hybrid
+            result.goal = .strength
+            result.strengthInclusion = .strengthRunning
         } else if text.contains("løp") || text.contains("running") { result.goal = .running }
         else if text.contains("gåtur") || text.contains("walking") { result.goal = .walking }
         else if text.contains("styrke") || text.contains("strength") { result.goal = .strength }
@@ -238,7 +263,20 @@ enum ATHLTHCoachChatPlanFactory {
                     case .legs:
                         blueprint = slot < 2 ? (outside ? .home : (slot == 0 ? .quads : .legs)) : (outside ? .walking : .upperBody)
                     case .strength:
-                        blueprint = outside ? .home : (slot % 2 == 0 ? .upperBody : .lowerBody)
+                        switch intake.activeStrengthInclusion {
+                        case .strengthOnly:
+                            blueprint = outside ? .home : (slot % 2 == 0 ? .upperBody : .lowerBody)
+                        case .strengthWalking:
+                            blueprint = slot % 2 == 0 ? (outside ? .home : .upperBody) : .walking
+                        case .strengthRunning:
+                            blueprint = slot % 2 == 0 ? (outside ? .home : .upperBody) : .easyRun
+                        case .strengthWalkingRunning:
+                            switch slot % 3 {
+                            case 0: blueprint = outside ? .home : .upperBody
+                            case 1: blueprint = .walking
+                            default: blueprint = .easyRun
+                            }
+                        }
                     case .running:
                         blueprint = .easyRun
                     case .walking:
