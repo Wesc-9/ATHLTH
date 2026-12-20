@@ -146,18 +146,30 @@ extension ATHLTHWorkoutShareComposerTests {
     }
 
     func testSnapStoryOpensPreviewAndStickerOpensCameraWithPasteboardScope() {
-        let id = "test-public-client-id"
+        // Exact public Staging ID used by the release/v3.3.4 iOS build.
+        let id = "18fe3ff2-4d2f-4d5d-a142-ed50be8d910b"
         let data = Data([0x01])
+        XCTAssertEqual(ATHLTHStoryPlatform.snapchat.validatedID(id), id)
         let story = ATHLTHStoryTransfer(platform: .snapchat, clientID: id, format: .story, png: data)
         XCTAssertEqual(story.destinationURL(changeCount: 27)?.path, "/preview/1")
         XCTAssertEqual(story.pasteboardItem["com.snapchat.creativekit.backgroundImage"] as? Data, data)
+        XCTAssertEqual(story.pasteboardItem["com.snapchat.creativekit.clientID"] as? String, id)
+        XCTAssertNil(story.pasteboardItem["com.snapchat.creativekit.stickerImage"])
         let queries = URLComponents(url: story.destinationURL(changeCount: 27)!, resolvingAgainstBaseURL: false)?.queryItems
         XCTAssertEqual(queries?.first(where: { $0.name == "checkcount" })?.value, "27")
+        XCTAssertEqual(queries?.first(where: { $0.name == "clientId" })?.value, id)
+        XCTAssertEqual(queries?.first(where: { $0.name == "appDisplayName" })?.value, "ATHLTH")
         let sticker = ATHLTHStoryTransfer(platform: .snapchat, clientID: id, format: .sticker, png: data)
         XCTAssertEqual(sticker.destinationURL()?.path, "/camera/1")
         XCTAssertNil(sticker.pasteboardItem["com.snapchat.creativekit.backgroundImage"])
         XCTAssertEqual(sticker.pasteboardItem["com.snapchat.creativekit.stickerImage"] as? Data, data)
-        XCTAssertNotNil(sticker.pasteboardItem["com.snapchat.creativekit.payloadMetadata"])
+        XCTAssertEqual(sticker.pasteboardItem["com.snapchat.creativekit.clientID"] as? String, id)
+        let metadata = sticker.pasteboardItem["com.snapchat.creativekit.payloadMetadata"] as? [String: Any]
+        let dimensions = metadata?["stickerMetadata"] as? [String: Any]
+        XCTAssertEqual(dimensions?["widthDp"] as? Int, 200)
+        XCTAssertEqual(dimensions?["heightDp"] as? Int, 120)
+        let stickerQuery = URLComponents(url: sticker.destinationURL()!, resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertEqual(stickerQuery?.first(where: { $0.name == "clientId" })?.value, id)
         let oversized = ATHLTHStoryTransfer(platform: .snapchat, clientID: id,
             format: .sticker, png: Data(repeating: 1, count: 1_000_001))
         XCTAssertFalse(oversized.isValid)

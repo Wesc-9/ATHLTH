@@ -21,7 +21,7 @@ The iOS workout share editor supports native handoff to a destination's editor, 
 
 ## Configure the build
 
-The iOS target settings in project.yml are empty by default. Insert the project's public IDs into `ATHLTH_META_APP_ID` and `ATHLTH_SNAP_CLIENT_ID` (or override those build settings for the appropriate environment). They are expanded into the app Info.plist. Do not use confidential OAuth client secrets, tokens or passwords in the app or repository.
+`release/v3.3.4` configures `ATHLTH_SNAP_CLIENT_ID` with ATHLTH's public Staging identifier only. This is for personal testing with an authorized Demo User and the matching iOS platform identifier. The Production identifier is deliberately not configured; switching to it requires explicit authorization after Snap review and device validation. `ATHLTH_META_APP_ID` remains empty pending Meta registration. XcodeGen expands the public build settings into the app Info.plist. Do not use confidential OAuth client secrets, tokens or passwords in the app or repository.
 
 ## Device acceptance
 

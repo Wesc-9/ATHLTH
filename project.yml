@@ -133,9 +133,9 @@ targets:
         ATHLTH_LEGAL_OPERATOR_NAME: ""
         ATHLTH_PRIVACY_CONTACT_EMAIL: "contact@athlth.com"
         ATHLTH_SUPPORT_URL: ""
-        # Public identifiers only; blank until ATHLTH is registered.
+        # Public identifiers only. Snapchat uses Staging until explicit production approval.
         ATHLTH_META_APP_ID: ""
-        ATHLTH_SNAP_CLIENT_ID: ""
+        ATHLTH_SNAP_CLIENT_ID: "18fe3ff2-4d2f-4d5d-a142-ed50be8d910b"
         ATHLTH_SPOTIFY_CLIENT_ID: "d041cc7596a84f80be94e884a98b26ac"
         ATHLTH_HOME_ASSISTANT_CLIENT_ID: "https://hnkybbzxffvyhzrstqdo.supabase.co/functions/v1/athlth-home-assistant-oauth"
         CODE_SIGN_ENTITLEMENTS: ATHLTH/Resources/ATHLTH.entitlements
