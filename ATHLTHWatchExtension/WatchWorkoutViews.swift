@@ -411,8 +411,8 @@ struct WatchActiveWorkoutView: View {
             isPresented: $showingIndependentFinishConfirmation, titleVisibility: .visible
         ) {
             Button(ATHLTHLocalization.choose(english: "Finish and save", norwegian: "Avslutt og lagre")) { workoutManager.end() }
-            if workoutManager.canDiscardIndependentWorkout {
-                Button(ATHLTHLocalization.choose(english: "Discard workout", norwegian: "Forkast økten"), role: .destructive) { workoutManager.discardIndependentWorkout() }
+            if (workoutManager.canDiscardShortWorkout || workoutManager.canDiscardIndependentWorkout) {
+                Button(ATHLTHLocalization.choose(english: "Discard workout", norwegian: "Forkast økten"), role: .destructive) { workoutManager.discardFromWatchFinish() }
             }
             Button(ATHLTHLocalization.choose(english: "Keep going", norwegian: "Fortsett økten"), role: .cancel) {}
         }
@@ -1539,7 +1539,7 @@ struct WatchActiveWorkoutView: View {
             }
 
             Button {
-                if workoutManager.canDiscardIndependentWorkout { showingIndependentFinishConfirmation = true }
+                if (workoutManager.canDiscardShortWorkout || workoutManager.canDiscardIndependentWorkout) { showingIndependentFinishConfirmation = true }
                 else { workoutManager.end() }
             } label: {
                 Label(

@@ -1574,13 +1574,14 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         _ command: WatchWorkoutCommand,
         workoutID: UUID? = nil
     ) {
+        guard command != .discardShort || workoutID != nil else { return }
         guard let session else { return }
         guard session.activationState == .activated else {
             // A retry after reactivation must not depend on a stale UI flag.
-            if command == .end { refreshStatus() }
+            if command == .end || command == .discardShort { refreshStatus() }
             return
         }
-        guard state.isReady || (command == .end && workoutID != nil &&
+        guard state.isReady || ((command == .end || command == .discardShort) && workoutID != nil &&
             session.isPaired && session.isWatchAppInstalled) else { return }
 
         let payload: [String: Any] = [
@@ -1599,7 +1600,7 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         // connection changes state during HealthKit finalization. Duplicate
         // .end commands are harmless because WatchWorkoutManager.end() only
         // acts while the workout is running or paused.
-        if command == .end {
+        if command == .end || command == .discardShort {
             session.transferUserInfo(
                 payload
             )

@@ -2308,6 +2308,11 @@ struct AppRootView: View {
         }
         .onChange(of: watchConnection.watchWorkoutActivityState) { _, activity in
             if let activity {
+                // A no-save receipt from the actual recorder is the only
+                // basis for clearing a linked strength log without saving.
+                if appSession.signedIn {
+                    strengthWorkout.reconcileDiscardedWatchActivity(activity, owner: appSession.profile.userID)
+                }
                 workoutMirroring.reconcileInactiveWatchActivity(activity)
             }
         }
@@ -3167,6 +3172,10 @@ struct AppRootView: View {
             )
         }
         .onChange(of: strengthWorkout.activeWorkout?.id) { _, _ in
+            if appSession.signedIn, let activity = watchConnection.watchWorkoutActivityState,
+               strengthWorkout.reconcileDiscardedWatchActivity(activity, owner: appSession.profile.userID) {
+                return
+            }
             guard appSession.signedIn,
                   let workout = strengthWorkout.activeWorkout,
                   let plannedID = workout.plannedSessionID else { return }

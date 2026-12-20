@@ -194,8 +194,29 @@ final class ATHLTHWorkoutMirrorContinuityTests: XCTestCase {
         var linkedStrength = snapshot(kind: .strength)
         linkedStrength.universalWorkoutID = id
         XCTAssertFalse(ATHLTHWorkoutMirrorContinuity.acceptsDiscardedWatchActivity(snapshot: linkedStrength, activity: proof))
+        linkedStrength.strengthWorkoutID = id
+        XCTAssertTrue(ATHLTHWorkoutMirrorContinuity.acceptsDiscardedWatchActivity(snapshot: linkedStrength, activity: proof))
+        linkedStrength.strengthWorkoutID = UUID()
+        XCTAssertFalse(ATHLTHWorkoutMirrorContinuity.acceptsDiscardedWatchActivity(snapshot: linkedStrength, activity: proof))
         let legacy = WatchWorkoutActivityState(isActive: false, title: nil, updatedAt: proof.updatedAt)
         XCTAssertFalse(ATHLTHWorkoutMirrorContinuity.acceptsDiscardedWatchActivity(snapshot: live, activity: legacy))
+    }
+
+    func testShortDiscardRequiresRecorderCapabilityAndStrictFiveMinuteBoundary() {
+        var live = snapshot()
+        live.universalWorkoutID = UUID()
+        live.state = .running
+        live.elapsedTime = 299
+        XCTAssertFalse(ATHLTHWorkoutMirrorContinuity.canRequestShortDiscard(snapshot: live))
+        live.canDiscardShortWorkout = true
+        XCTAssertTrue(ATHLTHWorkoutMirrorContinuity.canRequestShortDiscard(snapshot: live))
+        live.elapsedTime = 300
+        XCTAssertFalse(ATHLTHWorkoutMirrorContinuity.canRequestShortDiscard(snapshot: live))
+        live.elapsedTime = .nan
+        XCTAssertFalse(ATHLTHWorkoutMirrorContinuity.canRequestShortDiscard(snapshot: live))
+        live.elapsedTime = 10
+        live.state = .ending
+        XCTAssertFalse(ATHLTHWorkoutMirrorContinuity.canRequestShortDiscard(snapshot: live))
     }
 
     func testOldInactiveWatchResponseCannotEndNewerMirror() {
@@ -662,7 +683,7 @@ final class ATHLTHWorkoutMirrorContinuityTests: XCTestCase {
         let originalID = UUID()
         let start = Date(timeIntervalSince1970: 1_900_000_000)
         for type: WatchWorkoutCommand in [
-            .pause, .resume, .end, .setTreadmillIncline,
+            .pause, .resume, .end, .discardShort, .setTreadmillIncline,
             .setTreadmillTargetPace, .setTreadmillBeltSpeed,
             .returnToStart, .advanceRunningStep, .appendRunningWorkout
         ] {

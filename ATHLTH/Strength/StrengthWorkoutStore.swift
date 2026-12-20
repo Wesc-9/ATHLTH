@@ -4521,7 +4521,7 @@ final class StrengthWorkoutStore: ObservableObject {
             advancedConfiguration:
                 advancedConfiguration,
             allowsLiveExerciseBuilding:
-                false
+                session.exercises.isEmpty && session.resolvedWorkoutBlocks.isEmpty
         )
 
         let launchStartedAt = launchedWorkout.startedAt
@@ -6647,6 +6647,19 @@ final class StrengthWorkoutStore: ObservableObject {
         }
         recoveredCheckpointSavedAt = nil
         persistCheckpointNow()
+    }
+
+    /// A Watch no-save receipt is authoritative only for this account's
+    /// exact linked recording, including after checkpoint recovery.
+    @discardableResult
+    func reconcileDiscardedWatchActivity(_ activity: WatchWorkoutActivityState, owner: UUID) -> Bool {
+        guard isLoaded(for: owner), !activity.isActive,
+              let workout = activeWorkout, workout.captureDevice == .appleWatch,
+              workout.relayRequestID == nil,
+              activity.discardedWorkoutID == workout.id,
+              activity.updatedAt >= workout.startedAt else { return false }
+        discardActiveWorkout()
+        return true
     }
 
     func discardActiveWorkout() {

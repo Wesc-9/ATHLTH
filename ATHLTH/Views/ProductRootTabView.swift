@@ -761,10 +761,13 @@ struct ProductRootTabView: View {
                         .allowsHitTesting(false)
                 }
 
-                ATHLTHRootLiveWorkoutPills {
+                ATHLTHRootLiveWorkoutPills(returnToStrength: {
                     trainNavigationRequest = .quick(.strength)
                     selectedTab = 1
-                }
+                }, openWorkoutStatus: {
+                    trainNavigationRequest = .today
+                    selectedTab = 1
+                })
             }
             .padding(.top, 8)
             .zIndex(50)
@@ -957,7 +960,9 @@ private struct ATHLTHRootLiveWorkoutPills: View {
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var workoutMirroring: WorkoutMirroringStore
     @EnvironmentObject private var strengthWorkout: StrengthWorkoutStore
+    @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
     let returnToStrength: () -> Void
+    let openWorkoutStatus: () -> Void
 
     var body: some View {
         Group {
@@ -1114,14 +1119,15 @@ private struct ATHLTHRootLiveWorkoutPills: View {
             }
         }
 
-        if let workout = strengthWorkout.activeWorkout {
+        if strengthWorkout.activeWorkout != nil {
             ATHLTHMinimizedWorkoutReturnPill(
                 title: ATHLTHLocalization.choose(
-                    english: "Return to strength workout",
-                    norwegian: "Tilbake til styrkeøkten"
+                    english: "View workout status",
+                    norwegian: "Se øktstatus"
                 ),
                 systemImage: "dumbbell.fill",
-                detail: workout.title
+                showsBrandMark: true,
+                translucent: true
             ) {
                 // Reuse the existing Train presenter instead of
                 // creating a new recording or competing full-screen
@@ -1133,21 +1139,23 @@ private struct ATHLTHRootLiveWorkoutPills: View {
             )
         }
 
-        if workoutMirroring
-                .hasActiveMirroredWorkout,
-           workoutMirroring
-                .isUserMinimized,
-           strengthWorkout.activeWorkout == nil {
+        if strengthWorkout.activeWorkout == nil &&
+            ((workoutMirroring.hasActiveMirroredWorkout && workoutMirroring.isUserMinimized) ||
+             (!workoutMirroring.hasActiveMirroredWorkout && watchConnection.hasActiveWatchWorkout)) {
             ATHLTHMinimizedWorkoutReturnPill(
                 title: ATHLTHLocalization.choose(
-                    english: "Return to Apple Watch workout",
-                    norwegian: "Tilbake til Apple Watch-økt"
+                    english: "View workout status",
+                    norwegian: "Se øktstatus"
                 ),
-                systemImage:
-                    workoutMirroring.snapshot?.kind.systemImage ??
-                    "figure.run"
+                systemImage: "applewatch",
+                showsBrandMark: true,
+                translucent: true
             ) {
-                workoutMirroring.presentWorkout()
+                if workoutMirroring.hasActiveMirroredWorkout {
+                    workoutMirroring.presentWorkout()
+                } else {
+                    openWorkoutStatus()
+                }
             }
             .transition(
                 .move(edge: .top)
@@ -1472,6 +1480,13 @@ struct ATHLTHHomeView: View {
 
     private var homeActiveActionTitle: String? {
         guard universalRecordingOccupied else { return nil }
+        // The root status pill already owns the return action for these
+        // recordings. Don't render a second button over the Home artwork.
+        if strengthWorkout.activeWorkout != nil ||
+            (workoutMirroring.hasActiveMirroredWorkout && workoutMirroring.isUserMinimized) ||
+            (!workoutMirroring.hasActiveMirroredWorkout && watchConnection.hasActiveWatchWorkout) {
+            return nil
+        }
         let owner = session.profile.userID
         if session.signedIn && workoutMirroring.canOpenLiveWorkout(owner: owner) {
             return ATHLTHLocalization.choose(english: "Continue Apple Watch workout", norwegian: "Fortsett økt på Apple Watch")
@@ -1503,7 +1518,7 @@ struct ATHLTHHomeView: View {
             ATHLTHHomeScrollingLayout {
                 ZStack(alignment: .topTrailing) {
                     let activeAction = homeActiveActionTitle
-                    let displayed = activeAction == nil ? homeTodayPlanWorkout : nil
+                    let displayed = universalRecordingOccupied ? nil : homeTodayPlanWorkout
                     ATHLTHHomeDashboardHero(
                         imageName: "HomeHero",
                         workout: displayed?.workout,
@@ -7951,33 +7966,10 @@ struct ATHLTHTrainView: View {
         showingCustomQuickStart = true
     }
 
-    /// One-tap free training starts the existing open-ended iPhone timer.
-    /// No setup sheet, no invented workouts and no automatic retrospective log.
-    /// The user's finish/discard action still owns whether the workout saves.
-    private func startFreeTrainingQuick(as activity: CustomQuickWorkoutActivity = .other) {
-        if let timed = ATHLTHManualTimedCapture.current(
-            for: session.profile.userID
-        ), timed.activity == activity {
-            activeCustomIPhoneQuick = CustomIPhoneQuickLaunch(
-                configuration: timed.recoveryConfiguration,
-                mode: .timed
-            )
-            return
-        }
-        guard customQuickStartAvailable,
-              !ATHLTHWatchWorkoutRuntime.isMirroredWorkoutActive else {
-            watchTransferError = ATHLTHLocalization.choose(
-                english: "Finish the active workout before starting another.",
-                norwegian: "Avslutt økten som pågår før du starter en ny."
-            )
-            return
-        }
-        social.quickTrainFriendIDs.removeAll()
-        social.discardPreparedQuickTrainFriends()
-        activeCustomIPhoneQuick = CustomIPhoneQuickLaunch(
-            configuration: .openTimed(activity: activity),
-            mode: .timed
-        )
+    /// Free training uses the existing open exercise journal, so the
+    /// timer, adding exercises and rearranging them belong to one recording.
+    private func startFreeTrainingQuick() {
+        launchHomeBasicQuick(.freeTraining, device: .iPhone, owner: session.profile.userID)
     }
 
     /// Home favorites bypass the setup sheet. All capture still goes through
@@ -8027,18 +8019,11 @@ struct ATHLTHTrainView: View {
         social.prepareForAnotherWorkout()
         pendingPlannedEnduranceWorkout = nil
 
-        // The Home Free Training shortcut shares Train's existing iPhone
-        // open-timer entry; explicit Watch launches retain native handoff.
-        if category == .freeTraining && device == .iPhone {
-            startFreeTrainingQuick()
-            return
-        }
-
         if category == .sports {
             startCustomQuick(as: .sports)
             return
         }
-        if category == .freeTraining || category == .custom {
+        if category == .custom {
             var configuration = CustomQuickWorkoutConfiguration.openTimed(
                 activity: category == .sports ? .sports : .other
             )
@@ -8089,13 +8074,17 @@ struct ATHLTHTrainView: View {
                         gear: gear, phoneWorkout: phoneWorkout, watchConnection: watchConnection,
                         spotify: spotifyPlayback, workoutMirroring: workoutMirroring, session: session
                     )
-                case .strength:
+                case .strength, .freeTraining:
                     let coach = session.canAccess(.audioCoach)
                         ? settings.applyingFuelVoice(to: settings.activityStandard(.strength)) : .disabled
                     var advanced = StrengthAdvancedConfiguration.standard
                     advanced.audioCoach = .fromSharedCoach(coach)
+                    var workout = quickStrengthSession
+                    if category == .freeTraining {
+                        workout.title = ATHLTHLocalization.choose(english: "Free training", norwegian: "Fri trening")
+                    }
                     let started = try await WorkoutLaunchCoordinator.startStrength(
-                        workout: quickStrengthSession, captureDevice: device,
+                        workout: workout, captureDevice: device,
                         trackingMode: .simple, selectedFriends: [], audioCoach: coach,
                         advancedConfiguration: advanced, session: session, settings: settings,
                         social: social, strengthWorkout: strengthWorkout,

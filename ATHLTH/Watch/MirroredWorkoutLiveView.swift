@@ -109,7 +109,18 @@ struct MirroredWorkoutLiveView: View {
                         if mirroring.sendCommand(.end) { clearLiveAction() }
                     },
                     onContinue: { clearLiveAction() },
-                    simpleMode: true
+                    simpleMode: true,
+                    elapsedSeconds: snapshot.confirmedActiveDuration,
+                    onDiscard: ATHLTHWorkoutMirrorContinuity.canRequestShortDiscard(snapshot: snapshot) &&
+                        snapshot.kind != .strength ? {
+                        guard isCurrentLiveAction(.finish),
+                              let current = mirroring.snapshot,
+                              ATHLTHWorkoutMirrorContinuity.canRequestShortDiscard(snapshot: current),
+                              let id = current.universalWorkoutID else { return }
+                        _ = mirroring.sendCommand(.discardShort)
+                        watchConnection.sendWorkoutCommand(.discardShort, workoutID: id)
+                        clearLiveAction()
+                    } : nil
                 )
             }
         }

@@ -149,13 +149,25 @@ enum ATHLTHWorkoutMirrorContinuity {
         return incoming.capturedAt >= previous.capturedAt
     }
 
+    static func canRequestShortDiscard(snapshot: WatchWorkoutLiveSnapshot) -> Bool {
+        snapshot.canDiscardShortWorkout == true &&
+        (snapshot.universalWorkoutID != nil ||
+            (snapshot.kind == .strength && snapshot.strengthWorkoutID != nil)) &&
+        snapshot.elapsedTime.isFinite && snapshot.elapsedTime >= 0 &&
+        snapshot.elapsedTime < 300 &&
+        (snapshot.state == .running || snapshot.state == .paused)
+    }
+
     /// Explicit discard is terminal without ever implying a saved workout.
     static func acceptsDiscardedWatchActivity(
         snapshot: WatchWorkoutLiveSnapshot, activity: WatchWorkoutActivityState
     ) -> Bool {
-        guard !activity.isActive, snapshot.kind != .strength,
+        guard !activity.isActive,
               snapshot.state != .completed, let discardedID = activity.discardedWorkoutID,
-              snapshot.universalWorkoutID == discardedID,
+              (snapshot.kind != .strength || snapshot.strengthWorkoutID == discardedID),
+              (snapshot.universalWorkoutID == discardedID ||
+               (snapshot.universalWorkoutID == nil && snapshot.kind == .strength &&
+                snapshot.strengthWorkoutID == discardedID)),
               let startedAt = snapshot.startedAt,
               activity.updatedAt.timeIntervalSince1970.isFinite else { return false }
         return activity.updatedAt >= startedAt

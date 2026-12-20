@@ -5192,8 +5192,48 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         universalWorkoutID != nil && workoutBuilder != nil && workoutSession != nil
     }
 
+    /// Short solo recordings may be discarded by the phone as well, but
+    /// only the original Watch HealthKit owner can authorize the operation.
+    private var discardableRecordingID: UUID? {
+        if kind != .strength { return universalWorkoutID }
+        guard let strengthSession, let companionStart = strengthSession.startedAt,
+              let startedAt, abs(companionStart.timeIntervalSince(startedAt)) <= 15,
+              universalWorkoutID == nil || universalWorkoutID == strengthSession.workoutID
+        else { return nil }
+        return strengthSession.workoutID
+    }
+
+    var canDiscardShortWorkout: Bool {
+        guard let elapsed = workoutBuilder?.elapsedTime else { return false }
+        return isActive && !finishing && !saveNeedsRetry && !recoveryInProgress &&
+        (state == .running || state == .paused) &&
+        elapsed.isFinite && elapsed >= 0 && elapsed < 300 &&
+        activeRelayRequestID == nil && plannedCalendarSessionID == nil &&
+        ghostRaceConfiguration == nil && liveSurfaceContext.challenge == nil &&
+        liveSurfaceContext.liveGhost == nil && liveSurfaceContext.liveShare == nil &&
+        discardableRecordingID != nil && workoutBuilder != nil && workoutSession != nil
+    }
+
+    func discardShortWorkout(requestedID: UUID) {
+        guard canDiscardShortWorkout, requestedID == discardableRecordingID else { return }
+        discardCurrentRecording(id: requestedID)
+    }
+
+    func discardFromWatchFinish() {
+        if canDiscardShortWorkout, let id = discardableRecordingID {
+            discardShortWorkout(requestedID: id)
+        } else if canDiscardIndependentWorkout {
+            discardIndependentWorkout()
+        }
+    }
+
     func discardIndependentWorkout() {
-        guard canDiscardIndependentWorkout, let id = universalWorkoutID,
+        guard canDiscardIndependentWorkout, let id = universalWorkoutID else { return }
+        discardCurrentRecording(id: id)
+    }
+
+    private func discardCurrentRecording(id: UUID) {
+        guard
               let session = workoutSession, let builder = workoutBuilder,
               session.state == .running || session.state == .paused else { return }
         // Detach the original capture first: queued HealthKit callbacks must
@@ -10733,6 +10773,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         // Propagate the stable strength log identity with every live Watch
         // snapshot. Completion is not allowed to identify a workout solely
         // by its sport or by a nearby finish/start timestamp.
+        snapshot.canDiscardShortWorkout = canDiscardShortWorkout
         snapshot.strengthWorkoutID =
             kind == .strength ? strengthSession?.workoutID : nil
         snapshot.sportCategory = activeSportCategory
@@ -11741,6 +11782,10 @@ extension WatchWorkoutManager:
                     }
                 case .end:
                     self.end()
+                case .discardShort:
+                    if let id = command.universalWorkoutID {
+                        self.discardShortWorkout(requestedID: id)
+                    }
                 case .pause:
                     self.pause()
                 case .resume:

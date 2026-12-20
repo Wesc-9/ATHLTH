@@ -60,12 +60,18 @@ struct ATHLTHHomeDashboardHero: View {
 
                     if let activeActionTitle {
                         Button(action: onStart) {
-                            Label(activeActionTitle, systemImage: "waveform.path.ecg")
+                            HStack(spacing: 8) {
+                                ATHLTHMarkShape()
+                                    .fill(ATHLTHTheme.primaryText)
+                                    .frame(width: 24, height: 24)
+                                    .accessibilityHidden(true)
+                                Text(activeActionTitle)
+                            }
                                 .font(.headline)
                                 .padding(.horizontal, 16)
                                 .frame(minHeight: 44)
                                 .foregroundStyle(ATHLTHTheme.primaryText)
-                                .background(.white, in: Capsule())
+                                .background { Capsule().fill(.regularMaterial).opacity(0.85) }
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("home-open-existing-workout")

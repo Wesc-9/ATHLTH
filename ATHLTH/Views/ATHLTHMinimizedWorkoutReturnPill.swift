@@ -6,11 +6,19 @@ struct ATHLTHMinimizedWorkoutReturnPill: View {
     let systemImage: String
     var detail: String? = nil
     var attention = false
+    var showsBrandMark = false
+    var translucent = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
+                if showsBrandMark {
+                    ATHLTHMarkShape()
+                        .fill(ATHLTHTheme.primaryText)
+                        .frame(width: 25, height: 25)
+                        .accessibilityHidden(true)
+                } else {
                 Image(systemName: systemImage)
                     .font(.system(size: 20, weight: .medium))
                     .foregroundStyle(
@@ -18,6 +26,8 @@ struct ATHLTHMinimizedWorkoutReturnPill: View {
                             ? Color.orange
                             : ATHLTHTheme.primaryText.opacity(0.84)
                     )
+
+                }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
@@ -41,7 +51,7 @@ struct ATHLTHMinimizedWorkoutReturnPill: View {
             .background {
                 Capsule()
                     .fill(.regularMaterial)
-                    .opacity(0.93)
+                    .opacity(translucent ? 0.72 : 0.93)
             }
             .overlay {
                 Capsule()

@@ -1005,6 +1005,10 @@ final class WatchRouteStore: NSObject, ObservableObject {
         switch command {
         case .end:
             WatchWorkoutManager.shared.end()
+        case .discardShort:
+            // Never allow an unscoped or delayed command to discard another workout.
+            guard let workoutID else { return }
+            WatchWorkoutManager.shared.discardShortWorkout(requestedID: workoutID)
         case .pause:
             WatchWorkoutManager.shared.pause()
         case .resume:

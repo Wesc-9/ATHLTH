@@ -901,9 +901,7 @@ struct ActiveStrengthWorkoutView: View {
                presentedCompletedWorkoutID == nil, activeSummaryWorkoutID != workout.id {
                 VStack(spacing: 6) {
                     ATHLTHLiveWorkoutTopStrip(
-                        title: ATHLTHLocalization.choose(
-                            english: "Strength", norwegian: "Styrke"
-                        ),
+                        title: workout.title,
                         subtitle: strengthLiveTopSummary(workout),
                         spotifyExpanded: showingSpotifyControls,
                         addEnabled: !finishInProgress && !strength.isManuallyPaused,
@@ -2549,15 +2547,36 @@ struct ActiveStrengthWorkoutView: View {
                 },
                 simpleMode: usesSimplePresentation(workout),
                 elapsedSeconds: strength.elapsedSessionSeconds(for: workout),
-                onDiscard: workout.captureDevice == .iPhone && social.recordingWorkoutSessionID == nil ? {
+                onDiscard: canDiscardActiveStrength(workout) ? {
                     guard !finishInProgress, strength.activeWorkout?.id == workout.id,
-                          strength.activeWorkout?.captureDevice == .iPhone,
-                          social.recordingWorkoutSessionID == nil else { return }
+                          canDiscardActiveStrength(workout) else { return }
                     showingFinishConfirmation = false
-                    strength.discardActiveWorkout()
+                    if workout.captureDevice == .iPhone {
+                        strength.discardActiveWorkout()
+                    } else {
+                        // Wait for the Watch's exact no-save receipt before
+                        // discarding the corresponding iPhone exercise log.
+                        if workoutMirroring.snapshot?.universalWorkoutID == workout.id {
+                            _ = workoutMirroring.sendCommand(.discardShort)
+                        }
+                        watchConnection.sendWorkoutCommand(.discardShort, workoutID: workout.id)
+                    }
                 } : nil
             )
         }
+    }
+
+    private func canDiscardActiveStrength(_ workout: StrengthWorkoutLog) -> Bool {
+        guard social.recordingWorkoutSessionID == nil else { return false }
+        if workout.captureDevice == .iPhone { return true }
+        guard workout.relayRequestID == nil,
+              let snapshot = workoutMirroring.snapshot,
+              ATHLTHWorkoutMirrorContinuity.canRequestShortDiscard(snapshot: snapshot),
+              (snapshot.universalWorkoutID == nil || snapshot.universalWorkoutID == workout.id),
+              snapshot.strengthWorkoutID == workout.id else { return false }
+        return ATHLTHWorkoutMirrorContinuity.canRequestStrengthFinish(
+            snapshot: snapshot, workoutID: workout.id, workoutStartedAt: workout.startedAt
+        )
     }
 
     private func finishMetric(title: String, value: String, symbol: String) -> some View {

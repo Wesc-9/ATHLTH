@@ -2695,6 +2695,8 @@ enum WatchWorkoutMirrorState: String, Codable, Hashable {
 }
 
 struct WatchWorkoutLiveSnapshot: Codable, Hashable {
+    /// Recorder-owned capability; absent on older Watch versions.
+    var canDiscardShortWorkout: Bool? = nil
     var sportCategory: ATHLTHSportCategory? = nil
     // Optional recorder-owned zone boundaries; no duration or health history.
     var appleLiveHeartRateZones: [ATHLTHRecordedHeartRateZone]? = nil
@@ -3237,6 +3239,7 @@ struct WatchSharedClockExitRequest: Codable, Hashable {
 
 enum WatchWorkoutCommand: String, Codable, Hashable {
     case end
+    case discardShort
     case pause
     case resume
     case setTreadmillIncline

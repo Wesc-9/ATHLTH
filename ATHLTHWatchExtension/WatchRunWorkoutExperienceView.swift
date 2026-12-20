@@ -285,9 +285,9 @@ struct WatchRunWorkoutExperienceView: View {
             Button(ATHLTHLocalization.choose(english: "Finish and save", norwegian: "Avslutt og lagre")) {
                 workoutManager.end()
             }
-            if workoutManager.canDiscardIndependentWorkout {
+            if (workoutManager.canDiscardShortWorkout || workoutManager.canDiscardIndependentWorkout) {
                 Button(ATHLTHLocalization.choose(english: "Discard workout", norwegian: "Forkast økten"), role: .destructive) {
-                    workoutManager.discardIndependentWorkout()
+                    workoutManager.discardFromWatchFinish()
                 }
             }
             Button(ATHLTHLocalization.choose(english: "Keep going", norwegian: "Fortsett økten"), role: .cancel) {}

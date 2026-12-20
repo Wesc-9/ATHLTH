@@ -149,7 +149,7 @@ struct ATHLTHWorkoutFinishSheet: View {
                 if onDiscard != nil {
                     if isShortWorkout {
                         Button(role: .destructive) { confirmingDiscard = true } label: {
-                            Label(ATHLTHLocalization.choose(english: "Discard workout", norwegian: "Forkast økten"), systemImage: "trash")
+                            Label(ATHLTHLocalization.choose(english: "Finish without saving", norwegian: "Avslutt uten å lagre"), systemImage: "trash")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(Color.red)
                                 .frame(maxWidth: .infinity, minHeight: 44)
