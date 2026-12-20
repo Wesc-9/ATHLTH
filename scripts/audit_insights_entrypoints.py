@@ -143,12 +143,16 @@ if "ATHLTHInsightsMuscleCard(" in training or "muscleRecoveryCard" in training:
     fail("Muscle recovery must not be repeated on Training")
 if "trainingRhythmCard" in training or "ATHLTHInsightsReferenceDistributionCard(" in training:
     fail("The new Training layout must not show legacy duplicate cards")
+# The current Training Signals card derives training load from its
+# canonical report/week-review inputs and recorded workout projection.
+# Do not require retired RecoverySnapshot constructor arguments here.
 for marker in (
-    "trainingLoad: recoverySnapshot.trainingLoad",
-    "trainingDays: trainingDays",
+    "reports: reports",
+    "weekReview: trainingWeekReview",
+    "recordedSummary: session.signedIn ? recordedSummary : .init()",
 ):
     if marker not in training:
-        fail(f"Training data not passed: {marker}")
+        fail(f"Training Signals input missing: {marker}")
 if "case overview, training, development" not in sections:
     fail("Insights must contain Overview, Training and Development")
 if "case overview, health, training, development" in sections:
