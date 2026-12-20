@@ -265,7 +265,7 @@ struct ATHLTHSettingsView: View {
 
     private var mainSettingsGroups: some View {
         Group {
-            directSettingsGroup("Personal", [.healthProfile, .account, .pets])
+            directSettingsGroup("Personal", [.healthProfile, .pets])
             settingsCategoryGroup(
                 ATHLTHLocalization.choose(english: "TRAINING & DEVICES", norwegian: "TRENING OG ENHETER"),
                 categories: [.training, .health]
@@ -277,6 +277,7 @@ struct ATHLTHSettingsView: View {
                 settingsCategoryGroup(ATHLTHLocalization.choose(english: "DEVELOPER", norwegian: "UTVIKLER"),
                                       categories: [.developer])
             }
+            shortcutSection([.account])
         }
     }
 
