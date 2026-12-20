@@ -82,3 +82,13 @@ final class ATHLTHWorkoutShareComposerTests: XCTestCase {
         XCTAssertEqual(cg.height, 1920)
     }
 }
+
+extension ATHLTHWorkoutShareComposerTests {
+    func testPublishedPostFallbackNeverIncludesPrivateHealthFields() {
+        let payload = ATHLTHWorkoutSharePayload(publishedWorkoutID: UUID(), title: "Run",
+            artwork: "GoalRunning", metrics: [.duration: "25:00", .pulse: "145 bpm", .calories: "250 kcal"])
+        XCTAssertEqual(payload.metrics[.duration], "25:00")
+        XCTAssertNil(payload.metrics[.pulse])
+        XCTAssertNil(payload.metrics[.calories])
+    }
+}

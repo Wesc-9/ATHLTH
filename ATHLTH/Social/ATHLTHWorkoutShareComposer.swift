@@ -36,6 +36,16 @@ struct ATHLTHWorkoutSharePayload: Equatable {
         Set(metrics.keys.filter { !$0.isOptionalHealthData })
     }
 
+    /// Only used for an owned post when the private source recording is
+    /// no longer in the local journal. No private values can enter here.
+    init(publishedWorkoutID: UUID, title: String, artwork: String, metrics: [Field: String]) {
+        workoutID = publishedWorkoutID
+        self.title = title
+        self.artwork = artwork
+        self.metrics = metrics.filter { !$0.key.isOptionalHealthData }
+        muscleGroups = []
+    }
+
     init(workout: SocialPublishableWorkout, averageHeartRate: Double? = nil, completedSets: Int? = nil) {
         workoutID = workout.id
         muscleGroups = workout.activity == .strength && !workout.isSports ? (workout.strengthMuscleGroups ?? []) : []
@@ -86,10 +96,17 @@ struct ATHLTHWorkoutSharePayload: Equatable {
 struct ATHLTHWorkoutShareButton: View {
     let payload: ATHLTHWorkoutSharePayload
     var prominent = false
+    var requiredOwnerID: UUID? = nil
+    @EnvironmentObject private var session: AppSessionStore
     @State private var showing = false
 
+    private var canShare: Bool {
+        guard let requiredOwnerID else { return true }
+        return session.signedIn && session.profile.userID == requiredOwnerID
+    }
+
     var body: some View {
-        Button { showing = true } label: {
+        Button { if canShare { showing = true } } label: {
             if prominent {
                 Label(ATHLTHLocalization.choose(english: "Share workout", norwegian: "Del økt"),
                       systemImage: "square.and.arrow.up")
@@ -105,8 +122,12 @@ struct ATHLTHWorkoutShareButton: View {
         .buttonStyle(.plain)
         .accessibilityLabel(ATHLTHLocalization.choose(english: "Share workout", norwegian: "Del økt"))
         .accessibilityIdentifier("athlth-share-workout-image")
+        .disabled(!canShare)
         .sheet(isPresented: $showing) {
-            ATHLTHWorkoutShareComposer(payload: payload)
+            if canShare { ATHLTHWorkoutShareComposer(payload: payload) }
+        }
+        .onChange(of: canShare) { _, authorized in
+            if !authorized { showing = false }
         }
     }
 }
@@ -325,15 +346,18 @@ enum ATHLTHWorkoutShareRenderer {
     }
 }
 
-private struct ATHLTHWorkoutShareFile: Identifiable {
+private struct ATHLTHWorkoutShareImage: Identifiable {
     let id = UUID()
-    let url: URL
+    let image: UIImage
 }
 
+/// Give iOS a real image rather than a generic temporary file URL. Social
+/// share extensions frequently advertise image support but not file support.
+/// The original PNG remains available through Copy and Save to Photos.
 private struct ATHLTHWorkoutPNGActivitySheet: UIViewControllerRepresentable {
-    let url: URL
+    let image: UIImage
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        UIActivityViewController(activityItems: [image], applicationActivities: nil)
     }
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
@@ -342,14 +366,13 @@ struct ATHLTHWorkoutShareComposer: View {
     let payload: ATHLTHWorkoutSharePayload
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var session: AppSessionStore
-    @State private var format: ATHLTHWorkoutShareFormat = .sticker
+    @State private var format: ATHLTHWorkoutShareFormat = .story
     @State private var ink: ATHLTHWorkoutShareInk = .light
     @State private var selected: Set<ATHLTHWorkoutSharePayload.Field> = []
     @State private var initialized = false
     @State private var photoSelection: PhotosPickerItem?
     @State private var photo: UIImage?
-    @State private var exported: ATHLTHWorkoutShareFile?
-    @State private var tempURL: URL?
+    @State private var exported: ATHLTHWorkoutShareImage?
     @State private var notice: String?
     @State private var saving = false
     @State private var photoLoading = false
@@ -359,7 +382,7 @@ struct ATHLTHWorkoutShareComposer: View {
     @State private var editingPlacement = false
     @GestureState private var drag: CGSize = .zero
     @GestureState private var magnification: CGFloat = 1
-    @AppStorage("athlth.share.format") private var savedFormat = ATHLTHWorkoutShareFormat.sticker.rawValue
+    @AppStorage("athlth.share.format") private var savedFormat = ATHLTHWorkoutShareFormat.story.rawValue
     @AppStorage("athlth.share.ink") private var savedInk = ATHLTHWorkoutShareInk.light.rawValue
     @State private var showingPublish = false
     @State private var forwardReference: UUID?
@@ -435,13 +458,22 @@ struct ATHLTHWorkoutShareComposer: View {
                             .font(.headline).frame(maxWidth: .infinity, minHeight: 48)
                     }.buttonStyle(.borderedProminent).tint(ATHLTHTrainDesign.bronze)
                     .disabled(saving || photoLoading || exported != nil)
+                    if format == .sticker {
+                        Button {
+                            format = .story
+                        } label: {
+                            Label(tr("Create Instagram / Snapchat story image", "Lag Story-bilde til Instagram / Snapchat"), systemImage: "photo.on.rectangle")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }.buttonStyle(.bordered)
+                    }
                     HStack {
                         Button { copyPNG() } label: {
                             Label(tr("Copy PNG", "Kopier PNG"), systemImage: "doc.on.doc")
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         Button { Task { await savePNG() } } label: {
-                            Label(tr("Save image", "Lagre bilde"), systemImage: "square.and.arrow.down")
+                            Label(tr("Save to Photos", "Lagre i Bilder"), systemImage: "square.and.arrow.down")
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
                     }.font(.subheadline).buttonStyle(.bordered)
@@ -456,8 +488,8 @@ struct ATHLTHWorkoutShareComposer: View {
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }.buttonStyle(.bordered).disabled(forwarding)
                     }
-                    Text(tr("The iOS sharing menu shows installed apps that accept images. Story sticker paste support depends on the destination app.",
-                            "iOS-delingsmenyen viser installerte apper som tar imot bilder. Støtte for innliming av Story-sticker varierer mellom appene."))
+                    Text(tr("For Instagram or Snapchat, use Story format with a photo. If the app is not in the share menu, save to Photos and select the image inside that app. Transparent sticker paste support varies.",
+                            "Til Instagram eller Snapchat: bruk Story-format med bilde. Hvis appen ikke vises i delingsmenyen, lagre i Bilder og velg bildet inne i appen. Støtte for transparente klistremerker varierer."))
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 .padding(18).frame(maxWidth: 540).frame(maxWidth: .infinity)
@@ -469,7 +501,7 @@ struct ATHLTHWorkoutShareComposer: View {
             .onAppear {
                 guard !initialized else { return }
                 selected = payload.defaultFields
-                format = ATHLTHWorkoutShareFormat(rawValue: savedFormat) ?? .sticker
+                format = ATHLTHWorkoutShareFormat(rawValue: savedFormat) ?? .story
                 ink = ATHLTHWorkoutShareInk(rawValue: savedInk) ?? .light
                 initialized = true
             }
@@ -480,17 +512,16 @@ struct ATHLTHWorkoutShareComposer: View {
             .sheet(isPresented: Binding(get: { forwardReference != nil }, set: { if !$0 { forwardReference = nil } })) {
                 if let forwardReference { ATHLTHActivityForwardSheet(activityID: forwardReference) }
             }
-            .sheet(item: $exported, onDismiss: cleanup) { file in
-                ATHLTHWorkoutPNGActivitySheet(url: file.url)
+            .sheet(item: $exported) { export in
+                ATHLTHWorkoutPNGActivitySheet(image: export.image)
             }
             .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
                 Button("OK", role: .cancel) { notice = nil }
             }
-            .onChange(of: session.profile.userID) { _, _ in cleanup(); photo = nil; dismiss() }
+            .onChange(of: session.profile.userID) { _, _ in exported = nil; photo = nil; dismiss() }
             .onChange(of: session.signedIn) { _, signedIn in
-                if !signedIn { cleanup(); photo = nil; dismiss() }
+                if !signedIn { exported = nil; photo = nil; dismiss() }
             }
-            .onDisappear { if exported == nil { cleanup() } }
         }
         .presentationDetents([.large])
     }
@@ -554,26 +585,11 @@ struct ATHLTHWorkoutShareComposer: View {
     }
 
     private func sharePNG() {
-        guard !saving, !photoLoading, exported == nil, let data = png() else {
+        guard !saving, !photoLoading, exported == nil,
+              let data = png(), let image = UIImage(data: data) else {
             notice = tr("Could not create image.", "Kunne ikke lage bildet."); return
         }
-        cleanup()
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ATHLTHShare-" + UUID().uuidString, isDirectory: true)
-        let url = directory.appendingPathComponent("ATHLTH-" + format.rawValue + ".png")
-        do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try data.write(to: url, options: [.atomic, .completeFileProtection])
-            tempURL = url
-            exported = .init(url: url)
-        } catch {
-            try? FileManager.default.removeItem(at: directory)
-            notice = tr("Could not prepare image.", "Kunne ikke klargjøre bildet.")
-        }
-    }
-
-    private func cleanup() {
-        if let tempURL { try? FileManager.default.removeItem(at: tempURL.deletingLastPathComponent()) }
-        tempURL = nil
+        exported = .init(image: image)
     }
 
     private func copyPNG() {

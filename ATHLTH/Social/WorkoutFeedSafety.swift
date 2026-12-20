@@ -43,3 +43,12 @@ enum ATHLTHProfilePublishedFeedPolicy {
         }.filter { seen.insert($0.id).inserted }
     }
 }
+
+/// Keep author-only export independent of permission to view a shared post.
+/// A friend may open a reference without being allowed to redistribute it.
+enum ATHLTHFeedWorkoutExportPolicy {
+    static func allows(_ activity: SocialActivityRecord, displayedActorID: UUID, owner: UUID?) -> Bool {
+        guard let owner else { return false }
+        return activity.kind == "workout" && activity.actorID == owner && displayedActorID == owner
+    }
+}

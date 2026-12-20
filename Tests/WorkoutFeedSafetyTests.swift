@@ -173,3 +173,18 @@ final class ATHLTHSharedActivityReferenceTests: XCTestCase {
         XCTAssertNil(ATHLTHSharedActivityReference.parse(""))
     }
 }
+
+final class ATHLTHFeedWorkoutExportPolicyTests: XCTestCase {
+    func testOnlyMatchingSignedInAuthorMayExportAWorkout() {
+        let owner = UUID(), friend = UUID()
+        func row(_ actor: UUID, _ kind: String = "workout") -> SocialActivityRecord {
+            .init(id: UUID(), actorID: actor, kind: kind, title: "Activity", subtitle: nil,
+                  metadata: nil, visibility: "public", eventKey: nil, workoutSessionID: nil, createdAt: Date())
+        }
+        XCTAssertTrue(ATHLTHFeedWorkoutExportPolicy.allows(row(owner), displayedActorID: owner, owner: owner))
+        XCTAssertFalse(ATHLTHFeedWorkoutExportPolicy.allows(row(friend), displayedActorID: friend, owner: owner))
+        XCTAssertFalse(ATHLTHFeedWorkoutExportPolicy.allows(row(owner), displayedActorID: friend, owner: owner))
+        XCTAssertFalse(ATHLTHFeedWorkoutExportPolicy.allows(row(owner, "trophy"), displayedActorID: owner, owner: owner))
+        XCTAssertFalse(ATHLTHFeedWorkoutExportPolicy.allows(row(owner), displayedActorID: owner, owner: nil))
+    }
+}
