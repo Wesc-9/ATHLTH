@@ -1,3 +1,12 @@
+# ACTIVE ATHLTH DEVELOPMENT (2026-12-20 — 3.3.4)
+- Current active development: `release/v3.3.4`. All new code, fixes, tests and release workflow changes belong exclusively here.
+- Freeze 3.3.3 at the exact `release/v3.3.3` snapshot in `release/v3.3.3`, `locked/v3.3.3`, and `backup/v3.3.3-locked`. Never move or modify these refs. Freeze is repository policy and independent refs, not administrator-enforced branch protection.
+- 3.3.4 is a development branch, not a verified binary. Do not initiate TestFlight upload without fresh explicit user authorization and all required exact-commit release gates, physical archive, signing, Apple validation and duplicate/current-head protections. No inherited TestFlight exceptions.
+- 3.3.4 Coach plan intake: primary goals are walking, running and strength. Strength preferences are ordered muscle groups, included activity (strength only, strength + walking, strength + running, or strength + both), experience level, then training place. Hybrid inclusion must generate matching executable workouts while preserving library validation and existing workout ownership.
+- Preserve all previous locked versions, privacy and single workout ownership. No merge from divergent main or older releases. Backend review SQL remains unapplied unless separately authorized.
+
+---
+
 # ACTIVE ATHLTH DEVELOPMENT (2026-12-19 — 3.3.3)
 - Current active development: `release/v3.3.3`, marketing version 3.3.3, build 170. All new app code, fixes, tests and release workflow changes belong exclusively here.
 - Freeze 3.3.2 build 169 at `115c95020deb19c43a890e72991df8480a75b64e` in `release/v3.3.2`, `locked/v3.3.2`, and `backup/v3.3.2-locked-before-v3.3.3`. Never move or modify these refs. Freeze is repository policy and independent refs, not administrator-enforced branch protection.
