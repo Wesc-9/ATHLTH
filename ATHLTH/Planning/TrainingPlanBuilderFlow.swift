@@ -268,6 +268,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     @State private var visibility: ProfileVisibility = .privateOnly
 
     @State private var selectedGoalIDs: Set<UUID> = []
+    @State private var planSleepTargetMinutes: Int?
     @State private var showingNewGoalFromPlan = false
     @State private var goalIDsBeforeCreation: Set<UUID> = []
     @State private var varyWeekdays = false
@@ -330,6 +331,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         var reviewingGuidedDay: Bool? = nil
         var buildWithCoach: Bool? = nil
         var simpleDurationUnspecified: Bool? = nil
+        var planSleepTargetMinutes: Int? = nil
     }
     private var checkpointConfiguration: ConfigurationCheckpoint {
         ConfigurationCheckpoint(
@@ -344,7 +346,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             aiInstruction: aiAdjustmentInstruction,
             guidedTargetDays: guidedTargetDays, reviewingGuidedDay: reviewingGuidedDay,
             buildWithCoach: prefersAIPlanBuild,
-            simpleDurationUnspecified: simpleDurationUnspecified)
+            simpleDurationUnspecified: simpleDurationUnspecified,
+            planSleepTargetMinutes: planSleepTargetMinutes)
     }
 
     private var configurationCheckpoint: Data? {
@@ -2455,7 +2458,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     norwegian: "Mål knyttet til treningsplan"
                 ), systemImage: "target")
                     .font(.headline)
-                ForEach(goalStore.activeGoals.filter { $0.status == .active && $0.category == inlineGoalCategory }) { linked in
+                ForEach(goalStore.activeGoals.filter { $0.status == .active && $0.category == inlineGoalCategory && $0.isPlanSleepGoal != true }) { linked in
                     Button {
                         selectedGoalIDs = [linked.id]
                     } label: {
@@ -3083,6 +3086,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 } else {
                     advancedScheduleFields
                 }
+                if !editingReusablePlan { planSleepGoalPanel }
                 if let conflictingPlan, approvedPlanReplacementID != conflictingPlan.id {
                     conflictCard(conflictingPlan)
                 }
@@ -3097,7 +3101,34 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
     }
 
-        private func selectAdvancedFrequency(_ count: Int) {
+    private var planSleepGoalPanel: some View {
+        builderPanel {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Label(ATHLTHLocalization.choose(english: "Sleep goal", norwegian: "Søvnmål"), systemImage: "moon.stars")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer(minLength: 8)
+                    Picker(ATHLTHLocalization.choose(english: "Sleep goal", norwegian: "Søvnmål"), selection: $planSleepTargetMinutes) {
+                        Text(ATHLTHLocalization.choose(english: "No goal", norwegian: "Ingen søvnmål")).tag(nil as Int?)
+                        ForEach(Array(stride(from: 30, through: 1440, by: 30)), id: \.self) { minutes in
+                            Text((Double(minutes) / 60).formatted(.number.precision(.fractionLength(0...1))) + " " + ATHLTHLocalization.choose(english: "h", norwegian: "t"))
+                                .tag(Optional(minutes))
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                }
+                Text(ATHLTHLocalization.choose(
+                    english: "Optional nightly target for the plan period. Only visible to you.",
+                    norwegian: "Valgfritt mål per natt i planperioden. Kun synlig for deg."
+                ))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func selectAdvancedFrequency(_ count: Int) {
         guard (1...7).contains(count) else { return }
         if selectedDays.count != count {
             selectedDays = balancedDays(count: count)
@@ -7339,7 +7370,9 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 adaptivePlanPair(AnyView(reviewSummaryPanel), AnyView(reviewWeeksPanel))
             }
 
-            if !goalStore.goals.isEmpty && !editingReusablePlan {
+            if !editingReusablePlan { planSleepGoalPanel }
+
+            if goalStore.goals.contains(where: { $0.isPlanSleepGoal != true }) && !editingReusablePlan {
                 builderPanel {
                     VStack(
                         alignment: .leading,
@@ -7355,7 +7388,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                         )
 
                         ForEach(
-                            goalStore.goals.prefix(5)
+                            goalStore.goals.filter { $0.isPlanSleepGoal != true }.prefix(5)
                         ) { appGoal in
                             Toggle(
                                 isOn:
@@ -8212,7 +8245,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         focus = plan.builderProfile?.primaryFocus ?? .generalFitness
         goal = plan.builderProfile?.goal ?? .improveFitness
         selectedGoalChoice = "none"
-        selectedGoalIDs = Set(goalStore.goals.filter { $0.linkedTrainingPlanID == plan.id }.map(\.id))
+        selectedGoalIDs = Set(goalStore.goals.filter { $0.linkedTrainingPlanID == plan.id && $0.isPlanSleepGoal != true }.map(\.id))
+        planSleepTargetMinutes = goalStore.planSleepTargetMinutes(for: plan.id, ownerID: session.profile.userID)
         let startWeekday = (calendar.component(.weekday, from: originalEditAnchor) + 5) % 7 + 1
         var edits: [Int: ATHLTHPlanWeekDayEdit] = [:]
         var actualDays: Set<Int> = []
@@ -8270,6 +8304,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             simpleDurationUnspecified = saved.simpleDurationUnspecified ?? (draft.weekCount == 4)
             title = saved.customTitle ?? title
             goalDetail = saved.goalDetail
+            planSleepTargetMinutes = saved.planSleepTargetMinutes
             planSummary = saved.summary
             injuryFree = saved.injuryFree
             injuriesOrLimitations = saved.limitations
@@ -8356,7 +8391,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         }
         varyWeekdays = draft.varyWeekdays ?? false
         selectedGoalIDs = Set(draft.linkedGoalIDs ?? []).intersection(
-            Set(goalStore.activeGoals.filter { $0.status == .active }.map(\.id))
+            Set(goalStore.activeGoals.filter { $0.status == .active && $0.isPlanSleepGoal != true }.map(\.id))
         )
         step = ATHLTHPlanJourney.restoredStep(draft.stage, advanced: true)
         // Older 2.2.1 drafts could contain an unfinished goal embedded inside
@@ -9111,6 +9146,9 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         }
         if !editingReusablePlan {
             goalStore.setLinkedPlan(plan.id, goalIDs: selectedGoalIDs)
+            goalStore.setPlanSleepTarget(minutes: planSleepTargetMinutes, for: plan.id,
+                                         ownerID: session.profile.userID,
+                                         startDate: startDate, deadline: resolvedEndDate)
         }
         completedPlanCreation = true
         onCreated?(plan.id)
@@ -9222,6 +9260,10 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 goalIDs: selectedGoalIDs
             )
         }
+
+        goalStore.setPlanSleepTarget(minutes: planSleepTargetMinutes, for: created.id,
+                                     ownerID: session.profile.userID,
+                                     startDate: startDate, deadline: resolvedEndDate)
 
         // Do not retain permission to replace a plan after this creation.
         approvedPlanReplacementID = nil

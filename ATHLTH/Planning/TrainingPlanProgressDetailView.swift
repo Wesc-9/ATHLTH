@@ -27,6 +27,7 @@ struct TrainingPlanProgressDetailView: View {
 
                     LazyVStack(alignment: .leading, spacing: 16) {
                         header(plan: plan)
+                        planSleepGoalCard(plan: plan)
                         linkedGoalsCard(plan: plan)
                         overallCard(overall)
                         if plan.builderProfile?.coachPreferences != nil {
@@ -173,9 +174,34 @@ struct TrainingPlanProgressDetailView: View {
     // Plan-specific goal evidence is kept separate from program completion.
     // A completed workout must never be presented as proof of a race time or 1RM.
     @ViewBuilder
+    private func planSleepGoalCard(plan: TrainingPlan) -> some View {
+        if let minutes = goalStore.planSleepTargetMinutes(for: plan.id, ownerID: session.profile.userID) {
+            ATHLTHPlanSurface {
+                HStack(spacing: 12) {
+                    Image(systemName: "moon.stars.fill")
+                        .foregroundStyle(ATHLTHTheme.accent)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(ATHLTHLocalization.choose(english: "Sleep goal", norwegian: "Søvnmål"))
+                            .font(.headline)
+                        Text(ATHLTHLocalization.choose(english: "Per night · private", norwegian: "Per natt · privat"))
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHTheme.mutedText)
+                    }
+                    Spacer(minLength: 8)
+                    Text((Double(minutes) / 60).formatted(.number.precision(.fractionLength(0...1))) + " " + ATHLTHLocalization.choose(english: "h", norwegian: "t"))
+                        .font(.title2.weight(.semibold).monospacedDigit())
+                }
+                .foregroundStyle(ATHLTHTheme.primaryText)
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    @ViewBuilder
     private func linkedGoalsCard(plan: TrainingPlan) -> some View {
         let linkedGoals = goalStore.goals
-            .filter { $0.linkedTrainingPlanID == plan.id && $0.status == .active }
+            .filter { $0.linkedTrainingPlanID == plan.id && $0.status == .active && $0.isPlanSleepGoal != true }
             .sorted {
                 if $0.isPrimary != $1.isPrimary { return $0.isPrimary }
                 return $0.createdAt < $1.createdAt

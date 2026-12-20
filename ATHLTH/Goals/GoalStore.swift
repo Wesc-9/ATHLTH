@@ -33,7 +33,7 @@ final class GoalStore: ObservableObject {
 
     var activeGoals: [ATHLTHGoal] {
         goals
-            .filter { $0.status == .active || $0.status == .paused }
+            .filter { ($0.status == .active || $0.status == .paused) && $0.isPlanSleepGoal != true }
             .sorted {
                 if $0.isPrimary != $1.isPrimary { return $0.isPrimary && !$1.isPrimary }
                 return $0.createdAt > $1.createdAt
@@ -48,7 +48,7 @@ final class GoalStore: ObservableObject {
         var newGoal = goal.privateCopy
         newGoal.lastSavedAt = .now
 
-        if goals.isEmpty {
+        if goals.isEmpty && newGoal.isPlanSleepGoal != true {
             newGoal.isPrimary = true
         }
 
@@ -116,6 +116,7 @@ final class GoalStore: ObservableObject {
         var changed = false
 
         for index in goals.indices {
+            guard goals[index].isPlanSleepGoal != true else { continue }
             if goalIDs.contains(goals[index].id) {
                 if goals[index].linkedTrainingPlanID != planID {
                     goals[index].linkedTrainingPlanID = planID
@@ -134,8 +135,43 @@ final class GoalStore: ObservableObject {
         }
     }
 
+    func planSleepTargetMinutes(for planID: UUID, ownerID: UUID) -> Int? {
+        guard accountID == ownerID else { return nil }
+        return goals.first { $0.linkedTrainingPlanID == planID && $0.isPlanSleepGoal == true }?.planSleepTargetMinutes
+    }
+
+    func setPlanSleepTarget(minutes: Int?, for planID: UUID, ownerID: UUID,
+                            startDate: Date, deadline: Date?) {
+        guard accountID == ownerID else { return }
+        let existing = goals.first { $0.linkedTrainingPlanID == planID && $0.isPlanSleepGoal == true }
+        guard let minutes else {
+            if let existing { delete(existing.id) }
+            return
+        }
+        guard (30...1440).contains(minutes), minutes.isMultiple(of: 30) else { return }
+        let target = GoalTarget(metric: .sleepDurationSeconds,
+                                targetValue: Double(minutes) * 60, unit: "seconds")
+        if var existing {
+            guard existing.target != target || existing.startDate != startDate ||
+                    existing.deadline != deadline || existing.status != .active else { return }
+            existing.target = target
+            existing.startDate = startDate
+            existing.deadline = deadline
+            existing.status = .active
+            existing.completedAt = nil
+            update(existing)
+        } else {
+            add(ATHLTHGoal(
+                title: ATHLTHLocalization.choose(english: "Nightly sleep goal", norwegian: "Søvnmål per natt"),
+                category: .recovery, startDate: startDate, deadline: deadline,
+                coverStyle: .recovery, privacy: .privateOnly, dataSource: .appleHealth,
+                target: target, linkedTrainingPlanID: planID, isPlanSleepGoal: true
+            ))
+        }
+    }
+
     func setPrimary(_ goalID: UUID) {
-        guard goals.contains(where: { $0.id == goalID && $0.status == .active }) else { return }
+        guard goals.contains(where: { $0.id == goalID && $0.status == .active && $0.isPlanSleepGoal != true }) else { return }
 
         var changed = false
         for index in goals.indices {
@@ -360,7 +396,7 @@ final class GoalStore: ObservableObject {
         // A paused/deactivated goal is preserved but is never an active
         // primary goal. The primary badge always reflects an active goal.
         let eligibleIndices = goals.indices.filter {
-            goals[$0].status == .active
+            goals[$0].status == .active && goals[$0].isPlanSleepGoal != true
         }
 
         let primaryIndices = eligibleIndices.filter { goals[$0].isPrimary }
@@ -374,7 +410,7 @@ final class GoalStore: ObservableObject {
             goals[first].isPrimary = true
         }
 
-        for index in goals.indices where goals[index].status != .active {
+        for index in goals.indices where goals[index].status != .active || goals[index].isPlanSleepGoal == true {
             goals[index].isPrimary = false
         }
     }

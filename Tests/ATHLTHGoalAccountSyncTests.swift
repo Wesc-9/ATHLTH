@@ -16,6 +16,37 @@ final class ATHLTHGoalAccountSyncTests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testPlanSleepGoalIsOptionalPrivateAndPlanScoped() throws {
+        let store = GoalStore()
+        let owner = UUID()
+        let plan = UUID()
+        let other = UUID()
+        let date = Date()
+        store.switchAccount(owner)
+        defer {
+            for goal in store.goals { store.delete(goal.id) }
+            store.switchAccount(nil)
+        }
+        XCTAssertNil(store.planSleepTargetMinutes(for: plan, ownerID: owner))
+        store.setPlanSleepTarget(minutes: 450, for: plan, ownerID: owner, startDate: date, deadline: nil)
+        let target = try XCTUnwrap(store.goals.first)
+        XCTAssertEqual(target.target?.targetValue, 27000)
+        XCTAssertEqual(target.privacy, .privateOnly)
+        XCTAssertFalse(target.isPrimary)
+        XCTAssertTrue(target.milestones.isEmpty)
+        XCTAssertNil(store.planSleepTargetMinutes(for: plan, ownerID: UUID()))
+        store.setLinkedPlan(other, goalIDs: [target.id])
+        store.setLinkedPlan(plan, goalIDs: [])
+        XCTAssertEqual(store.planSleepTargetMinutes(for: plan, ownerID: owner), 450)
+        XCTAssertNil(store.planSleepTargetMinutes(for: other, ownerID: owner))
+        store.setPlanSleepTarget(minutes: 480, for: plan, ownerID: owner, startDate: date, deadline: nil)
+        XCTAssertEqual(store.goals.count, 1)
+        XCTAssertEqual(store.planSleepTargetMinutes(for: plan, ownerID: owner), 480)
+        store.setPlanSleepTarget(minutes: nil, for: plan, ownerID: owner, startDate: date, deadline: nil)
+        XCTAssertTrue(store.goals.isEmpty)
+    }
+
     func testGoalUpdateDoesNotIntroduceLocalBodyMeasurements() {
         let goal = item()
         let reading = ATHLTHBodyMeasurement(metric: .weight, value: 68, date: Date(timeIntervalSince1970: 1_800_000_000))

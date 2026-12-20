@@ -413,6 +413,15 @@ struct ATHLTHGoal: Identifiable, Codable, Hashable {
     var completedAt: Date?
     /// Optional so previously created goals continue decoding unchanged.
     var bodyMeasurementGoal: ATHLTHBodyGoalConfiguration?
+    /// A recurring nightly target owned by one scheduled plan, not a completion milestone.
+    var isPlanSleepGoal: Bool?
+
+    var planSleepTargetMinutes: Int? {
+        guard isPlanSleepGoal == true, target?.metric == .sleepDurationSeconds,
+              let seconds = target?.targetValue, seconds.isFinite,
+              (1800...86400).contains(seconds) else { return nil }
+        return Int((seconds / 60).rounded())
+    }
 
     init(
         id: UUID = UUID(),
@@ -434,7 +443,8 @@ struct ATHLTHGoal: Identifiable, Codable, Hashable {
         milestones: [GoalMilestone] = [],
         linkedTrainingPlanID: UUID? = nil,
         completedAt: Date? = nil,
-        bodyMeasurementGoal: ATHLTHBodyGoalConfiguration? = nil
+        bodyMeasurementGoal: ATHLTHBodyGoalConfiguration? = nil,
+        isPlanSleepGoal: Bool? = nil
     ) {
         self.id = id
         self.title = title
@@ -456,6 +466,7 @@ struct ATHLTHGoal: Identifiable, Codable, Hashable {
         self.linkedTrainingPlanID = linkedTrainingPlanID
         self.completedAt = completedAt
         self.bodyMeasurementGoal = bodyMeasurementGoal
+        self.isPlanSleepGoal = isPlanSleepGoal
     }
 
     /// Legacy sharing values are decoded for compatibility, never exposed socially.
