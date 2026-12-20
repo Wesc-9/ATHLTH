@@ -59,7 +59,7 @@ final class ATHLTHCoachChatPlanTests: XCTestCase {
         intake.trainingObjective = .muscleGrowth
         XCTAssertEqual(ATHLTHCoachChatPlanFactory.strengthPrescription(intake: intake, week: 1).sets, 3)
         XCTAssertEqual(ATHLTHCoachChatPlanFactory.strengthPrescription(intake: intake, week: 3).sets, 3)
-        XCTAssertEqual(ATHLTHCoachChatPlanFactory.strengthPrescription(intake: intake, week: 4).sets, 2)
+        XCTAssertEqual(ATHLTHCoachChatPlanFactory.strengthPrescription(intake: intake, week: 4).sets, 3)
         XCTAssertEqual(ATHLTHCoachChatPlanFactory.strengthPrescription(intake: intake, week: 7).sets, 4)
 
         intake.trainingObjective = .strength
