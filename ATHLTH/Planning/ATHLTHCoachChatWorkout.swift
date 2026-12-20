@@ -655,6 +655,11 @@ struct ATHLTHCoachChatWorkoutDraft: Codable, Hashable, Identifiable {
         let summary = ATHLTHLocalization.choose(
             english: "Requested \(requestedMinutes) min · estimated \(actual) min",
             norwegian: "Ønsket \(requestedMinutes) min · estimert \(actual) min")
+        if workout.kind == .running || workout.kind == .walking {
+            return summary + "\n" + ATHLTHLocalization.choose(
+                english: "Coach uses recent recorded endurance exposure and your selected phases rather than adding artificial intervals to fill the requested time.",
+                norwegian: "Coach tar hensyn til registrert utholdenhetstrening og valgte faser, fremfor å fylle tiden med kunstige intervaller.")
+        }
         guard workout.kind == .strength else { return summary }
         let steps = workout.resolvedWorkoutBlocks.expandedForExecution()
         let working = steps.filter { $0.kind == .exercise && $0.resolvedPhase == .main }
@@ -768,8 +773,13 @@ enum ATHLTHCoachChatWorkoutFactory {
                 copy.targetEffortRPE = 3
                 return copy
             }
-            let adaptedPreparation = ATHLTHUniversalCoachPolicy.preparationAfterEasyCardio(prepared, cardio: runBlocks)
-            let blocks = (runBlocks + adaptedPreparation).enumerated().map {
+            let blockedCardio = Set(excludedExerciseIDs.map { ATHLTHCoachPreferences.canonicalExerciseID($0) })
+            let allowedCardio = library.filter { entry in
+                !blockedCardio.contains(ATHLTHCoachPreferences.canonicalExerciseID(entry.id))
+            }
+            guard let boundRun = ATHLTHUniversalCoachPolicy.bindCoachCardio(runBlocks, library: allowedCardio) else { return [] }
+            let adaptedPreparation = ATHLTHUniversalCoachPolicy.preparationAfterEasyCardio(prepared, cardio: boundRun)
+            let blocks = (boundRun + adaptedPreparation).enumerated().map {
                 ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1)
             }
             guard let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks),
@@ -800,6 +810,7 @@ enum ATHLTHCoachChatWorkoutFactory {
         })
         let aerobicEvidence = shared ? [:] : aerobicEvidence
         let blocked = Set(excludedExerciseIDs.map { ATHLTHCoachPreferences.canonicalExerciseID($0) })
+        let allowPortableCardio = library.isEmpty && blocked.isEmpty
         var seenExerciseIDs = Set<UUID>()
         let library = library.filter {
             (!shared || $0.exercise.origin == .publicCatalog) &&
@@ -829,6 +840,9 @@ enum ATHLTHCoachChatWorkoutFactory {
                     blocks[index].distanceMeters = km * 1000
                     blocks = blocks.filter { (setup.warmup || $0.resolvedPhase != .warmup) && (setup.cooldown || $0.resolvedPhase != .cooldown) }
                     for i in blocks.indices { blocks[i].isIndoor = setting != .outdoor }
+                    guard let bound = ATHLTHUniversalCoachPolicy.bindCoachCardio(blocks,
+                        library: library, allowPortable: allowPortableCardio) else { return [] }
+                    blocks = bound
                     blocks = blocks.enumerated().map { ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1) }
                     guard let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks),
                           seconds.isFinite, seconds > 0,
@@ -872,7 +886,8 @@ enum ATHLTHCoachChatWorkoutFactory {
                 }
                 return drafts
             }
-            // A free timed cardio workout needs no invented exercise record.
+            // Compose the prescription using only native library movements.
+            // The catalog owns the movement; the workout owns phase, time and effort.
             let kind: WorkoutKind = intake.focus == .running ? .running : .walking
             let mode: ATHLTHCoachMode = kind == .running ? .running : .walking
             let minutes = ATHLTHUniversalCoachPolicy.aerobicBudget(requested: intake.minutes, evidence: aerobicEvidence[mode])
@@ -914,6 +929,9 @@ enum ATHLTHCoachChatWorkoutFactory {
                 ATHLTHUnifiedWorkout.apply(blocks: blocks, title: workout.title, routeID: nil,
                     estimatedMinutes: Int(ceil(seconds / 60)), to: &workout)
             }
+            guard let bound = ATHLTHUniversalCoachPolicy.bindCoachCardio(workout.resolvedWorkoutBlocks,
+                library: library, allowPortable: allowPortableCardio) else { return [] }
+            workout.workoutBlocks = bound
             guard ATHLTHUniversalCoachPolicy.passesRecipeQualityGate(workout, libraryIDs: Set(library.map(\.id)),
                 maximumMinutes: intake.minutes) else { return [] }
             return [ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, forTogether: intake.forTogether, requestedMinutes: intake.minutes)]

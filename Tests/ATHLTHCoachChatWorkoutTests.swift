@@ -558,6 +558,48 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertEqual(ATHLTHWorkoutDurationEstimator.previewSeconds(for: experienced.workout.resolvedWorkoutBlocks), 1800)
     }
 
+    @MainActor func testSixtyMinuteEasyRunWithSparseLongHistoryDoesNotCreateTwentyTwoIntervals() throws {
+        let entries = ["running", "walking"].map { slug -> ExerciseLibraryEntry in
+            let exercise = Exercise(id: UUID(), origin: .publicCatalog, ownerID: nil,
+                name: slug.capitalized, instructions: [], primaryMuscles: ["Full Body"],
+                secondaryMuscles: [], equipment: ["Bodyweight"], imageURL: nil,
+                isVisibleOutsideOwnerLibrary: true)
+            return ExerciseLibraryEntry(id: exercise.id, exercise: exercise,
+                source: .athlthCatalog, sourceIdentifier: slug, summary: nil, tips: [],
+                category: "cardio", difficulty: nil, bodyPart: "Full Body", imageStartURL: nil, imagePeakURL: nil)
+        }
+        var intake = ATHLTHCoachChatWorkoutIntake()
+        intake.focus = .running
+        intake.place = .outdoors
+        intake.minutes = 60
+        intake.enduranceGoal = "easy"
+        var evidence = ATHLTHUniversalCoachPolicy.AerobicEvidence()
+        evidence.record(minutes: 52, distanceMeters: 6700)
+        XCTAssertFalse(evidence.hasRegularExposure)
+        let draft = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries,
+            aerobicEvidence: [.running: evidence]).first)
+        let blocks = draft.workout.resolvedWorkoutBlocks
+        XCTAssertEqual(blocks.map(\.resolvedPhase), [.warmup, .main, .cooldown])
+        XCTAssertEqual(blocks.map(\.durationSeconds), [300, 2640, 180])
+        XCTAssertEqual(draft.workout.durationMinutes, 52)
+        XCTAssertEqual(blocks[1].exerciseID, entries[0].id)
+        XCTAssertTrue(blocks.allSatisfy { $0.exerciseID != nil })
+        XCTAssertTrue(ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(draft.workout, library: entries))
+        XCTAssertTrue(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: [entries[0]],
+            aerobicEvidence: [.running: evidence]).isEmpty, "Do not invent a missing library movement")
+    }
+
+    func testNewRunnerUsesBoundedIntroductoryRunWalkRatherThanFiller() {
+        let blocks = ATHLTHUniversalCoachPolicy.runningRecipe(requested: 60, evidence: nil,
+            speedFocus: false, purpose: .easy)
+        let main = blocks.filter { $0.resolvedPhase == .main }
+        XCTAssertLessThanOrEqual(main.count, 4)
+        XCTAssertEqual(blocks.compactMap(\.durationSeconds).reduce(0, +), 900)
+        XCTAssertEqual(blocks.first?.resolvedPhase, .warmup)
+        XCTAssertEqual(blocks.last?.resolvedPhase, .cooldown)
+        XCTAssertTrue(blocks.allSatisfy { $0.exerciseSlug == "running" || $0.exerciseSlug == "walking" })
+    }
+
     func testSharedPatternCoverageUsesDistinctPatternsBeforeDuplicates() {
         let patterns = ["push", "push", "pull", "knee", "hip", "accessory"]
         XCTAssertEqual(ATHLTHUniversalCoachPolicy.balancedIndices(patterns: patterns, count: 4), [0, 2, 3, 4])

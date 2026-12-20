@@ -1399,6 +1399,10 @@ enum ATHLTHUniversalCoachPolicy {
         if main.contains(where: { $0.targetEffortRPE == 4 }) {
             return ATHLTHLocalization.choose(english: "Steady endurance run", norwegian: "Jevn utholdenhetsløping")
         }
+        if main.contains(where: { $0.kind == .run && $0.cardioActivity == .running }) &&
+            blocks.contains(where: { $0.resolvedPhase == .recovery && $0.cardioActivity == .walking }) {
+            return ATHLTHLocalization.choose(english: "Easy run / walk", norwegian: "Rolig løp og gange")
+        }
         if purpose == .longEasy && !blocks.contains(where: { $0.resolvedPhase == .recovery }) {
             return ATHLTHLocalization.choose(english: "Longer easy run", norwegian: "Lengre rolig løpetur")
         }
@@ -1412,16 +1416,21 @@ enum ATHLTHUniversalCoachPolicy {
                               outdoorsConfirmed: Bool = false) -> [WorkoutTemplateBlock] {
         let minutes = aerobicBudget(requested: requested, evidence: evidence, week: week)
         let experienced = evidence?.hasRegularExposure == true
+        // Frequency gates harder training, not whether all easy work must
+        // be chopped into intervals. Respect the recorded duration ceiling.
+        let supportsContinuousEasy = experienced ||
+            ((evidence?.completed ?? 0) > 0 && (evidence?.planningLongestMinutes ?? 0) >= 20)
         let requestedPurpose = purpose != .automatic ? purpose : (speedFocus ? .intervals : steadyFocus ? .steady : .easy)
         let eligiblePurpose = requestedPurpose == .hills && !outdoorsConfirmed ? .easy : requestedPurpose
         let resolvedPurpose = endurancePurpose(eligiblePurpose, evidence: evidence)
         var blocks: [WorkoutTemplateBlock] = []
         func add(_ title: String, seconds: Int, phase: WorkoutPhaseKind, walking: Bool, rpe: Int) {
             guard seconds > 0 else { return }
+            let motion = ATHLTHIntervalCardioExercise(walking: walking, treadmill: false)
             var block = WorkoutTemplateBlock(sequence: blocks.count + 1, kind: .run,
-                title: title, exerciseSlug: nil, distanceMeters: nil,
+                title: motion.title, exerciseSlug: motion.slug, distanceMeters: nil,
                 repetitions: nil, durationSeconds: Double(seconds), targetWeightKilograms: nil,
-                loadNote: nil, notes: nil, phase: phase)
+                loadNote: nil, notes: title, phase: phase)
             block.cardioActivity = walking ? .walking : .running
             block.targetEffortRPE = rpe
             blocks.append(block)
@@ -1455,16 +1464,21 @@ enum ATHLTHUniversalCoachPolicy {
                 add(tr("Easy recovery", "Rolig aktiv pause"), seconds: 120, phase: .recovery, walking: true, rpe: 2)
             }
             add(tr("Easy run", "Rolig løping"), seconds: available - repeats * 180, phase: .main, walking: false, rpe: 3)
-        } else if !experienced {
-            let repeats = available / 120
-            for _ in 0..<repeats {
-                add(tr("Comfortable jog", "Komfortabel jogg"), seconds: 60, phase: .main, walking: false, rpe: 3)
-                add(tr("Walk", "Gå"), seconds: 60, phase: .recovery, walking: true, rpe: 2)
+        } else if !supportsContinuousEasy {
+            // A short introductory run/walk is a real recipe, not a loop
+            // that creates arbitrary repetitions to consume the time budget.
+            let repeats = min(4, max(1, available / 120))
+            let jogSeconds = min(120, max(60, (available - repeats * 60) / repeats))
+            let walkingSeconds = available - repeats * jogSeconds
+            for round in 0..<repeats {
+                add(tr("Easy conversational jog", "Rolig jogg i pratetempo"), seconds: jogSeconds, phase: .main, walking: false, rpe: 3)
+                add(tr("Easy walking recovery", "Rolig gåpause"),
+                    seconds: walkingSeconds / repeats + (round < walkingSeconds % repeats ? 1 : 0),
+                    phase: .recovery, walking: true, rpe: 2)
             }
-            add(tr("Comfortable jog", "Komfortabel jogg"), seconds: available % 120, phase: .main, walking: false, rpe: 3)
         } else {
             let steady = resolvedPurpose == .steady || resolvedPurpose == .threshold
-            add(steady ? tr("Steady aerobic run", "Jevn utholdenhetsløping") : tr("Easy run", "Rolig løping"),
+            add(steady ? tr("Steady aerobic run", "Jevn utholdenhetsløping") : tr("Easy conversational run. Walk if needed.", "Rolig løping i pratetempo. Gå ved behov."),
                 seconds: available, phase: .main, walking: false, rpe: steady ? 4 : 3)
         }
         add(tr("Easy cooldown", "Rolig avslutning"), seconds: cooldown, phase: .cooldown, walking: true, rpe: 2)
@@ -1472,6 +1486,48 @@ enum ATHLTHUniversalCoachPolicy {
             for index in blocks.indices { blocks[index].isIndoor = false }
         }
         return blocks
+    }
+
+    /// Bind freshly composed cardio to the same six movement choices as the
+    /// universal library. A portable native identity is allowed only when
+    /// the catalog has not loaded, never for an excluded or invented entry.
+    @MainActor
+    static func bindCoachCardio(_ source: [WorkoutTemplateBlock],
+                                library: [ExerciseLibraryEntry],
+                                allowPortable: Bool = false) -> [WorkoutTemplateBlock]? {
+        var result: [WorkoutTemplateBlock] = []
+        var entriesByChoice: [String: ExerciseLibraryEntry] = [:]
+        var lookedUp = Set<String>()
+        for var block in source {
+            guard block.kind == .run, block.routeID == nil else {
+                result.append(block)
+                continue
+            }
+            let walking = block.cardioActivity == .walking
+            let indoors = block.isIndoor == true
+            let choice: ATHLTHCardioChoice = indoors
+                ? ((block.treadmillInclinePercent ?? 0) > 0 ? .incline : .treadmill)
+                : .ordinary
+            let native = ATHLTHIntervalCardioExercise(walking: walking, treadmill: indoors)
+            let key = choice.rawValue + (walking ? "-walk" : "-run")
+            if lookedUp.insert(key).inserted {
+                entriesByChoice[key] = choice.libraryEntry(walking: walking, entries: library)
+            }
+            if let entry = entriesByChoice[key] {
+                block.exerciseID = entry.id
+                block.exerciseSlug = entry.sourceIdentifier ?? native.slug
+                block.exerciseSnapshot = entry.exercise.snapshot
+            } else {
+                guard allowPortable, choice != .incline else { return nil }
+                block.exerciseID = nil
+                block.exerciseSlug = native.slug
+                block.exerciseSnapshot = nil
+            }
+            block.title = choice.title(walking: walking)
+            block.cardioActivity = walking ? .walking : .running
+            result.append(block)
+        }
+        return result
     }
 
     /// Low-impact interval alternative only with recent cycling exposure
@@ -1972,10 +2028,10 @@ enum ATHLTHUniversalCoachPolicy {
         func add(_ en: String, _ no: String, _ seconds: Int, _ phase: WorkoutPhaseKind, _ rpe: Int) {
             guard seconds > 0 else { return }
             var block = WorkoutTemplateBlock(sequence: result.count + 1, kind: .run,
-                title: ATHLTHLocalization.choose(english: en, norwegian: no),
-                exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
+                title: ATHLTHIntervalCardioExercise.walk.title,
+                exerciseSlug: ATHLTHIntervalCardioExercise.walk.slug, distanceMeters: nil, repetitions: nil,
                 durationSeconds: Double(seconds), targetWeightKilograms: nil,
-                loadNote: nil, notes: nil, phase: phase)
+                loadNote: nil, notes: ATHLTHLocalization.choose(english: en, norwegian: no), phase: phase)
             block.cardioActivity = .walking
             block.targetEffortRPE = rpe
             result.append(block)
@@ -3053,6 +3109,7 @@ final class AIProgramService {
             }
             return true
         }
+        let cardioLibrary = library.filter { availableIDs.contains($0.id) && $0.exercise.origin == .publicCatalog }
         let warmupLibrary = library.filter { entry in
             guard availableIDs.contains(entry.id), entry.exercise.origin == .publicCatalog else { return false }
             let name = ATHLTHExerciseReferenceResolver.key(entry.canonicalName)
@@ -3244,6 +3301,15 @@ final class AIProgramService {
             // a saved generic recipe must not bypass the prescribed dose.
             if hasSpecificMuscleGoal && source.kind == .strength && !composed { return }
             var workout = source
+            let composedCardio = composed && [.running, .walking].contains(workout.kind)
+            if composedCardio {
+                var native = workout.resolvedWorkoutBlocks
+                if let indoors = singleWorkoutIndoors {
+                    for i in native.indices where native[i].kind == .run { native[i].isIndoor = indoors }
+                }
+                guard let bound = ATHLTHUniversalCoachPolicy.bindCoachCardio(native, library: cardioLibrary) else { return }
+                workout.workoutBlocks = bound
+            }
             guard ATHLTHWorkoutExerciseBinding.bind(&workout, library: library).isReady else { return }
             var blocks = workout.resolvedWorkoutBlocks
             if !composed && blocks.contains(where: { $0.groupKind == .circuit }) {
@@ -3385,6 +3451,11 @@ final class AIProgramService {
                         routeID: workout.routeID, estimatedMinutes: ATHLTHWorkoutDurationEstimator.previewSeconds(
                             for: executablePreparation).map { Int(ceil($0 / 60)) }, to: &workout)
                 }
+            }
+            if composedCardio {
+                guard let bound = ATHLTHUniversalCoachPolicy.bindCoachCardio(workout.resolvedWorkoutBlocks,
+                    library: cardioLibrary) else { return }
+                workout.workoutBlocks = bound
             }
             guard accepts(workout), executable(workout) else { return }
             let modeKey = ATHLTHCoachMode.classify(workout).rawValue
@@ -4285,7 +4356,7 @@ final class AIProgramService {
             let chronologicalDays = (1...7).sorted {
                 position(week * 7 + $0) < position(week * 7 + $1)
             }
-            let days = chronologicalDays.map { weekday -> AIProgramDraftDay in
+            let days = try chronologicalDays.map { weekday -> AIProgramDraftDay in
                 var sessions: [AIProgramDraftSession] = []
                 if chosen.contains(weekday) {
                     let datePosition = position(week * 7 + weekday)
@@ -4484,6 +4555,13 @@ final class AIProgramService {
                         }
                         let cardio = workout.resolvedWorkoutBlocks.filter { $0.kind == .run }
                         if !cardio.isEmpty && cardio.allSatisfy({ $0.isIndoor != true }) { outdoorCount += 1 }
+                    }
+                    if composedIDs.contains(source.id), [.running, .walking].contains(workout.kind) {
+                        // Rebuilt or environment-adjusted recipes must not retain
+                        // a stale outdoor/treadmill identity from their source.
+                        guard let bound = ATHLTHUniversalCoachPolicy.bindCoachCardio(workout.resolvedWorkoutBlocks,
+                            library: cardioLibrary) else { throw LocalPlanningRecipeError.noCompatibleRecipe }
+                        workout.workoutBlocks = bound
                     }
                     // Use the actual expanded recipe, including rounds, rest
                     // and timed warm-up/cooldown, for the proposal summary.

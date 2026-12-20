@@ -7335,30 +7335,19 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     }
 
     private var reviewStep: some View {
-        VStack(
-            alignment: .leading,
-            spacing: 16
-        ) {
-            stepIntro(
-                eyebrow:
-                    ATHLTHLocalization.choose(
-                        english: "04 · REVIEW",
-                        norwegian: "04 · OPPSUMMERING"
-                    ),
-                title:
-                    ATHLTHLocalization.choose(
-                        english: "Plan summary",
-                        norwegian: "Sammendrag av treningsplanen"
-                    ),
-                subtitle:
-                    ATHLTHLocalization.choose(
-                        english:
-                            "Review every week and tap a date to customize the workout before saving.",
-                        norwegian:
-                            "Se gjennom alle ukene og trykk på datoene for å tilpasse øktene før lagring."
-                    ),
-                icon: "checkmark.seal.fill"
-            )
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(ATHLTHLocalization.choose(english: "Review your plan", norwegian: "Se over treningsplanen"))
+                    .font(.system(.title2, design: .serif).weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text(ATHLTHLocalization.choose(
+                    english: "Tap a day to edit its workouts before saving.",
+                    norwegian: "Trykk på en dag for å endre øktene før du lagrer."))
+                    .font(.subheadline)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             if isEditingExisting {
                 AnyView(existingPlanEditFields)
@@ -7544,104 +7533,211 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         saveResumableDraft()
     }
 
+    private func planReviewDuration(_ minutes: Int) -> String {
+        let hours = minutes / 60
+        let remaining = minutes % 60
+        if hours == 0 { return "\(remaining) min" }
+        let unit = ATHLTHLocalization.choose(english: "h", norwegian: "t")
+        return remaining == 0 ? "\(hours) \(unit)" : "\(hours) \(unit) \(remaining) min"
+    }
+
+    private func planReviewMetric(_ value: String, label: String, symbol: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Image(systemName: symbol)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .accessibilityHidden(true)
+            Text(value)
+                .font(.headline.monospacedDigit())
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
     private var guidedSummaryWeeks: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(ATHLTHLocalization.choose(english: "Your training weeks", norwegian: "Treningsukene dine"))
+        let weeks = (0..<weekCount).map { advancedWeekItems(for: $0).sorted { $0.date < $1.date } }
+        let validWorkouts = weeks.flatMap { $0 }.flatMap(\.workouts).filter(\.isValid)
+        let totalMinutes = validWorkouts.reduce(0) { $0 + $1.durationMinutes }
+        return VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(resolvedPlanTitle)
                     .font(.title3.weight(.semibold))
-                Spacer()
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text(calendarDate(for: 0, offset: 0).formatted(.dateTime.day().month(.abbreviated)) + " – " +
+                     calendarDate(for: max(0, weekCount - 1), offset: 6).formatted(.dateTime.day().month(.abbreviated).year()))
+                    .font(.subheadline)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                Divider()
+                HStack(alignment: .top, spacing: 10) {
+                    planReviewMetric("\(weekCount)", label: ATHLTHLocalization.choose(english: "Weeks", norwegian: "Uker"), symbol: "calendar")
+                    planReviewMetric("\(validWorkouts.count)", label: ATHLTHLocalization.choose(english: "Workouts", norwegian: "Økter"), symbol: "figure.mixed.cardio")
+                    planReviewMetric(planReviewDuration(totalMinutes), label: ATHLTHLocalization.choose(english: "Training time", norwegian: "Treningstid"), symbol: "clock")
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 17))
+
+            HStack(alignment: .center, spacing: 8) {
+                Text(ATHLTHLocalization.choose(english: "Training weeks", norwegian: "Treningsuker"))
+                    .font(.headline)
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
                 Button {
                     selectingCoachDays.toggle()
                     coachSelectedKeys.removeAll()
                 } label: {
                     Label(selectingCoachDays
-                          ? ATHLTHLocalization.choose(english: "Cancel selection", norwegian: "Avbryt valg")
-                          : ATHLTHLocalization.choose(english: "Ask ATHLTH Coach", norwegian: "Be ATHLTH Coach hjelpe"),
-                          systemImage: "sparkles")
+                          ? ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt")
+                          : "Coach", systemImage: "sparkles")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                        .background(ATHLTHTrainDesign.paleGold, in: Capsule())
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.plain)
+                .accessibilityLabel(selectingCoachDays
+                    ? ATHLTHLocalization.choose(english: "Cancel selection", norwegian: "Avbryt valg")
+                    : ATHLTHLocalization.choose(english: "Ask ATHLTH Coach", norwegian: "Be ATHLTH Coach hjelpe"))
             }
             if selectingCoachDays {
-                Text(ATHLTHLocalization.choose(english: "Select the days ATHLTH Coach should plan. Existing content on selected dates may be replaced after your approval.", norwegian: "Marker dagene ATHLTH Coach skal planlegge. Innhold på valgte datoer kan erstattes etter godkjenning."))
-                    .font(.caption).foregroundStyle(.secondary)
-                Button {
-                    coachFillScope = coachSelectedKeys
-                    coachPlanScope = .selected
-                    coachSessionFocus = .automatic
-                    coachSessionGoal = ""
-                    coachModeWeights = [:]
-                    coachBikeEquipmentConfirmed = false
-                    coachReturnToReview = true
-                    aiPlanAction = "fill"
-                    selectingCoachDays = false
-                    showingGuidedAIConsent = true
-                } label: {
-                    Label(ATHLTHLocalization.choose(english: "Fill selected days", norwegian: "Fyll ut valgte dager") + " (\(coachSelectedKeys.count))", systemImage: "sparkles")
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(ATHLTHLocalization.choose(english: "Select days for Coach. Existing workouts are replaced only after approval.", norwegian: "Velg dager for Coach. Eksisterende økter erstattes bare etter godkjenning."))
+                        .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    Button {
+                        coachFillScope = coachSelectedKeys
+                        coachPlanScope = .selected
+                        coachSessionFocus = .automatic
+                        coachSessionGoal = ""
+                        coachModeWeights = [:]
+                        coachBikeEquipmentConfirmed = false
+                        coachReturnToReview = true
+                        aiPlanAction = "fill"
+                        selectingCoachDays = false
+                        showingGuidedAIConsent = true
+                    } label: {
+                        Label(ATHLTHLocalization.choose(english: "Fill selected days", norwegian: "Fyll ut valgte dager") + " (\(coachSelectedKeys.count))", systemImage: "sparkles")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(coachSelectedKeys.isEmpty || isGuidedAIFilling)
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(coachSelectedKeys.isEmpty || isGuidedAIFilling)
             }
-            ForEach(0..<weekCount, id: \.self) { week in
-                AnyView(guidedSummaryWeekCard(week))
+            LazyVStack(spacing: 12) {
+                ForEach(weeks.indices, id: \.self) { week in
+                    guidedSummaryWeekCard(week, days: weeks[week])
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func guidedSummaryWeekCard(_ week: Int) -> some View {
-        let days = advancedWeekItems(for: week).sorted { $0.date < $1.date }
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(ATHLTHLocalization.choose(english: "Week", norwegian: "Uke") + " \(week + 1) · " +
-                     calendarDate(for: week, offset: 0).formatted(.dateTime.day().month(.abbreviated)) + " – " +
-                     calendarDate(for: week, offset: 6).formatted(.dateTime.day().month(.abbreviated)))
-                    .font(.headline)
+    private func guidedSummaryWeekCard(_ week: Int, days: [ATHLTHAdvancedWeekBuilderView.Day]) -> some View {
+        let valid = days.flatMap(\.workouts).filter(\.isValid)
+        let minutes = valid.reduce(0) { $0 + $1.durationMinutes }
+        let restDays = days.filter { $0.isRestDay }.count
+        let missing = max(0, guidedWeeklyTarget - valid.count)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(ATHLTHLocalization.choose(english: "Week", norwegian: "Uke") + " \(week + 1)")
+                        .font(.headline)
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    Text(calendarDate(for: week, offset: 0).formatted(.dateTime.day().month(.abbreviated)) + " – " +
+                         calendarDate(for: week, offset: 6).formatted(.dateTime.day().month(.abbreviated)))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
                 Spacer()
-                Text("\(guidedWorkoutCount(week: week)) / \(guidedWeeklyTarget)")
-                    .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTrainDesign.bronze)
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text("\(valid.count) / \(guidedWeeklyTarget) " + ATHLTHLocalization.choose(english: "workouts", norwegian: "økter"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHTrainDesign.bronze)
+                    Text(planReviewDuration(minutes) + " · " + "\(restDays) " + ATHLTHLocalization.choose(english: "rest days", norwegian: "hviledager"))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 7), count: widthClass == .regular ? 7 : 2), spacing: 7) {
+            ProgressView(value: Double(min(valid.count, guidedWeeklyTarget)), total: Double(guidedWeeklyTarget))
+                .tint(ATHLTHTrainDesign.bronze)
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Planned workouts", norwegian: "Planlagte økter"))
+            if missing > 0 {
+                Text(ATHLTHLocalization.choose(english: "\(missing) more workouts to reach the weekly target", norwegian: "\(missing) økter mangler for å nå ukesmålet"))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+
+            VStack(spacing: 0) {
                 ForEach(days, id: \.weekday) { day in
                     let key = weekDayKey(day.weekday, weekIndex: week)
-                    let explicitRest = weekDayEdits[key]?.isRestDay == true
+                    let selected = selectingCoachDays && coachSelectedKeys.contains(key)
                     Button {
                         if selectingCoachDays {
                             if coachSelectedKeys.contains(key) { coachSelectedKeys.remove(key) }
                             else { coachSelectedKeys.insert(key) }
-                        } else {
-                            openSummaryDate(week: week, date: day.date)
-                        }
+                        } else { openSummaryDate(week: week, date: day.date) }
                     } label: {
-                        VStack(alignment: .leading, spacing: 7) {
-                            HStack {
-                                Text(day.date.formatted(.dateTime.weekday(.abbreviated).day().month()))
+                        HStack(alignment: .top, spacing: 11) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(day.date.formatted(.dateTime.weekday(.abbreviated)))
                                     .font(.caption.weight(.semibold))
-                                Spacer(minLength: 0)
-                                Image(systemName: selectingCoachDays
-                                    ? (coachSelectedKeys.contains(key) ? "checkmark.circle.fill" : "circle")
-                                    : (day.workouts.first?.kind.systemImage ?? (explicitRest ? "moon.stars" : "plus.circle")))
+                                Text(day.date.formatted(.dateTime.day().month(.abbreviated)))
+                                    .font(.caption2)
+                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                             }
-                            if day.workouts.isEmpty {
-                                Text(explicitRest ? ATHLTHLocalization.choose(english: "Rest day", norwegian: "Hviledag") :
-                                    ATHLTHLocalization.choose(english: "Add workout", norwegian: "Legg til økt"))
-                                    .font(.caption)
-                            } else {
-                                ForEach(Array(day.workouts.enumerated()), id: \.offset) { item in
-                                    Label(item.element.title, systemImage: item.element.kind.systemImage)
-                                        .font(.caption.weight(.medium))
-                                        .fixedSize(horizontal: false, vertical: true)
+                            .frame(width: 57, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 7) {
+                                if day.workouts.isEmpty {
+                                    Label(day.isRestDay ? ATHLTHLocalization.choose(english: "Rest day", norwegian: "Hviledag") :
+                                        ATHLTHLocalization.choose(english: "Add workout", norwegian: "Legg til økt"),
+                                          systemImage: day.isRestDay ? "moon.stars" : "plus.circle")
+                                        .font(.subheadline)
+                                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                } else {
+                                    ForEach(Array(day.workouts.enumerated()), id: \.offset) { item in
+                                        HStack(alignment: .top, spacing: 8) {
+                                            Image(systemName: item.element.kind.systemImage)
+                                                .font(.subheadline)
+                                                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                                                .frame(width: 18)
+                                                .accessibilityHidden(true)
+                                            VStack(alignment: .leading, spacing: 3) {
+                                                Text(item.element.title)
+                                                    .font(.subheadline.weight(.medium))
+                                                    .fixedSize(horizontal: false, vertical: true)
+                                                Text(item.element.isValid ? planReviewDuration(item.element.durationMinutes) :
+                                                    ATHLTHLocalization.choose(english: "Needs review", norwegian: "Må sjekkes"))
+                                                    .font(.caption)
+                                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             Spacer(minLength: 0)
+                            Image(systemName: selectingCoachDays ? (selected ? "checkmark.circle.fill" : "circle") : "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(selected ? ATHLTHTrainDesign.bronze : ATHLTHPlanDesign.secondaryInk)
+                                .accessibilityHidden(true)
                         }
-                        .padding(10)
-                        .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
-                        .foregroundStyle(ATHLTHTrainDesign.ink)
-                        .background(coachSelectedKeys.contains(key) || !day.workouts.isEmpty
-                                    ? ATHLTHTrainDesign.paleGold : ATHLTHTrainDesign.canvas,
-                                    in: RoundedRectangle(cornerRadius: 12))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                        .background(selected ? ATHLTHTrainDesign.paleGold : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                     .contextMenu {
                         if !selectingCoachDays {
                             Button { appendSummaryQuickWorkout("walking", day: day.weekday, week: week) } label: {
@@ -7655,6 +7751,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                             }
                         }
                     }
+                    if day.weekday != days.last?.weekday { Divider().padding(.leading, 76) }
                 }
             }
         }
