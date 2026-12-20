@@ -68,6 +68,15 @@ final class ATHLTHCoachChatPlanTests: XCTestCase {
         XCTAssertEqual(ATHLTHCoachChatPlanFactory.strengthPrescription(intake: intake, week: 1).repetitions, 15)
     }
 
+    func testTargetWorkoutDurationDefaultsToSixtyMinutesAndSupportsRange() {
+        var intake = ATHLTHCoachChatPlanIntake()
+        XCTAssertEqual(intake.activeSessionDuration, .minutes60)
+        intake.sessionDuration = .minutes45
+        XCTAssertEqual(intake.activeSessionDuration.rawValue, 45)
+        XCTAssertEqual(ATHLTHCoachChatPlanIntake.SessionDuration.allCases.map(\\.rawValue),
+                       [30, 45, 60, 75, 90])
+    }
+
     func testNewPlanChoicesRemainOptionalForLegacyDraftDecoding() throws {
         let intake = ATHLTHCoachChatPlanIntake()
         let data = try JSONEncoder().encode(intake)
