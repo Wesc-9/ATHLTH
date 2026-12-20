@@ -16,11 +16,11 @@ enum ATHLTHStrengthFocusTint {
     }
 }
 
-/// Identical premium strength artwork in the workout-complete review and
-/// Home's recent-activity strip. The 2400px studio photograph is bundled:
-/// no blurry 3 KB thumbnail, network fetch or duplicated card artwork.
+/// Shared strength artwork layout with a dedicated panoramic feed photo.
+/// Both photographs are bundled for offline use; muscle focus stays native.
 struct ATHLTHStrengthCompletedHeroCard: View {
     static let backgroundAssetName = "StrengthQuickHero"
+    static let feedBackgroundAssetName = "StrengthActivityFeedHero"
 
     let profile: StrengthMuscleProfile
     let duration: TimeInterval
@@ -107,19 +107,17 @@ struct ATHLTHStrengthCompletedHeroCard: View {
             let footerHeight: CGFloat = displaysMetrics ? (small ? 46 : 75) : 0
 
             ZStack(alignment: .topLeading) {
-                // Reuse the original user-supplied barbell photograph on every
-                // strength-completion surface (never the treadmill photo).
+                // The feed uses a quieter strength-specific photograph.
+                // Other completion and detail surfaces keep their existing art.
                 // The anatomical figures are drawn as separate native vectors.
-                Image(Self.backgroundAssetName)
+                Image(feedBackgroundOnly ? Self.feedBackgroundAssetName : Self.backgroundAssetName)
                     .resizable()
                     .interpolation(.high)
                     .scaledToFill()
                     .frame(width: cardWidth, height: cardHeight)
                     .clipped()
-                    // A quieter treatment only for Home's recent-activity strip.
-                    // Keep the original photo, crop and geometry unchanged.
-                    // Compact recent cards favor muscle readability over busy
-                    // photographic detail; the original asset is unchanged.
+                    // Preserve the original color treatment outside the feed.
+                    // The panoramic feed photo is already composed for readability.
                     .saturation(feedBackgroundOnly ? 1 : (recentActivityStrip ? 0.58 : (trainDetailStyle ? 0.95 : 0.75)))
                     .contrast(feedBackgroundOnly ? 1 : (trainDetailStyle ? 0.97 : (recentActivityStrip ? 0.83 : 0.88)))
 

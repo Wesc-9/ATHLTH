@@ -37,9 +37,15 @@ final class ATHLTHHomeFeedArtworkTests: XCTestCase {
         XCTAssertNil(ATHLTHHomeFeedFallbackPolicy.imageName(for: .cycling))
     }
 
-    func testCompactStrengthUsesTheActivityHistoryPhoto() {
+    func testStrengthFeedUsesDedicatedHighResolutionBundledPhoto() throws {
         XCTAssertEqual(ATHLTHStrengthCompletedHeroCard.backgroundAssetName, "StrengthQuickHero")
         XCTAssertNotNil(UIImage(named: ATHLTHStrengthCompletedHeroCard.backgroundAssetName))
+        let name = ATHLTHStrengthCompletedHeroCard.feedBackgroundAssetName
+        XCTAssertNotEqual(name, ATHLTHStrengthCompletedHeroCard.backgroundAssetName)
+        let photo = try XCTUnwrap(UIImage(named: name)?.cgImage)
+        XCTAssertGreaterThanOrEqual(photo.width, 2100)
+        XCTAssertGreaterThanOrEqual(photo.height, 700)
+        XCTAssertEqual(Double(photo.width) / Double(photo.height), 3, accuracy: 0.05)
     }
 
     func testTreadmillPhotoSelectionKeepsOutdoorRunningDistinct() {

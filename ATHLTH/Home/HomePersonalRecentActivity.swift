@@ -4379,9 +4379,9 @@ private struct HomeFeedStrengthSummaryArtwork: View {
     let height: CGFloat
 
     var body: some View {
-        // Same original barbell photograph as the activity log, without
-        // starting the full anatomy renderer during feed scrolling.
-        HomeFeedBundledPhoto(name: ATHLTHStrengthCompletedHeroCard.backgroundAssetName, height: height)
+        // Dedicated panoramic strength photo, without starting the full
+        // anatomy renderer during feed scrolling. Muscle thumbnails stay native.
+        HomeFeedBundledPhoto(name: ATHLTHStrengthCompletedHeroCard.feedBackgroundAssetName, height: height)
     }
 }
 
