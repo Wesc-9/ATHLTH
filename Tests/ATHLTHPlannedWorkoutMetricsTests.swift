@@ -717,4 +717,41 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
         XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.newExerciseEnvironment(indoorRun), indoorRun)
     }
 
+    func testCompactPlanRowUsesRealDistanceAndPrescribedIntensity() {
+        var run = makeRunBlock(meters: 5000)
+        run.targetHeartRateZone = 2
+        let workout = ATHLTHPlanStructuredWorkoutBlueprint(
+            title: "Run", kind: .running, durationMinutes: 30, routeID: nil, blocks: [run])
+        let row = ATHLTHPlanWorkoutRowMetrics.text(for: workout)
+        XCTAssertTrue(row.contains("30 min"))
+        XCTAssertTrue(row.contains("5 km"))
+        XCTAssertTrue(row.contains("Z2"))
+    }
+
+    func testCompactPlanRowNeverInventsDistanceOrIntensity() {
+        let workout = ATHLTHPlanStructuredWorkoutBlueprint(
+            title: "Run", kind: .running, durationMinutes: 30, routeID: nil,
+            blocks: [makeRunBlock(seconds: 1800)])
+        let row = ATHLTHPlanWorkoutRowMetrics.text(for: workout)
+        XCTAssertTrue(row.contains("30 min"))
+        XCTAssertFalse(row.contains("km"))
+        XCTAssertFalse(row.contains("RPE"))
+        XCTAssertFalse(row.contains("Z"))
+    }
+
+    func testCompactPlanRowShowsHybridAndAuthoredStrengthCount() {
+        var strength = makeRunBlock()
+        strength.kind = .exercise
+        strength.title = "Squat"
+        strength.repetitions = 10
+        strength.setCount = 3
+        let workout = ATHLTHPlanStructuredWorkoutBlueprint(
+            title: "Hybrid", kind: .custom, durationMinutes: 45, routeID: nil,
+            blocks: [makeRunBlock(meters: 3000), strength])
+        let row = ATHLTHPlanWorkoutRowMetrics.text(for: workout)
+        XCTAssertTrue(row.contains("Hybrid"))
+        XCTAssertTrue(row.contains("3 km"))
+        XCTAssertTrue(row.contains(ATHLTHLocalization.choose(english: "1 exercises", norwegian: "1 øvelser")))
+    }
+
 }

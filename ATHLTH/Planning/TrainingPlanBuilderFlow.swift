@@ -1866,29 +1866,33 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         }
         // iPhone retains the original modal presentation. On iPad Studio,
         // the identical workout builder is embedded in the right-hand pane.
-        .sheet(item: Binding(
-            get: { studioFullscreenEditing ? nil : composingAdvancedDay },
-            set: { destination in
+        .sheet(isPresented: Binding(
+            get: { !studioFullscreenEditing && composingAdvancedDay != nil },
+            set: { presented in
                 // UIKit may write nil when a sheet host is suspended. This
                 // is NOT an athlete's request to close or go back a step.
                 // Keep the exact day/workout editor binding alive.
                 if ATHLTHPlanEditorContinuityPolicy.shouldKeepNestedEditor(
                     sceneIsActive: scenePhase == .active,
-                    incomingSelectionIsNil: destination == nil
+                    incomingSelectionIsNil: !presented
                 ) {
                     return
                 }
-                composingAdvancedDay = destination
+                if !presented { composingAdvancedDay = nil }
             }
         ), onDismiss: {
             // Do not reset the editor's selected phase, focused block or
             // quick-add context in the middle of a background transition.
-            if scenePhase == .active {
+            if scenePhase == .active, composingAdvancedDay == nil {
                 resetWorkoutComposerContext()
+                if reviewingGuidedDay && step == .week { openGuidedSummary() }
             }
-        }) { selection in
-            plannedWorkoutBuilder(for: selection)
-                .interactiveDismissDisabled()
+        }) {
+            if let selection = composingAdvancedDay {
+                plannedWorkoutBuilder(for: selection)
+                    .id("\(selectedPlanWeekIndex)-\(selection.id)-\(editingWorkoutIndex)")
+                    .interactiveDismissDisabled()
+            }
         }
     }
 
@@ -1905,6 +1909,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         // discard its week/day selections.
         composingAdvancedDay = nil
         resetWorkoutComposerContext()
+        if reviewingGuidedDay && step == .week { openGuidedSummary() }
     }
 
     /// The *same* iPhone workout builder, including block validation, shared
@@ -2005,8 +2010,40 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     return true
                 },
                 onCloseInline: onClose,
-                compactPlanWorkoutSettings: onClose != nil
+                compactPlanWorkoutSettings: onClose != nil,
+                planDayNavigation: weekPlanningApproach == .quick ? { direction in
+                    navigateWorkoutPlanDay(from: selection.id, direction: direction)
+                } : nil,
+                planHasPreviousDay: planDayOffset(selection.id) > 0,
+                planHasNextDay: planDayOffset(selection.id) < weekCount * 7 - 1
             )
+    }
+
+    private func planDayOffset(_ day: Int) -> Int {
+        Calendar.current.dateComponents([.day],
+            from: Calendar.current.startOfDay(for: startDate),
+            to: dateForWeekDay(day, weekIndex: selectedPlanWeekIndex)).day ?? 0
+    }
+
+    private func navigateWorkoutPlanDay(from day: Int, direction: Int) {
+        let offset = planDayOffset(day)
+        if direction == 0 {
+            reviewingGuidedDay = false
+            closeInlineWorkoutBuilder()
+            selectedAdvancedWeekDay = nil
+            guidedDayCursor = offset
+            openGuidedSummary()
+            return
+        }
+        let next = offset + direction
+        guard (0..<weekCount * 7).contains(next) else { return }
+        let date = calendarDate(for: 0, offset: next)
+        selectedPlanWeekIndex = next / 7
+        guidedDayCursor = next
+        selectedAdvancedWeekDay = nil
+        resetWorkoutComposerContext()
+        editPreviewWorkout((Calendar.current.component(.weekday, from: date) + 5) % 7 + 1, index: 0)
+        saveResumableDraft()
     }
 
     // Kept separate from the main navigation body to avoid excessive
@@ -4253,13 +4290,9 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     }
 
     private func selectedWorkoutForEditor(day: Int) -> ATHLTHPlanStructuredWorkoutBlueprint? {
-        let key = weekDayKey(day, weekIndex: selectedPlanWeekIndex)
-        guard let edit = weekDayEdits[key], let primary = edit.detailedWorkout else {
-            return effectiveDetailedWorkout(for: day)
-        }
-        let workouts = [primary] + (edit.additionalDetailedWorkouts ?? [])
+        let workouts = planWorkouts(key: weekDayKey(day))
         return workouts.indices.contains(editingWorkoutIndex)
-            ? workouts[editingWorkoutIndex] : primary
+            ? workouts[editingWorkoutIndex] : workouts.first
     }
 
     private func moveGuidedWorkout(from index: Int, by offset: Int) {
@@ -4586,94 +4619,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         let existing = planWorkouts(key: key)
         previousGuidedEdits = weekDayEdits
         writePlanWorkouts(existing + [blueprint], key: key)
-        selectedDays.insert(day)
-        sessionsPerWeek = selectedDays.count
-        saveResumableDraft()
-    }
-
-    /// Inline interval/superset insertion uses the same dated override
-    /// as library workouts and the Studio. Only complete, executable groups
-    /// are committed. Never replace an unrelated existing workout.
-    private func insertAdvancedInlineGroup(
-        _ steps: [WorkoutTemplateBlock], kind: WorkoutKind,
-        day: Int, week: Int
-    ) {
-        guard !steps.isEmpty, steps.count <= 200,
-              steps.contains(where: { $0.kind == .run || $0.kind == .exercise })
-        else { return }
-        let groupIDs = Set(steps.compactMap(\.groupID))
-        guard groupIDs.count == 1,
-              steps.allSatisfy({ $0.groupID == steps.first?.groupID }) else {
-            return
-        }
-        selectedPlanWeekIndex = week
-        let key = weekDayKey(day, weekIndex: week)
-        var edit = weekDayEdits[key] ?? ATHLTHPlanWeekDayEdit()
-        let base = edit.removeTemplateDetail ? nil :
-            (edit.detailedWorkout ?? structuredWorkoutsByDay[day])
-        let first = steps.first
-        let title = first?.groupKind == .superset
-            ? ATHLTHLocalization.choose(
-                english: "Superset workout", norwegian: "Supersett"
-            )
-            : ATHLTHLocalization.choose(
-                english: "Interval workout", norwegian: "Intervalløkt"
-            )
-        var blueprint = ATHLTHPlanStructuredWorkoutBlueprint(
-            title: title, kind: kind,
-            durationMinutes: ATHLTHWorkoutDurationEstimator.minutes(
-                for: steps
-            ) ?? 30, routeID: nil, blocks: steps
-        )
-        guard blueprint.isValid else { return }
-
-        var appendAsExtra = false
-        if var existing = base, existing.isValid {
-            if existing.kind == kind &&
-               existing.blocks.count + steps.count <= 200 {
-                existing.blocks += steps
-                existing.blocks = existing.blocks.enumerated().map {
-                    ATHLTHWorkoutPhasePlacement.renumbered(
-                        $0.element, sequence: $0.offset + 1
-                    )
-                }
-                if let minutes = ATHLTHWorkoutDurationEstimator.minutes(
-                    for: existing.blocks
-                ) {
-                    existing.durationMinutes = minutes
-                }
-                if existing.isValid {
-                    blueprint = existing
-                } else {
-                    appendAsExtra = true
-                }
-            } else {
-                appendAsExtra = true
-            }
-        }
-        if appendAsExtra {
-            // Never replace a complete workout when merging would exceed
-            // playback limits or the activity type differs.
-            edit.additionalDetailedWorkouts =
-                (edit.additionalDetailedWorkouts ?? []) + [blueprint]
-            edit.isRestDay = false
-            edit.removeTemplateDetail = false
-            edit.removeAllWorkouts = false
-            weekDayEdits[key] = edit
-            selectedDays.insert(day)
-            sessionsPerWeek = selectedDays.count
-            saveResumableDraft()
-            return
-        }
-
-        edit.detailedWorkout = blueprint
-        edit.title = blueprint.title
-        edit.kind = blueprint.kind
-        edit.durationMinutes = blueprint.durationMinutes
-        edit.isRestDay = false
-        edit.removeTemplateDetail = false
-        edit.removeAllWorkouts = false
-        weekDayEdits[key] = edit
         selectedDays.insert(day)
         sessionsPerWeek = selectedDays.count
         saveResumableDraft()
@@ -5900,7 +5845,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         return VStack(alignment: .leading, spacing: 18) {
         ATHLTHAdvancedWeekBuilderView(
             selectedWeek: $selectedPlanWeekIndex,
-            selectedDay: $selectedAdvancedWeekDay,
             weekCount: $weekCount,
             startDate: startDate,
             days: current,
@@ -5914,9 +5858,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             },
             onEditWorkout: { day, workoutIndex in
                 editPreviewWorkout(day, index: workoutIndex)
-            },
-            onSaveQuickWorkout: { day, choice, name, minutes in
-                saveInlineQuickWorkout(day: day, choice: choice, name: name, minutes: minutes)
             },
             canUndo: !planUndoHistory.isEmpty,
             canRedo: !planRedoHistory.isEmpty,
@@ -5932,11 +5873,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 _ = session.saveSharedWorkout(workouts[index].applying(to: nil))
                 return true
             },
-            onEditBlock: { day, workoutIndex, blockIndex in
-                editPreviewWorkout(
-                    day, index: workoutIndex, focusedBlockIndex: blockIndex
-                )
-            },
             onAddExercise: { day, workoutIndex, phase in
                 openPlanStudioExercise(
                     day: day, week: selectedPlanWeekIndex,
@@ -5950,15 +5886,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             },
             onMarkRest: { day in
                 toggleRestDay(day)
-            },
-            onQuick: { day, choice in
-                addAdvancedWeekQuickContent(day: day, choice: choice)
-            },
-            onAddGroup: { day, blocks, kind in
-                insertAdvancedInlineGroup(
-                    blocks, kind: kind,
-                    day: day, week: selectedPlanWeekIndex
-                )
             },
             onCopyWeek: { source, destinations, overwrite in
                 copyAdvancedWeek(from: source, to: destinations, overwrite: overwrite)
@@ -5975,9 +5902,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             },
             onDeleteWorkout: { day, index in
                 removeGuidedWorkout(day: day, week: selectedPlanWeekIndex, index: index)
-            },
-            onDeleteBlock: { day, workout, block in
-                deletePlanBlock(key: weekDayKey(day), workout: workout, block: block)
             },
             onClearDay: { day in pendingClearDay = weekDayKey(day) }
         )
@@ -6085,66 +6009,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         }
         saveResumableDraft()
         return true
-    }
-
-    private func saveInlineQuickWorkout(day: Int, choice: String, name: String, minutes: Int) -> Bool {
-        guard (1...7).contains(day), (0..<weekCount).contains(selectedPlanWeekIndex),
-              (5...180).contains(minutes), var block = guidedQuickBlock(for: choice) else { return false }
-        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if choice != "strength" { block.durationSeconds = Double(minutes * 60) }
-        let blueprint = ATHLTHPlanStructuredWorkoutBlueprint(
-            title: cleanName.isEmpty ? block.title : cleanName,
-            kind: workoutKind(for: [block]), durationMinutes: minutes, routeID: nil, blocks: [block])
-        guard blueprint.isValid else { return false }
-        let key = weekDayKey(day)
-        previousGuidedEdits = weekDayEdits
-        writePlanWorkouts(planWorkouts(key: key) + [blueprint], key: key)
-        selectedDays.insert(day)
-        sessionsPerWeek = selectedDays.count
-        saveResumableDraft()
-        return true
-    }
-
-    private func addAdvancedWeekQuickContent(day: Int, choice: String) {
-        switch choice {
-        case "running": chooseQuickWorkout(.run, on: day)
-        case "walking": chooseQuickWorkout(.walk, on: day)
-        case "yoga": chooseQuickWorkout(.yoga, on: day)
-        case "meditation": chooseQuickWorkout(.meditation, on: day)
-        case "cycling":
-            quickStudioOption = nil
-            editingWorkoutIndex = 0
-            addingExtraWorkout = !previewWorkouts(for: day).isEmpty
-            composingAdvancedDay = WeekDayEditorSelection(id: day)
-        case "interval", "superset":
-            // Inline in the selected week/day, never a separate Studio card.
-            break
-        case "stretching":
-            advancedAddDestination = AdvancedAddDestination(
-                day: day, week: selectedPlanWeekIndex,
-                phase: .cooldown, kind: .stretching)
-        case "rest":
-            let key = weekDayKey(day)
-            guard var edit = weekDayEdits[key],
-                  var workout = edit.detailedWorkout else {
-                composingAdvancedDay = WeekDayEditorSelection(id: day)
-                return
-            }
-            workout.blocks.append(WorkoutTemplateBlock(
-                sequence: (workout.blocks.map(\.sequence).max() ?? 0) + 1,
-                kind: .rest,
-                title: ATHLTHLocalization.choose(english: "Rest", norwegian: "Pause"),
-                exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
-                durationSeconds: 90, targetWeightKilograms: nil,
-                loadNote: nil, notes: nil, phase: .main
-            ))
-            edit.detailedWorkout = workout
-            weekDayEdits[key] = edit
-        default:
-            advancedAddDestination = AdvancedAddDestination(
-                day: day, week: selectedPlanWeekIndex,
-                phase: .main, kind: .exercise)
-        }
     }
 
     private var weekStep: some View {
@@ -6647,6 +6511,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         editingFocusedBlockIndex = focusedBlockIndex
         addingExtraWorkout = false
         quickStudioOption = nil
+        studioInitialQuickAdd = nil
+        studioInitialPhase = nil
         composingAdvancedDay = WeekDayEditorSelection(id: day)
     }
 
@@ -7519,7 +7385,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         openGuidedSummary()
     }
 
-    private func openSummaryDate(week: Int, date: Date) {
+    private func openSummaryDate(week: Int, date: Date, workoutIndex: Int = 0) {
         let offset = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: startDate),
             to: Calendar.current.startOfDay(for: date)).day ?? 0
         reviewingGuidedDay = true
@@ -7527,9 +7393,10 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         guidedWeekAwaitingDecision = nil
         firstGuidedWeekDecisionMade = true
         selectedPlanWeekIndex = week
-        selectedAdvancedWeekDay = (Calendar.current.component(.weekday, from: date) + 5) % 7 + 1
+        selectedAdvancedWeekDay = nil
         guidedDayCursor = min(max(0, offset), weekCount * 7 - 1)
         step = .week
+        editPreviewWorkout((Calendar.current.component(.weekday, from: date) + 5) % 7 + 1, index: workoutIndex)
         saveResumableDraft()
     }
 
@@ -7714,7 +7581,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                                                 Text(item.element.title)
                                                     .font(.subheadline.weight(.medium))
                                                     .fixedSize(horizontal: false, vertical: true)
-                                                Text(item.element.isValid ? planReviewDuration(item.element.durationMinutes) :
+                                                Text(item.element.isValid ? ATHLTHPlanWorkoutRowMetrics.text(for: item.element) :
                                                     ATHLTHLocalization.choose(english: "Needs review", norwegian: "Må sjekkes"))
                                                     .font(.caption)
                                                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
@@ -7740,6 +7607,15 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     .accessibilityAddTraits(selected ? .isSelected : [])
                     .contextMenu {
                         if !selectingCoachDays {
+                            if day.workouts.count > 1 {
+                                ForEach(day.workouts.indices, id: \.self) { index in
+                                    Button {
+                                        openSummaryDate(week: week, date: day.date, workoutIndex: index)
+                                    } label: {
+                                        Label(day.workouts[index].title, systemImage: "pencil")
+                                    }
+                                }
+                            }
                             Button { appendSummaryQuickWorkout("walking", day: day.weekday, week: week) } label: {
                                 Label(ATHLTHLocalization.choose(english: "Add walk", norwegian: "Legg til gåøkt"), systemImage: "figure.walk")
                             }
@@ -8655,10 +8531,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             return
         }
         if step == .week && mode == .advanced {
-            if weekPlanningApproach == .quick, selectedAdvancedWeekDay != nil {
-                selectedAdvancedWeekDay = nil
-                return
-            }
             if weekPlanningApproach == .guided && guidedDayCursor > 0 {
                 guidedDayCursor -= 1
                 return

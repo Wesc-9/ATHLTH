@@ -482,3 +482,33 @@ enum ATHLTHPlannedWorkoutMetrics {
         return minimum...maximum
     }
 }
+
+
+/// Shared compact day/summary presentation; all values are planned targets.
+enum ATHLTHPlanWorkoutRowMetrics {
+    static func text(for workout: ATHLTHPlanStructuredWorkoutBlueprint) -> String {
+        let profile = ATHLTHUnifiedActivityProfile(blocks: workout.blocks, fallbackKind: workout.kind)
+        var parts = [profile.displayTitle, "\(workout.durationMinutes) min"]
+        let strength = ATHLTHPlannedWorkoutMetrics.strengthExerciseCount(for: workout.blocks)
+        if strength > 0 {
+            parts.append(ATHLTHLocalization.choose(english: "\(strength) exercises", norwegian: "\(strength) øvelser"))
+        }
+        if let distance = ATHLTHPlannedWorkoutMetrics.estimatedDistanceKilometers(for: workout.blocks) {
+            parts.append(distance.formatted(.number.precision(.fractionLength(0...2))) + " km")
+        } else if strength == 0 && !["running", "walking", "treadmill", "cycling"].contains(profile.category) {
+            let movements = ATHLTHPlannedWorkoutMetrics.authoredMovementCount(for: workout.blocks)
+            if movements > 0 {
+                parts.append(ATHLTHLocalization.choose(english: "\(movements) exercises", norwegian: "\(movements) øvelser"))
+            }
+        }
+        let active = workout.blocks.filter { !$0.isRestOrActiveRecovery }
+        let rpes = active.compactMap(\.targetEffortRPE).filter { (1...10).contains($0) }
+        let zones = active.compactMap(\.targetHeartRateZone).filter { (1...5).contains($0) }
+        if let low = rpes.min(), let high = rpes.max() {
+            parts.append(low == high ? "RPE \(low)" : "RPE \(low)–\(high)")
+        } else if let low = zones.min(), let high = zones.max() {
+            parts.append(low == high ? "Z\(low)" : "Z\(low)–Z\(high)")
+        }
+        return parts.joined(separator: " · ")
+    }
+}

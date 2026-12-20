@@ -5242,6 +5242,9 @@ struct WorkoutTemplateBuilderView: View {
     /// All iPhone callers keep their existing sheet dismissal.
     private let onCloseInline: (() -> Void)?
     private let compactPlanWorkoutSettings: Bool
+    private let planDayNavigation: ((Int) -> Void)?
+    private let planHasPreviousDay: Bool
+    private let planHasNextDay: Bool
     private let usesDirectTrainTogetherSetup: Bool
     /// Distinguishes an explicit Save/Cancel from an iOS sheet that vanished
     /// during backgrounding. Only the standalone scratch host supplies it.
@@ -5289,6 +5292,9 @@ struct WorkoutTemplateBuilderView: View {
         saveButtonTitle: String? = nil,
         onCloseInline: (() -> Void)? = nil,
         compactPlanWorkoutSettings: Bool = false,
+        planDayNavigation: ((Int) -> Void)? = nil,
+        planHasPreviousDay: Bool = false,
+        planHasNextDay: Bool = false,
         usesDirectTrainTogetherSetup: Bool = false,
         onCloseRequested: (() -> Void)? = nil,
         onDraftDiscarded: (() -> Void)? = nil,
@@ -5433,6 +5439,9 @@ struct WorkoutTemplateBuilderView: View {
         self.onQuickStartOptions = onQuickStartOptions
         self.onCloseInline = onCloseInline
         self.compactPlanWorkoutSettings = compactPlanWorkoutSettings
+        self.planDayNavigation = planDayNavigation
+        self.planHasPreviousDay = planHasPreviousDay
+        self.planHasNextDay = planHasNextDay
         self.usesDirectTrainTogetherSetup = usesDirectTrainTogetherSetup
         self.onCloseRequested = onCloseRequested
         self.onDraftDiscarded = onDraftDiscarded
@@ -13133,6 +13142,46 @@ struct WorkoutTemplateBuilderView: View {
         .accessibilityHint(tr("Save a reusable workout in your library", "Lagre en gjenbrukbar treningsøkt i biblioteket"))
     }
 
+    // The plan owns the day navigation. Use the identical save validation
+    // and callback; a failed save never changes the selected date.
+    private func navigatePlanDay(_ direction: Int) {
+        guard let planDayNavigation else { return }
+        if canSave {
+            saveWorkout(afterPlanSave: { planDayNavigation(direction) })
+        } else if blocks.isEmpty {
+            // An unplanned/rest date has no executable workout to save.
+            // Keep any unfinished settings in its date-specific draft.
+            persistWorkoutDraft()
+            planDayNavigation(direction)
+        } else {
+            actionNotice = tr("Complete the workout before changing day.", "Fullfør økten før du bytter dag.")
+        }
+    }
+
+    private var planDayNavigationBar: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 10) {
+                Button { navigatePlanDay(-1) } label: {
+                    Label(tr("Previous day", "Forrige dag"), systemImage: "arrow.left")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .disabled(!planHasPreviousDay)
+                Button { navigatePlanDay(1) } label: {
+                    Label(tr("Next day", "Neste dag"), systemImage: "arrow.right")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .disabled(!planHasNextDay)
+            }
+            Button { navigatePlanDay(0) } label: {
+                Label(tr("Go to summary", "Gå til sammendrag"), systemImage: "list.bullet.rectangle")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(studioAccent)
+        .buttonStyle(.bordered)
+    }
+
     private var saveBar: some View {
         VStack(spacing: 8) {
             if let actionNotice {
@@ -13193,6 +13242,9 @@ struct WorkoutTemplateBuilderView: View {
                         .opacity(canSave ? 1 : 0.48)
                 }
                 .disabled(!canSave || collaborationInviteSending)
+            }
+            if planDayNavigation != nil {
+                planDayNavigationBar
             }
         }
         .buttonStyle(.plain)
@@ -13701,7 +13753,7 @@ struct WorkoutTemplateBuilderView: View {
         return workout
     }
 
-    private func saveWorkout() {
+    private func saveWorkout(afterPlanSave: (() -> Void)? = nil) {
         actionNotice = nil
         let invitation = onInvitePlannedFriend != nil && inlineFriendPlan.hasFriends
             ? inlineFriendPlan : nil
@@ -13861,8 +13913,14 @@ struct WorkoutTemplateBuilderView: View {
         // Main sections are indexed when their session/template is committed
         // by AppSessionStore, not through a special button in this editor.
         draftFinished = true
+        pendingDraftCheckpoint?.cancel()
+        pendingDraftCheckpoint = nil
         UserDefaults.standard.removeObject(forKey: draftStorageKey)
-        closeWorkoutEditor()
+        if let afterPlanSave, onSaveToPlan != nil {
+            afterPlanSave()
+        } else {
+            closeWorkoutEditor()
+        }
     }
 
     private var resolvedWorkoutKind: WorkoutKind { activityProfile.workoutKind }
