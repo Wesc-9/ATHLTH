@@ -84,6 +84,7 @@ on:
       - release/v3.3.2
       - release/v3.3.3
       - release/v3.3.4
+      - release/v3.3.4
     paths:
       - Tests/**
       - UITests/**
@@ -113,7 +114,7 @@ permissions:
 
 jobs:
   build-smoke-app:
-    if: ${{ !((github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'f91a84cca28d9162f03d63b6ffa46e0b7f0f4fcd' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 retry after profile history observer fix') || (github.ref == 'refs/heads/release/v3.3.3' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '00cc1195d4c184898864bac04940cb3891fa53a2' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.3 build 170 without acceptance tests')) }}
+    if: ${{ !((github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'f91a84cca28d9162f03d63b6ffa46e0b7f0f4fcd' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 retry after profile history observer fix') || (github.ref == 'refs/heads/release/v3.3.3' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '00cc1195d4c184898864bac04940cb3891fa53a2' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.3 build 170 without acceptance tests')) && !(github.ref == 'refs/heads/release/v3.3.4' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'ee22576e28eef5aab472fc0097cd31c046dd68d7' && github.event.head_commit.message == 'Authorize one-time external TestFlight 3.3.4 build 171 with minimal tests') }}
     name: Build shared iPhone simulator app
     runs-on: xcode-27
     timeout-minutes: 180
@@ -171,7 +172,7 @@ jobs:
           # From 3.1.5 exercise the optimized app, not only Debug rendering.
           CONFIGURATION=Debug
           OPTIMIZATION=-Onone
-          if [ "$GITHUB_REF_NAME" = "release/v3.1.5" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.6" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.8" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.9" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.0" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.1" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.2" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.3" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.4" ] || [ "$GITHUB_REF_NAME" = "release/v3.3.0" ] || [ "$GITHUB_REF_NAME" = "release/v3.3.1" ] || [ "$GITHUB_REF_NAME" = "release/v3.3.2" ] || [ "$GITHUB_REF_NAME" = "release/v3.3.3" ]; then
+          if [ "$GITHUB_REF_NAME" = "release/v3.1.5" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.6" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.8" ] || [ "$GITHUB_REF_NAME" = "release/v3.1.9" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.0" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.1" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.2" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.3" ] || [ "$GITHUB_REF_NAME" = "release/v3.2.4" ] || [ "$GITHUB_REF_NAME" = "release/v3.3.0" ] || [ "$GITHUB_REF_NAME" = "release/v3.3.1" ] || [ "$GITHUB_REF_NAME" = "release/v3.3.2" ] || [ "$GITHUB_REF_NAME" = "release/v3.3.3" ] || [ "$GITHUB_REF_NAME" = "release/v3.3.4" ]; then
             CONFIGURATION=Release
             OPTIMIZATION=-O
           fi
@@ -240,7 +241,7 @@ jobs:
           retention-days: 3
 
   launch-smoke:
-    if: ${{ !((github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'f91a84cca28d9162f03d63b6ffa46e0b7f0f4fcd' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 retry after profile history observer fix') || (github.ref == 'refs/heads/release/v3.3.3' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '00cc1195d4c184898864bac04940cb3891fa53a2' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.3 build 170 without acceptance tests')) }}
+    if: ${{ !((github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'f91a84cca28d9162f03d63b6ffa46e0b7f0f4fcd' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 retry after profile history observer fix') || (github.ref == 'refs/heads/release/v3.3.3' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '00cc1195d4c184898864bac04940cb3891fa53a2' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.3 build 170 without acceptance tests')) && !(github.ref == 'refs/heads/release/v3.3.4' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'ee22576e28eef5aab472fc0097cd31c046dd68d7' && github.event.head_commit.message == 'Authorize one-time external TestFlight 3.3.4 build 171 with minimal tests') }}
     name: iPhone smoke (${{ matrix.size }})
     needs: build-smoke-app
     runs-on: xcode-27
