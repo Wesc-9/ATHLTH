@@ -66,9 +66,9 @@ enum AppleWatchWorkoutLaunchError: LocalizedError {
         case .watchWorkoutStatusUnconfirmed:
             return ATHLTHLocalization.choose(
                 english:
-                    "A workout was last reported active on Apple Watch, but ATHLTH cannot check it right now. Check the Watch, open ATHLTH there and try again. No new workout was started.",
+                    "ATHLTH could not verify that Apple Watch is ready for a new workout. Check the Watch and try again. No new workout was started.",
                 norwegian:
-                    "Apple Watch meldte sist at en økt var aktiv, men ATHLTH får ikke kontrollert status nå. Sjekk klokken, åpne ATHLTH på Watch og prøv igjen. Ingen ny økt ble startet."
+                    "ATHLTH fikk ikke bekreftet at Apple Watch er klar for en ny økt. Sjekk klokken og prøv igjen. Ingen ny økt ble startet."
             )
 
         case .watchLockedOrPasscodeRequired:
@@ -235,6 +235,33 @@ enum AppleWatchLinkVerificationPolicy {
         guard let lastVerifiedAt else { return false }
         let age = now.timeIntervalSince(lastVerifiedAt)
         return age >= 0 && age <= validFor
+    }
+}
+
+/// Retry only preflight queries and identity staging, never the HealthKit
+/// start itself. A brief WCSession transition must not abort an otherwise
+/// valid launch. Revalidate account/recording ownership around every await.
+@MainActor
+enum AppleWatchLaunchPreflightRetry {
+    static func confirm(
+        budget: Duration = .seconds(8),
+        pause: Duration = .milliseconds(250),
+        validate: () throws -> Void,
+        attempt: () async throws -> Bool
+    ) async throws -> Bool {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: budget)
+        while true {
+            try Task.checkCancellation()
+            try validate()
+            let confirmed = try await attempt()
+            try Task.checkCancellation()
+            try validate()
+            if confirmed { return true }
+            if clock.now >= deadline { return false }
+            try await Task.sleep(for: pause)
+            if clock.now >= deadline { return false }
+        }
     }
 }
 
@@ -502,12 +529,14 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
     /// An offline Watch retains the original iPhone fallback unless it last
     /// reported an active workout. No stale active flag is cleared by age.
     func checkWatchWorkoutActivity(
-        timeout: Duration = .seconds(3)
+        timeout: Duration = .seconds(3),
+        requireLiveReply: Bool = false
     ) async -> AppleWatchActivityStartPolicy.CheckResult {
         guard let session,
               session.activationState == .activated,
               session.isReachable
         else {
+            if requireLiveReply { return .unconfirmed }
             return AppleWatchActivityStartPolicy.resolve(
                 watchReachable: false,
                 cachedActive: hasActiveWatchWorkout,
@@ -568,16 +597,48 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         return activity.relayRequestID
     }
 
-    /// All recording entry points share the same fail-safe rule.
-    func requireNoActiveWatchWorkout(forNativeWatchLaunch: Bool = false) async throws {
-        // A waking Watch may need longer to answer. Keep the existing strict
-        // active/missing/stale reply policy and the usual iPhone/relay probe.
-        switch await checkWatchWorkoutActivity(timeout: forNativeWatchLaunch ? .seconds(5) : .seconds(3)) {
-        case .clear:
-            return
-        case .active:
-            throw AppleWatchWorkoutLaunchError.workoutAlreadyActive
-        case .unconfirmed:
+    /// All recording entry points share the same fail-safe rule. Only
+    /// Watch launches retry a transient probe; phone-only launch policy
+    /// and its existing offline fallback remain unchanged.
+    func requireNoActiveWatchWorkout(
+        forNativeWatchLaunch: Bool = false,
+        retryTransientFailure: Bool = false
+    ) async throws {
+        let timeout: Duration = forNativeWatchLaunch ? .seconds(5) : .seconds(3)
+        if !forNativeWatchLaunch && !retryTransientFailure {
+            switch await checkWatchWorkoutActivity(timeout: timeout) {
+            case .clear: return
+            case .active: throw AppleWatchWorkoutLaunchError.workoutAlreadyActive
+            case .unconfirmed: throw AppleWatchWorkoutLaunchError.watchWorkoutStatusUnconfirmed
+            }
+        }
+
+        let generation = launchAccountGeneration
+        var needsLiveActivityProof = false
+        let confirmed = try await AppleWatchLaunchPreflightRetry.confirm(
+            validate: {
+                guard generation == launchAccountGeneration else { throw CancellationError() }
+                guard !hasActiveIPhoneWorkout else {
+                    throw AppleWatchWorkoutLaunchError.workoutAlreadyActive
+                }
+            }
+        ) {
+            let result = await checkWatchWorkoutActivity(
+                timeout: timeout, requireLiveReply: needsLiveActivityProof
+            )
+            switch result {
+            case .active:
+                throw AppleWatchWorkoutLaunchError.workoutAlreadyActive
+            case .clear:
+                return true
+            case .unconfirmed:
+                // A subsequent reachability drop must not turn uncertainty
+                // into an offline "clear" without a fresh Watch reply.
+                needsLiveActivityProof = true
+                return false
+            }
+        }
+        guard confirmed else {
             throw AppleWatchWorkoutLaunchError.watchWorkoutStatusUnconfirmed
         }
     }
@@ -739,16 +800,18 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         }
         try requireCurrentLaunch()
 
-        if relayRequestID == nil {
-            guard await awaitNativeWorkoutLaunchReadiness() else {
-                throw AppleWatchWorkoutLaunchError.watchUnavailable
-            }
-        } else {
-            // iPad relay still needs its original synchronous identity handshake.
-            guard isReady else { throw AppleWatchWorkoutLaunchError.watchUnavailable }
+        // Both native and relayed starts may arrive while WCSession is
+        // activating. Pairing/installation still determines eligibility.
+        guard await awaitNativeWorkoutLaunchReadiness() else {
+            try requireCurrentLaunch()
+            throw AppleWatchWorkoutLaunchError.watchUnavailable
         }
         try requireCurrentLaunch()
-        try await requireNoActiveWatchWorkout(forNativeWatchLaunch: relayRequestID == nil)
+
+        try await requireNoActiveWatchWorkout(
+            forNativeWatchLaunch: relayRequestID == nil,
+            retryTransientFailure: true
+        )
         try requireCurrentLaunch()
         let admissionSeconds = ProcessInfo.processInfo.systemUptime - launchMeasurementStart
         NSLog("ATHLTH iPhone Watch start: admission ready %.2fs", admissionSeconds)
@@ -803,19 +866,24 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
 
         if let relayRequestID {
             try await stageRemoteLaunchIdentity(
-                requestID: relayRequestID, kind: kind
+                requestID: relayRequestID, kind: kind,
+                validate: requireCurrentLaunch
             )
         } else if isSports, kind == .other, let sportCategory,
                   let owner = currentATHLTHAccountID {
             try await stageRemoteLaunchIdentity(
                 requestID: UUID(), kind: kind,
-                sportCategory: sportCategory, sportOwnerID: owner
+                sportCategory: sportCategory, sportOwnerID: owner,
+                validate: requireCurrentLaunch
             )
         }
 
         // The relay acknowledgement above can suspend across an account
         // switch or cancellation. Revalidate immediately before HealthKit.
         try requireCurrentLaunch()
+        guard !hasActiveWatchWorkout else {
+            throw AppleWatchWorkoutLaunchError.workoutAlreadyActive
+        }
         do {
             let healthKitRequestStart = ProcessInfo.processInfo.systemUptime
             try await healthStore.startWatchApp(toHandle: configuration)
@@ -843,50 +911,51 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         }
     }
 
-    /// Only iPad-relayed launches require this synchronous handshake.
-    /// Never report a successful handoff when Watch did not store its ID.
+    /// Relay correlation and native sport metadata require an exact identity
+    /// acknowledgement. Stage the same ID on every attempt; the Watch only
+    /// stores it, and HealthKit is invoked once after successful preflight.
     private func stageRemoteLaunchIdentity(
         requestID: UUID, kind: WatchWorkoutKind,
-        sportCategory: ATHLTHSportCategory? = nil, sportOwnerID: UUID? = nil
+        sportCategory: ATHLTHSportCategory? = nil, sportOwnerID: UUID? = nil,
+        validate: () throws -> Void
     ) async throws {
-        guard let session,
-              session.activationState == .activated,
-              session.isReachable,
-              let data = try? JSONEncoder().encode(
-                WatchRemoteLaunchIdentity(
-                    requestID: requestID, kind: kind, issuedAt: Date(),
-                    sportCategory: sportCategory, sportOwnerID: sportOwnerID
-                )
-              )
-        else {
-            throw NSError(
-                domain: "ATHLTH.WatchRelay", code: 7,
-                userInfo: [NSLocalizedDescriptionKey:
-                    "Apple Watch must be reachable to confirm this remote start."]
-            )
-        }
+        let identity = WatchRemoteLaunchIdentity(
+            requestID: requestID, kind: kind, issuedAt: Date(),
+            sportCategory: sportCategory, sportOwnerID: sportOwnerID
+        )
+        let data = try JSONEncoder().encode(identity)
+        let staged = try await AppleWatchLaunchPreflightRetry.confirm(
+            validate: validate
+        ) {
+            guard let session,
+                  session.activationState == .activated,
+                  session.isPaired, session.isWatchAppInstalled,
+                  session.isReachable else { return false }
 
-        let staged: Bool = await withCheckedContinuation { continuation in
-            let gate = WatchRemoteLaunchIdentityAck(
-                expectedID: requestID, continuation: continuation
-            )
-            session.sendMessage([
-                WatchTransferMetadataKey.kind:
-                    WatchTransferKind.workoutRemoteLaunchIdentity.rawValue,
-                WatchTransferMetadataKey.payload: data,
-                WatchTransferMetadataKey.sentAt: Date().timeIntervalSince1970
-            ], replyHandler: { gate.reply($0) },
-               errorHandler: { gate.failed($0) })
-            Task {
-                try? await Task.sleep(for: .seconds(3))
-                gate.complete(false)
+            return await withCheckedContinuation { continuation in
+                let gate = WatchRemoteLaunchIdentityAck(
+                    expectedID: requestID, continuation: continuation
+                )
+                session.sendMessage([
+                    WatchTransferMetadataKey.kind:
+                        WatchTransferKind.workoutRemoteLaunchIdentity.rawValue,
+                    WatchTransferMetadataKey.payload: data,
+                    WatchTransferMetadataKey.sentAt: Date().timeIntervalSince1970
+                ], replyHandler: { gate.reply($0) },
+                   errorHandler: { gate.failed($0) })
+                Task {
+                    try? await Task.sleep(for: .seconds(3))
+                    gate.complete(false)
+                }
             }
         }
         guard staged else {
             throw NSError(
                 domain: "ATHLTH.WatchRelay", code: 8,
-                userInfo: [NSLocalizedDescriptionKey:
-                    "Apple Watch did not confirm the remote workout identity."]
+                userInfo: [NSLocalizedDescriptionKey: ATHLTHLocalization.choose(
+                    english: "ATHLTH could not confirm the workout on Apple Watch. Check the Watch and try again. No new workout was started.",
+                    norwegian: "ATHLTH fikk ikke bekreftet økten på Apple Watch. Sjekk klokken og prøv igjen. Ingen ny økt ble startet."
+                )]
             )
         }
     }
