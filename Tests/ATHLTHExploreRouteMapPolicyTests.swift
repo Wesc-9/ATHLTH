@@ -5,6 +5,52 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHExploreRouteMapPolicyTests: XCTestCase {
+    func testBrowseKindPrioritizesOwnershipAndSavedStatus() {
+        typealias Kind = ATHLTHExploreRouteMapPolicy.BrowseKind
+        XCTAssertEqual(Kind.resolve(isMine: true, isSaved: true, isPublicTrail: true), .owned)
+        XCTAssertEqual(Kind.resolve(isMine: false, isSaved: true, isPublicTrail: true), .saved)
+        XCTAssertEqual(Kind.resolve(isMine: false, isSaved: false, isPublicTrail: true), .publicTrail)
+        XCTAssertEqual(Kind.resolve(isMine: false, isSaved: false, isPublicTrail: false), .community)
+    }
+
+    func testBrowseMarkersFavorOwnedRoutesAndKeepLabelsFromRepeating() {
+        typealias Policy = ATHLTHExploreRouteMapPolicy
+        let trail = UUID(), own = UUID(), saved = UUID(), other = UUID()
+        let candidates: [Policy.BrowseMarker] = [
+            .init(id: trail, title: "Turrute", point: CGPoint(x: 93, y: 100), kind: .publicTrail),
+            .init(id: own, title: "Turrute", point: CGPoint(x: 100, y: 100), kind: .owned),
+            .init(id: saved, title: "  TURRUTE  ", point: CGPoint(x: 280, y: 100), kind: .saved),
+            .init(id: other, title: "Skogstur", point: CGPoint(x: 100, y: 240), kind: .publicTrail)
+        ]
+        let center = CLLocationCoordinate2D(latitude: 59.4, longitude: 9.1)
+        let viewport = CGSize(width: 390, height: 700)
+        let close = Policy.browseMarkerLayout(candidates, region: MKCoordinateRegion(center: center,
+            span: MKCoordinateSpan(latitudeDelta: 0.02, longitudeDelta: 0.04)), viewport: viewport)
+        XCTAssertEqual(close.markerIDs, [own, saved, other])
+        XCTAssertEqual(close.labelIDs, [own, other])
+        let wide = Policy.browseMarkerLayout(candidates, region: MKCoordinateRegion(center: center,
+            span: MKCoordinateSpan(latitudeDelta: 0.14, longitudeDelta: 0.20)), viewport: viewport)
+        XCTAssertTrue(wide.labelIDs.isEmpty)
+        XCTAssertEqual(wide.markerIDs, close.markerIDs)
+    }
+
+    func testBrowseMarkersAvoidFacilityIconsAndOffscreenLabels() {
+        typealias Policy = ATHLTHExploreRouteMapPolicy
+        let blocked = UUID(), edge = UUID(), clear = UUID()
+        let candidates: [Policy.BrowseMarker] = [
+            .init(id: blocked, title: "Blocked", point: CGPoint(x: 100, y: 100), kind: .saved),
+            .init(id: edge, title: "Long route name", point: CGPoint(x: 4, y: 100), kind: .publicTrail),
+            .init(id: clear, title: "Quiet route", point: CGPoint(x: 220, y: 200), kind: .community)
+        ]
+        let layout = Policy.browseMarkerLayout(candidates, region: MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: 59.4, longitude: 9.1),
+            span: MKCoordinateSpan(latitudeDelta: 0.02, longitudeDelta: 0.04)),
+            viewport: CGSize(width: 390, height: 700),
+            reserved: [CGRect(x: 88, y: 88, width: 24, height: 24)])
+        XCTAssertEqual(layout.markerIDs, [edge, clear])
+        XCTAssertEqual(layout.labelIDs, [clear])
+    }
+
     func testBrowseControlsYieldToEverySelectionPreview() {
         XCTAssertTrue(ATHLTHExploreRouteMapPolicy.showsBrowseControls(
             hasRoute: false, hasEvent: false, hasPublicWorkout: false))

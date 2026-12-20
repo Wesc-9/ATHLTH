@@ -13,6 +13,92 @@ enum ATHLTHExploreRouteMapPolicy {
         !hasRoute && !hasEvent && !hasPublicWorkout
     }
 
+    /// The same category drives route strokes, symbols and collision priority.
+    enum BrowseKind: Int, Equatable {
+        case owned = 0, saved, community, publicTrail
+
+        static func resolve(isMine: Bool, isSaved: Bool, isPublicTrail: Bool) -> Self {
+            if isMine { return .owned }
+            if isSaved { return .saved }
+            return isPublicTrail ? .publicTrail : .community
+        }
+    }
+
+    struct BrowseMarker {
+        let id: UUID
+        let title: String
+        let point: CGPoint
+        let kind: BrowseKind
+    }
+
+    struct BrowseMarkerLayout: Equatable {
+        var markerIDs: Set<UUID> = []
+        var labelIDs: Set<UUID> = []
+    }
+
+    /// Screen-space decluttering is applied only to already loaded routes.
+    /// Never remove their polylines, exact identities or library entries.
+    static func browseMarkerLayout(
+        _ candidates: [BrowseMarker],
+        region: MKCoordinateRegion?,
+        viewport: CGSize,
+        reserved: [CGRect] = []
+    ) -> BrowseMarkerLayout {
+        let latitude = region?.span.latitudeDelta ?? .infinity
+        let longitude = region?.span.longitudeDelta ?? .infinity
+        let detailed = latitude > 0 && longitude > 0 && latitude <= 0.035 && longitude <= 0.075
+        let neighborhood = latitude > 0 && longitude > 0 && latitude <= 0.09 && longitude <= 0.17
+        let markerSpacing: CGFloat = detailed ? 32 : 39
+        let labelBudget = detailed ? 12 : neighborhood ? 4 : 0
+        let usableViewport = viewport.width.isFinite && viewport.height.isFinite &&
+            viewport.width > 0 && viewport.height > 0
+        let viewportRect = CGRect(origin: .zero, size: viewport)
+        let prioritized = candidates.enumerated().sorted {
+            if $0.element.kind != $1.element.kind {
+                return $0.element.kind.rawValue < $1.element.kind.rawValue
+            }
+            return $0.offset < $1.offset
+        }.map { $0.element }
+
+        var accepted: [BrowseMarker] = []
+        var result = BrowseMarkerLayout()
+        for candidate in prioritized {
+            let point = candidate.point
+            guard point.x.isFinite, point.y.isFinite,
+                  !result.markerIDs.contains(candidate.id),
+                  !usableViewport || viewportRect.insetBy(dx: -12, dy: -12).contains(point),
+                  !reserved.contains(where: { $0.insetBy(dx: -6, dy: -6).contains(point) }),
+                  !accepted.contains(where: { hypot($0.point.x - point.x, $0.point.y - point.y) < markerSpacing })
+            else { continue }
+            accepted.append(candidate)
+            result.markerIDs.insert(candidate.id)
+        }
+
+        guard labelBudget > 0 else { return result }
+        let iconRects = accepted.map {
+            CGRect(x: $0.point.x - 12, y: $0.point.y - 12, width: 24, height: 24)
+        }
+        var names = Set<String>()
+        var labelRects: [CGRect] = []
+        for marker in accepted {
+            guard result.labelIDs.count < labelBudget else { break }
+            let normalized = marker.title.split(whereSeparator: { $0.isWhitespace })
+                .joined(separator: " ").lowercased()
+            guard !normalized.isEmpty, !names.contains(normalized) else { continue }
+            let width = min(134, max(30, CGFloat(marker.title.count) * 5.8 + 12))
+            let rect = CGRect(x: marker.point.x - width / 2, y: marker.point.y + 14,
+                              width: width, height: 16)
+            guard !usableViewport || viewportRect.contains(rect),
+                  !(iconRects + reserved).contains(where: { $0.intersects(rect) }),
+                  !labelRects.contains(where: { $0.insetBy(dx: -5, dy: -3).intersects(rect) })
+            else { continue }
+            names.insert(normalized)
+            labelRects.append(rect)
+            result.labelIDs.insert(marker.id)
+        }
+        return result
+    }
+
     struct Candidate {
         let id: UUID
         let points: [CLLocationCoordinate2D]

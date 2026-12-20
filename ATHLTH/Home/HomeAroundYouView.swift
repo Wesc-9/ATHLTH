@@ -157,6 +157,9 @@ private struct AroundYouRouteItem: Identifiable {
     let centerCoordinate: CLLocationCoordinate2D?
     let renderCoordinates: [CLLocationCoordinate2D]
     let renderBounds: (south: Double, north: Double, west: Double, east: Double)?
+    var browseKind: ATHLTHExploreRouteMapPolicy.BrowseKind {
+        .resolve(isMine: isMine, isSaved: isSaved, isPublicTrail: isPublicTrail)
+    }
 
     init(
         id: UUID,
@@ -666,7 +669,6 @@ struct AroundYouExploreView: View {
     @State private var showHeatmap = false
     @State private var routeFocusRequest = UUID()
     @State private var routePreviewSize: CGSize = .zero
-    @State private var mapControlsHeight: CGFloat = 0
     @State private var showAdvancedFilters = false
     @State private var pendingCreatedRoute: TrainingRoute?
 
@@ -841,6 +843,10 @@ struct AroundYouExploreView: View {
                 let projectedFacilities = projectedFacilityLayout(using: proxy)
                 let displayFacilities = projectedFacilities.map(\.facility)
                 let facilityLabels = facilityLabelIDs(projectedFacilities)
+                let browseRoutes = (filter == .all || filter == .routes) && !shouldClusterMapRoutes
+                    ? mapVisibleRoutes : []
+                let routeLayout = projectedRouteLayout(browseRoutes, using: proxy,
+                    facilities: projectedFacilities, facilityLabels: facilityLabels)
                 Map(position: $mapPosition) {
                     if locationStore.canShowUserLocation {
                         if selectedRoute == nil,
@@ -908,17 +914,19 @@ struct AroundYouExploreView: View {
                                                     .monospacedDigit()
                                             }
                                         }
-                                        .font(.caption.weight(.bold))
+                                        .font(.caption.weight(.semibold))
                                         .foregroundStyle(ATHLTHTheme.primaryText)
-                                        .padding(.horizontal, 10)
-                                        .frame(height: 34)
+                                        .padding(.horizontal, 8)
+                                        .frame(height: 28)
                                         .background(.regularMaterial, in: Capsule())
                                         .overlay {
                                             Capsule().stroke(
-                                                ATHLTHTheme.vitality.opacity(0.8),
-                                                lineWidth: 1.5
+                                                Color.white.opacity(0.8),
+                                                lineWidth: 0.8
                                             )
                                         }
+                                        .frame(minWidth: 44, minHeight: 44)
+                                        .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel(
@@ -928,82 +936,15 @@ struct AroundYouExploreView: View {
                                 .annotationTitles(.hidden)
                             }
                         } else {
-                            ForEach(mapVisibleRoutes.filter { $0.id != selectedRoute?.id }) { route in
-                                let isDimmed = selectedRoute != nil
-                                MapPolyline(coordinates: route.renderCoordinates)
-                                    .stroke(
-                                        isDimmed ? Color.secondary.opacity(0.24)
-                                            : route.isMine ? ATHLTHTheme.premiumGold
-                                            : route.isSaved ? ATHLTHTheme.accentDeep
-                                            : route.isPublicTrail ? ATHLTHTheme.vitality
-                                            : ATHLTHTheme.accent,
-                                        style: StrokeStyle(
-                                            lineWidth: backgroundRouteWidth(isDimmed ? 2.5 :
-                                                route.isMine ? 5 : route.isSaved ? 4.6 :
-                                                route.isPublicTrail ? 4 : 3.8),
-                                            lineCap: .round, lineJoin: .round
-                                        )
-                                    )
-                                if let center = route.centerCoordinate {
-                                    Annotation(
-                                        route.title,
-                                        coordinate: center
-                                    ) {
-                                        Button {
-                                            selectRoute(
-                                                route.trainingRoute
-                                            )
-                                        } label: {
-                                            Image(
-                                                systemName:
-                                                    route.isSaved && !route.isMine
-                                                            ? "bookmark.circle.fill"
-                                                            : "figure.run.circle"
-                                            )
-                                            .font(
-                                                .title3
-                                            )
-                                            .foregroundStyle(
-                                                route.isMine
-                                                    ? ATHLTHTheme.premiumGold
-                                                    : route.isSaved
-                                                        ? ATHLTHTheme.accentDeep
-                                                        : route.isPublicTrail
-                                                            ? ATHLTHTheme.vitality
-                                                            : ATHLTHTheme.accentDeep
-                                            )
-                                            .background(
-                                                .white,
-                                                in: Circle()
-                                            )
-                                            .shadow(
-                                                color: .black.opacity(
-                                                    0.08
-                                                ),
-                                                radius:
-                                                    3,
-                                                y: 2
-                                            )
-                                        }
-                                        .buttonStyle(.plain)
-                                        .opacity(isDimmed ? 0.34 : 1)
-                                        .accessibilityLabel(
-                                            ATHLTHLocalization.format(
-                                                english: "Preview %@",
-                                                norwegian: "Forhåndsvis %@",
-                                                route.title
-                                            )
-                                        )
-                                    }
-                                }
-                            }
+                            browseRouteMapContent(browseRoutes, layout: routeLayout)
                             selectedRouteMapContent
                         }
                     }
 
-                    eventMapAnnotations
-
-                    publicWorkoutMapAnnotations
+                    if selectedRoute == nil {
+                        eventMapAnnotations
+                        publicWorkoutMapAnnotations
+                    }
 
                     ForEach(displayFacilities) { facility in
                         Annotation("", coordinate: facility.item.placemark.coordinate, anchor: .center) {
@@ -1081,7 +1022,7 @@ struct AroundYouExploreView: View {
                         (facilityLabels.contains($0.facility.id) && abs($0.point.x - point.x) <= 47 &&
                          point.y >= $0.point.y - 25 && point.y <= $0.point.y - 8)
                     }) { return }
-                    guard filter == .all || filter == .routes else { return }
+                    guard (filter == .all || filter == .routes), !shouldClusterMapRoutes else { return }
 
                     // Convert 16 screen points to actual map meters at
                     // this zoom level. Never use the old fixed 240 m radius.
@@ -1099,9 +1040,10 @@ struct AroundYouExploreView: View {
 
                     // Explicit map pins keep their exact route identities
                     // even if MapKit also dispatches the parent tap gesture.
-                    let pinned = mapVisibleRoutes.compactMap { route
+                    let pinned = browseRoutes.compactMap { route
                         -> (AroundYouRouteItem, Double)? in
-                        guard let center = route.centerCoordinate else {
+                        guard routeLayout.markerIDs.contains(route.id),
+                              let center = route.centerCoordinate else {
                             return nil
                         }
                         let meters = CLLocation(
@@ -1183,24 +1125,18 @@ struct AroundYouExploreView: View {
 
             // Studio retains its wide-map search alignment. On iPhone
             // the browsing controls live together above the bottom dock.
-            if embeddedInStudio {
-                exploreFloatingControls
-                    .frame(maxWidth: ATHLTHExploreStudioLayoutPolicy.controlsWidth(width: studioMapWidth) ?? .infinity)
-                    .padding(.trailing, !studioWideMap ? 44 : 0)
-                    .padding(.top, 10)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                        let rounded = ceil(height / 8) * 8
-                        if mapControlsHeight != rounded { mapControlsHeight = rounded }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .allowsHitTesting(true)
-            }
-
             if ATHLTHExploreRouteMapPolicy.showsBrowseControls(
                 hasRoute: selectedRoute != nil,
                 hasEvent: selectedEvent != nil,
                 hasPublicWorkout: selectedPublicWorkout != nil
             ) {
+                if embeddedInStudio {
+                    exploreFloatingControls
+                        .frame(maxWidth: ATHLTHExploreStudioLayoutPolicy.controlsWidth(width: studioMapWidth) ?? .infinity)
+                        .padding(.trailing, !studioWideMap ? 44 : 0)
+                        .padding(.top, 10)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                }
                 exploreMapQuickActions
                     .frame(
                         maxWidth: .infinity,
@@ -2122,6 +2058,34 @@ struct AroundYouExploreView: View {
                 .stroke(.white.opacity(0.75), lineWidth: 1)
         }
         .shadow(color: .black.opacity(0.12), radius: 14, y: 7)
+    }
+
+    @MapContentBuilder
+    private func browseRouteMapContent(
+        _ routes: [AroundYouRouteItem],
+        layout: ATHLTHExploreRouteMapPolicy.BrowseMarkerLayout
+    ) -> some MapContent {
+        ForEach(routes.filter { $0.id != selectedRoute?.id }) { route in
+            let dimmed = selectedRoute != nil
+            let kind = route.browseKind
+            MapPolyline(coordinates: route.renderCoordinates)
+                .stroke(dimmed ? Color.secondary.opacity(0.20) : kind.browseColor,
+                    style: StrokeStyle(lineWidth: backgroundRouteWidth(dimmed ? 2 : kind.browseLineWidth),
+                                       lineCap: .round, lineJoin: .round))
+            if layout.markerIDs.contains(route.id), let center = route.centerCoordinate {
+                Annotation("", coordinate: center, anchor: .center) {
+                    Button { selectRoute(route.trainingRoute) } label: {
+                        ExploreRouteBrowseMarker(kind: kind, title: route.title,
+                            showsLabel: layout.labelIDs.contains(route.id), satellite: mapLayer == .satellite)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(ATHLTHLocalization.format(
+                        english: "Preview %@", norwegian: "Forhåndsvis %@", route.title))
+                    .accessibilityHint(kind.browseTitle)
+                }
+                .annotationTitles(.hidden)
+            }
+        }
     }
 
     // A dedicated overlay, independent of the background route ForEach.
@@ -3756,7 +3720,7 @@ struct AroundYouExploreView: View {
 
     private var selectedRouteFocusKey: String {
         guard let route = selectedRoute else { return "none" }
-        return "\(route.id)|\(routeFocusRequest)|\(isActive)|\(Int(studioMapWidth))|\(Int(studioMapHeight))|\(routePreviewSize.width)|\(routePreviewSize.height)|\(mapControlsHeight)"
+        return "\(route.id)|\(routeFocusRequest)|\(isActive)|\(Int(studioMapWidth))|\(Int(studioMapHeight))|\(routePreviewSize.width)|\(routePreviewSize.height)"
     }
 
     private func focusSelectedRouteInViewport() {
@@ -3765,9 +3729,8 @@ struct AroundYouExploreView: View {
         // The wide iPad places the card on the left; use the available
         // space to its right. On iPhone use the map above the card.
         let sideBySide = studioWideMap && studioMapWidth - routePreviewSize.width >= 180
-        // Browsing controls are hidden while a phone route preview is open,
-        // so fit the route into the actual space above its preview.
-        let top = embeddedInStudio ? max(64, mapControlsHeight) + 8 : 22
+        // Both phone and Studio hide browsing controls in selection mode.
+        let top: CGFloat = embeddedInStudio ? 28 : 22
         guard let rect = ATHLTHExploreRouteMapPolicy.focusRect(
             points: route.coordinates.map(\.coordinate),
             viewport: CGSize(width: studioMapWidth, height: studioMapHeight),
@@ -4303,6 +4266,32 @@ struct AroundYouExploreView: View {
     private struct ProjectedFacility {
         let facility: ExploreFacilityPin
         let point: CGPoint
+    }
+
+    private func projectedRouteLayout(
+        _ routes: [AroundYouRouteItem], using proxy: MapProxy,
+        facilities: [ProjectedFacility], facilityLabels: Set<String>
+    ) -> ATHLTHExploreRouteMapPolicy.BrowseMarkerLayout {
+        guard selectedRoute == nil else { return .init() }
+        let candidates = routes.compactMap { route -> ATHLTHExploreRouteMapPolicy.BrowseMarker? in
+            guard let coordinate = route.centerCoordinate,
+                  let point = proxy.convert(coordinate, to: .local) else { return nil }
+            return .init(id: route.id, title: route.title, point: point, kind: route.browseKind)
+        }
+        // MapReader may not have a projection until the first layout.
+        guard !candidates.isEmpty else {
+            return .init(markerIDs: Set(routes.filter { $0.centerCoordinate != nil }.map(\.id)))
+        }
+        let reserved = facilities.flatMap { item -> [CGRect] in
+            let icon = CGRect(x: item.point.x - 12, y: item.point.y - 12, width: 24, height: 24)
+            if facilityLabels.contains(item.facility.id) {
+                return [icon, CGRect(x: item.point.x - 47, y: item.point.y - 25, width: 94, height: 14)]
+            }
+            return [icon]
+        }
+        return ATHLTHExploreRouteMapPolicy.browseMarkerLayout(
+            candidates, region: visibleRegion,
+            viewport: CGSize(width: studioMapWidth, height: studioMapHeight), reserved: reserved)
     }
 
     private func projectedFacilityLayout(using proxy: MapProxy) -> [ProjectedFacility] {
@@ -5181,6 +5170,81 @@ private struct ExploreRoutePreviewSizeControl: View {
         withAnimation(.easeInOut(duration: 0.22)) {
             level = ExploreRoutePreviewLevel(rawValue: next) ?? .standard
         }
+    }
+}
+
+private extension ATHLTHExploreRouteMapPolicy.BrowseKind {
+    var browseColor: Color {
+        switch self {
+        case .owned: Color(red: 0.60, green: 0.39, blue: 0.13)
+        case .saved: Color(red: 0.12, green: 0.20, blue: 0.29)
+        case .community: Color(red: 0.31, green: 0.42, blue: 0.55)
+        case .publicTrail: Color(red: 0.24, green: 0.43, blue: 0.38)
+        }
+    }
+
+    var browseLineWidth: CGFloat {
+        switch self {
+        case .owned: 4.2
+        case .saved: 3.8
+        case .community: 2.8
+        case .publicTrail: 2.4
+        }
+    }
+
+    var browseSymbol: String {
+        switch self {
+        case .owned: "person.fill"
+        case .saved: "bookmark.fill"
+        case .community: "figure.run"
+        case .publicTrail: "figure.hiking"
+        }
+    }
+
+    var browseTitle: String {
+        switch self {
+        case .owned: ATHLTHLocalization.choose(english: "Your route", norwegian: "Din rute")
+        case .saved: ATHLTHLocalization.choose(english: "Saved route", norwegian: "Lagret rute")
+        case .community: ATHLTHLocalization.choose(english: "Community route", norwegian: "Fellesskapsrute")
+        case .publicTrail: ATHLTHLocalization.choose(english: "Public trail", norwegian: "Offentlig turrute")
+        }
+    }
+}
+
+private struct ExploreRouteBrowseMarker: View {
+    let kind: ATHLTHExploreRouteMapPolicy.BrowseKind
+    let title: String
+    let showsLabel: Bool
+    let satellite: Bool
+
+    private var emphasized: Bool { kind == .owned || kind == .saved }
+
+    var body: some View {
+        VStack(spacing: 2) {
+            Color.clear.frame(width: 1, height: 16)
+            Image(systemName: kind.browseSymbol)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(emphasized ? Color.white : kind.browseColor)
+                .frame(width: 22, height: 22)
+                .background(emphasized ? kind.browseColor : Color.white.opacity(0.96), in: Circle())
+                .overlay { Circle().stroke(emphasized ? Color.white : kind.browseColor.opacity(0.72), lineWidth: 1) }
+                .shadow(color: .black.opacity(0.10), radius: 2, y: 1)
+            if showsLabel {
+                Text(title)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(satellite ? Color.white : Color.black.opacity(0.82))
+                    .lineLimit(1)
+                    .padding(.horizontal, 4)
+                    .frame(maxWidth: 134)
+                    .frame(height: 16)
+                    .background(satellite ? Color.black.opacity(0.65) : Color.white.opacity(0.88), in: Capsule())
+            } else {
+                Color.clear.frame(width: 1, height: 16)
+            }
+        }
+        .frame(minWidth: 44, minHeight: 44)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
     }
 }
 
