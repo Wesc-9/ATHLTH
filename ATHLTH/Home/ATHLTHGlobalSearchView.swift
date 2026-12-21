@@ -472,7 +472,14 @@ struct ATHLTHGlobalSearchView: View {
                                     quickSelection = hit
                                 } label: {
                                     HStack(spacing: 8) {
-                                        Image(systemName: hit.icon).foregroundStyle(searchWarmAccent).frame(width: 21)
+                                        // Wide symbols (such as person.3) must fit inside
+                                        // the same icon column, not overflow its leading edge.
+                                        Image(systemName: hit.icon)
+                                            .resizable()
+                                            .scaledToFit()
+                                            .frame(width: 26, height: 20)
+                                            .foregroundStyle(searchWarmAccent)
+                                            .frame(width: 32, height: 28)
                                             .accessibilityHidden(true)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(hit.title).font(.subheadline.weight(.medium)).lineLimit(2)
@@ -481,7 +488,8 @@ struct ATHLTHGlobalSearchView: View {
                                         Spacer(minLength: 0)
                                         Image(systemName: "chevron.right").font(.caption2).accessibilityHidden(true)
                                     }
-                                    .frame(minHeight: 44)
+                                    .padding(.horizontal, 4)
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                     .contentShape(Rectangle())
                                 }.buttonStyle(.plain).foregroundStyle(searchGraphite)
                             }
