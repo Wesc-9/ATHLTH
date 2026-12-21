@@ -1147,7 +1147,7 @@ private struct ATHLTHRootLiveWorkoutPills: View {
             ATHLTHMinimizedWorkoutReturnPill(
                 title: workoutMirroring.backgroundFinishWorkoutID == workout.id
                     ? ATHLTHLocalization.choose(english: "Saving workout", norwegian: "Lagrer økten")
-                    : ATHLTHLocalization.choose(english: "View workout status", norwegian: "Se øktstatus"),
+                    : ATHLTHLocalization.choose(english: "Return to workout", norwegian: "Gå tilbake til økten"),
                 systemImage: "dumbbell.fill",
                 showsBrandMark: true,
                 translucent: true
@@ -1170,7 +1170,7 @@ private struct ATHLTHRootLiveWorkoutPills: View {
                         (workoutMirroring.backgroundFinishWorkoutID != nil &&
                          workoutMirroring.backgroundFinishWorkoutID == workoutMirroring.snapshot?.universalWorkoutID))
                     ? ATHLTHLocalization.choose(english: "Saving workout", norwegian: "Lagrer økten")
-                    : ATHLTHLocalization.choose(english: "View workout status", norwegian: "Se øktstatus"),
+                    : ATHLTHLocalization.choose(english: "Return to workout", norwegian: "Gå tilbake til økten"),
                 systemImage: "applewatch",
                 showsBrandMark: true,
                 translucent: true

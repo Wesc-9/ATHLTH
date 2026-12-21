@@ -14,9 +14,19 @@ struct ATHLTHMinimizedWorkoutReturnPill: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 if showsBrandMark {
-                    ATHLTHMarkShape()
-                        .fill(ATHLTHTheme.primaryText)
-                        .frame(width: 25, height: 25)
+                    ATHLTHTheme.primaryText
+                        .frame(width: 29, height: 23)
+                        .mask {
+                            // The original master is black artwork on white.
+                            // Invert the luminance for a transparent, theme-aware mark.
+                            Image("ATHLTHOfficialBrandMaster")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 36, height: 36)
+                                .colorInvert()
+                                .luminanceToAlpha()
+                                .frame(width: 29, height: 23)
+                        }
                         .accessibilityHidden(true)
                 } else {
                 Image(systemName: systemImage)
