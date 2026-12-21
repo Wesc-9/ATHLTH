@@ -111,108 +111,173 @@ struct ActiveStrengthWorkoutView: View {
     @State private var showingTrainingPlacePicker = false
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if let workout = presentedCompletedWorkout {
-                    strengthResultCard(workout, awaitingWatch: false)
-                } else if let workout = strength.activeWorkout {
-                    if finishInProgress && workout.captureDevice == .appleWatch {
-                        awaitingWatchFinishPreview(workout)
-                    } else if activeSummaryWorkoutID == workout.id && workout.captureDevice == .iPhone {
-                        phoneActiveStrengthSummary(workout)
-                    } else if strength.isManuallyPaused {
-                        ScrollView {
-                            ATHLTHUnifiedCard {
-                                VStack(alignment: .leading, spacing: 12) {
-                                    Label(ATHLTHLocalization.choose(english: "Workout paused", norwegian: "Økten er pauset"),
-                                          systemImage: "pause.fill")
-                                        .font(.headline)
-                                        .foregroundStyle(ATHLTHTrainDesign.bronze)
-                                    Text(ATHLTHWorkoutSummaryEngine.durationText(strength.elapsedSessionSeconds(for: workout)))
-                                        .font(.system(size: 44, weight: .semibold, design: .rounded))
-                                        .monospacedDigit()
-                                    Text(ATHLTHLocalization.choose(english: "Workout time is stopped", norwegian: "Total økttid er stoppet"))
-                                        .font(.subheadline)
-                                        .foregroundStyle(ATHLTHTrainDesign.secondary)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            .padding(16)
-                        }
-                    } else if workout.exercises.isEmpty {
-                        ScrollView {
-                            VStack(spacing: 18) {
-                                TrainTogetherStatusStrip()
-                                if !usesSimplePresentation(workout) {
-                                    addExerciseCard(workout)
-                                } else {
-                                    simpleFreeStrengthCard(workout: workout)
-                                }
-                                recordingStatusCard(workout)
-                            }
-                            .padding()
-                        }
-                    } else if let exercise =
-                                strength
-                                    .currentExercise {
-                        ScrollView {
-                            VStack(spacing: 12) {
-                                TrainTogetherStatusStrip()
-                                focusedStrengthContent(workout: workout, exercise: exercise)
-                            }
-                            .frame(maxWidth: 720)
-                            .frame(maxWidth: .infinity)
-                            .padding(
-                                .horizontal,
-                                16
-                            )
-                            .padding(.top, 12)
-                            .padding(
-                                .bottom,
-                                36
-                            )
-                        }
-                        .scrollIndicators(.hidden)
-                    } else {
-                        ContentUnavailableView(
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "Workout is ready",
-                                norwegian:
-                                    "Økten er klar"
-                            ),
-                            systemImage:
-                                "checkmark.circle",
-                            description: Text(
-                                ATHLTHLocalization.choose(
-                                    english:
-                                        "Finish the workout when you are done.",
-                                    norwegian:
-                                        "Avslutt økten når du er ferdig."
-                                )
-                            )
-                        )
+        workoutAppearanceContent()
+    }
+
+    // Build each branch independently. The release crash occurred while
+    // instantiating the nested SwiftUI types for this conditional and its
+    // long presentation chain on the main thread.
+    @inline(never)
+    private func workoutScreenContent() -> AnyView {
+        if let workout = presentedCompletedWorkout {
+            return completedStrengthContent(workout)
+        }
+        guard let workout = strength.activeWorkout else {
+            return noActiveStrengthContent()
+        }
+        if finishInProgress && workout.captureDevice == .appleWatch {
+            return pendingWatchStrengthContent(workout)
+        }
+        if activeSummaryWorkoutID == workout.id && workout.captureDevice == .iPhone {
+            return phoneStrengthSummaryContent(workout)
+        }
+        if strength.isManuallyPaused {
+            return pausedStrengthContent(workout)
+        }
+        if workout.exercises.isEmpty {
+            return emptyStrengthContent(workout)
+        }
+        if let exercise = strength.currentExercise {
+            return focusedStrengthScreen(workout, exercise: exercise)
+        }
+        return readyStrengthContent()
+    }
+
+    @inline(never)
+    private func completedStrengthContent(_ workout: StrengthWorkoutLog) -> AnyView {
+        AnyView(strengthResultCard(workout, awaitingWatch: false))
+    }
+
+    @inline(never)
+    private func pendingWatchStrengthContent(_ workout: StrengthWorkoutLog) -> AnyView {
+        AnyView(awaitingWatchFinishPreview(workout))
+    }
+
+    @inline(never)
+    private func phoneStrengthSummaryContent(_ workout: StrengthWorkoutLog) -> AnyView {
+        AnyView(phoneActiveStrengthSummary(workout))
+    }
+
+    @inline(never)
+    private func pausedStrengthContent(_ workout: StrengthWorkoutLog) -> AnyView {
+        AnyView(
+            ScrollView {
+                ATHLTHUnifiedCard {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label(ATHLTHLocalization.choose(english: "Workout paused", norwegian: "Økten er pauset"),
+                              systemImage: "pause.fill")
+                            .font(.headline)
+                            .foregroundStyle(ATHLTHTrainDesign.bronze)
+                        Text(ATHLTHWorkoutSummaryEngine.durationText(strength.elapsedSessionSeconds(for: workout)))
+                            .font(.system(size: 44, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                        Text(ATHLTHLocalization.choose(english: "Workout time is stopped", norwegian: "Total økttid er stoppet"))
+                            .font(.subheadline)
+                            .foregroundStyle(ATHLTHTrainDesign.secondary)
                     }
-                } else {
-                    ContentUnavailableView(
-                        ATHLTHLocalization.choose(
-                            english:
-                                "No active strength workout",
-                            norwegian:
-                                "Ingen aktiv styrkeøkt"
-                        ),
-                        systemImage: "dumbbell",
-                        description: Text(
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "Start a strength session from Train.",
-                                norwegian:
-                                    "Start en styrkeøkt fra Trening."
-                            )
-                        )
-                    )
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .padding(16)
             }
+        )
+    }
+
+    @inline(never)
+    private func emptyStrengthContent(_ workout: StrengthWorkoutLog) -> AnyView {
+        AnyView(
+            ScrollView {
+                VStack(spacing: 18) {
+                    TrainTogetherStatusStrip()
+                    if !usesSimplePresentation(workout) {
+                        addExerciseCard(workout)
+                    } else {
+                        simpleFreeStrengthCard(workout: workout)
+                    }
+                    recordingStatusCard(workout)
+                }
+                .padding()
+            }
+        )
+    }
+
+    @inline(never)
+    private func focusedStrengthScreen(_ workout: StrengthWorkoutLog, exercise: StrengthExerciseLog) -> AnyView {
+        AnyView(
+            ScrollView {
+                VStack(spacing: 12) {
+                    TrainTogetherStatusStrip()
+                    focusedStrengthContent(workout: workout, exercise: exercise)
+                }
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
+                .padding(
+                    .horizontal,
+                    16
+                )
+                .padding(.top, 12)
+                .padding(
+                    .bottom,
+                    36
+                )
+            }
+            .scrollIndicators(.hidden)
+        )
+    }
+
+    @inline(never)
+    private func readyStrengthContent() -> AnyView {
+        AnyView(
+            ContentUnavailableView(
+                ATHLTHLocalization.choose(
+                    english:
+                        "Workout is ready",
+                    norwegian:
+                        "Økten er klar"
+                ),
+                systemImage:
+                    "checkmark.circle",
+                description: Text(
+                    ATHLTHLocalization.choose(
+                        english:
+                            "Finish the workout when you are done.",
+                        norwegian:
+                            "Avslutt økten når du er ferdig."
+                    )
+                )
+            )
+        )
+    }
+
+    @inline(never)
+    private func noActiveStrengthContent() -> AnyView {
+        AnyView(
+            ContentUnavailableView(
+                ATHLTHLocalization.choose(
+                    english:
+                        "No active strength workout",
+                    norwegian:
+                        "Ingen aktiv styrkeøkt"
+                ),
+                systemImage: "dumbbell",
+                description: Text(
+                    ATHLTHLocalization.choose(
+                        english:
+                            "Start a strength session from Train.",
+                        norwegian:
+                            "Start en styrkeøkt fra Trening."
+                    )
+                )
+            )
+        )
+    }
+
+    // Keep presentation and lifecycle modifiers in bounded groups so
+    // SwiftUI never has to resolve the whole workout as one generic type.
+    // All bindings, callbacks and the NavigationStack keep their original scope.
+    @inline(never)
+    private func workoutPrimarySheets() -> AnyView {
+        AnyView(
+            workoutScreenContent()
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showingStrengthAudioCoachSettings.keepingPresentedWhenInactive(scenePhase)) {
                 if strength.activeWorkout?.captureDevice == .iPhone {
@@ -357,6 +422,13 @@ struct ActiveStrengthWorkoutView: View {
                     }
                 }
             }
+        )
+    }
+
+    @inline(never)
+    private func workoutLibrarySheets() -> AnyView {
+        AnyView(
+            workoutPrimarySheets()
             .sheet(isPresented: $showingExerciseQueue.keepingPresentedWhenInactive(scenePhase)) {
                 StrengthActiveExerciseQueueView(onSingleSet: { isolatedSetID = $0 }, onContinuousTraining: { isolatedSetID = nil })
                     .environmentObject(strength)
@@ -466,6 +538,13 @@ struct ActiveStrengthWorkoutView: View {
                             } ?? false
                 }
             }
+        )
+    }
+
+    @inline(never)
+    private func workoutEditingSheets() -> AnyView {
+        AnyView(
+            workoutLibrarySheets()
             .sheet(
                 isPresented:
                     $showingExerciseSwap.keepingPresentedWhenInactive(scenePhase)
@@ -573,6 +652,13 @@ struct ActiveStrengthWorkoutView: View {
                     .presentationBackground(ATHLTHTrainDesign.canvas)
                     .interactiveDismissDisabled(finishInProgress)
             }
+        )
+    }
+
+    @inline(never)
+    private func workoutAlertAndTranslation() -> AnyView {
+        AnyView(
+            workoutEditingSheets()
             .alert(
                 ATHLTHLocalization.choose(
                     english: "Workout",
@@ -643,6 +729,13 @@ struct ActiveStrengthWorkoutView: View {
                     texts: texts, using: translator, batchSize: 12
                 )
             }
+        )
+    }
+
+    @inline(never)
+    private func workoutLifecycleContent() -> AnyView {
+        AnyView(
+            workoutAlertAndTranslation()
             .onAppear {
                 if finalizeWatchStrengthFromMirrorIfNeeded() { return }
                 if let id = strength.activeWorkout?.id, workoutMirroring.backgroundFinishErrorWorkoutID == id {
@@ -726,6 +819,13 @@ struct ActiveStrengthWorkoutView: View {
                     evaluateCustomStrengthEvents(restOnly: true)
                 }
             }
+        )
+    }
+
+    @inline(never)
+    private func workoutObservationContent() -> AnyView {
+        AnyView(
+            workoutLifecycleContent()
             .onChange(
                 of:
                     workoutMirroring
@@ -821,316 +921,350 @@ struct ActiveStrengthWorkoutView: View {
                 )
                 evaluateCustomStrengthEvents()
             }
-        }
-        .task(
-            id:
-                social.recordingWorkoutSessionID
-        ) {
-            guard
-                let sessionID =
-                    social.recordingWorkoutSessionID,
-                let userID =
-                    social.currentUserID
-            else {
-                return
-            }
+        )
+    }
 
-            while !Task.isCancelled {
-                guard let workout =
-                        strength.activeWorkout
+    @inline(never)
+    private func workoutNavigationContent() -> AnyView {
+        AnyView(NavigationStack {
+            workoutObservationContent()
+        })
+    }
+
+    @inline(never)
+    private func workoutSharedSessionContent() -> AnyView {
+        AnyView(
+            workoutNavigationContent()
+            .task(
+                id:
+                    social.recordingWorkoutSessionID
+            ) {
+                guard
+                    let sessionID =
+                        social.recordingWorkoutSessionID,
+                    let userID =
+                        social.currentUserID
                 else {
                     return
                 }
 
-                // Resolve network state first, then revalidate the exact
-                // recording/account before modifying the execution cursor.
-                let context = SharedWorkoutActionContext.current(social: social, sessionID: sessionID)
-                let actions: [SharedWorkoutAction]?
-                if let context { actions = try? await SharedWorkoutActionAPI.load(context) }
-                else { actions = nil }
-                guard !Task.isCancelled, social.currentUserID == userID,
-                      social.recordingWorkoutSessionID == sessionID,
-                      strength.activeWorkout?.id == workout.id else { return }
-                switch SharedWorkoutOrderRefreshPolicy.decision(
-                    actions: actions, phoneRecording: strength.activeWorkout?.captureDevice == .iPhone
-                ) {
-                case .retain:
-                    // Keep the accepted local execution order when a read
-                    // fails. The athlete can still explicitly leave it.
-                    break
-                case .clear:
-                    strength.clearSharedExecutionOrder()
-                case .apply(let action):
-                    guard let context, let order = action.payload.order else { break }
-                    if strength.hasLocallyExitedSharedOrder(actionID: action.id, workoutID: workout.id) {
+                while !Task.isCancelled {
+                    guard let workout =
+                            strength.activeWorkout
+                    else {
+                        return
+                    }
+
+                    // Resolve network state first, then revalidate the exact
+                    // recording/account before modifying the execution cursor.
+                    let context = SharedWorkoutActionContext.current(social: social, sessionID: sessionID)
+                    let actions: [SharedWorkoutAction]?
+                    if let context { actions = try? await SharedWorkoutActionAPI.load(context) }
+                    else { actions = nil }
+                    guard !Task.isCancelled, social.currentUserID == userID,
+                          social.recordingWorkoutSessionID == sessionID,
+                          strength.activeWorkout?.id == workout.id else { return }
+                    switch SharedWorkoutOrderRefreshPolicy.decision(
+                        actions: actions, phoneRecording: strength.activeWorkout?.captureDevice == .iPhone
+                    ) {
+                    case .retain:
+                        // Keep the accepted local execution order when a read
+                        // fails. The athlete can still explicitly leave it.
+                        break
+                    case .clear:
                         strength.clearSharedExecutionOrder()
-                        try? await SharedWorkoutActionAPI.respond(context, action: action, status: "cancelled")
-                    } else {
-                        strength.applySharedExecutionOrder(order, workoutID: workout.id)
+                    case .apply(let action):
+                        guard let context, let order = action.payload.order else { break }
+                        if strength.hasLocallyExitedSharedOrder(actionID: action.id, workoutID: workout.id) {
+                            strength.clearSharedExecutionOrder()
+                            try? await SharedWorkoutActionAPI.respond(context, action: action, status: "cancelled")
+                        } else {
+                            strength.applySharedExecutionOrder(order, workoutID: workout.id)
+                        }
                     }
-                }
-                guard !Task.isCancelled, social.currentUserID == userID,
-                      social.recordingWorkoutSessionID == sessionID,
-                      let latestWorkout = strength.activeWorkout, latestWorkout.id == workout.id else { return }
-                // Publish a coherent latest snapshot, not the exercise array
-                // captured before the request plus post-request cursor indices.
-                await socialCompanion
-                    .publishStrength(
-                        sessionID:
-                            sessionID,
-                        userID:
-                            userID,
-                        displayName:
-                            appSession
-                                .profile
-                                .displayName,
-                        workout:
-                            latestWorkout,
-                        currentExerciseIndex:
-                            strength
-                                .currentExerciseIndex,
-                        currentSetIndex:
-                            strength
-                                .currentSetIndex,
-                        isResting:
-                            strength
-                                .isResting,
-                        heartRateBPM: sharedLivePulse(for: latestWorkout, userID: userID)
+                    guard !Task.isCancelled, social.currentUserID == userID,
+                          social.recordingWorkoutSessionID == sessionID,
+                          let latestWorkout = strength.activeWorkout, latestWorkout.id == workout.id else { return }
+                    // Publish a coherent latest snapshot, not the exercise array
+                    // captured before the request plus post-request cursor indices.
+                    await socialCompanion
+                        .publishStrength(
+                            sessionID:
+                                sessionID,
+                            userID:
+                                userID,
+                            displayName:
+                                appSession
+                                    .profile
+                                    .displayName,
+                            workout:
+                                latestWorkout,
+                            currentExerciseIndex:
+                                strength
+                                    .currentExerciseIndex,
+                            currentSetIndex:
+                                strength
+                                    .currentSetIndex,
+                            isResting:
+                                strength
+                                    .isResting,
+                            heartRateBPM: sharedLivePulse(for: latestWorkout, userID: userID)
+                        )
+
+                    try? await Task.sleep(
+                        for: .seconds(3)
                     )
-
-                try? await Task.sleep(
-                    for: .seconds(3)
-                )
-            }
-        }
-        // The current set is a stable bottom surface. Scrolling exercise
-        // media/instructions never scrolls away load, reps or the main action.
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if let workout = strength.activeWorkout, !finishInProgress,
-               presentedCompletedWorkoutID == nil, activeSummaryWorkoutID != workout.id {
-                VStack(spacing: 6) {
-                    ATHLTHLiveWorkoutTopStrip(
-                        title: workout.title,
-                        subtitle: strengthLiveTopSummary(workout),
-                        spotifyExpanded: showingSpotifyControls,
-                        addEnabled: !finishInProgress && !strength.isManuallyPaused,
-                        finishDisabled: finishInProgress,
-                        anchorsLiveAddMenu: true,
-                        liveAddMenuExpanded: showingLiveAddActions,
-                        onOverview: strength.isManuallyPaused ? nil : { showingExerciseQueue = true },
-                        recordingPaused: strength.isManuallyPaused,
-                        onToggleRecordingPause: strength.supportsManualWorkoutPause ? {
-                            showingLiveAddActions = false
-                            strength.toggleManualWorkoutPause(expectedID: workout.id)
-                        } : nil,
-                        onMinimize: {
-                            strength.checkpoint()
-                            dismiss()
-                        },
-                        onSpotify: {
-                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
-                                showingSpotifyControls.toggle()
-                            }
-                        },
-                        onAdd: {
-                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
-                                showingLiveAddActions.toggle()
-                            }
-                        },
-                        onFinish: { showingFinishConfirmation = true }
-                    )
-
-                    if let next = strength.pendingExecutionQueue.first,
-                       let exercise = workout.exercises.first(where: { $0.id == next.exerciseID }) {
-                        Button {
-                            showingExerciseQueue = true
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "list.number")
-                                Text(ATHLTHLocalization.choose(english: "Queue", norwegian: "I kø") + ":")
-                                Text(exercise.exercise.displayName)
-                                    .lineLimit(1)
-                                if let set = exercise.sets.first(where: { $0.id == next.setID }) {
-                                    Text("· " + ATHLTHLocalization.choose(english: "Set \(set.setNumber)", norwegian: "Sett \(set.setNumber)"))
-                                }
-                                Spacer(minLength: 0)
-                                Image(systemName: "chevron.right")
-                            }
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                            .padding(.horizontal, 8)
-                            .frame(minHeight: 32)
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    if showingSpotifyControls {
-                        ATHLTHLiveSpotifyExpandedBar()
-                            .transition(.opacity.combined(with: .move(edge: .top)))
-                    }
-
-                    if workout.advancedConfiguration?.audioCoach.enabled == true {
-                        HStack {
-                            ATHLTHWorkoutAudioDock(
-                                showSpotifyLauncher: false,
-                                inlinePopovers: true,
-                                compactAlignment: .leading,
-                                coachVisible: true,
-                                coachEnabled: true,
-                                coachPaused: strengthCoach.speechPaused,
-                                coachManagedOnWatch: workout.captureDevice == .appleWatch,
-                                canReplayCoach: strengthCoach.canReplayLastMessage,
-                                onCoachStatus: { announceStrengthCoachStatusNow() },
-                                onCoachTogglePause: {
-                                    strengthCoach.setSpeechPaused(!strengthCoach.speechPaused)
-                                },
-                                onCoachReplay: { strengthCoach.replayLastMessage() },
-                                onCoachSettings: workout.captureDevice == .iPhone
-                                    ? { showingStrengthAudioCoachSettings = true }
-                                    : nil
-                            )
-                            Spacer(minLength: 0)
-                        }
-                    } else if workout.captureDevice == .iPhone {
-                        Button {
-                            showingStrengthAudioCoachSettings = true
-                        } label: {
-                            Label(ATHLTHLocalization.choose(english: "Coach settings", norwegian: "Coach-innstillinger"),
-                                  systemImage: "slider.horizontal.3")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        }
-                        .buttonStyle(.plain)
-                    }
                 }
-                .padding(.horizontal, 14)
-                .padding(.top, 7)
-                .padding(.bottom, 8)
-                .frame(maxWidth: 760)
-                .frame(maxWidth: .infinity)
-                .background(ATHLTHTheme.canvasTop)
             }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let workout = strength.activeWorkout, !finishInProgress,
-               presentedCompletedWorkoutID == nil, activeSummaryWorkoutID != workout.id, !strength.isManuallyPaused, canLogOnIPhone(workout) {
-                strengthLiveDock(workout: workout)
-            }
-        }
-        .overlayPreferenceValue(ATHLTHLiveAddMenuAnchor.self) { anchor in
-            if showingLiveAddActions, let anchor, let workout = strength.activeWorkout {
-                let workoutID = workout.id
-                GeometryReader { geometry in
-                    let frame = ATHLTHLiveAddMenuLayout.frame(
-                        anchor: geometry[anchor], container: geometry.size)
-                    ZStack(alignment: .topLeading) {
-                        Color.clear
-                            .contentShape(Rectangle())
-                            .onTapGesture { closeLiveAddMenu() }
-                            .accessibilityHidden(true)
-                        ATHLTHLiveWorkoutActionMenu(
-                            actions: liveAddChoices(workout),
-                            title: { $0.title },
-                            subtitle: { $0.subtitle },
-                            symbol: { $0.symbol },
-                            onSelect: { action in
-                                guard strength.activeWorkout?.id == workoutID,
-                                      !finishInProgress, !strength.isManuallyPaused,
-                                      !strength.isPhoneRecoveryPending else {
-                                    closeLiveAddMenu()
-                                    return
-                                }
-                                if action == .forms {
-                                    expandedLiveTrainingForms.toggle()
-                                    return
-                                }
+        )
+    }
+
+    @inline(never)
+    private func workoutTopInsetContent() -> AnyView {
+        AnyView(
+            workoutSharedSessionContent()
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let workout = strength.activeWorkout, !finishInProgress,
+                   presentedCompletedWorkoutID == nil, activeSummaryWorkoutID != workout.id {
+                    VStack(spacing: 6) {
+                        ATHLTHLiveWorkoutTopStrip(
+                            title: workout.title,
+                            subtitle: strengthLiveTopSummary(workout),
+                            spotifyExpanded: showingSpotifyControls,
+                            addEnabled: !finishInProgress && !strength.isManuallyPaused,
+                            finishDisabled: finishInProgress,
+                            anchorsLiveAddMenu: true,
+                            liveAddMenuExpanded: showingLiveAddActions,
+                            onOverview: strength.isManuallyPaused ? nil : { showingExerciseQueue = true },
+                            recordingPaused: strength.isManuallyPaused,
+                            onToggleRecordingPause: strength.supportsManualWorkoutPause ? {
                                 showingLiveAddActions = false
-                                expandedLiveTrainingForms = false
-                                switch action {
-                                case .exercise: showingExerciseLibrary = true
-                                case .workout, .intervals: showingAppendWorkout = true
-                                case .forms: break
-                                default:
-                                    guard workout.captureDevice == .iPhone, let kind = action.groupKind else { return }
-                                    liveTrainingFormRequest = .init(workoutID: workoutID, kind: kind)
+                                strength.toggleManualWorkoutPause(expectedID: workout.id)
+                            } : nil,
+                            onMinimize: {
+                                strength.checkpoint()
+                                dismiss()
+                            },
+                            onSpotify: {
+                                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+                                    showingSpotifyControls.toggle()
                                 }
                             },
-                            onClose: { closeLiveAddMenu() }
+                            onAdd: {
+                                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                                    showingLiveAddActions.toggle()
+                                }
+                            },
+                            onFinish: { showingFinishConfirmation = true }
                         )
-                        .frame(width: frame.width)
-                        .frame(maxHeight: frame.height, alignment: .top)
-                        .offset(x: frame.minX, y: frame.minY)
-                        .transition(.opacity)
+
+                        if let next = strength.pendingExecutionQueue.first,
+                           let exercise = workout.exercises.first(where: { $0.id == next.exerciseID }) {
+                            Button {
+                                showingExerciseQueue = true
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "list.number")
+                                    Text(ATHLTHLocalization.choose(english: "Queue", norwegian: "I kø") + ":")
+                                    Text(exercise.exercise.displayName)
+                                        .lineLimit(1)
+                                    if let set = exercise.sets.first(where: { $0.id == next.setID }) {
+                                        Text("· " + ATHLTHLocalization.choose(english: "Set \(set.setNumber)", norwegian: "Sett \(set.setNumber)"))
+                                    }
+                                    Spacer(minLength: 0)
+                                    Image(systemName: "chevron.right")
+                                }
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                .padding(.horizontal, 8)
+                                .frame(minHeight: 32)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        if showingSpotifyControls {
+                            ATHLTHLiveSpotifyExpandedBar()
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
+
+                        if workout.advancedConfiguration?.audioCoach.enabled == true {
+                            HStack {
+                                ATHLTHWorkoutAudioDock(
+                                    showSpotifyLauncher: false,
+                                    inlinePopovers: true,
+                                    compactAlignment: .leading,
+                                    coachVisible: true,
+                                    coachEnabled: true,
+                                    coachPaused: strengthCoach.speechPaused,
+                                    coachManagedOnWatch: workout.captureDevice == .appleWatch,
+                                    canReplayCoach: strengthCoach.canReplayLastMessage,
+                                    onCoachStatus: { announceStrengthCoachStatusNow() },
+                                    onCoachTogglePause: {
+                                        strengthCoach.setSpeechPaused(!strengthCoach.speechPaused)
+                                    },
+                                    onCoachReplay: { strengthCoach.replayLastMessage() },
+                                    onCoachSettings: workout.captureDevice == .iPhone
+                                        ? { showingStrengthAudioCoachSettings = true }
+                                        : nil
+                                )
+                                Spacer(minLength: 0)
+                            }
+                        } else if workout.captureDevice == .iPhone {
+                            Button {
+                                showingStrengthAudioCoachSettings = true
+                            } label: {
+                                Label(ATHLTHLocalization.choose(english: "Coach settings", norwegian: "Coach-innstillinger"),
+                                      systemImage: "slider.horizontal.3")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 7)
+                    .padding(.bottom, 8)
+                    .frame(maxWidth: 760)
+                    .frame(maxWidth: .infinity)
+                    .background(ATHLTHTheme.canvasTop)
+                }
+            }
+        )
+    }
+
+    @inline(never)
+    private func workoutDockAndMenuContent() -> AnyView {
+        AnyView(
+            workoutTopInsetContent()
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let workout = strength.activeWorkout, !finishInProgress,
+                   presentedCompletedWorkoutID == nil, activeSummaryWorkoutID != workout.id, !strength.isManuallyPaused, canLogOnIPhone(workout) {
+                    strengthLiveDock(workout: workout)
+                }
+            }
+            .overlayPreferenceValue(ATHLTHLiveAddMenuAnchor.self) { anchor in
+                if showingLiveAddActions, let anchor, let workout = strength.activeWorkout {
+                    let workoutID = workout.id
+                    GeometryReader { geometry in
+                        let frame = ATHLTHLiveAddMenuLayout.frame(
+                            anchor: geometry[anchor], container: geometry.size)
+                        ZStack(alignment: .topLeading) {
+                            Color.clear
+                                .contentShape(Rectangle())
+                                .onTapGesture { closeLiveAddMenu() }
+                                .accessibilityHidden(true)
+                            ATHLTHLiveWorkoutActionMenu(
+                                actions: liveAddChoices(workout),
+                                title: { $0.title },
+                                subtitle: { $0.subtitle },
+                                symbol: { $0.symbol },
+                                onSelect: { action in
+                                    guard strength.activeWorkout?.id == workoutID,
+                                          !finishInProgress, !strength.isManuallyPaused,
+                                          !strength.isPhoneRecoveryPending else {
+                                        closeLiveAddMenu()
+                                        return
+                                    }
+                                    if action == .forms {
+                                        expandedLiveTrainingForms.toggle()
+                                        return
+                                    }
+                                    showingLiveAddActions = false
+                                    expandedLiveTrainingForms = false
+                                    switch action {
+                                    case .exercise: showingExerciseLibrary = true
+                                    case .workout, .intervals: showingAppendWorkout = true
+                                    case .forms: break
+                                    default:
+                                        guard workout.captureDevice == .iPhone, let kind = action.groupKind else { return }
+                                        liveTrainingFormRequest = .init(workoutID: workoutID, kind: kind)
+                                    }
+                                },
+                                onClose: { closeLiveAddMenu() }
+                            )
+                            .frame(width: frame.width)
+                            .frame(maxHeight: frame.height, alignment: .top)
+                            .offset(x: frame.minX, y: frame.minY)
+                            .transition(.opacity)
+                        }
                     }
                 }
             }
-        }
-        .onChange(of: strength.activeWorkout?.id) { _, _ in
-            showingLiveAddActions = false
-            expandedLiveTrainingForms = false
-            liveTrainingFormRequest = nil
-        }
-        .onChange(of: finishInProgress) { _, finishing in
-            if finishing {
+            .onChange(of: strength.activeWorkout?.id) { _, _ in
                 showingLiveAddActions = false
-                showingSpotifyControls = false
+                expandedLiveTrainingForms = false
+                liveTrainingFormRequest = nil
             }
-        }
-        // A strength workout is a true full-screen surface. Spotify can
-        // temporarily move ATHLTH to the background while App Remote wakes the
-        // Spotify app. When iOS restores this fullScreenCover, an explicit
-        // opaque canvas prevents the underlying Home/Train hierarchy and tab
-        // bar from being composited through the workout.
-        .background {
-            ATHLTHPremiumCanvas(
-                accent:
-                    ATHLTHTheme
-                        .vitality
-                        .opacity(0.22)
-            )
-        }
-        .toolbarBackground(
-            ATHLTHTheme.canvasTop,
-            for: .navigationBar
+            .onChange(of: finishInProgress) { _, finishing in
+                if finishing {
+                    showingLiveAddActions = false
+                    showingSpotifyControls = false
+                }
+            }
         )
-        .toolbarBackground(
-            .visible,
-            for: .navigationBar
-        )
-        .presentationBackground(
-            ATHLTHTheme.canvasTop
-        )
-        .athlthWorkoutLowLight(
-            active: strength.activeWorkout != nil && !finishInProgress && presentedCompletedWorkoutID == nil,
-            obstructed: showingLiveAddActions || showingFinishConfirmation || showingExerciseLibrary ||
-                showingAppendWorkout || showingAIExercisePlanner || showingQuickAISuggestion ||
-                pendingExercise != nil || editingSetResult != nil || showingExerciseSwap ||
-                showingExerciseGroupBuilder || showingExerciseRestEditor || showingPlateCalculator ||
-                editingBarMass != nil || showingLiveExerciseHistory || showingWorkoutReview || activeSummaryWorkoutID == strength.activeWorkout?.id && activeSummaryWorkoutID != nil ||
-                showingExerciseQueue || showingStrengthAudioCoachSettings || showingTrainingPlacePicker ||
-                showingOmitRemainingSetsConfirmation || showingSkipCurrentSetConfirmation ||
-                showingExerciseInstructions || showingNextExerciseDetails ||
-                strength.currentTimedSetCountdown != nil ||
-                strength.currentExercise?.isEmbeddedRunningInterval == true,
-            interval: 1
-        ) { now in
-            let tr = ATHLTHWorkoutLowLightMetrics.tr
-            let workout = strength.activeWorkout
-            let exercise = strength.currentExercise
-            let effectiveNow = workout?.manualPausedAt ?? now
-            let rest = strength.restEndsAt.map { max(0, $0.timeIntervalSince(effectiveNow)) }
-            let elapsed = workout.map { strength.elapsedSessionSeconds(for: $0, at: effectiveNow) } ?? 0
-            return ATHLTHWorkoutLowLightMetrics(
-                title: tr("Strength", "Styrke"),
-                primaryLabel: workout?.manualPausedAt != nil ? tr("Workout paused", "Økten er pauset") : (rest == nil ? tr("Current exercise", "Aktiv øvelse") : tr("Rest remaining", "Pause igjen")),
-                primaryValue: rest.map(ATHLTHWorkoutLowLightMetrics.duration) ?? exercise?.exercise.displayName ?? "—",
-                secondary: rest == nil ? nil : exercise?.exercise.displayName,
-                leftLabel: tr("Set", "Sett"),
-                leftValue: exercise.map { "\(min(strength.currentSetIndex + 1, $0.sets.count))/\($0.sets.count)" } ?? "—",
-                rightLabel: tr("Time", "Tid"), rightValue: ATHLTHWorkoutLowLightMetrics.duration(elapsed)
-            )
-        }
     }
+
+    @inline(never)
+    private func workoutAppearanceContent() -> AnyView {
+        AnyView(
+            workoutDockAndMenuContent()
+            // A strength workout is a true full-screen surface. Spotify can
+            // temporarily move ATHLTH to the background while App Remote wakes the
+            // Spotify app. When iOS restores this fullScreenCover, an explicit
+            // opaque canvas prevents the underlying Home/Train hierarchy and tab
+            // bar from being composited through the workout.
+            .background {
+                ATHLTHPremiumCanvas(
+                    accent:
+                        ATHLTHTheme
+                            .vitality
+                            .opacity(0.22)
+                )
+            }
+            .toolbarBackground(
+                ATHLTHTheme.canvasTop,
+                for: .navigationBar
+            )
+            .toolbarBackground(
+                .visible,
+                for: .navigationBar
+            )
+            .presentationBackground(
+                ATHLTHTheme.canvasTop
+            )
+            .athlthWorkoutLowLight(
+                active: strength.activeWorkout != nil && !finishInProgress && presentedCompletedWorkoutID == nil,
+                obstructed: showingLiveAddActions || showingFinishConfirmation || showingExerciseLibrary ||
+                    showingAppendWorkout || showingAIExercisePlanner || showingQuickAISuggestion ||
+                    pendingExercise != nil || editingSetResult != nil || showingExerciseSwap ||
+                    showingExerciseGroupBuilder || showingExerciseRestEditor || showingPlateCalculator ||
+                    editingBarMass != nil || showingLiveExerciseHistory || showingWorkoutReview || activeSummaryWorkoutID == strength.activeWorkout?.id && activeSummaryWorkoutID != nil ||
+                    showingExerciseQueue || showingStrengthAudioCoachSettings || showingTrainingPlacePicker ||
+                    showingOmitRemainingSetsConfirmation || showingSkipCurrentSetConfirmation ||
+                    showingExerciseInstructions || showingNextExerciseDetails ||
+                    strength.currentTimedSetCountdown != nil ||
+                    strength.currentExercise?.isEmbeddedRunningInterval == true,
+                interval: 1
+            ) { now in
+                let tr = ATHLTHWorkoutLowLightMetrics.tr
+                let workout = strength.activeWorkout
+                let exercise = strength.currentExercise
+                let effectiveNow = workout?.manualPausedAt ?? now
+                let rest = strength.restEndsAt.map { max(0, $0.timeIntervalSince(effectiveNow)) }
+                let elapsed = workout.map { strength.elapsedSessionSeconds(for: $0, at: effectiveNow) } ?? 0
+                return ATHLTHWorkoutLowLightMetrics(
+                    title: tr("Strength", "Styrke"),
+                    primaryLabel: workout?.manualPausedAt != nil ? tr("Workout paused", "Økten er pauset") : (rest == nil ? tr("Current exercise", "Aktiv øvelse") : tr("Rest remaining", "Pause igjen")),
+                    primaryValue: rest.map(ATHLTHWorkoutLowLightMetrics.duration) ?? exercise?.exercise.displayName ?? "—",
+                    secondary: rest == nil ? nil : exercise?.exercise.displayName,
+                    leftLabel: tr("Set", "Sett"),
+                    leftValue: exercise.map { "\(min(strength.currentSetIndex + 1, $0.sets.count))/\($0.sets.count)" } ?? "—",
+                    rightLabel: tr("Time", "Tid"), rightValue: ATHLTHWorkoutLowLightMetrics.duration(elapsed)
+                )
+            }
+        )
+    }
+
 
     private func liveAddChoices(_ workout: StrengthWorkoutLog) -> [LiveStrengthAddChoice] {
         var choices: [LiveStrengthAddChoice] = [.exercise, .workout]
@@ -2309,6 +2443,7 @@ struct ActiveStrengthWorkoutView: View {
     }
 
     /// Reuse the detailed strength review for the pending and saved result.
+    @inline(never)
     private func awaitingWatchFinishPreview(_ workout: StrengthWorkoutLog) -> some View {
         strengthResultCard(workout, awaitingWatch: true)
             .accessibilityIdentifier("athlth-watch-finish-pending-summary")
@@ -2364,6 +2499,7 @@ struct ActiveStrengthWorkoutView: View {
             !settings.resolvedAdvancedSetup(for: .strength))
     }
 
+    @inline(never)
     private func strengthResultCard(
         _ workout: StrengthWorkoutLog, awaitingWatch: Bool
     ) -> some View {
@@ -2818,6 +2954,7 @@ struct ActiveStrengthWorkoutView: View {
     }
 
     @ViewBuilder
+    @inline(never)
     private func focusedStrengthContent(
         workout: StrengthWorkoutLog,
         exercise: StrengthExerciseLog
@@ -3526,6 +3663,7 @@ struct ActiveStrengthWorkoutView: View {
 
     /// Count the interval after the last completed exercise as rest, not as
     /// an extension of its training time. Date anchors survive app suspension.
+    @inline(never)
     private func phoneActiveStrengthSummary(_ workout: StrengthWorkoutLog) -> some View {
         let projection = StrengthActiveSummaryProjection(workout: workout)
         let rows: [ATHLTHInProgressWorkoutSummaryView.Row] = projection.entries.flatMap { entry in
