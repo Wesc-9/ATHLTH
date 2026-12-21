@@ -82,7 +82,7 @@ struct AIProgramGoalInput: Codable, Hashable {
 /// the same deterministic decisions. Defaults are conservative product
 /// choices, not individualized medical prescriptions or research cutoffs.
 enum ATHLTHUniversalCoachPolicy {
-    static let evidenceVersion = "2026.12.v11"
+    static let evidenceVersion = "2026.12.v12"
 
     enum SessionIntensity: String, CaseIterable, Identifiable {
         case automatic, easy, moderate, demanding
@@ -1085,7 +1085,7 @@ enum ATHLTHUniversalCoachPolicy {
 
     static func intent(goal: String) -> StrengthIntent {
         let value = goal.lowercased()
-        if ["maksstyrke", "maximal strength", "maximum strength", "powerlifting", "styrkeløft"].contains(where: { value.contains($0) }) {
+        if ["maksstyrke", "maksimal styrke", "maksimalstyrke", "maximal strength", "maximum strength", "powerlifting", "styrkeløft"].contains(where: { value.contains($0) }) {
             return .maximalStrength
         }
         if ["hypertrophy", "hypertrofi", "muskelvekst", "bygge muskler", "build muscle", "muscle growth"].contains(where: { value.contains($0) }) {
@@ -1121,6 +1121,103 @@ enum ATHLTHUniversalCoachPolicy {
         default:
             return StrengthPrescription(sets: sets, reps: 10, rpe: 7,
                                         restSeconds: compound ? 120 : 90)
+        }
+    }
+
+    /// v12: soft editorial ranking, not a dose ceiling or physiological model.
+    /// Strength is lift-specific; muscle growth counts direct and indirect
+    /// work separately. Fractional weighting is not a validated muscle dose.
+    static func sessionConcentrationPenalty(intent: StrengthIntent,
+        directByLift: [String: Int], directByMuscle: [String: Int],
+        indirectByMuscle: [String: Int]) -> Int {
+        func bounded(_ n: Int) -> Double { Double(min(40, max(0, n))) }
+        func cost(_ excess: Double) -> Double { min(24, excess * (excess + 1) / 2) }
+        switch intent {
+        case .maximalStrength:
+            return Int(min(24, directByLift.values.reduce(0.0) {
+                $0 + cost(max(0, bounded($1) - 3))
+            }))
+        case .hypertrophy:
+            let muscles = Set(directByMuscle.keys).union(indirectByMuscle.keys)
+            return Int(min(24, muscles.reduce(0.0) { total, muscle in
+                let weighted = bounded(directByMuscle[muscle, default: 0])
+                    + 0.5 * bounded(indirectByMuscle[muscle, default: 0])
+                return total + cost(max(0, weighted - 8))
+            }))
+        case .general: return 0
+        }
+    }
+
+    static func sessionConcentrationPenalty(_ blocks: [WorkoutTemplateBlock],
+                                             intent: StrengthIntent) -> Int {
+        var lifts: [String: Int] = [:]
+        var direct: [String: Int] = [:]
+        var indirect: [String: Int] = [:]
+        for block in blocks where block.kind == .exercise && block.resolvedPhase == .main &&
+            block.groupID == nil && block.groupKind == nil &&
+            block.individualSetTargets?.isEmpty != false && (block.repetitions ?? 0) > 0 {
+            guard let snapshot = block.exerciseSnapshot else { continue }
+            let sets = min(40, max(1, block.setCount ?? 1))
+            if let identity = ATHLTHCoachStrengthComparableHistory.identityKey(for: snapshot) {
+                lifts[identity, default: 0] += sets
+            }
+            let primary = Set(ATHLTHCoachStrengthComparableHistory.doseMuscleKeys(snapshot.primaryMuscles))
+            let secondary = Set(ATHLTHCoachStrengthComparableHistory.doseMuscleKeys(snapshot.secondaryMuscles ?? []))
+                .subtracting(primary)
+            for muscle in primary { direct[muscle, default: 0] += sets }
+            for muscle in secondary { indirect[muscle, default: 0] += sets }
+        }
+        return sessionConcentrationPenalty(intent: intent, directByLift: lifts,
+            directByMuscle: direct, indirectByMuscle: indirect)
+    }
+
+    static func weeklyOverlapPenalty(direct: [String: Int], secondary: [String: Int],
+        previousDirect: [String: Int], previousSecondary: [String: Int]) -> Int {
+        let directOverlap = direct.reduce(0) { total, pair in
+            total + min(pair.value, previousDirect[pair.key, default: 0]) * 2
+                + min(pair.value, previousSecondary[pair.key, default: 0])
+        }
+        let secondaryOverlap = secondary.reduce(0) { total, pair in
+            total + min(pair.value, previousDirect[pair.key, default: 0])
+        }
+        return min(30, directOverlap + secondaryOverlap)
+    }
+
+    enum ConcurrentPriority: Equatable { case balanced, hypertrophy, maximalStrength, explosive, endurance }
+
+    static func concurrentPriority(trainingGoal: String, sessionGoal: String) -> ConcurrentPriority {
+        func recognized(_ goal: String) -> ConcurrentPriority? {
+            let value = goal.lowercased()
+            if ["eksplosiv", "explosive", "spenst", "power development"].contains(where: { value.contains($0) }) {
+                return .explosive
+            }
+            switch intent(goal: value) {
+            case .maximalStrength: return .maximalStrength
+            case .hypertrophy: return .hypertrophy
+            case .general: break
+            }
+            if ["løping", "running", "utholdenhet", "endurance", "maraton", "marathon", "5 km", "10 km"].contains(where: { value.contains($0) }) {
+                return .endurance
+            }
+            return nil
+        }
+        return recognized(trainingGoal) ?? recognized(sessionGoal) ?? .balanced
+    }
+
+    /// Applies only to Coach-generated running, after existing exposure
+    /// gates. Do not change activity allocation or saved authored recipes.
+    static func concurrentRunningPurpose(_ proposed: EndurancePreference,
+        priority: ConcurrentPriority, adjacentStrength: Bool) -> EndurancePreference {
+        guard [.steady, .threshold, .intervals, .hills].contains(proposed) else { return proposed }
+        switch priority {
+        case .endurance, .hypertrophy: return proposed
+        case .explosive, .maximalStrength:
+            if adjacentStrength { return .easy }
+            if proposed == .threshold { return .intervals }
+            if proposed == .hills { return .easy }
+            return proposed
+        case .balanced:
+            return proposed == .threshold ? .intervals : proposed
         }
     }
 
@@ -1880,7 +1977,7 @@ enum ATHLTHUniversalCoachPolicy {
         let limitation: String
     }
 
-    static let evidenceReviewedOn = "2026-12-07"
+    static let evidenceReviewedOn = "2026-12-21"
     static let evidenceSources: [EvidenceSource] = [
         .init(id: "acsm-rt-2026", year: 2026, reference: "ACSM resistance training position stand",
             url: "https://doi.org/10.1249/MSS.0000000000003897",
@@ -1930,6 +2027,14 @@ enum ATHLTHUniversalCoachPolicy {
             url: "https://pubmed.ncbi.nlm.nih.gov/42536523/",
             principle: "Uphill running can be a useful sport-specific stimulus; introduce it according to experience and terrain availability.",
             limitation: "Many protocols use maximal uphill sprints; the controlled submaximal ATHLTH recipe is an editorial alternative, not the studied protocol."),
+        .init(id: "session-volume-2026", year: 2026, reference: "Remmert et al., per-session volume systematic review and meta-regression",
+            url: "https://doi.org/10.1007/s40279-026-02590-6",
+            principle: "Additional sets may help with diminishing returns. Distinguish lift-specific work for strength from direct and indirect muscle work for hypertrophy; consider distributing concentrated work.",
+            limitation: "Abstract and publisher preview reviewed; high-volume data are sparse and fractional weighting is not empirically established. Estimates are not individual maximums."),
+        .init(id: "concurrent-intervals-2026", year: 2026, reference: "Tundidor-Duque et al., concurrent training randomized trial",
+            url: "https://doi.org/10.1249/MSS.0000000000004228",
+            principle: "Concurrent running and resistance training can support muscle growth and aerobic fitness; protect heavy strength or explosive quality when that is the main goal. Consider shorter intervals when both outcomes matter.",
+            limitation: "Abstract reviewed; 32 active men, eight weeks, squat-based program, matched interval volume. No universal interference rule or validated ATHLTH interval duration."),
         .init(id: "who-activity", year: 2020, reference: "WHO physical activity guidelines",
             url: "https://www.who.int/europe/news-room/fact-sheets/item/physical-activity",
             principle: "Match aerobic activity and effort to current capacity; regular activity matters. Walking is a valid aerobic activity.",
@@ -1951,7 +2056,7 @@ enum ATHLTHUniversalCoachPolicy {
 
     static func generalReferences(mode: ATHLTHCoachMode) -> [String] {
         switch mode {
-        case .strength: return ["acsm-rt-2026", "exercise-variation-2022"]
+        case .strength: return ["acsm-rt-2026", "exercise-variation-2022", "session-volume-2026"]
         case .running: return ["running-exposure-2025", "who-activity"]
         case .walking, .cycling, .rowing, .stairClimber: return ["who-activity"]
         case .circuit: return ["acsm-rt-2026", "advanced-rt-2026"]
@@ -4259,6 +4364,9 @@ final class AIProgramService {
         }
         let libraryByID = Dictionary(library.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let candidateVolumes = selected.map { ATHLTHPlanWeekBalanceAdvisor.muscleVolume(workouts: [$0]) }
+        let concentrationPenalties = selected.map {
+            ATHLTHUniversalCoachPolicy.sessionConcentrationPenalty($0.resolvedWorkoutBlocks, intent: strengthIntent)
+        }
         let observedDose = ATHLTHCoachStrengthComparableHistory.recentMuscleDose(strengthHistory)
         let successfulKeys = ATHLTHCoachStrengthComparableHistory.successfulExerciseKeys(strengthHistory)
         let recipePreferences = selected.map {
@@ -4317,6 +4425,15 @@ final class AIProgramService {
             return penalty
         }
         var demandHistory = Set(plannedDemandingKeys.filter { !replacingDateKeys.contains($0) }.map(position))
+        let hybrid = ((quotas[.strength, default: 0] + quotas[.circuit, default: 0] +
+            kindCounts[.strength, default: 0] + kindCounts[.circuit, default: 0]) > 0) &&
+            (quotas[.running, default: 0] + kindCounts[.running, default: 0] > 0)
+        let concurrentPriority = ATHLTHUniversalCoachPolicy.concurrentPriority(
+            trainingGoal: trainingGoal, sessionGoal: sessionGoal)
+        var strengthPositions = Set(existingModes.filter { key, modes in
+            !replacingDateKeys.contains(key) && (modes.contains(.strength) || modes.contains(.circuit))
+        }.keys.map(position))
+        let chosenPositions = Set(chosenKeys.map(position))
         let aerobicModes: Set<ATHLTHCoachMode> = [.running, .cycling, .rowing, .stairClimber, .walking]
         let goalBonuses = selected.enumerated().map { index, workout in
             ATHLTHCoachScheduleVariety.goalBonus(sessionGoal, title: workout.title, exerciseNames: candidateNames[index])
@@ -4392,14 +4509,11 @@ final class AIProgramService {
                             // Prefer distributing comparable primary working
                             // sets across the week; not a hard volume cap or
                             // a physiological recovery prediction.
-                            let directOverlap = candidateVolumes[index].setsByMuscle.reduce(0) { sum, pair in
-                                sum + min(pair.value, weekVolume[pair.key, default: 0]) * 2
-                                    + min(pair.value, weekSecondaryVolume[pair.key, default: 0])
-                            }
-                            let secondaryOverlap = candidateVolumes[index].secondarySetsByMuscle.reduce(0) { sum, pair in
-                                sum + min(pair.value, weekVolume[pair.key, default: 0])
-                            }
-                            let volumePenalty = min(30, directOverlap + secondaryOverlap)
+                            let volumePenalty = ATHLTHUniversalCoachPolicy.weeklyOverlapPenalty(
+                                direct: candidateVolumes[index].setsByMuscle,
+                                secondary: candidateVolumes[index].secondarySetsByMuscle,
+                                previousDirect: weekVolume, previousSecondary: weekSecondaryVolume)
+                                + concentrationPenalties[index]
                             let goalDoseBonus = goalFocusedPlan && strengthIntent == .hypertrophy && !recoveryStart && phase != .lighter
                                 ? min(45, directTargetSets[index].reduce(0) { sum, pair in
                                     sum + min(pair.value, max(0, weeklyVolumeReference - weekDirectGoalSets[pair.key, default: 0])) * 5
@@ -4437,6 +4551,7 @@ final class AIProgramService {
                     let selectedMode = candidateModes[index]
                     if candidateDemand[index] { demandHistory.insert(datePosition) }
                     generatedCounts[selectedMode, default: 0] += 1
+                    if selectedMode == .strength || selectedMode == .circuit { strengthPositions.insert(datePosition) }
                     previousKind = selectedMode
                     muscleHistory[datePosition, default: []].formUnion(candidateMuscles[index])
                     history.append((datePosition, [source.title + ": " +
@@ -4505,6 +4620,16 @@ final class AIProgramService {
                             singleWorkoutIndoors == false && ordinal == 1 &&
                             ["bakke", "motbakke", "hill"].contains(where: { goalText.contains($0) }) {
                             purpose = ATHLTHUniversalCoachPolicy.endurancePurpose(.hills, evidence: evidence)
+                        }
+                        if hybrid && running {
+                            let nextMode = ATHLTHCoachModeAllocation.next(targets: quotas,
+                                counts: generatedCounts, previous: previousKind)
+                            let nextStrength = chosenPositions.contains(datePosition + 1) &&
+                                (nextMode == .strength || nextMode == .circuit)
+                            let adjacentStrength = strengthPositions.contains(datePosition - 1) ||
+                                strengthPositions.contains(datePosition + 1) || nextStrength
+                            purpose = ATHLTHUniversalCoachPolicy.concurrentRunningPurpose(
+                                purpose, priority: concurrentPriority, adjacentStrength: adjacentStrength)
                         }
                         let nearQuality = lastQualityPosition.map { datePosition - $0 <= 1 } ?? false
                         let nearDemand = demandHistory.contains(datePosition - 1) || demandHistory.contains(datePosition + 1)
