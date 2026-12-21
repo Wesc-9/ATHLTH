@@ -181,14 +181,28 @@ struct CommunityGroupCreateView: View {
     }
 
     private var artworkCard: some View {
+        let mediaAccentInk = ATHLTHPlanDesign.accentInk
+        let mediaSelectedSurface = ATHLTHPlanDesign.selectedSurface
         VStack(alignment: .leading, spacing: 12) {
             sectionTitle(tr("Club images", "Klubbilder"))
             HStack(spacing: 8) {
                 PhotosPicker(selection: $headerPhoto, matching: .images) {
-                    mediaButton(tr("Header image", "Toppbilde"), icon: "photo", selected: cover != nil || artwork != nil)
+                    mediaButton(
+                        tr("Header image", "Toppbilde"),
+                        icon: "photo",
+                        selected: cover != nil || artwork != nil,
+                        accentInk: mediaAccentInk,
+                        selectedSurface: mediaSelectedSurface
+                    )
                 }.buttonStyle(.plain)
                 PhotosPicker(selection: $profilePhoto, matching: .images) {
-                    mediaButton(tr("Profile image", "Profilbilde"), icon: "person.crop.square", selected: avatar != nil)
+                    mediaButton(
+                        tr("Profile image", "Profilbilde"),
+                        icon: "person.crop.square",
+                        selected: avatar != nil,
+                        accentInk: mediaAccentInk,
+                        selectedSurface: mediaSelectedSurface
+                    )
                 }.buttonStyle(.plain)
             }
             if cover != nil || artwork != nil || avatar != nil {
@@ -328,15 +342,21 @@ struct CommunityGroupCreateView: View {
         Text(title).font(.caption.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.secondaryInk).accessibilityHidden(true)
     }
 
-    private func mediaButton(_ title: String, icon: String, selected: Bool) -> some View {
+    nonisolated private func mediaButton(
+        _ title: String,
+        icon: String,
+        selected: Bool,
+        accentInk: Color,
+        selectedSurface: Color
+    ) -> some View {
         HStack(spacing: 7) {
             Image(systemName: icon)
             Text(title).lineLimit(1).minimumScaleFactor(0.8)
             if selected { Image(systemName: "checkmark.circle.fill").font(.caption) }
         }.font(.subheadline.weight(.medium))
-            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+            .foregroundStyle(accentInk)
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 13))
+            .background(selectedSurface, in: RoundedRectangle(cornerRadius: 13))
     }
 
     private func option(_ title: String, detail: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
