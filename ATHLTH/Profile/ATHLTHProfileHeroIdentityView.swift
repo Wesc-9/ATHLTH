@@ -1,9 +1,9 @@
 import SwiftUI
 import Supabase
 
-/// Shared fixed-height identity slot for own and visited profiles.
-/// Name and username stay at identical positions when training focus or
-/// biography are added, removed, or loaded asynchronously.
+/// Shared identity layout for the owner and every visited profile. Optional
+/// metadata participates in the same centered block instead of reserving
+/// individual empty rows; the avatar and statistics stay in a stable band.
 struct ATHLTHProfileHeroIdentityView: View {
     let name: String
     let username: String
@@ -11,43 +11,39 @@ struct ATHLTHProfileHeroIdentityView: View {
     let bio: String?
     var profileUserID: UUID? = nil
 
-    // Name and username share the avatar's vertical alignment band.
-    // Metadata below remains stable as the profile loads.
     static let avatarHeight: CGFloat = 84
-    static let metadataHeight: CGFloat = 51
-    static let reservedHeight = avatarHeight + metadataHeight
-    static let heroRowDownshift: CGFloat = 10
+    static let reservedHeight: CGFloat = 135
     static let ownHeroHeight: CGFloat = 236 + (reservedHeight - 108)
-    // Reserve a separate native-toolbar band above the visited identity.
     static let visitedToolbarClearance: CGFloat = 44
     static let visitedHeroHeight = ownHeroHeight + visitedToolbarClearance
 
     private var visibleFocus: String? {
-        let text = trainingFocus?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return text.isEmpty ? nil : text
+        Self.visibleMetadata(trainingFocus)
     }
 
     private var visibleBio: String? {
-        let text = bio?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        Self.visibleMetadata(bio)
+    }
+
+    nonisolated static func visibleMetadata(_ value: String?) -> String? {
+        let text = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return text.isEmpty ? nil : text
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 6) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(name)
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .font(.system(size: 25, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(2)
-                    .minimumScaleFactor(0.72)
+                    .minimumScaleFactor(0.76)
                     .layoutPriority(1)
 
                 if !username.isEmpty {
                     HStack(spacing: 7) {
                         Text(username)
-                            .foregroundStyle(.white.opacity(0.86))
+                            .foregroundStyle(.white.opacity(0.94))
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
                         ATHLTHPTProfileBadgeView(profileUserID: profileUserID)
@@ -56,47 +52,51 @@ struct ATHLTHProfileHeroIdentityView: View {
                     .lineLimit(1)
                 }
             }
-            .frame(height: Self.avatarHeight, alignment: .center)
-            .frame(maxWidth: .infinity, alignment: .leading)
 
-            Group {
-                if let visibleFocus {
-                    Text(visibleFocus)
-                        .foregroundStyle(.white.opacity(0.92))
-                } else {
-                    Color.clear
+            if visibleFocus != nil || visibleBio != nil {
+                VStack(alignment: .leading, spacing: 3) {
+                    if let visibleFocus {
+                        Text(visibleFocus)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.96))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    if let visibleBio {
+                        Text(visibleBio)
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.94))
+                            .lineLimit(2)
+                            .truncationMode(.tail)
+                    }
                 }
             }
-            .font(.caption.weight(.semibold))
-            .lineLimit(1)
-            .frame(height: 19, alignment: .leading)
-
-            Group {
-                if let visibleBio {
-                    Text(visibleBio)
-                        .foregroundStyle(.white.opacity(0.88))
-                } else {
-                    Color.clear
-                }
-            }
-            .font(.caption)
-            .lineLimit(2)
-            .frame(height: 32, alignment: .topLeading)
-            .clipped()
         }
-        .frame(height: Self.reservedHeight, alignment: .topLeading)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // Localized contrast behind bright artwork, without blurring or
-        // sampling the header on every scroll frame.
-        .background {
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color.black.opacity(0.58))
-                .padding(.horizontal, -8)
-                .padding(.vertical, -2)
-                .allowsHitTesting(false)
-        }
-        .shadow(color: .black.opacity(0.65), radius: 2, y: 1)
+        .frame(height: Self.reservedHeight, alignment: .center)
+        .shadow(color: .black.opacity(0.52), radius: 2.5, x: 0, y: 1)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Full-bleed photographic shading (no localized background or box behind
+/// text). Matching the same gradient in all profile contexts keeps the
+/// artwork visible at the top and provides a readable identity and stats.
+struct ATHLTHProfileHeroContrast: View {
+    var body: some View {
+        LinearGradient(
+            stops: [
+                .init(color: .black.opacity(0.04), location: 0),
+                .init(color: .black.opacity(0.13), location: 0.24),
+                .init(color: .black.opacity(0.44), location: 0.51),
+                .init(color: .black.opacity(0.60), location: 0.76),
+                .init(color: .black.opacity(0.72), location: 1)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

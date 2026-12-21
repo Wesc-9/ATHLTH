@@ -54,6 +54,33 @@ final class ATHLTHHomeFeedArtworkTests: XCTestCase {
         XCTAssertFalse(HomeTreadmillRecentArtwork.usesTreadmillPhoto(for: .strength, isIndoor: true))
     }
 
+    func testHomeRunningPhotoUsesUncroppedOriginalAspectRatio() {
+        XCTAssertTrue(ATHLTHHomeRunningFeedPolicy.usesFullPhoto(activity: .running, isSport: false, summaryOnly: true))
+        XCTAssertFalse(ATHLTHHomeRunningFeedPolicy.usesFullPhoto(activity: .running, isSport: true, summaryOnly: true))
+        XCTAssertFalse(ATHLTHHomeRunningFeedPolicy.usesFullPhoto(activity: .running, isSport: false, summaryOnly: false))
+        XCTAssertFalse(ATHLTHHomeRunningFeedPolicy.usesFullPhoto(activity: .strength, isSport: false, summaryOnly: true))
+        XCTAssertEqual(ATHLTHHomeRunningFeedPolicy.photoAspectRatio, 1.5, accuracy: 0.001)
+    }
+
+    func testLegacyIndoorMetadataOnlyUsesExactOwnWorkout() {
+        let owner = UUID(), other = UUID(), workout = UUID()
+        func item(actor: UUID, metadata: [String: String]) -> SocialFeedItem {
+            let profile = SocialProfileCard(userID: actor, username: nil, displayName: "Athlete",
+                bio: nil, avatarURL: nil, profileVisibility: "public", createdAt: nil, updatedAt: nil)
+            let activity = SocialActivityRecord(id: UUID(), actorID: actor, kind: "workout",
+                title: "Running", subtitle: nil, metadata: metadata, visibility: "friends",
+                eventKey: nil, workoutSessionID: nil, createdAt: Date())
+            return SocialFeedItem(activity: activity, actor: profile, reactions: [])
+        }
+        let older = ["kind": "running", "workout_id": workout.uuidString]
+        XCTAssertEqual(ATHLTHHomeRunningFeedPolicy.environment(for: item(actor: owner, metadata: older),
+            owner: owner, ownEnvironments: [workout: true]), true)
+        XCTAssertNil(ATHLTHHomeRunningFeedPolicy.environment(for: item(actor: other, metadata: older),
+            owner: owner, ownEnvironments: [workout: true]))
+        XCTAssertEqual(ATHLTHHomeRunningFeedPolicy.environment(for: item(actor: other, metadata: ["is_indoor": "false"]),
+            owner: owner, ownEnvironments: [workout: true]), false)
+    }
+
     func testSportsFeedUsesBundledArtworkAndStableCategory() {
         XCTAssertNotNil(UIImage(named: ATHLTHHomeSportsFeedPhoto.assetName))
         XCTAssertEqual(ATHLTHSportCategory.title(from: ["sport_category": "cageball"]), "Cageball")

@@ -14,6 +14,7 @@ final class ProfileHeroIdentityLayoutTests: XCTestCase {
              "flytte seg eller skyve statistikken ned i headeren.")
         ]
 
+        // The stable row centers its optional content without moving statistics.
         // Mirror the real profile container: the PT badge reads both
         // account and social state. Use a signed-out fixture (no network).
         let session = AppSessionStore()
@@ -49,18 +50,17 @@ final class ProfileHeroIdentityLayoutTests: XCTestCase {
     }
 
     @MainActor
-    func testIdentityRowMovesDownWithoutShiftingStatCards() {
-        // The row is offset during rendering in both profile containers.
-        // Keep a gap for a two-line biography and ensure a subtle shift.
-        XCTAssertGreaterThan(ATHLTHProfileHeroIdentityView.heroRowDownshift, 0)
-        XCTAssertLessThan(ATHLTHProfileHeroIdentityView.heroRowDownshift, 12)
+    func testOptionalMetadataHasNoPlaceholderContent() {
+        XCTAssertNil(ATHLTHProfileHeroIdentityView.visibleMetadata(nil))
+        XCTAssertNil(ATHLTHProfileHeroIdentityView.visibleMetadata(" \n\t"))
+        XCTAssertEqual(ATHLTHProfileHeroIdentityView.visibleMetadata("  Focus on myself  "), "Focus on myself")
     }
 
     @MainActor
     func testIdentityBandMatchesAvatarAndMenuHasSeparateClearance() {
         XCTAssertEqual(ATHLTHProfileHeroIdentityView.avatarHeight, 84)
-        XCTAssertEqual(ATHLTHProfileHeroIdentityView.reservedHeight,
-                       ATHLTHProfileHeroIdentityView.avatarHeight + ATHLTHProfileHeroIdentityView.metadataHeight)
+        XCTAssertGreaterThan(ATHLTHProfileHeroIdentityView.reservedHeight,
+                             ATHLTHProfileHeroIdentityView.avatarHeight)
         XCTAssertGreaterThanOrEqual(ATHLTHProfileHeroIdentityView.visitedHeroHeight -
                                     ATHLTHProfileHeroIdentityView.ownHeroHeight, 44)
     }

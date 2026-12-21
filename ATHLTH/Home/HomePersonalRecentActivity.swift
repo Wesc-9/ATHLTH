@@ -1466,6 +1466,7 @@ struct HomePersonalRecentActivitySection: View {
     @State private var needsScopeRefresh = false
     var isActive = true
     var parentOwnsInitialRefresh = false
+    var ownWorkoutSummaries: [WorkoutSummary] = []
     var onOpenWorkout: ((SocialFeedItem) -> Void)? = nil
     @State private var fallbackWorkout: SocialFeedItem?
 
@@ -1511,6 +1512,7 @@ struct HomePersonalRecentActivitySection: View {
             $0.actor.userID == $0.activity.actorID &&
             ATHLTHHomeSocialFeedPolicy.includes($0.activity, owner: accountID, mutualFriends: mutual, excluded: excluded)
         }
+        let ownEnvironments = accountID == nil ? [:] : ATHLTHHomeRunningFeedPolicy.environments(ownWorkoutSummaries)
         return LazyVStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(tr("Activity feed", "Aktivitetsfeed"))
@@ -1537,7 +1539,9 @@ struct HomePersonalRecentActivitySection: View {
             } else {
                 LazyVStack(spacing: 12) {
                     ForEach(Array(authorized.prefix(visibleLimit))) { item in
-                        HomeSocialActivityCard(item: item, viewerID: accountID, onOpenWorkout: {
+                        HomeSocialActivityCard(item: item, viewerID: accountID,
+                            isIndoor: ATHLTHHomeRunningFeedPolicy.environment(for: item, owner: accountID, ownEnvironments: ownEnvironments),
+                            onOpenWorkout: {
                             if let onOpenWorkout { onOpenWorkout(item) }
                             else { fallbackWorkout = item }
                         })
@@ -1628,6 +1632,7 @@ struct HomePersonalRecentActivitySection: View {
     private struct HomeSocialActivityCard: View, Equatable {
         let item: SocialFeedItem
         let viewerID: UUID?
+        let isIndoor: Bool?
         let onOpenWorkout: () -> Void
         @EnvironmentObject private var social: SocialStore
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1636,7 +1641,7 @@ struct HomePersonalRecentActivitySection: View {
         @State private var heartPulse = 0
         @State private var showingHeart = false
         nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-            lhs.item == rhs.item && lhs.viewerID == rhs.viewerID
+            lhs.item == rhs.item && lhs.viewerID == rhs.viewerID && lhs.isIndoor == rhs.isIndoor
         }
         private var isWorkout: Bool { item.activity.kind == "workout" }
         private var activity: WorkoutActivity { HomeFollowingWorkoutPresentation.activity(for: item) }
@@ -1690,7 +1695,7 @@ struct HomePersonalRecentActivitySection: View {
                 if isWorkout {
                     HomeFollowingWorkoutArtwork(item: item, activity: activity,
                         height: ATHLTHRecentActivityLayoutPolicy.homeFeedArtworkHeight,
-                        embeddedInFeedCard: true, summaryOnly: true)
+                        embeddedInFeedCard: true, summaryOnly: true, resolvedIndoor: isIndoor)
                         .equatable()
                         .frame(maxWidth: .infinity)
                         .clipped()
@@ -2715,6 +2720,42 @@ enum ATHLTHHomeFeedFallbackPolicy {
     }
 }
 
+/// Home uses the treadmill photograph as its running editorial artwork,
+/// even where older posts have no GPS preview or environment metadata.
+/// The photograph never changes the recorded activity classification.
+enum ATHLTHHomeRunningFeedPolicy {
+    static let photoAspectRatio: CGFloat = 3.0 / 2.0
+
+    static func usesFullPhoto(activity: WorkoutActivity, isSport: Bool, summaryOnly: Bool) -> Bool {
+        summaryOnly && activity == .running && !isSport
+    }
+
+    static func environments(_ workouts: [WorkoutSummary]) -> [UUID: Bool] {
+        var values: [UUID: Bool] = [:]
+        for workout in workouts where workout.activity == .running {
+            if let indoor = workout.isIndoor { values[workout.id] = indoor }
+        }
+        return values
+    }
+
+    static func environment(for item: SocialFeedItem, owner: UUID?, ownEnvironments: [UUID: Bool]) -> Bool? {
+        // Only the viewer's own exact workout IDs can provide private
+        // local context. Never enrich another athlete's activity.
+        if let owner, item.activity.kind == "workout", item.actor.userID == owner, item.activity.actorID == owner {
+            if let raw = item.activity.metadata?["workout_id"], let id = UUID(uuidString: raw),
+               let indoor = ownEnvironments[id] { return indoor }
+            if let key = item.activity.eventKey?.lowercased(), key.hasPrefix("workout-"),
+               let id = UUID(uuidString: String(key.dropFirst("workout-".count))),
+               let indoor = ownEnvironments[id] { return indoor }
+        }
+        switch item.activity.metadata?["is_indoor"] {
+        case "true": return true
+        case "false": return false
+        default: return nil
+        }
+    }
+}
+
 struct ATHLTHHomeSportsFeedPhoto: View {
     static let assetName = "ConversationStadiumHero"
     let height: CGFloat
@@ -2924,6 +2965,7 @@ private struct HomeFollowingWorkoutArtwork:
     var embeddedInFeedCard = false
     // Home uses bundled artwork and recorded summary values only.
     var summaryOnly = false
+    var resolvedIndoor: Bool? = nil
     @State private var sharedRouteImage: UIImage?
 
     // Reactions/comments are not artwork inputs. Keep the same rendered
@@ -2933,13 +2975,14 @@ private struct HomeFollowingWorkoutArtwork:
         lhs.height == rhs.height &&
         lhs.embeddedInFeedCard == rhs.embeddedInFeedCard &&
         lhs.summaryOnly == rhs.summaryOnly &&
+        lhs.resolvedIndoor == rhs.resolvedIndoor &&
         lhs.item.activity.metadata == rhs.item.activity.metadata
     }
 
     private var usesTreadmillPhoto: Bool {
         !ATHLTHSportCategory.isSport(metadata: item.activity.metadata) &&
         HomeTreadmillRecentArtwork.usesTreadmillPhoto(
-            for: activity, isIndoor: item.activity.metadata?["is_indoor"] == "true")
+            for: activity, isIndoor: resolvedIndoor ?? (item.activity.metadata?["is_indoor"] == "true"))
     }
 
     private var artworkTitle: String {
@@ -2994,23 +3037,16 @@ private struct HomeFollowingWorkoutArtwork:
 
     var body: some View {
         Group {
-            if embeddedInFeedCard {
-                ATHLTHFeedArtworkOverlay(
-                    title: artworkTitle, icon: ATHLTHSportCategory.isSport(metadata: item.activity.metadata) ? "sportscourt.fill" : activity.icon, height: height,
-                    metrics: .init(
-                        duration: HomeRecentCardFormat.number(item, key: "duration_seconds"),
-                        distanceMeters: HomeRecentCardFormat.number(item, key: "distance_meters"),
-                        exerciseCount: HomeRecentCardFormat.integer(item, key: "exercise_count"),
-                        volumeKilograms: HomeRecentCardFormat.number(item, key: "volume_kg"),
-                        strength: activity == .strength,
-                        showsPace: activity == .running || activity == .walking || activity == .hiking
-                    )
-                ) { backgroundArtwork }
+            if ATHLTHHomeRunningFeedPolicy.usesFullPhoto(
+                activity: activity,
+                isSport: ATHLTHSportCategory.isSport(metadata: item.activity.metadata),
+                summaryOnly: summaryOnly
+            ) {
+                fullRunningPhoto
             } else {
-                backgroundArtwork
+                standardArtwork.frame(height: height)
             }
         }
-        .frame(height: height)
         .clipped()
         .task(id: summaryOnly ? nil : item.activity.metadata?["route_preview"]) {
             guard embeddedInFeedCard, !summaryOnly else { return }
@@ -3027,6 +3063,41 @@ private struct HomeFollowingWorkoutArtwork:
             guard !Task.isCancelled else { return }
             sharedRouteImage = rendered
         }
+    }
+
+    private var fullRunningPhoto: some View {
+        GeometryReader { geometry in
+            ATHLTHFeedArtworkOverlay(
+                title: artworkTitle, icon: activity.icon, height: geometry.size.height,
+                metrics: .init(
+                    duration: HomeRecentCardFormat.number(item, key: "duration_seconds"),
+                    distanceMeters: HomeRecentCardFormat.number(item, key: "distance_meters")
+                )
+            ) {
+                HomeTreadmillRecentPhoto(height: geometry.size.height, fitEntireImage: true)
+            }
+        }
+        // Match the original 1536 × 1024 photograph rather than cropping it
+        // into the shorter feed strip. No zoom or stretching at any width.
+        .aspectRatio(ATHLTHHomeRunningFeedPolicy.photoAspectRatio, contentMode: .fit)
+    }
+
+    @ViewBuilder private var standardArtwork: some View {
+            if embeddedInFeedCard {
+                ATHLTHFeedArtworkOverlay(
+                    title: artworkTitle, icon: ATHLTHSportCategory.isSport(metadata: item.activity.metadata) ? "sportscourt.fill" : activity.icon, height: height,
+                    metrics: .init(
+                        duration: HomeRecentCardFormat.number(item, key: "duration_seconds"),
+                        distanceMeters: HomeRecentCardFormat.number(item, key: "distance_meters"),
+                        exerciseCount: HomeRecentCardFormat.integer(item, key: "exercise_count"),
+                        volumeKilograms: HomeRecentCardFormat.number(item, key: "volume_kg"),
+                        strength: activity == .strength,
+                        showsPace: activity == .running || activity == .walking || activity == .hiking
+                    )
+                ) { backgroundArtwork }
+            } else {
+                backgroundArtwork
+            }
     }
 
     @ViewBuilder private var backgroundArtwork: some View {

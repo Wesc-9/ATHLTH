@@ -1692,7 +1692,8 @@ struct ATHLTHHomeView: View {
 
                     homeSocialStatusStrip
 
-                    HomePersonalRecentActivitySection(isActive: isActive, parentOwnsInitialRefresh: true, onOpenWorkout: { item in
+                    HomePersonalRecentActivitySection(isActive: isActive, parentOwnsInitialRefresh: true,
+                        ownWorkoutSummaries: homeRecordedWorkouts, onOpenWorkout: { item in
                         guard session.signedIn, social.currentUserID == session.profile.userID else { return }
                         selectedHomeFeedWorkout = item
                     })
@@ -9221,27 +9222,7 @@ struct ATHLTHProfileView: View {
                     )
                     .allowsHitTesting(false)
 
-                LinearGradient(
-                    stops: [
-                        .init(
-                            color:
-                                Color.black.opacity(0.06),
-                            location: 0
-                        ),
-                        .init(
-                            color:
-                                Color.black.opacity(0.12),
-                            location: 0.42
-                        ),
-                        .init(
-                            color:
-                                Color.black.opacity(0.74),
-                            location: 1
-                        )
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
+                ATHLTHProfileHeroContrast()
 
                 VStack(
                     alignment: .leading,
@@ -9250,7 +9231,7 @@ struct ATHLTHProfileView: View {
                     Spacer()
 
                     HStack(
-                        alignment: .top,
+                        alignment: .center,
                         spacing: 14
                     ) {
                         ZStack(alignment: .bottomTrailing) {
@@ -9373,9 +9354,6 @@ struct ATHLTHProfileView: View {
                         )
 
                     }
-                    // Visually lower avatar, name, username, focus and bio,
-                    // keeping the follower/workout/stat cards fixed.
-                    .offset(y: ATHLTHProfileHeroIdentityView.heroRowDownshift)
 
                     heroStatRow
                 }
