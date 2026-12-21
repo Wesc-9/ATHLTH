@@ -639,7 +639,7 @@ private struct ATHLTHWorkoutShareImage: Identifiable {
 /// Give iOS a real image rather than a generic temporary file URL. Social
 /// share extensions frequently advertise image support but not file support.
 /// The original PNG remains available through Copy and Save to Photos.
-private struct ATHLTHWorkoutPNGActivitySheet: UIViewControllerRepresentable {
+struct ATHLTHWorkoutPNGActivitySheet: UIViewControllerRepresentable {
     let image: UIImage
     func makeUIViewController(context: Context) -> UIActivityViewController {
         UIActivityViewController(activityItems: [image], applicationActivities: nil)

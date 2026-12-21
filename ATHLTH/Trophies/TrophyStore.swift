@@ -158,7 +158,8 @@ final class TrophyStore: ObservableObject {
             // This also makes signing out then returning offline work without
             // ever showing a previous account's trophy cabinet.
             if stateOwnerUserID != currentUserID {
-                let saved = Self.loadState()
+                trophies = []
+                let saved = Self.loadState(owner: currentUserID)
                 if saved.ownerUserID == currentUserID {
                     unlocks = saved.unlocks
                     showcaseIDs = saved.showcaseIDs
@@ -1157,6 +1158,25 @@ final class TrophyStore: ObservableObject {
         persist()
     }
 
+    func ownsShowcase(for owner: UUID) -> Bool { stateOwnerUserID == owner && activeUserID == owner }
+
+    /// Mirror only valid, earned, shareable awards into the existing public
+    /// cabinet preference. The combined selection itself is account-private.
+    func setShowcaseAwards(_ ids: [String], owner: UUID) {
+        guard ownsShowcase(for: owner) else { return }
+        var seen = Set<String>()
+        let valid = Array(ids.filter { id in
+            seen.insert(id).inserted && trophies.contains { $0.id == id && $0.isUnlocked && !$0.isPrivateGoalAward }
+        }.prefix(Self.showcaseLimit))
+        guard valid.count == Set(ids).count, valid != showcaseIDs else { return }
+        showcaseIDs = valid
+        hasInitializedShowcase = true
+        showcaseUpdatedAt = Date()
+        pendingCabinetUpload = true
+        persist()
+        Task { @MainActor [weak self] in await self?.flushCabinetEdit(for: owner) }
+    }
+
     func isShowcased(_ trophyID: String) -> Bool {
         showcaseIDs.contains(trophyID)
     }
@@ -1768,31 +1788,24 @@ final class TrophyStore: ObservableObject {
             pendingCabinetUpload: pendingCabinetUpload
         )
 
-        guard let url = Self.stateURL,
-              let data = try? JSONEncoder().encode(state)
-        else {
-            return
-        }
-
-        do {
-            try FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            try data.write(to: url, options: .atomic)
-        } catch {
-            return
-        }
+        guard let owner = stateOwnerUserID else { return }
+        AccountLocalStorage.write(state, name: "trophyShowcaseState", userID: owner)
     }
 
-    private static func loadState() -> TrophyPersistedState {
+    private static func loadState(owner: UUID) -> TrophyPersistedState {
+        if let state = AccountLocalStorage.read(TrophyPersistedState.self, name: "trophyShowcaseState", userID: owner), state.ownerUserID == owner {
+            return state
+        }
+        // The former shared disk cache is imported only for its verified owner.
         guard let url = stateURL,
               let data = try? Data(contentsOf: url),
-              let state = try? JSONDecoder().decode(TrophyPersistedState.self, from: data)
+              let state = try? JSONDecoder().decode(TrophyPersistedState.self, from: data),
+              state.ownerUserID == owner
         else {
             return .empty
         }
 
+        AccountLocalStorage.write(state, name: "trophyShowcaseState", userID: owner)
         return state
     }
 

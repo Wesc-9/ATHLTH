@@ -145,7 +145,7 @@ enum ProfileFeaturedRecordKind:
         return record.date.formatted(date: .abbreviated, time: .omitted)
     }
 
-    static let showcaseLimit = 3
+    static let showcaseLimit = 4
     static let storageKey =
         "athlth.profile.featuredPersonalRecords.v1"
 
@@ -1615,7 +1615,7 @@ enum ProfileFeaturedRecordKind:
                 .split(separator: ",")
                 .compactMap {
                     ProfileFeaturedRecordKind(
-                        rawValue: String($0)
+                        rawValue: $0.hasPrefix("record:") ? String($0.dropFirst(7)) : String($0)
                     )
                 }
 

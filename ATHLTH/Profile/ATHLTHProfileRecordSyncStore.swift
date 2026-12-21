@@ -27,12 +27,18 @@ final class ATHLTHProfileRecordSyncStore: ObservableObject {
     private var selectionIsPending = false
     private var selectionUploadTask: Task<Void, Never>?
     private var isRefreshing = false
+    private var accountGeneration = UUID()
+    private var selectionRevision = 0
+    private var uploadingGeneration: UUID?
 
     func switchAccount(_ userID: UUID?) {
         guard accountID != userID else { return }
         selectionUploadTask?.cancel()
         selectionUploadTask = nil
         accountID = userID
+        accountGeneration = UUID()
+        selectionRevision = 0
+        isRefreshing = false
         lastSyncError = nil
         selectionIsPending = false
         guard let userID else {
@@ -89,10 +95,31 @@ final class ATHLTHProfileRecordSyncStore: ObservableObject {
         return local
     }
 
+    func ownsSelection(for owner: UUID) -> Bool { accountID == owner }
+
+    func showcaseSelection(legacyAwards: [String]) -> [ATHLTHShowcaseItem] {
+        ATHLTHShowcaseItem.decode(selectionRaw, legacyAwards: legacyAwards)
+    }
+
+    func setShowcase(_ items: [ATHLTHShowcaseItem]) {
+        saveSelection(ATHLTHShowcaseItem.encode(items))
+    }
+
     func setSelection(_ raw: String) {
+        if ATHLTHShowcaseItem.isUnified(selectionRaw) {
+            let items = ATHLTHShowcaseItem.decode(selectionRaw)
+            let records = ProfileFeaturedRecordKind.decodedSelection(from: raw)
+            setShowcase(ATHLTHShowcaseItem.replacingRecords(records, in: items))
+        } else {
+            saveSelection(raw)
+        }
+    }
+
+    private func saveSelection(_ raw: String) {
         guard let userID = accountID else { return }
         guard raw != selectionRaw else { return }
         selectionRaw = raw
+        selectionRevision += 1
         selectionIsPending = true
         AccountLocalStorage.write(
             raw, name: "featuredProfileRecords", userID: userID
@@ -100,7 +127,8 @@ final class ATHLTHProfileRecordSyncStore: ObservableObject {
         AccountLocalStorage.write(
             true, name: "featuredProfileRecordsPending", userID: userID
         )
-        selectionUploadTask?.cancel()
+        // Do not cancel an in-flight write; the serial uploader will send
+        // the latest revision after the current request completes.
         selectionUploadTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
@@ -109,32 +137,32 @@ final class ATHLTHProfileRecordSyncStore: ObservableObject {
     }
 
     private func uploadSelection(userID: UUID) async {
-        guard accountID == userID,
-              client.auth.currentUser?.id == userID,
-              selectionIsPending else { return }
-        let captured = selectionRaw
-        let keys = ProfileFeaturedRecordKind.decodedSelection(from: captured)
-            .map(\.rawValue)
-        do {
-            try await client.from("athlth_profile_record_selection")
-                .upsert(
-                    ATHLTHProfileRecordSelectionRow(
-                        user_id: userID, selected_kinds: keys
-                    ),
-                    onConflict: "user_id"
-                ).execute()
-            guard accountID == userID else { return }
-            // An edit made during the request still needs a new upload.
-            if selectionRaw == captured {
-                selectionIsPending = false
-                AccountLocalStorage.write(
-                    false, name: "featuredProfileRecordsPending", userID: userID
-                )
-            }
-            lastSyncError = nil
-        } catch {
-            if accountID == userID {
-                lastSyncError = error.localizedDescription
+        let generation = accountGeneration
+        guard accountID == userID, client.auth.currentUser?.id == userID,
+              selectionIsPending, uploadingGeneration != generation else { return }
+        uploadingGeneration = generation
+        defer { if uploadingGeneration == generation { uploadingGeneration = nil } }
+
+        while accountID == userID, accountGeneration == generation,
+              client.auth.currentUser?.id == userID, selectionIsPending, !Task.isCancelled {
+            let captured = selectionRaw
+            let revision = selectionRevision
+            let keys = ATHLTHShowcaseItem.serverKeys(captured)
+            do {
+                try await client.from("athlth_profile_record_selection")
+                    .upsert(ATHLTHProfileRecordSelectionRow(user_id: userID, selected_kinds: keys),
+                            onConflict: "user_id").execute()
+                guard accountID == userID, accountGeneration == generation else { return }
+                if selectionRevision == revision {
+                    selectionIsPending = false
+                    AccountLocalStorage.write(false, name: "featuredProfileRecordsPending", userID: userID)
+                }
+                lastSyncError = nil
+            } catch {
+                if accountID == userID, accountGeneration == generation {
+                    lastSyncError = error.localizedDescription
+                }
+                return
             }
         }
     }
@@ -143,19 +171,22 @@ final class ATHLTHProfileRecordSyncStore: ObservableObject {
         guard accountID == userID,
               client.auth.currentUser?.id == userID,
               !isRefreshing else { return }
+        let generation = accountGeneration
         isRefreshing = true
-        defer { isRefreshing = false }
+        defer { if generation == accountGeneration { isRefreshing = false } }
 
         if selectionIsPending {
             await uploadSelection(userID: userID)
         }
+        guard accountID == userID, generation == accountGeneration else { return }
+        let capturedRevision = selectionRevision
         do {
             let rows: [ATHLTHSyncedProfileRecord] = try await client
                 .from("athlth_profile_record_values")
                 .select("user_id,record_key,display_value,supporting_detail")
                 .eq("user_id", value: userID)
                 .execute().value
-            guard accountID == userID else { return }
+            guard accountID == userID, generation == accountGeneration else { return }
             let fetched = Dictionary(
                 uniqueKeysWithValues: rows.map { ($0.record_key, $0) }
             )
@@ -174,26 +205,22 @@ final class ATHLTHProfileRecordSyncStore: ObservableObject {
                 .eq("user_id", value: userID)
                 .limit(1)
                 .execute().value
-            guard accountID == userID else { return }
-            if let remote = preferences.first, !selectionIsPending {
-                let raw = ProfileFeaturedRecordKind.encodedSelection(
-                    remote.selected_kinds.compactMap(
-                        ProfileFeaturedRecordKind.init(rawValue:)
-                    )
-                )
+            guard accountID == userID, generation == accountGeneration else { return }
+            if let remote = preferences.first, !selectionIsPending, selectionRevision == capturedRevision {
+                let raw = ATHLTHShowcaseItem.fromServer(remote.selected_kinds)
                 if selectionRaw != raw {
                     selectionRaw = raw
                     AccountLocalStorage.write(
                         raw, name: "featuredProfileRecords", userID: userID
                     )
                 }
-            } else if preferences.isEmpty, !selectionRaw.isEmpty {
+            } else if preferences.isEmpty, !selectionRaw.isEmpty, selectionRevision == capturedRevision {
                 selectionIsPending = true
                 await uploadSelection(userID: userID)
             }
-            lastSyncError = nil
+            if !selectionIsPending { lastSyncError = nil }
         } catch {
-            if accountID == userID { lastSyncError = error.localizedDescription }
+            if accountID == userID, generation == accountGeneration { lastSyncError = error.localizedDescription }
         }
     }
 

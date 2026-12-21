@@ -8522,12 +8522,8 @@ struct ATHLTHProfileView: View {
         var id: String { rawValue }
     }
     @State private var profileTool: ProfileTool?
-    private enum AchievementPicker: String, Identifiable {
-        case trophies, records
-        var id: String { rawValue }
-    }
-    @State private var achievementPicker: AchievementPicker?
-    @State private var selectedRecordShare: ATHLTHPersonalRecordSharePayload?
+    @State private var showingAchievements = false
+    @State private var selectedAwardShare: ATHLTHAwardSharePayload?
     @State private var profileLayout = ATHLTHProfileLayout()
     @State private var layoutOwner: UUID?
     @State private var weeklyActivity: [ATHLTHProfileActivityDay] = []
@@ -8783,7 +8779,7 @@ struct ATHLTHProfileView: View {
         pendingProfileHeaderUploadData = nil
         showingProfileHeaderUploadPreview = false
         showingHeaderPicker = false
-        selectedRecordShare = nil
+        selectedAwardShare = nil; showingAchievements = false
         profilePhotoError = nil
         cachedFeaturedRecordValues = [:]
         digitalTrainingProfile = .empty
@@ -8800,7 +8796,7 @@ struct ATHLTHProfileView: View {
     @MainActor
     private func handleProfileSignInChange(_ signedIn: Bool) {
         if !signedIn {
-            selectedRecordShare = nil
+            selectedAwardShare = nil; showingAchievements = false
             profileTool = nil
             weeklyActivity = []
             profileLayout = .init()
@@ -8829,18 +8825,18 @@ struct ATHLTHProfileView: View {
 
     private var profileToolPresentation: some View {
         profileLifecycle
-        .sheet(item: $selectedRecordShare) { payload in
-            NavigationStack { ATHLTHPersonalRecordShareView(payload: payload) }
+        .sheet(item: $selectedAwardShare) { payload in
+            NavigationStack { ATHLTHAwardShareView(payload: payload) }
         }
-        .sheet(item: $achievementPicker) { choice in
+        .sheet(isPresented: $showingAchievements) {
             NavigationStack {
-                switch choice {
-                case .trophies:
-                    TrophyCollectionView(startInCabinet: true)
-                case .records:
-                    ProfileRecordShowcasePickerView(stats: performanceStats, healthRecords: personalRecords)
-                        .environmentObject(strengthWorkout)
-                }
+                TrophyCollectionView(startInCabinet: true, stats: performanceStats, healthRecords: personalRecords,
+                                     performanceWorkouts: profilePerformanceWorkoutHistory)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig")) { showingAchievements = false }
+                        }
+                    }
             }
         }
         .sheet(item: $profileTool) { tool in
@@ -9158,42 +9154,60 @@ struct ATHLTHProfileView: View {
     }
 
     private var profileAchievements: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label(ATHLTHLocalization.choose(english: "Achievements", norwegian: "Utmerkelser"), systemImage: "rosette")
-                    .font(.headline)
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                Spacer()
-                Menu {
-                    Button {
-                        achievementPicker = .trophies
-                    } label: {
-                        Label(ATHLTHLocalization.choose(english: "Choose trophies", norwegian: "Velg trofeer"), systemImage: "trophy")
-                    }
-                    Button {
-                        achievementPicker = .records
-                    } label: {
-                        Label(ATHLTHLocalization.choose(english: "Choose records", norwegian: "Velg rekorder"), systemImage: "medal")
-                    }
-                } label: {
-                    Label(ATHLTHLocalization.choose(english: "Choose", norwegian: "Velg"), systemImage: "plus")
+        VStack(alignment: .leading, spacing: 10) {
+            Button { showingAchievements = true } label: {
+                HStack {
+                    Label(ATHLTHLocalization.choose(english: "Achievements", norwegian: "Utmerkelser"), systemImage: "rosette")
+                        .font(.headline)
+                    Spacer()
+                    Label(ATHLTHLocalization.choose(english: "Show all", norwegian: "Se alle"), systemImage: "chevron.right")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .frame(minHeight: 44)
                 }
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
-            if currentLayout.visible.contains(.trophies) {
-                Text(ATHLTHLocalization.choose(english: "Trophies", norwegian: "Trofeer"))
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                compactProfileTrophies
-            }
-            if currentLayout.visible.contains(.records) {
-                personalRecordsSection
+            .buttonStyle(.plain)
+            ATHLTHShowcaseShelf(items: visibleShowcase, recordValues: showcaseRecordValues,
+                               awards: trophyStore.trophies) { item in
+                guard let item, session.signedIn, profileRecords.ownsSelection(for: session.profile.userID),
+                      trophyStore.ownsShowcase(for: session.profile.userID) else {
+                    showingAchievements = true
+                    return
+                }
+                switch item {
+                case .record(let kind):
+                    if let value = showcaseRecordValues[kind], !value.isEmpty, value != "—", value != "-" {
+                        selectedAwardShare = .record(owner: session.profile.userID, kind: kind, value: value)
+                    } else { showingAchievements = true }
+                case .award(let id):
+                    if let trophy = trophyStore.trophies.first(where: { $0.id == id && $0.isUnlocked && !$0.isPrivateGoalAward }) {
+                        selectedAwardShare = .award(owner: session.profile.userID, trophy: trophy)
+                    } else { showingAchievements = true }
+                }
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .athlthTrainPaper()
+    }
+
+    private var visibleShowcase: [ATHLTHShowcaseItem] {
+        let owner = session.profile.userID
+        guard session.signedIn, profileRecords.ownsSelection(for: owner), trophyStore.ownsShowcase(for: owner) else { return [] }
+        return profileRecords.showcaseSelection(legacyAwards: trophyStore.showcaseIDs).filter { item in
+            switch item {
+            case .record: return currentLayout.visible.contains(.records)
+            case .award: return currentLayout.visible.contains(.trophies)
+            }
+        }
+    }
+
+    private var showcaseRecordValues: [ProfileFeaturedRecordKind: String] {
+        guard session.signedIn, profileRecords.ownsSelection(for: session.profile.userID) else { return [:] }
+        return Dictionary(uniqueKeysWithValues: featuredRecordKinds.map { kind in
+            (kind, profileRecords.value(for: kind, local: cachedFeaturedRecordValues[kind] ?? "—"))
+        })
     }
 
     private var profileHero: some View {
@@ -9502,13 +9516,6 @@ struct ATHLTHProfileView: View {
         ATHLTHProfileHeroStat(value: value, title: title, icon: icon)
     }
 
-    /// One low, full-width trophy shelf above the paired profile cards.
-    private var compactProfileTrophies: some View {
-        ATHLTHProfileCompactTrophyCard(
-            trophies: profileTrophySlots, embedded: true
-        )
-    }
-
     @MainActor
     private func scheduleMostTrainedRefresh() {
         guard isActive else { return }
@@ -9633,43 +9640,6 @@ struct ATHLTHProfileView: View {
         }
         if cachedFeaturedRecordValues != updated {
             cachedFeaturedRecordValues = updated
-        }
-    }
-
-    private var personalRecordsSection: some View {
-        ATHLTHProfileRecordShelf(
-            destination: AnyView(
-                PerformanceStatsView(
-                    stats: performanceStats,
-                    healthRecords: personalRecords
-                )
-            ),
-            embedded: true
-        ) {
-            LazyVGrid(
-                columns: [
-                    GridItem(.flexible(), spacing: 7),
-                    GridItem(.flexible(), spacing: 7)
-                ],
-                spacing: 7
-            ) {
-                ForEach(0..<ProfileFeaturedRecordKind.showcaseLimit, id: \.self) { index in
-                    if featuredRecordKinds.indices.contains(index) {
-                        recordCard(kind: featuredRecordKinds[index])
-                    } else {
-                        NavigationLink {
-                            ProfileRecordShowcasePickerView(
-                                stats: performanceStats,
-                                healthRecords: personalRecords
-                            )
-                            .environmentObject(strengthWorkout)
-                        } label: {
-                            emptyRecordShowcaseCard
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
         }
     }
 
@@ -9942,85 +9912,6 @@ struct ATHLTHProfileView: View {
                 from:
                     featuredRecordSelectionRaw
             )
-    }
-
-    /// The original data, highlighted choices and full record picker are
-    /// preserved. Only the profile preview is condensed into quiet mini-tiles.
-    private func recordCard(kind: ProfileFeaturedRecordKind) -> some View {
-        let value = profileRecords.value(for: kind, local: cachedFeaturedRecordValues[kind] ?? "—")
-        let canShare = session.signedIn && profileRefreshOwner == session.profile.userID &&
-            !value.isEmpty && value != "—" && value != "-"
-        return Button {
-            if canShare { selectedRecordShare = .init(owner: session.profile.userID, title: kind.title, value: value) }
-            else { achievementPicker = .records }
-        } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Image(systemName: kind.icon)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHTheme.accentDeep)
-                        .frame(width: 32, height: 32)
-                        .background(ATHLTHTheme.premiumGoldSoft.opacity(0.62), in: RoundedRectangle(cornerRadius: 10))
-                    Spacer(minLength: 2)
-                    if canShare {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHTheme.mutedText)
-                            .accessibilityHidden(true)
-                    }
-                }
-                Text(value)
-                    .font(.title3.bold().monospacedDigit())
-                    .foregroundStyle(ATHLTHTheme.primaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                Text(kind.title)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(ATHLTHTheme.mutedText)
-                    .lineLimit(2)
-                    .frame(minHeight: 28, alignment: .topLeading)
-            }
-            .padding(11)
-            .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
-            .background(ATHLTHPlanDesign.selectedSurface.opacity(0.6), in: RoundedRectangle(cornerRadius: 15))
-            .overlay {
-                RoundedRectangle(cornerRadius: 15)
-                    .strokeBorder(ATHLTHTheme.premiumGold.opacity(0.23), lineWidth: 0.7)
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var emptyRecordShowcaseCard: some View {
-        HStack(spacing: 9) {
-            Image(systemName: "plus")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(ATHLTHTheme.accentDeep)
-                .frame(width: 31, height: 31)
-                .background(
-                    ATHLTHTheme.premiumGoldSoft.opacity(0.42),
-                    in: RoundedRectangle(cornerRadius: 10)
-                )
-            Text(ATHLTHLocalization.choose(
-                english: "Choose record", norwegian: "Velg rekord"
-            ))
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(ATHLTHTheme.mutedText)
-            .lineLimit(1)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 9)
-        .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
-        .background(Color.white.opacity(0.64),
-                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(
-                    ATHLTHTheme.premiumGold.opacity(0.24),
-                    style: StrokeStyle(lineWidth: 0.8, dash: [3, 4])
-                )
-        }
     }
 
     private func gearTile(
@@ -10318,19 +10209,6 @@ struct ATHLTHProfileView: View {
                 lineWidth: 0.8
             )
         }
-    }
-
-    private var profileTrophySlots:
-        [TrophyProgressItem] {
-        Array(
-            trophyStore
-                .showcaseTrophies
-                .filter { !$0.isPrivateGoalAward }
-                .prefix(
-                    TrophyStore
-                        .showcaseLimit
-                )
-        )
     }
 
     private var featuredGear:
