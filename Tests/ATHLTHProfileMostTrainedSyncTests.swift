@@ -44,4 +44,22 @@ final class ATHLTHProfileMostTrainedSyncTests: XCTestCase {
         XCTAssertEqual(merged.count, 1)
         XCTAssertEqual(merged.first?.count, 5)
     }
+
+    func testDuplicateRemoteActivityRetainsBestCount() {
+        let older = item("Squat", kind: .exercise, count: 3)
+        let newer = item("Squat", kind: .exercise, count: 5)
+        XCTAssertEqual(ATHLTHProfileMostTrainedSyncService.merged(local: [], remote: [older, newer]).first?.count, 5)
+    }
+
+    func testSummaryDeletionRequiresKnownPublishedBaseline() {
+        typealias Revision = ATHLTHProfileSummaryRevision
+        let prior = Revision.Payload(counts: #"{"running":4}"#, durations: #"{"running":400}"#)
+        let corrected = Revision.Payload(counts: #"{"running":3}"#, durations: #"{"running":300}"#)
+        let now = Date(timeIntervalSince1970: 20)
+        let revision = Revision(observed: prior, published: prior, publishedAt: Date(timeIntervalSince1970: 10))
+        XCTAssertFalse(revision.mayPublish(corrected, replacing: prior, deletion: nil))
+        XCTAssertTrue(revision.mayPublish(corrected, replacing: prior, deletion: now))
+        XCTAssertFalse(revision.mayPublish(prior, replacing: corrected, deletion: now))
+        XCTAssertFalse(Revision().mayPublish(corrected, replacing: prior, deletion: now))
+    }
 }

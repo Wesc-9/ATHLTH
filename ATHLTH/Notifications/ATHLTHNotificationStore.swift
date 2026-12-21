@@ -109,6 +109,8 @@ final class ATHLTHNotificationStore: ObservableObject {
     private var tombstones: [ATHLTHNotificationTombstone] = []
     private var syncTask: Task<Void, Never>?
     private var isSyncing = false
+    private var syncPending = false
+    private var accountGeneration = UUID()
 
     init() {
         activationDate = Self.loadOrCreateActivationDate()
@@ -125,6 +127,9 @@ final class ATHLTHNotificationStore: ObservableObject {
         syncTask?.cancel()
         syncTask = nil
         accountID = userID
+        accountGeneration = UUID()
+        isSyncing = false
+        syncPending = false
         lastAccountSyncError = nil
         lastAccountSyncAt = nil
 
@@ -182,6 +187,10 @@ final class ATHLTHNotificationStore: ObservableObject {
 
     func scheduleAccountSync() {
         guard accountID != nil else { return }
+        if isSyncing {
+            syncPending = true
+            return
+        }
         syncTask?.cancel()
         syncTask = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(550)) }
@@ -191,7 +200,8 @@ final class ATHLTHNotificationStore: ObservableObject {
     }
 
     func refreshAccountNotifications() async {
-        guard !isSyncing, let userID = accountID else { return }
+        guard let userID = accountID else { return }
+        guard !isSyncing else { syncPending = true; return }
         guard SupabaseEnvironment.client.auth.currentUser?.id == userID else {
             lastAccountSyncError = ATHLTHLocalization.choose(
                 english: "Notification sync awaits verified sign-in.",
@@ -200,8 +210,18 @@ final class ATHLTHNotificationStore: ObservableObject {
             return
         }
 
+        let generation = accountGeneration
         isSyncing = true
-        defer { isSyncing = false }
+        syncPending = false
+        defer {
+            if accountGeneration == generation {
+                isSyncing = false
+                if syncPending {
+                    syncPending = false
+                    scheduleAccountSync()
+                }
+            }
+        }
         let original = ATHLTHAccountNotificationSnapshot(
             items: items, tombstones: tombstones
         )
@@ -209,7 +229,8 @@ final class ATHLTHNotificationStore: ObservableObject {
             let cloud = try await ATHLTHAccountNotificationSyncService.reconcile(
                 accountID: userID, local: original
             )
-            guard !Task.isCancelled, accountID == userID else { return }
+            guard !Task.isCancelled, accountID == userID, accountGeneration == generation,
+                  SupabaseEnvironment.client.auth.currentUser?.id == userID else { return }
             // Preserve read/dismiss actions performed locally during the
             // network request; the next sync will publish those changes.
             let merged = ATHLTHAccountNotificationSnapshot.merged(
@@ -227,7 +248,7 @@ final class ATHLTHNotificationStore: ObservableObject {
         } catch is CancellationError {
             return
         } catch {
-            guard accountID == userID else { return }
+            guard accountID == userID, accountGeneration == generation else { return }
             lastAccountSyncError = ATHLTHLocalization.choose(
                 english: "Notifications are saved locally. Account sync will retry.",
                 norwegian: "Varsler er lagret lokalt. Kontosynkroniseringen prøver igjen."

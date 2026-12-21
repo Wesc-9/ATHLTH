@@ -631,6 +631,7 @@ final class IPhoneWorkoutStore:
     var hasPendingLaunch: Bool { pendingWalking != nil }
     // Expose ownership only for exact remote-launch reconciliation.
     var recordingAccountID: UUID? { accountID }
+    func isHistoryLoaded(for owner: UUID) -> Bool { accountID == owner && !historyReadFailed }
     // Only completed-history mutations invalidate calendar/feed projections.
     // Live GPS, heart rate and timers must not change this revision.
     private(set) var historyRevision: UInt64 = 0
@@ -909,6 +910,7 @@ final class IPhoneWorkoutStore:
         if let userID, !historyReadFailed,
            !UserDefaults.standard.bool(forKey: AccountLocalStorage.key("deleted", userID: userID)),
            let completed = PhoneWorkoutCompletionJournal.read(userID: userID),
+           (try? WorkoutHistoryDatabase.wasPhoneWorkoutDeleted(completed.id, owner: userID)) == false,
            !history.contains(where: { $0.id == completed.id }) {
             history.insert(completed, at: 0)
             history.sort { $0.start > $1.start }
@@ -6897,21 +6899,29 @@ final class IPhoneWorkoutStore:
     func removeWorkoutFromHistory(
         matching workoutIDs: Set<UUID>
     ) {
-        guard !workoutIDs.isEmpty else {
-            return
+        guard !workoutIDs.isEmpty, let owner = accountID, !historyReadFailed else { return }
+        let receipt = PhoneWorkoutCompletionJournal.read(userID: owner)
+        let oldIDs = Set(history.map(\.id))
+        do {
+            let remaining = try WorkoutHistoryDatabase.deletePhoneWorkouts(
+                matching: workoutIDs, receipt: receipt, owner: owner
+            )
+            // Only publish the in-memory removal after SQLite committed both
+            // the deletion and its tombstone. A late receipt cannot undo it.
+            history = remaining
+            if let receipt, workoutIDs.contains(receipt.id) || receipt.healthID.map(workoutIDs.contains) == true {
+                PhoneWorkoutCompletionJournal.remove(userID: owner)
+            }
+            if !oldIDs.subtracting(remaining.map(\.id)).isEmpty {
+                ATHLTHSharedProfileService.noteLocalDeletion(owner: owner)
+            }
+            ATHLTHTrainingDataChangeSignal.post(userID: owner)
+        } catch {
+            message = ATHLTHLocalization.choose(
+                english: "Could not delete the workout. Your history is unchanged.",
+                norwegian: "Kunne ikke slette økten. Treningshistorikken er uendret."
+            )
         }
-
-        if let accountID, let journal = PhoneWorkoutCompletionJournal.read(userID: accountID),
-           workoutIDs.contains(journal.id) || journal.healthID.map(workoutIDs.contains) == true {
-            PhoneWorkoutCompletionJournal.remove(userID: accountID)
-        }
-        history.removeAll { workout in
-            workoutIDs.contains(workout.id) ||
-            workout.healthID
-                .map(workoutIDs.contains) == true
-        }
-
-        persistHistory()
     }
 
     private func persistTreadmillInclineOverrides() {

@@ -130,10 +130,54 @@ enum WorkoutHistoryDatabase {
         }
     }
 
+    /// Keep explicit deletions in the same protected account database.
+    /// A crash between a history commit and removal of its finish receipt
+    /// must not resurrect that recording. This table survives backup restore.
+    private static func phoneDeletionIDs(_ db: OpaquePointer) throws -> Set<UUID> {
+        try execute(db, "CREATE TABLE IF NOT EXISTS phoneHistoryDeleted (id TEXT PRIMARY KEY)")
+        let query = try statement(db, "SELECT id FROM phoneHistoryDeleted")
+        defer { sqlite3_finalize(query) }
+        var result = Set<UUID>()
+        while true {
+            let status = sqlite3_step(query)
+            if status == SQLITE_DONE { return result }
+            guard status == SQLITE_ROW, let key = sqlite3_column_text(query, 0),
+                  let id = UUID(uuidString: String(cString: key)) else { throw Failure.storage }
+            result.insert(id)
+        }
+    }
+
+    static func wasPhoneWorkoutDeleted(_ id: UUID, owner: UUID) throws -> Bool {
+        try transaction(owner) { db in try phoneDeletionIDs(db).contains(id) }
+    }
+
+    static func deletePhoneWorkouts(matching identifiers: Set<UUID>, receipt: PhoneWorkout?, owner: UUID) throws -> [PhoneWorkout] {
+        try transaction(owner) { db in
+            try prepare(PhoneWorkout.self, db, "phoneHistory", owner)
+            let current = try readRows(PhoneWorkout.self, db, "phoneHistory")
+            let matching = current.filter { identifiers.contains($0.id) || $0.healthID.map(identifiers.contains) == true }
+            var removed = Set(matching.map(\.id))
+            // Only a known ATHLTH receipt can add a missing local identity.
+            if let receipt, identifiers.contains(receipt.id) || receipt.healthID.map(identifiers.contains) == true {
+                removed.insert(receipt.id)
+            }
+            _ = try phoneDeletionIDs(db)
+            for id in removed {
+                try execute(db, "INSERT OR IGNORE INTO phoneHistoryDeleted VALUES ('\(id.uuidString)')")
+                try execute(db, "DELETE FROM phoneHistory WHERE id = '\(id.uuidString)'")
+            }
+            let tombstones = try phoneDeletionIDs(db)
+            return current.filter { !tombstones.contains($0.id) }
+        }
+    }
+
     static func load<T: Codable & Identifiable>(_ type: T.Type, _ name: String, _ owner: UUID) throws -> [T] where T.ID == UUID {
         let rows = try transaction(owner) { db in
             try prepare(type, db, name, owner)
-            return try readRows(type, db, name)
+            let rows = try readRows(type, db, name)
+            guard name == "phoneHistory" else { return rows }
+            let tombstones = try phoneDeletionIDs(db)
+            return rows.filter { !tombstones.contains($0.id) }
         }
         UserDefaults.standard.removeObject(forKey: AccountLocalStorage.key(name, userID: owner))
         return rows
@@ -143,13 +187,14 @@ enum WorkoutHistoryDatabase {
         changed: T? = nil) throws where T.ID == UUID {
         try transaction(owner) { db in
             try prepare(T.self, db, name, owner)
+            let deleted: Set<UUID> = name == "phoneHistory" ? (try phoneDeletionIDs(db)) : []
             if let changed {
-                guard rows.contains(where: { $0.id == changed.id }) else { throw Failure.invalidHistory }
+                guard rows.contains(where: { $0.id == changed.id }), !deleted.contains(changed.id) else { throw Failure.invalidHistory }
                 try put(changed, db, name)
             } else {
                 // Never replace a partially unreadable history with an empty snapshot.
                 _ = try readRows(T.self, db, name)
-                try replace(rows, db, name)
+                try replace(rows.filter { !deleted.contains($0.id) }, db, name)
             }
         }
     }
@@ -163,6 +208,8 @@ enum WorkoutHistoryDatabase {
             if var phone {
                 try prepare(PhoneWorkout.self, db, "phoneHistory", owner)
                 let local = try readRows(PhoneWorkout.self, db, "phoneHistory")
+                let deleted = try phoneDeletionIDs(db)
+                phone.removeAll { deleted.contains($0.id) }
                 let byID = Dictionary(uniqueKeysWithValues: local.map { ($0.id, $0) })
                 for index in phone.indices {
                     guard let saved = byID[phone[index].id], saved.start == phone[index].start else { continue }

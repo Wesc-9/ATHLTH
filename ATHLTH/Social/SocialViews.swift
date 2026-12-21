@@ -1585,6 +1585,20 @@ struct FriendProfileView: View {
                                 }
                                 if shared.permits(.photos) { remoteHighlightsCard(profile.workoutMedia) }
                             }
+                        } else {
+                            // A failed projection is not an empty showcase and must
+                            // never fall back to unverified cached privacy settings.
+                            VStack(spacing: 8) {
+                                Label(ATHLTHLocalization.choose(english: "Profile sections unavailable", norwegian: "Profilkortene er midlertidig utilgjengelige"), systemImage: "wifi.exclamationmark")
+                                    .font(.subheadline.weight(.medium))
+                                Button(ATHLTHLocalization.choose(english: "Try again", norwegian: "Prøv igjen")) {
+                                    Task { await load() }
+                                }.buttonStyle(.bordered)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(14)
+                            .athlthTrainPaper()
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
                         }
                     }
                 } else {

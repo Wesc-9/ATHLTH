@@ -596,39 +596,10 @@ struct ATHLTHGlobalSearchView: View {
     }
 
     private var matchingUsers: [SocialProfileCard] {
-        var seen = Set<UUID>()
-
-        return (social.visibleProfiles + social.discoverResults)
-            .filter { profile in
-                guard profile.userID != social.currentUserID,
-                      seen.insert(profile.userID).inserted
-                else {
-                    return false
-                }
-
-                return searchScore([
-                    profile.resolvedName,
-                    profile.usernameLabel
-                ]) < Int.max
-            }
-            .sorted { lhs, rhs in
-                let lhsScore = searchScore([
-                    lhs.resolvedName,
-                    lhs.usernameLabel
-                ])
-                let rhsScore = searchScore([
-                    rhs.resolvedName,
-                    rhs.usernameLabel
-                ])
-
-                if lhsScore != rhsScore {
-                    return lhsScore < rhsScore
-                }
-
-                return lhs.resolvedName.localizedCaseInsensitiveCompare(
-                    rhs.resolvedName
-                ) == .orderedAscending
-            }
+        ranked((social.visibleProfiles + social.discoverResults).filter { $0.userID != social.currentUserID },
+               id: \.userID, fields: { [$0.resolvedName, $0.usernameLabel] }) {
+            $0.resolvedName.localizedCaseInsensitiveCompare($1.resolvedName) == .orderedAscending
+        }
     }
 
     private func userRelationshipLabel(
@@ -655,176 +626,59 @@ struct ATHLTHGlobalSearchView: View {
     }
 
     private var matchingGroups: [CommunityGroupRecord] {
-        var seen = Set<UUID>()
-
-        return (groups.groups + groups.searchResults)
-            .filter {
-                guard seen.insert($0.id).inserted else {
-                    return false
-                }
-
-                return searchScore([
-                    $0.name,
-                    $0.locationName,
-                    $0.summary
-                ]) < Int.max
-            }
-            .sorted { lhs, rhs in
-                let lhsScore = searchScore([
-                    lhs.name,
-                    lhs.locationName,
-                    lhs.summary
-                ])
-                let rhsScore = searchScore([
-                    rhs.name,
-                    rhs.locationName,
-                    rhs.summary
-                ])
-
-                if lhsScore != rhsScore {
-                    return lhsScore < rhsScore
-                }
-
-                return lhs.name.localizedCaseInsensitiveCompare(
-                    rhs.name
-                ) == .orderedAscending
-            }
+        ranked(groups.groups + groups.searchResults, id: \.id,
+               fields: { [$0.name, $0.locationName, $0.summary] }) {
+            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
     }
 
     private var matchingRoutes: [CommunityRouteRecord] {
-        var seen = Set<UUID>()
-
-        return (routes.routes + routes.searchResults)
-            .filter {
-                guard seen.insert($0.id).inserted else {
-                    return false
-                }
-
-                return searchScore([
-                    $0.title,
-                    $0.startName ?? "",
-                    $0.endName ?? ""
-                ]) < Int.max
+        ranked(routes.routes + routes.searchResults, id: \.id,
+               fields: { [$0.title, $0.startName ?? "", $0.endName ?? ""] }) { lhs, rhs in
+            if let nearbyLocation {
+                let lhsDistance = CLLocation(latitude: lhs.centerLatitude, longitude: lhs.centerLongitude).distance(from: nearbyLocation)
+                let rhsDistance = CLLocation(latitude: rhs.centerLatitude, longitude: rhs.centerLongitude).distance(from: nearbyLocation)
+                if abs(lhsDistance - rhsDistance) > 1 { return lhsDistance < rhsDistance }
             }
-            .sorted { lhs, rhs in
-                let lhsScore = searchScore([
-                    lhs.title,
-                    lhs.startName ?? "",
-                    lhs.endName ?? ""
-                ])
-                let rhsScore = searchScore([
-                    rhs.title,
-                    rhs.startName ?? "",
-                    rhs.endName ?? ""
-                ])
-
-                if lhsScore != rhsScore {
-                    return lhsScore < rhsScore
-                }
-
-                if let nearbyLocation {
-                    let lhsDistance = CLLocation(
-                        latitude: lhs.centerLatitude,
-                        longitude: lhs.centerLongitude
-                    )
-                    .distance(from: nearbyLocation)
-
-                    let rhsDistance = CLLocation(
-                        latitude: rhs.centerLatitude,
-                        longitude: rhs.centerLongitude
-                    )
-                    .distance(from: nearbyLocation)
-
-                    if abs(lhsDistance - rhsDistance) > 1 {
-                        return lhsDistance < rhsDistance
-                    }
-                }
-
-                return lhs.title.localizedCaseInsensitiveCompare(
-                    rhs.title
-                ) == .orderedAscending
-            }
+            return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+        }
     }
 
     private var matchingEvents: [CommunityEventItem] {
-        var seen = Set<UUID>()
-
-        return (community.upcomingEvents + community.searchResults)
-            .filter {
-                guard seen.insert($0.id).inserted else {
-                    return false
-                }
-
-                return searchScore([
-                    $0.event.title,
-                    $0.event.summary,
-                    $0.event.meetingName,
-                    $0.event.meetingDetails ?? "",
-                    $0.event.routeTitle ?? "",
-                    $0.event.activityType.title
-                ]) < Int.max
-            }
-            .sorted { lhs, rhs in
-                let lhsScore = searchScore([
-                    lhs.event.title,
-                    lhs.event.summary,
-                    lhs.event.meetingName,
-                    lhs.event.meetingDetails ?? "",
-                    lhs.event.routeTitle ?? "",
-                    lhs.event.activityType.title
-                ])
-                let rhsScore = searchScore([
-                    rhs.event.title,
-                    rhs.event.summary,
-                    rhs.event.meetingName,
-                    rhs.event.meetingDetails ?? "",
-                    rhs.event.routeTitle ?? "",
-                    rhs.event.activityType.title
-                ])
-
-                if lhsScore != rhsScore {
-                    return lhsScore < rhsScore
-                }
-
-                return lhs.event.startsAt < rhs.event.startsAt
-            }
+        ranked(community.upcomingEvents + community.searchResults, id: \.id,
+               fields: { [$0.event.title, $0.event.summary, $0.event.meetingName,
+                         $0.event.meetingDetails ?? "", $0.event.routeTitle ?? "", $0.event.activityType.title] }) {
+            $0.event.startsAt < $1.event.startsAt
+        }
     }
 
     private var matchingChallenges: [ATHLTHChallenge] {
+        ranked(challenges.visibleChallenges + social.challengeSearchResults, id: \.id,
+               fields: { [$0.title, $0.sport.title] }) {
+            $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
+        }
+    }
+
+    /// Normalize the query once, score each unique candidate once, then
+    /// sort the small ranked values rather than repeating string folding and
+    /// regular-expression work in every sort comparison.
+    private func ranked<Item>(_ candidates: [Item], id: (Item) -> UUID,
+                              fields: (Item) -> [String], tie: (Item, Item) -> Bool) -> [Item] {
+        let needle = normalizedQuery
+        guard needle.count >= 2 else { return [] }
         var seen = Set<UUID>()
-
-        return (
-            challenges.visibleChallenges +
-            social.challengeSearchResults
-        )
-        .filter {
-            guard seen.insert($0.id).inserted else {
-                return false
-            }
-
-            return searchScore([
-                $0.title,
-                $0.sport.title
-            ]) < Int.max
+        let scored = candidates.compactMap { item -> (item: Item, score: Int, key: UUID)? in
+            let key = id(item)
+            guard seen.insert(key).inserted else { return nil }
+            let score = searchScore(fields(item), normalized: needle)
+            return score == Int.max ? nil : (item, score, key)
         }
-        .sorted { lhs, rhs in
-            let lhsScore = searchScore([
-                lhs.title,
-                lhs.sport.title
-            ])
-            let rhsScore = searchScore([
-                rhs.title,
-                rhs.sport.title
-            ])
-
-            if lhsScore != rhsScore {
-                return lhsScore < rhsScore
-            }
-
-            return lhs.title.localizedCaseInsensitiveCompare(
-                rhs.title
-            ) == .orderedAscending
-        }
+        return scored.sorted { lhs, rhs in
+            if lhs.score != rhs.score { return lhs.score < rhs.score }
+            if tie(lhs.item, rhs.item) { return true }
+            if tie(rhs.item, lhs.item) { return false }
+            return lhs.key.uuidString < rhs.key.uuidString
+        }.map { $0.item }
     }
 
     private func searchKey(_ value: String) -> String {
@@ -845,8 +699,8 @@ struct ATHLTHGlobalSearchView: View {
             )
     }
 
-    private func searchScore(_ values: [String]) -> Int {
-        let needle = normalizedQuery
+    private func searchScore(_ values: [String], normalized: String? = nil) -> Int {
+        let needle = normalized ?? normalizedQuery
         guard needle.count >= 2 else { return Int.max }
 
         var best = Int.max
@@ -894,9 +748,7 @@ struct ATHLTHGlobalSearchView: View {
         }
 
         do {
-            try await Task.sleep(
-                nanoseconds: 300_000_000
-            )
+            try await Task.sleep(for: .milliseconds(300))
         } catch {
             return
         }

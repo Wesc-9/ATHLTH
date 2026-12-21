@@ -31,6 +31,7 @@ final class MessagingStore: ObservableObject {
     private var preferences: [UUID: ATHLTHConversationPreference] = [:]
     private var preferenceSyncTask: Task<Void, Never>?
     private var isPreferencesSyncing = false
+    private var preferenceSyncPending = false
     private var withdrawalsInFlight: Set<UUID> = []
     private var reactionsInFlight: Set<UUID> = []
     private var reconcilingSharedOnly = false
@@ -214,8 +215,7 @@ final class MessagingStore: ObservableObject {
     }
 
     func loadOlderMessages(in conversationID: UUID) async {
-        guard !conversationRefreshInFlight.contains(conversationID),
-              canLoadOlderMessages(in: conversationID) else { return }
+        guard canLoadOlderMessages(in: conversationID) else { return }
         let current = messageWindowLimits[conversationID] ?? Self.messagePageSize
         await refreshConversation(conversationID,
             requestedLimit: min(Self.maximumMessageWindow, current + Self.messagePageSize))
@@ -304,6 +304,7 @@ final class MessagingStore: ObservableObject {
         conversationRefreshInFlight.removeAll()
         isRefreshing = false
         isPreferencesSyncing = false
+        preferenceSyncPending = false
         errorMessage = nil
         lastRefreshAt = nil
         preferenceSyncError = nil
@@ -378,6 +379,10 @@ final class MessagingStore: ObservableObject {
 
     private func schedulePreferenceSync() {
         guard preferenceAccountID != nil else { return }
+        if isPreferencesSyncing {
+            preferenceSyncPending = true
+            return
+        }
         preferenceSyncTask?.cancel()
         preferenceSyncTask = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(450)) }
@@ -387,11 +392,23 @@ final class MessagingStore: ObservableObject {
     }
 
     func refreshPreferences() async {
-        guard !isPreferencesSyncing, let userID = preferenceAccountID,
-              currentUserID == userID else { return }
+        guard let userID = preferenceAccountID, currentUserID == userID else { return }
+        guard !isPreferencesSyncing else {
+            preferenceSyncPending = true
+            return
+        }
         let generation = accountGeneration
         isPreferencesSyncing = true
-        defer { if accountGeneration == generation { isPreferencesSyncing = false } }
+        preferenceSyncPending = false
+        defer {
+            if accountGeneration == generation {
+                isPreferencesSyncing = false
+                if preferenceSyncPending {
+                    preferenceSyncPending = false
+                    schedulePreferenceSync()
+                }
+            }
+        }
         do {
             let merged = try await ATHLTHConversationPreferenceSyncService
                 .reconcile(userID: userID, local: preferences)
@@ -686,11 +703,19 @@ final class MessagingStore: ObservableObject {
     func refreshConversation(_ conversationID: UUID, requestedLimit: Int? = nil, polling: Bool = false, onThreadReady: (() -> Void)? = nil) async {
         guard let owner = currentUserID, preferenceAccountID == owner else { return }
         let generation = accountGeneration
-        guard conversationRefreshInFlight.insert(conversationID).inserted else { return }
+        // A polling refresh may already be running when the user opens
+        // the thread or asks for older messages. Do not drop that request.
+        while conversationRefreshInFlight.contains(conversationID) {
+            guard !polling, requestedLimit != nil || onThreadReady != nil else { return }
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            guard ownsRequest(owner, generation: generation) else { return }
+        }
+        guard ownsRequest(owner, generation: generation),
+              conversationRefreshInFlight.insert(conversationID).inserted else { return }
         defer {
             if accountGeneration == generation { conversationRefreshInFlight.remove(conversationID) }
         }
-        let limit = requestedLimit ?? messageWindowLimits[conversationID] ?? Self.messagePageSize
+        let limit = max(requestedLimit ?? Self.messagePageSize, messageWindowLimits[conversationID] ?? Self.messagePageSize)
         do {
             let messages = try await service.loadMessages(conversationID: conversationID, limit: limit)
             guard ownsRequest(owner, generation: generation) else { return }

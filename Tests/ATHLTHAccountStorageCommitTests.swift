@@ -112,4 +112,20 @@ final class ATHLTHAccountStorageCommitTests: XCTestCase {
             [String].self, name: "training", userID: second, defaults: defaults
         ), ["B"])
     }
+
+    @MainActor
+    func testDeletedPhoneWorkoutCannotBeResurrectedByBackupOrLateWrite() throws {
+        let owner = UUID()
+        defer { try? WorkoutHistoryDatabase.remove(owner) }
+        let start = Date(timeIntervalSince1970: 1000)
+        let workout = PhoneWorkout(walking: false, start: start, end: start.addingTimeInterval(600), lastCheckpoint: start)
+        try WorkoutHistoryDatabase.save([workout], "phoneHistory", owner)
+        let backup = try JSONEncoder().encode([workout])
+        let remaining = try WorkoutHistoryDatabase.deletePhoneWorkouts(matching: [workout.id], receipt: nil, owner: owner)
+        XCTAssertTrue(remaining.isEmpty)
+        XCTAssertTrue(try WorkoutHistoryDatabase.wasPhoneWorkoutDeleted(workout.id, owner: owner))
+        XCTAssertThrowsError(try WorkoutHistoryDatabase.save([workout], "phoneHistory", owner, changed: workout))
+        try WorkoutHistoryDatabase.restore(["phoneHistory": backup], owner: owner)
+        XCTAssertTrue(try WorkoutHistoryDatabase.load(PhoneWorkout.self, "phoneHistory", owner).isEmpty)
+    }
 }

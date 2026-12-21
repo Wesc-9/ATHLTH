@@ -6879,7 +6879,10 @@ final class StrengthWorkoutStore: ObservableObject {
         if let receipt = StrengthWorkoutCompletionJournal.read(userID: owner), combined.contains(receipt.id) {
             StrengthWorkoutCompletionJournal.remove(userID: owner)
         }
-        if removed > 0 { ATHLTHTrainingDataChangeSignal.post(userID: owner) }
+        if removed > 0 {
+            ATHLTHSharedProfileService.noteLocalDeletion(owner: owner)
+            ATHLTHTrainingDataChangeSignal.post(userID: owner)
+        }
         return removed
     }
 
@@ -6903,6 +6906,7 @@ final class StrengthWorkoutStore: ObservableObject {
                 do {
                     try AccountLocalStorage.writeChecked(Self.deletedHistoryIDs(for: accountID).union(removedIDs),
                         name: "strengthDeletedHistoryIDs", userID: accountID)
+                    ATHLTHSharedProfileService.noteLocalDeletion(owner: accountID)
                 } catch {
                     // Do not discard a history record if its removal cannot
                     // be made durable. The existing record remains available.

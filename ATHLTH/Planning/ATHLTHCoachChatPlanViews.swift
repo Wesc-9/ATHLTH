@@ -94,7 +94,11 @@ struct ATHLTHCoachChatPlanIntakeCard: View {
                           value: binding(\.weeks), range: 2...12)
                 separator
                 numberRow(planText("Workouts per week", "Økter per uke"), symbol: "repeat",
-                          value: binding(\.sessionsPerWeek), range: 2...4)
+                          value: binding(\.sessionsPerWeek), range: 2...5)
+                if intake.requiresThreeModalities && intake.sessionsPerWeek < 3 {
+                    Text(planText("Choose at least three workouts to include all three training forms.", "Velg minst tre økter for å få med alle tre treningsformene."))
+                        .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 11)
+                }
                 separator
                 choiceMenu(planText("Target duration per workout", "Ønsket varighet per økt"),
                            symbol: "clock",

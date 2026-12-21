@@ -8541,6 +8541,8 @@ struct ATHLTHProfileView: View {
     @State private var mostTrainedSyncTask: Task<Void, Never>?
     @State private var mostTrainedRefreshTask: Task<Void, Never>?
     @State private var featuredRecordRefreshTask: Task<Void, Never>?
+    @State private var profileHealthHistoryTask: Task<Void, Never>?
+    @State private var profileHealthHistoryID = UUID()
     @State private var mostTrainedPendingItems: [ATHLTHProfileHighlights.TrainedItem]?
     @State private var mostTrainedPendingUserID: UUID?
     @State private var lastSyncedMostTrainedItems: [ATHLTHProfileHighlights.TrainedItem] = []
@@ -8709,7 +8711,7 @@ struct ATHLTHProfileView: View {
                 scheduleFeaturedRecordRefresh()
             }
             .onReceive(health.$workouts.dropFirst()) { _ in
-                scheduleFeaturedRecordRefresh()
+                scheduleProfileHealthHistoryRefresh()
             }
             .onChange(of: health.recovery) { _, _ in
                 scheduleFeaturedRecordRefresh()
@@ -8722,6 +8724,7 @@ struct ATHLTHProfileView: View {
     private var profileHistoryChanges: some View {
         profileRecordChanges
             .onReceive(phone.$history.dropFirst()) { _ in
+                scheduleMostTrainedRefresh()
                 scheduleFeaturedRecordRefresh()
             }
             .onReceive(strengthWorkout.$workoutHistory.dropFirst()) { _ in
@@ -8770,6 +8773,11 @@ struct ATHLTHProfileView: View {
 
     @MainActor
     private func resetProfileForAccountChange() {
+        cancelProfileRefreshTasks()
+        profileRefreshID = UUID()
+        profileRefreshOwner = nil
+        loadingProfileData = false
+        showingProfileSharing = false
         profileTool = nil
         profileLayout = .init()
         layoutOwner = nil
@@ -8798,21 +8806,23 @@ struct ATHLTHProfileView: View {
         mostTrainedPendingItems = nil
         mostTrainedPendingUserID = nil
         lastMostTrainedSyncAt = nil
-        scheduleMostTrainedRefresh()
-        scheduleFeaturedRecordRefresh()
+        lastMostTrainedSyncUserID = nil
+        lastSyncedMostTrainedItems = []
+        if session.signedIn {
+            scheduleMostTrainedRefresh()
+            scheduleFeaturedRecordRefresh()
+        }
     }
 
     @MainActor
     private func handleProfileSignInChange(_ signedIn: Bool) {
         if !signedIn {
-            selectedAwardShare = nil; showingAchievements = false
-            profileTool = nil
-            weeklyActivity = []
-            profileLayout = .init()
-            layoutOwner = nil
+            resetProfileForAccountChange()
+            return
         }
         lastMostTrainedSyncAt = nil
         scheduleMostTrainedRefresh()
+        scheduleFeaturedRecordRefresh()
     }
 
     @MainActor
@@ -8822,6 +8832,10 @@ struct ATHLTHProfileView: View {
         mostTrainedPendingItems = nil
         mostTrainedPendingUserID = nil
         featuredRecordRefreshTask?.cancel()
+        profileHealthHistoryTask?.cancel()
+        profileHealthHistoryID = UUID()
+        sharedSummaryTask?.cancel()
+        sharedSummaryTask = nil
     }
 
     @MainActor
@@ -9549,11 +9563,10 @@ struct ATHLTHProfileView: View {
         let signpost = ATHLTHPerformance.begin("ProfileMostTrainedCompute")
         defer { ATHLTHPerformance.end("ProfileMostTrainedCompute", id: signpost) }
         let accountID = session.profile.userID
-        guard session.signedIn, strengthWorkout.isLoaded(for: accountID) else { return }
+        guard session.signedIn, strengthWorkout.isLoaded(for: accountID),
+              phone.isHistoryLoaded(for: accountID) else { return }
         let running = ATHLTHRunningPerformanceHistory.load(userID: accountID)
-        let phone = AccountLocalStorage.read(
-            [PhoneWorkout].self, name: "phoneHistory", userID: accountID
-        ) ?? []
+        let phone = self.phone.history
         let localItems = ATHLTHProfileHighlights.mostTrained(
             strength: strengthWorkout.workoutHistory,
             running: running,
@@ -9604,6 +9617,26 @@ struct ATHLTHProfileView: View {
     }
 
     @MainActor
+    private func scheduleProfileHealthHistoryRefresh() {
+        guard isActive, session.signedIn else { return }
+        profileHealthHistoryTask?.cancel()
+        let owner = session.profile.userID
+        let request = UUID()
+        profileHealthHistoryID = request
+        profileHealthHistoryTask = Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+            guard session.signedIn, session.profile.userID == owner, profileHealthHistoryID == request else { return }
+            if health.hasRequestedAuthorization {
+                guard let history = try? await health.performanceWorkoutHistory(forceRefresh: true),
+                      !Task.isCancelled, session.signedIn, session.profile.userID == owner,
+                      profileHealthHistoryID == request else { return }
+                profilePerformanceWorkoutHistory = history
+            }
+            scheduleFeaturedRecordRefresh()
+        }
+    }
+
+    @MainActor
     private func scheduleFeaturedRecordRefresh() {
         guard isActive else { return }
         featuredRecordRefreshTask?.cancel()
@@ -9619,7 +9652,8 @@ struct ATHLTHProfileView: View {
     private func refreshFeaturedRecordValues() {
         let signpost = ATHLTHPerformance.begin("ProfileRecordTileCompute")
         defer { ATHLTHPerformance.end("ProfileRecordTileCompute", id: signpost) }
-        guard session.signedIn, strengthWorkout.isLoaded(for: session.profile.userID) else { return }
+        guard session.signedIn, strengthWorkout.isLoaded(for: session.profile.userID),
+              phone.isHistoryLoaded(for: session.profile.userID) else { return }
         // Read the currently selected PRs once rather than rebuilding a
         // full weekly/monthly history for every SwiftUI body evaluation.
         let workouts = profilePerformanceWorkoutHistory.isEmpty
@@ -10756,6 +10790,7 @@ struct ATHLTHProfileView: View {
             forceRefresh: forceRefresh
         )
 
+        let historyRequest = profileHealthHistoryID
         if health.hasRequestedAuthorization {
             async let statsTask =
                 try? health
@@ -10791,8 +10826,9 @@ struct ATHLTHProfileView: View {
                 loadedStats
             personalRecords =
                 loadedRecords ?? []
-            profilePerformanceWorkoutHistory =
-                loadedHistory ?? []
+            if profileHealthHistoryID == historyRequest, let loadedHistory {
+                profilePerformanceWorkoutHistory = loadedHistory
+            }
         } else {
             performanceStats = nil
             personalRecords = []

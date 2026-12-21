@@ -51,7 +51,10 @@ enum ATHLTHProfileMostTrainedSyncService {
     /// Totals are best-known per activity, not an unsafe sum of overlapping
     /// device histories.
     static func merged(local: [Item], remote: [Item]) -> [Item] {
-        var byID = Dictionary(uniqueKeysWithValues: remote.map { ($0.id, $0) })
+        var byID = Dictionary(remote.map { ($0.id, $0) }, uniquingKeysWith: { lhs, rhs in
+            if lhs.count != rhs.count { return lhs.count > rhs.count ? lhs : rhs }
+            return lhs.lastCompleted >= rhs.lastCompleted ? lhs : rhs
+        })
         for item in local where item.count > 0 {
             if let previous = byID[item.id] {
                 if item.count > previous.count ||
@@ -124,7 +127,7 @@ enum ATHLTHProfileMostTrainedSyncService {
                                     count: item.count, lastCompleted: item.lastCompleted)
                 guard let encoded = try? JSONEncoder().encode(detail),
                       let value = String(data: encoded, encoding: .utf8),
-                      value.count < 1500 else { continue }
+                      value.count <= 240 else { continue }
                 writes.append(CloudRow(
                     user_id: userID, record_key: key(for: item),
                     display_value: String(item.title.prefix(120)),
@@ -190,6 +193,41 @@ struct ATHLTHSharedProfileProjection: Codable, Hashable, Sendable {
     }
 }
 
+/// A lower count is not, by itself, proof of deletion (another device
+/// may have partial HealthKit history). A verified deletion can correct
+/// precisely the last summary written by this device, but never another
+/// device's newer snapshot. State stays account-private and local.
+struct ATHLTHProfileSummaryRevision: Codable, Equatable {
+    struct Payload: Codable, Equatable {
+        let counts: String
+        let durations: String
+        var total: Int? {
+            guard let bytes = counts.data(using: .utf8),
+                  let values = try? JSONDecoder().decode([String: Int].self, from: bytes),
+                  values.values.allSatisfy({ $0 >= 0 && $0 <= 9_999_999 }) else { return nil }
+            return values.values.reduce(0, +)
+        }
+    }
+
+    var observed: Payload? = nil
+    var published: Payload? = nil
+    var publishedAt: Date?
+
+    func mayPublish(_ next: Payload, replacing remote: Payload?, deletion: Date?) -> Bool {
+        guard let proposed = next.total else { return false }
+        guard let remote else { return proposed > 0 }
+        guard let existing = remote.total, remote != next else { return false }
+        if proposed < existing {
+            guard published == remote, let publishedAt, let deletion else { return false }
+            return deletion > publishedAt
+        }
+        // Unchanged device history must not undo another device's correction.
+        if observed == next && published != remote { return false }
+        if proposed == existing && published != remote && next.counts != remote.counts { return false }
+        return true
+    }
+}
+
 @MainActor
 enum ATHLTHSharedProfileService {
     private struct Row: Codable {
@@ -200,6 +238,12 @@ enum ATHLTHSharedProfileService {
     }
     private static let prefix = "profile-share.v1."
     private static let summaryKey = "profile-summary.v1"
+    private static let revisionKey = "profileSharedSummaryRevision.v1"
+    private static let deletionKey = "profileSharedSummaryDeletion.v1"
+
+    static func noteLocalDeletion(owner: UUID) {
+        AccountLocalStorage.write(Date.now, name: deletionKey, userID: owner)
+    }
     static func hiddenSections(owner: UUID) async throws -> Set<String> {
         let client = SupabaseEnvironment.client
         guard client.auth.currentUser?.id == owner else { throw CancellationError() }
@@ -222,7 +266,7 @@ enum ATHLTHSharedProfileService {
     /// GPS, health/recovery scores or private workout information.
     static func syncSummary(owner: UUID, workouts: [WorkoutSummary], shares: [ATHLTHDigitalTrainingProfile.ActivityShare]) async {
         let client = SupabaseEnvironment.client
-        guard client.auth.currentUser?.id == owner, !Task.isCancelled, !workouts.isEmpty else { return }
+        guard client.auth.currentUser?.id == owner, !Task.isCancelled else { return }
         var seen = Set<UUID>()
         var counts: [String: Int] = [:]
         for workout in workouts where workout.duration.isFinite && workout.duration > 0 && seen.insert(workout.id).inserted {
@@ -240,15 +284,46 @@ enum ATHLTHSharedProfileService {
                 .select("user_id,record_key,display_value,supporting_detail").eq("user_id", value: owner)
                 .eq("record_key", value: summaryKey).execute().value
             guard client.auth.currentUser?.id == owner, !Task.isCancelled else { return }
-            if let existing = old.first {
-                if existing.display_value == countsJSON && existing.supporting_detail == durationsJSON { return }
-                if let data = existing.display_value.data(using: .utf8),
-                   let previous = try? JSONDecoder().decode([String: Int].self, from: data),
-                   previous.values.reduce(0, +) > counts.values.reduce(0, +) { return }
+            let next = ATHLTHProfileSummaryRevision.Payload(counts: countsJSON, durations: durationsJSON)
+            let existing = old.first
+            let remote = existing.map { ATHLTHProfileSummaryRevision.Payload(counts: $0.display_value, durations: $0.supporting_detail) }
+            var revision = AccountLocalStorage.read(ATHLTHProfileSummaryRevision.self, name: revisionKey, userID: owner)
+                ?? .init()
+            let deletion = AccountLocalStorage.read(Date.self, name: deletionKey, userID: owner)
+            if next == remote {
+                revision.observed = next
+                if revision.published != next {
+                    revision.published = next
+                    revision.publishedAt = .now
+                }
+                AccountLocalStorage.write(revision, name: revisionKey, userID: owner)
+                return
             }
-            try await client.from("athlth_profile_record_values")
-                .upsert(Row(user_id: owner, record_key: summaryKey, display_value: countsJSON, supporting_detail: durationsJSON),
-                        onConflict: "user_id,record_key").execute()
+            guard revision.mayPublish(next, replacing: remote, deletion: deletion) else {
+                revision.observed = next
+                AccountLocalStorage.write(revision, name: revisionKey, userID: owner)
+                return
+            }
+            let row = Row(user_id: owner, record_key: summaryKey, display_value: countsJSON, supporting_detail: durationsJSON)
+            if let existing {
+                // Compare both previous values atomically. A newer iPad
+                // update wins if it arrived while this request was running.
+                let updated: [Row] = try await client.from("athlth_profile_record_values")
+                    .update(row).eq("user_id", value: owner).eq("record_key", value: summaryKey)
+                    .eq("display_value", value: existing.display_value)
+                    .eq("supporting_detail", value: existing.supporting_detail)
+                    .select("user_id,record_key,display_value,supporting_detail").execute().value
+                guard updated.contains(where: { $0.user_id == owner && $0.display_value == countsJSON && $0.supporting_detail == durationsJSON }) else { return }
+            } else {
+                // Inserting instead of upserting avoids overwriting a row
+                // created by another device between the read and write.
+                try await client.from("athlth_profile_record_values").insert(row).execute()
+            }
+            guard client.auth.currentUser?.id == owner, !Task.isCancelled else { return }
+            revision.observed = next
+            revision.published = next
+            revision.publishedAt = .now
+            AccountLocalStorage.write(revision, name: revisionKey, userID: owner)
         } catch { /* Offline: keep last verified account summary. */ }
     }
     static func read(target: UUID) async -> ATHLTHSharedProfileProjection? {

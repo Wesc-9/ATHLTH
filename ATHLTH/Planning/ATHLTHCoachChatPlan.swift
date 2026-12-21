@@ -38,7 +38,7 @@ struct ATHLTHCoachPlanIntentPatch: Equatable {
             else { review = true }
         }
         if let sessionsPerWeek {
-            if (2...4).contains(sessionsPerWeek) { intake.sessionsPerWeek = sessionsPerWeek }
+            if (2...5).contains(sessionsPerWeek) { intake.sessionsPerWeek = sessionsPerWeek }
             else { review = true }
         }
         intake.submitted = false
@@ -201,7 +201,7 @@ struct ATHLTHCoachChatPlanIntake: Codable, Hashable {
         result.place = preferences?.place ?? result.place
         result.experience = preferences?.experience ?? result.experience
         if let weeks = preferences?.weeks, (2...12).contains(weeks) { result.weeks = weeks }
-        if let count = preferences?.sessionsPerWeek, (2...4).contains(count) { result.sessionsPerWeek = count }
+        if let count = preferences?.sessionsPerWeek, (2...5).contains(count) { result.sessionsPerWeek = count }
         let text = source.lowercased()
         if ["lår", "bein", "benstyrke", "quadriceps", "leg strength", "thigh"].contains(where: { text.contains($0) }) {
             result.goal = .strength
@@ -236,14 +236,18 @@ struct ATHLTHCoachChatPlanIntake: Codable, Hashable {
         else if text.contains("treningssenter") || text.contains("gym") { result.place = .gym }
         if text.contains("regelmessig") || text.contains("experienced") { result.experience = .regular }
         else if text.contains("nybegynner") || text.contains("beginner") { result.experience = .beginner }
-        if let range = text.range(of: #"[2-4](?:\s*[-–]\s*[2-4])?\s*(?:ganger|økter|times|sessions)"#, options: .regularExpression),
+        if let range = text.range(of: #"\b[2-5](?:\s*[-–]\s*[2-5])?\s*(?:ganger|økter|times|sessions)"#, options: .regularExpression),
            let number = text[range].first?.wholeNumberValue { result.sessionsPerWeek = number }
         if let range = text.range(of: #"\b(?:[2-9]|1[0-2])\s*(?:uker|weeks)\b"#, options: .regularExpression),
            let number = Int(text[range].prefix(while: { $0.isNumber })) { result.weeks = number }
         return result
     }
 
-    var isValid: Bool { (2...4).contains(sessionsPerWeek) && (2...12).contains(weeks) }
+    var requiresThreeModalities: Bool { goal == .strength && activeStrengthInclusion == .strengthWalkingRunning }
+    var isValid: Bool {
+        (2...5).contains(sessionsPerWeek) && (2...12).contains(weeks) &&
+            (!requiresThreeModalities || sessionsPerWeek >= 3)
+    }
 }
 
 struct ATHLTHCoachChatPlanDraft: Codable, Hashable, Identifiable {
@@ -271,7 +275,14 @@ enum ATHLTHCoachChatPlanFactory {
         }
         guard let entry = ATHLTHCuratedTrainingPlans.entries.first(where: { $0.slug == slug }),
               let homeEntry = ATHLTHCuratedTrainingPlans.entries.first(where: { $0.slug == "home-bodyweight-8w" }) else { return nil }
-        let weekdays = intake.sessionsPerWeek == 2 ? [1, 4] : intake.sessionsPerWeek == 3 ? [1, 3, 5] : [1, 3, 5, 7]
+        let weekdays: [Int]
+        switch intake.sessionsPerWeek {
+        case 2: weekdays = [1, 4]
+        case 3: weekdays = [1, 3, 5]
+        case 4: weekdays = [1, 3, 5, 7]
+        case 5: weekdays = [1, 2, 4, 5, 7]
+        default: return nil
+        }
         let allowedIDs = library.map { Set($0.map(\.id)) }
         let blocked = Set(excludedExerciseIDs.map { ATHLTHCoachPreferences.canonicalExerciseID($0) })
         let eligibleLibrary = library?.filter { $0.exercise.sharedSourceExerciseID == nil && !blocked.contains(ATHLTHCoachPreferences.canonicalExerciseID($0.id)) }
@@ -396,6 +407,22 @@ enum ATHLTHCoachChatPlanFactory {
                                   !blocked.contains(ATHLTHCoachPreferences.canonicalExerciseID($0))
                               }) else { return nil }
                     }
+                    // The displayed time describes the executable recipe, not
+                    // simply the requested target. The existing workout estimator
+                    // includes the real sets, rests and timed phases.
+                    if let elapsed = ATHLTHWorkoutDurationEstimator.previewSeconds(
+                        for: workout.resolvedWorkoutBlocks, defaultActivity: workout.kind == .walking ? .walking : .running
+                    ) {
+                        let executionMinutes = Int(ceil(elapsed / 60))
+                        workout.durationMinutes = executionMinutes
+                        let requested = intake.activeSessionDuration.rawValue
+                        if abs(executionMinutes - requested) > 5 {
+                            let note = ATHLTHLocalization.choose(
+                                english: "Target: \(requested) min · executable estimate: \(executionMinutes) min.",
+                                norwegian: "Mål: \(requested) min · estimert gjennomføring: \(executionMinutes) min.")
+                            workout.notes = [workout.notes, note].compactMap { $0 }.joined(separator: "\n")
+                        }
+                    }
                     workouts = [AIProgramDraftSession(title: workout.title, kind: workout.kind.rawValue,
                         durationMinutes: workout.durationMinutes, targetDistanceKilometers: workout.targetDistanceKilometers,
                         targetPaceSecondsPerKilometer: workout.targetPaceSecondsPerKilometer,
@@ -411,7 +438,8 @@ enum ATHLTHCoachChatPlanFactory {
             summary: "\(intake.weeks) " + ATHLTHLocalization.choose(english: "weeks", norwegian: "uker")
                 + " · \(intake.sessionsPerWeek) " + ATHLTHLocalization.choose(english: "workouts/week", norwegian: "økter/uke")
                 + " · " + intake.place.title, weeks: weeks)
-        guard ATHLTHPlanDraftValidator.issues(in: program, expectedWeeks: intake.weeks,
+        guard weeks.allSatisfy({ $0.days.reduce(0) { $0 + $1.sessions.count } == intake.sessionsPerWeek }),
+              ATHLTHPlanDraftValidator.issues(in: program, expectedWeeks: intake.weeks,
             maximumSessionsPerWeek: intake.sessionsPerWeek, requireFullWeeks: true,
             requireExecutableWorkouts: true).isEmpty else { return nil }
         return ATHLTHCoachChatPlanDraft(intake: intake, program: program)
@@ -450,6 +478,23 @@ enum ATHLTHCoachChatPlanFactory {
         inclusion: ATHLTHCoachChatPlanIntake.StrengthInclusion,
         priority: ATHLTHCoachChatPlanIntake.PlanPriority
     ) -> HybridModality {
+        if sessions == 5 {
+            let five: [HybridModality]
+            switch inclusion {
+            case .strengthOnly: five = [.strength, .strength, .strength, .strength, .strength]
+            case .strengthWalking:
+                five = priority == .cardio ? [.strength, .walking, .walking, .strength, .walking]
+                    : [.strength, .walking, .strength, .walking, .strength]
+            case .strengthRunning:
+                five = priority == .cardio ? [.strength, .running, .running, .strength, .running]
+                    : [.strength, .running, .strength, .running, .strength]
+            case .strengthWalkingRunning:
+                five = priority == .cardio ? [.strength, .walking, .running, .strength, .running]
+                    : priority == .strength ? [.strength, .walking, .strength, .running, .strength]
+                    : [.strength, .walking, .strength, .running, .walking]
+            }
+            return five[max(0, min(slot, 4))]
+        }
         let modalities: [HybridModality]
         switch inclusion {
         case .strengthOnly:
@@ -468,8 +513,9 @@ enum ATHLTHCoachChatPlanFactory {
             if sessions == 2 {
                 modalities = priority == .cardio ? [.running, .strength] : [.strength, .walking]
             } else if sessions == 3 {
-                modalities = priority == .strength ? [.strength, .strength, .running] :
-                    priority == .cardio ? [.strength, .running, .walking] : [.strength, .walking, .running]
+                // All requested training forms fit only once in three slots.
+                // Do not silently remove walking to increase strength frequency.
+                modalities = priority == .cardio ? [.strength, .running, .walking] : [.strength, .walking, .running]
             } else {
                 modalities = priority == .strength
                     ? [.strength, .strength, .walking, .running]

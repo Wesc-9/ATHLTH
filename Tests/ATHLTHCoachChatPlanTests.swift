@@ -68,6 +68,23 @@ final class ATHLTHCoachChatPlanTests: XCTestCase {
         XCTAssertEqual(ATHLTHCoachChatPlanFactory.strengthPrescription(intake: intake, week: 1).repetitions, 15)
     }
 
+    func testFiveSessionsAreHonoredAndAllHybridFormsAreIncluded() throws {
+        var intake = ATHLTHCoachChatPlanIntake.prefilled(from: "Lag en treningsplan med 5 økter i uken i 2 uker")
+        XCTAssertEqual(intake.sessionsPerWeek, 5)
+        intake.goal = .walking
+        let draft = try XCTUnwrap(ATHLTHCoachChatPlanFactory.makeDraft(intake))
+        XCTAssertEqual(draft.program.sessionCount, 10)
+        XCTAssertTrue(draft.program.weeks.allSatisfy { $0.days.reduce(0) { $0 + $1.sessions.count } == 5 })
+        intake.goal = .strength
+        intake.strengthInclusion = .strengthWalkingRunning
+        intake.sessionsPerWeek = 2
+        XCTAssertFalse(intake.isValid)
+        let modalities = (0..<5).map {
+            ATHLTHCoachChatPlanFactory.hybridModality(slot: $0, sessions: 5, inclusion: .strengthWalkingRunning, priority: .strength)
+        }
+        XCTAssertEqual(modalities, [.strength, .walking, .strength, .running, .strength])
+    }
+
     func testTargetWorkoutDurationDefaultsToSixtyMinutesAndSupportsRange() {
         var intake = ATHLTHCoachChatPlanIntake()
         XCTAssertEqual(intake.activeSessionDuration, .minutes60)
