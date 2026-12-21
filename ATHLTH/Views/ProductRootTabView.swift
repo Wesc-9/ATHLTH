@@ -4891,6 +4891,7 @@ private struct ATHLTHTrainPlanWorkspaceView: View {
                     showsEmptyState: false
                 )
 
+                ATHLTHPersonalClubAgenda()
                 TrainingPlanManagerView()
             }
             .padding(.horizontal, 16)

@@ -413,6 +413,8 @@ private enum HomeHealthMetricRange:
 
 struct HomeHealthMetricStrip: View {
     @EnvironmentObject private var health: HealthKitManager
+    @EnvironmentObject private var healthSettings: AppSettingsStore
+    @EnvironmentObject private var healthSession: AppSessionStore
     #if ATHLTH_GARMIN_PERSONAL && DEBUG
     @EnvironmentObject private var garminSession: AppSessionStore
     @Environment(\.scenePhase) private var garminScenePhase
@@ -462,7 +464,8 @@ struct HomeHealthMetricStrip: View {
     var isActive = true
 
     var body: some View {
-        HStack(spacing: 8) {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
             metricLink(
                 .sleep,
                 value: sleepText
@@ -486,6 +489,22 @@ struct HomeHealthMetricStrip: View {
                 badge:
                     readinessText
             )
+            }
+            if healthSession.signedIn && !healthSession.previewModeEnabled && healthSettings.appleHealthIntegrationEnabled && health.healthDataAvailable && health.authorizationStatusChecked && (!health.hasRequestedAuthorization || (health.authorizationReviewNeeded && !health.hasReadableHealthData)) {
+                NavigationLink {
+                    PersonalHealthProfileView()
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "heart.fill").foregroundStyle(Color.pink)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(ATHLTHLocalization.choose(english: "Connect Apple Health", norwegian: "Koble til Apple Health")).font(.subheadline.weight(.semibold))
+                            Text(ATHLTHLocalization.choose(english: "Review permissions to restore your measurements", norwegian: "Gjennomgå tillatelser for å hente målingene dine")).font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                    }.foregroundStyle(ATHLTHTheme.primaryText).padding(12).frame(maxWidth: .infinity, alignment: .leading).athlthPlanCard()
+                }.buttonStyle(.plain)
+            }
         }
         #if ATHLTH_GARMIN_PERSONAL && DEBUG
         .task(id: "\(isActive)|\(garminAccount?.uuidString ?? "")|\(garminStore.connected)") {
@@ -496,8 +515,8 @@ struct HomeHealthMetricStrip: View {
         // Refresh the real seven-day bars whenever HealthKit publishes fresh
         // data. Previously this one-shot task never reran after the first
         // Health refresh, leaving old/empty bars until a full view reload.
-        .task(id: "\(isActive)|\(health.lastSuccessfulRefreshAt?.timeIntervalSince1970 ?? 0)|\(health.training.stepsToday ?? -1)") {
-            guard isActive else { return }
+        .task(id: "\(isActive)|\(healthSettings.appleHealthIntegrationEnabled)|\(health.hasRequestedAuthorization)|\(health.lastSuccessfulRefreshAt?.timeIntervalSince1970 ?? 0)|\(health.training.stepsToday ?? -1)") {
+            guard isActive, healthSettings.appleHealthIntegrationEnabled, health.hasRequestedAuthorization else { stepHistory = []; return }
             let readings = await health.insightDailyValues(
                 for: .steps,
                 days: 14

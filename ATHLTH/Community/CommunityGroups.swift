@@ -2344,6 +2344,129 @@ final class CommunityGroupStore: ObservableObject {
         }
     }
 
+    func clubPlanningSummary(_ group: CommunityGroupRecord) async -> ATHLTHClubPlanningSummary? {
+        guard let owner = currentUserID, isMember(of: group) || isOwner(of: group) else { return nil }
+        do {
+            let summary: ATHLTHClubPlanningSummary = try await client.rpc(
+                "get_community_group_planning_summary",
+                params: ATHLTHClubPlanningParams(p_group_id: group.id)
+            ).execute().value
+            guard !Task.isCancelled, currentUserID == owner, isMember(of: group) || isOwner(of: group) else { return nil }
+            return summary
+        } catch { return nil }
+    }
+
+    func saveClubAvailability(_ group: CommunityGroupRecord, days: [Int]) async -> Bool {
+        guard let owner = currentUserID, isMember(of: group) || isOwner(of: group),
+              days.count <= 7, days.allSatisfy({ (1...7).contains($0) }) else { return false }
+        do {
+            try await client.rpc("set_community_group_availability",
+                params: ATHLTHClubAvailabilityParams(p_group_id: group.id, p_days: Array(Set(days)).sorted())
+            ).execute()
+            return !Task.isCancelled && currentUserID == owner
+        } catch { return false }
+    }
+
+    func confirmedUpcomingClubSessions(now: Date = Date()) -> [CommunityGroupEventRecord] {
+        guard let owner = currentUserID else { return [] }
+        return calendarEvents.filter { event in
+            event.status != "cancelled" && event.status != "draft" &&
+            event.nextOccurrenceStart(relativeTo: now) != nil &&
+            (eventRSVPsByGroup[event.groupID] ?? []).contains {
+                $0.userID == owner && $0.eventID == event.id && $0.status == "going"
+            }
+        }
+    }
+
+    func syncClubEventReminders(_ groupID: UUID) async {
+        guard let owner = currentUserID, joinedGroupIDs.contains(groupID) ||
+              groups.contains(where: { $0.id == groupID && $0.creatorID == owner }),
+              ATHLTHClubReminders.enabled(owner: owner, group: groupID) else { return }
+        let now = Date()
+        let reminders = events(in: groupID).flatMap { event -> [ATHLTHClubReminders.Reminder] in
+            guard event.status != "cancelled", event.status != "draft",
+                  let occurrence = event.nextOccurrenceStart(relativeTo: now) else { return [] }
+            let response = (eventRSVPsByGroup[groupID] ?? []).first { $0.userID == owner && $0.eventID == event.id }?.status
+            var results: [ATHLTHClubReminders.Reminder] = []
+            if response == "going" {
+                results.append(.init(id: event.id.uuidString + ".start", date: occurrence.addingTimeInterval(-3600),
+                    title: ATHLTHLocalization.choose(english: "Club session in one hour", norwegian: "Fellesøkt om én time"), body: event.title))
+            } else if response != "not_going", let deadline = event.rsvpDeadline, deadline > now {
+                results.append(.init(id: event.id.uuidString + ".rsvp", date: deadline.addingTimeInterval(-3600),
+                    title: ATHLTHLocalization.choose(english: "Sign-up deadline", norwegian: "Påmeldingsfrist"), body: event.title))
+            }
+            return results
+        }
+        await ATHLTHClubReminders.sync(owner: owner, group: groupID, category: "events", reminders: reminders) {
+            self.currentUserID == owner && (self.joinedGroupIDs.contains(groupID) ||
+                self.groups.contains { $0.id == groupID && $0.creatorID == owner })
+        }
+    }
+
+    func syncClubMatchReminders(_ groupID: UUID, fixtures supplied: [ATHLTHClubMatchProposal]? = nil) async {
+        guard let owner = currentUserID, joinedGroupIDs.contains(groupID) ||
+              groups.contains(where: { $0.id == groupID && $0.creatorID == owner }),
+              ATHLTHClubReminders.enabled(owner: owner, group: groupID) else { return }
+        do {
+            let fixtures: [ATHLTHClubMatchProposal]
+            if let supplied { fixtures = supplied }
+            else {
+                fixtures = try await client.from("arena_club_match_proposals")
+                    .select(ATHLTHClubMatchProposal.selectionColumns)
+                    .or("challenger_club_id.eq.\(groupID.uuidString),opponent_club_id.eq.\(groupID.uuidString)")
+                    .gte("ends_at", value: Date().ISO8601Format())
+                    .in("status", values: ["accepted", "pending"])
+                    .order("starts_at", ascending: true).limit(32).execute().value
+            }
+            guard !Task.isCancelled, currentUserID == owner else { return }
+            let reminders = fixtures.flatMap { fixture -> [ATHLTHClubReminders.Reminder] in
+                guard fixture.status == "accepted", !["cancelled", "completed"].contains(fixture.scheduleState ?? "") else { return [] }
+                return [
+                    .init(id: fixture.id.uuidString + ".start", date: fixture.startsAt.addingTimeInterval(-3600),
+                          title: ATHLTHLocalization.choose(english: "Club match in one hour", norwegian: "Klubboppgjør om én time"), body: fixture.title),
+                    .init(id: fixture.id.uuidString + ".registration", date: fixture.registrationCloses.addingTimeInterval(-3600),
+                          title: ATHLTHLocalization.choose(english: "Match sign-up deadline", norwegian: "Påmeldingsfrist for klubboppgjør"), body: fixture.title)
+                ]
+            }
+            await ATHLTHClubReminders.sync(owner: owner, group: groupID, category: "matches", reminders: reminders) {
+                self.currentUserID == owner && (self.joinedGroupIDs.contains(groupID) ||
+                    self.groups.contains { $0.id == groupID && $0.creatorID == owner })
+            }
+        } catch { /* Preserve existing reminders on transient failure. */ }
+    }
+
+    func refreshEnabledClubReminders() async {
+        guard let owner = currentUserID, ATHLTHClubReminders.hasEnabled(owner: owner) else { return }
+        await refresh()
+        guard !Task.isCancelled, currentUserID == owner else { return }
+        let ids = joinedGroupIDs.union(groups.filter { $0.creatorID == owner }.map(\.id))
+        let enabled = ids.filter { ATHLTHClubReminders.enabled(owner: owner, group: $0) }
+        guard !enabled.isEmpty else { return }
+        await refreshCalendarContent()
+        guard !Task.isCancelled, currentUserID == owner else { return }
+        await refreshCalendarChallenges()
+        for groupID in enabled where currentUserID == owner && !Task.isCancelled {
+            await syncClubMatchReminders(groupID)
+        }
+    }
+
+    private func syncClubChallengeReminders(_ groupID: UUID) async {
+        guard let owner = currentUserID, joinedGroupIDs.contains(groupID),
+              ATHLTHClubReminders.enabled(owner: owner, group: groupID) else { return }
+        let joined = Set(calendarChallengeParticipations.filter {
+            $0.userID == owner && $0.status == "joined"
+        }.map(\.challengeID))
+        let reminders: [ATHLTHClubReminders.Reminder] = calendarClubChallenges.compactMap { challenge in
+            guard challenge.groupID == groupID, joined.contains(challenge.id),
+                  challenge.status != "cancelled", challenge.status != "draft" else { return nil }
+            return .init(id: challenge.id.uuidString + ".deadline", date: challenge.endsAt.addingTimeInterval(-86400),
+                         title: ATHLTHLocalization.choose(english: "Challenge ends tomorrow", norwegian: "Utfordringen avsluttes i morgen"), body: challenge.title)
+        }
+        await ATHLTHClubReminders.sync(owner: owner, group: groupID, category: "challenges", reminders: reminders) {
+            self.currentUserID == owner && self.joinedGroupIDs.contains(groupID)
+        }
+    }
+
     func leaderboard(
         in groupID: UUID
     ) -> [CommunityGroupEngagementLeaderboardEntry] {
@@ -3157,6 +3280,9 @@ final class CommunityGroupStore: ObservableObject {
             // Publish at most once per collection, and never on a no-op.
             if nextEvents != eventsByGroup { eventsByGroup = nextEvents }
             if nextRSVPs != eventRSVPsByGroup { eventRSVPsByGroup = nextRSVPs }
+            for groupID in groupIDs where currentUserID == userID {
+                await syncClubEventReminders(groupID)
+            }
 
             errorMessage = nil
         } catch is CancellationError {
@@ -3207,9 +3333,12 @@ final class CommunityGroupStore: ObservableObject {
                 .value
             let loadedChallenges = try await challengesQuery
             let loadedParticipations = try await participationsQuery
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, currentUserID == userID else { return }
             calendarClubChallenges = loadedChallenges
             calendarChallengeParticipations = loadedParticipations
+            for groupID in groupIDs where currentUserID == userID {
+                await syncClubChallengeReminders(groupID)
+            }
         } catch is CancellationError {
             return
         } catch {
@@ -3377,6 +3506,8 @@ final class CommunityGroupStore: ObservableObject {
                 .filter { $0.kind != "announcement" }
             joinRequestsByGroup[groupID] = loadedJoinRequests
             eventRSVPsByGroup[groupID] = loadedEventRSVPs
+            await syncClubEventReminders(groupID)
+            guard !Task.isCancelled, currentUserID == contentOwner else { return }
 
             for profile in loadedProfiles {
                 profileCardsByID[profile.userID] = profile
@@ -4547,6 +4678,13 @@ final class CommunityGroupStore: ObservableObject {
                 .execute()
 
             await loadGroupContent(groupID)
+            guard currentUserID == userID, !Task.isCancelled else { return false }
+            if let snapshot = homeCalendarSnapshot, snapshot.owner == userID,
+               snapshot.events.contains(where: { $0.id == eventID }) {
+                let actual = eventRSVPsByGroup[groupID]?.first { $0.eventID == eventID && $0.userID == userID }
+                let next = snapshot.responses.filter { $0.eventID != eventID } + [actual ?? record]
+                homeCalendarSnapshot = HomeCalendarSnapshot(owner: userID, interval: snapshot.interval, events: snapshot.events, responses: next)
+            }
             return true
         } catch {
             reportError(error)
@@ -4654,6 +4792,7 @@ final class CommunityGroupStore: ObservableObject {
             joinRequestsByGroup[group.id] = nil
             eventRSVPsByGroup[group.id] = nil
             notificationPreferencesByGroup[group.id] = nil
+            await ATHLTHClubReminders.cancel(owner: userID, group: group.id)
         } catch {
             reportError(error)
         }
@@ -5825,6 +5964,8 @@ struct CommunityGroupDetailView: View {
                     },
                     onCreateChallenge: { showingCreateChallenge = true }
                 )
+                ATHLTHClubReminderToggle(group: currentGroup).padding(14).athlthPlanCard()
+                ATHLTHClubPlanningCard(group: currentGroup)
             case .events:
                 events
             case .challenges:
@@ -7550,16 +7691,21 @@ struct CommunityGroupDetailView: View {
                 $0.id != pinned?.id
             }
 
-        let ordered =
-            ([pinned].compactMap { $0 }) +
-            remaining
-
-        let visiblePosts =
-            showAllClubPosts
-                ? ordered
-                : Array(ordered.prefix(2))
+        let ordered = remaining
+        let visiblePosts = showAllClubPosts ? ordered : Array(ordered.prefix(2))
 
         return VStack(spacing: 9) {
+            if let pinned {
+                HStack {
+                    Label(ATHLTHLocalization.choose(english: "Pinned post", norwegian: "Festet innlegg"), systemImage: "pin.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    Spacer()
+                }
+                referenceGroupPostCard(pinned, isPinned: true)
+                if !visiblePosts.isEmpty { Divider() }
+            }
+            if !visiblePosts.isEmpty || pinned == nil {
             referenceClubSectionHeader(
                 icon:
                     "rectangle.and.pencil.and.ellipsis",
@@ -7644,6 +7790,7 @@ struct CommunityGroupDetailView: View {
                             pinned?.id
                     )
                 }
+            }
             }
         }
         .padding(13)

@@ -1932,6 +1932,9 @@ struct PersonalHealthProfileView: View {
     // its narrow authorization flag, not every workout/recovery publication.
     private var health: HealthKitManager { .shared }
     @State private var healthAuthorizationRequested = false
+    @State private var healthAuthorizationReviewNeeded = false
+    @State private var healthAuthorizationChecked = false
+    @State private var healthConnectionError: String?
     @EnvironmentObject private var settings: AppSettingsStore
 
     @State private var includeDateOfBirth = false
@@ -1991,13 +1994,24 @@ struct PersonalHealthProfileView: View {
         ))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            healthAuthorizationRequested = health.hasRequestedAuthorization
+            updateHealthConnectionState()
             loadFromSession()
             profileSync.schedule(session: session)
             if opensMaximumHeartRate && !didOpenInitialField {
                 didOpenInitialField = true
                 editingField = .maximumHeartRate
             }
+        }
+        .task(id: settings.appleHealthIntegrationEnabled) {
+            if settings.appleHealthIntegrationEnabled { _ = await health.restoreAuthorizationStateFromSystem() }
+            updateHealthConnectionState()
+        }
+        .onReceive(health.$authorizationStatusChecked) { checked in
+            healthAuthorizationChecked = checked
+            healthAuthorizationRequested = settings.appleHealthIntegrationEnabled && health.hasRequestedAuthorization
+        }
+        .onReceive(health.$authorizationReviewNeeded) { review in
+            healthAuthorizationReviewNeeded = settings.appleHealthIntegrationEnabled && review
         }
         .onChange(of: session.onboardingProfile) { _, _ in
             // The overview follows the saved profile, but an open editor
@@ -2152,9 +2166,11 @@ struct PersonalHealthProfileView: View {
                 } label: {
                     HStack {
                         Label(
-                            healthAuthorizationRequested
-                                ? ATHLTHLocalization.choose(english: "Refresh Apple Health", norwegian: "Oppdater Apple Health")
-                                : ATHLTHLocalization.choose(english: "Connect Apple Health", norwegian: "Koble til Apple Health"),
+                            healthAuthorizationReviewNeeded
+                                ? ATHLTHLocalization.choose(english: "Review Apple Health permissions", norwegian: "Gjennomgå Apple Health-tillatelser")
+                                : healthAuthorizationRequested
+                                    ? ATHLTHLocalization.choose(english: "Refresh Apple Health", norwegian: "Oppdater Apple Health")
+                                    : ATHLTHLocalization.choose(english: "Connect Apple Health", norwegian: "Koble til Apple Health"),
                             systemImage: "arrow.triangle.2.circlepath"
                         )
                         .font(.subheadline.weight(.semibold))
@@ -2168,6 +2184,9 @@ struct PersonalHealthProfileView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(refreshingAppleHealth)
+                if let healthConnectionError {
+                    Text(healthConnectionError).font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+                }
 
                 Text(
                     ATHLTHLocalization.choose(
@@ -2861,29 +2880,28 @@ struct PersonalHealthProfileView: View {
         )
     }
 
+    private func updateHealthConnectionState() {
+        healthAuthorizationRequested = settings.appleHealthIntegrationEnabled && health.hasRequestedAuthorization
+        healthAuthorizationReviewNeeded = settings.appleHealthIntegrationEnabled && health.authorizationReviewNeeded
+        healthAuthorizationChecked = health.authorizationStatusChecked
+    }
+
     private var sourceTitle: String {
-        switch session.onboardingProfile?.personalDetailsSource ?? .none {
-        case .appleHealth:
-            return ATHLTHLocalization.choose(
-                english: "Connected",
-                norwegian: "Tilkoblet"
-            )
-        case .mixed:
-            return ATHLTHLocalization.choose(
-                english: "Apple Health + manual details",
-                norwegian: "Apple Health + manuelle opplysninger"
-            )
-        case .manual:
-            return ATHLTHLocalization.choose(
-                english: "Manual details",
-                norwegian: "Manuelle opplysninger"
-            )
-        case .none:
-            return ATHLTHLocalization.choose(
-                english: "Not connected",
-                norwegian: "Ikke tilkoblet"
-            )
+        if !settings.appleHealthIntegrationEnabled {
+            return ATHLTHLocalization.choose(english: "Paused", norwegian: "Satt på pause")
         }
+        if !health.healthDataAvailable {
+            return ATHLTHLocalization.choose(english: "Not available on this device", norwegian: "Ikke tilgjengelig på denne enheten")
+        }
+        if healthAuthorizationReviewNeeded {
+            return ATHLTHLocalization.choose(english: "Configured · review permissions", norwegian: "Konfigurert · gjennomgå tillatelser")
+        }
+        if healthAuthorizationRequested {
+            return ATHLTHLocalization.choose(english: "Configured", norwegian: "Konfigurert")
+        }
+        return healthAuthorizationChecked
+            ? ATHLTHLocalization.choose(english: "Connect to Apple Health", norwegian: "Koble til Apple Health")
+            : ATHLTHLocalization.choose(english: "Checking connection…", norwegian: "Kontrollerer tilkobling…")
     }
 
     private var dateOfBirthDisplay: String {
@@ -2958,26 +2976,37 @@ struct PersonalHealthProfileView: View {
     private func refreshFromAppleHealth() {
         guard !refreshingAppleHealth else { return }
         refreshingAppleHealth = true
+        healthConnectionError = nil
+        let owner = session.profile.userID
 
         Task {
             defer {
                 refreshingAppleHealth = false
-                healthAuthorizationRequested = health.hasRequestedAuthorization
+                updateHealthConnectionState()
             }
 
-            // A profile-only refresh must not scan workouts, sleep or
-            // recovery. Request permissions only when setup/review needs it.
-            if !health.hasRequestedAuthorization || health.authorizationReviewNeeded {
+            settings.appleHealthIntegrationEnabled = true
+            let restored = await health.restoreAuthorizationStateFromSystem()
+            guard !Task.isCancelled, session.signedIn, owner == session.profile.userID else { return }
+            // Request permissions only for an explicit user action; after a
+            // reconnect also resume ordinary dashboard and inbox updates.
+            if !restored || health.authorizationReviewNeeded {
                 await health.requestAuthorization()
-                guard health.authorizationError == nil else { return }
+                if let error = health.authorizationError { healthConnectionError = error; return }
+                guard !Task.isCancelled, owner == session.profile.userID else { return }
                 await health.completeAuthorizationSetup()
-                await health.configureBackgroundSync(
-                    allowed: settings.backgroundHealthSyncEnabled
-                )
+                // Resume the dashboard and import inbox after explicit setup,
+                // not just the personal profile fields.
+                await health.configureBackgroundSync(allowed: settings.backgroundHealthSyncEnabled)
+                await health.refreshIfStale(maxAge: 0)
             } else {
                 await health.refreshPersonalDetails()
+                if !health.hasCompletedHealthReadThisLaunch {
+                    await health.refreshIfStale(maxAge: 0)
+                }
             }
 
+            guard !Task.isCancelled, session.signedIn, owner == session.profile.userID else { return }
             if health.personalDetails.hasAnyValue {
                 session.mergePersonalDetailsFromAppleHealth(
                     health.personalDetails

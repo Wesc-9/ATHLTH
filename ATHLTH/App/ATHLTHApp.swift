@@ -2886,12 +2886,9 @@ struct AppRootView: View {
             await refreshForegroundHealthAutomatically()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
-            guard scenePhase == .active, settings.appleHealthIntegrationEnabled,
-                  health.hasRequestedAuthorization,
-                  !workoutMirroring.hasActiveMirroredWorkout,
-                  !health.shouldDeferAutomaticHealthWork else { return }
+            guard scenePhase == .active, settings.appleHealthIntegrationEnabled else { return }
             Task { @MainActor in
-                await health.refreshIfStale(maxAge: 60)
+                await refreshForegroundHealthAutomatically()
             }
         }
         .onReceive(phoneWorkout.$active) { workout in
@@ -3692,7 +3689,14 @@ struct AppRootView: View {
         .sheet(item: $postTrialOfferWindow) { window in
             ATHLTHPostTrialOfferSheet(window: window)
         }
-        .onChange(of: signedInUserID) { _, newOwner in
+        .task(id: "club-reminders-\(signedInUserID?.uuidString ?? "none")-\(scenePhase == .active)") {
+            guard signedInUserID != nil, scenePhase == .active, !appSession.previewModeEnabled else { return }
+            await communityGroups.refreshEnabledClubReminders()
+        }
+        .onChange(of: signedInUserID) { oldOwner, newOwner in
+            if let oldOwner, oldOwner != newOwner {
+                Task { await ATHLTHClubReminders.cancel(owner: oldOwner) }
+            }
             incomingProfileLink = nil
             profileLinkViewer = nil
             lastFullLifecycleRefreshAt = nil
@@ -4037,11 +4041,16 @@ struct AppRootView: View {
         // Independent from network initialization. No permission prompt, and
         // no heavy HealthKit reads while Watch mirroring is active.
         await allowWatchMirroringToAttachIfNeeded()
-        guard mayRead(), await health.restoreAuthorizationStateFromSystem() else { return }
+        guard mayRead(), await health.restoreAuthorizationStateFromSystem(), mayRead() else { return }
         if health.needsHealthRefreshRecovery {
             do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
             guard mayRead() else { return }
             _ = health.resumeDeferredHealthWorkAfterStableLaunch()
+        }
+        if mayRead(), !health.shouldDeferAutomaticHealthWork, health.backgroundDeliveryStatus == .notChecked {
+            Task { @MainActor in
+                await health.configureBackgroundSync(allowed: settings.backgroundHealthSyncEnabled)
+            }
         }
         // A previous interrupted full read retains the existing crash-loop
         // guard. A later clean launch automatically resumes normal reads.

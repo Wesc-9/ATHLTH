@@ -5626,6 +5626,7 @@ struct ATHLTHClubArenaOverviewCard: View {
                 .order("starts_at", ascending: true).limit(32).execute().value
             guard !Task.isCancelled, account == session.profile.userID else { return }
             fixtures = data; loadedAccount = account; failed = false
+            await groups.syncClubMatchReminders(club.id, fixtures: data)
         } catch {
             guard !Task.isCancelled, account == session.profile.userID else { return }
             fixtures = []; loadedAccount = nil; failed = true

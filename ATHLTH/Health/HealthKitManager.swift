@@ -228,6 +228,7 @@ final class HealthKitManager: ObservableObject {
     @Published private(set) var automaticRefreshSuspended = false
     @Published private(set) var deferFullRefreshUntilNextLaunch = false
     @Published private(set) var authorizationReviewNeeded = false
+    @Published private(set) var authorizationStatusChecked = false
     @Published private(set) var hasCompletedHealthReadThisLaunch = false
     @Published private(set) var workoutImportError: String?
 
@@ -884,63 +885,55 @@ final class HealthKitManager: ObservableObject {
         return await check.value
     }
 
-    private func readAuthorizationStateFromSystem() async -> Bool {
-        guard healthDataAvailable else {
-            authorizationReviewNeeded = false
-            return false
+    // A previous write decision is evidence that setup was presented, not
+    // that any particular read permission was granted. Newly introduced
+    // read types can make the full permission set return shouldRequest.
+    nonisolated static func mayRestoreAuthorizationMarker(
+        existingMarker: Bool, requestUnnecessary: Bool, priorWorkoutWriteDecision: Bool
+    ) -> Bool {
+        existingMarker || requestUnnecessary || priorWorkoutWriteDecision
+    }
+
+    private func restoreLocalAuthorizationMarker(fullSetReviewed: Bool) {
+        let defaults = UserDefaults.standard
+        defaults.set(true, forKey: legacyAuthorizationFlagKey)
+        if fullSetReviewed {
+            defaults.set(currentAuthorizationVersion, forKey: authorizationVersionKey)
         }
+        // Do not clear the interrupted-refresh safety latch.
+        objectWillChange.send()
+    }
 
+    private func readAuthorizationStateFromSystem() async -> Bool {
+        guard integrationEnabled, healthDataAvailable,
+              UIApplication.shared.isProtectedDataAvailable else { return false }
+
+        let priorWriteDecision = healthStore.authorizationStatus(for: HKObjectType.workoutType()) != .notDetermined
         do {
-            let requestStatus =
-                try await healthStore.statusForAuthorizationRequest(
-                    toShare: shareTypes,
-                    read: readTypes
-                )
-
-            let hadLocalSetup = hasRequestedAuthorization
-            switch requestStatus {
+            let status = try await healthStore.statusForAuthorizationRequest(toShare: shareTypes, read: readTypes)
+            guard integrationEnabled else { return false }
+            let existing = hasRequestedAuthorization
+            switch status {
             case .unnecessary:
+                if !existing { restoreLocalAuthorizationMarker(fullSetReviewed: true) }
                 authorizationReviewNeeded = false
-
-                // HealthKit already has a decision for this permission set.
-                // Recover the local marker when a TestFlight/app update has
-                // lost or migrated app-local defaults, without showing the
-                // permission sheet again.
-                if !hadLocalSetup {
-                    let defaults = UserDefaults.standard
-                    defaults.set(true, forKey: legacyAuthorizationFlagKey)
-                    defaults.set(
-                        currentAuthorizationVersion,
-                        forKey: authorizationVersionKey
-                    )
-                    defaults.set(
-                        currentSafeRefreshVersion,
-                        forKey: safeRefreshVersionKey
-                    )
-                    objectWillChange.send()
-                }
-
+                authorizationStatusChecked = true
                 return true
-
             case .shouldRequest:
-                // Existing access remains usable. New Health types can be
-                // reviewed explicitly from the Apple Health connection row,
-                // but they must never make an existing setup look disconnected.
-                authorizationReviewNeeded = hadLocalSetup
-                return hadLocalSetup
-
+                let recoverable = Self.mayRestoreAuthorizationMarker(existingMarker: existing,
+                    requestUnnecessary: false, priorWorkoutWriteDecision: priorWriteDecision)
+                if recoverable && !existing { restoreLocalAuthorizationMarker(fullSetReviewed: false) }
+                authorizationReviewNeeded = recoverable
+                authorizationStatusChecked = true
+                return recoverable
             case .unknown:
-                authorizationReviewNeeded = false
-                return hadLocalSetup
-
+                return existing
             @unknown default:
-                authorizationReviewNeeded = false
-                return hadLocalSetup
+                return existing
             }
         } catch {
-            // A request-status lookup is advisory. Never invalidate an
-            // existing local connection because this lightweight check failed.
-            authorizationReviewNeeded = false
+            // Temporary failure must not disconnect or mark a fresh install
+            // as definitively unauthorized. The next foreground can retry.
             return hasRequestedAuthorization
         }
     }
@@ -968,6 +961,7 @@ final class HealthKitManager: ObservableObject {
                 forKey: safeRefreshVersionKey
             )
             authorizationReviewNeeded = false
+            authorizationStatusChecked = true
             automaticRefreshSuspended = false
             deferFullRefreshUntilNextLaunch = true
             objectWillChange.send()
