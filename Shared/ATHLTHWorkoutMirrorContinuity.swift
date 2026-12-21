@@ -4,6 +4,17 @@ import Foundation
 /// identical Watch workout. A newly started workout may have the same sport,
 /// but must start without the previous one's pulse, distance or calories.
 enum ATHLTHWorkoutMirrorContinuity {
+    static func completionMetric(_ value: Double, fallback: Double = 0) -> Double {
+        if value.isFinite && value >= 0 { return value }
+        return fallback.isFinite && fallback >= 0 ? fallback : 0
+    }
+
+    static func completionHeartRate(_ value: Double?, fallback: Double?) -> Double? {
+        if let value, value.isFinite, value > 0 { return value }
+        if let fallback, fallback.isFinite, fallback > 0 { return fallback }
+        return nil
+    }
+
     /// Wire compatibility: zero means no current pulse on the live mirror.
     /// Recorded average/maximum and the original HealthKit data are separate.
     static func displayHeartRate(_ value: Double, sampledAt: Date?, now: Date) -> Double {

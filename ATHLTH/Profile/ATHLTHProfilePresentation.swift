@@ -616,6 +616,8 @@ struct ATHLTHProfileSharingEditor: View {
     @State private var hidden: Set<String>?
     @State private var saving = false
     @State private var failed = false
+    @State private var request = UUID()
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -654,16 +656,30 @@ struct ATHLTHProfileSharingEditor: View {
             Button(ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig")) { dismiss() }
         } }
         .task(id: owner) { await load() }
+        .refreshable { await load() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await load() } }
+        }
     }
 
     @MainActor private func load() async {
-        failed = false
-        do { hidden = try await ATHLTHSharedProfileService.hiddenSections(owner: owner) }
-        catch { failed = true }
+        guard !saving else { return }
+        let token = UUID()
+        request = token
+        do {
+            let loaded = try await ATHLTHSharedProfileService.hiddenSections(owner: owner)
+            guard !Task.isCancelled, request == token, !saving else { return }
+            hidden = loaded
+            failed = false
+        } catch {
+            guard !Task.isCancelled, request == token, !saving else { return }
+            failed = true
+        }
     }
 
     @MainActor private func save(_ visible: Bool, section: ATHLTHProfileSharedSection) async {
         guard !saving else { return }
+        request = UUID()
         saving = true
         defer { saving = false }
         do {

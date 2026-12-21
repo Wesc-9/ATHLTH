@@ -1142,32 +1142,27 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
 
         snapshot.state = .completed
         snapshot.capturedAt = Date()
-        snapshot.elapsedTime =
-            result.duration
-        snapshot.heartRate =
-            result.averageHeartRate ??
-            snapshot.heartRate
-        snapshot.activeCalories =
-            max(
-                result.activeCalories,
-                snapshot.activeCalories
-            )
-        snapshot.distanceMeters =
-            max(
-                result.distanceMeters,
-                snapshot.distanceMeters
-            )
-        snapshot.averageHeartRate =
-            result.averageHeartRate ??
-            snapshot.averageHeartRate
-        snapshot.maxHeartRate =
-            result.maxHeartRate ??
-            snapshot.maxHeartRate
-        snapshot.routePointCount =
-            max(
-                result.routePointCount,
-                snapshot.routePointCount
-            )
+        snapshot.elapsedTime = ATHLTHWorkoutMirrorContinuity.completionMetric(
+            result.duration, fallback: snapshot.elapsedTime
+        )
+        snapshot.heartRate = ATHLTHWorkoutMirrorContinuity.completionHeartRate(
+            result.averageHeartRate, fallback: snapshot.heartRate
+        ) ?? 0
+        snapshot.activeCalories = max(
+            ATHLTHWorkoutMirrorContinuity.completionMetric(result.activeCalories),
+            ATHLTHWorkoutMirrorContinuity.completionMetric(snapshot.activeCalories)
+        )
+        snapshot.distanceMeters = max(
+            ATHLTHWorkoutMirrorContinuity.completionMetric(result.distanceMeters),
+            ATHLTHWorkoutMirrorContinuity.completionMetric(snapshot.distanceMeters)
+        )
+        snapshot.averageHeartRate = ATHLTHWorkoutMirrorContinuity.completionHeartRate(
+            result.averageHeartRate, fallback: snapshot.averageHeartRate
+        )
+        snapshot.maxHeartRate = ATHLTHWorkoutMirrorContinuity.completionHeartRate(
+            result.maxHeartRate, fallback: snapshot.maxHeartRate
+        )
+        snapshot.routePointCount = max(0, max(result.routePointCount, snapshot.routePointCount))
 
         if iPhoneAudioCoachAttached {
             if !aiConversationActive &&

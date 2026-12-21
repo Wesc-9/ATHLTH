@@ -908,4 +908,13 @@ extension ATHLTHWorkoutMirrorContinuityTests {
         XCTAssertEqual(delays, [350, 3000, 10000, 30000, 60000, 120000, 120000, 120000])
         XCTAssertEqual(ATHLTHWorkoutMirrorContinuity.retryDelayMilliseconds(attempt: 2, lowPower: true), 20000)
     }
+
+    func testInvalidCompletionMetricsCannotReplaceValidLiveValues() {
+        XCTAssertEqual(ATHLTHWorkoutMirrorContinuity.completionMetric(.nan, fallback: 180), 180)
+        XCTAssertEqual(ATHLTHWorkoutMirrorContinuity.completionMetric(-1, fallback: 660), 660)
+        XCTAssertEqual(ATHLTHWorkoutMirrorContinuity.completionMetric(.infinity, fallback: .nan), 0)
+        XCTAssertEqual(ATHLTHWorkoutMirrorContinuity.completionMetric(0, fallback: 180), 0)
+        XCTAssertEqual(ATHLTHWorkoutMirrorContinuity.completionHeartRate(.nan, fallback: 145), 145)
+        XCTAssertNil(ATHLTHWorkoutMirrorContinuity.completionHeartRate(0, fallback: -1))
+    }
 }
