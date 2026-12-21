@@ -5232,7 +5232,10 @@ struct HomeFollowingWorkoutDetailView: View {
     private var sharePayload: ATHLTHWorkoutSharePayload? {
         guard owner != nil, let workoutID else { return nil }
         if let privateWorkout {
-            return .init(workout: privateWorkout, averageHeartRate: averagePulse)
+            return .init(workout: privateWorkout, averageHeartRate: averagePulse,
+                completedSets: strengthProjection?.rows.reduce(0) { $0 + $1.sets },
+                route: routeCoordinates, elevationGain: elevation.count >= 5 ? zip(elevation, elevation.dropFirst()).reduce(0.0) { $0 + max(0, $1.1.altitudeMeters - $1.0.altitudeMeters) } : nil,
+                bestKilometer: splits.map(\.durationSeconds).min(), partners: social.acceptedTrainingPartnerNames(for: workoutID), maximumHeartRate: maximumPulse)
         }
         var metrics: [ATHLTHWorkoutSharePayload.Field: String] = [:]
         if let duration { metrics[.duration] = ATHLTHWorkoutSummaryEngine.durationText(duration) }
@@ -5242,6 +5245,7 @@ struct HomeFollowingWorkoutDetailView: View {
         }
         if let count = HomeRecentCardFormat.integer(item, key: "exercise_count") { metrics[.exercises] = String(count) }
         if let volume = HomeFollowingWorkoutPresentation.volumeText(for: item) { metrics[.volume] = volume }
+        if let partnerNames = item.activity.metadata?["with_names"], !partnerNames.isEmpty { metrics[.partners] = String(partnerNames.prefix(100)) }
         let artwork: String
         switch activity {
         case .running: artwork = item.activity.metadata?["is_indoor"] == "true" ? "StrengthFeedGym" : "GoalRunning"
@@ -5251,7 +5255,7 @@ struct HomeFollowingWorkoutDetailView: View {
         }
         return .init(publishedWorkoutID: workoutID,
                      title: ATHLTHSportCategory.feedTitle(item.activity.title, metadata: item.activity.metadata),
-                     artwork: artwork, metrics: metrics)
+                     artwork: artwork, metrics: metrics, publishedRoute: routeCoordinates)
     }
 
     var body: some View {

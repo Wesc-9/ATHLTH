@@ -464,7 +464,9 @@ struct WorkoutHistoryDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 ATHLTHWorkoutShareButton(payload: .init(workout: workout,
-                    averageHeartRate: healthDetail.averageHeartRate))
+                    averageHeartRate: healthDetail.averageHeartRate, completedSets: expandedStrengthLog?.totalCompletedSets,
+                    route: summaryRoute, bestKilometer: kilometerSplits.map(\.durationSeconds).min(),
+                    partners: social.acceptedTrainingPartnerNames(for: workout.id), maximumHeartRate: healthDetail.maxHeartRate))
             }
         }
         .task(id: workout.id) {
@@ -1350,7 +1352,10 @@ struct PostWorkoutReviewView: View {
                     ATHLTHWorkoutShareButton(payload: .init(
                         workout: reviewName.map { workout.renamed($0) } ?? workout,
                         averageHeartRate: replayContext?.averageHeartRateBPM,
-                        completedSets: completedStrengthLog?.totalCompletedSets),
+                        completedSets: completedStrengthLog?.totalCompletedSets,
+                        route: completionRoute.map(\.coordinate), elevationGain: replayContext?.elevationGainMeters,
+                        bestKilometer: completionHealthDistanceSplits.map(\.durationSeconds).min(),
+                        partners: social.acceptedTrainingPartnerNames(for: workout.id)),
                         prominent: true)
                     if workout.isSports {
                         ATHLTHUnifiedCard {

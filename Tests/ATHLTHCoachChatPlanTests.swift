@@ -73,7 +73,7 @@ final class ATHLTHCoachChatPlanTests: XCTestCase {
         XCTAssertEqual(intake.activeSessionDuration, .minutes60)
         intake.sessionDuration = .minutes45
         XCTAssertEqual(intake.activeSessionDuration.rawValue, 45)
-        XCTAssertEqual(ATHLTHCoachChatPlanIntake.SessionDuration.allCases.map(\\.rawValue),
+        XCTAssertEqual(ATHLTHCoachChatPlanIntake.SessionDuration.allCases.map(\.rawValue),
                        [30, 45, 60, 75, 90])
     }
 

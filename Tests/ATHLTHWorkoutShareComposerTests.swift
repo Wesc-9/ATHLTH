@@ -1,4 +1,5 @@
 import XCTest
+import CoreLocation
 import UIKit
 @testable import ATHLTH
 
@@ -173,5 +174,54 @@ extension ATHLTHWorkoutShareComposerTests {
         let oversized = ATHLTHStoryTransfer(platform: .snapchat, clientID: id,
             format: .sticker, png: Data(repeating: 1, count: 1_000_001))
         XCTAssertFalse(oversized.isValid)
+    }
+}
+
+extension ATHLTHWorkoutShareComposerTests {
+    @MainActor
+    func testDefaultPortraitExportKeepsAlphaAndDoesNotBurnInPreviewMat() throws {
+        let payload = runningPayload()
+        let data = try XCTUnwrap(ATHLTHWorkoutShareRenderer.png(payload: payload,
+            selected: payload.defaultFields, format: .story, ink: .light))
+        let cg = try XCTUnwrap(UIImage(data: data)?.cgImage)
+        XCTAssertEqual(cg.width, 1080)
+        XCTAssertEqual(cg.height, 1920)
+        XCTAssertTrue([CGImageAlphaInfo.first, .last, .premultipliedFirst, .premultipliedLast].contains(cg.alphaInfo))
+        let corner = try XCTUnwrap(cg.cropping(to: CGRect(x: 0, y: 0, width: 1, height: 1)))
+        var pixel = [UInt8](repeating: 255, count: 4)
+        let success = pixel.withUnsafeMutableBytes { bytes -> Bool in
+            guard let context = CGContext(data: bytes.baseAddress, width: 1, height: 1,
+                bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.setBlendMode(.copy)
+            context.draw(corner, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return true
+        }
+        XCTAssertTrue(success)
+        XCTAssertEqual(pixel[3], 0)
+    }
+
+    func testRotationIsBoundedAndFittedToCanvas() {
+        let p = ATHLTHWorkoutSharePlacement(x: 1, y: 1, scale: 1, rotation: 40)
+        XCTAssertEqual(p.normalized.rotation, 20)
+        let fitted = p.fitted(canvasHeight: 640, contentHeight: 380, story: true)
+        XCTAssertLessThan(fitted.scale, 1)
+        let center = p.center(canvasHeight: 640, contentHeight: 380, story: true)
+        let angle = 20.0 * Double.pi / 180
+        let halfWidth = (326 * cos(angle) + 380 * sin(angle)) * Double(fitted.scale) / 2
+        XCTAssertLessThanOrEqual(Double(center.x) + halfWidth, 348.01)
+    }
+
+    func testPublishedRouteIsRelativeAndContextIsOptIn() {
+        let route = [CLLocationCoordinate2D(latitude: 59.0, longitude: 9.0),
+                     CLLocationCoordinate2D(latitude: 59.01, longitude: 9.02)]
+        let payload = ATHLTHWorkoutSharePayload(publishedWorkoutID: UUID(), title: "Run", artwork: "GoalRunning",
+            metrics: [.duration: "25:00", .partners: "Friend", .peakPulse: "160 bpm"],
+            publishedRoute: route)
+        XCTAssertGreaterThanOrEqual(payload.routeTrace.count, 2)
+        XCTAssertTrue(payload.routeTrace.allSatisfy { (0...290).contains($0.x) && (0...82).contains($0.y) })
+        XCTAssertTrue(payload.fullRouteTrace.isEmpty)
+        XCTAssertFalse(payload.defaultFields.contains(.partners))
+        XCTAssertNil(payload.metrics[.peakPulse])
     }
 }

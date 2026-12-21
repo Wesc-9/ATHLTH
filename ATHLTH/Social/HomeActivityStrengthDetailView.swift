@@ -16,6 +16,7 @@ struct HomeActivityStrengthDetailView: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var strength: StrengthWorkoutStore
     @EnvironmentObject private var health: HealthKitManager
+    @EnvironmentObject private var social: SocialStore
 
     let workout: SocialPublishableWorkout
     let strengthWorkout: StrengthWorkoutLog?
@@ -158,7 +159,8 @@ struct HomeActivityStrengthDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 ATHLTHWorkoutShareButton(payload: .init(workout: workout,
-                    completedSets: resolvedStrengthWorkout?.totalCompletedSets))
+                    completedSets: resolvedStrengthWorkout?.totalCompletedSets, route: summaryRoute,
+                    partners: social.acceptedTrainingPartnerNames(for: workout.id)))
             }
         }
         .task(id: resolvedStrengthWorkout) { refreshSummary() }
