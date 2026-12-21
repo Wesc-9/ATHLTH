@@ -537,10 +537,12 @@ jobs:
           IOS_APP="$RUNNER_TEMP/ATHLTH.xcarchive/Products/Applications/ATHLTH.app"
           WATCH_APP="$IOS_APP/Watch/ATHLTH.app"
           WIDGET_APP="$IOS_APP/PlugIns/ATHLTHWidgets.appex"
+          WATCH_WIDGET_APP="$WATCH_APP/PlugIns/ATHLTHWatchWidgets.appex"
           IOS_RELEASE_ENTITLEMENTS="$RUNNER_TEMP/ATHLTH-release.entitlements"
           SEEDED_IOS_ENTITLEMENTS="$RUNNER_TEMP/ATHLTH-seeded.entitlements"
 
           test -d "$WIDGET_APP"
+          test -d "$WATCH_WIDGET_APP"
 
           # The source entitlements intentionally uses $(APS_ENVIRONMENT) so
           # Debug gets development and Release gets production. Because this
@@ -551,6 +553,9 @@ jobs:
           cp "$GITHUB_WORKSPACE/ATHLTH/Resources/ATHLTH.entitlements" "$IOS_RELEASE_ENTITLEMENTS"
           /usr/libexec/PlistBuddy -c "Set :aps-environment production" "$IOS_RELEASE_ENTITLEMENTS"
 
+          # Seed nested extensions before their containing apps so export preserves
+          # each bundle’s requested entitlements, including the Watch widget app group.
+          codesign --force --sign - --entitlements "$GITHUB_WORKSPACE/ATHLTHWatchWidgets/ATHLTHWatchWidgets.entitlements" "$WATCH_WIDGET_APP"
           codesign --force --sign - --entitlements "$GITHUB_WORKSPACE/ATHLTHWatchExtension/ATHLTHWatchExtension.entitlements" "$WATCH_APP"
           codesign --force --sign - --entitlements "$GITHUB_WORKSPACE/ATHLTHWidgets/ATHLTHWidgets.entitlements" "$WIDGET_APP"
           codesign --force --sign - --entitlements "$IOS_RELEASE_ENTITLEMENTS" "$IOS_APP"
@@ -626,14 +631,19 @@ jobs:
           test -n "$APP"
           test -n "$WATCH_APP"
           test -n "$WIDGET_APP"
+          WATCH_WIDGET_APP="$WATCH_APP/PlugIns/ATHLTHWatchWidgets.appex"
+          test -d "$WATCH_WIDGET_APP"
 
           codesign --verify --deep --strict "$APP"
           codesign --verify --strict "$WATCH_APP"
+          codesign --verify --strict "$WATCH_WIDGET_APP"
           codesign --verify --strict "$WIDGET_APP"
 
           IOS_ENT="$RUNNER_TEMP/validation-ios-entitlements.plist"
           WATCH_ENT="$RUNNER_TEMP/validation-watch-entitlements.plist"
           WIDGET_ENT="$RUNNER_TEMP/validation-widget-entitlements.plist"
+          WATCH_WIDGET_ENT="$RUNNER_TEMP/validation-watch-widget-entitlements.plist"
+          codesign -d --entitlements :- "$WATCH_WIDGET_APP" > "$WATCH_WIDGET_ENT" 2>/dev/null
           codesign -d --entitlements :- "$APP" > "$IOS_ENT" 2>/dev/null
           codesign -d --entitlements :- "$WATCH_APP" > "$WATCH_ENT" 2>/dev/null
           codesign -d --entitlements :- "$WIDGET_APP" > "$WIDGET_ENT" 2>/dev/null
@@ -657,6 +667,19 @@ jobs:
           test "$IOS_BUILD" = "$WATCH_BUILD"
           test "$IOS_VERSION" = "$WATCH_VERSION"
           test "$IOS_BUILD" -gt 1
+
+          # Validate the nested Watch extension in the signed export, not only the unsigned archive.
+          test "$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$WATCH_APP/Info.plist")" = "com.wesc9.athlth.watchkitapp"
+          test "$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$WATCH_WIDGET_APP/Info.plist")" = "com.wesc9.athlth.watchkitapp.widgets"
+          test "$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$WATCH_WIDGET_APP/Info.plist")" = "$IOS_BUILD"
+          test "$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$WATCH_WIDGET_APP/Info.plist")" = "$IOS_VERSION"
+          for ent in "$WATCH_ENT" "$WATCH_WIDGET_ENT"; do
+            /usr/libexec/PlistBuddy -c "Print :com.apple.security.application-groups" "$ent" | grep -Fq "group.com.wesc9.athlth"
+            test "$(/usr/libexec/PlistBuddy -c "Print :com.apple.developer.team-identifier" "$ent")" = "$APPLE_TEAM_ID"
+          done
+          test "$(/usr/libexec/PlistBuddy -c "Print :application-identifier" "$WATCH_ENT")" = "$APPLE_TEAM_ID.com.wesc9.athlth.watchkitapp"
+          test "$(/usr/libexec/PlistBuddy -c "Print :application-identifier" "$WATCH_WIDGET_ENT")" = "$APPLE_TEAM_ID.com.wesc9.athlth.watchkitapp.widgets"
+          echo "Signed Watch app and Widget bundle identifiers, versions, team and app groups verified."
 
       - name: Measure signed validation IPA
         shell: bash
