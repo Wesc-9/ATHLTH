@@ -8523,6 +8523,8 @@ struct ATHLTHProfileView: View {
     }
     @State private var profileTool: ProfileTool?
     @State private var showingAchievements = false
+    @State private var showingProfileSharing = false
+    @State private var sharedSummaryTask: Task<Void, Never>?
     @State private var selectedAwardShare: ATHLTHAwardSharePayload?
     @State private var profileLayout = ATHLTHProfileLayout()
     @State private var layoutOwner: UUID?
@@ -8619,6 +8621,11 @@ struct ATHLTHProfileView: View {
             profileHero
         } content: {
             LazyVStack(spacing: 12) {
+                Button { showingProfileSharing = true } label: {
+                    Label(ATHLTHLocalization.choose(english: "Profile visibility", norwegian: "Synlighet på profil"), systemImage: "eye")
+                        .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }.buttonStyle(.plain)
                 ForEach(currentLayout.presentationSections) { section in
                     VStack(spacing: 0) { profileSectionContent(section) }
                 }
@@ -8782,6 +8789,8 @@ struct ATHLTHProfileView: View {
         selectedAwardShare = nil; showingAchievements = false
         profilePhotoError = nil
         cachedFeaturedRecordValues = [:]
+        sharedSummaryTask?.cancel()
+        sharedSummaryTask = nil
         digitalTrainingProfile = .empty
         profilePerformanceWorkoutHistory = []
         mostTrainedItems = []
@@ -9038,6 +9047,9 @@ struct ATHLTHProfileView: View {
 
     private var profileHeaderPresentation: some View {
         profileHeaderCropPresentation
+        .sheet(isPresented: $showingProfileSharing) {
+            NavigationStack { ATHLTHProfileSharingEditor(owner: session.profile.userID) }
+        }
         .sheet(
             isPresented:
                 $showingProfileHeaderUploadPreview
@@ -9123,7 +9135,7 @@ struct ATHLTHProfileView: View {
         case .records, .trophies:
             profileAchievements
         case .competitions: ATHLTHProfileCompetitionCard(userID: session.profile.userID)
-        case .trainingProfile, .clubs:
+        case .trainingProfile, .mostTrained, .clubs:
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 7) {
                     profileTrainingColumns
@@ -9143,13 +9155,16 @@ struct ATHLTHProfileView: View {
     private var profileTrainingColumns: some View {
         if currentLayout.visible.contains(.trainingProfile) {
             ATHLTHDigitalTrainingProfileCard(snapshot: digitalTrainingProfile, compact: true)
-                .frame(minWidth: 100)
-            ATHLTHProfileMostTrainedCard(items: mostTrainedItems, compact: true)
-                .frame(minWidth: 100)
+                .frame(maxWidth: .infinity)
+        }
+        if currentLayout.visible.contains(.mostTrained) {
+            ATHLTHProfileTopFiveCard(rows: mostTrainedItems.prefix(5).map {
+                ATHLTHProfileTopRow(id: $0.id, title: $0.title, count: $0.count)
+            }).frame(maxWidth: .infinity)
         }
         if currentLayout.visible.contains(.clubs) {
             ATHLTHProfileCompactClubsCard(rows: profileClubRows)
-                .frame(minWidth: 94)
+                .frame(maxWidth: .infinity)
         }
     }
 
@@ -9627,6 +9642,13 @@ struct ATHLTHProfileView: View {
             recoveryScore: recovery.displayScore
         )
         if digitalTrainingProfile != profile { digitalTrainingProfile = profile }
+        let owner = session.profile.userID
+        sharedSummaryTask?.cancel()
+        sharedSummaryTask = Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
+            guard session.signedIn, session.profile.userID == owner, !Task.isCancelled else { return }
+            await ATHLTHSharedProfileService.syncSummary(owner: owner, workouts: combined, shares: profile.activityShares)
+        }
         var updated: [ProfileFeaturedRecordKind: String] = [:]
         for kind in featuredRecordKinds {
             updated[kind] = kind.displayValue(
@@ -9648,7 +9670,7 @@ struct ATHLTHProfileView: View {
             title:
                 ATHLTHLocalization.choose(
                     english: "My gear",
-                    norwegian: "Mitt utstyr"
+                    norwegian: "My gear"
                 ),
             icon: "shoeprints.fill",
             actionTitle:
@@ -9715,105 +9737,28 @@ struct ATHLTHProfileView: View {
         }
     }
 
-    private var workoutMomentsSection:
-        some View {
-        let media = profileMedia
-        let highlights = recentWorkoutHighlights
+    private var workoutMomentsSection: some View {
+        let media = Array(social.workoutMedia.filter { $0.userID == session.profile.userID }
+            .sorted { $0.createdAt > $1.createdAt }.prefix(8))
         let workoutIDs = Set(media.map(\.workoutID))
         let matchingWorkouts = Dictionary(
             health.workouts.filter { workoutIDs.contains($0.id) }.map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
         )
         return profileSection(
-            title:
-                ATHLTHLocalization.choose(
-                    english:
-                        "Photos & highlights",
-                    norwegian:
-                        "Bilder og høydepunkter"
-                ),
-            icon:
-                "photo.on.rectangle.angled",
-            actionTitle:
-                ATHLTHLocalization.choose(
-                    english: "Manage",
-                    norwegian: "Administrer"
-                ),
-            destination:
-                AnyView(
-                    ProfileHighlightsManagerView()
-                )
+            title: ATHLTHProfileSharedSection.photos.title,
+            icon: "photo.on.rectangle.angled",
+            actionTitle: ATHLTHLocalization.choose(english: "Manage", norwegian: "Administrer"),
+            destination: AnyView(ProfileHighlightsManagerView())
         ) {
-            if media.isEmpty && highlights.isEmpty {
-                HStack(spacing: 12) {
-                    Image(
-                        systemName:
-                            "photo.badge.plus"
-                    )
-                    .font(.title3)
-                    .foregroundStyle(
-                        ATHLTHTheme.accentDeep
-                    )
-
-                    VStack(
-                        alignment: .leading,
-                        spacing: 3
-                    ) {
-                        Text(
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "Favorite workout moments appear here",
-                                norwegian:
-                                    "Favoritter fra øktene dine vises her"
-                            )
-                        )
-                        .font(
-                            .subheadline
-                                .weight(.semibold)
-                        )
-                        .foregroundStyle(
-                            ATHLTHTheme.primaryText
-                        )
-
-                        Text(
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "Open Manage to choose the photos and workout highlights you want to feature on your profile.",
-                                norwegian:
-                                    "Åpne Administrer for å velge bildene og høydepunktene du vil vise på profilen."
-                            )
-                        )
-                        .font(.caption)
-                        .foregroundStyle(
-                            ATHLTHTheme.mutedText
-                        )
-                    }
-
-                    Spacer()
-                }
-                .padding(12)
-                .background(
-                    Color.black.opacity(0.025),
-                    in: RoundedRectangle(
-                        cornerRadius: 16,
-                        style: .continuous
-                    )
-                )
+            if media.isEmpty {
+                Text(ATHLTHLocalization.choose(english: "No published photos yet", norwegian: "Ingen publiserte bilder ennå"))
+                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                ScrollView(
-                    .horizontal,
-                    showsIndicators: false
-                ) {
+                ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(media) { item in
-                            mediaTile(item, workout: matchingWorkouts[item.workoutID])
-                        }
-
-                        ForEach(highlights) { highlight in
-                            highlightTile(
-                                highlight
-                            )
-                        }
+                        ForEach(media) { item in mediaTile(item, workout: matchingWorkouts[item.workoutID]) }
                     }
                 }
             }

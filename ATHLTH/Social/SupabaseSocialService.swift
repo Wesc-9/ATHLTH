@@ -535,6 +535,7 @@ final class SupabaseSocialService: Sendable {
                 performance: nil, trophies: [], gear: [], workoutMedia: [], recentActivities: [])
         }
 
+        async let sharedProfileTask = ATHLTHSharedProfileService.read(target: userID)
         async let focusRowsTask: [SocialTrainingFocusRecord] = client
             .from("social_training_focus")
             .select()
@@ -654,6 +655,8 @@ final class SupabaseSocialService: Sendable {
             )
         }
 
+        let sharedProfile = await sharedProfileTask
+        guard currentUserID == owner, !Task.isCancelled else { throw CancellationError() }
         return SocialFriendProfile(
             card: card,
             canViewDetails: true,
@@ -666,7 +669,8 @@ final class SupabaseSocialService: Sendable {
             recentActivities: feed,
             trainingFocuses: focusRows.first?.focuses ?? [],
             publicPets: publicPets,
-            publicClubs: publicClubs
+            publicClubs: publicClubs,
+            sharedProfile: sharedProfile
         )
     }
 

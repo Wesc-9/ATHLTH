@@ -4,32 +4,34 @@ import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 enum ATHLTHProfileSection: String, Codable, CaseIterable, Identifiable {
-    case activity, records, clubs, competitions, trophies, trainingProfile, gear, pets, workouts, moments
+    case activity, records, clubs, competitions, trophies, trainingProfile, gear, pets, workouts, moments, mostTrained
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .mostTrained: return ATHLTHLocalization.choose(english: "Most trained", norwegian: "Mest trent")
         case .activity: return ATHLTHLocalization.choose(english: "Training activity", norwegian: "Treningsaktivitet")
         case .records: return ATHLTHLocalization.choose(english: "Featured records", norwegian: "Utvalgte rekorder")
-        case .clubs: return ATHLTHLocalization.choose(english: "Affiliated clubs", norwegian: "Tilknyttede klubber")
-        case .competitions: return ATHLTHLocalization.choose(english: "Competitions", norwegian: "Konkurranser")
-        case .trophies: return ATHLTHLocalization.choose(english: "Trophy cabinet", norwegian: "Troféskap")
+        case .clubs: return ATHLTHLocalization.choose(english: "My clubs", norwegian: "Mine klubber")
+        case .competitions: return ATHLTHLocalization.choose(english: "Competition statistics", norwegian: "Konkurransestatistikk")
+        case .trophies: return ATHLTHLocalization.choose(english: "Achievements", norwegian: "Utmerkelser")
         case .trainingProfile: return ATHLTHLocalization.choose(english: "Training profile", norwegian: "Treningsprofil")
-        case .gear: return ATHLTHLocalization.choose(english: "Gear", norwegian: "Utstyr")
+        case .gear: return ATHLTHLocalization.choose(english: "My gear", norwegian: "My gear")
         case .pets: return ATHLTHLocalization.choose(english: "Pets", norwegian: "Kjæledyr")
         case .workouts: return ATHLTHLocalization.choose(english: "Published workouts", norwegian: "Publiserte økter")
-        case .moments: return ATHLTHLocalization.choose(english: "Workout moments", norwegian: "Treningsøyeblikk")
+        case .moments: return ATHLTHLocalization.choose(english: "Published photos", norwegian: "Publiserte bilder")
         }
     }
 }
 
 struct ATHLTHProfileLayout: Codable, Equatable {
-    static let defaultOrder: [ATHLTHProfileSection] = [.trophies, .records, .activity, .competitions, .gear, .trainingProfile, .clubs, .pets, .workouts, .moments]
+    static let defaultOrder: [ATHLTHProfileSection] = [.trophies, .records, .gear, .competitions, .trainingProfile, .mostTrained, .clubs, .workouts, .moments]
     var order: [ATHLTHProfileSection] = ATHLTHProfileLayout.defaultOrder
     var hidden: Set<ATHLTHProfileSection> = []
     var sections: [ATHLTHProfileSection] {
         var seen = Set<ATHLTHProfileSection>()
-        let preferred = order == ATHLTHProfileSection.allCases ? Self.defaultOrder : order
-        return (preferred + Self.defaultOrder).filter { seen.insert($0).inserted }
+        let previousDefault: [ATHLTHProfileSection] = [.trophies, .records, .activity, .competitions, .gear, .trainingProfile, .clubs, .pets, .workouts, .moments]
+        let preferred = order == ATHLTHProfileSection.allCases || order == previousDefault || order == ATHLTHProfileSection.allCases.filter({ $0 != .mostTrained }) ? Self.defaultOrder : order
+        return (preferred + Self.defaultOrder).filter { Self.defaultOrder.contains($0) && seen.insert($0).inserted }
     }
     var visible: [ATHLTHProfileSection] { sections.filter { !hidden.contains($0) } }
     /// Both cards in each pair share a presentation slot, while their
@@ -42,7 +44,7 @@ struct ATHLTHProfileLayout: Codable, Equatable {
             case .records, .trophies:
                 guard !emittedAchievements else { return false }
                 emittedAchievements = true
-            case .trainingProfile, .clubs:
+            case .trainingProfile, .mostTrained, .clubs:
                 guard !emittedTraining else { return false }
                 emittedTraining = true
             default: break
@@ -349,7 +351,7 @@ struct ATHLTHProfileClubsCard: View {
     var body: some View {
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Label(ATHLTHLocalization.choose(english: "Affiliated clubs", norwegian: "Tilknyttede klubber"), systemImage: "shield").font(.headline)
+                Label(ATHLTHLocalization.choose(english: "My clubs", norwegian: "Mine klubber"), systemImage: "shield").font(.headline)
                 ForEach(rows) { row in
                     NavigationLink {
                         CommunityGroupDetailView(group: row.group)
@@ -417,10 +419,10 @@ struct ATHLTHProfileCompactClubsCard: View {
                     ATHLTHProfileClubsCard(rows: rows).padding(14)
                 }
             }
-            .navigationTitle(ATHLTHLocalization.choose(english: "Affiliated clubs", norwegian: "Tilknyttede klubber"))
+            .navigationTitle(ATHLTHLocalization.choose(english: "My clubs", norwegian: "Mine klubber"))
         } label: {
             VStack(alignment: .leading, spacing: 9) {
-                Text(ATHLTHLocalization.choose(english: "Affiliated clubs", norwegian: "Tilknyttede klubber"))
+                Text(ATHLTHLocalization.choose(english: "My clubs", norwegian: "Mine klubber"))
                     .font(.caption.weight(.semibold))
                     .lineLimit(2)
                 Text(rows.count.formatted())
@@ -445,7 +447,7 @@ struct ATHLTHProfileCompactClubsCard: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(ATHLTHPlanDesign.ink)
-        .accessibilityLabel(ATHLTHLocalization.choose(english: "Affiliated clubs", norwegian: "Tilknyttede klubber"))
+        .accessibilityLabel(ATHLTHLocalization.choose(english: "My clubs", norwegian: "Mine klubber"))
     }
 }
 
@@ -571,5 +573,103 @@ struct ATHLTHProfileComparisonView: View {
     private func time(_ seconds: Double) -> String {
         guard let rounded = Int(exactly: seconds.rounded()) else { return "—" }
         return String(format: "%d:%02d", rounded / 60, rounded % 60)
+    }
+}
+
+
+struct ATHLTHProfileTopRow: Identifiable {
+    let id: String
+    let title: String
+    let count: Int
+}
+
+struct ATHLTHProfileTopFiveCard: View {
+    let rows: [ATHLTHProfileTopRow]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(ATHLTHProfileSharedSection.mostTrained.title)
+                .font(.caption.weight(.semibold)).lineLimit(2)
+                .frame(minHeight: 31, alignment: .topLeading)
+            if rows.isEmpty {
+                Text(ATHLTHLocalization.choose(english: "No workouts yet", norwegian: "Ingen økter ennå"))
+                    .font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+            ForEach(Array(rows.prefix(5))) { item in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.title).font(.caption2.weight(.medium)).lineLimit(1)
+                    Text(item.count.formatted()).font(.caption2.monospacedDigit())
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(9)
+        .frame(maxWidth: .infinity, minHeight: 210, alignment: .topLeading)
+        .athlthTrainPaper()
+        .foregroundStyle(ATHLTHPlanDesign.ink)
+    }
+}
+
+struct ATHLTHProfileSharingEditor: View {
+    let owner: UUID
+    @State private var hidden: Set<String>?
+    @State private var saving = false
+    @State private var failed = false
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Form {
+            if let hidden {
+                Section {
+                    ForEach(ATHLTHProfileSharedSection.allCases) { section in
+                        Toggle(isOn: Binding(get: { !hidden.contains(section.rawValue) }, set: { visible in
+                            Task { await save(visible, section: section) }
+                        })) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(section.title)
+                                Text(section == .mostTrained
+                                     ? ATHLTHLocalization.choose(english: "Friends and public", norwegian: "Venner og offentlig")
+                                     : ATHLTHLocalization.choose(english: "Friends", norwegian: "Venner"))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .disabled(saving)
+                    }
+                } footer: {
+                    Text(ATHLTHLocalization.choose(english: "Your overall profile and content privacy still applies. Hiding a profile card does not remove previously published posts from the feed.", norwegian: "Personvern for selve profilen og innholdet gjelder fortsatt. Å skjule et profilkort fjerner ikke tidligere publiserte innlegg fra feeden."))
+                }
+            } else if !failed {
+                ProgressView()
+            }
+            if failed {
+                Section {
+                    Text(ATHLTHLocalization.choose(english: "Could not synchronize profile visibility.", norwegian: "Kunne ikke synkronisere synlighet for profilen."))
+                    Button(ATHLTHLocalization.choose(english: "Retry", norwegian: "Prøv igjen")) { Task { await load() } }
+                }
+            }
+        }
+        .navigationTitle(ATHLTHLocalization.choose(english: "Profile visibility", norwegian: "Synlighet på profil"))
+        .toolbar { ToolbarItem(placement: .confirmationAction) {
+            Button(ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig")) { dismiss() }
+        } }
+        .task(id: owner) { await load() }
+    }
+
+    @MainActor private func load() async {
+        failed = false
+        do { hidden = try await ATHLTHSharedProfileService.hiddenSections(owner: owner) }
+        catch { failed = true }
+    }
+
+    @MainActor private func save(_ visible: Bool, section: ATHLTHProfileSharedSection) async {
+        guard !saving else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            try await ATHLTHSharedProfileService.setVisible(visible, section: section, owner: owner)
+            hidden = try await ATHLTHSharedProfileService.hiddenSections(owner: owner)
+            failed = false
+        } catch { failed = true }
     }
 }

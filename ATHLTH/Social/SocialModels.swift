@@ -1029,6 +1029,7 @@ struct SocialFriendProfile: Hashable {
     var trainingFocuses: [String] = []
     var publicPets: [SocialSharedPet] = []
     var publicClubs: [ATHLTHProfileClubRow] = []
+    var sharedProfile: ATHLTHSharedProfileProjection? = nil
 }
 
 struct SocialBlockedUser: Identifiable, Hashable {

@@ -14,8 +14,8 @@ final class ProfilePresentationRegressionTests: XCTestCase {
     func testProfileLayoutDeduplicatesAndRestoresMissingSections() {
         var layout = ATHLTHProfileLayout(order: [.gear, .gear, .records], hidden: [.records])
         XCTAssertEqual(layout.visible.first, .gear)
-        XCTAssertEqual(Set(layout.sections), Set(ATHLTHProfileSection.allCases))
-        XCTAssertEqual(layout.sections.count, ATHLTHProfileSection.allCases.count)
+        XCTAssertEqual(Set(layout.sections), Set(ATHLTHProfileLayout.defaultOrder))
+        XCTAssertEqual(layout.sections.count, ATHLTHProfileLayout.defaultOrder.count)
         XCTAssertFalse(layout.visible.contains(.records))
         layout.hidden.remove(.records)
         XCTAssertEqual(Array(layout.visible.prefix(2)), [.gear, .records])
@@ -23,17 +23,25 @@ final class ProfilePresentationRegressionTests: XCTestCase {
 
     func testNewProfileDefaultGroupsAchievementsAndTrainingWithoutLosingVisibility() {
         let layout = ATHLTHProfileLayout()
-        XCTAssertEqual(Array(layout.presentationSections.prefix(5)), [.trophies, .activity, .competitions, .gear, .trainingProfile])
+        XCTAssertEqual(Array(layout.presentationSections.prefix(5)), [.trophies, .gear, .competitions, .trainingProfile, .workouts])
         XCTAssertFalse(layout.presentationSections.contains(.records))
         XCTAssertFalse(layout.presentationSections.contains(.clubs))
         var hidden = layout
         hidden.hidden = [.trophies, .trainingProfile]
         XCTAssertTrue(hidden.presentationSections.contains(.records))
-        XCTAssertTrue(hidden.presentationSections.contains(.clubs))
+        XCTAssertTrue(hidden.presentationSections.contains(.mostTrained))
+        XCTAssertFalse(hidden.presentationSections.contains(.clubs))
         XCTAssertFalse(hidden.presentationSections.contains(.trophies))
         XCTAssertFalse(hidden.presentationSections.contains(.trainingProfile))
         let previousDefault = ATHLTHProfileLayout(order: ATHLTHProfileSection.allCases)
         XCTAssertEqual(previousDefault.presentationSections, layout.presentationSections)
+    }
+
+    func testSharedProjectionLimitsCategoriesToExplicitAllowlist() {
+        let shared = ATHLTHSharedProfileProjection(allowed: ["mostTrained"], durations: ["running": 120], counts: ["running": 4, "secretRoute": 100], selection: [], records: [:])
+        XCTAssertTrue(shared.permits(.mostTrained))
+        XCTAssertFalse(shared.permits(.trainingProfile))
+        XCTAssertEqual(shared.topRows.map(\.id), ["running"])
     }
 
     func testPreviewNeverWidensSectionScopeOrPrivateProfile() {

@@ -48,13 +48,16 @@ enum ATHLTHDigitalTrainingProfile {
     }
 
     enum ActivityCategory: String, CaseIterable, Identifiable {
-        case strength, running, walking, other
+        case strength, running, walking, sport, cardio, mobility, other
         var id: String { rawValue }
         var title: String {
             switch self {
             case .strength: return tr("Strength", "Styrke")
             case .running: return tr("Running", "Løping")
             case .walking: return tr("Walking", "Gåing")
+            case .sport: return tr("Sport", "Idrett")
+            case .cardio: return tr("Cardio", "Kondisjon")
+            case .mobility: return tr("Mobility", "Mobilitet")
             case .other: return tr("Other", "Annet")
             }
         }
@@ -63,15 +66,20 @@ enum ATHLTHDigitalTrainingProfile {
             case .strength: return ATHLTHPlanDesign.accentInk
             case .running: return Color(red: 0.28, green: 0.46, blue: 0.66)
             case .walking: return Color(red: 0.56, green: 0.42, blue: 0.26)
+            case .sport: return Color(red: 0.48, green: 0.59, blue: 0.68)
+            case .cardio: return Color(red: 0.74, green: 0.56, blue: 0.32)
+            case .mobility: return Color(red: 0.68, green: 0.72, blue: 0.77)
             case .other: return ATHLTHPlanDesign.secondaryInk
             }
         }
         static func classify(_ workout: WorkoutSummary) -> Self {
-            if workout.isSports { return .other }
+            if workout.isSports { return .sport }
             switch workout.activity {
             case .strength, .coreTraining: return .strength
             case .running: return .running
-            case .walking: return .walking
+            case .walking, .hiking: return .walking
+            case .cycling, .swimming, .hiit, .rowing, .elliptical, .stairClimbing: return .cardio
+            case .yoga: return .mobility
             default: return .other
             }
         }
@@ -247,6 +255,9 @@ struct ATHLTHDigitalTrainingProfileCard: View {
         NavigationLink {
             detail
         } label: {
+            if compact {
+                ATHLTHProfileTrainingRing(shares: snapshot.activityShares)
+            } else {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 4) {
                     if !compact { Image(systemName: "chart.xyaxis.line").font(.caption).foregroundStyle(gold) }
@@ -279,6 +290,7 @@ struct ATHLTHDigitalTrainingProfileCard: View {
             .padding(compact ? 9 : 13)
             .frame(maxWidth: .infinity, minHeight: 210, alignment: .topLeading)
             .athlthTrainPaper()
+            }
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("athlth-profile-digital-training")
@@ -410,5 +422,44 @@ private struct ATHLTHTrainingRadar: View {
         }
         .accessibilityLabel(ATHLTHDigitalTrainingProfile.tr("Training profile radar", "Radardiagram for treningsprofil"))
         .accessibilityValue(metrics.map { $0.axis.title + ": " + ($0.score.map(String.init) ?? "–") }.joined(separator: ", "))
+    }
+}
+
+
+/// Compact, time-based profile ring. No fitness scores or health metrics.
+struct ATHLTHProfileTrainingRing: View {
+    let shares: [ATHLTHDigitalTrainingProfile.ActivityShare]
+    private var activeShares: [ATHLTHDigitalTrainingProfile.ActivityShare] {
+        shares.filter { $0.fraction.isFinite && $0.fraction > 0 }
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(ATHLTHLocalization.choose(english: "Training profile", norwegian: "Treningsprofil"))
+                .font(.caption.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
+                .frame(minHeight: 31, alignment: .topLeading)
+            ZStack {
+                Circle().strokeBorder(ATHLTHPlanDesign.secondaryInk.opacity(0.12), lineWidth: 9)
+                ForEach(activeShares) { share in
+                    let start = activeShares.prefix(while: { $0.id != share.id }).reduce(0.0) { $0 + $1.fraction }
+                    let end = min(1, start + share.fraction)
+                    let gap = min(0.004, share.fraction / 4)
+                    Circle().trim(from: min(1, start + gap), to: max(start + gap, end - gap))
+                        .stroke(share.category.tint, style: StrokeStyle(lineWidth: 9, lineCap: .butt))
+                        .rotationEffect(.degrees(-90))
+                        .padding(5)
+                }
+                Image(systemName: "figure.mixed.cardio").font(.title2.weight(.light))
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+            .aspectRatio(1, contentMode: .fit).padding(3)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "Training distribution", norwegian: "Treningsfordeling"))
+            .accessibilityValue(activeShares.map { $0.category.title + " " + $0.fraction.formatted(.percent.precision(.fractionLength(0))) }.joined(separator: ", "))
+            Spacer(minLength: 0)
+        }
+        .padding(9)
+        .frame(maxWidth: .infinity, minHeight: 210, alignment: .topLeading)
+        .athlthTrainPaper()
+        .foregroundStyle(ATHLTHPlanDesign.ink)
     }
 }

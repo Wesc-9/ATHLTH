@@ -1565,39 +1565,27 @@ struct FriendProfileView: View {
                     if !profile.canViewDetails {
                         privateProfileNotice(profile.card)
                     } else {
-                        // Preserve the server-scoped content and follow the
-                        // owner's new order: achievements, activity, competition, gear, clubs.
-                        if !profile.trophies.isEmpty {
-                            trophyCard(profile.trophies)
+                        if let shared = profile.sharedProfile {
+                            if visitScope.isMutual {
+                                if shared.permits(.achievements) { remoteAchievementShelf(profile, shared: shared) }
+                                if shared.permits(.gear) { remoteGearCard(profile.gear) }
+                                if shared.permits(.competitions) {
+                                    ATHLTHProfileCompetitionCard(userID: profile.card.userID, limitedToVisibleCompetitions: true)
+                                }
+                            }
+                            if shared.permits(.mostTrained) || (visitScope.isMutual && (shared.permits(.trainingProfile) || shared.permits(.clubs))) {
+                                ViewThatFits(in: .horizontal) {
+                                    HStack(alignment: .top, spacing: 7) { remoteTrainingColumns(profile, shared: shared) }
+                                    VStack(spacing: 10) { remoteTrainingColumns(profile, shared: shared) }
+                                }
+                            }
+                            if visitScope.isMutual {
+                                if shared.permits(.workouts) {
+                                    workoutHistoryCard(profile.recentActivities.filter { $0.activity.kind == "workout" })
+                                }
+                                if shared.permits(.photos) { remoteHighlightsCard(profile.workoutMedia) }
+                            }
                         }
-                        if let performance = profile.performance,
-                           performance.fastest1KSeconds != nil || performance.fastest5KSeconds != nil ||
-                           performance.fastestMarathonSeconds != nil || performance.longestRunMeters != nil ||
-                           performance.longestWorkoutSeconds != nil || performance.longestDistanceMeters != nil {
-                            performanceCard(performance, activities: profile.recentActivities)
-                        }
-                        let workouts = profile.recentActivities.filter { $0.activity.kind == "workout" }
-                        if !workouts.isEmpty {
-                            ATHLTHProfileActivityCard(days: sharedActivityDays, shared: true)
-                        }
-                        ATHLTHProfileCompetitionCard(
-                            userID: profile.card.userID,
-                            limitedToVisibleCompetitions: true
-                        )
-                        if !profile.gear.isEmpty { remoteGearCard(profile.gear) }
-                        if visitScope.isMutual { sharedFriendContext(profile) }
-                        ATHLTHProfileClubsCard(rows: profile.publicClubs, commonIDs: visitScope.isMutual
-                            ? Set(communityGroups.ownMemberships.filter { $0.userID == visitScope.viewer }.map(\.groupID)) : [])
-                        if !workouts.isEmpty { workoutHistoryCard(workouts) }
-
-                        if !profile.publicPets.isEmpty {
-                            remotePetsCard(profile.publicPets)
-                        }
-
-                        if !profile.workoutMedia.isEmpty {
-                            remoteHighlightsCard(profile.workoutMedia)
-                        }
-
                     }
                 } else {
                     VStack(spacing: 12) {
@@ -2420,6 +2408,57 @@ struct FriendProfileView: View {
         )
     }
 
+    @ViewBuilder
+    private func remoteTrainingColumns(_ profile: SocialFriendProfile, shared: ATHLTHSharedProfileProjection) -> some View {
+        if visitScope.isMutual && shared.permits(.trainingProfile) {
+            ATHLTHProfileTrainingRing(shares: shared.shares).frame(maxWidth: .infinity)
+        }
+        if shared.permits(.mostTrained) {
+            ATHLTHProfileTopFiveCard(rows: shared.topRows).frame(maxWidth: .infinity)
+        }
+        if visitScope.isMutual && shared.permits(.clubs) {
+            ATHLTHProfileCompactClubsCard(rows: profile.publicClubs).frame(maxWidth: .infinity)
+        }
+    }
+
+    private func remoteAchievementShelf(_ profile: SocialFriendProfile, shared: ATHLTHSharedProfileProjection) -> some View {
+        let items = shared.selection.isEmpty
+            ? profile.trophies.prefix(4).map { ATHLTHShowcaseItem.award($0.trophyID) }
+            : ATHLTHShowcaseItem.decode(shared.selection.joined(separator: ","))
+        return VStack(alignment: .leading, spacing: 12) {
+            Label(ATHLTHProfileSharedSection.achievements.title, systemImage: "rosette").font(.headline)
+            HStack(alignment: .top, spacing: 6) {
+                ForEach(items) { item in
+                    switch item {
+                    case .record(let kind):
+                        if let value = shared.records[kind.rawValue] {
+                            VStack(spacing: 4) {
+                                Image(systemName: kind.icon).font(.title2).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                Text(value).font(.caption.weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
+                                Text(kind.shortTitle).font(.caption2).lineLimit(2)
+                            }.frame(maxWidth: .infinity)
+                        }
+                    case .award(let id):
+                        if let award = profile.trophies.first(where: { $0.trophyID == id }) {
+                            VStack(spacing: 4) {
+                                Image(systemName: award.systemImage).font(.title2.weight(.semibold))
+                                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                    .frame(width: 44, height: 44)
+                                    .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                                Text(award.title).font(.caption2.weight(.medium)).lineLimit(2)
+                                Text(award.stageLabel).font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            }.frame(maxWidth: .infinity)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .athlthTrainPaper()
+        .foregroundStyle(ATHLTHPlanDesign.ink)
+    }
+
     private func remoteGearCard(
         _ items: [ProfileGearItem]
     ) -> some View {
@@ -2430,8 +2469,8 @@ struct FriendProfileView: View {
             HStack {
                 Label(
                     ATHLTHLocalization.choose(
-                        english: "Gear",
-                        norwegian: "Utstyr"
+                        english: "My gear",
+                        norwegian: "My gear"
                     ),
                     systemImage:
                         "shoeprints.fill"
@@ -2644,9 +2683,9 @@ struct FriendProfileView: View {
                 Label(
                     ATHLTHLocalization.choose(
                         english:
-                            "Photos & highlights",
+                            "Published photos",
                         norwegian:
-                            "Bilder og høydepunkter"
+                            "Publiserte bilder"
                     ),
                     systemImage:
                         "photo.on.rectangle.angled"
@@ -2665,9 +2704,9 @@ struct FriendProfileView: View {
                 Text(
                     ATHLTHLocalization.choose(
                         english:
-                            "No shared photos or highlights yet.",
+                            "No published photos yet.",
                         norwegian:
-                            "Ingen delte bilder eller høydepunkter ennå."
+                            "Ingen publiserte bilder ennå."
                     )
                 )
                 .font(.caption)
@@ -2762,7 +2801,7 @@ struct FriendProfileView: View {
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(ATHLTHLocalization.choose(
-                        english: "Training feed", norwegian: "Treningsfeed"
+                        english: "Published workouts", norwegian: "Publiserte økter"
                     ))
                     .font(.system(size: 18, weight: .medium, design: .serif))
                     .foregroundStyle(ATHLTHPlanDesign.ink)

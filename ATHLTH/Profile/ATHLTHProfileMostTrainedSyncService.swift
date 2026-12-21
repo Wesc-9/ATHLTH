@@ -146,3 +146,118 @@ enum ATHLTHProfileMostTrainedSyncService {
         }
     }
 }
+
+
+/// Profile visibility is separate from feed/content privacy. These switches
+/// live in the same owner-only, account-synchronized record table.
+enum ATHLTHProfileSharedSection: String, CaseIterable, Identifiable {
+    case achievements, gear, competitions, trainingProfile, mostTrained, clubs, workouts, photos
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .achievements: return ATHLTHLocalization.choose(english: "Achievements", norwegian: "Utmerkelser")
+        case .gear: return "My gear"
+        case .competitions: return ATHLTHLocalization.choose(english: "Competition statistics", norwegian: "Konkurransestatistikk")
+        case .trainingProfile: return ATHLTHLocalization.choose(english: "Training profile", norwegian: "Treningsprofil")
+        case .mostTrained: return ATHLTHLocalization.choose(english: "Most trained", norwegian: "Mest trent")
+        case .clubs: return ATHLTHLocalization.choose(english: "My clubs", norwegian: "Mine klubber")
+        case .workouts: return ATHLTHLocalization.choose(english: "Published workouts", norwegian: "Publiserte økter")
+        case .photos: return ATHLTHLocalization.choose(english: "Published photos", norwegian: "Publiserte bilder")
+        }
+    }
+}
+
+struct ATHLTHSharedProfileProjection: Codable, Hashable, Sendable {
+    var allowed: [String]
+    var durations: [String: Double]
+    var counts: [String: Int]
+    var selection: [String]
+    var records: [String: String]
+    func permits(_ section: ATHLTHProfileSharedSection) -> Bool { allowed.contains(section.rawValue) }
+    var shares: [ATHLTHDigitalTrainingProfile.ActivityShare] {
+        let total = durations.values.filter { $0.isFinite && $0 > 0 }.reduce(0, +)
+        guard total.isFinite, total > 0 else { return [] }
+        return ATHLTHDigitalTrainingProfile.ActivityCategory.allCases.compactMap { category in
+            guard let value = durations[category.rawValue], value.isFinite, value > 0 else { return nil }
+            return .init(category: category, seconds: value, fraction: value / total)
+        }
+    }
+    var topRows: [ATHLTHProfileTopRow] {
+        ATHLTHDigitalTrainingProfile.ActivityCategory.allCases.compactMap { category -> ATHLTHProfileTopRow? in
+            guard let count = counts[category.rawValue], count > 0 else { return nil }
+            return .init(id: category.rawValue, title: category.title, count: count)
+        }.sorted { $0.count == $1.count ? $0.id < $1.id : $0.count > $1.count }
+    }
+}
+
+@MainActor
+enum ATHLTHSharedProfileService {
+    private struct Row: Codable {
+        let user_id: UUID
+        let record_key: String
+        let display_value: String
+        var supporting_detail: String = ""
+    }
+    private static let prefix = "profile-share.v1."
+    private static let summaryKey = "profile-summary.v1"
+    static func hiddenSections(owner: UUID) async throws -> Set<String> {
+        let client = SupabaseEnvironment.client
+        guard client.auth.currentUser?.id == owner else { throw CancellationError() }
+        let rows: [Row] = try await client.from("athlth_profile_record_values")
+            .select("user_id,record_key,display_value,supporting_detail")
+            .eq("user_id", value: owner).like("record_key", pattern: prefix + "%").execute().value
+        guard client.auth.currentUser?.id == owner, !Task.isCancelled else { throw CancellationError() }
+        return Set(rows.filter { $0.user_id == owner && $0.display_value == "hidden" }.map { String($0.record_key.dropFirst(prefix.count)) })
+    }
+    static func setVisible(_ visible: Bool, section: ATHLTHProfileSharedSection, owner: UUID) async throws {
+        let client = SupabaseEnvironment.client
+        guard client.auth.currentUser?.id == owner else { throw CancellationError() }
+        try await client.from("athlth_profile_record_values")
+            .upsert(Row(user_id: owner, record_key: prefix + section.rawValue,
+                        display_value: visible ? "visible" : "hidden"), onConflict: "user_id,record_key").execute()
+        guard client.auth.currentUser?.id == owner else { throw CancellationError() }
+    }
+
+    /// Only coarse category totals, never custom exercise/route names, timestamps,
+    /// GPS, health/recovery scores or private workout information.
+    static func syncSummary(owner: UUID, workouts: [WorkoutSummary], shares: [ATHLTHDigitalTrainingProfile.ActivityShare]) async {
+        let client = SupabaseEnvironment.client
+        guard client.auth.currentUser?.id == owner, !Task.isCancelled, !workouts.isEmpty else { return }
+        var seen = Set<UUID>()
+        var counts: [String: Int] = [:]
+        for workout in workouts where workout.duration.isFinite && workout.duration > 0 && seen.insert(workout.id).inserted {
+            counts[ATHLTHDigitalTrainingProfile.ActivityCategory.classify(workout).rawValue, default: 0] += 1
+        }
+        let duration = Dictionary(uniqueKeysWithValues: shares.filter { $0.seconds.isFinite && $0.seconds > 0 }.map { ($0.category.rawValue, Int(min($0.seconds, Double(Int32.max)))) })
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let c = try? encoder.encode(counts), let d = try? encoder.encode(duration),
+              let countsJSON = String(data: c, encoding: .utf8),
+              let durationsJSON = String(data: d, encoding: .utf8),
+              countsJSON.count <= 140, durationsJSON.count <= 240 else { return }
+        do {
+            let old: [Row] = try await client.from("athlth_profile_record_values")
+                .select("user_id,record_key,display_value,supporting_detail").eq("user_id", value: owner)
+                .eq("record_key", value: summaryKey).execute().value
+            guard client.auth.currentUser?.id == owner, !Task.isCancelled else { return }
+            if let existing = old.first {
+                if existing.display_value == countsJSON && existing.supporting_detail == durationsJSON { return }
+                if let data = existing.display_value.data(using: .utf8),
+                   let previous = try? JSONDecoder().decode([String: Int].self, from: data),
+                   previous.values.reduce(0, +) > counts.values.reduce(0, +) { return }
+            }
+            try await client.from("athlth_profile_record_values")
+                .upsert(Row(user_id: owner, record_key: summaryKey, display_value: countsJSON, supporting_detail: durationsJSON),
+                        onConflict: "user_id,record_key").execute()
+        } catch { /* Offline: keep last verified account summary. */ }
+    }
+    static func read(target: UUID) async -> ATHLTHSharedProfileProjection? {
+        let client = SupabaseEnvironment.client
+        guard let owner = client.auth.currentUser?.id, !Task.isCancelled else { return nil }
+        do {
+            let result: ATHLTHSharedProfileProjection = try await client.rpc("athlth_read_profile_sections", params: ["target_user_id": target.uuidString]).execute().value
+            guard client.auth.currentUser?.id == owner, !Task.isCancelled else { return nil }
+            return result
+        } catch { return nil }
+    }
+}
