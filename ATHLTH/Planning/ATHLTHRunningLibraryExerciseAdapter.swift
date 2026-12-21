@@ -46,12 +46,13 @@ enum ATHLTHCardioChoice: String, Codable, CaseIterable, Identifiable, Hashable {
 enum ATHLTHRunningLibraryExerciseAdapter {
     static func isInclineTreadmill(title: String, slug: String?) -> Bool {
         let key = title.lowercased()
-        return ["incline-treadmill-walk", "athlth-native-incline-treadmill-running"].contains(slug ?? "") ||
+        return ["incline-treadmill-walk", "incline-treadmill-running", "athlth-native-incline-treadmill-running"].contains(slug ?? "") ||
             (["incline", "stigning"].contains { key.contains($0) } &&
              ["treadmill", "tredemølle", "mølle"].contains { key.contains($0) })
     }
     static func supportsIncline(_ block: WorkoutTemplateBlock) -> Bool {
-        isTreadmill(block)
+        if ["treadmill-running", "treadmill-run", "athlth-native-treadmill-running", "treadmill-walking", "athlth-native-treadmill-walking"].contains(block.exerciseSlug ?? "") { return false }
+        return isInclineTreadmill(title: block.title, slug: block.exerciseSlug)
     }
     static func isBasicTreadmillRunTitle(_ title: String) -> Bool {
         ["løping på tredemølle", "løp på tredemølle", "løping på mølle", "løp på mølle", "treadmill running",
@@ -90,7 +91,7 @@ enum ATHLTHRunningLibraryExerciseAdapter {
             var updated = source
             updated.isIndoor = true
             updated.routeID = nil
-            updated.treadmillInclinePercent = source.treadmillInclinePercent ?? 0
+            updated.treadmillInclinePercent = supportsIncline(source) ? max(0.5, source.treadmillInclinePercent ?? 0.5) : 0
             return updated
         }
         guard source.kind == .exercise, source.groupID == nil else { return source }
@@ -112,7 +113,7 @@ enum ATHLTHRunningLibraryExerciseAdapter {
         if isTreadmill || walkingTreadmill {
             block.isIndoor = true
             block.routeID = nil
-            block.treadmillInclinePercent = block.treadmillInclinePercent ?? 0
+            block.treadmillInclinePercent = choice == .incline ? max(0.5, block.treadmillInclinePercent ?? 0.5) : 0
         }
         block.setCount = nil
         block.restBetweenSetsSeconds = nil
@@ -129,11 +130,12 @@ enum ATHLTHRunningLibraryExerciseAdapter {
 /// The interval role and the chosen library activity are independent.
 /// Never turn an active recovery into a strength exercise or change its targets.
 enum ATHLTHIntervalCardioExercise: String, CaseIterable, Hashable {
-    case run, walk, treadmillRun, treadmillWalk
+    case run, walk, treadmillRun, treadmillWalk, inclineRun, inclineWalk
 
-    var walking: Bool { self == .walk || self == .treadmillWalk }
-    var treadmill: Bool { self == .treadmillRun || self == .treadmillWalk }
-    var cardioChoice: ATHLTHCardioChoice { treadmill ? .treadmill : .ordinary }
+    var walking: Bool { self == .walk || self == .treadmillWalk || self == .inclineWalk }
+    var treadmill: Bool { self != .walk && self != .run }
+    var inclined: Bool { self == .inclineRun || self == .inclineWalk }
+    var cardioChoice: ATHLTHCardioChoice { inclined ? .incline : (treadmill ? .treadmill : .ordinary) }
     var title: String { cardioChoice.title(walking: walking) }
     var slug: String {
         switch self {
@@ -141,11 +143,13 @@ enum ATHLTHIntervalCardioExercise: String, CaseIterable, Hashable {
         case .walk: return "walking"
         case .treadmillRun: return "treadmill-running"
         case .treadmillWalk: return "treadmill-walking"
+        case .inclineRun: return "athlth-native-incline-treadmill-running"
+        case .inclineWalk: return "incline-treadmill-walk"
         }
     }
 
-    init(walking: Bool, treadmill: Bool) {
-        self = treadmill ? (walking ? .treadmillWalk : .treadmillRun) : (walking ? .walk : .run)
+    init(walking: Bool, treadmill: Bool, inclined: Bool = false) {
+        self = treadmill ? (inclined ? (walking ? .inclineWalk : .inclineRun) : (walking ? .treadmillWalk : .treadmillRun)) : (walking ? .walk : .run)
     }
 
     init(block: WorkoutTemplateBlock) {
@@ -155,7 +159,7 @@ enum ATHLTHIntervalCardioExercise: String, CaseIterable, Hashable {
                 (block.isActiveRecovery && block.exerciseSlug == nil && block.exerciseID == nil)))
         let treadmill = block.treadmillInclinePercent != nil ||
             ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block)
-        self = treadmill ? (walking ? .treadmillWalk : .treadmillRun) : (walking ? .walk : .run)
+        self.init(walking: walking, treadmill: treadmill, inclined: ATHLTHRunningLibraryExerciseAdapter.supportsIncline(block) || (!ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) && (block.treadmillInclinePercent ?? 0) > 0))
     }
 
     /// Preserve explicit custom/route references. Legacy unbound interval
@@ -197,7 +201,7 @@ enum ATHLTHIntervalCardioExercise: String, CaseIterable, Hashable {
         block.exerciseSlug = slug
         block.routeID = nil
         block.isIndoor = treadmill
-        block.treadmillInclinePercent = treadmill ? (source.treadmillInclinePercent ?? 0) : nil
+        block.treadmillInclinePercent = treadmill ? (inclined ? max(0.5, source.treadmillInclinePercent ?? 0.5) : 0) : nil
         if block.isActiveRecovery {
             block.title = ATHLTHLocalization.choose(english: "Active recovery", norwegian: "Aktiv pause")
         } else {
@@ -278,7 +282,7 @@ enum ATHLTHCardioRecipePolicy {
             "sec", "sek", "seconds", "sekunder", "z", "s"
         ]
         guard tokens.isSubset(of: allowed) else { return nil }
-        return .init(walking: walking, treadmill: treadmill)
+        return .init(walking: walking, treadmill: treadmill, inclined: treadmill && (tokens.contains("incline") || tokens.contains("stigning")))
     }
 
     static func normalize(_ source: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
@@ -294,7 +298,7 @@ enum ATHLTHCardioRecipePolicy {
             source.exerciseSlug = movement.slug
             if movement.treadmill {
                 source.isIndoor = true
-                source.treadmillInclinePercent = source.treadmillInclinePercent ?? 0
+                source.treadmillInclinePercent = movement.inclined ? max(0.5, source.treadmillInclinePercent ?? 0.5) : 0
             }
         }
         guard source.kind == .run || source.kind == .rest,

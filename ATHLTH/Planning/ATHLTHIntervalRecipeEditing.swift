@@ -191,6 +191,10 @@ enum ATHLTHIntervalRecipeEditing {
                     updated[index].routeID = nil
                 }
                 updated[index].cardioActivity = sharedWork.cardioActivity
+                if ATHLTHIntervalCardioExercise(block: updated[index]) != ATHLTHIntervalCardioExercise(block: sharedWork) ||
+                    ATHLTHRunningLibraryExerciseAdapter.isTreadmill(updated[index]) != ATHLTHRunningLibraryExerciseAdapter.isTreadmill(sharedWork) {
+                    updated[index].title = sharedWork.title
+                }
                 updated[index].exerciseSlug = sharedWork.exerciseSlug
                 updated[index].exerciseID = sharedWork.exerciseID
                 updated[index].exerciseSnapshot = sharedWork.exerciseSnapshot
@@ -277,7 +281,11 @@ enum ATHLTHIntervalRecipeEditing {
         // environment, but deliberately keeps its own easy pace.
         for index in range where result[index].isActiveRecovery {
             result[index].isIndoor = first.isIndoor
-            result[index].treadmillInclinePercent = first.treadmillInclinePercent
+            if first.treadmillInclinePercent == nil {
+                result[index].treadmillInclinePercent = nil
+            } else if !ATHLTHRunningLibraryExerciseAdapter.supportsIncline(result[index]) {
+                result[index].treadmillInclinePercent = 0
+            }
         }
         for index in range where result[index].kind == .run &&
                               !result[index].isActiveRecovery {
@@ -297,16 +305,15 @@ enum ATHLTHIntervalRecipeEditing {
             let treadmill = first.treadmillInclinePercent != nil ||
                 ATHLTHRunningLibraryExerciseAdapter.isTreadmill(first)
             let walking = before.walking
-            let after: ATHLTHIntervalCardioExercise = treadmill
-                ? (walking ? .treadmillWalk : .treadmillRun)
-                : (walking ? .walk : .run)
+            let after = ATHLTHIntervalCardioExercise(walking: walking, treadmill: treadmill,
+                inclined: source[index].isActiveRecovery ? (treadmill && before.inclined) : ATHLTHIntervalCardioExercise(block: first).inclined)
             guard before != after, source[index].routeID == nil,
                   source[index].exerciseSnapshot == nil ||
                     source[index].exerciseSlug == before.slug else { continue }
             result[index].exerciseID = nil
             result[index].exerciseSnapshot = nil
             result[index].exerciseSlug = after.slug
-            if ATHLTHRunningLibraryExerciseAdapter.isTreadmill(source[index]) && !after.treadmill {
+            if before != after && !source[index].isActiveRecovery {
                 result[index].title = result[index].isActiveRecovery
                     ? ATHLTHLocalization.choose(english: "Active recovery", norwegian: "Aktiv pause")
                     : after.title

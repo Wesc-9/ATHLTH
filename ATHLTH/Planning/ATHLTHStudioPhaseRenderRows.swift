@@ -198,7 +198,8 @@ enum ATHLTHStudioPhaseRenderRows {
                 })
                 incline = Target(items.map {
                     guard $0.kind == .run,
-                          let value = $0.treadmillInclinePercent ?? $0.targetGradientPercent,
+                          ATHLTHRunningLibraryExerciseAdapter.supportsIncline($0),
+                          let value = $0.treadmillInclinePercent,
                           value.isFinite else { return nil }
                     return value
                 })

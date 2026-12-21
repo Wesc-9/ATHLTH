@@ -9914,6 +9914,45 @@ struct WorkoutTemplateBuilderView: View {
         return VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 5) {
                 overviewSectionReorderHandle(group)
+                if kind == .intervals {
+                    Button {
+                        basicFormatSelection = BasicFormatSelection(id: group)
+                    } label: {
+                        HStack(spacing: 12) {
+                        ATHLTHWorkoutFormatArtwork(kind: kind, size: 46)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(item.title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(ATHLTHPlanDesign.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(item.detail)
+                                .font(.caption)
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("athlth-basic-interval-settings")
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            if expanded { expandedBasicFormats.remove(group) }
+                            else { expandedBasicFormats.insert(group) }
+                        }
+                    } label: {
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(expanded ? tr("Collapse interval", "Skjul intervall") : tr("Expand interval", "Vis intervall"))
+                    .accessibilityValue(expanded ? tr("Expanded", "Åpent") : tr("Collapsed", "Lukket"))
+                    .accessibilityIdentifier("athlth-basic-format-" + kind.rawValue)
+                } else {
                 Button {
                     withAnimation(.easeInOut(duration: 0.18)) {
                         if expanded { expandedBasicFormats.remove(group) }
@@ -9942,6 +9981,7 @@ struct WorkoutTemplateBuilderView: View {
                 .buttonStyle(.plain)
                 .accessibilityValue(expanded ? tr("Expanded", "Åpent") : tr("Collapsed", "Lukket"))
                 .accessibilityIdentifier("athlth-basic-format-" + kind.rawValue)
+                }
                 basicFormatOptions(group, kind: kind, start: start, count: count, members: members)
                 Button {
                     removeBasicContent(startingAt: start, representedSteps: count)
@@ -10246,7 +10286,7 @@ struct WorkoutTemplateBuilderView: View {
                 groupID: group, blocks: blocks,
                 initiallyShowRecovery: scopedRecovery == true,
                 scopedRecovery: scopedRecovery,
-                settingsOnly: scopedRecovery == nil,
+                settingsOnly: false,
                 showsIndividualSteps: false
             ) { replacement in
                 studioActionAdjustInterval(group, replacement)

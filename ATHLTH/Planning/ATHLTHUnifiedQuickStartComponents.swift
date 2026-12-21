@@ -742,7 +742,7 @@ struct ATHLTHQuickCardioExerciseSheet: View {
         (goal != "time" || value(minutes).map { $0 > 0 && $0 <= 1440 } == true) &&
         (goal != "distance" || value(distance).map { $0 > 0 && $0 <= 500 } == true) &&
         (!treadmill || ((!followsTarget || speed.isEmpty || value(speed).map { (0.1...30).contains($0) } == true) &&
-                       (incline.isEmpty || value(incline).map { (0...20).contains($0) } == true)))
+                       (!ATHLTHRunningLibraryExerciseAdapter.supportsIncline(block) || value(incline).map { (0.5...20).contains($0) } == true)))
     }
 
     var body: some View {
@@ -784,7 +784,7 @@ struct ATHLTHQuickCardioExerciseSheet: View {
                         if treadmill {
                             copy.targetPaceSecondsPerKilometer = followsTarget ? value(speed).map { 3600 / $0 } : nil
                             copy.targetPaceMaxSecondsPerKilometer = nil
-                            copy.treadmillInclinePercent = ATHLTHRunningLibraryExerciseAdapter.supportsIncline(block) ? (value(incline) ?? 0) : (block.treadmillInclinePercent ?? 0)
+                            copy.treadmillInclinePercent = ATHLTHRunningLibraryExerciseAdapter.supportsIncline(block) ? (value(incline) ?? 0.5) : 0
                             copy.isIndoor = true
                         }
                         onSave(copy)

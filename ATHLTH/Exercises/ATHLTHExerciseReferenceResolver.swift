@@ -508,6 +508,8 @@ enum ATHLTHExerciseReferenceResolver {
                 case .walk: aliases = ["walking", "athlth-native-walking"]
                 case .treadmillRun: aliases = ["treadmill-running", "treadmill-run", "athlth-native-treadmill-running"]
                 case .treadmillWalk: aliases = ["treadmill-walking", "athlth-native-treadmill-walking"]
+                case .inclineRun: aliases = ["incline-treadmill-running", "athlth-native-incline-treadmill-running"]
+                case .inclineWalk: aliases = ["incline-treadmill-walk"]
                 }
                 for identifier in aliases {
                     let matches = library.filter {

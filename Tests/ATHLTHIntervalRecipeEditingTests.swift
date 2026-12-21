@@ -188,7 +188,7 @@ final class ATHLTHIntervalRecipeEditingTests: XCTestCase {
         }
         XCTAssertEqual(copied[1].targetPaceSecondsPerKilometer, 510)
         XCTAssertNil(copied[3].targetPaceSecondsPerKilometer)
-        XCTAssertEqual(copied[3].treadmillInclinePercent, 1.5)
+        XCTAssertEqual(copied[3].treadmillInclinePercent, 0)
         XCTAssertEqual(copied[3].isIndoor, true)
         XCTAssertEqual(copied[3].exerciseSlug, "treadmill-walking")
     }
@@ -251,7 +251,7 @@ final class ATHLTHIntervalRecipeEditingTests: XCTestCase {
         XCTAssertNil(blueprint.applying(to: nil).routeID)
         XCTAssertEqual(updated.filter(\.isActiveRecovery).count, 20)
         XCTAssertTrue(updated.filter(\.isActiveRecovery).allSatisfy {
-            $0.isIndoor == true && $0.treadmillInclinePercent == 1.0
+            $0.isIndoor == true && $0.treadmillInclinePercent == 0
         })
     }
 

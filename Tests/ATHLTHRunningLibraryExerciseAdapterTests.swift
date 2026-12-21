@@ -68,7 +68,8 @@ final class ATHLTHRunningLibraryExerciseAdapterTests: XCTestCase {
             XCTAssertTrue(ATHLTHRunningLibraryExerciseAdapter.supportsIncline(block))
         }
         XCTAssertFalse(ATHLTHRunningLibraryExerciseAdapter.supportsIncline(libraryStep("Running")))
-        XCTAssertTrue(ATHLTHRunningLibraryExerciseAdapter.supportsIncline(libraryStep("Treadmill running")))
+        XCTAssertFalse(ATHLTHRunningLibraryExerciseAdapter.supportsIncline(libraryStep("Treadmill running")))
+        XCTAssertFalse(ATHLTHRunningLibraryExerciseAdapter.supportsIncline(libraryStep("Treadmill walking")))
     }
 
     func testTreadmillCannotBeMovedOutdoorsAndOverviewDetectsMixedEnvironment() {
@@ -77,7 +78,7 @@ final class ATHLTHRunningLibraryExerciseAdapterTests: XCTestCase {
         let outdoor = ATHLTHPlannedRunStepEditor.applyingIndoor(false, to: ATHLTHRunningLibraryExerciseAdapter.adapt(libraryStep("Running")))
         let result = ATHLTHPlannedRunStepEditor.applyingIndoor(false, to: treadmill)
         XCTAssertEqual(result.isIndoor, true)
-        XCTAssertEqual(result.treadmillInclinePercent, 5)
+        XCTAssertEqual(result.treadmillInclinePercent, 0)
         XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.workoutLocation(for: [result, outdoor], defaultIndoor: false), .mixed)
     }
 
@@ -129,11 +130,13 @@ final class ATHLTHRunningLibraryExerciseAdapterTests: XCTestCase {
     }
 
     @MainActor
-    func testTwoAxisIntervalSelectorMapsToFourLibraryExercises() {
+    func testIntervalSelectorMapsToSixLibraryExercises() {
         XCTAssertEqual(ATHLTHIntervalCardioExercise(walking: true, treadmill: false), .walk)
         XCTAssertEqual(ATHLTHIntervalCardioExercise(walking: true, treadmill: true), .treadmillWalk)
         XCTAssertEqual(ATHLTHIntervalCardioExercise(walking: false, treadmill: false), .run)
         XCTAssertEqual(ATHLTHIntervalCardioExercise(walking: false, treadmill: true), .treadmillRun)
+        XCTAssertEqual(ATHLTHIntervalCardioExercise(walking: false, treadmill: true, inclined: true), .inclineRun)
+        XCTAssertEqual(ATHLTHIntervalCardioExercise(walking: true, treadmill: true, inclined: true), .inclineWalk)
         var source = libraryStep("Active recovery")
         source.kind = .run
         source.activityTag = "active_recovery"
@@ -149,6 +152,8 @@ final class ATHLTHRunningLibraryExerciseAdapterTests: XCTestCase {
             XCTAssertEqual(selected.targetHeartRateZone, 1)
             XCTAssertTrue(selected.isActiveRecovery)
             XCTAssertEqual(selected.isIndoor, choice.treadmill)
+            XCTAssertEqual(ATHLTHRunningLibraryExerciseAdapter.supportsIncline(selected), choice.inclined)
+            XCTAssertEqual(selected.treadmillInclinePercent, choice.treadmill ? (choice.inclined ? 0.5 : 0) : nil)
         }
     }
 
@@ -160,7 +165,7 @@ final class ATHLTHRunningLibraryExerciseAdapterTests: XCTestCase {
             original.groupKind = .intervals
             original.activityTag = "active_recovery"
             original.cardioActivity = choice.walking ? .walking : .running
-            original.treadmillInclinePercent = choice.treadmill ? 3 : nil
+            original.treadmillInclinePercent = choice.treadmill ? (choice.inclined ? 3 : 0) : nil
             original.exerciseSlug = nil
             original.targetHeartRateZone = 1
             original.durationSeconds = 60
@@ -186,7 +191,7 @@ final class ATHLTHRunningLibraryExerciseAdapterTests: XCTestCase {
             source.phase = .recovery
             source.activityTag = "active_recovery"
             source.cardioActivity = choice.walking ? .walking : .running
-            source.treadmillInclinePercent = choice.treadmill ? 3 : nil
+            source.treadmillInclinePercent = choice.treadmill ? (choice.inclined ? 3 : 0) : nil
             source.isIndoor = choice.treadmill
             source.durationSeconds = 90
             source.targetHeartRateZone = 2

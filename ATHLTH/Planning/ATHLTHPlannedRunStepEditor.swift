@@ -99,7 +99,9 @@ struct ATHLTHPlannedRunStepEditor: View {
         updated.isIndoor = indoor
         if indoor {
             updated.routeID = nil
-            if ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) { updated.treadmillInclinePercent = block.treadmillInclinePercent ?? 0 }
+            if ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) {
+                updated.treadmillInclinePercent = ATHLTHRunningLibraryExerciseAdapter.supportsIncline(block) ? max(0.5, block.treadmillInclinePercent ?? 0.5) : 0
+            }
         } else { updated.treadmillInclinePercent = nil }
         return updated
     }
@@ -327,23 +329,7 @@ struct ATHLTHPlannedRunStepEditor: View {
 
             Divider()
 
-            // Environment is persisted on the same executable step.
-            // Only indoor treadmill steps display the incline controls.
-            VStack(alignment: .leading, spacing: 11) {
-                if block.isIndoor == true && block.treadmillInclinePercent != nil {
-                    ATHLTHPlannedTreadmillTargetsView(block: $block)
-                } else {
-                    ATHLTHPlannedPaceTargetView(
-                        targetPaceSecondsPerKilometer: $block.targetPaceSecondsPerKilometer,
-                        prefersSpeed: block.isIndoor == true || block.cardioActivity == .walking,
-                        defaultPace: block.cardioActivity == .walking ? 720 : 330,
-                        treadmillDisplay: false,
-                        targetPaceMaxSecondsPerKilometer: $block.targetPaceMaxSecondsPerKilometer
-                    )
-                }
-            }
-            Divider()
-            ATHLTHPlannedIntensityEditor(block: $block, embedded: true)
+            ATHLTHPlannedCardioTargetEditor(block: $block)
             if Self.endGoal(for: block) != .open || isRouteStep {
                 Divider()
                 VStack(alignment: .leading, spacing: 6) {
@@ -374,6 +360,78 @@ struct ATHLTHPlannedRunStepEditor: View {
             .overlay {
                 RoundedRectangle(cornerRadius: 20)
                     .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8)
+            }
+        }
+    }
+}
+
+ 
+/// One intensity target for a run or an active recovery. Duration/distance
+/// and incline remain independent of the selected intensity target.
+struct ATHLTHPlannedCardioTargetEditor: View {
+    @Binding var block: WorkoutTemplateBlock
+    private enum Target: Hashable { case none, pace, zone }
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+    private var target: Binding<Target> {
+        Binding(get: {
+            if block.targetPaceSecondsPerKilometer != nil { return .pace }
+            if block.targetHeartRateZone != nil || block.sourceIntensityZoneLabel != nil ||
+                block.targetHeartRatePercentMin != nil || block.targetHeartRatePercentMax != nil { return .zone }
+            return .none
+        }, set: { selected in
+            var updated = block
+            updated.targetEffortRPE = nil
+            if selected != .pace {
+                updated.targetPaceSecondsPerKilometer = nil
+                updated.targetPaceMaxSecondsPerKilometer = nil
+            } else {
+                updated.targetPaceSecondsPerKilometer = updated.targetPaceSecondsPerKilometer ??
+                    (updated.cardioActivity == .walking ? 720 : 360)
+            }
+            if selected != .zone {
+                updated.targetHeartRateZone = nil
+                updated.targetHeartRatePercentMin = nil
+                updated.targetHeartRatePercentMax = nil
+                updated.sourceIntensityZoneLabel = nil
+            } else if updated.targetHeartRateZone == nil && updated.sourceIntensityZoneLabel == nil {
+                updated.targetHeartRateZone = 2
+            }
+            block = updated
+        })
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            Text(tr("Intensity target", "Intensitetsmål"))
+                .font(.subheadline.weight(.semibold))
+            Picker(tr("Intensity target", "Intensitetsmål"), selection: target) {
+                Text(tr("None", "Ingen")).tag(Target.none)
+                Text(tr("Pace / speed", "Måltempo")).tag(Target.pace)
+                Text(tr("Heart rate zone", "Pulssone")).tag(Target.zone)
+            }
+            .pickerStyle(.segmented)
+            switch target.wrappedValue {
+            case .none: EmptyView()
+            case .pace:
+                ATHLTHPlannedPaceTargetView(
+                    targetPaceSecondsPerKilometer: $block.targetPaceSecondsPerKilometer,
+                    prefersSpeed: block.isIndoor == true || block.cardioActivity == .walking,
+                    defaultPace: block.cardioActivity == .walking ? 720 : 360,
+                    treadmillDisplay: false,
+                    targetPaceMaxSecondsPerKilometer: $block.targetPaceMaxSecondsPerKilometer
+                )
+            case .zone:
+                ATHLTHPlannedIntensityEditor(block: $block, embedded: true)
+            }
+            if ATHLTHRunningLibraryExerciseAdapter.supportsIncline(block) {
+                Stepper(value: Binding(
+                    get: { block.treadmillInclinePercent ?? 0.5 },
+                    set: { block.treadmillInclinePercent = min(max($0, 0.5), 20) }
+                ), in: 0.5...20, step: 0.5) {
+                    LabeledContent(tr("Incline", "Stigning"),
+                        value: (block.treadmillInclinePercent ?? 0.5).formatted(.number.precision(.fractionLength(1))) + " %")
+                }
             }
         }
     }

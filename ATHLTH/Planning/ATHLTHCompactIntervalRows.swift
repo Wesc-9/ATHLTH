@@ -143,7 +143,8 @@ struct ATHLTHCompactIntervalRows: View {
         let incline = intervalTargetText(targets.incline) {
             $0.formatted(.number.precision(.fractionLength(0...1)).locale(locale)) + " %"
         }
-        let detail = [value, incline].compactMap { $0 }.joined(separator: " · ")
+        let duration = flowAnnotation == nil ? value : (value.components(separatedBy: " × ").last ?? value)
+        let detail = [duration, incline].compactMap { $0 }.joined(separator: " · ")
         let otherTarget = intervalTargetText(targets.pace) {
             intervalPaceText($0, treadmill: targets.treadmill)
         } ?? intervalTargetText(targets.rpe) { "RPE \($0)" }
