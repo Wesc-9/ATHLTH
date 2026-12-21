@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftUI
 
 struct HomeActivityStrengthDetailView: View {
@@ -22,6 +23,9 @@ struct HomeActivityStrengthDetailView: View {
     @State private var aiInsight: WorkoutAIInsight?
     @State private var isLoadingAIInsight = false
     @State private var recordedGPSDetail: WorkoutDetail?
+    @State private var summaryRoute: [CLLocationCoordinate2D] = []
+    @State private var summaryStrength: ATHLTHSummaryStrengthProjection?
+    @State private var muscleSummary: StrengthMuscleSessionSummary = .empty
     @State private var showingRestFlowDetails = false
     @State private var editingSetResult:
         StrengthSetResultEditTarget?
@@ -53,21 +57,14 @@ struct HomeActivityStrengthDetailView: View {
         )
     }
 
-    private var muscleSummary:
-        StrengthMuscleSessionSummary {
-        guard let strengthWorkout =
-                resolvedStrengthWorkout
-        else {
-            return .empty
+    private func refreshSummary() {
+        guard let log = resolvedStrengthWorkout else {
+            summaryStrength = nil
+            muscleSummary = .empty
+            return
         }
-
-        return StrengthMuscleProfileBuilder
-            .make(
-                workout: strengthWorkout,
-                library:
-                    exerciseLibrary
-                        .allExercises
-            )
+        summaryStrength = .init(workout: log)
+        muscleSummary = StrengthMuscleProfileBuilder.make(workout: log, library: exerciseLibrary.allExercises)
     }
 
     private var activationTint:
@@ -81,12 +78,11 @@ struct HomeActivityStrengthDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 16) {
-                // Keep the muscle atlas on the hero, but place the compact
-                // muscle-focus breakdown after the workout's headline stats.
+            LazyVStack(spacing: 16) {
                 workoutHeroCard
 
                 overviewCard
+                if let summaryStrength { ATHLTHSummaryStrengthCard(projection: summaryStrength) }
                 if session.signedIn, let local = editableStrengthWorkout {
                     let evidence = local.exercises.flatMap { $0.sets.compactMap(\.verifiedMotionEvidence) }
                     if !evidence.isEmpty { motionReviewCard(evidence) }
@@ -165,6 +161,8 @@ struct HomeActivityStrengthDetailView: View {
                     completedSets: resolvedStrengthWorkout?.totalCompletedSets))
             }
         }
+        .task(id: resolvedStrengthWorkout) { refreshSummary() }
+        .onChange(of: exerciseLibrary.allExercises.count) { _, _ in refreshSummary() }
         .task(id: workout.id) {
             await loadCoachInsight()
         }
@@ -172,8 +170,12 @@ struct HomeActivityStrengthDetailView: View {
             // Indoor strength needs neither GPS access nor a HealthKit route
             // fetch. Outdoor/unknown strength can reuse saved route evidence.
             recordedGPSDetail = nil
+            summaryRoute = []
             if workout.isIndoor != true {
-                recordedGPSDetail = await health.workoutDetail(for: workout.id)
+                let detail = await health.workoutDetail(for: workout.id)
+                guard !Task.isCancelled else { return }
+                recordedGPSDetail = detail
+                summaryRoute = WorkoutRouteSharing.preview(detail.route, hideStartAndEnd: false).map(\.coordinate)
             }
         }
         .sheet(
@@ -397,43 +399,14 @@ struct HomeActivityStrengthDetailView: View {
         !muscleSummary.profile.activations.isEmpty
     }
 
-    private var workoutHeroHeight: CGFloat { 290 }
 
     private var workoutHeroCard: some View {
-        VStack(spacing: 0) {
-            // Bound the shared artwork to the available viewport width; this
-            // prevents its aspect-fill image from widening the detail scroll.
-            GeometryReader { viewport in
-                ATHLTHStrengthCompletedHeroCard(
-                    profile: muscleSummary.profile,
-                    duration: workout.duration,
-                    exerciseCount: workout.strengthExerciseCount
-                        ?? resolvedStrengthWorkout?.exercises.count,
-                    volumeKilograms: workout.strengthTotalVolumeKilograms
-                        ?? resolvedStrengthWorkout?.totalVolumeKilograms,
-                    height: workoutHeroHeight,
-                    compact: false,
-                    showsCompletionLabel: false,
-                    showsMetrics: false,
-                    detailMetadata: workoutHeroMetadata,
-                    cornerRadius: 0,
-                    trainDetailStyle: true
-                )
-                .frame(width: viewport.size.width, height: workoutHeroHeight)
-            }
-            .frame(height: workoutHeroHeight)
-
-        }
-        .background(ATHLTHTheme.card)
-        .clipShape(
-            RoundedRectangle(cornerRadius: 27, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 27, style: .continuous)
-                .strokeBorder(ATHLTHTheme.border, lineWidth: 0.8)
-        }
-        .shadow(color: .black.opacity(0.035), radius: 12, y: 6)
-        .accessibilityElement(children: .contain)
+        ATHLTHWorkoutSummaryHero(
+            title: ATHLTHLocalization.choose(english: "Strength workout completed", norwegian: "Styrkeøkt fullført"),
+            subtitle: workoutHeroMetadata,
+            category: ATHLTHLocalization.choose(english: "Strength", norwegian: "Styrke"),
+            icon: workout.presentationIcon, coordinates: summaryRoute,
+            routeIdentity: session.profile.userID.uuidString + workout.id.uuidString)
     }
 
     private func workoutHeroMuscleRow(

@@ -16,6 +16,7 @@ struct HomeActivityRunDetailView: View {
 
     @State private var detail: WorkoutDetail?
     @State private var routeAnalysis: HomeActivityRunRouteAnalysis
+    @State private var summaryPulse = ATHLTHSummaryPulseProjection(samples: [], maximumBPM: nil)
     @State private var measuredPulse: [ATHLTHRunningHeartRatePoint] = []
     @State private var watchDistanceSplits: [ATHLTHRunningResultInsights.KilometerSplit] = []
     @State private var phoneIntervals: [ATHLTHCompletedRunningPerformance] = []
@@ -297,7 +298,9 @@ struct HomeActivityRunDetailView: View {
                     )
                 }
 
+                ATHLTHSummaryRunCard(splits: verifiedSplits, elevation: elevationProfile, healthDistance: !watchDistanceSplits.isEmpty)
                 if !isIndoorActivity {
+                    DisclosureGroup(tr("More running analysis", "Flere løpsanalyser")) {
                     ATHLTHRunningResultAnalysisCard(
                         splits: verifiedSplits,
                         elevation: elevationProfile,
@@ -307,6 +310,9 @@ struct HomeActivityRunDetailView: View {
                         achievements: newAchievements,
                         hasHealthDistanceSplits: !watchDistanceSplits.isEmpty
                     )
+                    }
+                    .padding(14)
+                    .background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 20))
                 }
 
                 // Indoor recordings may still have an independently verified
@@ -315,14 +321,7 @@ struct HomeActivityRunDetailView: View {
                     ATHLTHRunningAchievementsCard(achievements: newAchievements)
                 }
 
-                ATHLTHRunningPulseResultCard(
-                    points: measuredPulse,
-                    averageBPM: detail?.averageHeartRate,
-                    maximumBPM: detail?.maxHeartRate,
-                    athleteMaximumBPM: session.onboardingProfile?.maximumHeartRateBPM
-                        .map(Double.init),
-                    isStructured: structuredIntervalResult != nil
-                )
+                ATHLTHSummaryPulseCard(projection: summaryPulse, average: detail?.averageHeartRate, maximum: detail?.maxHeartRate)
 
                 if isTreadmillWorkout {
                     treadmillFactsCard
@@ -342,6 +341,10 @@ struct HomeActivityRunDetailView: View {
         .navigationTitle(detailNavigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showingResultShare = true } label: { Image(systemName: "square.and.arrow.up") }
+                    .accessibilityLabel(tr("Share workout", "Del økt"))
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showingRunActionsSheet = true
@@ -372,7 +375,6 @@ struct HomeActivityRunDetailView: View {
         }
         .task(id: workout.id) {
             watchDistanceSplits = []
-            guard !isIndoorActivity else { return }
             let measured = await health.runningDistanceKilometerSplits(
                 for: workout.id
             )
@@ -487,112 +489,27 @@ struct HomeActivityRunDetailView: View {
     // Result-first hierarchy shared with Training Plan: the detailed map
     // and measured insights follow; no duplicate metric strip on the map.
     private var summaryCard: some View {
-        ATHLTHPlanSurface {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("ATHLTH  /  " + (workout.activity == .walking
-                            ? tr("WALKING", "GÅTUR")
-                            : displayedInterval == nil
-                                ? tr("RUNNING", "LØPING")
-                                : tr("INTERVAL RUN", "INTERVALLØKT")))
-                            .font(.caption2.weight(.bold))
-                            .tracking(1.5)
-                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        Text(workout.startDate.formatted(
-                            .dateTime.day().month(.wide).year().hour().minute()
-                        ))
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    }
-                    Spacer()
-                    Label(tr("Completed", "Fullført"), systemImage: "checkmark.seal.fill")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 7)
-                        .background(ATHLTHPlanDesign.selectedSurface, in: Capsule())
-                }
-
-                Text(workout.activity == .walking
-                    ? tr("Walk completed", "Gåøkt fullført")
-                    : tr("Run completed", "Løpeøkt fullført"))
-                    .font(.system(size: 28, weight: .semibold, design: .serif))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-
-                let partners = social.acceptedTrainingPartnerNames(for: workout.id)
-                if !partners.isEmpty {
-                    Label(
-                        tr("Trained with ", "Trent sammen med ") + partners.joined(separator: ", "),
-                        systemImage: "person.2.fill"
-                    )
+        VStack(alignment: .leading, spacing: 12) {
+            ATHLTHWorkoutSummaryHero(
+                title: displayedInterval.map { ATHLTHRunningResultPresentation.titleForRun($0.title, fallback: tr("Interval run", "Intervalløkt")) }
+                    ?? (workout.activity == .walking ? tr("Walk completed", "Gåøkt fullført") : tr("Run completed", "Løpeøkt fullført")),
+                subtitle: workout.startDate.formatted(date: .abbreviated, time: .shortened),
+                category: workout.activity == .walking ? tr("Walking", "Gåtur") : tr("Running", "Løping"),
+                icon: workout.presentationIcon,
+                coordinates: isIndoorActivity ? [] : routeAnalysis.summaryCoordinates,
+                routeIdentity: session.profile.userID.uuidString + workout.id.uuidString)
+            ATHLTHSummaryMetricsCard(metrics: [
+                .init(icon: "ruler", label: tr("Distance", "Distanse"), value: distanceText),
+                .init(icon: "timer", label: tr("Time", "Tid"), value: durationText),
+                .init(icon: "speedometer", label: tr("Average pace", "Snittempo"), value: paceText),
+                .init(icon: "heart", label: tr("Average HR", "Snittpuls"), value: averageHeartRateText),
+                .init(icon: isTreadmillWorkout ? "heart.fill" : "mountain.2", label: isTreadmillWorkout ? tr("Max HR", "Makspuls") : tr("Elevation gain", "Høydemeter"), value: isTreadmillWorkout ? maxHeartRateText : (ascentText ?? "—"))
+            ])
+            let partners = social.acceptedTrainingPartnerNames(for: workout.id)
+            if !partners.isEmpty {
+                Label(tr("Trained with ", "Trent sammen med ") + partners.joined(separator: ", "), systemImage: "person.2.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .background(ATHLTHPlanDesign.selectedSurface, in: Capsule())
-                }
-
-                if let interval = displayedInterval {
-                    Text(ATHLTHRunningResultPresentation.titleForRun(
-                        interval.title, fallback: tr("Interval run", "Intervalløkt")
-                    ))
-                        .font(.system(size: 28, weight: .semibold, design: .serif))
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 7) {
-                        Label("\(interval.workSteps.count) " + tr("efforts", "drag"),
-                              systemImage: "figure.run")
-                        Text("·")
-                        Text(interval.source)
-                    }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                }
-
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(distanceText)
-                        .font(.system(size: 39, weight: .semibold, design: .serif))
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                        .minimumScaleFactor(0.7)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                }
-
-                Rectangle()
-                    .fill(ATHLTHPlanDesign.warmDivider)
-                    .frame(height: 0.7)
-
-                ATHLTHWorkoutMetricGrid(
-                    metrics: [
-                        ATHLTHWorkoutDisplayMetric(
-                            icon: "timer",
-                            label: tr("Time", "Tid"),
-                            value: durationText
-                        ),
-                        ATHLTHWorkoutDisplayMetric(
-                            icon: "speedometer",
-                            label: tr("Average pace", "Snittempo"),
-                            value: paceText
-                        ),
-                        ATHLTHWorkoutDisplayMetric(
-                            icon: "heart",
-                            label: tr("Average HR", "Snittpuls"),
-                            value: averageHeartRateText
-                        ),
-                        ATHLTHWorkoutDisplayMetric(
-                            icon: isTreadmillWorkout
-                                ? "heart.fill" : "mountain.2",
-                            label: isTreadmillWorkout
-                                ? tr("Max HR", "Makspuls")
-                                : tr("Elevation gain", "Høydemeter"),
-                            value: isTreadmillWorkout
-                                ? maxHeartRateText : (ascentText ?? "—")
-                        )
-                    ],
-                    columnCount: 2
-                )
-
             }
         }
     }
@@ -1615,6 +1532,7 @@ struct HomeActivityRunDetailView: View {
         }
         hasResolvedDetail = true
         measuredPulse = await pulse
+        summaryPulse = .init(samples: measuredPulse, maximumBPM: session.onboardingProfile?.maximumHeartRateBPM.map(Double.init))
 
         // Supabase route ranking must not delay the Coach response (or
         // vice versa). Both start after the locally useful metrics load.
@@ -2090,6 +2008,7 @@ struct HomeActivityRunDetailView: View {
 private struct HomeActivityRunRouteAnalysis {
     let locations: [CLLocation]
     let coordinates: [CLLocationCoordinate2D]
+    let summaryCoordinates: [CLLocationCoordinate2D]
     let segments: [HomeActivityPaceSegment]
     let paceBounds: (fast: Double, slow: Double)
     let splits: [ATHLTHRunningResultInsights.KilometerSplit]
@@ -2110,6 +2029,7 @@ private struct HomeActivityRunRouteAnalysis {
 
         locations = cleaned
         coordinates = cleaned.map(\.coordinate)
+        summaryCoordinates = WorkoutRouteSharing.preview(cleaned, hideStartAndEnd: false).map(\.coordinate)
         segments = HomeActivityPaceSegmentBuilder.make(from: cleaned)
         splits = ATHLTHRunningResultInsights.kilometerSplits(
             from: cleaned, reportedDistanceMeters: reportedDistanceMeters

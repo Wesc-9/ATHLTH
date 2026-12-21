@@ -5171,9 +5171,15 @@ struct HomeFollowingWorkoutDetailView: View {
 
     @State private var ownWorkout: SocialPublishableWorkout?
     @State private var loadedOwner: UUID?
-    @State private var pulse: [ATHLTHRunningHeartRatePoint] = []
+    @State private var loadedWorkoutID: UUID?
+    @State private var pulseProjection = ATHLTHSummaryPulseProjection(samples: [], maximumBPM: nil)
+    @State private var strengthProjection: ATHLTHSummaryStrengthProjection?
+    @State private var splits: [ATHLTHRunningResultInsights.KilometerSplit] = []
+    @State private var elevation: [ATHLTHRunningResultInsights.ElevationPoint] = []
+    @State private var healthDistance = false
+    @State private var publishedRoute: [CLLocationCoordinate2D] = []
+    @State private var privateRoute: [CLLocationCoordinate2D] = []
     @State private var loadingPrivate = false
-    @State private var expandedZones = false
 
     private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
     private var activity: WorkoutActivity { HomeFollowingWorkoutPresentation.activity(for: item) }
@@ -5191,12 +5197,13 @@ struct HomeFollowingWorkoutDetailView: View {
         return nil
     }
     private var privateWorkout: SocialPublishableWorkout? {
-        guard let owner, owner == loadedOwner else { return nil }
+        guard let owner, owner == loadedOwner, workoutID == loadedWorkoutID else { return nil }
         return ownWorkout
     }
-    private var privatePulse: [ATHLTHRunningHeartRatePoint] {
-        guard let owner, owner == loadedOwner else { return [] }
-        return pulse
+    private var hasPrivateData: Bool { owner != nil && owner == loadedOwner && workoutID == loadedWorkoutID }
+    private var routeCoordinates: [CLLocationCoordinate2D] {
+        guard environmentIndoor != true else { return [] }
+        return hasPrivateData && privateRoute.count >= 2 ? privateRoute : publishedRoute
     }
     private func number(_ key: String) -> Double? { HomeRecentCardFormat.number(item, key: key) }
     private var duration: Double? { ATHLTHWorkoutSummaryEngine.positive(privateWorkout?.duration) ?? number("duration_seconds") }
@@ -5209,27 +5216,17 @@ struct HomeFollowingWorkoutDetailView: View {
         guard let duration, let distance, duration > 0 else { return nil }
         let value = distance / duration * 3.6
         guard value.isFinite, value > 0 else { return nil }
-        return value.formatted(.number.precision(.fractionLength(1))) + " km/h"
+        return ATHLTHWorkoutSummaryEngine.speedText(value)
     }
     private var averagePulse: Double? {
         ATHLTHWorkoutSummaryEngine.positive(privateWorkout?.recordedAverageHeartRate) ??
         ATHLTHWorkoutSummaryEngine.positive(privateWorkout?.strengthWorkoutAverageHeartRateBPM) ??
-        (privatePulse.isEmpty ? nil : privatePulse.reduce(0) { $0 + $1.bpm } / Double(privatePulse.count))
+        (hasPrivateData ? pulseProjection.average : nil)
     }
     private var maximumPulse: Double? {
-        ATHLTHWorkoutSummaryEngine.positive(privateWorkout?.recordedMaximumHeartRate) ?? privatePulse.map(\.bpm).max()
+        ATHLTHWorkoutSummaryEngine.positive(privateWorkout?.recordedMaximumHeartRate) ??
+        (hasPrivateData ? pulseProjection.maximum : nil)
     }
-    private var measuredRange: String {
-        let values = privatePulse.map(\.bpm)
-        guard let minimum = values.min(), let maximum = values.max() else { return "—" }
-        return "\(Int(minimum.rounded()))–\(Int(maximum.rounded()))"
-    }
-    private var zones: [ATHLTHRunningHeartRateAnalysis.ZoneDuration] {
-        ATHLTHRunningHeartRateAnalysis.zoneDurations(privatePulse,
-            maximumBPM: session.onboardingProfile?.maximumHeartRateBPM.map(Double.init))
-    }
-    private var zoneTotal: Double { zones.reduce(0) { $0 + $1.seconds } }
-
     // Only a locally resolved own workout can contribute private values. An
     // old own post can still export its deliberately published summary.
     private var sharePayload: ATHLTHWorkoutSharePayload? {
@@ -5259,16 +5256,28 @@ struct HomeFollowingWorkoutDetailView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 15) {
-                hero
-                overview
-                if owner != nil { pulseCard }
-                let route = WorkoutRouteSharing.decode(item.activity.metadata?["route_preview"])
-                if route.count >= 2 {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(tr("Route", "Rute")).font(.title3.weight(.semibold))
-                        WorkoutRouteSharePreview(coordinates: route)
-                    }.padding(16).background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 22))
+            LazyVStack(alignment: .leading, spacing: 14) {
+                ATHLTHWorkoutSummaryHero(
+                    title: ATHLTHSportCategory.feedTitle(item.activity.title, metadata: item.activity.metadata),
+                    subtitle: item.actor.resolvedName + " · " +
+                        (privateWorkout?.startDate ?? item.activity.createdAt).formatted(date: .abbreviated, time: .shortened),
+                    category: ATHLTHSportCategory.isSport(metadata: item.activity.metadata)
+                        ? ATHLTHSportCategory.title(from: item.activity.metadata) : HomeRecentCardFormat.activity(activity),
+                    icon: activity.icon, coordinates: routeCoordinates,
+                    routeIdentity: item.activity.id.uuidString + "|" + (hasPrivateData ? owner?.uuidString ?? "" : "published"))
+                ATHLTHSummaryMetricsCard(metrics: overviewMetrics)
+                if owner != nil {
+                    if hasPrivateData {
+                        ATHLTHSummaryPulseCard(projection: pulseProjection, average: averagePulse, maximum: maximumPulse)
+                        if let strengthProjection {
+                            ATHLTHSummaryStrengthCard(projection: strengthProjection)
+                        }
+                        if !splits.isEmpty || !elevation.isEmpty {
+                            ATHLTHSummaryRunCard(splits: splits, elevation: elevation, healthDistance: healthDistance)
+                        }
+                    } else if loadingPrivate {
+                        ProgressView().frame(maxWidth: .infinity).padding()
+                    }
                 }
                 extraDetails
                 HomeCompactActivityEngagementRow(item: item, snapshotOnly: false)
@@ -5288,174 +5297,51 @@ struct HomeFollowingWorkoutDetailView: View {
                 }
             }
             .padding(16).frame(maxWidth: 760).frame(maxWidth: .infinity)
+            .containerRelativeFrame(.horizontal)
         }
         .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
         .navigationTitle(tr("Workout details", "Øktdetaljer"))
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: owner) { await loadOwnWorkout() }
-    }
-
-    private var hero: some View {
-        ZStack(alignment: .bottomLeading) {
-            Group {
-                if activity == .running && environmentIndoor == true {
-                    HomeFeedBundledPhoto(name: HomeTreadmillRecentArtwork.backgroundAssetName, height: 250)
-                } else {
-                    HomeFollowingWorkoutArtwork(item: item, activity: activity, height: 250)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .clipped()
-            LinearGradient(colors: [.clear, .black.opacity(0.80)], startPoint: .center, endPoint: .bottom)
-            VStack(alignment: .leading, spacing: 9) {
-                Label(ATHLTHSportCategory.isSport(metadata: item.activity.metadata)
-                    ? ATHLTHSportCategory.title(from: item.activity.metadata) : HomeRecentCardFormat.activity(activity),
-                    systemImage: activity.icon)
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(.black.opacity(0.38), in: Capsule())
-                Text(ATHLTHSportCategory.feedTitle(item.activity.title, metadata: item.activity.metadata))
-                    .font(.system(size: 28, weight: .semibold, design: .serif))
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 9) {
-                    SocialAvatar(profile: item.actor, size: 31)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.actor.resolvedName).font(.subheadline.weight(.semibold))
-                        Text(privateWorkout?.startDate ?? item.activity.createdAt, format: .dateTime.day().month(.wide).year().hour().minute())
-                            .font(.caption).foregroundStyle(.white.opacity(0.84))
-                    }
-                }
-            }
-            .foregroundStyle(.white).padding(18)
-        }
-        .frame(height: 250)
-        .clipShape(RoundedRectangle(cornerRadius: 24))
-    }
-
-    private var overview: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(tr("Workout overview", "Øktoversikt")).font(.title3.weight(.semibold))
-                Spacer()
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
                 if let sharePayload, owner != nil {
                     ATHLTHWorkoutShareButton(payload: sharePayload, requiredOwnerID: owner)
                 }
             }
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                stat(tr("Duration", "Varighet"), ATHLTHWorkoutSummaryEngine.durationText(duration), "clock")
-                if let distance {
-                    stat(tr("Distance", "Distanse"), String(format: "%.2f km", distance / 1000), "ruler")
-                }
-                if let pace, [.running, .walking, .hiking].contains(activity) {
-                    stat(tr("Average pace", "Snittempo"), ATHLTHWorkoutSummaryEngine.paceText(pace), "speedometer")
-                }
-                if let speed, [.running, .walking, .hiking, .cycling].contains(activity) {
-                    stat(tr("Average speed", "Snittfart"), speed, "gauge.with.dots.needle.50percent")
-                }
-                if activity == .strength,
-                   let count = privateWorkout?.strengthExerciseCount ?? HomeRecentCardFormat.integer(item, key: "exercise_count") {
-                    stat(tr("Exercises", "Øvelser"), String(count), "dumbbell")
-                }
-                if activity == .strength, let volume = HomeFollowingWorkoutPresentation.volumeText(for: item) {
-                    stat(tr("Volume", "Volum"), volume, "scalemass")
-                }
-            }
-        }.padding(16).background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 22))
-    }
-
-    private func stat(_ title: String, _ value: String, _ icon: String) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Label(title, systemImage: icon).font(.caption.weight(.medium))
-                .foregroundStyle(ATHLTHTheme.mutedText)
-            Text(value).font(.system(size: 21, weight: .semibold, design: .rounded))
-                .monospacedDigit().minimumScaleFactor(0.65).lineLimit(1)
-                .foregroundStyle(ATHLTHTheme.primaryText)
         }
-        .frame(maxWidth: .infinity, alignment: .leading).padding(12)
-        .background(ATHLTHTrainDesign.canvas, in: RoundedRectangle(cornerRadius: 14))
-    }
-
-    private struct PlotPoint: Identifiable {
-        let id: Int
-        let date: Date
-        let bpm: Double
-        let segment: Int
-    }
-    private var plot: [PlotPoint] {
-        var segment = 0
-        var previous: Date?
-        let raw = privatePulse.enumerated().map { index, point in
-            if let previous, point.date.timeIntervalSince(previous) > 90 { segment += 1 }
-            previous = point.date
-            return PlotPoint(id: index, date: point.date, bpm: point.bpm, segment: segment)
+        .task(id: item.activity.metadata?["route_preview"]) {
+            publishedRoute = WorkoutRouteSharing.decode(item.activity.metadata?["route_preview"]).map(\.coordinate)
         }
-        guard raw.count > 280 else { return raw }
-        let stride = Double(raw.count - 1) / 279
-        return (0..<280).map { raw[Int((Double($0) * stride).rounded())] }
-    }
-    private func bpmText(_ value: Double?) -> String {
-        guard let value, value.isFinite, (30...240).contains(value) else { return "—" }
-        return "\(Int(value.rounded())) bpm"
+        .task(id: (owner?.uuidString ?? "public") + "|" + (workoutID?.uuidString ?? item.activity.id.uuidString)) { await loadOwnWorkout() }
     }
 
-    private var pulseCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Label(tr("Heart rate during workout", "Puls gjennom økten"), systemImage: "heart.text.square")
-                .font(.title3.weight(.semibold))
-            if loadingPrivate && privatePulse.isEmpty && averagePulse == nil {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 75)
-            } else {
-                HStack(spacing: 8) {
-                    stat(tr("Average", "Snittpuls"), bpmText(averagePulse), "heart")
-                    stat(tr("Maximum", "Makspuls"), bpmText(maximumPulse), "heart.fill")
-                }
-                stat(tr("Measured pulse range (bpm)", "Målt pulsintervall (bpm)"), measuredRange, "waveform.path.ecg")
-                if plot.count >= 2 {
-                    Chart(plot) { point in
-                        LineMark(x: .value("Time", point.date), y: .value("BPM", point.bpm),
-                                 series: .value("Segment", point.segment))
-                            .foregroundStyle(Color.red)
-                            .lineStyle(StrokeStyle(lineWidth: 2.4, lineCap: .round))
-                    }
-                    .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) { AxisValueLabel(format: .dateTime.hour().minute()) } }
-                    .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) }
-                    .frame(height: 165)
-                    .accessibilityLabel(tr("Recorded heart rate over time", "Registrert puls over tid"))
-                } else {
-                    Text(tr("No measured heart-rate timeline for this workout.", "Ingen målt pulskurve tilgjengelig for denne økten."))
-                        .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
-                }
-                Divider()
-                DisclosureGroup(isExpanded: $expandedZones) {
-                    if zoneTotal > 0 {
-                        VStack(spacing: 11) {
-                            ForEach(zones) { zone in
-                                HStack(spacing: 10) {
-                                    Text(tr("Zone", "Sone") + " \(zone.zone)").font(.caption.weight(.semibold))
-                                        .frame(width: 53, alignment: .leading)
-                                    GeometryReader { g in
-                                        ZStack(alignment: .leading) {
-                                            Capsule().fill(ATHLTHTrainDesign.canvas)
-                                            Capsule().fill(Color.red.opacity(0.26 + Double(zone.zone) * 0.13))
-                                                .frame(width: g.size.width * CGFloat(zone.seconds / zoneTotal))
-                                        }
-                                    }.frame(height: 8)
-                                    Text(ATHLTHWorkoutSummaryEngine.durationText(zone.seconds))
-                                        .font(.caption.monospacedDigit()).frame(width: 72, alignment: .trailing)
-                                }
-                            }
-                            Text(tr("Based on your configured maximum heart rate and measured sensor time.", "Basert på din registrerte makspuls og målt sensortid."))
-                                .font(.caption2).foregroundStyle(ATHLTHTheme.mutedText)
-                        }.padding(.top, 12)
-                    } else {
-                        Text(tr("Heart-rate zones require measured samples and your configured maximum heart rate.", "Pulssoner krever pulsmålinger og registrert makspuls."))
-                            .font(.caption).foregroundStyle(ATHLTHTheme.mutedText).padding(.top, 10)
-                    }
-                } label: {
-                    Text(tr("Time in heart-rate zones", "Tid i pulssoner")).font(.subheadline.weight(.semibold))
-                }
+    private var overviewMetrics: [ATHLTHWorkoutDisplayMetric] {
+        var metrics = [ATHLTHWorkoutDisplayMetric(icon: "clock", label: tr("Duration", "Varighet"),
+                                                value: ATHLTHWorkoutSummaryEngine.durationText(duration))]
+        if let distance {
+            metrics.append(.init(icon: "ruler", label: tr("Distance", "Distanse"), value: ATHLTHWorkoutSummaryEngine.distanceText(distance)))
+        }
+        if let pace, [.running, .walking, .hiking].contains(activity) {
+            metrics.append(.init(icon: "speedometer", label: tr("Average pace", "Snittempo"), value: ATHLTHWorkoutSummaryEngine.paceText(pace)))
+        }
+        if let speed, [.running, .walking, .hiking, .cycling].contains(activity) {
+            metrics.append(.init(icon: "gauge.with.dots.needle.50percent", label: tr("Average speed", "Snittfart"), value: speed))
+        }
+        if activity == .strength {
+            if let count = privateWorkout?.strengthExerciseCount ?? HomeRecentCardFormat.integer(item, key: "exercise_count") {
+                metrics.append(.init(icon: "dumbbell", label: tr("Exercises", "Øvelser"), value: String(count)))
             }
-        }.padding(16).background(ATHLTHTrainDesign.paper, in: RoundedRectangle(cornerRadius: 22))
+            if let volume = HomeFollowingWorkoutPresentation.volumeText(for: item) {
+                metrics.append(.init(icon: "scalemass", label: tr("Volume", "Volum"), value: volume))
+            }
+            if let strengthProjection, hasPrivateData {
+                metrics.append(.init(icon: "square.stack.3d.up", label: tr("Sets", "Sett"), value: String(strengthProjection.rows.reduce(0) { $0 + $1.sets })))
+            }
+        }
+        if let calories = ATHLTHWorkoutSummaryEngine.positive(privateWorkout?.activeEnergyKilocalories) {
+            metrics.append(.init(icon: "flame", label: tr("Active energy", "Aktiv energi"), value: ATHLTHWorkoutSummaryEngine.calorieText(calories)))
+        }
+        return metrics
     }
 
     private var environmentIndoor: Bool? {
@@ -5470,14 +5356,12 @@ struct HomeFollowingWorkoutDetailView: View {
     @ViewBuilder private var extraDetails: some View {
         let caption = item.activity.metadata?["caption"]
         let muscle = activity == .strength ? HomeFollowingWorkoutPresentation.strengthDetailText(for: item) : nil
-        let calories = ATHLTHWorkoutSummaryEngine.positive(privateWorkout?.activeEnergyKilocalories)
         let indoor = environmentIndoor
-        if caption != nil || muscle != nil || calories != nil || indoor != nil ||
+        if caption != nil || muscle != nil || indoor != nil ||
             item.activity.metadata?["with_names"] != nil || item.activity.metadata?["source"] != nil {
             VStack(alignment: .leading, spacing: 12) {
                 Text(tr("More about the workout", "Mer om økten")).font(.title3.weight(.semibold))
                 if let caption, !caption.isEmpty { Text(caption).font(.subheadline) }
-                if let calories { detailRow(tr("Active energy", "Aktiv energi"), ATHLTHWorkoutSummaryEngine.calorieText(calories), "flame") }
                 if let indoor { detailRow(tr("Environment", "Treningssted"), indoor ? tr("Indoor", "Innendørs") : tr("Outdoor", "Utendørs"), "location") }
                 if let muscle { detailRow(tr("Muscle groups", "Muskelgrupper"), muscle, "figure.strengthtraining.traditional") }
                 if let partners = item.activity.metadata?["with_names"], !partners.isEmpty {
@@ -5505,7 +5389,9 @@ struct HomeFollowingWorkoutDetailView: View {
     }
 
     @MainActor private func loadOwnWorkout() async {
-        ownWorkout = nil; loadedOwner = nil; pulse = []; expandedZones = false
+        ownWorkout = nil; loadedOwner = nil; loadedWorkoutID = nil
+        pulseProjection = .init(samples: [], maximumBPM: nil)
+        strengthProjection = nil; privateRoute = []; splits = []; elevation = []; healthDistance = false
         guard let owner, let id = workoutID else { loadingPrivate = false; return }
         loadingPrivate = true
         defer { if self.owner == owner { loadingPrivate = false } }
@@ -5523,14 +5409,40 @@ struct HomeFollowingWorkoutDetailView: View {
            let history = try? await health.workoutHistory() {
             summaries = history.filter { $0.id == healthID }
         }
-        guard !Task.isCancelled, self.owner == owner else { return }
+        guard !Task.isCancelled, self.owner == owner, self.workoutID == id else { return }
         let catalog = HomePersonalWorkoutCatalog.merge(healthSummaries: summaries,
             strengthHistory: logs, phoneHistory: recordings, excludedIDs: hidden)
         guard let local = catalog.first(where: { $0.id == id || $0.id == healthID }) else { return }
         ownWorkout = local
         loadedOwner = owner
-        let measured = await health.runningHeartRateTimeline(for: healthID)
+        loadedWorkoutID = id
+        if let log = logs.first { strengthProjection = .init(workout: log) }
+
+        async let measured = health.runningHeartRateTimeline(for: healthID)
+        let foot = [.running, .walking, .hiking].contains(local.activity)
+        if local.isIndoor != true {
+            let recorded = recordings.first?.points.map(\.location) ?? []
+            let route: [CLLocation]
+            if recorded.count >= 2 { route = recorded }
+            else { route = await health.workoutRoute(for: healthID) }
+            guard !Task.isCancelled, self.owner == owner, loadedOwner == owner, self.workoutID == id else { return }
+            let valid = route.filter { CLLocationCoordinate2DIsValid($0.coordinate) &&
+                ($0.horizontalAccuracy < 0 || $0.horizontalAccuracy <= 65) }
+                .sorted { $0.timestamp < $1.timestamp }
+            privateRoute = WorkoutRouteSharing.preview(valid, hideStartAndEnd: false).map(\.coordinate)
+            if foot {
+                elevation = ATHLTHRunningResultInsights.elevationProfile(from: valid)
+                splits = ATHLTHRunningResultInsights.kilometerSplits(from: valid, reportedDistanceMeters: local.distanceMeters)
+            }
+        }
+        if foot {
+            let measuredSplits = await health.runningDistanceKilometerSplits(for: healthID)
+            guard !Task.isCancelled, self.owner == owner, loadedOwner == owner else { return }
+            if !measuredSplits.isEmpty { splits = measuredSplits; healthDistance = true }
+        }
+        let samples = await measured
         guard !Task.isCancelled, self.owner == owner, loadedOwner == owner else { return }
-        pulse = ATHLTHRunningHeartRateAnalysis.validPoints(measured, from: local.startDate, through: local.endDate)
+        pulseProjection = .init(samples: ATHLTHRunningHeartRateAnalysis.validPoints(samples, from: local.startDate, through: local.endDate),
+                                maximumBPM: session.onboardingProfile?.maximumHeartRateBPM.map(Double.init))
     }
 }

@@ -13,6 +13,26 @@ final class ATHLTHRunningHeartRateAnalysisTests: XCTestCase {
         )
     }
 
+
+    func testUniversalSummaryKeepsFullZoneDurationAndBoundsRendering() {
+        let first = (0..<300).map { sample(Double($0), bpm: 150) }
+        let second = (0..<300).map { sample(Double(500 + $0), bpm: 150) }
+        let projection = ATHLTHSummaryPulseProjection(samples: first + second, maximumBPM: 200)
+        XCTAssertEqual(projection.points.count, 220)
+        XCTAssertEqual(projection.points.first?.segment, 0)
+        XCTAssertEqual(projection.points.last?.segment, 1)
+        XCTAssertEqual(projection.zoneTotal, 598, accuracy: 0.01)
+        XCTAssertEqual(projection.maximum, 150)
+    }
+
+    func testUniversalSummaryNeverInventsMeasurements() {
+        let projection = ATHLTHSummaryPulseProjection(samples: [sample(0, bpm: 400)], maximumBPM: nil)
+        XCTAssertTrue(projection.points.isEmpty)
+        XCTAssertNil(projection.average)
+        XCTAssertNil(projection.maximum)
+        XCTAssertEqual(projection.zoneTotal, 0)
+    }
+
     func testTimeInZonesUsesActualMeasurementsOnly() {
         let points = [
             sample(0, bpm: 110),

@@ -289,6 +289,7 @@ struct WorkoutHistoryDetailView: View {
     @State private var cachedSoloGhostResult: ATHLTHSoloGhostComparison.Result?
     @State private var activity: SocialActivityRecord?
     @State private var healthDetail = WorkoutDetail()
+    @State private var summaryRoute: [CLLocationCoordinate2D] = []
     @State private var healthDetailLoaded = false
     @State private var replayContext: WorkoutAIInsightContext?
     @State private var recordsExpanded = false
@@ -297,13 +298,11 @@ struct WorkoutHistoryDetailView: View {
     @State private var muscleMapExpanded = false
     @State private var exercisesExpanded = false
     @State private var expandedStrengthLog: StrengthWorkoutLog?
-    @State private var splitsExpanded = false
-    @State private var splitsLoaded = false
+    @State private var summaryStrength: ATHLTHSummaryStrengthProjection?
+    @State private var summaryElevation: [ATHLTHRunningResultInsights.ElevationPoint] = []
+    @State private var healthDistance = false
     @State private var kilometerSplits: [ATHLTHRunningResultInsights.KilometerSplit] = []
-    @State private var pulseExpanded = false
-    @State private var pulseLoaded = false
-    @State private var pulseZones: [Double] = []
-    @State private var pulseChartPoints: [ATHLTHRunningHeartRatePoint] = []
+    @State private var summaryPulse = ATHLTHSummaryPulseProjection(samples: [], maximumBPM: nil)
     @State private var replayRequested = false
     @State private var replayLoaded = false
     @State private var showingReview = false
@@ -324,14 +323,15 @@ struct WorkoutHistoryDetailView: View {
                 hero
                 metricGrid
                 if workout.activity == .strength {
+                    if let summaryStrength { ATHLTHSummaryStrengthCard(projection: summaryStrength) }
                     strengthDetailsCard
                     hybridCard
                     summaryMuscleCard
                     summaryRecordsCard
                 }
-                pulseZoneCard
+                ATHLTHSummaryPulseCard(projection: summaryPulse, average: healthDetail.averageHeartRate, maximum: healthDetail.maxHeartRate)
                 if workout.activity == .running || workout.activity == .walking {
-                    splitsCard
+                    ATHLTHSummaryRunCard(splits: kilometerSplits, elevation: summaryElevation, healthDistance: healthDistance)
                 }
 
                 // A single location rule across History, Run and Strength:
@@ -468,6 +468,11 @@ struct WorkoutHistoryDetailView: View {
             }
         }
         .task(id: workout.id) {
+            let samples = await health.runningHeartRateTimeline(for: workout.id)
+            guard !Task.isCancelled else { return }
+            summaryPulse = .init(samples: ATHLTHRunningHeartRateAnalysis.validPoints(samples, from: workout.startDate, through: workout.endDate), maximumBPM: session.onboardingProfile?.maximumHeartRateBPM.map(Double.init))
+        }
+        .task(id: workout.id) {
             cachedSoloGhostResult = nil
             healthDetailLoaded = false
             let shouldRefreshGear = gear.items.isEmpty
@@ -481,7 +486,25 @@ struct WorkoutHistoryDetailView: View {
             let detail = await health.workoutDetail(for: workout.id)
             guard !Task.isCancelled else { return }
             healthDetail = detail
+            summaryRoute = workout.isIndoor == true ? [] : WorkoutRouteSharing.preview(detail.route, hideStartAndEnd: false).map(\.coordinate)
             healthDetailLoaded = true
+            if workout.activity == .strength, let log = strengthWorkoutStore.workoutHistory.first(where: { $0.isFinished && ($0.id == workout.id || $0.healthMetrics.healthKitWorkoutUUID == workout.id) }) {
+                expandedStrengthLog = log
+                summaryStrength = .init(workout: log)
+            }
+            if workout.activity == .running || workout.activity == .walking {
+                if workout.isIndoor != true { summaryElevation = ATHLTHRunningResultInsights.elevationProfile(from: detail.route) }
+                let measured = await health.runningDistanceKilometerSplits(for: workout.id)
+                guard !Task.isCancelled else { return }
+                healthDistance = !measured.isEmpty
+                if !measured.isEmpty { kilometerSplits = measured }
+                else if workout.isIndoor != true { kilometerSplits = ATHLTHRunningResultInsights.kilometerSplits(from: detail.route, reportedDistanceMeters: workout.distanceMeters) }
+                if kilometerSplits.isEmpty {
+                    let history = ATHLTHRunningPerformanceHistory.load(userID: session.profile.userID)
+                    let recorded = ATHLTHRunningPerformanceHistory.match(workoutID: workout.id, endDate: workout.endDate, duration: workout.duration, candidates: history)
+                    kilometerSplits = ATHLTHRunningResultInsights.kilometerSplits(from: recorded?.minutes ?? [], reportedDistanceMeters: workout.distanceMeters)
+                }
+            }
             if workout.activity == .running {
                 cachedSoloGhostResult = ATHLTHRunningPerformanceHistory.soloGhostResult(
                     userID: session.profile.userID, workoutID: workout.id)
@@ -732,137 +755,6 @@ struct WorkoutHistoryDetailView: View {
         }
     }
 
-    private var splitsCard: some View {
-        ATHLTHUnifiedCard {
-            DisclosureGroup(isExpanded: $splitsExpanded) {
-                if !splitsLoaded {
-                    ProgressView().frame(maxWidth: .infinity).padding()
-                } else if kilometerSplits.isEmpty {
-                    Text(ATHLTHLocalization.choose(english: "No verified kilometer splits", norwegian: "Ingen registrerte kilometertider"))
-                        .font(.caption).foregroundStyle(.secondary)
-                } else {
-                    if kilometerSplits.count > 1 {
-                        Chart(kilometerSplits) { split in
-                            BarMark(
-                                x: .value("Kilometer", split.kilometer),
-                                y: .value("Seconds per kilometer", split.durationSeconds)
-                            )
-                            .foregroundStyle(ATHLTHTheme.accent)
-                        }
-                        .chartYAxis {
-                            AxisMarks { value in
-                                AxisGridLine()
-                                AxisValueLabel {
-                                    if let seconds = value.as(Double.self) {
-                                        Text(durationText(seconds))
-                                    }
-                                }
-                            }
-                        }
-                        .frame(height: 140)
-                        .accessibilityLabel(ATHLTHLocalization.choose(english: "Pace per kilometer", norwegian: "Tempo per kilometer"))
-                    }
-                    LazyVStack(spacing: 8) {
-                        ForEach(kilometerSplits) { split in
-                            HStack {
-                                Text("\(split.kilometer) km")
-                                Spacer()
-                                Text(durationText(split.durationSeconds) + " /km").monospacedDigit()
-                            }
-                            .font(.subheadline)
-                        }
-                    }
-                    .padding(.top, 8)
-                }
-            } label: {
-                Label(ATHLTHLocalization.choose(english: "Kilometer splits", norwegian: "Kilometertider"), systemImage: "speedometer")
-                    .font(.headline)
-            }
-        }
-        .task(id: splitsExpanded) {
-            guard splitsExpanded, !splitsLoaded else { return }
-            var splits: [ATHLTHRunningResultInsights.KilometerSplit] = []
-            if workout.isIndoor != true {
-                splits = await health.runningDistanceKilometerSplits(for: workout.id)
-                if splits.isEmpty {
-                    if !healthDetailLoaded {
-                        let detail = await health.workoutDetail(for: workout.id)
-                        guard !Task.isCancelled else { return }
-                        healthDetail = detail
-                        healthDetailLoaded = true
-                    }
-                    splits = ATHLTHRunningResultInsights.kilometerSplits(from: healthDetail.route, reportedDistanceMeters: workout.distanceMeters)
-                }
-            }
-            guard !Task.isCancelled else { return }
-            if splits.isEmpty {
-                let history = ATHLTHRunningPerformanceHistory.load(userID: session.profile.userID)
-                let recorded = ATHLTHRunningPerformanceHistory.match(workoutID: workout.id, endDate: workout.endDate, duration: workout.duration, candidates: history)
-                splits = ATHLTHRunningResultInsights.kilometerSplits(from: recorded?.minutes ?? [], reportedDistanceMeters: workout.distanceMeters)
-            }
-            guard !Task.isCancelled else { return }
-            kilometerSplits = splits.filter { $0.durationSeconds.isFinite && $0.durationSeconds > 0 }
-            splitsLoaded = true
-        }
-    }
-
-    private var pulseZoneCard: some View {
-        ATHLTHUnifiedCard {
-            DisclosureGroup(isExpanded: $pulseExpanded) {
-                if !pulseLoaded {
-                    ProgressView().frame(maxWidth: .infinity).padding()
-                } else if pulseZones.isEmpty && pulseChartPoints.isEmpty {
-                    Text(ATHLTHLocalization.choose(english: "No recorded heart rate timeline", norwegian: "Ingen registrert pulstidslinje"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    if !pulseChartPoints.isEmpty {
-                        Chart(pulseChartPoints.indices, id: \.self) { index in
-                            PointMark(x: .value("Time", pulseChartPoints[index].date), y: .value("BPM", pulseChartPoints[index].bpm))
-                                .foregroundStyle(ATHLTHTheme.accent)
-                                .symbolSize(8)
-                        }
-                        .frame(height: 140)
-                        .accessibilityLabel(ATHLTHLocalization.choose(english: "Recorded heart rate", norwegian: "Registrert puls"))
-                    }
-                    let total = pulseZones.reduce(0, +)
-                    ForEach(pulseZones.indices, id: \.self) { index in
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack {
-                                Text(ATHLTHLocalization.choose(english: "Zone", norwegian: "Sone") + " \(index + 1)")
-                                Spacer()
-                                Text(durationText(pulseZones[index])).monospacedDigit()
-                            }
-                            .font(.caption.weight(.semibold))
-                            ProgressView(value: pulseZones[index], total: total)
-                                .tint(ATHLTHTheme.accent)
-                        }
-                        .padding(.vertical, 3)
-                    }
-                }
-            } label: {
-                Label(ATHLTHLocalization.choose(english: "Heart rate zones", norwegian: "Pulssoner"), systemImage: "heart.fill")
-                    .font(.headline)
-            }
-        }
-        .task(id: pulseExpanded) {
-            guard pulseExpanded, !pulseLoaded else { return }
-            let points = await health.runningHeartRateTimeline(for: workout.id)
-            guard !Task.isCancelled else { return }
-            let maximum = ATHLTHHeartRateZones.resolvedMaximumBPM(
-                configured: session.onboardingProfile?.maximumHeartRateBPM,
-                dateOfBirth: session.onboardingProfile?.dateOfBirth
-            )
-            let seconds = ATHLTHRunningHeartRateAnalysis.zoneDurations(points, maximumBPM: maximum).map(\.seconds)
-            guard !Task.isCancelled else { return }
-            pulseChartPoints = ATHLTHRunningHeartRateAnalysis.chartPoints(
-                ATHLTHRunningHeartRateAnalysis.validPoints(points, from: workout.startDate, through: workout.endDate)
-            )
-            pulseZones = seconds.reduce(0, +) > 0 ? seconds : []
-            pulseLoaded = true
-        }
-    }
-
     private var ghostRaceCard: some View {
         ATHLTHUnifiedCard {
             HStack(spacing: 13) {
@@ -1078,39 +970,17 @@ struct WorkoutHistoryDetailView: View {
     }
 
     private var hero: some View {
-        ATHLTHUnifiedCard {
-            HStack(alignment: .center, spacing: 14) {
-                Image(systemName: workout.presentationIcon)
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(ATHLTHTheme.accent)
-                    .frame(width: 54, height: 54)
-                    .background(ATHLTHTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(ATHLTHCompletedWorkoutNames.name(for: workout.id, userID: session.profile.userID) ?? workout.title)
-                        .font(.title2.bold())
-                    Text(workout.startDate.formatted(date: .complete, time: .shortened))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Label(workout.source, systemImage: sourceIcon)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if let venue = workout.plannedTrainingPlaceName {
-                        Label(venue, systemImage: "mappin.and.ellipse")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-        }
+        ATHLTHWorkoutSummaryHero(
+            title: ATHLTHCompletedWorkoutNames.name(for: workout.id, userID: session.profile.userID) ?? workout.title,
+            subtitle: [workout.startDate.formatted(date: .abbreviated, time: .shortened), workout.source, workout.plannedTrainingPlaceName].compactMap { $0 }.joined(separator: " · "),
+            category: workout.isSports ? workout.sportsActivityTitle : workout.title,
+            icon: workout.presentationIcon,
+            coordinates: summaryRoute,
+            routeIdentity: session.profile.userID.uuidString + workout.id.uuidString)
     }
 
     private var metricGrid: some View {
-        let metrics = historicalMetrics
-        return ATHLTHWorkoutMetricGrid(
-            metrics: metrics,
-            columnCount: metrics.count <= 2 ? 2 : 3
-        )
+        ATHLTHSummaryMetricsCard(metrics: historicalMetrics)
     }
 
     private var historicalMetrics: [ATHLTHWorkoutDisplayMetric] {
