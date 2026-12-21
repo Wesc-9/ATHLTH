@@ -183,7 +183,7 @@ struct CommunityGroupCreateView: View {
     private var artworkCard: some View {
         let mediaAccentInk = ATHLTHPlanDesign.accentInk
         let mediaSelectedSurface = ATHLTHPlanDesign.selectedSurface
-        VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 12) {
             sectionTitle(tr("Club images", "Klubbilder"))
             HStack(spacing: 8) {
                 PhotosPicker(selection: $headerPhoto, matching: .images) {
