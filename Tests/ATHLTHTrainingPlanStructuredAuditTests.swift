@@ -142,7 +142,7 @@ final class ATHLTHTrainingPlanStructuredAuditTests: XCTestCase {
                            setRepetitions.count == exercise.targetSets,
                            setRepetitions.allSatisfy({ (1...50).contains($0) }) {
                             XCTAssertEqual(
-                                block.individualSetTargets?.map(\.repetitions),
+                                block.individualSetTargets?.compactMap(\.repetitions),
                                 setRepetitions
                             )
                             XCTAssertNil(block.targetRepetitionsMaximum)
