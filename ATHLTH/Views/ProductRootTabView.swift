@@ -371,6 +371,15 @@ struct ProductRootTabView: View {
                 }
                 .tag(1)
 
+            ATHLTHExploreView(isActive: selectedTab == 3)
+                .tabItem { Label("Explore", systemImage: "map.fill") }
+                .onAppear {
+                    if let start = appearanceTiming.finish(3, since: renderStart) {
+                        ATHLTHRuntimeDiagnostics.record(.explore, since: start)
+                    }
+                }
+                .tag(3)
+
             // Insights must use the reference-designed four-section screen.
             // The former Recovery view remains available from within Insights
             // for detailed readiness and the daily check-in.
@@ -390,15 +399,6 @@ struct ProductRootTabView: View {
                     }
                 }
                 .tag(2)
-
-            ATHLTHExploreView(isActive: selectedTab == 3)
-                .tabItem { Label("Explore", systemImage: "map.fill") }
-                .onAppear {
-                    if let start = appearanceTiming.finish(3, since: renderStart) {
-                        ATHLTHRuntimeDiagnostics.record(.explore, since: start)
-                    }
-                }
-                .tag(3)
 
             NavigationStack {
                 ATHLTHProfileView(isActive: selectedTab == 4, showsCloseButton: false)
