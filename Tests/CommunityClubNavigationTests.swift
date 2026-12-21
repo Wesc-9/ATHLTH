@@ -29,9 +29,9 @@ final class CommunityClubNavigationTests: XCTestCase {
     func testClubSectionsHaveDirectDestinations() {
         XCTAssertEqual(
             CommunityGroupsTab.visibleTabs,
-            [.overview, .activities, .events, .challenges, .chat, .members]
+            [.overview, .chat, .events, .members]
         )
-        XCTAssertEqual(Set(CommunityGroupsTab.visibleTabs).count, 6)
+        XCTAssertEqual(Set(CommunityGroupsTab.visibleTabs).count, 4)
         XCTAssertEqual(CommunityGroupsTab(rawValue: "Events"), .events)
         XCTAssertEqual(CommunityGroupsTab(rawValue: "Challenges"), .challenges)
     }
@@ -42,6 +42,26 @@ final class CommunityClubNavigationTests: XCTestCase {
             CommunityGroupActivityCategory.events.localizedTitle,
             CommunityGroupActivityCategory.challenges.localizedTitle
         )
+    }
+
+    func testUnifiedActivitySectionsAndLegacyLinks() {
+        XCTAssertEqual(CommunityClubActivitySection.allCases, [.calendar, .events, .challenges, .log])
+        XCTAssertEqual(CommunityGroupsTab.activities.primaryTab, .events)
+        XCTAssertEqual(CommunityGroupsTab.activities.activitySection, .log)
+        XCTAssertEqual(CommunityGroupsTab.challenges.primaryTab, .events)
+        XCTAssertEqual(CommunityGroupsTab.challenges.activitySection, .challenges)
+        XCTAssertEqual(CommunityGroupsTab.events.activitySection, .calendar)
+    }
+
+    func testCalendarWeekCrossesMonthBoundaryAndStartsMonday() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        calendar.firstWeekday = 2
+        let reference = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 31)))
+        let days = CommunityClubCalendarPolicy.week(containing: reference, calendar: calendar)
+        XCTAssertEqual(days.count, 7)
+        XCTAssertEqual(days.map { calendar.component(.day, from: $0) }, [28, 29, 30, 31, 1, 2, 3])
+        XCTAssertEqual(calendar.component(.weekday, from: try XCTUnwrap(days.first)), 2)
     }
 
     func testHistoricalEventAndChallengeTabCasesRemainResolvable() {

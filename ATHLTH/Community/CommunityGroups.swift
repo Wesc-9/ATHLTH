@@ -5363,8 +5363,25 @@ enum CommunityGroupsTab: String, CaseIterable, Identifiable {
     case members = "Members"
 
     static let visibleTabs: [CommunityGroupsTab] = [
-        .overview, .activities, .events, .challenges, .chat, .members
+        .overview, .chat, .events, .members
     ]
+
+    /// Legacy event, challenge and activity deep links still resolve to their
+    /// original content inside the new Activity tab.
+    var primaryTab: Self {
+        switch self {
+        case .activities, .challenges: return .events
+        default: return self
+        }
+    }
+
+    var activitySection: CommunityClubActivitySection {
+        switch self {
+        case .activities: return .log
+        case .challenges: return .challenges
+        default: return .calendar
+        }
+    }
 
     var id: String { rawValue }
 
@@ -5385,7 +5402,7 @@ enum CommunityGroupsTab: String, CaseIterable, Identifiable {
             )
         case .events:
             return ATHLTHLocalization.choose(
-                english: "Calendar", norwegian: "Kalender"
+                english: "Activity", norwegian: "Aktivitet"
             )
         case .challenges:
             return ATHLTHLocalization.choose(
@@ -5393,8 +5410,8 @@ enum CommunityGroupsTab: String, CaseIterable, Identifiable {
             )
         case .members:
             return ATHLTHLocalization.choose(
-                english: "Members",
-                norwegian: "Medlemmer"
+                english: "Information",
+                norwegian: "Informasjon"
             )
         }
     }
@@ -5419,14 +5436,18 @@ struct CommunityGroupDetailView: View {
 
     @State private var selectedTab: CommunityGroupsTab
     @State private var tabIndicator: CommunityGroupsTab
+    @State private var activitySection: CommunityClubActivitySection
+    @State private var clubCalendarDay = Date()
+    @State private var calendarEventStart: Date?
 
     init(
         group: CommunityGroupRecord,
         initialTab: CommunityGroupsTab = .overview
     ) {
         self.group = group
-        _selectedTab = State(initialValue: initialTab)
-        _tabIndicator = State(initialValue: initialTab)
+        _selectedTab = State(initialValue: initialTab.primaryTab)
+        _tabIndicator = State(initialValue: initialTab.primaryTab)
+        _activitySection = State(initialValue: initialTab.activitySection)
     }
     @Environment(\.scenePhase) private var receiptScenePhase
     @State private var groupReadReceipts: [UUID: [String]] = [:]
@@ -5498,7 +5519,7 @@ struct CommunityGroupDetailView: View {
                     accent: clubEmerald.opacity(0.16)
                 )
 
-                if isMember && (selectedTab == .chat || selectedTab == .members) {
+                if isMember && selectedTab == .chat {
                     VStack(spacing: 0) {
                         groupHeader(
                             topInset:
@@ -5527,16 +5548,8 @@ struct CommunityGroupDetailView: View {
                         Divider()
                             .opacity(0.55)
 
-                        if selectedTab == .chat {
-                            chat
-                                .frame(maxHeight: .infinity)
-                        } else {
-                            CommunityGroupMembersView(
-                                group: currentGroup,
-                                embedded: true
-                            )
+                        chat
                             .frame(maxHeight: .infinity)
-                        }
                     }
                     .ignoresSafeArea(edges: .top)
                     .frame(
@@ -5562,16 +5575,12 @@ struct CommunityGroupDetailView: View {
                                     switch selectedTab {
                                     case .overview:
                                         overview
-                                    case .activities:
-                                        clubActivityFeed
+                                    case .activities, .events, .challenges:
+                                        clubActivity
                                     case .chat:
                                         EmptyView()
-                                    case .events:
-                                        events
-                                    case .challenges:
-                                        clubCompetitions
                                     case .members:
-                                        EmptyView() // Shown in its own scrolling list.
+                                        clubInformation
                                     }
                                 } else {
                                     membershipAccessCard
@@ -5589,9 +5598,9 @@ struct CommunityGroupDetailView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
-        .sheet(isPresented: $showingCreateEvent) {
+        .sheet(isPresented: $showingCreateEvent, onDismiss: { calendarEventStart = nil }) {
             CommunityGroupEventCreateView(
-                group: currentGroup
+                group: currentGroup, initialStart: calendarEventStart
             )
         }
         .sheet(isPresented: $showingCreateChallenge) {
@@ -5718,7 +5727,10 @@ struct CommunityGroupDetailView: View {
     private func selectTab(
         _ tab: CommunityGroupsTab
     ) {
-        let resolved = tab
+        let resolved = tab.primaryTab
+        if tab == .activities || tab == .challenges || (tab == .events && selectedTab != .events) {
+            activitySection = tab.activitySection
+        }
 
         if selectedTab != resolved {
             var transaction = Transaction()
@@ -5744,12 +5756,11 @@ struct CommunityGroupDetailView: View {
 
     private var clubActivityFeed: some View {
         LazyVStack(alignment: .leading, spacing: 12) {
-            if groups.canPublishUpdates(currentGroup) {
-                referenceClubComposer
-            }
-            referenceClubPostsSection
             let activity = (groups.activityByGroup[group.id] ?? []).sorted { $0.createdAt > $1.createdAt }
-            if !activity.isEmpty {
+            if activity.isEmpty {
+                ContentUnavailableView(ATHLTHLocalization.choose(english: "No club activity yet", norwegian: "Ingen klubbaktivitet ennå"), systemImage: "clock")
+                    .padding(.vertical, 12)
+            } else {
                 Text(ATHLTHLocalization.choose(english: "Club activity", norwegian: "Klubbaktivitet"))
                     .font(.system(.title2, design: .serif).weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.ink)
@@ -5770,13 +5781,215 @@ struct CommunityGroupDetailView: View {
         }
     }
 
-    private var clubCompetitions: some View {
+    private var clubMatches: some View {
         VStack(alignment: .leading, spacing: 14) {
             ATHLTHClubArenaOverviewCard(club: currentGroup)
             ATHLTHArenaClubTournamentSection(
                 clubID: currentGroup.id, isOrganizer: groups.canManage(currentGroup)
             )
-            challenges
+        }
+    }
+
+    private var clubActivity: some View {
+        LazyVStack(alignment: .leading, spacing: 14) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(CommunityClubActivitySection.allCases) { section in
+                        Button { activitySection = section } label: {
+                            Label(section.title, systemImage: section.symbol)
+                                .font(.caption.weight(.semibold))
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 44)
+                                .foregroundStyle(activitySection == section ? Color.white : ATHLTHPlanDesign.ink)
+                                .background(activitySection == section ? ATHLTHTheme.primaryAction : ATHLTHPlanDesign.selectedSurface, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(activitySection == section ? .isSelected : [])
+                        .accessibilityIdentifier("athlth-club-activity-" + section.rawValue)
+                    }
+                }
+            }
+
+            switch activitySection {
+            case .calendar:
+                ATHLTHClubCalendarView(
+                    selectedDay: $clubCalendarDay,
+                    group: currentGroup,
+                    events: visibleGroupEvents,
+                    challenges: visibleCalendarChallenges,
+                    canCreate: groups.canCreateGroupContent(currentGroup),
+                    onCreateEvent: { start in
+                        calendarEventStart = start
+                        showingCreateEvent = true
+                    },
+                    onCreateChallenge: { showingCreateChallenge = true }
+                )
+            case .events:
+                events
+            case .challenges:
+                let weekly = visibleCalendarChallenges.filter { $0.challengeKind == "weekly" }
+                    .sorted { $0.startsAt > $1.startsAt }
+                if !weekly.isEmpty {
+                    challengeScheduleSection(
+                        title: ATHLTHLocalization.choose(english: "Weekly challenges", norwegian: "Ukesutfordringer"),
+                        subtitle: ATHLTHLocalization.choose(english: "Shared weekly goals", norwegian: "Felles ukesmål"),
+                        icon: "trophy.fill", challenges: weekly, planned: false
+                    )
+                }
+                if groups.canPublishUpdates(currentGroup) {
+                    Button { showingCreateWeeklyChallenge = true } label: {
+                        Label(ATHLTHLocalization.choose(english: "Create weekly challenge", norwegian: "Opprett ukesutfordring"), systemImage: "plus.circle")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }.buttonStyle(.plain)
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .padding(8).athlthPlanCard()
+                }
+                challenges
+            case .log:
+                clubActivityFeed
+            }
+        }
+    }
+
+    private var visibleCalendarChallenges: [CommunityGroupChallengeRecord] {
+        groups.challenges(in: group.id).filter {
+            $0.status != "draft" || groups.canManage(currentGroup) || $0.creatorID == session.profile.userID
+        }
+    }
+
+    private var founderName: String {
+        if currentGroup.creatorID == session.profile.userID {
+            let name = session.profile.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+            return name.isEmpty ? ATHLTHLocalization.choose(english: "Not available", norwegian: "Ikke tilgjengelig") : name
+        }
+        return groups.profileCard(for: currentGroup.creatorID)?.resolvedName ??
+            ATHLTHLocalization.choose(english: "Not available", norwegian: "Ikke tilgjengelig")
+    }
+
+    private func clubRoleTitle(_ role: String?) -> String {
+        switch role {
+        case "owner": return ATHLTHLocalization.choose(english: "Owner", norwegian: "Eier")
+        case "admin": return ATHLTHLocalization.choose(english: "Admin", norwegian: "Administrator")
+        case "contributor": return ATHLTHLocalization.choose(english: "Contributor", norwegian: "Bidragsyter")
+        case "member": return ATHLTHLocalization.choose(english: "Member", norwegian: "Medlem")
+        default: return ATHLTHLocalization.choose(english: "Not available", norwegian: "Ikke tilgjengelig")
+        }
+    }
+
+    private var clubInformation: some View {
+        let members = groups.members(in: group.id)
+        let leaders = members.sorted {
+            let ranks = ["owner": 0, "admin": 1, "contributor": 2, "member": 3]
+            return (ranks[$0.role] ?? 4, $0.joinedAt) < (ranks[$1.role] ?? 4, $1.joinedAt)
+        }
+        return VStack(alignment: .leading, spacing: 15) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(ATHLTHLocalization.choose(english: "About the club", norwegian: "Om klubben"))
+                    .font(.system(.title2, design: .serif).weight(.semibold))
+                if !currentGroup.summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text(currentGroup.summary)
+                        .font(.subheadline)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                clubInformationRow("calendar", title: ATHLTHLocalization.choose(english: "Founded", norwegian: "Stiftet"),
+                    value: currentGroup.createdAt.formatted(date: .long, time: .omitted))
+                Divider()
+                clubInformationRow("person.crop.circle", title: ATHLTHLocalization.choose(english: "Founder", norwegian: "Stifter"), value: founderName)
+                Divider()
+                clubInformationRow("person.2", title: ATHLTHLocalization.choose(english: "Members", norwegian: "Medlemmer"), value: members.count.formatted())
+                if !currentGroup.locationName.isEmpty {
+                    Divider()
+                    clubInformationRow("location", title: ATHLTHLocalization.choose(english: "Location", norwegian: "Sted"), value: currentGroup.locationName)
+                }
+                Divider()
+                clubInformationRow("eye", title: ATHLTHLocalization.choose(english: "Visibility", norwegian: "Synlighet"),
+                    value: currentGroup.visibility == "private" ? ATHLTHLocalization.choose(english: "Private", norwegian: "Privat") : ATHLTHLocalization.choose(english: "Public", norwegian: "Offentlig"))
+                Divider()
+                clubInformationRow("person.badge.plus", title: ATHLTHLocalization.choose(english: "Membership", norwegian: "Medlemskap"),
+                    value: currentGroup.joinMode == "invite_only" ? ATHLTHLocalization.choose(english: "Invitation only", norwegian: "Kun invitasjon") :
+                        currentGroup.joinMode == "approval" ? ATHLTHLocalization.choose(english: "Approval required", norwegian: "Krever godkjenning") :
+                        ATHLTHLocalization.choose(english: "Open", norwegian: "Åpent"))
+                Divider()
+                clubInformationRow("person.badge.shield.checkmark", title: ATHLTHLocalization.choose(english: "Your role", norwegian: "Din rolle"),
+                    value: clubRoleTitle(groups.role(in: currentGroup)))
+            }
+            .foregroundStyle(ATHLTHPlanDesign.ink)
+            .padding(15).athlthPlanCard()
+
+            VStack(alignment: .leading, spacing: 9) {
+                HStack {
+                    Text(ATHLTHLocalization.choose(english: "Members", norwegian: "Medlemmer"))
+                        .font(.system(.title2, design: .serif).weight(.semibold))
+                    Spacer()
+                    NavigationLink {
+                        CommunityGroupMembersView(group: currentGroup)
+                    } label: {
+                        Label(ATHLTHLocalization.choose(english: "See all", norwegian: "Se alle"), systemImage: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .frame(minHeight: 44)
+                    }.buttonStyle(.plain)
+                }
+                VStack(spacing: 0) {
+                    ForEach(Array(leaders.prefix(5)), id: \.userID) { member in
+                        HStack(spacing: 10) {
+                            if let profile = groups.profileCard(for: member.userID) {
+                                CommunityGroupProfileAvatar(profile: profile, size: 38)
+                                Text(profile.resolvedName).font(.subheadline.weight(.medium))
+                            } else {
+                                Image(systemName: "person.crop.circle.fill").font(.system(size: 32))
+                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                Text(member.userID == session.profile.userID ? session.profile.displayName :
+                                    ATHLTHLocalization.choose(english: "Club member", norwegian: "Klubbmedlem"))
+                                    .font(.subheadline.weight(.medium))
+                            }
+                            Spacer(minLength: 4)
+                            Text(clubRoleTitle(member.role))
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }.padding(.vertical, 8)
+                        if member.userID != leaders.prefix(5).last?.userID { Divider() }
+                    }
+                    if groups.canManage(currentGroup) {
+                        Button { showingHubInvite = true } label: {
+                            clubResourceRow("person.badge.plus", title: ATHLTHLocalization.choose(english: "Invite members", norwegian: "Inviter medlemmer"), subtitle: nil)
+                        }.buttonStyle(.plain)
+                    }
+                }.padding(.horizontal, 14).padding(.vertical, 4).athlthPlanCard()
+            }
+            VStack(spacing: 0) {
+                NavigationLink { ATHLTHClubCaptainsView(group: currentGroup) } label: {
+                    clubResourceRow("clipboard", title: ATHLTHLocalization.choose(english: "Coaches and captains", norwegian: "Trenere og kapteiner"),
+                        subtitle: ATHLTHLocalization.choose(english: "Roles and assignments", norwegian: "Roller og ansvarsområder"))
+                }.buttonStyle(.plain)
+                Divider()
+                Button { showingNotificationSettings = true } label: {
+                    clubResourceRow("bell", title: ATHLTHLocalization.choose(english: "Notifications", norwegian: "Varslinger"), subtitle: nil)
+                }.buttonStyle(.plain)
+                if groups.canManage(currentGroup) {
+                    Divider()
+                    Button { showingGroupSettings = true } label: {
+                        clubResourceRow("gearshape", title: ATHLTHLocalization.choose(english: "Club settings", norwegian: "Klubbinnstillinger"), subtitle: nil)
+                    }.buttonStyle(.plain)
+                }
+            }.padding(.horizontal, 14).padding(.vertical, 4).athlthPlanCard()
+        }
+    }
+
+    private func clubInformationRow(_ symbol: String, title: String, value: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: symbol)
+                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .frame(width: 22)
+                .accessibilityHidden(true)
+            Text(title).font(.subheadline).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            Spacer(minLength: 8)
+            Text(value).font(.subheadline.weight(.semibold))
+                .multilineTextAlignment(.trailing)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -5785,7 +5998,15 @@ struct CommunityGroupDetailView: View {
             HStack(spacing: 6) {
                 ForEach(CommunityGroupsTab.visibleTabs) { tab in
                     Button { selectTab(tab) } label: {
-                        Text(tab.displayTitle)
+                        HStack(spacing: 5) {
+                            Text(tab.displayTitle)
+                            if tab == .chat && groups.unreadClubGroupIDs.contains(group.id) {
+                                Circle()
+                                    .fill(tabIndicator == tab ? Color.white : ATHLTHTheme.premiumGold)
+                                    .frame(width: 6, height: 6)
+                                    .accessibilityHidden(true)
+                            }
+                        }
                             .font(.subheadline.weight(tabIndicator == tab ? .semibold : .medium))
                             .fixedSize(horizontal: true, vertical: false)
                             .padding(.horizontal, 14)
@@ -5795,6 +6016,8 @@ struct CommunityGroupDetailView: View {
                                         in: Capsule())
                     }.buttonStyle(.plain)
                     .accessibilityAddTraits(tabIndicator == tab ? .isSelected : [])
+                    .accessibilityValue(tab == .chat && groups.unreadClubGroupIDs.contains(group.id)
+                        ? ATHLTHLocalization.choose(english: "Unread messages", norwegian: "Uleste meldinger") : "")
                 }
             }.padding(.horizontal, 2)
         }
@@ -6295,6 +6518,13 @@ struct CommunityGroupDetailView: View {
                 referenceEmptyChallengeCard
             }
 
+            if groups.canPublishUpdates(currentGroup) {
+                referenceClubComposer
+            }
+            if !groups.announcements(in: group.id).isEmpty {
+                referenceClubPostsSection
+            }
+
             clubResources
 
             if groups.isMember(of: currentGroup) || groups.isOwner(of: currentGroup) {
@@ -6320,12 +6550,6 @@ struct CommunityGroupDetailView: View {
                 }
             }
 
-            if !groups.announcements(in: group.id).isEmpty {
-                referenceClubPostsSection
-            } else if groups.canPublishUpdates(currentGroup) {
-                referenceClubComposer
-            }
-
             let latest = (groups.activityByGroup[group.id] ?? []).sorted { $0.createdAt > $1.createdAt }.prefix(2)
             if !latest.isEmpty {
                 VStack(alignment: .leading, spacing: 9) {
@@ -6347,8 +6571,6 @@ struct CommunityGroupDetailView: View {
                 }
             }
 
-            ATHLTHClubArenaOverviewCard(club: currentGroup, compact: true)
-
             if !groups.leaderboard(in: group.id).isEmpty {
                 clubLeaderboardCard
             }
@@ -6367,16 +6589,27 @@ struct CommunityGroupDetailView: View {
                 }.buttonStyle(.plain)
                 Divider()
                 Button { selectTab(.events) } label: {
-                    clubResourceRow("calendar", title: ATHLTHLocalization.choose(english: "Calendar", norwegian: "Kalender"),
-                        subtitle: ATHLTHLocalization.choose(english: "Club sessions and events", norwegian: "Fellesøkter og arrangementer"))
+                    clubResourceRow("calendar", title: ATHLTHLocalization.choose(english: "Activity", norwegian: "Aktivitet"),
+                        subtitle: ATHLTHLocalization.choose(english: "Calendar, events and challenges", norwegian: "Kalender, arrangementer og utfordringer"))
                 }.buttonStyle(.plain)
                 Divider()
-                Button { selectTab(.chat) } label: {
-                    clubResourceRow("bubble.left.and.bubble.right", title: ATHLTHLocalization.choose(english: "Club chat", norwegian: "Klubbchat"),
-                        subtitle: ATHLTHLocalization.choose(english: "Talk with your club", norwegian: "Snakk med treningsfellesskapet"))
+                NavigationLink {
+                    ScrollView {
+                        clubMatches
+                            .padding(14)
+                            .frame(maxWidth: 760)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .background(ATHLTHPremiumCanvas())
+                    .navigationTitle(ATHLTHLocalization.choose(english: "Club matches", norwegian: "Klubboppgjør"))
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar(.visible, for: .navigationBar)
+                } label: {
+                    clubResourceRow("shield.lefthalf.filled", title: ATHLTHLocalization.choose(english: "Club matches", norwegian: "Klubboppgjør"),
+                        subtitle: ATHLTHLocalization.choose(english: "Fixtures, tournaments and statistics", norwegian: "Oppgjør, turneringer og statistikk"))
                 }.buttonStyle(.plain)
                 Divider()
-                Button { selectTab(.members) } label: {
+                NavigationLink { CommunityGroupMembersView(group: currentGroup) } label: {
                     clubResourceRow("person.2", title: ATHLTHLocalization.choose(english: "Members", norwegian: "Medlemmer"), subtitle: nil)
                 }.buttonStyle(.plain)
                 Divider()
@@ -7005,7 +7238,7 @@ struct CommunityGroupDetailView: View {
                             norwegian: "Se alle"
                         ),
                 action: {
-                    showingUpcomingOverview = true
+                    selectTab(.events)
                 }
             )
 
@@ -15115,8 +15348,12 @@ struct CommunityGroupEventCreateView: View {
 
     @State private var title = ""
     @State private var summary = ""
-    @State private var startsAt =
-        Date().addingTimeInterval(3600)
+    @State private var startsAt: Date
+
+    init(group: CommunityGroupRecord, initialStart: Date? = nil) {
+        self.group = group
+        _startsAt = State(initialValue: initialStart ?? Date().addingTimeInterval(3600))
+    }
     @State private var meetingName = ""
     @State private var activityDraft =
         CommunityGroupActivityDraft()
