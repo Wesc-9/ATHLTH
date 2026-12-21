@@ -8,23 +8,25 @@ struct HomeAssistantSettingsView: View {
     @State private var pairingCode = ""
     @State private var alternateAddress = ""
     @State private var showingDisconnectConfirmation = false
+    @State private var showsSharing = false
+    @State private var showsConnection = false
+    @State private var showsAdvanced = false
+    @State private var isTesting = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                header
-
-                if homeAssistant.isConnected {
+                if homeAssistant.isPaired {
                     connectedCard
-                    connectionRoutesCard
-                    syncTimingCard
-                    sharingCard
+                    if homeAssistant.isIntegrationEnabled {
+                        managementCard
+                    }
                 } else {
+                    header
                     discoveryCard
                     manualConnectionCard
+                    securityCard
                 }
-
-                securityCard
 
                 if let error = homeAssistant.lastErrorMessage,
                    !error.isEmpty {
@@ -39,7 +41,7 @@ struct HomeAssistantSettingsView: View {
         .navigationTitle("Home Assistant")
         .navigationBarTitleDisplayMode(.inline)
         .task {
-            if homeAssistant.isConnected {
+            if homeAssistant.isPaired {
                 alternateAddress =
                     homeAssistant
                         .connectedAlternateURL?
@@ -204,171 +206,212 @@ struct HomeAssistantSettingsView: View {
     }
 
     private var connectedCard: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 12) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(.green)
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 13) {
+                Image(systemName: "house.fill")
+                    .font(.system(size: 25, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.12, green: 0.58, blue: 0.86))
+                    .frame(width: 54, height: 54)
+                    .background(Color(red: 0.12, green: 0.58, blue: 0.86).opacity(0.12),
+                                in: RoundedRectangle(cornerRadius: 16))
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(
-                        ATHLTHLocalization.choose(
-                            english: "Connected securely",
-                            norwegian: "Sikkert tilkoblet"
-                        )
-                    )
-                    .font(.headline)
-                    .foregroundStyle(ATHLTHTheme.primaryText)
-
-                    Text(
-                        homeAssistant.connectedInstanceName
-                            ?? "Home Assistant"
-                    )
-                    .font(.subheadline)
-                    .foregroundStyle(ATHLTHTheme.mutedText)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(homeAssistant.connectedInstanceName ?? "Home Assistant")
+                        .font(.headline)
+                        .foregroundStyle(ATHLTHTheme.primaryText)
+                        .lineLimit(2)
+                    Label(connectionStatusTitle, systemImage: connectionStatusIcon)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(connectionStatusColor)
                 }
-
-                Spacer()
-            }
-
-            if let url = homeAssistant.connectedInstanceURL {
-                HStack(spacing: 9) {
-                    Image(systemName: "network")
-                        .foregroundStyle(ATHLTHTheme.mutedText)
-
-                    Text(url.absoluteString)
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHTheme.mutedText)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
+                Spacer(minLength: 0)
             }
 
             Divider()
 
-            VStack(alignment: .leading, spacing: 10) {
-                connectionDetail(
-                    icon: "key.slash",
-                    title: ATHLTHLocalization.choose(
-                        english: "No API key stored",
-                        norwegian: "Ingen API-nøkkel lagret"
-                    )
-                )
-
-                connectionDetail(
-                    icon: "lock.shield",
-                    title: ATHLTHLocalization.choose(
-                        english: "Signed webhook requests",
-                        norwegian: "Signerte webhook-forespørsler"
-                    )
-                )
-
-                connectionDetail(
-                    icon: "key.fill",
-                    title: ATHLTHLocalization.choose(
-                        english: "Pairing secret kept in Keychain",
-                        norwegian: "Paringsnøkkel lagret i Keychain"
-                    )
-                )
-            }
-
-            HStack(spacing: 12) {
-                Button {
-                    Task {
-                        await homeAssistant.sendConnectionTest()
+            Toggle(isOn: Binding(
+                get: { homeAssistant.isIntegrationEnabled },
+                set: { enabled in
+                    homeAssistant.setIntegrationEnabled(enabled)
+                    if !enabled {
+                        showsSharing = false
+                        showsConnection = false
+                        showsAdvanced = false
                     }
-                } label: {
-                    Label(
-                        ATHLTHLocalization.choose(
-                            english: "Test connection",
-                            norwegian: "Test tilkobling"
-                        ),
-                        systemImage: "bolt.horizontal.circle"
-                    )
-                    .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+            )) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(ATHLTHLocalization.choose(english: "Integration active", norwegian: "Aktiv integrasjon"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHTheme.primaryText)
+                    Text(homeAssistant.isIntegrationEnabled
+                         ? ATHLTHLocalization.choose(english: "Uses your selected sharing settings", norwegian: "Bruker dine valgte delingsinnstillinger")
+                         : ATHLTHLocalization.choose(english: "Sharing paused. Pairing is retained.", norwegian: "Deling stoppet. Paringen beholdes."))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHTheme.mutedText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .tint(ATHLTHTheme.accentDeep)
 
+            if homeAssistant.isIntegrationEnabled {
+                Divider()
+
+                HStack(spacing: 8) {
+                    Image(systemName: homeAssistant.connectedAlternateURL == nil ? "network" : "arrow.triangle.branch")
+                        .foregroundStyle(ATHLTHTheme.mutedText)
+                    Text(homeAssistant.connectedAlternateURL == nil
+                         ? ATHLTHLocalization.choose(english: "Configured connection", norwegian: "Konfigurert tilkobling")
+                         : ATHLTHLocalization.choose(english: "Local + VPN / external", norwegian: "Lokal + VPN / ekstern"))
+                        .font(.subheadline)
+                        .foregroundStyle(ATHLTHTheme.primaryText)
+                    Spacer(minLength: 0)
+                    Button {
+                        isTesting = true
+                        Task {
+                            await homeAssistant.sendConnectionTest()
+                            isTesting = false
+                        }
+                    } label: {
+                        if isTesting {
+                            ProgressView()
+                        } else {
+                            Label(ATHLTHLocalization.choose(english: "Test", norwegian: "Test"), systemImage: "arrow.clockwise")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(isTesting)
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Test connection", norwegian: "Test tilkobling"))
+                }
+            } else {
                 Button(role: .destructive) {
                     showingDisconnectConfirmation = true
                 } label: {
-                    Text(
-                        ATHLTHLocalization.choose(
-                            english: "Disconnect",
-                            norwegian: "Koble fra"
-                        )
-                    )
+                    Label(ATHLTHLocalization.choose(english: "Remove pairing", norwegian: "Fjern paring"), systemImage: "link.badge.minus")
+                        .font(.subheadline)
                 }
-                .buttonStyle(.bordered)
-            }
-
-            if homeAssistant.lastConnectionTestSucceeded {
-                Label(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "Connection OK · Home Assistant responds",
-                        norwegian:
-                            "Tilkobling OK · Home Assistant svarer"
-                    ),
-                    systemImage:
-                        "checkmark.circle.fill"
-                )
-                .font(
-                    .caption
-                        .weight(.semibold)
-                )
-                .foregroundStyle(.green)
-                .frame(
-                    maxWidth: .infinity,
-                    alignment: .leading
-                )
-                .transition(.opacity)
-            }
-
-            if homeAssistant
-                .lastLocalConnectionTestSucceeded != nil ||
-                homeAssistant
-                    .lastAlternateConnectionTestSucceeded != nil {
-                HStack(spacing: 8) {
-                    if let succeeded =
-                        homeAssistant
-                            .lastLocalConnectionTestSucceeded {
-                        routeTestBadge(
-                            title:
-                                ATHLTHLocalization.choose(
-                                    english:
-                                        "Local",
-                                    norwegian:
-                                        "Lokal"
-                                ),
-                            succeeded:
-                                succeeded
-                        )
-                    }
-
-                    if let succeeded =
-                        homeAssistant
-                            .lastAlternateConnectionTestSucceeded {
-                        routeTestBadge(
-                            title:
-                                ATHLTHLocalization.choose(
-                                    english:
-                                        "VPN / external",
-                                    norwegian:
-                                        "VPN / ekstern"
-                                ),
-                            succeeded:
-                                succeeded
-                        )
-                    }
-                }
+                .buttonStyle(.borderless)
             }
         }
         .padding(18)
-        .background(
-            ATHLTHTheme.card,
-            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
-        )
+        .background(ATHLTHTheme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 24)
+                .strokeBorder(ATHLTHTheme.mutedText.opacity(0.15), lineWidth: 1)
+        }
+    }
+
+    private var connectionStatusTitle: String {
+        if !homeAssistant.isIntegrationEnabled {
+            return ATHLTHLocalization.choose(english: "Deactivated", norwegian: "Deaktivert")
+        }
+        if case .error = homeAssistant.connectionState {
+            return ATHLTHLocalization.choose(english: "Needs attention", norwegian: "Krever oppmerksomhet")
+        }
+        return homeAssistant.lastConnectionTestSucceeded
+            ? ATHLTHLocalization.choose(english: "Connection verified", norwegian: "Tilkobling bekreftet")
+            : ATHLTHLocalization.choose(english: "Paired", norwegian: "Paret")
+    }
+
+    private var connectionStatusIcon: String {
+        if !homeAssistant.isIntegrationEnabled { return "pause.circle.fill" }
+        if case .error = homeAssistant.connectionState { return "exclamationmark.circle.fill" }
+        return "checkmark.shield.fill"
+    }
+
+    private var connectionStatusColor: Color {
+        if !homeAssistant.isIntegrationEnabled { return ATHLTHTheme.mutedText }
+        if case .error = homeAssistant.connectionState { return .orange }
+        return ATHLTHTheme.vitality
+    }
+
+    private var activeSharingCount: Int {
+        [
+            homeAssistant.shareOnlineStatus, homeAssistant.shareWorkoutState,
+            homeAssistant.shareCompletedWorkouts, homeAssistant.shareWorkoutRouteMap,
+            homeAssistant.shareRecovery, homeAssistant.shareTrainingLoad,
+            homeAssistant.shareSleep, homeAssistant.shareHRV,
+            homeAssistant.shareRestingHeartRate, homeAssistant.shareRespiratoryRate,
+            homeAssistant.shareWeeklyProgress, homeAssistant.shareNextWorkout,
+            homeAssistant.shareTrainingCalendar, homeAssistant.shareGoals,
+            homeAssistant.shareLiveWorkoutDetails, homeAssistant.shareStrengthDetails,
+            homeAssistant.shareMilestoneEvents
+        ].filter { $0 }.count
+    }
+
+    private var managementCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            DisclosureGroup(isExpanded: $showsSharing) {
+                sharingCard.padding(.top, 8)
+            } label: {
+                managementLabel(
+                    icon: "slider.horizontal.3",
+                    title: ATHLTHLocalization.choose(english: "Data sharing", norwegian: "Datadeling"),
+                    subtitle: ATHLTHLocalization.choose(english: "\(activeSharingCount) enabled settings", norwegian: "\(activeSharingCount) aktive valg")
+                )
+            }
+            Divider().padding(.vertical, 10)
+            DisclosureGroup(isExpanded: $showsConnection) {
+                connectionRoutesCard.padding(.top, 8)
+                HStack(spacing: 8) {
+                    if let local = homeAssistant.lastLocalConnectionTestSucceeded {
+                        routeTestBadge(title: ATHLTHLocalization.choose(english: "Local", norwegian: "Lokal"), succeeded: local)
+                    }
+                    if let alternate = homeAssistant.lastAlternateConnectionTestSucceeded {
+                        routeTestBadge(title: ATHLTHLocalization.choose(english: "VPN / external", norwegian: "VPN / ekstern"), succeeded: alternate)
+                    }
+                }
+            } label: {
+                managementLabel(
+                    icon: "network",
+                    title: ATHLTHLocalization.choose(english: "Connection", norwegian: "Tilkobling"),
+                    subtitle: ATHLTHLocalization.choose(english: "Addresses and VPN", norwegian: "Adresser og VPN")
+                )
+            }
+            Divider().padding(.vertical, 10)
+            DisclosureGroup(isExpanded: $showsAdvanced) {
+                syncTimingCard.padding(.top, 8)
+                securityCard
+                Button(role: .destructive) {
+                    showingDisconnectConfirmation = true
+                } label: {
+                    Label(ATHLTHLocalization.choose(english: "Remove pairing", norwegian: "Fjern paring"), systemImage: "link.badge.minus")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 12)
+                }
+                .buttonStyle(.borderless)
+            } label: {
+                managementLabel(
+                    icon: "gearshape",
+                    title: ATHLTHLocalization.choose(english: "Advanced", norwegian: "Avansert"),
+                    subtitle: ATHLTHLocalization.choose(english: "Sync, security and pairing", norwegian: "Synkronisering, sikkerhet og paring")
+                )
+            }
+        }
+        .tint(ATHLTHTheme.accentDeep)
+        .padding(16)
+        .background(ATHLTHTheme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private func managementLabel(icon: String, title: String, subtitle: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(ATHLTHTheme.accentDeep)
+                .frame(width: 40, height: 40)
+                .background(ATHLTHTheme.accentSoft, in: RoundedRectangle(cornerRadius: 12))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHTheme.primaryText)
+                Text(subtitle).font(.caption)
+                    .foregroundStyle(ATHLTHTheme.mutedText)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
     }
 
     private var connectionRoutesCard: some View {
@@ -1470,20 +1513,6 @@ struct HomeAssistantSettingsView: View {
             Color.orange.opacity(0.08),
             in: RoundedRectangle(cornerRadius: 18, style: .continuous)
         )
-    }
-
-    private func connectionDetail(
-        icon: String,
-        title: String
-    ) -> some View {
-        Label {
-            Text(title)
-                .font(.subheadline)
-                .foregroundStyle(ATHLTHTheme.primaryText)
-        } icon: {
-            Image(systemName: icon)
-                .foregroundStyle(ATHLTHTheme.mutedText)
-        }
     }
 
     private func connectionRouteRow(

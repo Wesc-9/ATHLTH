@@ -128,6 +128,7 @@ enum HomeAssistantConnectionState: Equatable {
     case authorizing
     case pairing
     case connected
+    case paused
     case error(String)
 
     var title: String {
@@ -157,6 +158,8 @@ enum HomeAssistantConnectionState: Equatable {
                 english: "Connected",
                 norwegian: "Tilkoblet"
             )
+        case .paused:
+            return ATHLTHLocalization.choose(english: "Deactivated", norwegian: "Deaktivert")
         case .error:
             return ATHLTHLocalization.choose(
                 english: "Needs attention",
@@ -403,6 +406,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
     @Published private(set) var pendingDeliveryCount: Int = 0
     // Pairing belongs to one signed-in ATHLTH user, not the app session.
     // Temporarily losing auth must never erase Keychain credentials.
+    @Published private(set) var isIntegrationEnabled = true
     @Published private(set) var activeAccountID: UUID?
     @Published private(set) var pairedAccountID: UUID?
     @Published var syncMode: HomeAssistantSyncMode {
@@ -626,6 +630,8 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
         qos: .utility
     )
 
+    private var webhookSession = URLSession(configuration: .ephemeral)
+    private var deliveryGeneration = UUID()
     private var browser: NWBrowser?
     private var webAuthenticationSession: ASWebAuthenticationSession?
     private var storedPairing: HomeAssistantStoredPairing?
@@ -658,7 +664,9 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
         return true
     }
 
-    var isConnected: Bool {
+    var isConnected: Bool { isPaired && isIntegrationEnabled }
+
+    var isPaired: Bool {
         guard storedPairing != nil,
               let activeAccountID
         else {
@@ -668,10 +676,38 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
             pairedAccountID == activeAccountID
     }
 
+    private var pausePreferenceKey: String? {
+        (pairedAccountID ?? activeAccountID).map { "athlth.homeAssistant.paused.\($0.uuidString)" }
+    }
+
+    func setIntegrationEnabled(_ enabled: Bool) {
+        guard isPaired, enabled != isIntegrationEnabled, let key = pausePreferenceKey else { return }
+        UserDefaults.standard.set(!enabled, forKey: key)
+        isIntegrationEnabled = enabled
+        resetDeliverySession()
+        clearPendingDeliveries()
+        lastSnapshotState = nil
+        lastErrorMessage = nil
+        lastConnectionTestSucceeded = false
+        lastLocalConnectionTestSucceeded = nil
+        lastAlternateConnectionTestSucceeded = nil
+        connectionState = enabled ? .connected : .paused
+    }
+
+    private func resetDeliverySession() {
+        deliveryGeneration = UUID()
+        webhookSession.invalidateAndCancel()
+        webhookSession = URLSession(configuration: .ephemeral)
+    }
+
     // This is deliberately non-destructive. Authentication restoration can
     // temporarily report signed-out following an app update or cold launch.
     // Only the explicit Disconnect action may revoke/delete the HA pairing.
     func setActiveAccount(_ userID: UUID?) {
+        if activeAccountID != userID {
+            resetDeliverySession()
+            lastSnapshotState = nil
+        }
         activeAccountID = userID
 
         // Keychain can be unavailable while protected data is locked at
@@ -707,8 +743,10 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
             setPairingOwner(userID)
         }
 
+        isIntegrationEnabled = !(pausePreferenceKey.map { UserDefaults.standard.bool(forKey: $0) } ?? false)
+        if !isIntegrationEnabled { clearPendingDeliveries() }
         lastErrorMessage = nil
-        connectionState = .connected
+        connectionState = isIntegrationEnabled ? .connected : .paused
     }
 
     func restorePairingIfNeeded() {
@@ -777,6 +815,9 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
     }
 
     var connectionSubtitle: String {
+        if isPaired && !isIntegrationEnabled {
+            return ATHLTHLocalization.choose(english: "Deactivated · pairing retained", norwegian: "Deaktivert · paring beholdt")
+        }
         if let name = connectedInstanceName {
             return ATHLTHLocalization.choose(
                 english: "Secure webhook · \(name)",
@@ -937,8 +978,8 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
     }
 
     func startDiscovery() {
-        guard !isConnected else {
-            connectionState = .connected
+        guard !isPaired else {
+            connectionState = isIntegrationEnabled ? .connected : .paused
             return
         }
 
@@ -985,7 +1026,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
             }
 
             Task { @MainActor [weak self] in
-                guard let self, !self.isConnected else {
+                guard let self, !self.isPaired else {
                     return
                 }
                 self.discoveredInstances = instances
@@ -1000,7 +1041,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
     func stopDiscovery() {
         browser?.cancel()
         browser = nil
-        if !isConnected,
+        if !isPaired,
            case .discovering = connectionState {
             connectionState = .disconnected
         }
@@ -1114,7 +1155,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
     func configureAlternateAddress(
         _ address: String
     ) {
-        guard let pairing = storedPairing else {
+        guard isPaired, let pairing = storedPairing else {
             return
         }
 
@@ -1154,7 +1195,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
     }
 
     func clearAlternateAddress() {
-        guard let pairing = storedPairing else {
+        guard isPaired, let pairing = storedPairing else {
             return
         }
 
@@ -1208,7 +1249,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
             lastConnectionTestSucceeded =
                 false
             lastErrorMessage = nil
-            connectionState = .connected
+            connectionState = isIntegrationEnabled ? .connected : .paused
         } catch {
             lastErrorMessage =
                 error.localizedDescription
@@ -1220,9 +1261,12 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
     }
 
     func disconnect() async {
-        if isConnected {
+        if isPaired {
             try? await send(event: "unpair")
         }
+        resetDeliverySession()
+        if let key = pausePreferenceKey { UserDefaults.standard.removeObject(forKey: key) }
+        isIntegrationEnabled = true
 
         webAuthenticationSession?.cancel()
         webAuthenticationSession = nil
@@ -1255,10 +1299,12 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
         event: String,
         payload: [String: HomeAssistantJSONValue] = [:]
     ) async throws {
-        guard isConnected,
+        guard (isConnected || (isPaired && event == "unpair")),
               let pairing = storedPairing else {
             throw HomeAssistantConnectionError.notConnected
         }
+        let generation = deliveryGeneration
+        let session = webhookSession
 
         let envelope = HomeAssistantWebhookEnvelope(
             event: event,
@@ -1308,6 +1354,9 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
             index,
             url
         ) in candidates.enumerated() {
+            guard generation == deliveryGeneration, (isConnected || (isPaired && event == "unpair")), !Task.isCancelled else {
+                throw HomeAssistantConnectionError.notConnected
+            }
             do {
                 let result =
                     try await Self
@@ -1322,18 +1371,19 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
                             clientID:
                                 pairing.clientID,
                             timeoutInterval:
-                                timeoutInterval
+                                timeoutInterval,
+                            session: session
                         )
+                guard generation == deliveryGeneration else { throw HomeAssistantConnectionError.notConnected }
 
                 if (200..<300)
                     .contains(
                         result.statusCode
                     ) ||
                     result.statusCode == 409 {
-                    await handleWebhookResponse(
-                        result.data,
-                        sourceEvent: event
-                    )
+                    if event != "unpair", isConnected {
+                        await handleWebhookResponse(result.data, sourceEvent: event)
+                    }
                     return
                 }
 
@@ -1377,7 +1427,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
         _ data: Data,
         sourceEvent: String
     ) async {
-        guard sourceEvent != "command_ack",
+        guard isConnected, sourceEvent != "command_ack",
               let response =
                 try? JSONDecoder().decode(
                     HomeAssistantWebhookResponse.self,
@@ -1415,6 +1465,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
         }
 
         for command in fresh {
+            guard isConnected else { return }
             processed.insert(command.id)
 
             switch command.type {
@@ -1562,9 +1613,10 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
         event: String,
         payload: [String: HomeAssistantJSONValue]
     ) async {
-        guard let pairing = storedPairing else {
+        guard isConnected, let pairing = storedPairing else {
             return
         }
+        let generation = deliveryGeneration
 
         if event == "sync_snapshot" {
             let pendingCountBefore =
@@ -1581,6 +1633,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
         }
 
         await flushPendingDeliveries()
+        guard isConnected, generation == deliveryGeneration else { return }
 
         let delivery =
             HomeAssistantPendingDelivery(
@@ -1597,6 +1650,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
                 delivery
             )
         } catch let error as HomeAssistantConnectionError {
+            guard generation == deliveryGeneration else { return }
             switch error {
             case .notConnected,
                  .webhookRejected:
@@ -1607,6 +1661,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
                 )
             }
         } catch {
+            guard generation == deliveryGeneration else { return }
             enqueuePendingDelivery(
                 delivery
             )
@@ -1614,6 +1669,8 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
     }
 
     func flushPendingDeliveries() async {
+        guard isConnected else { return }
+        let generation = deliveryGeneration
         guard let pairing = storedPairing else {
             clearPendingDeliveries()
             return
@@ -1636,6 +1693,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
                 }
 
         for delivery in deliveries {
+            guard isConnected, generation == deliveryGeneration else { return }
             guard pendingDeliveries
                 .contains(
                     where: {
@@ -1650,6 +1708,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
                 try await sendPendingDelivery(
                     delivery
                 )
+                guard generation == deliveryGeneration else { return }
                 pendingDeliveries
                     .removeAll {
                         $0.id ==
@@ -1689,7 +1748,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
     private func enqueuePendingDelivery(
         _ delivery: HomeAssistantPendingDelivery
     ) {
-        guard let pairing = storedPairing,
+        guard isConnected, let pairing = storedPairing,
               pairing.webhookID ==
                 delivery.pairingWebhookID
         else {
@@ -1829,7 +1888,9 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
             return
         }
 
+        let generation = deliveryGeneration
         await flushPendingDeliveries()
+        guard isConnected, generation == deliveryGeneration else { return }
 
         var state:
             [String: HomeAssistantJSONValue] = [:]
@@ -2047,6 +2108,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
             return
         }
 
+        let generation = deliveryGeneration
         lastConnectionTestSucceeded = false
         lastLocalConnectionTestSucceeded = nil
         lastAlternateConnectionTestSucceeded = nil
@@ -2068,6 +2130,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
                     localURL,
                     pairing: pairing
                 )
+            guard isConnected, generation == deliveryGeneration else { return }
             lastLocalConnectionTestSucceeded =
                 succeeded
             anySucceeded =
@@ -2081,6 +2144,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
                     alternateURL,
                     pairing: pairing
                 )
+            guard isConnected, generation == deliveryGeneration else { return }
             lastAlternateConnectionTestSucceeded =
                 succeeded
             anySucceeded =
@@ -2098,6 +2162,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
                 anySucceeded || succeeded
         }
 
+        guard isConnected, generation == deliveryGeneration else { return }
         lastConnectionTestSucceeded =
             anySucceeded
 
@@ -2122,6 +2187,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
         _ url: URL,
         pairing: HomeAssistantStoredPairing
     ) async -> Bool {
+        guard isConnected else { return false }
         let envelope =
             HomeAssistantWebhookEnvelope(
                 event: "sync_snapshot",
@@ -2178,7 +2244,8 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
                         clientID:
                             pairing.clientID,
                         timeoutInterval:
-                            5
+                            5,
+                        session: webhookSession
                     )
         else {
             return false
@@ -2721,6 +2788,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
         routeLocations: [CLLocation],
         device: String
     ) async {
+        guard isConnected, shareWorkoutRouteMap else { return }
         let cleaned =
             routeLocations
                 .filter {
@@ -3624,6 +3692,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
             return
         }
 
+        let generation = deliveryGeneration
         await sendReliably(
             event: "sync_snapshot",
             payload: [
@@ -3631,7 +3700,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
             ]
         )
 
-        if pendingDeliveries.isEmpty {
+        if isConnected, generation == deliveryGeneration, pendingDeliveries.isEmpty {
             lastSnapshotState = state
         }
     }
@@ -3818,6 +3887,8 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
             if let activeAccountID {
                 setPairingOwner(activeAccountID)
             }
+            isIntegrationEnabled = true
+            if let key = pausePreferenceKey { UserDefaults.standard.removeObject(forKey: key) }
             connectedInstanceName =
                 instanceName
             connectedInstanceURL =
@@ -4134,6 +4205,8 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
                 if let activeAccountID {
                     setPairingOwner(activeAccountID)
                 }
+                isIntegrationEnabled = true
+                if let key = pausePreferenceKey { UserDefaults.standard.removeObject(forKey: key) }
                 connectedInstanceName = instanceName
                 connectedInstanceURL = baseURL
                 connectedAlternateURL =
@@ -4763,7 +4836,8 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
         nonce: String,
         signature: String,
         clientID: String,
-        timeoutInterval: TimeInterval = 15
+        timeoutInterval: TimeInterval = 15,
+        session: URLSession
     ) async throws -> HomeAssistantWebhookHTTPResult {
         var request = URLRequest(url: url)
         request.timeoutInterval =
@@ -4792,7 +4866,7 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
         )
 
         let (data, response) =
-            try await URLSession.shared.data(
+            try await session.data(
                 for: request
             )
 

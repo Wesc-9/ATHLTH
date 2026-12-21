@@ -12,6 +12,10 @@ final class WatchHomeAssistantBridge {
     private let keychainAccount =
         "configuration-v1"
 
+    private var webhookSession = URLSession(configuration: .ephemeral)
+    private var deliveryGeneration = UUID()
+    private let latestConfigurationDateKey = "athlth.watch.homeAssistant.latestConfigurationDate"
+    private var latestConfigurationDate = Date.distantPast
     private var configuration:
         WatchHomeAssistantConfiguration?
 
@@ -21,17 +25,26 @@ final class WatchHomeAssistantBridge {
                 service: keychainService,
                 account: keychainAccount
             )
+        latestConfigurationDate = max(configuration?.updatedAt ?? .distantPast,
+                                      UserDefaults.standard.object(forKey: latestConfigurationDateKey) as? Date ?? .distantPast)
     }
 
     func apply(
         _ configuration:
             WatchHomeAssistantConfiguration
     ) {
+        // Immediate and queued WatchConnectivity deliveries can arrive out of order.
+        guard configuration.updatedAt >= latestConfigurationDate else { return }
+        latestConfigurationDate = configuration.updatedAt
+        UserDefaults.standard.set(latestConfigurationDate, forKey: latestConfigurationDateKey)
         guard configuration.enabled,
               configuration.clientID != nil,
               configuration.webhookURL != nil,
               configuration.sharedSecret != nil
         else {
+            deliveryGeneration = UUID()
+            webhookSession.invalidateAndCancel()
+            webhookSession = URLSession(configuration: .ephemeral)
             self.configuration = nil
             Self.deleteConfiguration(
                 service: keychainService,
@@ -40,6 +53,13 @@ final class WatchHomeAssistantBridge {
             return
         }
 
+        if self.configuration?.clientID != configuration.clientID ||
+            self.configuration?.webhookURL != configuration.webhookURL ||
+            self.configuration?.sharedSecret != configuration.sharedSecret {
+            deliveryGeneration = UUID()
+            webhookSession.invalidateAndCancel()
+            webhookSession = URLSession(configuration: .ephemeral)
+        }
         self.configuration = configuration
         Self.writeConfiguration(
             configuration,
@@ -129,6 +149,8 @@ final class WatchHomeAssistantBridge {
             return
         }
 
+        let generation = deliveryGeneration
+        let session = webhookSession
         let envelope: [String: Any] = [
             "event": event,
             "payload": payload
@@ -173,9 +195,11 @@ final class WatchHomeAssistantBridge {
                 timestamp: timestamp,
                 nonce: nonce,
                 signature: signature,
-                body: body
+                body: body,
+                session: session
             )
 
+        guard generation == deliveryGeneration, self.configuration?.enabled == true else { return }
         if let status,
            (200..<300).contains(status) ||
             status == 409 {
@@ -199,7 +223,8 @@ final class WatchHomeAssistantBridge {
             timestamp: timestamp,
             nonce: nonce,
             signature: signature,
-            body: body
+            body: body,
+            session: session
         )
     }
 
@@ -223,7 +248,8 @@ final class WatchHomeAssistantBridge {
         timestamp: String,
         nonce: String,
         signature: String,
-        body: Data
+        body: Data,
+        session: URLSession
     ) async throws -> Int {
         var request =
             URLRequest(url: url)
@@ -257,8 +283,7 @@ final class WatchHomeAssistantBridge {
         )
 
         let (_, response) =
-            try await URLSession.shared
-                .data(for: request)
+            try await session.data(for: request)
 
         guard let httpResponse =
                 response as?

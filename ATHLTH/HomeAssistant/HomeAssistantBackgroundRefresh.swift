@@ -20,6 +20,8 @@ enum ATHLTHHomeAssistantBackgroundRefresh {
     static var refreshHandler:
         (@MainActor @Sendable () async -> Bool)?
 
+    static var shouldSchedule: (@MainActor @Sendable () -> Bool)?
+
     private static var registered = false
 
     static func register() {
@@ -71,7 +73,7 @@ enum ATHLTHHomeAssistantBackgroundRefresh {
     }
 
     static func schedule() {
-        guard registered else {
+        guard registered, shouldSchedule?() == true else {
             return
         }
 

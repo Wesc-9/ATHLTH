@@ -713,7 +713,8 @@ private struct ATHLTHSceneRootView: View {
 
                 guard ATHLTHDeviceRole.isIPhone,
                       let homeAssistantStore,
-                      let healthStore
+                      let healthStore,
+                      homeAssistantStore.isConnected
                 else {
                     return
                 }
@@ -759,6 +760,9 @@ private struct ATHLTHSceneRootView: View {
                     )
             }
 
+        ATHLTHHomeAssistantBackgroundRefresh.shouldSchedule = { [weak homeAssistantStore] in
+            ATHLTHDeviceRole.isIPhone && homeAssistantStore?.isConnected == true
+        }
         ATHLTHHomeAssistantBackgroundRefresh
             .refreshHandler = {
                 [weak homeAssistantStore,
@@ -3516,9 +3520,12 @@ struct AppRootView: View {
         }
         .onChange(of: homeAssistant.connectionState) { _, state in
             syncHomeAssistantWatchConfiguration()
+            if !homeAssistant.isConnected {
+                homeAssistantSnapshotSyncTask?.cancel()
+            }
 
             if ATHLTHDeviceRole.isIPhone {
-                if state == .connected {
+                if state == .connected && homeAssistant.isConnected {
                     ATHLTHHomeAssistantBackgroundRefresh
                         .schedule()
                 } else if !homeAssistant.isConnected {
@@ -3527,7 +3534,7 @@ struct AppRootView: View {
                 }
             }
 
-            guard state == .connected else {
+            guard state == .connected, homeAssistant.isConnected else {
                 return
             }
 
@@ -5284,6 +5291,7 @@ struct AppRootView: View {
         _ command: HomeAssistantInboundCommand
     ) async {
         guard ATHLTHDeviceRole.isIPhone,
+              homeAssistant.isConnected,
               appSession.signedIn
         else {
             return

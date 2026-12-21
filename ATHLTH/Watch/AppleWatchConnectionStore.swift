@@ -1274,7 +1274,8 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
     ) {
         sendWatchPayload(
             configuration,
-            kind: .homeAssistantConfiguration
+            kind: .homeAssistantConfiguration,
+            durable: true
         )
     }
 
