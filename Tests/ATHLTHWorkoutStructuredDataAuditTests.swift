@@ -125,8 +125,16 @@ final class ATHLTHWorkoutStructuredDataAuditTests: XCTestCase {
                                "\(program.slug) / \(workout.name)")
                 for (exercise, block) in zip(eligible, blocks.dropFirst()) {
                     XCTAssertEqual(block.repetitions, exercise.targetRepsMin)
-                    XCTAssertEqual(block.targetRepetitionsMaximum,
-                                   exercise.targetRepsMax)
+                    if let reps = exercise.setRepetitions,
+                       reps.count == exercise.targetSets,
+                       reps.allSatisfy({ (1...50).contains($0) }) {
+                        // Individual sets supersede a uniform rep range.
+                        XCTAssertNil(block.targetRepetitionsMaximum)
+                        XCTAssertEqual(block.individualSetTargets,
+                                       reps.map { ATHLTHStrengthSetTarget(repetitions: $0, weightKilograms: nil) })
+                    } else {
+                        XCTAssertEqual(block.targetRepetitionsMaximum, exercise.targetRepsMax)
+                    }
                     XCTAssertEqual(block.targetRepsInReserve, exercise.targetRIR)
                     XCTAssertEqual(block.targetMovementTempo, exercise.tempo)
                     XCTAssertEqual(block.sourceSupersetGroupIndex,

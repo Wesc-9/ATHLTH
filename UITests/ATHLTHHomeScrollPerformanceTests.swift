@@ -3,7 +3,7 @@ import UIKit
 
 final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
     @MainActor
-    func testPhoneExploreSearchIsAboveCompactRouteDock() throws {
+    func testPhoneExploreSearchIsBelowCompactRouteDock() throws {
         guard UIDevice.current.userInterfaceIdiom != .pad else {
             throw XCTSkip("Studio keeps its existing top search controls")
         }
@@ -12,12 +12,19 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
         app.launch()
         let search = app.buttons["athlth-explore-search"].firstMatch
         let discover = app.buttons["athlth-explore-discover-route"].firstMatch
+        continueAfterFailure = false
         XCTAssertTrue(search.waitForExistence(timeout: 60))
         XCTAssertTrue(discover.waitForExistence(timeout: 15))
         XCTAssertTrue(search.isHittable && discover.isHittable)
-        XCTAssertLessThanOrEqual(search.frame.maxY, discover.frame.minY + 2)
+        XCTAssertLessThanOrEqual(discover.frame.maxY, search.frame.minY + 2)
         XCTAssertGreaterThanOrEqual(search.frame.height, 44)
         XCTAssertGreaterThanOrEqual(discover.frame.height, 44)
+        search.tap()
+        let closeSearch = app.buttons["athlth-explore-search-close"].firstMatch
+        XCTAssertTrue(closeSearch.waitForExistence(timeout: 15))
+        closeSearch.tap()
+        XCTAssertTrue(closeSearch.waitForNonExistence(timeout: 15))
+        XCTAssertTrue(search.waitForExistence(timeout: 15))
     }
 
     @MainActor
@@ -62,10 +69,8 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
         let root = app.scrollViews["athlth-settings-scroll"].firstMatch
         XCTAssertTrue(root.waitForExistence(timeout: 60))
         try measureScrolling(app, scroll: root, area: "SETTINGS")
-        // Return to the first section, then measure the real account page.
-        for _ in 0..<5 { root.swipeDown() }
-        let account = app.buttons["athlth-settings-account-security"].firstMatch
-        XCTAssertTrue(account.waitForExistence(timeout: 15) && account.isHittable)
+        // Account & security is now at the bottom of Settings.
+        let account = try revealAccountSecurity(in: app, scroll: root)
         account.tap()
         let security = app.scrollViews["athlth-account-security-scroll"].firstMatch
         XCTAssertTrue(security.waitForExistence(timeout: 30))
@@ -84,11 +89,24 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--athlth-compatibility-preview", "--athlth-compatibility-settings"]
         app.launch()
-        let account = app.buttons["athlth-settings-account-security"].firstMatch
-        XCTAssertTrue(account.waitForExistence(timeout: 60) && account.isHittable)
+        let root = app.scrollViews["athlth-settings-scroll"].firstMatch
+        XCTAssertTrue(root.waitForExistence(timeout: 60))
+        let account = try revealAccountSecurity(in: app, scroll: root)
         account.tap()
         let security = app.scrollViews["athlth-account-security-scroll"].firstMatch
         try measureScrolling(app, scroll: security, area: "ACCOUNT_SECURITY")
+    }
+
+    @MainActor
+    private func revealAccountSecurity(in app: XCUIApplication, scroll: XCUIElement) throws -> XCUIElement {
+        let account = app.descendants(matching: .any)["athlth-settings-account-security"].firstMatch
+        for _ in 0..<12 {
+            if account.exists && account.isHittable { return account }
+            scroll.swipeUp()
+        }
+        XCTAssertTrue(account.exists && account.isHittable,
+                      "Account & security must be reachable at the bottom of Settings")
+        return account
     }
 
     @MainActor
@@ -303,14 +321,11 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
                     size.tap()
                     XCTAssertEqual(app.state, .runningForeground)
                 }
+                // The browse dock and search row are intentionally hidden
+                // while a route preview owns the map's bottom surface.
+                XCTAssertTrue(title.exists)
                 let search = app.buttons["athlth-explore-search"].firstMatch
-                XCTAssertTrue(search.waitForExistence(timeout: 15) && search.isHittable)
-                search.tap()
-                let closeSearch = app.buttons["athlth-explore-search-close"].firstMatch
-                XCTAssertTrue(closeSearch.waitForExistence(timeout: 15))
-                XCTAssertTrue(app.staticTexts["ATHLTH route preview regression"].firstMatch.waitForExistence(timeout: 15))
-                closeSearch.tap()
-                XCTAssertTrue(closeSearch.waitForNonExistence(timeout: 15))
+                XCTAssertFalse(search.exists && search.isHittable)
             }
             let challenge = app.buttons.matching(NSPredicate(
                 format: "identifier == %@ OR label == %@",

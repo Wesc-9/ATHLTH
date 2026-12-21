@@ -3,9 +3,11 @@ import XCTest
 
 final class ATHLTHPlannedRunStepEditorTests: XCTestCase {
     func testTreadmillRemainsIndoorAcrossManualChangesAndSerialization() throws {
-        for title in ["Løping på mølle", "Gå på mølle"] {
+        for choice in [ATHLTHIntervalCardioExercise.inclineRun, .inclineWalk] {
             var block = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
-            block.title = title
+            block.title = choice.title
+            block.exerciseSlug = choice.slug
+            block.cardioActivity = choice.walking ? .walking : .running
             block.isIndoor = true
             block.treadmillInclinePercent = 2
             block.targetHeartRateZone = 2

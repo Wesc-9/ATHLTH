@@ -197,10 +197,15 @@ enum ATHLTHStudioPhaseRenderRows {
                     return value
                 })
                 incline = Target(items.map {
-                    guard $0.kind == .run,
-                          ATHLTHRunningLibraryExerciseAdapter.supportsIncline($0),
-                          let value = $0.treadmillInclinePercent,
-                          value.isFinite else { return nil }
+                    guard $0.kind == .run else { return nil }
+                    // Preserve outdoor gradients (including downhill) and
+                    // legacy unbound incline steps, without presenting a
+                    // gradient on an explicitly flat treadmill exercise.
+                    let choice = ATHLTHIntervalCardioExercise(block: $0)
+                    let value = choice.treadmill
+                        ? (choice.inclined ? $0.treadmillInclinePercent : nil)
+                        : $0.targetGradientPercent
+                    guard let value, value.isFinite else { return nil }
                     return value
                 })
                 treadmill = !items.isEmpty && items.allSatisfy {

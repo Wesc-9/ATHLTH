@@ -43,10 +43,12 @@ final class ATHLTHWorkoutLibraryPersonalizationTests: XCTestCase {
         XCTAssertEqual(result[0].notes, original.notes)
         XCTAssertNil(result[0].targetPaceSecondsPerKilometer)
         XCTAssertNil(result[0].targetPaceMaxSecondsPerKilometer)
-        // Reset personal incline to flat, not outdoor; keep treadmill identity.
+        // Reset the personal grade but retain the distinct incline
+        // treadmill identity when migrating a legacy recipe.
         XCTAssertEqual(result[0].treadmillInclinePercent, 0)
         XCTAssertEqual(result[0].isIndoor, true)
-        XCTAssertEqual(result[0].exerciseSlug, "treadmill-running")
+        XCTAssertEqual(result[0].exerciseSlug, ATHLTHIntervalCardioExercise.inclineRun.slug)
+        XCTAssertTrue(ATHLTHRunningLibraryExerciseAdapter.supportsIncline(result[0]))
         // An authored HR zone is part of the prescription, not a
         // personal pace estimate to discard when the workout is copied.
         XCTAssertEqual(result[0].targetHeartRateZone, 4)

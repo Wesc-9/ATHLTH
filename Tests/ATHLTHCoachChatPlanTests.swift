@@ -23,7 +23,10 @@ final class ATHLTHCoachChatPlanTests: XCTestCase {
         let prompt = "Kan du lage en treningsplan for meg? Jeg trener 3-4 ganger i uken og vil bli sterkere i lår. Ute om sommeren og på senter om vinteren."
         XCTAssertTrue(ATHLTHCoachChatPlanIntake.isCreationRequest(prompt))
         let intake = ATHLTHCoachChatPlanIntake.prefilled(from: prompt)
-        XCTAssertEqual(intake.goal, .legs)
+        // Leg strength is a strength plan with a muscle preference.
+        XCTAssertEqual(intake.goal, .strength)
+        XCTAssertEqual(intake.muscleFocus, Set([.legs]))
+        XCTAssertEqual(intake.activeMuscleFocus, [.legs])
         XCTAssertEqual(intake.place, .seasonal)
         XCTAssertEqual(intake.sessionsPerWeek, 3)
         XCTAssertFalse(ATHLTHCoachChatPlanIntake.isCreationRequest("Endre treningsplanen min"))

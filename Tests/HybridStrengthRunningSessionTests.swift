@@ -269,14 +269,40 @@ extension HybridStrengthRunningSessionTests {
         let store = StrengthWorkoutStore()
         store.switchAccount(owner)
         defer { store.discardActiveWorkout() }
-        store.start(session: emptyStrengthPlan(), watchSessionID: UUID(),
+        var plan = emptyStrengthPlan()
+        plan.exercises = [PlannedExercise(
+            id: UUID(), exerciseID: nil,
+            embeddedExercise: ExerciseSnapshot(name: "Squat", instructions: [],
+                primaryMuscles: ["Quadriceps"], equipment: ["Barbell"], imageURL: nil),
+            sets: 3, reps: 8, targetWeightKilograms: nil, targetRPE: nil,
+            restSeconds: 90, notes: nil, targetRIR: nil, supersetGroupID: nil,
+            progression: .none)]
+        store.start(session: plan, watchSessionID: UUID(),
             trackingMode: .advanced, captureDevice: .appleWatch)
         let workout = try XCTUnwrap(store.activeWorkout)
+        XCTAssertFalse(workout.exercises.isEmpty)
         let request = WatchStrengthExercisePickerRequest(id: UUID(), ownerID: owner,
             workoutID: workout.id, watchStartedAt: workout.startedAt, sentAt: Date(),
             filter: .all, offset: 0, exerciseID: nil)
         XCTAssertFalse(store.acceptsWatchExercisePicker(request))
         XCTAssertEqual(store.watchSnapshot?.supportsLiveExercisePicker, false)
+    }
+
+    @MainActor
+    func testEmptyPlannedStrengthAllowsLiveExerciseBuilding() throws {
+        let owner = UUID()
+        let store = StrengthWorkoutStore()
+        store.switchAccount(owner)
+        defer { store.discardActiveWorkout() }
+        store.start(session: emptyStrengthPlan(), watchSessionID: UUID(),
+            trackingMode: .advanced, captureDevice: .appleWatch)
+        let workout = try XCTUnwrap(store.activeWorkout)
+        XCTAssertTrue(workout.exercises.isEmpty)
+        let request = WatchStrengthExercisePickerRequest(id: UUID(), ownerID: owner,
+            workoutID: workout.id, watchStartedAt: workout.startedAt, sentAt: Date(),
+            filter: .all, offset: 0, exerciseID: nil)
+        XCTAssertTrue(store.acceptsWatchExercisePicker(request))
+        XCTAssertEqual(store.watchSnapshot?.supportsLiveExercisePicker, true)
     }
 
     @MainActor

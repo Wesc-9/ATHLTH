@@ -426,6 +426,19 @@ final class ATHLTHStudioPhaseRenderRowsTests: XCTestCase {
         XCTAssertEqual(changed.map(\.editorDragID), original.map(\.editorDragID))
     }
 
+    func testCompactTargetsDoNotShowStaleGradeForFlatTreadmill() throws {
+        let id = UUID()
+        var effort = block("Treadmill running", kind: .run, group: id, groupKind: .intervals)
+        effort.exerciseSlug = ATHLTHIntervalCardioExercise.treadmillRun.slug
+        effort.isIndoor = true
+        effort.treadmillInclinePercent = 3
+        let source = [effort]
+        let summary = try XCTUnwrap(ATHLTHIntervalRecipeEditing.summary(for: id, in: source))
+        let compact = ATHLTHStudioPhaseRenderRows.CompactInterval(summary: summary, members: source)
+        XCTAssertEqual(compact.effortTargets.incline, .unset)
+        XCTAssertTrue(compact.effortTargets.treadmill)
+    }
+
     func testCompactTargetsOmitMissingValuesAndPassiveRecovery() throws {
         let id = UUID()
         let effort = block("Effort", kind: .run, group: id, groupKind: .intervals)
