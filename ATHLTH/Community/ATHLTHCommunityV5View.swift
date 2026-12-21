@@ -4511,7 +4511,7 @@ struct ATHLTHClubRosterView: View {
         busy = true; defer { busy = false }
         do {
             try await SupabaseEnvironment.client.rpc("arena_set_club_availability_v2",
-                params: ATHLTHClubAvailabilityParams(p_match: proposal.id,p_club: club,p_available: available,
+                params: ATHLTHArenaClubAvailabilityParams(p_match: proposal.id,p_club: club,p_available: available,
                     p_auto_consent: available && proposal.selectionMode == "automatic")).execute()
             guard account == session.profile.userID else { return }
             let data: [ATHLTHClubAvailabilityRow] = try await SupabaseEnvironment.client
@@ -5046,7 +5046,7 @@ struct ATHLTHClubSeasonOverview: View {
 }
 
 private struct ATHLTHClubAvailabilityRow: Decodable { let club_id: UUID; let user_id: UUID }
-private struct ATHLTHClubAvailabilityParams: Encodable { let p_match: UUID; let p_club: UUID; let p_available: Bool; let p_auto_consent: Bool }
+private struct ATHLTHArenaClubAvailabilityParams: Encodable { let p_match: UUID; let p_club: UUID; let p_available: Bool; let p_auto_consent: Bool }
 
 private struct ATHLTHClubScheduleSnapshot: Decodable, Equatable {
     let state: String
