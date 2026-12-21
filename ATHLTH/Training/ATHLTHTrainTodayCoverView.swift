@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The approved, sunlit ATHLTH Today cover: warm architecture, quiet serif
-/// typography and a compact section selector. Pure presentation; never owns
+/// The approved, sunlit ATHLTH Today cover: theme-adjusted architecture, quiet
+/// serif typography and a compact section selector. Pure presentation; never owns
 /// workout state, timers or Apple Watch recording.
 struct ATHLTHTrainTodayCoverView: View {
     let day: Date
@@ -10,7 +10,9 @@ struct ATHLTHTrainTodayCoverView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
-    private let ink = ATHLTHTrainDesign.ink
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.defaultTheme.rawValue
+
+    private var ink: Color { ATHLTHTrainDesign.ink }
 
     private var coverHeight: CGFloat {
         let fullHeight = (dynamicTypeSize.isAccessibilitySize ? 465.0 : 378.0)
@@ -22,6 +24,16 @@ struct ATHLTHTrainTodayCoverView: View {
     }
 
     var body: some View {
+        // Observe theme changes but resolve through the account-aware palette.
+        let _ = appearanceTheme
+        let isMidnight = ATHLTHTheme.isMidnight
+        let highlight = isMidnight
+            ? Color(red: 0.94, green: 0.97, blue: 1.0)
+            : Color(red: 0.99, green: 0.975, blue: 0.95)
+        let lowerWash = isMidnight
+            ? Color(red: 0.72, green: 0.82, blue: 0.94)
+            : Color(red: 0.94, green: 0.89, blue: 0.82)
+
         GeometryReader { geometry in
             let safeTop = max(geometry.safeAreaInsets.top,
                               ATHLTHCoverSafeArea.statusBarTop)
@@ -31,21 +43,24 @@ struct ATHLTHTrainTodayCoverView: View {
                     .scaledToFill()
                     .frame(width: geometry.size.width, height: geometry.size.height)
                     .clipped()
+                    // Cool the existing photo, not its layout or the text above it.
+                    .saturation(isMidnight ? 0.84 : 1.0)
+                    .colorMultiply(isMidnight ? Color(red: 0.88, green: 0.95, blue: 1.0) : .white)
                     .accessibilityHidden(true)
 
                 // Readable type, but with the architecture and athlete left
                 // clearly visible. No fake statistics are part of this image.
                 LinearGradient(
                     stops: [
-                        .init(color: Color(red: 0.99, green: 0.975, blue: 0.95).opacity(0.95), location: 0),
-                        .init(color: Color(red: 0.99, green: 0.975, blue: 0.95).opacity(0.72), location: 0.36),
+                        .init(color: highlight.opacity(0.95), location: 0),
+                        .init(color: highlight.opacity(0.72), location: 0.36),
                         .init(color: .clear, location: 0.82)
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
                 LinearGradient(
-                    colors: [.clear, Color(red: 0.94, green: 0.89, blue: 0.82).opacity(0.18)],
+                    colors: [.clear, lowerWash.opacity(0.18)],
                     startPoint: .center,
                     endPoint: .bottom
                 )
