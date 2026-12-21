@@ -675,7 +675,7 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
         strength.title = "Squat"
         strength.repetitions = 10
         var treadmill = makeRunBlock(seconds: 300, indoor: true, incline: 3)
-        treadmill.exerciseSlug = "treadmill-running"
+        treadmill.exerciseSlug = "athlth-native-incline-treadmill-running"
         let outdoor = makeRunBlock(seconds: 300, indoor: false)
         let recipe = [route, strength, treadmill, outdoor]
         for setting in [RunEnvironment.indoor, .outdoor] {

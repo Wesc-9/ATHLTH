@@ -138,8 +138,18 @@ final class ATHLTHTrainingPlanStructuredAuditTests: XCTestCase {
                     for (exercise, block) in zip(source.exercises, goalBlocks) {
                         XCTAssertEqual(block.setCount, exercise.targetSets)
                         XCTAssertEqual(block.repetitions, exercise.targetRepsMin)
-                        XCTAssertEqual(block.targetRepetitionsMaximum,
-                                       exercise.targetRepsMax)
+                        if let setRepetitions = exercise.setRepetitions,
+                           setRepetitions.count == exercise.targetSets,
+                           setRepetitions.allSatisfy({ (1...50).contains($0) }) {
+                            XCTAssertEqual(
+                                block.individualSetTargets?.map(\.repetitions),
+                                setRepetitions
+                            )
+                            XCTAssertNil(block.targetRepetitionsMaximum)
+                        } else {
+                            XCTAssertEqual(block.targetRepetitionsMaximum,
+                                           exercise.targetRepsMax)
+                        }
                         XCTAssertEqual(block.targetRepsInReserve, exercise.targetRIR)
                         XCTAssertEqual(block.targetMovementTempo, exercise.tempo)
                         XCTAssertEqual(block.sourceSupersetGroupIndex,
