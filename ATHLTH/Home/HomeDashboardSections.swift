@@ -6167,27 +6167,33 @@ struct ATHLTHHomeQuickStartCard: View {
     /// from the two utility controls above it.
     private var startWorkoutLabel: some View {
         Text(ATHLTHLocalization.choose(english: "Start training", norwegian: "Start trening"))
-            .font(.headline.weight(.semibold))
+            .font(.subheadline.weight(.semibold))
             .foregroundStyle(.white)
             .multilineTextAlignment(.center)
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             .minimumScaleFactor(0.8)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 8)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 40)
             .background(
                 LinearGradient(
-                    colors: [ATHLTHTheme.primaryAction, ATHLTHTheme.accentDeep],
+                    colors: [
+                        Color(red: 44.0 / 255, green: 64.0 / 255, blue: 84.0 / 255),
+                        Color(red: 41.0 / 255, green: 59.0 / 255, blue: 78.0 / 255)
+                    ],
                     startPoint: .topLeading, endPoint: .bottomTrailing
                 ),
-                in: RoundedRectangle(cornerRadius: 14)
+                in: RoundedRectangle(cornerRadius: 12)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 14)
+                RoundedRectangle(cornerRadius: 12)
                     .strokeBorder(Color.white.opacity(0.13), lineWidth: 0.8)
                     .allowsHitTesting(false)
             }
+            // A compact visual button still provides a 44-point tap target.
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
+            .padding(.horizontal, dynamicTypeSize.isAccessibilitySize ? 0 : 12)
     }
 }
