@@ -1393,8 +1393,19 @@ private struct ATHLTHInsightsCoverHero: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .largeTitle) private var headingSize: CGFloat = 43
+    @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.defaultTheme.rawValue
 
     var body: some View {
+        // Match Train Today while retaining the original artwork for every section.
+        let _ = appearanceTheme
+        let isMidnight = ATHLTHTheme.isMidnight
+        let highlight = isMidnight
+            ? Color(red: 0.94, green: 0.97, blue: 1.0)
+            : ATHLTHInsightsStyle.canvas
+        let lowerWash = isMidnight
+            ? Color(red: 0.72, green: 0.82, blue: 0.94)
+            : ATHLTHInsightsStyle.canvas
+
         GeometryReader { geometry in
             let safeTop = max(geometry.safeAreaInsets.top,
                               ATHLTHCoverSafeArea.statusBarTop)
@@ -1409,6 +1420,8 @@ private struct ATHLTHInsightsCoverHero: View {
                     .frame(width: geometry.size.width,
                            height: geometry.size.height)
                     .clipped()
+                    .saturation(isMidnight ? 0.84 : 1.0)
+                    .colorMultiply(isMidnight ? Color(red: 0.88, green: 0.95, blue: 1.0) : .white)
                     .transaction { transaction in
                         transaction.animation = nil
                     }
@@ -1418,9 +1431,9 @@ private struct ATHLTHInsightsCoverHero: View {
                 // opaque dark overlay previously obscuring the Insights art.
                 LinearGradient(
                     stops: [
-                        .init(color: ATHLTHInsightsStyle.canvas
+                        .init(color: highlight
                             .opacity(0.91), location: 0),
-                        .init(color: ATHLTHInsightsStyle.canvas
+                        .init(color: highlight
                             .opacity(0.73), location: 0.39),
                         .init(color: .clear, location: 0.88)
                     ],
@@ -1430,7 +1443,7 @@ private struct ATHLTHInsightsCoverHero: View {
                 .allowsHitTesting(false)
 
                 LinearGradient(
-                    colors: [.clear, ATHLTHInsightsStyle.canvas.opacity(0.28)],
+                    colors: [.clear, lowerWash.opacity(0.28)],
                     startPoint: .center,
                     endPoint: .bottom
                 )
