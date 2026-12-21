@@ -136,6 +136,41 @@ enum ATHLTHSoloGhostPacePolicy {
 
 @MainActor
 enum GhostRaceStartService {
+    /// All personal Ghost variants enter the existing running recorder only
+    /// after the same device/ownership checks. Preparing a challenger must
+    /// never replace a Ghost that belongs to an already active recording.
+    private static func validateSoloLaunch(
+        phoneWorkout: IPhoneWorkoutStore?,
+        watchConnection: AppleWatchConnectionStore,
+        captureDevice: WorkoutCaptureDevice
+    ) async throws {
+        func failure(_ english: String, _ norwegian: String) -> NSError {
+            NSError(domain: "ATHLTH.GhostRace", code: 25,
+                    userInfo: [NSLocalizedDescriptionKey: ATHLTHLocalization.choose(english: english, norwegian: norwegian)])
+        }
+        func checkAvailable() throws {
+            guard phoneWorkout?.active == nil, phoneWorkout?.hasPendingLaunch != true,
+                  !watchConnection.hasActiveIPhoneWorkout, !watchConnection.workoutLaunchInProgress else {
+                throw failure("Finish the active workout first.", "Avslutt økten som pågår først.")
+            }
+        }
+        try checkAvailable()
+        if captureDevice == .iPhone {
+            guard let phoneWorkout else {
+                throw failure("iPhone recorder is unavailable.", "iPhone-registrering er ikke tilgjengelig.")
+            }
+            guard phoneWorkout.canStartSynchronizedOutdoorWorkout else {
+                phoneWorkout.requestLiveGhostLocationPermissionIfNeeded()
+                throw failure("Allow location access and try again.", "Gi ATHLTH stedstilgang og prøv igjen.")
+            }
+        } else if !watchConnection.isReady {
+            throw failure("Apple Watch is not ready.", "Apple Watch er ikke klar til å starte.")
+        }
+        try await watchConnection.requireNoActiveWatchWorkout()
+        try Task.checkCancellation()
+        try checkAvailable()
+    }
+
     static func startSoloPace(
         paceSeconds: Double, distanceMeters: Double?, durationSeconds: Double?,
         ghostRace: GhostRaceStore, realtime: ATHLTHRealtimeSocialStore,
@@ -151,18 +186,8 @@ enum GhostRaceStartService {
         guard var transfer = ATHLTHSoloGhostPacePolicy.transfer(
             paceSeconds: paceSeconds, distanceMeters: distanceMeters, durationSeconds: durationSeconds
         ) else { throw failure("Velg en gyldig målfart og distanse.") }
-        guard phoneWorkout.active == nil, !phoneWorkout.hasPendingLaunch,
-              !watchConnection.workoutLaunchInProgress else {
-            throw failure("Avslutt den aktive treningsøkten før du starter Ghost Race.")
-        }
-        if captureDevice == .iPhone && !phoneWorkout.canStartSynchronizedOutdoorWorkout {
-            phoneWorkout.requestLiveGhostLocationPermissionIfNeeded()
-            throw failure("Gi ATHLTH stedstilgang og prøv å starte igjen.")
-        }
-        if captureDevice == .appleWatch && !watchConnection.isReady {
-            throw failure("Apple Watch er ikke klar til å starte.")
-        }
-        try await watchConnection.requireNoActiveWatchWorkout()
+        try await validateSoloLaunch(phoneWorkout: phoneWorkout, watchConnection: watchConnection,
+                                     captureDevice: captureDevice)
         if let validateBeforeStart {
             try await validateBeforeStart()
             try Task.checkCancellation()
@@ -221,6 +246,8 @@ enum GhostRaceStartService {
         settings: AppSettingsStore,
         maximumHeartRateBPM: Double? = nil
     ) async throws {
+        try await validateSoloLaunch(phoneWorkout: phoneWorkout, watchConnection: watchConnection,
+                                     captureDevice: captureDevice)
         try ghostRace.prepare(
             workoutID: workoutID,
             title: title,
@@ -255,6 +282,8 @@ enum GhostRaceStartService {
         settings: AppSettingsStore,
         maximumHeartRateBPM: Double? = nil
     ) async throws {
+        try await validateSoloLaunch(phoneWorkout: phoneWorkout, watchConnection: watchConnection,
+                                     captureDevice: captureDevice)
         try ghostRace.prepare(
             reference: reference
         )
@@ -287,6 +316,8 @@ enum GhostRaceStartService {
         settings: AppSettingsStore,
         maximumHeartRateBPM: Double? = nil
     ) async throws {
+        try await validateSoloLaunch(phoneWorkout: phoneWorkout, watchConnection: watchConnection,
+                                     captureDevice: captureDevice)
         try ghostRace.prepareTarget(
             route: route,
             targetDurationSeconds: targetDurationSeconds,
@@ -752,16 +783,17 @@ enum GhostRaceStartService {
                     )
                 }
 
-                guard phoneWorkout.active == nil else {
+                guard phoneWorkout.active == nil, !phoneWorkout.hasPendingLaunch,
+                      !watchConnection.hasActiveIPhoneWorkout, !watchConnection.workoutLaunchInProgress else {
                     throw NSError(
                         domain: "ATHLTH.GhostRace",
                         code: 23,
-                        userInfo: [
-                            NSLocalizedDescriptionKey:
-                                "Finish the active iPhone workout before starting Ghost Race."
-                        ]
+                        userInfo: [NSLocalizedDescriptionKey:
+                            ATHLTHLocalization.choose(english: "Finish the active workout first.", norwegian: "Avslutt økten som pågår først.")]
                     )
                 }
+                let admissionID = try ATHLTHWorkoutRecordingArbiter.reserveLaunch()
+                defer { ATHLTHWorkoutRecordingArbiter.releaseLaunch(admissionID) }
 
                 phoneWorkout.start(
                     walking: false,
@@ -774,7 +806,8 @@ enum GhostRaceStartService {
                         settings
                             .routeAlertConfiguration,
                     ghostUpdates:
-                        ghostAudio
+                        ghostAudio,
+                    admissionID: admissionID
                 )
                 guard phoneWorkout.active != nil else {
                     throw NSError(

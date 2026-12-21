@@ -118,7 +118,7 @@ struct ATHLTHiPadSidebarPageView: View {
         case .notifications:
             ATHLTHNotificationCenterView()
         case .trainTogether:
-            TrainTogetherMarketplaceView()
+            TrainTogetherMarketplaceView(lobbyMode: true)
         case .arena:
             ATHLTHCompetitionEntryView(usesStudioHubLayout: true)
         case .ghostRace:

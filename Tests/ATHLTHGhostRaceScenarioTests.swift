@@ -618,6 +618,22 @@ final class ATHLTHSoloGhostFinishPolicyTests: XCTestCase {
             elapsed: 600, meters: 2_000, pace: 300, targetMeters: nil, targetSeconds: 600)?.outcome, .tied)
     }
 
+    func testSoloPaceUsesOneSharedRunningStepForDistanceAndTime() throws {
+        let distance = try XCTUnwrap(ATHLTHSoloGhostPacePolicy.transfer(
+            paceSeconds: 300, distanceMeters: 5_000, durationSeconds: nil))
+        XCTAssertEqual(distance.steps.count, 1)
+        XCTAssertEqual(distance.steps.first?.measure, .distance)
+        XCTAssertEqual(distance.steps.first?.distanceMeters, 5_000)
+        XCTAssertEqual(distance.soloGhostRace, true)
+
+        let timed = try XCTUnwrap(ATHLTHSoloGhostPacePolicy.transfer(
+            paceSeconds: 300, distanceMeters: nil, durationSeconds: 1_800))
+        XCTAssertEqual(timed.steps.count, 1)
+        XCTAssertEqual(timed.steps.first?.measure, .time)
+        XCTAssertEqual(timed.steps.first?.durationSeconds, 1_800)
+        XCTAssertEqual(timed.soloGhostRace, true)
+    }
+
     func testDistancePresetsAndOpenTransfer() throws {
         XCTAssertEqual(ATHLTHSoloGhostPacePolicy.presets.map(\.meters),
                        [1_000, 2_000, 5_000, 10_000, 21_097.5, 42_195])

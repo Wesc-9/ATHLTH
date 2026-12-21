@@ -20,6 +20,11 @@ struct ATHLTHSideMenuDeepLinkView: View {
         } else if destination == .community {
             ATHLTHCommunityV5View(onClose: { dismiss() })
                 .accessibilityIdentifier("athlth-side-menu-full-screen-destination")
+        } else if destination == .trainTogether {
+            NavigationStack {
+                TrainTogetherMarketplaceView(lobbyMode: true, onClose: { dismiss() })
+            }
+            .accessibilityIdentifier("athlth-side-menu-full-screen-destination")
         } else if destination == .arena {
             // The competition header owns its close control. Do not add
             // a second grey toolbar above its editorial header.
