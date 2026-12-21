@@ -28,10 +28,15 @@ REQUIRED = {
         r"struct RecoveryCoachView: View.*?\.frame\(maxWidth:\s*\.infinity,\s*alignment:\s*\.leading\)",
         r"struct RecoveryCoachView: View.*?\.frame\(maxWidth:\s*\.infinity,\s*maxHeight:\s*\.infinity\)",
     ),
+    # Strength now delegates its hero to the universal workout summary.
+    # Retain the scroll-width guard at the caller and enforce bounded,
+    # clipped aspect-fill artwork in the shared implementation itself.
     "ATHLTH/Social/HomeActivityStrengthDetailView.swift": (
-        r"GeometryReader\s*\{\s*viewport\s+in",
-        r"\.frame\(width:\s*viewport\.size\.width,\s*height:\s*(?:196|workoutHeroHeight)\)",
+        r"private var workoutHeroCard: some View\s*\{\s*ATHLTHWorkoutSummaryHero\(",
         r"\.containerRelativeFrame\(\.horizontal\)",
+    ),
+    "ATHLTH/Training/ATHLTHUniversalWorkoutSummary.swift": (
+        r"struct ATHLTHWorkoutSummaryHero: View.*?GeometryReader\s*\{\s*size\s+in.*?\.frame\(width:\s*size\.size\.width,\s*height:\s*size\.size\.height\)\s*\.clipped\(\)",
     ),
     # Community now has an image-free compact header and a standalone
     # club hub. Guard the actual viewport and all remaining artwork.
