@@ -297,7 +297,7 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
                 let size = app.descendants(matching: .any)["athlth-explore-route-preview-size"].firstMatch
                 XCTAssertTrue(size.waitForExistence(timeout: 15) && size.isHittable)
                 // Standard -> expanded -> compact -> standard. Only the
-                // handle owns the resize gesture, not the scroll content.
+                // header resize button owns the gesture, not the scroll content.
                 for _ in 0..<3 {
                     XCTAssertTrue(size.isHittable)
                     size.tap()
@@ -331,6 +331,26 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
                           "Route challenge destination failed on launch \(iteration)")
             XCTAssertEqual(app.state, .runningForeground)
             app.terminate()
+        }
+    }
+
+    @MainActor
+    func testExploreBrowsingControlsFollowTopAndBottomOrder() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--athlth-compatibility-preview", "--athlth-compatibility-tab=3"]
+        app.launch()
+        let filters = app.descendants(matching: .any)["athlth-explore-category-picker"].firstMatch
+        let dock = app.descendants(matching: .any)["athlth-explore-bottom-actions"].firstMatch
+        let search = app.buttons["athlth-explore-search"].firstMatch
+        XCTAssertTrue(filters.waitForExistence(timeout: 60))
+        XCTAssertTrue(dock.waitForExistence(timeout: 15))
+        XCTAssertTrue(search.waitForExistence(timeout: 15))
+        XCTAssertLessThan(filters.frame.midY, dock.frame.midY)
+        XCTAssertLessThan(dock.frame.midY, search.frame.midY)
+        let visibleSearch = app.buttons["athlth-explore-search-visible-area"].firstMatch
+        if visibleSearch.exists {
+            XCTAssertLessThan(filters.frame.midY, visibleSearch.frame.midY)
+            XCTAssertLessThan(visibleSearch.frame.midY, dock.frame.midY)
         }
     }
 

@@ -303,7 +303,7 @@ enum ATHLTHExploreRouteMapPolicy {
     /// Travel arrows are distinct from turn-only hints. Place the first arrow
     /// on the outgoing leg even if it is straight; sample by actual travelled
     /// distance rather than vertex count. Never imply a turn on a straight road.
-    static func travelCues(for points: [CLLocationCoordinate2D], maximum: Int = 14) -> [Cue] {
+    static func travelCues(for points: [CLLocationCoordinate2D], maximum: Int = 6) -> [Cue] {
         guard points.count >= 2, maximum > 0,
               points.allSatisfy(CLLocationCoordinate2DIsValid) else { return [] }
         let locations = points.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) }
@@ -314,9 +314,19 @@ enum ATHLTHExploreRouteMapPolicy {
         guard let total = cumulative.last, total.isFinite, total >= 12 else { return [] }
         func sample(_ meters: Double) -> (coordinate: CLLocationCoordinate2D, heading: Double)? {
             let target = min(total, max(0, meters))
-            guard let i = (1..<points.count).first(where: {
-                cumulative[$0] >= target && cumulative[$0] > cumulative[$0 - 1]
-            }) else { return nil }
+            // Binary-search travelled distance rather than walking every
+            // vertex once for every cue on a dense track.
+            var lower = 1, upper = cumulative.count - 1
+            while lower < upper {
+                let middle = (lower + upper) / 2
+                if cumulative[middle] < target { lower = middle + 1 }
+                else { upper = middle }
+            }
+            var i = lower
+            while i < cumulative.count && cumulative[i] <= cumulative[i - 1] {
+                i += 1
+            }
+            guard i < cumulative.count else { return nil }
             let a = points[i - 1], b = points[i]
             let fraction = (target - cumulative[i - 1]) / (cumulative[i] - cumulative[i - 1])
             let longitudeDelta = ((b.longitude - a.longitude + 540).truncatingRemainder(dividingBy: 360)) - 180
@@ -336,7 +346,7 @@ enum ATHLTHExploreRouteMapPolicy {
             accepted.append(Cue(id: id, coordinate: point.coordinate, bearingDegrees: point.heading))
         }
         // Keep the departure arrow even if the route retraces the same segment.
-        add(min(35, total * 0.22), id: -1, separation: 0)
+        add(min(8, total * 0.10), id: -1, separation: 0)
         // Detect turns on dense GPS tracks using distance-based bearings.
         var turns: [(meters: Double, change: Double)] = []
         let step = max(12, total / 1200)
@@ -352,7 +362,7 @@ enum ATHLTHExploreRouteMapPolicy {
             if accepted.count >= max(1, maximum * 2 / 3) { break }
             add(turn.meters + 12, id: 10000 + index, separation: 55)
         }
-        let spacing = max(90, total / Double(max(2, maximum - 2)))
+        let spacing = max(100, total / Double(max(2, maximum - 1)))
         for (index, meters) in stride(from: spacing, to: max(spacing, total - 30), by: spacing).enumerated() {
             add(meters, id: 20000 + index, separation: 55)
         }
@@ -364,7 +374,8 @@ enum ATHLTHExploreRouteMapPolicy {
         to b: CLLocationCoordinate2D
     ) -> Double {
         let midLatitude = (a.latitude + b.latitude) * .pi / 360
-        let east = (b.longitude - a.longitude) * cos(midLatitude)
+        let longitudeDelta = ((b.longitude - a.longitude + 540).truncatingRemainder(dividingBy: 360)) - 180
+        let east = longitudeDelta * cos(midLatitude)
         let north = b.latitude - a.latitude
         return atan2(east, north) * 180 / .pi
     }

@@ -126,11 +126,38 @@ final class ATHLTHExploreRoutePolicyTests: XCTestCase {
         XCTAssertEqual(geometry.reverse.count, geometry.forward.count)
         XCTAssertEqual(geometry.forward.first?.latitude, points.first?.latitude)
         XCTAssertEqual(geometry.reverse.first?.latitude, points.last?.latitude)
-        XCTAssertLessThanOrEqual(geometry.forwardCues.count, 14)
-        XCTAssertLessThanOrEqual(geometry.reverseCues.count, 14)
+        XCTAssertLessThanOrEqual(geometry.forwardCues.count, 6)
+        XCTAssertLessThanOrEqual(geometry.paintedForward.count, geometry.forward.count * 3)
+        XCTAssertEqual(geometry.paintedForward.first?.latitude, points.first?.latitude)
+        XCTAssertEqual(geometry.paintedReverse.first?.latitude, points.last?.latitude)
+        XCTAssertLessThanOrEqual(geometry.reverseCues.count, 6)
         XCTAssertEqual(geometry.forwardCues.first?.id, -1)
         XCTAssertEqual(geometry.reverseCues.first?.id, -1)
         XCTAssertEqual(route.coordinates.count, 2000)
+    }
+
+    func testPaintRoundingPreservesEndpointsAndBoundsCornerCut() {
+        let source = [
+            CLLocationCoordinate2D(latitude: 63.43, longitude: 10.39),
+            CLLocationCoordinate2D(latitude: 63.431, longitude: 10.39),
+            CLLocationCoordinate2D(latitude: 63.431, longitude: 10.392)
+        ]
+        let painted = ATHLTHExploreRoutePolicy.roundedPaintPoints(source)
+        XCTAssertEqual(painted.count, 5)
+        XCTAssertEqual(painted.first?.latitude, source.first?.latitude)
+        XCTAssertEqual(painted.last?.longitude, source.last?.longitude)
+        let corner = MKMapPoint(source[1])
+        XCTAssertTrue(painted[1...3].allSatisfy { MKMapPoint($0).distance(to: corner) <= 10.1 })
+        XCTAssertTrue(painted.allSatisfy(CLLocationCoordinate2DIsValid))
+        XCTAssertEqual(source.count, 3)
+    }
+
+    func testPaintRoundingDoesNotRoundStraightLinesOrHairpins() {
+        let a = CLLocationCoordinate2D(latitude: 63.43, longitude: 10.39)
+        let b = CLLocationCoordinate2D(latitude: 63.431, longitude: 10.39)
+        let c = CLLocationCoordinate2D(latitude: 63.432, longitude: 10.39)
+        XCTAssertEqual(ATHLTHExploreRoutePolicy.roundedPaintPoints([a, b, c]).count, 3)
+        XCTAssertEqual(ATHLTHExploreRoutePolicy.roundedPaintPoints([a, b, a]).count, 3)
     }
 
     func testFastPreviewAndBackgroundUpgradePreserveEndpoints() async {

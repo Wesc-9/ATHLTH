@@ -156,6 +156,7 @@ private struct AroundYouRouteItem: Identifiable {
     let trainingRoute: TrainingRoute
     let centerCoordinate: CLLocationCoordinate2D?
     let renderCoordinates: [CLLocationCoordinate2D]
+    let paintCoordinates: [CLLocationCoordinate2D]
     let renderBounds: (south: Double, north: Double, west: Double, east: Double)?
     var browseKind: ATHLTHExploreRouteMapPolicy.BrowseKind {
         .resolve(isMine: isMine, isSaved: isSaved, isPublicTrail: isPublicTrail)
@@ -188,6 +189,7 @@ private struct AroundYouRouteItem: Identifiable {
         if coordinates.isEmpty {
             centerCoordinate = nil
             renderCoordinates = []
+            paintCoordinates = []
             renderBounds = nil
             return
         }
@@ -211,6 +213,7 @@ private struct AroundYouRouteItem: Identifiable {
             coordinates.map(\.coordinate),
             maximum: 160
         )
+        paintCoordinates = ATHLTHExploreRoutePolicy.roundedPaintPoints(renderCoordinates)
         // The centroid of a loop may fall in the water or beside another
         // trail. Its exact-ID route pin must sit on the route actually drawn.
         centerCoordinate = renderCoordinates.min(by: { lhs, rhs in
@@ -477,6 +480,8 @@ struct ExploreSelectedGeometry {
     let routeID: UUID
     let forward: [CLLocationCoordinate2D]
     let reverse: [CLLocationCoordinate2D]
+    let paintedForward: [CLLocationCoordinate2D]
+    let paintedReverse: [CLLocationCoordinate2D]
     let forwardCues: [ATHLTHExploreRouteMapPolicy.Cue]
     let reverseCues: [ATHLTHExploreRouteMapPolicy.Cue]
 
@@ -486,8 +491,11 @@ struct ExploreSelectedGeometry {
         let points = prepared ?? ATHLTHExploreRoutePolicy.displayPoints(ordered, maximum: 600)
         forward = points
         reverse = Array(points.reversed())
-        forwardCues = ATHLTHExploreRouteMapPolicy.travelCues(for: points)
-        reverseCues = ATHLTHExploreRouteMapPolicy.travelCues(for: Array(points.reversed()))
+        let painted = ATHLTHExploreRoutePolicy.roundedPaintPoints(points, maximumCornerMeters: 10)
+        paintedForward = painted
+        paintedReverse = Array(painted.reversed())
+        forwardCues = ATHLTHExploreRouteMapPolicy.travelCues(for: painted, maximum: 6)
+        reverseCues = ATHLTHExploreRouteMapPolicy.travelCues(for: Array(painted.reversed()), maximum: 6)
     }
 }
 
@@ -589,8 +597,6 @@ struct AroundYouExploreView: View {
     @State private var hasCenteredOnUser = false
     @State private var selectedRoute: TrainingRoute?
     @State private var routePreviewLevel: ExploreRoutePreviewLevel = .standard
-    @State private var routeLineMode: ExploreRouteLineMode = .standard
-    @State private var routeGradeMemo = ExploreRouteRevisionMemo<[ExploreRouteGradeSegment]>()
     @State private var routeContext: TrainingRoute?
     @State private var showMapSearch = false
     @State private var selectedRouteIsOverview = false
@@ -937,7 +943,7 @@ struct AroundYouExploreView: View {
                             }
                         } else {
                             browseRouteMapContent(browseRoutes, layout: routeLayout)
-                            selectedRouteMapContent
+                            selectedRouteMapContent(using: proxy)
                         }
                     }
 
@@ -1123,20 +1129,20 @@ struct AroundYouExploreView: View {
                            value: selectedPublicWorkout?.id)
             }
 
-            // Studio retains its wide-map search alignment. On iPhone
-            // the browsing controls live together above the bottom dock.
+            // Categories stay in the safe-area top overlay; area search
+            // appears directly below them only when the viewport needs it.
             if ATHLTHExploreRouteMapPolicy.showsBrowseControls(
                 hasRoute: selectedRoute != nil,
                 hasEvent: selectedEvent != nil,
                 hasPublicWorkout: selectedPublicWorkout != nil
             ) {
-                if embeddedInStudio {
-                    exploreFloatingControls
-                        .frame(maxWidth: ATHLTHExploreStudioLayoutPolicy.controlsWidth(width: studioMapWidth) ?? .infinity)
-                        .padding(.trailing, !studioWideMap ? 44 : 0)
-                        .padding(.top, 10)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                }
+                exploreFloatingControls
+                    .frame(maxWidth: embeddedInStudio
+                        ? (ATHLTHExploreStudioLayoutPolicy.controlsWidth(width: studioMapWidth) ?? 460)
+                        : 460)
+                    .padding(.trailing, embeddedInStudio && !studioWideMap ? 44 : 0)
+                    .padding(.top, 8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 exploreMapQuickActions
                     .frame(
                         maxWidth: .infinity,
@@ -1147,13 +1153,10 @@ struct AroundYouExploreView: View {
                     .padding(.bottom, embeddedInStudio ? 0 : 72)
 
                 VStack(spacing: 6) {
-                    if !embeddedInStudio {
-                        exploreVisibleAreaControl
-                        exploreTrailStatusOverlay
-                        exploreCategoryPicker
-                        exploreSearchRow
-                    }
                     exploreActionDock
+                        .frame(maxWidth: 420)
+                        .padding(.horizontal, 8)
+                    exploreSearchRow
                 }
                 .frame(maxWidth: 460)
                 .padding(.horizontal, 14)
@@ -1307,7 +1310,6 @@ struct AroundYouExploreView: View {
             routeCatalogRevision &+= 1
             showMapSearch = false
             routeContext = nil
-            routeGradeMemo.clear()
             selectedRoute = nil
             selectedGeometry = nil
             routeCardMemo.clear()
@@ -1612,7 +1614,6 @@ struct AroundYouExploreView: View {
 
     private var exploreFloatingControls: some View {
         VStack(spacing: 8) {
-            exploreSearchRow
             exploreCategoryPicker
             exploreVisibleAreaControl
             exploreTrailStatusOverlay
@@ -1668,6 +1669,7 @@ struct AroundYouExploreView: View {
         .padding(3)
         .background(.regularMaterial, in: Capsule())
         .accessibilityLabel(ATHLTHLocalization.choose(english: "Map filters", norwegian: "Kartfiltre"))
+        .accessibilityIdentifier("athlth-explore-category-picker")
     }
 
     @ViewBuilder
@@ -1718,7 +1720,7 @@ struct AroundYouExploreView: View {
             }
             .buttonStyle(.plain)
             .disabled(isSearchingVisibleArea)
-        }
+            .accessibilityIdentifier("athlth-explore-search-visible-area")        }
     }
 
     private var exploreMapQuickActions: some View {
@@ -2068,7 +2070,7 @@ struct AroundYouExploreView: View {
         ForEach(routes.filter { $0.id != selectedRoute?.id }) { route in
             let dimmed = selectedRoute != nil
             let kind = route.browseKind
-            MapPolyline(coordinates: route.renderCoordinates)
+            MapPolyline(coordinates: route.paintCoordinates)
                 .stroke(dimmed ? Color.secondary.opacity(0.20) : kind.browseColor,
                     style: StrokeStyle(lineWidth: backgroundRouteWidth(dimmed ? 2 : kind.browseLineWidth),
                                        lineCap: .round, lineJoin: .round))
@@ -2091,27 +2093,20 @@ struct AroundYouExploreView: View {
     // A dedicated overlay, independent of the background route ForEach.
     // Explicitly place both strokes above map labels and all ordinary routes.
     @MapContentBuilder
-    private var selectedRouteMapContent: some MapContent {
+    private func selectedRouteMapContent(using proxy: MapProxy) -> some MapContent {
         if selectedRoute != nil {
-            let points = selectedDisplayCoordinates
+            let points = selectedPaintCoordinates
             if let start = points.first, let finish = points.last, points.count >= 2 {
                 MapPolyline(coordinates: points)
                     .stroke(Color.white.opacity(0.94), style: StrokeStyle(
-                        lineWidth: 10, lineCap: .round, lineJoin: .round
+                        lineWidth: 8, lineCap: .round, lineJoin: .round
                     ))
                     .mapOverlayLevel(level: .aboveLabels)
                 MapPolyline(coordinates: points)
                     .stroke(selectedRouteLineColor, style: StrokeStyle(
-                        lineWidth: 6.5, lineCap: .round, lineJoin: .round
+                        lineWidth: 5.2, lineCap: .round, lineJoin: .round
                     ))
                     .mapOverlayLevel(level: .aboveLabels)
-                if routeLineMode == .grade {
-                    ForEach(selectedGradeSegments) { segment in
-                        MapPolyline(coordinates: segment.points)
-                            .stroke(segment.color, style: StrokeStyle(lineWidth: 6.5, lineCap: .round, lineJoin: .round))
-                            .mapOverlayLevel(level: .aboveLabels)
-                    }
-                }
             let loop = CLLocation(
                 latitude: start.latitude,
                 longitude: start.longitude
@@ -2126,7 +2121,7 @@ struct AroundYouExploreView: View {
                     if let departure = selectedDirectionCues.first {
                         Image(systemName: "arrow.up")
                             .font(.system(size: 12, weight: .heavy))
-                            .rotationEffect(.degrees(departure.bearingDegrees - (lastObservedMapCamera?.heading ?? 0)))
+                            .rotationEffect(.degrees(cueRotation(departure, using: proxy)))
                     } else {
                         Image(systemName: loop ? "flag.checkered" : "circle.fill")
                             .font(.system(size: 9, weight: .bold))
@@ -2172,17 +2167,16 @@ struct AroundYouExploreView: View {
                 .annotationTitles(.hidden)
             }
 
-            ForEach(visibleDirectionCues) { cue in
+            ForEach(visibleDirectionCues(using: proxy, start: start, finish: finish)) { cue in
                 Annotation(cue.id == -1 ? "Løp denne veien først" : "Retning",
                            coordinate: cue.coordinate, anchor: .center) {
-                    Image(systemName: "chevron.up")
-                        .font(.system(size: cue.id == -1 ? 15 : 12, weight: .heavy))
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(.white)
-                        .rotationEffect(.degrees(cue.bearingDegrees - (lastObservedMapCamera?.heading ?? 0)))
-                        .frame(width: cue.id == -1 ? 26 : 20, height: cue.id == -1 ? 26 : 20)
-                        .background(Color(red: 0.48, green: 0.31, blue: 0.12), in: Circle())
-                        .overlay { Circle().stroke(.white, lineWidth: cue.id == -1 ? 2 : 1.5) }
-                        .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+                        .rotationEffect(.degrees(cueRotation(cue, using: proxy)))
+                        .frame(width: 18, height: 18)
+                        .background(selectedRouteLineColor, in: Circle())
+                        .overlay { Circle().strokeBorder(.white.opacity(0.95), lineWidth: 1) }
                         .accessibilityLabel(cue.id == -1 ? "Startretning" : "Retning langs valgt rute")
                         .allowsHitTesting(false)
                 }
@@ -2192,14 +2186,15 @@ struct AroundYouExploreView: View {
         }
     }
 
-    private var selectedDisplayCoordinates: [CLLocationCoordinate2D] {
+    private var selectedPaintCoordinates: [CLLocationCoordinate2D] {
         guard let route = selectedRoute else { return [] }
         if let selectedGeometry, selectedGeometry.routeID == route.id,
            ATHLTHExploreRoutePolicy.hasVisibleGeometry(selectedGeometry.forward) {
-            return reverseSelectedRoute ? selectedGeometry.reverse : selectedGeometry.forward
+            return reverseSelectedRoute ? selectedGeometry.paintedReverse : selectedGeometry.paintedForward
         }
         let fallback = ATHLTHExploreRoutePolicy.quickDisplayPoints(route.coordinates.sorted { $0.sequence < $1.sequence }.map(\.coordinate), maximum: 160)
-        return reverseSelectedRoute ? Array(fallback.reversed()) : fallback
+        let paint = ATHLTHExploreRoutePolicy.roundedPaintPoints(fallback)
+        return reverseSelectedRoute ? Array(paint.reversed()) : paint
     }
 
     private var selectedDirectionCues: [ATHLTHExploreRouteMapPolicy.Cue] {
@@ -2208,36 +2203,52 @@ struct AroundYouExploreView: View {
         return reverseSelectedRoute ? selectedGeometry.reverseCues : selectedGeometry.forwardCues
     }
 
-    private var visibleDirectionCues: [ATHLTHExploreRouteMapPolicy.Cue] {
-        let cues = selectedDirectionCues
-        guard let camera = lastObservedMapCamera, studioMapHeight > 0 else { return cues }
-        let spacing = max(25, camera.distance / Double(studioMapHeight) * 48)
-        var retained: [ATHLTHExploreRouteMapPolicy.Cue] = []
-        for cue in cues {
-            let location = CLLocation(latitude: cue.coordinate.latitude, longitude: cue.coordinate.longitude)
-            if cue.id == -1 || !retained.contains(where: {
-                location.distance(from: CLLocation(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude)) < spacing
-            }) { retained.append(cue) }
+    private func visibleDirectionCues(
+        using proxy: MapProxy,
+        start: CLLocationCoordinate2D,
+        finish: CLLocationCoordinate2D
+    ) -> [ATHLTHExploreRouteMapPolicy.Cue] {
+        // Project into the same viewport as the annotations. Never stack
+        // arrows on the start/finish badges or on other arrows at this zoom.
+        var occupied = [start, finish].compactMap { proxy.convert($0, to: .local) }
+        let viewport = CGRect(x: 0, y: 0, width: studioMapWidth, height: studioMapHeight).insetBy(dx: -16, dy: -16)
+        var result: [ATHLTHExploreRouteMapPolicy.Cue] = []
+        for cue in selectedDirectionCues {
+            guard result.count < 5,
+                  let point = proxy.convert(cue.coordinate, to: .local),
+                  point.x.isFinite, point.y.isFinite,
+                  (studioMapWidth <= 0 || studioMapHeight <= 0 || viewport.contains(point)),
+                  !occupied.contains(where: { hypot($0.x - point.x, $0.y - point.y) < 46 })
+            else { continue }
+            occupied.append(point)
+            result.append(cue)
         }
-        return retained
+        return result
+    }
+
+    private func cueRotation(_ cue: ATHLTHExploreRouteMapPolicy.Cue, using proxy: MapProxy) -> Double {
+        // Use the projected tangent so arrows remain aligned in a rotated or
+        // tilted map, rather than appearing to point across the street.
+        let radians = cue.bearingDegrees * .pi / 180
+        let latitude = cue.coordinate.latitude
+        let ahead = CLLocationCoordinate2D(
+            latitude: latitude + cos(radians) * 0.00012,
+            longitude: cue.coordinate.longitude + sin(radians) * 0.00012 /
+                max(0.05, abs(cos(latitude * .pi / 180)))
+        )
+        if CLLocationCoordinate2DIsValid(ahead),
+           let origin = proxy.convert(cue.coordinate, to: .local),
+           let target = proxy.convert(ahead, to: .local) {
+            let dx = Double(target.x - origin.x), dy = Double(target.y - origin.y)
+            if dx.isFinite, dy.isFinite, hypot(dx, dy) > 0.1 {
+                return atan2(dx, -dy) * 180 / .pi
+            }
+        }
+        return cue.bearingDegrees - (lastObservedMapCamera?.heading ?? 0)
     }
 
     private var selectedRouteLineColor: Color {
-        switch routeLineMode {
-        case .standard: Color(red: 0.64, green: 0.43, blue: 0.19)
-        case .grade: Color.gray
-        case .surface:
-            if let route = selectedRoute, let surface = ExploreRouteMapStylePolicy.dominantSurface(route) {
-                surface.color
-            } else { Color.gray }
-        }
-    }
-
-    private var selectedGradeSegments: [ExploreRouteGradeSegment] {
-        guard let route = selectedRoute else { return [] }
-        return routeGradeMemo.value(for: "\(route.id)|\(routeCardRevision)|\(reverseSelectedRoute)") {
-            ExploreRouteMapStylePolicy.gradeSegments(route, reversed: reverseSelectedRoute)
-        }
+        Color(red: 0.64, green: 0.43, blue: 0.19)
     }
 
     private func scheduleSelectedRoute(_ route: TrainingRoute) {
@@ -2274,7 +2285,7 @@ struct AroundYouExploreView: View {
     ) {
         selectedEvent = nil
         selectedPublicWorkout = nil
-        if selectedRoute?.id != route.id { routePreviewLevel = .standard; routeLineMode = .standard }
+        if selectedRoute?.id != route.id { routePreviewLevel = .standard }
         routeFocusRequest = UUID()
         routeCardRevision = UUID()
         selectedRouteIsOverview = !fullyLoaded &&
@@ -2430,7 +2441,6 @@ struct AroundYouExploreView: View {
             alignment: .leading,
             spacing: 7
         ) {
-            ExploreRoutePreviewSizeControl(level: $routePreviewLevel)
             AnyView(HStack(
                 alignment: .top,
                 spacing: 10
@@ -2480,7 +2490,8 @@ struct AroundYouExploreView: View {
 
                 Spacer()
 
-                HStack(spacing: 7) {
+                HStack(spacing: 4) {
+                    ExploreRoutePreviewSizeControl(level: $routePreviewLevel)
                     if route.ownerID !=
                         session.profile.userID {
                         Button {
@@ -2580,8 +2591,6 @@ struct AroundYouExploreView: View {
             })
 
             if routePreviewLevel != .compact {
-            ExploreRouteMapStyleControl(mode: $routeLineMode, route: route,
-                hasGrade: routeLineMode == .grade && !selectedGradeSegments.isEmpty)
             AnyView(VStack(alignment: .leading, spacing: 8) {
                 // Distinct walking/running times, never the one ambiguous
                 // expectedTravelTimeSeconds from the old map card.
@@ -4737,18 +4746,6 @@ private struct ExploreRouteConditionsView: View {
     }
 }
 
-private enum ExploreRouteLineMode: String, CaseIterable, Identifiable {
-    case standard, grade, surface
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .standard: ATHLTHLocalization.choose(english: "Standard", norwegian: "Standard")
-        case .grade: ATHLTHLocalization.choose(english: "Gradient", norwegian: "Stigning")
-        case .surface: ATHLTHLocalization.choose(english: "Surface", norwegian: "Underlag")
-        }
-    }
-}
-
 struct ExploreRouteGradeSegment: Identifiable {
     let id: Int
     let points: [CLLocationCoordinate2D]
@@ -4814,32 +4811,6 @@ enum ExploreRouteMapStylePolicy {
     }
 }
 
-private struct ExploreRouteMapStyleControl: View {
-    @Binding var mode: ExploreRouteLineMode
-    let route: TrainingRoute
-    let hasGrade: Bool
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Picker(ATHLTHLocalization.choose(english: "Route colors", norwegian: "Rutefarger"), selection: $mode) {
-                ForEach(ExploreRouteLineMode.allCases) { option in Text(option.title).tag(option) }
-            }.pickerStyle(.segmented)
-            if mode == .grade {
-                Text(hasGrade ? "Gull: flat · Oransje/rød: opp · Blå: ned · Grå: ukjent" : "Ingen tilstrekkelige høydedata for stigningsfarger.")
-                    .font(.caption2).foregroundStyle(.secondary)
-            } else if mode == .surface {
-                if let surface = ExploreRouteMapStylePolicy.dominantSurface(route) {
-                    Text("Dominerende underlag: \(surface.name) · \(surface.percent) %. Gjelder hele ruten.")
-                        .font(.caption2).foregroundStyle(.secondary)
-                } else {
-                    Text("Blandet eller ukjent underlag. Ingen data per delstrekning.")
-                        .font(.caption2).foregroundStyle(.secondary)
-                }
-            }
-        }
-    }
-}
-
-
 /// One lightweight action surface, separate from MapKit's camera controls.
 /// Uses the existing discovery/list/editor destinations instead of creating
 /// another route library or initiating additional searches.
@@ -4863,7 +4834,7 @@ private struct ExploreBottomActionDock: View {
                     .frame(maxWidth: .infinity)
             }
         }
-        .padding(4)
+        .padding(3)
         .background(ATHLTHTheme.card.opacity(0.97), in: RoundedRectangle(cornerRadius: 23))
         .overlay {
             RoundedRectangle(cornerRadius: 23)
@@ -5140,9 +5111,12 @@ private struct ExploreRoutePreviewSizeControl: View {
         Button {
             change(by: level == .expanded ? -2 : 1)
         } label: {
-            Capsule().fill(Color.secondary.opacity(0.48))
-                .frame(width: 34, height: 4)
-                .frame(maxWidth: .infinity, minHeight: 44)
+            Image(systemName: level == .expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(ATHLTHTheme.mutedText)
+                .frame(width: 30, height: 30)
+                .background(Color.primary.opacity(0.055), in: Circle())
+                .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -5185,10 +5159,10 @@ private extension ATHLTHExploreRouteMapPolicy.BrowseKind {
 
     var browseLineWidth: CGFloat {
         switch self {
-        case .owned: 4.2
-        case .saved: 3.8
-        case .community: 2.8
-        case .publicTrail: 2.4
+        case .owned: 3.8
+        case .saved: 3.4
+        case .community: 2.6
+        case .publicTrail: 2.2
         }
     }
 

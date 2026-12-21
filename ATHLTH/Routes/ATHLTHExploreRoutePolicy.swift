@@ -92,6 +92,47 @@ enum ATHLTHExploreRoutePolicy {
         return best.map { valid[$0] }
     }
 
+    /// Round only the painted line. Keep the original display/hit-test sample,
+    /// the exact endpoints and the stored track unchanged. A short quadratic
+    /// curve stays within a few metres of the original corner; hairpins and
+    /// very short segments retain their exact shape.
+    static func roundedPaintPoints(
+        _ points: [CLLocationCoordinate2D],
+        maximumCornerMeters: Double = 10
+    ) -> [CLLocationCoordinate2D] {
+        guard points.count >= 3, maximumCornerMeters.isFinite, maximumCornerMeters > 0,
+              points.allSatisfy(CLLocationCoordinate2DIsValid) else { return points }
+        var result: [CLLocationCoordinate2D] = [points[0]]
+        result.reserveCapacity(points.count * 3)
+        for index in 1..<(points.count - 1) {
+            let a = MKMapPoint(points[index - 1])
+            let b = MKMapPoint(points[index])
+            let c = MKMapPoint(points[index + 1])
+            let dx = b.x - a.x, dy = b.y - a.y
+            let ex = c.x - b.x, ey = c.y - b.y
+            let incoming = hypot(dx, dy), outgoing = hypot(ex, ey)
+            let before = a.distance(to: b), after = b.distance(to: c)
+            guard abs(dx) < MKMapRect.world.size.width / 2,
+                  abs(ex) < MKMapRect.world.size.width / 2,
+                  incoming > 0, outgoing > 0, before >= 4, after >= 4 else {
+                result.append(points[index]); continue
+            }
+            let cosine = (dx * ex + dy * ey) / (incoming * outgoing)
+            // Straight segments do not need more vertices. Keep switchbacks.
+            guard cosine < 0.96, cosine > -0.85 else {
+                result.append(points[index]); continue
+            }
+            let cut = min(maximumCornerMeters, min(before, after) * 0.20)
+            let entry = MKMapPoint(x: b.x - dx * cut / before, y: b.y - dy * cut / before)
+            let exit = MKMapPoint(x: b.x + ex * cut / after, y: b.y + ey * cut / after)
+            let middle = MKMapPoint(x: (entry.x + 2 * b.x + exit.x) / 4,
+                                    y: (entry.y + 2 * b.y + exit.y) / 4)
+            result.append(contentsOf: [entry.coordinate, middle.coordinate, exit.coordinate])
+        }
+        result.append(points[points.count - 1])
+        return result
+    }
+
     /// A closed loop reduced to identical endpoints cannot be painted.
     /// Do not replace a visible preview with a degenerate async result.
     static func hasVisibleGeometry(_ points: [CLLocationCoordinate2D]) -> Bool {

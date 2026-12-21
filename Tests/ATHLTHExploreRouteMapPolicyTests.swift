@@ -230,7 +230,7 @@ final class ATHLTHExploreRouteMapPolicyTests: XCTestCase {
         let arrows = ATHLTHExploreRouteMapPolicy.travelCues(for: a + b + c + d)
         XCTAssertEqual(arrows.first?.id, -1)
         XCTAssertTrue(arrows.contains { $0.id >= 10000 && $0.id < 20000 })
-        XCTAssertLessThanOrEqual(arrows.count, 14)
+        XCTAssertLessThanOrEqual(arrows.count, 6)
     }
 
     func testWalkAndRunEstimatesAreDifferentWithoutInventingARecordedTime() {
