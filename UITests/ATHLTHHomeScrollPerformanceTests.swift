@@ -11,10 +11,14 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
         app.launchArguments = ["--athlth-compatibility-preview", "--athlth-compatibility-tab=3"]
         app.launch()
         let search = app.buttons["athlth-explore-search"].firstMatch
-        let discover = app.buttons["athlth-explore-discover-route"].firstMatch
+        let discover = app.buttons.matching(NSPredicate(
+            format: "identifier == %@ OR label == %@ OR label == %@",
+            "athlth-explore-discover-route", "Discover a route", "Oppdag rute"
+        )).firstMatch
         continueAfterFailure = false
-        XCTAssertTrue(search.waitForExistence(timeout: 60))
-        XCTAssertTrue(discover.waitForExistence(timeout: 15))
+        XCTAssertTrue(search.waitForExistence(timeout: 60), "Map search must be exposed")
+        XCTAssertTrue(discover.waitForExistence(timeout: 15),
+                      "The discover-route button must remain independently accessible")
         XCTAssertTrue(search.isHittable && discover.isHittable)
         XCTAssertLessThanOrEqual(discover.frame.maxY, search.frame.minY + 2)
         XCTAssertGreaterThanOrEqual(search.frame.height, 44)

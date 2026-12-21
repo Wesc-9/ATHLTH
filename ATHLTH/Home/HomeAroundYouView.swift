@@ -4842,6 +4842,10 @@ private struct ExploreBottomActionDock: View {
                 .allowsHitTesting(false)
         }
         .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
+        // Keep the dock's identifier on its own accessibility container.
+        // Without this boundary SwiftUI can expose the parent identifier on
+        // its buttons instead of their individual identifiers.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("athlth-explore-bottom-actions")
     }
 
