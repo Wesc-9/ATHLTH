@@ -1927,6 +1927,7 @@ struct PersonalHealthProfileView: View {
     @State private var showingProfileSyncRevoke = false
     @State private var showingProfileSyncConflict = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var session: AppSessionStore
     // The app injects this same shared manager. Profile editing only needs
     // its narrow authorization flag, not every workout/recovery publication.
@@ -2024,6 +2025,7 @@ struct PersonalHealthProfileView: View {
         }
         .sheet(item: $editingField, onDismiss: { loadFromSession() }) { field in
             healthEditor(for: field)
+                .presentationDetents(field == .maximumHeartRate ? [.large] : [.medium, .large])
                 .alert(ATHLTHLocalization.choose(english: "Could not save", norwegian: "Kunne ikke lagre"),
                     isPresented: $showingHealthProfileSaveError) {
                     Button("OK", role: .cancel) {}
@@ -2585,7 +2587,6 @@ struct PersonalHealthProfileView: View {
                     .fontWeight(.semibold)
                 }
             }
-            .presentationDetents([.medium, .large])
             .task {
                 guard field == .maximumHeartRate else { return }
                 await refreshWorkoutHeartRatePeaks()
@@ -2605,7 +2606,10 @@ struct PersonalHealthProfileView: View {
             .tracking(1.3)
             .foregroundStyle(ATHLTHTheme.mutedText)
 
-            HStack(alignment: .top, spacing: 10) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+            layout {
                 estimatedHeartRateSourceCard
                 recentWorkoutHeartRateSourceCard
             }
@@ -2681,9 +2685,7 @@ struct PersonalHealthProfileView: View {
                         english: "Use estimate", norwegian: "Bruk estimat"
                     ))
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(estimate == nil
-                        ? ATHLTHTheme.mutedText
-                        : ATHLTHTheme.primaryText)
+                    .foregroundStyle(Color.white)
                     .frame(maxWidth: .infinity, minHeight: 40)
                     .background(
                         ATHLTHTheme.premiumGold,
@@ -2799,9 +2801,7 @@ struct PersonalHealthProfileView: View {
                         english: "Use & update", norwegian: "Bruk · auto"
                     ))
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(best == nil
-                        ? ATHLTHTheme.mutedText
-                        : ATHLTHTheme.primaryText)
+                    .foregroundStyle(Color.white)
                     .frame(maxWidth: .infinity, minHeight: 40)
                     .background(
                         ATHLTHTheme.premiumGold,

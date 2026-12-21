@@ -151,3 +151,34 @@ struct ATHLTHBodyMeasurement: Codable, Equatable, Identifiable {
     var date: Date
     var lastSavedAt: Date? = nil
 }
+
+/// Bounded chart-only projection. The full dated history remains intact.
+/// Each chronological bucket keeps its minimum and maximum, so a small chart
+/// cannot hide an extreme measurement merely because it falls between samples.
+enum ATHLTHBodyMeasurementChartProjection {
+    static func sample(_ readings: [ATHLTHBodyMeasurement], limit: Int = 200) -> [ATHLTHBodyMeasurement] {
+        guard limit > 0, !readings.isEmpty else { return [] }
+        guard readings.count > limit else { return readings }
+        guard limit > 1 else { return Array(readings.suffix(1)) }
+        let first = readings[0], last = readings[readings.count - 1]
+        guard limit > 3 else { return [first, last] }
+        let interiorCount = readings.count - 2
+        let bucketCount = min(interiorCount, (limit - 2) / 2)
+        var result = [first]
+        result.reserveCapacity(limit)
+        for bucket in 0..<bucketCount {
+            let lower = 1 + interiorCount * bucket / bucketCount
+            let upper = 1 + interiorCount * (bucket + 1) / bucketCount
+            guard lower < upper else { continue }
+            var low = lower, high = lower
+            for index in lower..<upper {
+                if readings[index].value < readings[low].value { low = index }
+                if readings[index].value > readings[high].value { high = index }
+            }
+            result.append(readings[min(low, high)])
+            if low != high { result.append(readings[max(low, high)]) }
+        }
+        result.append(last)
+        return result
+    }
+}
