@@ -101,9 +101,11 @@ on:
       - .github/testflight-trigger
 
 concurrency:
-  # Independent release trains must not cancel one another's authorized upload.
+  # Serialize TestFlight uploads per release branch, while retaining queued attempts.
   group: athlth-testflight-${{ github.ref }}
-  # Never cancel an authorized release mid-signing/upload because another trigger arrived.
+  # Keep up to 100 pending attempts instead of silently replacing the previous pending run.
+  # queue: max requires cancel-in-progress to remain false.
+  queue: max
   cancel-in-progress: false
 
 permissions:
