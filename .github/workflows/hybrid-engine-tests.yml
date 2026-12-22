@@ -256,7 +256,8 @@ on:
 
 concurrency:
   group: athlth-train-hybrid-tests-${{ github.ref }}
-  cancel-in-progress: true
+  # Do not cancel required release evidence when another validation trigger lands.
+  cancel-in-progress: false
 
 permissions:
   contents: read
