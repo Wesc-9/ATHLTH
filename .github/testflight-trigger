@@ -525,3 +525,4 @@ ATHLTH 3.3.6 build 173 — user-requested TestFlight attempt on release/v3.3.6; 
 ATHLTH 3.3.6 build 173 — activate release validation and authorized TestFlight workflow after pipeline trigger repair.
 ATHLTH 3.3.6 build 173 — final trigger after aligning release HEAD and CI evidence.
 ATHLTH 3.3.6 one-time internal-only TestFlight authorization. Build 173. Full acceptance suite is not asserted passed.
+ATHLTH 3.3.6 build 173 — retry after App Groups provisioning assignment; internal TestFlight only; run standard release checks, validate signed iPhone/Watch/Widget archive and upload only after all gates pass.
