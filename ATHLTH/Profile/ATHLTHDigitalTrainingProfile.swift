@@ -20,11 +20,11 @@ enum ATHLTHDigitalTrainingProfile {
         }
         var compactTitle: String {
             switch self {
-            case .endurance: return tr("Endurance", "Uthold.")
+            case .endurance: return tr("Endur.", "Uthold.")
             case .speed: return tr("Speed", "Fart")
             case .strength: return tr("Strength", "Styrke")
             case .recovery: return tr("Recovery", "Restit.")
-            case .continuity: return tr("Consistency", "Kontin.")
+            case .continuity: return tr("Consist.", "Kontin.")
             case .balance: return tr("Variety", "Balanse")
             }
         }
@@ -256,7 +256,7 @@ struct ATHLTHDigitalTrainingProfileCard: View {
             detail
         } label: {
             if compact {
-                ATHLTHProfileTrainingRing(shares: snapshot.activityShares)
+                ATHLTHProfileTrainingRadarCard(metrics: snapshot.metrics)
             } else {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 4) {
@@ -425,6 +425,28 @@ private struct ATHLTHTrainingRadar: View {
     }
 }
 
+
+/// Own-profile card: the six-axis radar. Its metrics stay on this device's
+/// own profile; friends only receive the time-based ring below.
+private struct ATHLTHProfileTrainingRadarCard: View {
+    let metrics: [ATHLTHDigitalTrainingProfile.Metric]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(ATHLTHLocalization.choose(english: "Training profile", norwegian: "Treningsprofil"))
+                .font(.caption.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
+                .frame(minHeight: 31, alignment: .topLeading)
+            ATHLTHTrainingRadar(metrics: metrics, compact: true)
+                .frame(maxWidth: .infinity)
+                .frame(height: 165)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, minHeight: 232, alignment: .topLeading)
+        .athlthTrainPaper()
+        .foregroundStyle(ATHLTHPlanDesign.ink)
+    }
+}
 
 /// Compact, time-based profile ring. No fitness scores or health metrics.
 struct ATHLTHProfileTrainingRing: View {
