@@ -535,3 +535,4 @@ ATHLTH 3.3.6 build 173 — execute the one-time internal-only exception on this 
 ATHLTH 3.3.6 build 173 — re-authorized one-time internal-only TestFlight after workflow exception routing fix; run minimal privacy/storage checks, skip full acceptance suite, retain archive compilation, signing, App Groups and Apple validation. No public release.
 ATHLTH 3.3.6 build 173 — renewed one-time internal-only TestFlight authorization after user-cancelled queued run; run minimal privacy/storage checks, skip full acceptance suite, retain archive compilation, signing, App Groups and Apple validation. No public release.
 ATHLTH 3.3.6 build 173 — repair TestFlight pending-run queue; preserve one-time internal-only authorization and all archive/signing/App Groups/Apple validation safeguards.
+ATHLTH 3.3.6 build 173 — exact one-time internal TestFlight trigger after queue repair; first attempt only; keep archive, signing, App Groups and Apple validation.
