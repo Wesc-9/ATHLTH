@@ -84,7 +84,8 @@ on:
       - release/v3.3.2
       - release/v3.3.3
       - release/v3.3.4
-      - release/v3.3.4
+      - release/v3.3.5
+      - release/v3.3.6
     paths:
       - Tests/**
       - UITests/**
