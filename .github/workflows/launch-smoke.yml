@@ -108,7 +108,8 @@ on:
 
 concurrency:
   group: athlth-iphone-compatibility-${{ github.ref }}
-  cancel-in-progress: true
+  # Do not cancel required release evidence when another validation trigger lands.
+  cancel-in-progress: false
 
 permissions:
   contents: read
