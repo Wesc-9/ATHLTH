@@ -8488,6 +8488,7 @@ struct ATHLTHSwipeBackEnabler: UIViewControllerRepresentable {
 }
 
 struct ATHLTHProfileView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var profileRecords: ATHLTHProfileRecordSyncStore
@@ -9150,13 +9151,12 @@ struct ATHLTHProfileView: View {
             profileAchievements
         case .competitions: ATHLTHProfileCompetitionCard(userID: session.profile.userID)
         case .trainingProfile, .mostTrained, .clubs:
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 7) {
-                    profileTrainingColumns
-                }
-                VStack(spacing: 10) {
-                    profileTrainingColumns
-                }
+            // Equal columns. Stack only for accessibility text sizes: long
+            // titles must truncate, not push the cards onto separate rows.
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: 10) { profileTrainingColumns }
+            } else {
+                HStack(alignment: .top, spacing: 7) { profileTrainingColumns }
             }
         case .gear: gearSection
         case .pets: ATHLTHPetProfileSection()

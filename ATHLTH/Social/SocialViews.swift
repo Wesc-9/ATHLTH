@@ -1487,6 +1487,7 @@ private struct CommunitySharedWorkoutVisual: View {
 }
 
 struct FriendProfileView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var social: SocialStore
@@ -1574,9 +1575,12 @@ struct FriendProfileView: View {
                                 }
                             }
                             if shared.permits(.mostTrained) || (visitScope.isMutual && (shared.permits(.trainingProfile) || shared.permits(.clubs))) {
-                                ViewThatFits(in: .horizontal) {
-                                    HStack(alignment: .top, spacing: 7) { remoteTrainingColumns(profile, shared: shared) }
+                                // Equal columns. Stack only for accessibility text sizes: long
+                                // titles must truncate, not push the cards onto separate rows.
+                                if dynamicTypeSize.isAccessibilitySize {
                                     VStack(spacing: 10) { remoteTrainingColumns(profile, shared: shared) }
+                                } else {
+                                    HStack(alignment: .top, spacing: 7) { remoteTrainingColumns(profile, shared: shared) }
                                 }
                             }
                             if visitScope.isMutual {

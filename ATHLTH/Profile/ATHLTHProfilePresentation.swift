@@ -442,7 +442,7 @@ struct ATHLTHProfileCompactClubsCard: View {
                 Spacer(minLength: 0)
             }
             .padding(10)
-            .frame(maxWidth: .infinity, minHeight: 210, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 232, alignment: .topLeading)
             .athlthTrainPaper()
         }
         .buttonStyle(.plain)
@@ -605,7 +605,7 @@ struct ATHLTHProfileTopFiveCard: View {
             Spacer(minLength: 0)
         }
         .padding(9)
-        .frame(maxWidth: .infinity, minHeight: 210, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 232, alignment: .topLeading)
         .athlthTrainPaper()
         .foregroundStyle(ATHLTHPlanDesign.ink)
     }
