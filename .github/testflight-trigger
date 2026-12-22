@@ -537,3 +537,4 @@ ATHLTH 3.3.6 build 173 — renewed one-time internal-only TestFlight authorizati
 ATHLTH 3.3.6 build 173 — repair TestFlight pending-run queue; preserve one-time internal-only authorization and all archive/signing/App Groups/Apple validation safeguards.
 ATHLTH 3.3.6 build 173 — exact one-time internal TestFlight trigger after queue repair; first attempt only; keep archive, signing, App Groups and Apple validation.
 ATHLTH 3.3.6 build 173 — retry exact internal-only TestFlight after correcting queue authorization binding; no acceptance-test wait; retain archive, signing, App Groups and Apple validation.
+ATHLTH 3.3.6 build 173 — full same-commit release validation and internal TestFlight upload; require Build ATHLTH, backend regressions, Train/Hybrid XCTest, iPhone and iPad release smoke, signed archive, App Groups entitlement validation, Apple validation and confirmed upload. No acceptance-test bypass.
