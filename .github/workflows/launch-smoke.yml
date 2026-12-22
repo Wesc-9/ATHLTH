@@ -109,7 +109,7 @@ on:
 concurrency:
   group: athlth-iphone-compatibility-${{ github.ref }}
   # Do not cancel required release evidence when another validation trigger lands.
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/release/v3.3.6' }}
 
 permissions:
   contents: read
