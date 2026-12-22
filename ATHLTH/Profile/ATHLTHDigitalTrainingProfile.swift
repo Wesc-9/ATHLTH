@@ -242,114 +242,6 @@ enum ATHLTHDigitalTrainingProfile {
     }
 }
 
-struct ATHLTHDigitalTrainingProfileCard: View {
-    let snapshot: ATHLTHDigitalTrainingProfile.Snapshot
-    var compact = false
-    private let gold = ATHLTHPlanDesign.accentInk
-    private let ink = ATHLTHPlanDesign.ink
-    private let dim = ATHLTHPlanDesign.secondaryInk
-
-    private func tr(_ en: String, _ no: String) -> String { ATHLTHDigitalTrainingProfile.tr(en, no) }
-
-    var body: some View {
-        NavigationLink {
-            detail
-        } label: {
-            if compact {
-                ATHLTHProfileTrainingRadarCard(metrics: snapshot.metrics)
-            } else {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 4) {
-                    if !compact { Image(systemName: "chart.xyaxis.line").font(.caption).foregroundStyle(gold) }
-                    Text(tr("Training profile", "Treningsprofil"))
-                        .font(compact ? .caption.weight(.semibold) : .system(size: 17, weight: .medium, design: .serif))
-                        .foregroundStyle(ink).lineLimit(compact ? 2 : 1).minimumScaleFactor(0.8)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.caption2).foregroundStyle(gold)
-                }.frame(minHeight: 31)
-                if snapshot.activityShares.isEmpty {
-                    Text(tr("No workouts yet", "Ingen økter ennå")).font(.caption).foregroundStyle(dim)
-                } else {
-                    ForEach(snapshot.activityShares) { share in
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 2) {
-                                Text(share.category.title).lineLimit(1)
-                                Spacer(minLength: 0)
-                                Text(share.fraction.formatted(.percent.precision(.fractionLength(0))))
-                                    .monospacedDigit()
-                            }.font(.caption2.weight(.medium)).foregroundStyle(ink)
-                            ProgressView(value: share.fraction).tint(share.category.tint)
-                                .accessibilityLabel(share.category.title)
-                        }
-                    }
-                }
-                Text(tr("28 days · time", "28 dager · tid"))
-                    .font(.caption2).foregroundStyle(dim)
-                Spacer(minLength: 0)
-            }
-            .padding(compact ? 9 : 13)
-            .frame(maxWidth: .infinity, minHeight: 210, alignment: .topLeading)
-            .athlthTrainPaper()
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("athlth-profile-digital-training")
-    }
-
-    private var detail: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 14) {
-                ATHLTHUnifiedCard {
-                    Text(tr("Training distribution · Last 28 days", "Treningsfordeling · Siste 28 dager")).font(.headline)
-                    if snapshot.activityShares.isEmpty {
-                        Text(tr("No recorded training", "Ingen registrert trening")).font(.subheadline).foregroundStyle(dim)
-                    }
-                    ForEach(snapshot.activityShares) { share in
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack {
-                                Text(share.category.title)
-                                Spacer()
-                                Text(share.fraction.formatted(.percent.precision(.fractionLength(0))))
-                                    .monospacedDigit()
-                            }
-                            ProgressView(value: share.fraction).tint(share.category.tint)
-                            Text((share.seconds / 60).formatted(.number.precision(.fractionLength(0))) + " min")
-                                .font(.caption).foregroundStyle(dim)
-                        }
-                    }
-                    Text(tr("Share of recorded workout duration by primary workout type, not a fitness rating.", "Andel av registrert treningstid etter øktens hovedtype, ikke en vurdering av fysisk form."))
-                        .font(.caption).foregroundStyle(dim)
-                }
-                ATHLTHUnifiedCard {
-                    ATHLTHTrainingRadar(metrics: snapshot.metrics, compact: false)
-                        .frame(height: 260)
-                    Text(tr("Your own baseline, not a comparison with other athletes.", "Ditt eget utgangspunkt, ikke en sammenligning med andre utøvere."))
-                        .font(.caption).foregroundStyle(dim)
-                }
-                Text(tr("Last 28 days · Personal indices", "Siste 28 dager · Personlige indekser"))
-                    .font(.headline).foregroundStyle(ink)
-                Text(tr("For endurance, speed and strength, 50 means the same level as the previous 28 days. Other axes use their own explained scale. Missing evidence leaves a gap in the chart, not a zero score.", "For utholdenhet, hurtighet og styrke betyr 50 samme nivå som foregående 28 dager. De andre aksene har egne forklarte skalaer. Manglende data gir et åpent parti i diagrammet, ikke en nullverdi."))
-                    .font(.subheadline).foregroundStyle(dim)
-                ForEach(snapshot.metrics) { metric in
-                    ATHLTHUnifiedCard(compact: true) {
-                        VStack(alignment: .leading, spacing: 7) {
-                            HStack {
-                                Text(metric.axis.title).font(.headline).foregroundStyle(ink)
-                                Spacer()
-                                Text(metric.score.map(String.init) ?? "–").font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(gold)
-                            }
-                            Text(metric.evidence).font(.subheadline.weight(.medium)).foregroundStyle(ink)
-                            Text(metric.axis.methodology).font(.caption).foregroundStyle(dim)
-                        }
-                    }
-                }
-            }.padding(14).frame(maxWidth: 720).frame(maxWidth: .infinity)
-        }
-        .navigationTitle(tr("Digital training profile", "Digital treningsprofil"))
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
 private struct ATHLTHTrainingRadar: View {
     let metrics: [ATHLTHDigitalTrainingProfile.Metric]
     let compact: Bool
@@ -425,63 +317,25 @@ private struct ATHLTHTrainingRadar: View {
     }
 }
 
+/// Own-profile card: the six-axis radar. Display only, no detail page.
+struct ATHLTHDigitalTrainingProfileCard: View {
+    let snapshot: ATHLTHDigitalTrainingProfile.Snapshot
 
-/// Own-profile card: the six-axis radar. Its metrics stay on this device's
-/// own profile; friends only receive the time-based ring below.
-private struct ATHLTHProfileTrainingRadarCard: View {
-    let metrics: [ATHLTHDigitalTrainingProfile.Metric]
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(ATHLTHLocalization.choose(english: "Training profile", norwegian: "Treningsprofil"))
-                .font(.caption.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
-                .frame(minHeight: 31, alignment: .topLeading)
-            ATHLTHTrainingRadar(metrics: metrics, compact: true)
+        VStack(alignment: .leading, spacing: 8) {
+            ATHLTHProfileColumnHeader(
+                title: ATHLTHLocalization.choose(english: "Training profile", norwegian: "Treningsprofil"),
+                icon: "hexagon.fill"
+            )
+            .padding(.horizontal, 6)
+            ATHLTHTrainingRadar(metrics: snapshot.metrics, compact: true)
                 .frame(maxWidth: .infinity)
                 .frame(height: 165)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 4)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity, minHeight: 232, alignment: .topLeading)
-        .athlthTrainPaper()
-        .foregroundStyle(ATHLTHPlanDesign.ink)
-    }
-}
-
-/// Compact, time-based profile ring. No fitness scores or health metrics.
-struct ATHLTHProfileTrainingRing: View {
-    let shares: [ATHLTHDigitalTrainingProfile.ActivityShare]
-    private var activeShares: [ATHLTHDigitalTrainingProfile.ActivityShare] {
-        shares.filter { $0.fraction.isFinite && $0.fraction > 0 }
-    }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(ATHLTHLocalization.choose(english: "Training profile", norwegian: "Treningsprofil"))
-                .font(.caption.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
-                .frame(minHeight: 31, alignment: .topLeading)
-            ZStack {
-                Circle().strokeBorder(ATHLTHPlanDesign.secondaryInk.opacity(0.12), lineWidth: 9)
-                ForEach(activeShares) { share in
-                    let start = activeShares.prefix(while: { $0.id != share.id }).reduce(0.0) { $0 + $1.fraction }
-                    let end = min(1, start + share.fraction)
-                    let gap = min(0.004, share.fraction / 4)
-                    Circle().trim(from: min(1, start + gap), to: max(start + gap, end - gap))
-                        .stroke(share.category.tint, style: StrokeStyle(lineWidth: 9, lineCap: .butt))
-                        .rotationEffect(.degrees(-90))
-                        .padding(5)
-                }
-                Image(systemName: "figure.mixed.cardio").font(.title2.weight(.light))
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            }
-            .aspectRatio(1, contentMode: .fit).padding(3)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(ATHLTHLocalization.choose(english: "Training distribution", norwegian: "Treningsfordeling"))
-            .accessibilityValue(activeShares.map { $0.category.title + " " + $0.fraction.formatted(.percent.precision(.fractionLength(0))) }.joined(separator: ", "))
-            Spacer(minLength: 0)
-        }
-        .padding(9)
-        .frame(maxWidth: .infinity, minHeight: 232, alignment: .topLeading)
-        .athlthTrainPaper()
-        .foregroundStyle(ATHLTHPlanDesign.ink)
+        .padding(.horizontal, 3)
+        .padding(.vertical, 10)
+        .athlthProfileColumnCard()
+        .accessibilityIdentifier("athlth-profile-digital-training")
     }
 }

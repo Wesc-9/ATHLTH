@@ -1532,6 +1532,7 @@ struct FriendProfileView: View {
             accent: ATHLTHTrainDesign.gold.opacity(0.16),
             softTransition: true,
             pullDownFadeBridge: true,
+            lightweightScrolling: true,
             warmHomePalette: true,
             sheetOverlapOverride: 8,
             fadeBridgeIntensity: 0.58
@@ -1574,7 +1575,7 @@ struct FriendProfileView: View {
                                     ATHLTHProfileCompetitionCard(userID: profile.card.userID, limitedToVisibleCompetitions: true)
                                 }
                             }
-                            if shared.permits(.mostTrained) || (visitScope.isMutual && (shared.permits(.trainingProfile) || shared.permits(.clubs))) {
+                            if shared.permits(.mostTrained) || (visitScope.isMutual && shared.permits(.clubs)) {
                                 // Equal columns. Stack only for accessibility text sizes: long
                                 // titles must truncate, not push the cards onto separate rows.
                                 if dynamicTypeSize.isAccessibilitySize {
@@ -2428,9 +2429,6 @@ struct FriendProfileView: View {
 
     @ViewBuilder
     private func remoteTrainingColumns(_ profile: SocialFriendProfile, shared: ATHLTHSharedProfileProjection) -> some View {
-        if visitScope.isMutual && shared.permits(.trainingProfile) {
-            ATHLTHProfileTrainingRing(shares: shared.shares).frame(maxWidth: .infinity)
-        }
         if shared.permits(.mostTrained) {
             ATHLTHProfileTopFiveCard(rows: shared.topRows).frame(maxWidth: .infinity)
         }

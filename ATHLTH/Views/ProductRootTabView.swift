@@ -8616,6 +8616,7 @@ struct ATHLTHProfileView: View {
             // sheet outline while keeping the same modest 8 pt overlap.
             softTransition: true,
             pullDownFadeBridge: true,
+            lightweightScrolling: true,
             warmHomePalette: true,
             sheetOverlapOverride: 8,
             fadeBridgeIntensity: 0.58,
@@ -9168,7 +9169,7 @@ struct ATHLTHProfileView: View {
     @ViewBuilder
     private var profileTrainingColumns: some View {
         if currentLayout.visible.contains(.trainingProfile) {
-            ATHLTHDigitalTrainingProfileCard(snapshot: digitalTrainingProfile, compact: true)
+            ATHLTHDigitalTrainingProfileCard(snapshot: digitalTrainingProfile)
                 .frame(maxWidth: .infinity)
         }
         if currentLayout.visible.contains(.mostTrained) {
@@ -9627,7 +9628,7 @@ struct ATHLTHProfileView: View {
             do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
             guard session.signedIn, session.profile.userID == owner, profileHealthHistoryID == request else { return }
             if health.hasRequestedAuthorization {
-                guard let history = try? await health.performanceWorkoutHistory(forceRefresh: true),
+                guard let history = try? await health.performanceWorkoutHistory(forceRefresh: false),
                       !Task.isCancelled, session.signedIn, session.profile.userID == owner,
                       profileHealthHistoryID == request else { return }
                 profilePerformanceWorkoutHistory = history
@@ -9641,7 +9642,7 @@ struct ATHLTHProfileView: View {
         guard isActive else { return }
         featuredRecordRefreshTask?.cancel()
         featuredRecordRefreshTask = Task { @MainActor in
-            do { try await Task.sleep(for: .milliseconds(150)) }
+            do { try await Task.sleep(for: .milliseconds(450)) }
             catch { return }
             guard !Task.isCancelled else { return }
             refreshFeaturedRecordValues()

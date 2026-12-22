@@ -421,29 +421,49 @@ struct ATHLTHProfileCompactClubsCard: View {
             }
             .navigationTitle(ATHLTHLocalization.choose(english: "My clubs", norwegian: "Mine klubber"))
         } label: {
-            VStack(alignment: .leading, spacing: 9) {
-                Text(ATHLTHLocalization.choose(english: "My clubs", norwegian: "Mine klubber"))
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(2)
-                Text(rows.count.formatted())
-                    .font(.title2.bold().monospacedDigit())
-                if rows.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                ATHLTHProfileColumnHeader(
+                    title: ATHLTHLocalization.choose(english: "My clubs", norwegian: "Mine klubber"),
+                    icon: "shield.fill"
+                )
+                if let first = rows.first {
+                    VStack(spacing: 5) {
+                        ATHLTHProfileClubArtwork(row: first, size: 58)
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 9)
+                                    .strokeBorder(ATHLTHPlanDesign.accentInk.opacity(0.45), lineWidth: 1)
+                            }
+                        Text(first.group.name)
+                            .font(.caption.weight(.semibold))
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                        Text(first.roleLabel.uppercased())
+                            .font(.system(size: 9, weight: .semibold))
+                            .tracking(0.8)
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity)
+                } else {
                     Text(ATHLTHLocalization.choose(english: "No clubs yet", norwegian: "Ingen klubber ennå"))
                         .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                } else {
-                    ForEach(Array(rows.prefix(2))) { row in
-                        VStack(alignment: .leading, spacing: 3) {
-                            ATHLTHProfileClubArtwork(row: row, size: 25)
-                            Text(row.group.name).font(.caption.weight(.semibold)).lineLimit(1)
-                            Text(row.roleLabel).font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(1)
-                        }
-                    }
                 }
                 Spacer(minLength: 0)
+                if rows.count > 1 {
+                    HStack(spacing: -6) {
+                        ForEach(Array(rows.dropFirst().prefix(3))) { row in
+                            ATHLTHProfileClubArtwork(row: row, size: 24)
+                                .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(.white, lineWidth: 1.5) }
+                        }
+                        Spacer(minLength: 8)
+                        Text("+\(rows.count - 1)")
+                            .font(.caption.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                }
             }
             .padding(10)
-            .frame(maxWidth: .infinity, minHeight: 232, alignment: .topLeading)
-            .athlthTrainPaper()
+            .athlthProfileColumnCard()
         }
         .buttonStyle(.plain)
         .foregroundStyle(ATHLTHPlanDesign.ink)
@@ -586,28 +606,82 @@ struct ATHLTHProfileTopRow: Identifiable {
 struct ATHLTHProfileTopFiveCard: View {
     let rows: [ATHLTHProfileTopRow]
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text(ATHLTHProfileSharedSection.mostTrained.title)
-                .font(.caption.weight(.semibold)).lineLimit(2)
-                .frame(minHeight: 31, alignment: .topLeading)
-            if rows.isEmpty {
+        let top = Array(rows.prefix(3))
+        let highest = max(1, top.map(\.count).max() ?? 1)
+        VStack(alignment: .leading, spacing: 8) {
+            ATHLTHProfileColumnHeader(title: ATHLTHProfileSharedSection.mostTrained.title, icon: "flame.fill")
+            if top.isEmpty {
                 Text(ATHLTHLocalization.choose(english: "No workouts yet", norwegian: "Ingen økter ennå"))
                     .font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
-            ForEach(Array(rows.prefix(5))) { item in
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(item.title).font(.caption2.weight(.medium)).lineLimit(1)
-                    Text(item.count.formatted()).font(.caption2.monospacedDigit())
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            ForEach(Array(top.enumerated()), id: \.element.id) { index, item in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.title)
+                        .font(.caption2.weight(index == 0 ? .bold : .medium))
+                        .lineLimit(2)
+                    HStack(spacing: 5) {
+                        GeometryReader { proxy in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(ATHLTHPlanDesign.accentInk.opacity(0.12))
+                                Capsule()
+                                    .fill(ATHLTHPlanDesign.accentInk.opacity(index == 0 ? 1 : 0.55))
+                                    .frame(width: proxy.size.width * CGFloat(item.count) / CGFloat(highest))
+                            }
+                        }
+                        .frame(height: 4)
+                        Text(item.count.formatted())
+                            .font(.caption2.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
                 }
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(item.title)
+                .accessibilityValue(item.count.formatted())
             }
             Spacer(minLength: 0)
         }
-        .padding(9)
-        .frame(maxWidth: .infinity, minHeight: 232, alignment: .topLeading)
-        .athlthTrainPaper()
-        .foregroundStyle(ATHLTHPlanDesign.ink)
+        .padding(10)
+        .athlthProfileColumnCard()
+    }
+}
+
+/// Shared heading for the three profile columns.
+struct ATHLTHProfileColumnHeader: View {
+    let title: String
+    let icon: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Image(systemName: icon)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .frame(width: 26, height: 26)
+                .background(ATHLTHPlanDesign.accentInk.opacity(0.11), in: Circle())
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+}
+
+extension View {
+    /// Equal-height column card. The shadow is drawn from the background shape
+    /// only, so scrolling does not re-render a shadow around the card content.
+    func athlthProfileColumnCard() -> some View {
+        frame(maxWidth: .infinity, minHeight: 232, alignment: .topLeading)
+            .background {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(ATHLTHTrainDesign.paper)
+                    .shadow(color: ATHLTHPlanDesign.accentInk.opacity(0.09), radius: 8, y: 4)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(ATHLTHPlanDesign.accentInk.opacity(0.22), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            .foregroundStyle(ATHLTHPlanDesign.ink)
     }
 }
 
