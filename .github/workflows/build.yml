@@ -169,7 +169,7 @@ concurrency:
   # workflow otherwise holds this concurrency group indefinitely, leaving
   # the new independent iPad matrix queued even after its code has changed.
   # Other explicitly protected historical releases stay unchanged.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/release/v1.8.8' && github.ref != 'refs/heads/release/v1.8.9' && github.ref != 'refs/heads/release/v2.0.2' && github.ref != 'refs/heads/release/v3.3.6' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/release/v1.8.8' && github.ref != 'refs/heads/release/v1.8.9' && github.ref != 'refs/heads/release/v2.0.2' }}
 
 jobs:
   build:
