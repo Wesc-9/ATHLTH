@@ -531,3 +531,4 @@ ATHLTH 3.3.6 build 173 — rerun full same-commit validation with non-cancelling
 
 ATHLTH 3.3.6 build 173 — trigger full same-commit release validation after fixing cancellation behavior and restoring trigger history; internal TestFlight only; require every gate, signed IPA and App Groups validation before upload.
 ATHLTH 3.3.6 build 173 — one-time internal-only TestFlight exception, authorized 2026-12-22; skip acceptance-test wait only; retain minimal privacy/storage checks, fresh archive compilation, signing, App Groups entitlement validation, internal-only export, Apple validation and exact-head/duplicate-upload guards. No public release; future commits and reruns use normal gates.
+ATHLTH 3.3.6 build 173 — execute the one-time internal-only exception on this exact push; do not wait for acceptance suites.
