@@ -308,6 +308,60 @@ PY
     exit 1
   fi
 
+  # App Groups must be enabled on every App ID that signs a bundle carrying
+  # the shared-group entitlement. The App Store Connect API can enable the
+  # capability, but Apple does not expose the group-assignment operation;
+  # that membership must already be assigned in Certificates, Identifiers
+  # & Profiles. Verify both the capability and the issued profile below.
+  TOKEN="$(make_token)"
+  local capabilities="$RUNNER_TEMP/$env_prefix-capabilities.json"
+  curl --fail-with-body --silent --show-error \
+    --output "$capabilities" \
+    --header "Authorization: Bearer $TOKEN" \
+    "https://api.appstoreconnect.apple.com/v1/bundleIds/$bundle_id/bundleIdCapabilities"
+
+  local has_app_groups
+  has_app_groups="$(python - "$capabilities" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as handle:
+    items = json.load(handle).get("data", [])
+print("yes" if any(
+    item.get("attributes", {}).get("capabilityType") == "APP_GROUPS"
+    for item in items
+) else "no")
+PY
+  )"
+
+  if [ "$has_app_groups" != "yes" ]; then
+    local capability_request="$RUNNER_TEMP/$env_prefix-app-groups-request.json"
+    local capability_response="$RUNNER_TEMP/$env_prefix-app-groups-response.json"
+    python - "$capability_request" "$bundle_id" <<'PY'
+import json, sys
+with open(sys.argv[1], "w", encoding="utf-8") as handle:
+    json.dump({"data": {
+        "type": "bundleIdCapabilities",
+        "attributes": {"capabilityType": "APP_GROUPS"},
+        "relationships": {
+            "bundleId": {"data": {"type": "bundleIds", "id": sys.argv[2]}}
+        }
+    }}, handle)
+PY
+    local capability_code
+    capability_code="$(curl --silent --show-error \
+      --output "$capability_response" --write-out '%{http_code}' \
+      --request POST \
+      --header "Authorization: Bearer $TOKEN" \
+      --header "Content-Type: application/json" \
+      --data-binary "@$capability_request" \
+      "https://api.appstoreconnect.apple.com/v1/bundleIdCapabilities")"
+    if [ "$capability_code" != "201" ] && [ "$capability_code" != "409" ]; then
+      echo "::error::Could not enable App Groups for $identifier (HTTP $capability_code)."
+      cat "$capability_response"
+      exit 1
+    fi
+    echo "App Groups capability enabled or already present for $identifier."
+  fi
+
   local profile_name="ATHLTH CI $label ${GITHUB_RUN_ID:-manual}"
   local request="$RUNNER_TEMP/profile-$env_prefix-request.json"
   local response="$RUNNER_TEMP/profile-$env_prefix-response.json"
@@ -374,6 +428,22 @@ PY
 
   local plist="$RUNNER_TEMP/$env_prefix-profile.plist"
   security cms -D -i "$mobileprovision" > "$plist"
+  python - "$plist" "$identifier" <<'PY'
+import plistlib, sys
+path, identifier = sys.argv[1:3]
+with open(path, "rb") as handle:
+    profile = plistlib.load(handle)
+groups = profile.get("Entitlements", {}).get("com.apple.security.application-groups", [])
+required = "group.com.wesc9.athlth"
+if required not in groups:
+    raise SystemExit(
+        f"Provisioning profile for {identifier} does not grant {required}. "
+        "In Apple Developer > Certificates, Identifiers & Profiles > Identifiers, "
+        "edit this App ID, enable App Groups, Configure, select group.com.wesc9.athlth, "
+        "then Save/Assign. Regenerate the profile after the assignment."
+    )
+print(f"Verified {required} in the provisioning profile for {identifier}.")
+PY
   local uuid
   uuid="$(/usr/libexec/PlistBuddy -c "Print :UUID" "$plist")"
   cp "$mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$uuid.mobileprovision"
