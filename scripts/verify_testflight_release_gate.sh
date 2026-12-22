@@ -56,6 +56,7 @@ required = [
 # Never use this internal-only policy for an external distribution.
 internal_314 = os.environ["GITHUB_REF_NAME"] == "release/v3.1.4"
 strict_315 = os.environ["GITHUB_REF_NAME"] in ("release/v3.1.5", "release/v3.1.6", "release/v3.1.8", "release/v3.1.9", "release/v3.2.0", "release/v3.2.1", "release/v3.2.2", "release/v3.2.3", "release/v3.2.4", "release/v3.3.0", "release/v3.3.1", "release/v3.3.2", "release/v3.3.3", "release/v3.3.4")
+modern_336 = os.environ["GITHUB_REF_NAME"] == "release/v3.3.6"
 if strict_315:
     required.append("ATHLTH Home and Library Scroll Performance")
 if internal_314:
@@ -99,7 +100,7 @@ if branch["object"]["sha"] != sha:
     print("::error::Release branch advanced during acceptance checks.")
     sys.exit(1)
 
-if os.environ["GITHUB_REF_NAME"] in ("release/v3.0.7", "release/v3.0.8", "release/v3.0.9", "release/v3.1.0", "release/v3.1.2", "release/v3.1.3", "release/v3.1.4", "release/v3.1.5", "release/v3.1.6", "release/v3.1.8", "release/v3.1.9", "release/v3.2.0", "release/v3.2.1", "release/v3.2.2", "release/v3.2.3", "release/v3.2.4", "release/v3.3.0", "release/v3.3.1", "release/v3.3.2", "release/v3.3.3", "release/v3.3.4"):
+if modern_336 or os.environ["GITHUB_REF_NAME"] in ("release/v3.0.7", "release/v3.0.8", "release/v3.0.9", "release/v3.1.0", "release/v3.1.2", "release/v3.1.3", "release/v3.1.4", "release/v3.1.5", "release/v3.1.6", "release/v3.1.8", "release/v3.1.9", "release/v3.2.0", "release/v3.2.1", "release/v3.2.2", "release/v3.2.3", "release/v3.2.4", "release/v3.3.0", "release/v3.3.1", "release/v3.3.2", "release/v3.3.3", "release/v3.3.4"):
     build_id = selected["Build ATHLTH"]["id"]
 
     def paged(run_id, resource):
@@ -140,7 +141,7 @@ if os.environ["GITHUB_REF_NAME"] in ("release/v3.0.7", "release/v3.0.8", "releas
     ipad_artifacts = paged(ipad_id, "artifacts")
     for size in (11, 13):
         verify_job(ipad_id, ipad_jobs, f"iPad {size}-inch smoke")
-        if strict_315:
+        if strict_315 or modern_336:
             verify_job(ipad_id, ipad_jobs, f"iPad {size}-inch Release smoke")
             release_name = f"athlth-ipad-release-smoke-screenshots-{size}"
             if len([a for a in ipad_artifacts if a["name"] == release_name and not a["expired"] and a["size_in_bytes"] >= 10_000]) != 1:
