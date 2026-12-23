@@ -141,7 +141,7 @@ struct WatchRunHeartRateDetailPage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity,
                    alignment: .topLeading)
         }
-        .background(WatchLiveTheme.canvas.ignoresSafeArea())
+        .background { WatchLiveBackground() }
     }
 
     private func readout(label: String, value: String) -> some View {
@@ -266,6 +266,6 @@ struct WatchRunAudioCoachDetailPage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity,
                    alignment: .topLeading)
         }
-        .background(WatchLiveTheme.canvas.ignoresSafeArea())
+        .background { WatchLiveBackground() }
     }
 }

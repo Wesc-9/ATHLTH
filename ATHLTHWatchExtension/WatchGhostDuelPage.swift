@@ -7,9 +7,9 @@ struct WatchGhostDuelPage: View {
     let duel: ATHLTHGhostDuelState
     let onFinish: () -> Void
 
-    static let night = Color(red: 0.035, green: 0.055, blue: 0.095)
-    static let ice = Color(red: 0.58, green: 0.82, blue: 1.0)
-    static let gold = Color(red: 0.97, green: 0.81, blue: 0.52)
+    /// Ahead and behind, readable on the light page.
+    private static let ahead = WatchLiveTheme.positive
+    private static let ghost = Color(red: 0.62, green: 0.36, blue: 0.0)
 
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
@@ -19,9 +19,9 @@ struct WatchGhostDuelPage: View {
 
     private var tint: Color {
         switch duel.leader {
-        case .runner: return Self.gold
-        case .ghost: return Self.ice
-        default: return .white
+        case .runner: return Self.ahead
+        case .ghost: return Self.ghost
+        default: return WatchLiveTheme.textPrimary
         }
     }
 
@@ -30,18 +30,20 @@ struct WatchGhostDuelPage: View {
             let compact = viewport.size.height < 205 || viewport.size.width < 190
             VStack(alignment: .leading, spacing: compact ? 3 : 6) {
                 header(compact: compact)
+                    // The system clock stands in the top right corner.
+                    .padding(.trailing, 58)
                 gap(compact: compact)
                 if let you = duel.runnerProgress { course(you: you, ghost: duel.ghostProgress) }
                 runner(tr("ME", "MEG"), duel.elapsed, nil, leads: duel.leader == .runner, compact: compact)
-                runner(duel.opponent.uppercased(), duel.ghostSecondsHere, Self.ice, leads: duel.leader == .ghost, compact: compact)
+                runner(duel.opponent.uppercased(), duel.ghostSecondsHere, Self.ghost, leads: duel.leader == .ghost, compact: compact)
                 Spacer(minLength: 0)
                 if duel.finished || workout.isNearVerifiedRouteFinish {
                     Button(action: onFinish) {
                         Label(tr("Finish workout", "Avslutt økten"), systemImage: "flag.checkered")
                             .font(.system(size: compact ? 11 : 13, weight: .bold))
                             .frame(maxWidth: .infinity, minHeight: compact ? 28 : 34)
-                            .foregroundStyle(Self.night)
-                            .background(Self.gold, in: Capsule())
+                            .foregroundStyle(.white)
+                            .background(WatchLiveTheme.liveAction, in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint(tr("Requires confirmation", "Må bekreftes"))
@@ -50,11 +52,13 @@ struct WatchGhostDuelPage: View {
                 }
             }
             .padding(.horizontal, compact ? 9 : 11)
-            .padding(.vertical, compact ? 3 : 6)
+            .padding(.top, compact ? 7 : 11)
+            .padding(.bottom, 2)
             .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
         }
-        .foregroundStyle(.white)
-        .background(Self.night.ignoresSafeArea())
+        .ignoresSafeArea(.container, edges: .top)
+        .foregroundStyle(WatchLiveTheme.textPrimary)
+        .background { WatchLiveBackground() }
         .accessibilityIdentifier("athlth-watch-ghost-duel")
     }
 
@@ -67,7 +71,7 @@ struct WatchGhostDuelPage: View {
             Button(action: onFinish) {
                 Image(systemName: "stop.circle")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(WatchLiveTheme.textSecondary)
                     .frame(width: 34, height: compact ? 22 : 28)
                     .contentShape(Rectangle())
             }
@@ -90,22 +94,23 @@ struct WatchGhostDuelPage: View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             if let gap = duel.gapSeconds, gap.isFinite {
                 Text(abs(gap) < 60 ? "\(Int(abs(gap).rounded()))" : ATHLTHGhostDuelState.clock(abs(gap)))
-                    .font(.system(size: compact ? 36 : 52, weight: .bold, design: .rounded))
+                    .font(.system(size: compact ? 50 : 62, weight: .bold, design: .rounded))
                     .foregroundStyle(tint)
                 Text(abs(gap) < 60 ? tr("sec", "sek") : "min").font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.8))
+                    .foregroundStyle(WatchLiveTheme.textSecondary)
                 Spacer(minLength: 2)
                 if let lead = duel.leadMeters, lead.isFinite {
-                    Text("\(Int(abs(lead).rounded())) m").font(.system(size: 15, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.85))
+                    Text("\(Int(abs(lead).rounded())) m").font(.system(size: 20, weight: .bold, design: .rounded))
+                        .foregroundStyle(WatchLiveTheme.textSecondary)
                 }
             } else {
-                Text("—").font(.system(size: compact ? 36 : 52, weight: .bold, design: .rounded))
+                Text("—").font(.system(size: compact ? 50 : 62, weight: .bold, design: .rounded))
             }
         }
         .monospacedDigit()
         .lineLimit(1)
         .minimumScaleFactor(0.6)
+        .frame(height: compact ? 43 : 53)
         .accessibilityElement(children: .combine)
     }
 
@@ -113,9 +118,9 @@ struct WatchGhostDuelPage: View {
         GeometryReader { geometry in
             let width = max(geometry.size.width - 10, 1)
             ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.22)).frame(height: 3)
-                Capsule().fill(Self.gold.opacity(0.7)).frame(width: width * you + 5, height: 3)
-                if let ghost { Circle().fill(Self.ice).frame(width: 10, height: 10).offset(x: width * ghost) }
+                Capsule().fill(Color.black.opacity(0.16)).frame(height: 3)
+                Capsule().fill(Self.ahead.opacity(0.7)).frame(width: width * you + 5, height: 3)
+                if let ghost { Circle().fill(Self.ghost).frame(width: 10, height: 10).offset(x: width * ghost) }
                 WatchRunnerDot(size: 13).offset(x: width * you - 1.5)
             }
             .frame(maxHeight: .infinity)
@@ -127,15 +132,15 @@ struct WatchGhostDuelPage: View {
     private func runner(_ name: String, _ seconds: Double?, _ color: Color?, leads: Bool, compact: Bool) -> some View {
         HStack(spacing: 6) {
             if let color { Circle().fill(color).frame(width: 10, height: 10) } else { WatchRunnerDot(size: 11) }
-            Text(name).font(.system(size: compact ? 11 : 12, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+            Text(name).font(.system(size: compact ? 12 : 14, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
             Spacer(minLength: 4)
             Text(seconds.map(ATHLTHGhostDuelState.clock) ?? "—")
-                .font(.system(size: compact ? 18 : 23, weight: .bold, design: .rounded))
+                .font(.system(size: compact ? 23 : 28, weight: .bold, design: .rounded))
                 .monospacedDigit()
         }
         .padding(.horizontal, 9)
-        .padding(.vertical, compact ? 2 : 5)
-        .background(.white.opacity(leads ? 0.20 : 0.09), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .padding(.vertical, compact ? 1 : 2)
+        .background(Color.black.opacity(leads ? 0.13 : 0.05), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityHint(tr("Time at the same place", "Tid på samme sted"))
     }
@@ -155,6 +160,6 @@ struct WatchGhostDuelPage: View {
         .monospacedDigit()
         .lineLimit(1)
         .minimumScaleFactor(0.75)
-        .foregroundStyle(.white.opacity(0.85))
+        .foregroundStyle(WatchLiveTheme.textSecondary)
     }
 }

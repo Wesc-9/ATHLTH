@@ -55,33 +55,53 @@ enum WatchTheme {
     static var muted: Color { themed(0x655F57, 0x506379, 0x655F57) }
     static var border: Color { planBorder }
 
-    /// Bright accent for the dark live pages, in the chosen app theme.
-    static var liveHighlight: Color { themed(0xF7CF85, 0x9BD2FF, 0xF7CF85) }
+    /// Accent for text on the light live pages, in the chosen app theme.
+    static var liveInkAccent: Color { themed(0x7A5A1E, 0x1D4F80, 0x7A5A1E) }
 
     static let danger = Color(red: 0.82, green: 0.20, blue: 0.22)
     static let warning = Color(red: 0.85, green: 0.48, blue: 0.14)
 }
 
-/// Colors for the pages shown while running and walking. Dark, so the numbers,
-/// the map and the system's white clock are readable outdoors.
+/// Colors for the pages shown while running and walking. Light while the
+/// wrist is raised; the Always-On screen has its own black dashboard.
 enum WatchLiveTheme {
-    static let canvas = Color(red: 0.035, green: 0.055, blue: 0.095)
-    static var accent: Color { WatchTheme.liveHighlight }
-    static var accentDeep: Color { WatchTheme.liveHighlight }
-    static var premiumGold: Color { WatchTheme.liveHighlight }
-    static let route = Color(red: 0.36, green: 0.80, blue: 1.0)
-    static let positive = Color(red: 0.45, green: 0.88, blue: 0.58)
-    static let textPrimary = Color.white
-    static let textSecondary = Color.white.opacity(0.82)
-    static let muted = Color.white.opacity(0.70)
-    static let planSelected = Color.white.opacity(0.13)
-    static let cardRaised = Color.white.opacity(0.15)
-    static let planBorder = Color.white.opacity(0.18)
+    static var canvas: Color { WatchTheme.canvas }
+    static var textPrimary: Color { WatchTheme.textPrimary }
+    static var textSecondary: Color { WatchTheme.textSecondary }
+    static var muted: Color { WatchTheme.muted }
+    static var accent: Color { WatchTheme.liveInkAccent }
+    static var accentDeep: Color { WatchTheme.liveInkAccent }
+    static var premiumGold: Color { WatchTheme.liveInkAccent }
+    static let positive = Color(red: 0.04, green: 0.44, blue: 0.24)
+    static let warning = Color(red: 0.70, green: 0.34, blue: 0.0)
+    static let liveHeart = Color(red: 0.78, green: 0.13, blue: 0.24)
+    static let planSelected = Color.black.opacity(0.07)
+    static let cardRaised = Color.black.opacity(0.07)
+    static let planBorder = Color.black.opacity(0.14)
     /// Button fill behind white text.
     static let liveAction = Color(red: 0.13, green: 0.38, blue: 0.68)
-    static let liveHeart = Color(red: 1.0, green: 0.42, blue: 0.48)
     static let danger = Color(red: 0.80, green: 0.18, blue: 0.21)
-    static let warning = Color(red: 1.0, green: 0.68, blue: 0.30)
+
+    // Apple's Watch map is always dark, so marks on it stay bright.
+    static let mapRoute = Color(red: 0.36, green: 0.80, blue: 1.0)
+    static let mapGhost = Color(red: 0.99, green: 0.80, blue: 0.40)
+    static let mapWarning = Color(red: 1.0, green: 0.62, blue: 0.22)
+}
+
+/// Light page with a dark field behind the system clock, which is always white.
+struct WatchLiveBackground: View {
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            WatchLiveTheme.canvas
+            Capsule()
+                .fill(Color(red: 0.09, green: 0.12, blue: 0.17))
+                .frame(width: 64, height: 30)
+                .padding(.top, 10)
+                .padding(.trailing, 8)
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
 }
 
 struct WatchSurfaceModifier: ViewModifier {

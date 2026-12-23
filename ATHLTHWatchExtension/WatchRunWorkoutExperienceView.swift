@@ -142,7 +142,7 @@ struct WatchRunWorkoutExperienceView: View {
                 if isLuminanceReduced {
                     Color.black
                 } else {
-                    WatchLiveTheme.canvas
+                    WatchLiveBackground()
                 }
             }
             .ignoresSafeArea()
@@ -353,7 +353,7 @@ struct WatchRunWorkoutExperienceView: View {
                     .font(.system(size: 12, weight: .semibold))
                 ZStack {
                     Circle().trim(from: 0, to: 0.75)
-                        .stroke(Color.white.opacity(0.18), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                        .stroke(Color.black.opacity(0.12), style: StrokeStyle(lineWidth: 6, lineCap: .round))
                         .rotationEffect(.degrees(135))
                     if let progress {
                         Circle().trim(from: 0, to: CGFloat(0.75 * progress))
@@ -378,22 +378,21 @@ struct WatchRunWorkoutExperienceView: View {
                 }
                 .frame(width: diameter, height: diameter * 0.83)
                 HStack(spacing: 4) {
-                    Image(systemName: "heart.fill").foregroundStyle(.red)
+                    Image(systemName: "heart.fill").foregroundStyle(WatchLiveTheme.liveHeart)
                     Text(heartRateText).font(.system(size: 17, weight: .semibold)).monospacedDigit()
                     Text(ATHLTHLocalization.choose(english: "bpm", norwegian: "slag/min"))
                         .font(.system(size: 10))
                 }
                 if workoutManager.state == .paused || workoutManager.automaticPauseActive {
                     Text(ATHLTHLocalization.choose(english: "Paused", norwegian: "Pause"))
-                        .font(.caption2).foregroundStyle(gold)
+                        .font(.caption2.weight(.bold)).foregroundStyle(WatchLiveTheme.warning)
                 }
             }
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .foregroundStyle(.white)
-            .background(Color.black)
+            .foregroundStyle(WatchLiveTheme.textPrimary)
         }
-        .background(Color.black.ignoresSafeArea())
+        .background { WatchLiveBackground() }
         .accessibilityIdentifier("athlth-watch-simple-walking-reference")
     }
 
@@ -454,6 +453,8 @@ struct WatchRunWorkoutExperienceView: View {
                 metricsActions
                 Spacer(minLength: 0)
                 metricsFooter
+                    // Clear of the rounded display corners.
+                    .padding(.horizontal, 6)
             }
             .padding(.horizontal, compact ? 10 : 13)
             .padding(.top, compact ? 8 : 12)
@@ -461,7 +462,7 @@ struct WatchRunWorkoutExperienceView: View {
             .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
         }
         .ignoresSafeArea(.container, edges: .top)
-        .background(WatchLiveTheme.canvas.ignoresSafeArea())
+        .background { WatchLiveBackground() }
     }
 
     private func metricSize(height: CGFloat, compact: Bool, actions: Int, showsRoute: Bool, showsTitle: Bool) -> CGFloat {

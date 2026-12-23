@@ -135,7 +135,7 @@ struct WatchRunIntervalFocusPage: View {
                        alignment: .topLeading)
             }
         }
-        .background(WatchLiveTheme.canvas.ignoresSafeArea())
+        .background { WatchLiveBackground() }
     }
 
     private func overallProgress(
@@ -373,7 +373,7 @@ struct WatchRunGhostFocusPage: View {
                        alignment: .topLeading)
             }
         }
-        .background(WatchLiveTheme.canvas.ignoresSafeArea())
+        .background { WatchLiveBackground() }
     }
 
     private func message(_ state: ATHLTHLiveGhostWatchSignal) -> String {

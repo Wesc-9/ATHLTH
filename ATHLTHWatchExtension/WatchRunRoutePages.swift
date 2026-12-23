@@ -27,7 +27,7 @@ struct WatchRunNavigationPage: View {
             .frame(width: viewport.size.width, height: viewport.size.height)
         }
         .ignoresSafeArea(.container, edges: .top)
-        .background(WatchLiveTheme.canvas.ignoresSafeArea())
+        .background { WatchLiveBackground() }
         .onAppear { follow(force: true) }
         .onChange(of: isSelected) { _, selected in if selected { follow(force: true) } }
         .onChange(of: workout.routeNavigationRevision) { _, _ in follow(force: false) }
@@ -45,7 +45,7 @@ struct WatchRunNavigationPage: View {
             if let user = workout.routeNavigationCoordinate, workout.isOffPlannedRoute, let target = window.ahead.first {
                 // The shortest way back to the route.
                 MapPolyline(coordinates: [user, target])
-                    .stroke(WatchLiveTheme.warning, style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [2, 7]))
+                    .stroke(WatchLiveTheme.mapWarning, style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [2, 7]))
             }
             if let finish = window.finish {
                 Annotation("", coordinate: finish) { WatchRouteFinishMark() }
@@ -136,7 +136,7 @@ struct WatchRunRoutePage: View {
             .frame(width: viewport.size.width, height: viewport.size.height)
         }
         .ignoresSafeArea(.container, edges: .top)
-        .background(WatchLiveTheme.canvas.ignoresSafeArea())
+        .background { WatchLiveBackground() }
         .onAppear { frame() }
         .onChange(of: isSelected) { _, selected in if selected { frame() } }
         .onChange(of: workout.plannedRoute?.id) { _, _ in frame() }
@@ -203,7 +203,7 @@ private struct WatchRouteLines: MapContent {
             MapPolyline(coordinates: ahead)
                 .stroke(Color.black.opacity(0.75), style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
             MapPolyline(coordinates: ahead)
-                .stroke(WatchLiveTheme.route, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+                .stroke(WatchLiveTheme.mapRoute, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
         }
     }
 }
@@ -223,7 +223,7 @@ struct WatchRunnerDot: View {
 
 private struct WatchGhostDot: View {
     var body: some View {
-        Circle().fill(WatchGhostDuelPage.ice)
+        Circle().fill(WatchLiveTheme.mapGhost)
             .overlay { Circle().strokeBorder(.black.opacity(0.75), lineWidth: 2) }
             .frame(width: 17, height: 17)
             .accessibilityLabel("Ghost")
@@ -285,7 +285,7 @@ struct WatchRouteCueLabel: View {
 
     var body: some View {
         let cue = self.cue
-        let tint = cue.warning ? WatchLiveTheme.warning : WatchLiveTheme.route
+        let tint = cue.warning ? WatchLiveTheme.warning : WatchLiveTheme.accent
         HStack(spacing: large ? 8 : 6) {
             Image(systemName: cue.symbol)
                 .font(.system(size: large ? 28 : 15, weight: .bold))
@@ -327,8 +327,8 @@ private struct WatchRouteStatusBar: View {
         if !workout.isOffPlannedRoute, let gap = workout.ghostDuel?.gapSeconds, gap.isFinite {
             let seconds = Int(abs(gap).rounded())
             if seconds == 0 { return (tr("Level", "Likt"), WatchLiveTheme.textPrimary) }
-            return gap > 0 ? (tr("\(seconds) s ahead", "\(seconds) s foran"), WatchGhostDuelPage.gold)
-                : (tr("\(seconds) s behind", "\(seconds) s bak"), WatchGhostDuelPage.ice)
+            return gap > 0 ? (tr("\(seconds) s ahead", "\(seconds) s foran"), WatchLiveTheme.positive)
+                : (tr("\(seconds) s behind", "\(seconds) s bak"), WatchLiveTheme.warning)
         }
         guard let meters = workout.routeDeviationMeters, meters.isFinite else { return ("", WatchLiveTheme.textSecondary) }
         if workout.isOffPlannedRoute {
