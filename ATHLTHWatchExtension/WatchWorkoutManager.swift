@@ -78,6 +78,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     @Published private(set) var routeNavigationCourseDegrees: Double?
     @Published private(set) var routeNavigationNearestPointIndex: Int?
     @Published private(set) var routeNavigationRevision = 0
+    /// Both hardware buttons were pressed: a screenshot, or a wish to pause.
+    @Published private(set) var systemPausePromptVisible = false
     @Published private(set) var returningToRouteStart = false
     private var routeLegDistanceOffsetMeters: Double = 0
     @Published private(set) var routeAlertConfiguration:
@@ -394,6 +396,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     private var lastRouteNavigationMapPublishedAt: Date?
     private var lastSpokenRouteTurnIndex: Int?
     private var offRouteStartedAt: Date?
+    private var systemPauseGate = ATHLTHSystemPauseGate()
+    private var systemPausePromptTask: Task<Void, Never>?
     private var lastOffRouteAlertAt: Date?
     private var routeWasOff = false
     private var routeAlertArmed = false
@@ -621,6 +625,34 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         return a.distance(from: b) <= 75
     }
 
+    var routeNavigationCoordinate: CLLocationCoordinate2D? {
+        guard let routeNavigationLatitude, let routeNavigationLongitude else { return nil }
+        let point = CLLocationCoordinate2D(latitude: routeNavigationLatitude, longitude: routeNavigationLongitude)
+        return CLLocationCoordinate2DIsValid(point) ? point : nil
+    }
+
+    var plannedRouteCoordinates: [CLLocationCoordinate2D] { plannedRouteLocations.map(\.coordinate) }
+
+    var routeNavigationWindow: ATHLTHRouteWindow {
+        ATHLTHRouteWindow.make(route: plannedRouteCoordinates, cumulativeMeters: plannedRouteCumulativeMeters,
+                               nearestIndex: routeNavigationNearestPointIndex ?? 0)
+    }
+
+    /// The route waits until the warm-up is over.
+    var isWaitingForRouteStart: Bool {
+        structuredRunningWorkout?.deferRouteUntilMain == true && (structuredStepIndex == 0 || awaitingMainStart)
+    }
+
+    var isOffPlannedRoute: Bool {
+        guard let deviation = routeDeviationMeters, deviation.isFinite else { return false }
+        return deviation > routeAlertConfiguration.deviationMeters
+    }
+
+    var isRouteNavigationStale: Bool {
+        guard state == .running, !automaticPauseActive, let updated = lastRouteNavigationMapPublishedAt else { return false }
+        return Date().timeIntervalSince(updated) > 20
+    }
+
     var routeNavigationCue: ATHLTHRouteNavigationCue.Instruction? {
         guard let index = routeNavigationNearestPointIndex,
               let latitude = routeNavigationLatitude,
@@ -628,8 +660,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
               let deviation = routeDeviationMeters,
               plannedRouteLocations.count >= 2 else { return nil }
         let route = plannedRouteLocations.map(\.coordinate)
-        if routeAlertConfiguration.enabled &&
-            deviation > routeAlertConfiguration.deviationMeters {
+        // The way back is shown also when spoken route alerts are off.
+        if isOffPlannedRoute {
             return ATHLTHRouteNavigationCue.recovery(
                 user: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
                 courseDegrees: routeNavigationCourseDegrees,
@@ -639,7 +671,9 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             )
         }
         return ATHLTHRouteNavigationCue.nextTurn(
-            route: route, nearestIndex: index
+            route: route, nearestIndex: index,
+            cumulativeMeters: plannedRouteCumulativeMeters,
+            progressMeters: routeProgressPercent.map { $0 / 100 * plannedRouteGeometryMeters }
         )
     }
 
@@ -7523,6 +7557,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     ) {
         if structuredRunningWorkout?.deferRouteUntilMain == true,
            structuredStepIndex == 0 || awaitingMainStart {
+            // Show the runner on the map, but do not follow the route yet.
+            publishRouteNavigationPositionIfNeeded(location: location, nearestPointIndex: 0)
             return
         }
         guard let guidance =
@@ -11248,15 +11284,44 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         WKInterfaceDevice.current().play(.click)
     }
 
+    private func showSystemPausePrompt() {
+        systemPausePromptVisible = true
+        WKInterfaceDevice.current().play(.click)
+        systemPausePromptTask?.cancel()
+        systemPausePromptTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(ATHLTHSystemPauseGate.window))
+            guard !Task.isCancelled else { return }
+            self?.hideSystemPausePrompt()
+        }
+    }
+
+    private func hideSystemPausePrompt() {
+        systemPausePromptTask?.cancel()
+        systemPausePromptTask = nil
+        systemPausePromptVisible = false
+        systemPauseGate.reset()
+    }
+
+    func confirmSystemPauseRequest() {
+        hideSystemPausePrompt()
+        if state == .running {
+            pause()
+        } else if state == .paused {
+            resume()
+        }
+    }
+
     private func handleSystemWorkoutEvent(
         _ type: HKWorkoutEventType
     ) {
         switch type {
         case .pauseOrResumeRequest:
-            if state == .running {
-                pause()
-            } else if state == .paused {
-                resume()
+            // The same buttons take a screenshot, so one press only asks.
+            guard state == .running || state == .paused else { return }
+            switch systemPauseGate.request(at: Date()) {
+            case .ask: showSystemPausePrompt()
+            case .confirm: confirmSystemPauseRequest()
+            case .ignore: break
             }
 
         case .motionPaused:
@@ -12013,6 +12078,14 @@ private extension WatchWorkoutManager {
     func handleLocationSamples(
         _ samples: [WatchLocationSample]
     ) {
+        // The map keeps following a paused runner. Nothing is recorded.
+        if manualPauseActive, state == .paused, !finishing, plannedRoute != nil,
+           let location = samples.last?.makeLocation(), location.horizontalAccuracy <= 30,
+           abs(location.timestamp.timeIntervalSinceNow) <= 10 {
+            publishRouteNavigationPositionIfNeeded(
+                location: location, nearestPointIndex: routeNavigationNearestPointIndex ?? 0)
+            return
+        }
         guard let startedAt, !finishing, !manualPauseActive,
               state == .running || (state == .paused && automaticPauseActive) else { return }
         let now = Date()

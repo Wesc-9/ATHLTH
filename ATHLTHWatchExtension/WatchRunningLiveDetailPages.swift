@@ -49,7 +49,7 @@ struct WatchRunHeartRateDetailPage: View {
                     english: "HEART RATE", norwegian: "PULS"
                 ), systemImage: "heart.fill")
                 .font(.system(size: 10, weight: .heavy))
-                .foregroundStyle(WatchTheme.liveHeart)
+                .foregroundStyle(WatchLiveTheme.liveHeart)
 
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
                     Text(bpm(workout.hasFreshHeartRate ? workout.heartRate : nil))
@@ -62,7 +62,7 @@ struct WatchRunHeartRateDetailPage: View {
                     Spacer(minLength: 0)
                     Text(liveZone.map { "Z\($0)" } ?? "—")
                         .font(.system(size: 22, weight: .bold, design: .rounded))
-                        .foregroundStyle(WatchTheme.premiumGold)
+                        .foregroundStyle(WatchLiveTheme.premiumGold)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(ATHLTHLocalization.choose(
@@ -77,25 +77,25 @@ struct WatchRunHeartRateDetailPage: View {
 
                 if workout.effectiveAppleLiveHeartRateZones != nil {
                     Text(ATHLTHLocalization.choose(english: "Apple Health zones", norwegian: "Apple-pulssoner"))
-                        .font(.system(size: 9)).foregroundStyle(WatchTheme.textSecondary)
+                        .font(.system(size: 9)).foregroundStyle(WatchLiveTheme.textSecondary)
                 }
                 HStack(spacing: 3) {
                     ForEach(ATHLTHLiveZonePolicy.zoneNumbers(workout.effectiveAppleLiveHeartRateZones), id: \.self) { zone in
                         VStack(spacing: 3) {
                             RoundedRectangle(cornerRadius: 3)
                                 .fill(highlightedZones.contains(zone)
-                                      ? WatchTheme.premiumGold
-                                      : WatchTheme.planSelected)
+                                      ? WatchLiveTheme.premiumGold
+                                      : WatchLiveTheme.planSelected)
                                 .overlay {
                                     RoundedRectangle(cornerRadius: 3)
                                         .stroke(liveZone == zone
-                                                ? WatchTheme.textPrimary : .clear,
+                                                ? WatchLiveTheme.textPrimary : .clear,
                                                 lineWidth: 2)
                                 }
                                 .frame(height: compact ? 10 : 13)
                             Text("Z\(zone)")
                                 .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(WatchTheme.textSecondary)
+                                .foregroundStyle(WatchLiveTheme.textSecondary)
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -106,7 +106,7 @@ struct WatchRunHeartRateDetailPage: View {
                         Text(ATHLTHLocalization.choose(
                             english: "AVERAGE", norwegian: "SNITT"
                         )).font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(WatchTheme.muted)
+                            .foregroundStyle(WatchLiveTheme.muted)
                         Text(bpm(workout.averageHeartRate))
                             .font(.system(size: 19, weight: .bold, design: .rounded))
                     }
@@ -115,7 +115,7 @@ struct WatchRunHeartRateDetailPage: View {
                         Text(ATHLTHLocalization.choose(
                             english: "MAX", norwegian: "MAKS"
                         )).font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(WatchTheme.muted)
+                            .foregroundStyle(WatchLiveTheme.muted)
                         Text(bpm(workout.maxHeartRate))
                             .font(.system(size: 19, weight: .bold, design: .rounded))
                     }
@@ -125,14 +125,14 @@ struct WatchRunHeartRateDetailPage: View {
                     Label("\(targetBand.lowerBound)–\(targetBand.upperBound) bpm",
                           systemImage: "target")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(WatchTheme.premiumGold)
+                        .foregroundStyle(WatchLiveTheme.premiumGold)
                         .lineLimit(1)
                 } else if !workout.hasFreshHeartRate {
                     Text(ATHLTHLocalization.choose(
                         english: "Waiting for sensor", norwegian: "Venter på sensor"
                     ))
                     .font(.system(size: 10))
-                    .foregroundStyle(WatchTheme.muted)
+                    .foregroundStyle(WatchLiveTheme.muted)
                 }
                 Spacer(minLength: 0)
             }
@@ -141,25 +141,25 @@ struct WatchRunHeartRateDetailPage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity,
                    alignment: .topLeading)
         }
-        .background(WatchTheme.canvas.ignoresSafeArea())
+        .background(WatchLiveTheme.canvas.ignoresSafeArea())
     }
 
     private func readout(label: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(label)
                 .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(WatchTheme.textSecondary)
+                .foregroundStyle(WatchLiveTheme.textSecondary)
             Text(value)
                 .font(.system(size: 21, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .lineLimit(1)
             Text("bpm")
                 .font(.system(size: 9))
-                .foregroundStyle(WatchTheme.muted)
+                .foregroundStyle(WatchLiveTheme.muted)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .watchSurface(radius: 16)
+        .watchLiveSurface(radius: 16)
     }
 
     private func bpm(_ value: Double?) -> String {
@@ -181,12 +181,12 @@ struct WatchRunAudioCoachDetailPage: View {
             VStack(alignment: .leading, spacing: compact ? 5 : 8) {
                 Label("AUDIO COACH", systemImage: "waveform")
                     .font(.system(size: 10, weight: .heavy))
-                    .foregroundStyle(WatchTheme.accentDeep)
+                    .foregroundStyle(WatchLiveTheme.accentDeep)
                 HStack(spacing: 8) {
                     Image(systemName: workout.audioCoachConfiguration.enabled
                           ? "speaker.wave.2.fill" : "speaker.slash.fill")
                         .font(.system(size: 25))
-                        .foregroundStyle(WatchTheme.liveAction)
+                        .foregroundStyle(WatchLiveTheme.accent)
                     Text(workout.audioCoachConfiguration.enabled
                         ? ATHLTHLocalization.choose(
                             english: "Coach active", norwegian: "Coach aktiv")
@@ -211,7 +211,7 @@ struct WatchRunAudioCoachDetailPage: View {
                            minHeight: compact ? 31 : 38)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(WatchTheme.liveAction)
+                .tint(WatchLiveTheme.liveAction)
 
                 if workout.audioCoachConfiguration.enabled {
                     HStack(spacing: 7) {
@@ -247,7 +247,7 @@ struct WatchRunAudioCoachDetailPage: View {
                         HStack(spacing: 6) {
                             Text(message)
                                 .font(.system(size: 10))
-                                .foregroundStyle(WatchTheme.muted)
+                                .foregroundStyle(WatchLiveTheme.muted)
                                 .lineLimit(2)
                             Spacer(minLength: 0)
                             Button {
@@ -266,6 +266,6 @@ struct WatchRunAudioCoachDetailPage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity,
                    alignment: .topLeading)
         }
-        .background(WatchTheme.canvas.ignoresSafeArea())
+        .background(WatchLiveTheme.canvas.ignoresSafeArea())
     }
 }

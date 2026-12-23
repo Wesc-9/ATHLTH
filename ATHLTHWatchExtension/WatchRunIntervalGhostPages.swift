@@ -23,7 +23,7 @@ struct WatchRunIntervalFocusPage: View {
                 VStack(alignment: .leading, spacing: compact ? 4 : 7) {
                     HStack(spacing: 6) {
                         Image(systemName: "timer")
-                            .foregroundStyle(WatchTheme.accentDeep)
+                            .foregroundStyle(WatchLiveTheme.accentDeep)
                         Text(ATHLTHLocalization.choose(
                             english: "INTERVAL", norwegian: "INTERVALL"
                         ))
@@ -44,11 +44,11 @@ struct WatchRunIntervalFocusPage: View {
                             english: "READY FOR MAIN", norwegian: "KLAR FOR HOVEDDEL"
                         ), systemImage: "play.circle.fill")
                         .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(WatchTheme.accentDeep)
+                        .foregroundStyle(WatchLiveTheme.accentDeep)
                     } else {
                         Text(metricTitle(readout))
                             .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(WatchTheme.textSecondary)
+                            .foregroundStyle(WatchLiveTheme.textSecondary)
                         Text(metricValue(readout))
                             .font(.system(size: compact ? 37 : 45,
                                           weight: .bold, design: .rounded))
@@ -59,7 +59,7 @@ struct WatchRunIntervalFocusPage: View {
                             .accessibilityValue(accessibleRemaining(readout))
                         if let progress = readout.progress {
                             ProgressView(value: progress)
-                                .tint(WatchTheme.liveAction)
+                                .tint(WatchLiveTheme.accent)
                         }
                     }
                     if !workout.awaitingMainStart,
@@ -77,7 +77,7 @@ struct WatchRunIntervalFocusPage: View {
                                 .monospacedDigit()
                         }
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(WatchTheme.accentDeep)
+                        .foregroundStyle(WatchLiveTheme.accentDeep)
                         .accessibilityIdentifier("athlth-watch-interval-ghost-lead")
                         if let gap = workout.soloGhostLiveState?.gapSeconds {
                             Text("\(Int(abs(gap).rounded())) " + (gap >= 0
@@ -94,7 +94,7 @@ struct WatchRunIntervalFocusPage: View {
                                     english: "TARGET", norwegian: "MÅL"
                                 ))
                                 .font(.system(size: 8, weight: .semibold))
-                                .foregroundStyle(WatchTheme.muted)
+                                .foregroundStyle(WatchLiveTheme.muted)
                                 Text(target)
                                     .font(.system(size: 11, weight: .bold))
                             }
@@ -105,7 +105,7 @@ struct WatchRunIntervalFocusPage: View {
                                 english: "PULSE", norwegian: "PULS"
                             ))
                             .font(.system(size: 8, weight: .semibold))
-                            .foregroundStyle(WatchTheme.muted)
+                            .foregroundStyle(WatchLiveTheme.muted)
                             Text(workout.hasFreshHeartRate
                                 ? "\(Int(workout.heartRate.rounded()))"
                                 : "—")
@@ -135,7 +135,7 @@ struct WatchRunIntervalFocusPage: View {
                        alignment: .topLeading)
             }
         }
-        .background(WatchTheme.canvas.ignoresSafeArea())
+        .background(WatchLiveTheme.canvas.ignoresSafeArea())
     }
 
     private func overallProgress(
@@ -231,7 +231,7 @@ struct WatchRunIntervalFocusPage: View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title)
                 .font(.system(size: 8, weight: .semibold))
-                .foregroundStyle(WatchTheme.textSecondary)
+                .foregroundStyle(WatchLiveTheme.textSecondary)
             Text(value)
                 .font(.system(size: 14, weight: .bold, design: .rounded))
                 .monospacedDigit()
@@ -240,7 +240,7 @@ struct WatchRunIntervalFocusPage: View {
         }
         .padding(9)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .watchSurface(radius: 14)
+        .watchLiveSurface(radius: 14)
     }
 
     private func clock(_ seconds: TimeInterval) -> String {
@@ -290,7 +290,7 @@ struct WatchRunGhostFocusPage: View {
                           ? "GHOST RACE" : "LIVE GHOST",
                           systemImage: "figure.run.circle")
                         .font(.system(size: 10, weight: .heavy))
-                        .foregroundStyle(WatchTheme.accentDeep)
+                        .foregroundStyle(WatchLiveTheme.accentDeep)
                     Text(ghost?.opponentName ??
                          workout.ghostRaceTitle ??
                          ATHLTHLocalization.choose(
@@ -312,7 +312,7 @@ struct WatchRunGhostFocusPage: View {
                                     english: "GHOST LEADS", norwegian: "GHOST LEDER"
                                   ))
                         .font(.system(size: 10, weight: .heavy))
-                        .foregroundStyle(WatchTheme.liveAction)
+                        .foregroundStyle(WatchLiveTheme.accent)
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text("\(Int(abs(meters).rounded()))")
                                 .font(.system(size: compact ? 41 : 49,
@@ -327,7 +327,7 @@ struct WatchRunGhostFocusPage: View {
                                 norwegian: "\(Int(abs(time).rounded())) sek differanse"
                             ))
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(WatchTheme.textSecondary)
+                            .foregroundStyle(WatchLiveTheme.textSecondary)
                         }
                     } else {
                         Label(isRecordedGhost && paused
@@ -342,7 +342,7 @@ struct WatchRunGhostFocusPage: View {
                                 : message(state),
                               systemImage: paused ? "pause.fill" : isRecordedGhost ? "location.slash" : "wifi.exclamationmark")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(WatchTheme.warning)
+                        .foregroundStyle(WatchLiveTheme.warning)
                         .lineLimit(3)
                     }
                     Spacer(minLength: 0)
@@ -352,7 +352,7 @@ struct WatchRunGhostFocusPage: View {
                             norwegian: "Lagret motstander · lokal sammenligning"
                         ), systemImage: "internaldrive")
                         .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(WatchTheme.textSecondary)
+                        .foregroundStyle(WatchLiveTheme.textSecondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                         Button {
@@ -373,7 +373,7 @@ struct WatchRunGhostFocusPage: View {
                        alignment: .topLeading)
             }
         }
-        .background(WatchTheme.canvas.ignoresSafeArea())
+        .background(WatchLiveTheme.canvas.ignoresSafeArea())
     }
 
     private func message(_ state: ATHLTHLiveGhostWatchSignal) -> String {
@@ -408,9 +408,9 @@ struct WatchRunGhostFocusPage: View {
                     .monospacedDigit()
             }
             ProgressView(value: fraction / 100)
-                .tint(WatchTheme.liveAction)
+                .tint(WatchLiveTheme.accent)
         }
         .padding(10)
-        .watchSurface(radius: 14)
+        .watchLiveSurface(radius: 14)
     }
 }

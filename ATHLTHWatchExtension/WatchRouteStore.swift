@@ -1111,8 +1111,11 @@ final class WatchRouteStore: NSObject, ObservableObject {
 
             // A duplicate transport delivery must not reset live navigation.
             // A pending route that is not yet configured still gets applied.
+            // During a workout a new copy, or the route for the next workout,
+            // must never replace the route being followed.
             if pendingWorkoutRouteID == route.id,
-               WatchWorkoutManager.shared.plannedRoute != route {
+               WatchWorkoutManager.shared.plannedRoute != route,
+               !WatchWorkoutManager.shared.isActive || WatchWorkoutManager.shared.plannedRoute == nil {
                 WatchWorkoutManager.shared.configurePlannedRoute(route)
             }
         } catch {

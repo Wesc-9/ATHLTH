@@ -282,6 +282,7 @@ struct WatchActiveWorkoutView: View {
             }
         }
         .environmentObject(motionPresentation)
+        .overlay(alignment: .bottom) { WatchSystemPausePrompt() }
         .onChange(of: sharedProgress) { previous, current in
             guard let previous, let current, previous.sessionID == current.sessionID,
                   current.updatedAt > previous.updatedAt, abs(current.updatedAt.timeIntervalSinceNow) < 30,
@@ -2303,11 +2304,12 @@ struct WatchSpotifyRemotePage: View {
 
 struct WatchLiveProgress: View {
     let value: Double
+    var tint: Color = WatchTheme.premiumGold
 
     var body: some View {
         ProgressView(value: min(1.0, max(0, value.isFinite ? value : 0)))
             .progressViewStyle(.linear)
-            .tint(WatchTheme.premiumGold)
+            .tint(tint)
             .frame(height: 4)
     }
 }

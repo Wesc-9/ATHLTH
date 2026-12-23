@@ -55,8 +55,33 @@ enum WatchTheme {
     static var muted: Color { themed(0x655F57, 0x506379, 0x655F57) }
     static var border: Color { planBorder }
 
+    /// Bright accent for the dark live pages, in the chosen app theme.
+    static var liveHighlight: Color { themed(0xF7CF85, 0x9BD2FF, 0xF7CF85) }
+
     static let danger = Color(red: 0.82, green: 0.20, blue: 0.22)
     static let warning = Color(red: 0.85, green: 0.48, blue: 0.14)
+}
+
+/// Colors for the pages shown while running and walking. Dark, so the numbers,
+/// the map and the system's white clock are readable outdoors.
+enum WatchLiveTheme {
+    static let canvas = Color(red: 0.035, green: 0.055, blue: 0.095)
+    static var accent: Color { WatchTheme.liveHighlight }
+    static var accentDeep: Color { WatchTheme.liveHighlight }
+    static var premiumGold: Color { WatchTheme.liveHighlight }
+    static let route = Color(red: 0.36, green: 0.80, blue: 1.0)
+    static let positive = Color(red: 0.45, green: 0.88, blue: 0.58)
+    static let textPrimary = Color.white
+    static let textSecondary = Color.white.opacity(0.82)
+    static let muted = Color.white.opacity(0.70)
+    static let planSelected = Color.white.opacity(0.13)
+    static let cardRaised = Color.white.opacity(0.15)
+    static let planBorder = Color.white.opacity(0.18)
+    /// Button fill behind white text.
+    static let liveAction = Color(red: 0.13, green: 0.38, blue: 0.68)
+    static let liveHeart = Color(red: 1.0, green: 0.42, blue: 0.48)
+    static let danger = Color(red: 0.80, green: 0.18, blue: 0.21)
+    static let warning = Color(red: 1.0, green: 0.68, blue: 0.30)
 }
 
 struct WatchSurfaceModifier: ViewModifier {
@@ -86,6 +111,11 @@ struct WatchSurfaceModifier: ViewModifier {
 }
 
 extension View {
+    func watchLiveSurface(radius: CGFloat = 18) -> some View {
+        foregroundStyle(WatchLiveTheme.textPrimary)
+            .background(WatchLiveTheme.cardRaised, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+
     func watchSurface(
         radius: CGFloat = 18
     ) -> some View {

@@ -37,7 +37,7 @@ struct WatchRunWorkoutExperienceView: View {
 
 
     private var secondaryLiveText: Color {
-        WatchTheme.textSecondary
+        WatchLiveTheme.textSecondary
     }
 
     @State private var coachOutputName: String?
@@ -47,8 +47,8 @@ struct WatchRunWorkoutExperienceView: View {
     @State private var walkingDirectionsRequest: WatchWalkingDirectionsRequest?
     @State private var showingAutomaticIndoorSuggestion = false
     @State private var showingManualIndoorChoice = false
-    @State private var navigationMapPosition:
-        MapCameraPosition = .automatic
+    /// Raising the wrist rebuilds the pages. The chosen page must stay.
+    @State private var choseStartingPage = false
 
     var body: some View {
         Group {
@@ -112,12 +112,12 @@ struct WatchRunWorkoutExperienceView: View {
                             .tag(6)
                     }
 
-                    routePage
+                    WatchRunRoutePage(isSelected: selectedPage == 2)
                         .tag(2)
 
                     if workoutManager
                         .plannedRoute != nil {
-                        navigationPage
+                        WatchRunNavigationPage(isSelected: selectedPage == 3)
                             .tag(3)
                     }
 
@@ -142,13 +142,13 @@ struct WatchRunWorkoutExperienceView: View {
                 if isLuminanceReduced {
                     Color.black
                 } else {
-                    WatchTheme.canvas
+                    WatchLiveTheme.canvas
                 }
             }
             .ignoresSafeArea()
         )
         .foregroundStyle(
-            WatchTheme.textPrimary
+            WatchLiveTheme.textPrimary
         )
         // Hide the system's ambiguous close/back control during a workout;
         // the primary page and Controls page both require End confirmation.
@@ -159,15 +159,18 @@ struct WatchRunWorkoutExperienceView: View {
             if prioritizesFreeControls == nil {
                 prioritizesFreeControls = isFreeEnduranceWorkout
             }
-            selectedPage =
-                workoutManager.isGhostRace ||
-                workoutManager.structuredRunningWorkout?.deferRouteUntilMain == true &&
-                workoutManager.currentStructuredRunningStep?.phase == "warmup"
-                ? 0
-                : ATHLTHWatchDisplayPreferences.startingRunPage(
-                    configuration: workoutManager.liveSurfaceConfiguration,
-                    audioCoachAvailable: workoutManager.audioCoachConfigured
-                )
+            if !choseStartingPage {
+                choseStartingPage = true
+                selectedPage =
+                    workoutManager.isGhostRace ||
+                    workoutManager.structuredRunningWorkout?.deferRouteUntilMain == true &&
+                    workoutManager.currentStructuredRunningStep?.phase == "warmup"
+                    ? 0
+                    : ATHLTHWatchDisplayPreferences.startingRunPage(
+                        configuration: workoutManager.liveSurfaceConfiguration,
+                        audioCoachAvailable: workoutManager.audioCoachConfigured
+                    )
+            }
             beltSpeedDraft = workoutManager.beltSpeedKilometersPerHour ?? 10
             coachOutputName = AVAudioSession.sharedInstance()
                 .currentRoute.outputs.first?.portName
@@ -394,272 +397,205 @@ struct WatchRunWorkoutExperienceView: View {
         .accessibilityIdentifier("athlth-watch-simple-walking-reference")
     }
 
+    private var showsStartMain: Bool {
+        !workoutManager.canStartNativeQueuedEndurancePart && workoutManager.state == .running &&
+            (workoutManager.currentStructuredRunningStep?.phase == "warmup" || workoutManager.awaitingMainStart) &&
+            (workoutManager.nextStructuredRunningStep != nil || workoutManager.awaitingMainStart)
+    }
+
+    /// Two large numbers fill the space that is left after everything else,
+    /// so the page never needs scrolling on any Watch size.
     private var metricsPage: some View {
         GeometryReader { viewport in
-            // Preserve both main metrics and the optional confirmed finish
-            // action even on a small Watch without scrolling past the goal.
-            let freeMetrics = isFreeEnduranceWorkout
-            let compact = viewport.size.height < 205 ||
-                viewport.size.width < 190 ||
-                workoutManager.isNearVerifiedRouteFinish
+            let compact = viewport.size.width < 190
+            let actions = (workoutManager.canStartNativeQueuedEndurancePart ? 1 : 0) +
+                (showsStartMain ? 1 : 0) + (workoutManager.isNearVerifiedRouteFinish ? 1 : 0)
+            let showsRoute = workoutManager.plannedRoute != nil && actions == 0
+            let showsGhost = workoutManager.currentStructuredRunningStep == nil &&
+                workoutManager.liveSurfaceContext.liveGhost != nil
+            let showsTitle = actions == 0 && (showsGhost || workoutManager.structuredRunningWorkout?.steps.isEmpty == false)
+            let numberSize = metricSize(height: viewport.size.height, compact: compact, actions: actions,
+                                        showsRoute: showsRoute, showsTitle: showsTitle)
 
-            VStack(alignment: .leading, spacing: compact ? 4 : 7) {
-                HStack(spacing: 5) {
-                    Image(systemName: workoutManager.kind == .walking
-                        ? "figure.walk" : "figure.run")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(WatchTheme.premiumGold)
+            VStack(alignment: .leading, spacing: 4) {
+                metricsHeader
+                    .padding(.trailing, 60)
+                    .frame(height: 26)
 
-                    Text(workoutManager.kind == .walking
-                        ? ATHLTHLocalization.choose(
-                            english: "WALK", norwegian: "GÅTUR"
-                        )
-                        : ATHLTHLocalization.choose(
-                            english: "RUN", norwegian: "LØPING"
-                        ))
-                        .font(.system(size: 10, weight: .heavy))
-                        .tracking(1)
-                        .foregroundStyle(WatchTheme.textPrimary)
-
-                    Spacer(minLength: 2)
-
-                    Circle()
-                        .fill(workoutManager.state == .paused
-                            ? WatchTheme.warning : WatchTheme.accentDeep)
-                        .frame(width: 6, height: 6)
-                    Text(workoutManager.state == .paused ||
-                         workoutManager.automaticPauseActive
-                         ? ATHLTHLocalization.choose(english: "PAUSED", norwegian: "PAUSE")
-                         : ATHLTHLocalization.choose(english: "LIVE", norwegian: "PÅGÅR"))
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(WatchTheme.textSecondary)
-
-                    Button {
-                        confirmingEnd = true
-                    } label: {
-                        Image(systemName: "stop.circle")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(WatchTheme.danger)
-                            .frame(width: 34, height: 34)
-                            .contentShape(Rectangle())
+                if showsTitle {
+                    if showsGhost {
+                        liveGhostHeadline
+                    } else {
+                        Text(liveWorkoutStepTitle)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(WatchLiveTheme.textSecondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(ATHLTHLocalization.choose(
-                        english: "Finish workout (confirmation required)",
-                        norwegian: "Avslutt økten (må bekreftes)"
-                    ))
-                    .accessibilityHint(ATHLTHLocalization.choose(
-                        english: "Requires confirmation before ending",
-                        norwegian: "Krever bekreftelse før avslutning"
-                    ))
-                    .accessibilityIdentifier("athlth-watch-first-page-workout-controls")
-                }
-                .overlay(alignment: .bottom) {
-                    if let step = workoutManager.currentStructuredRunningStep, step.measure != .open {
-                        WatchLiveProgress(value: currentStepProgress(step))
-                            .accessibilityLabel(ATHLTHLocalization.choose(english: "Interval progress", norwegian: "Intervallfremdrift"))
-                    }
-                }
-
-                if workoutManager.currentStructuredRunningStep != nil {
-                    // During intervals always keep the current step visible.
-                    // Ghost has a separate detailed page.
-                    Text(liveWorkoutStepTitle)
-                        .font(.system(size: compact ? 10 : 11,
-                                      weight: .semibold))
-                        .foregroundStyle(secondaryLiveText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                } else if workoutManager.liveSurfaceContext.liveGhost != nil {
-                    liveGhostHeadline
-                } else {
-                    Text(liveWorkoutStepTitle)
-                        .font(.system(size: compact ? 10 : 11,
-                                      weight: .semibold))
-                        .foregroundStyle(WatchTheme.textSecondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
                 }
 
                 if prefersDistanceFirst {
                     // Walking: distance is more useful than running pace.
-                    liveHeroMetric(
-                        title: ATHLTHLocalization.choose(
-                            english: "DISTANCE", norwegian: "DISTANSE"
-                        ),
-                        value: distanceKilometersText,
-                        unit: "km",
-                        tint: WatchTheme.accentDeep,
-                        fontSize: compact ? 35 : 42
-                    )
-
-                    liveHeroMetric(
-                        title: liveDisplayedPace == nil
-                            ? ATHLTHLocalization.choose(english: "WORKOUT TIME", norwegian: "ØKTTID")
-                            : workoutManager.lastKilometerPaceSecondsPerKilometer != nil
-                        ? ATHLTHLocalization.choose(english: "LAST KM", norwegian: "SISTE KM")
-                        : livePaceIsAverage
-                                ? ATHLTHLocalization.choose(english: "AVG PACE", norwegian: "SNITTEMPO")
-                                : ATHLTHLocalization.choose(english: "PACE", norwegian: "TEMPO"),
-                        value: liveDisplayedPace.map { paceText($0) } ??
-                            liveWorkoutElapsedLabel,
-                        unit: liveDisplayedPace == nil ? "" : "/km",
-                        tint: WatchTheme.premiumGold,
-                        fontSize: compact ? 31 : 37
-                    )
+                    distanceMetric(size: numberSize)
+                    paceMetric(size: numberSize * 0.88)
                 } else {
-                    // Running: pace first, then distance.
-                    liveHeroMetric(
-                        title: liveDisplayedPace == nil
-                            ? ATHLTHLocalization.choose(english: "WORKOUT TIME", norwegian: "ØKTTID")
-                            : workoutManager.lastKilometerPaceSecondsPerKilometer != nil
-                        ? ATHLTHLocalization.choose(english: "LAST KM", norwegian: "SISTE KM")
-                        : livePaceIsAverage
-                                ? ATHLTHLocalization.choose(english: "AVG PACE", norwegian: "SNITTEMPO")
-                                : ATHLTHLocalization.choose(english: "PACE", norwegian: "TEMPO"),
-                        value: liveDisplayedPace.map { paceText($0) } ??
-                            liveWorkoutElapsedLabel,
-                        unit: liveDisplayedPace == nil ? "" : "/km",
-                        tint: WatchTheme.premiumGold,
-                        fontSize: compact ? 35 : 42
-                    )
-
-                    liveHeroMetric(
-                        title: ATHLTHLocalization.choose(
-                            english: "DISTANCE", norwegian: "DISTANSE"
-                        ),
-                        value: distanceKilometersText,
-                        unit: "km",
-                        tint: WatchTheme.accentDeep,
-                        fontSize: compact ? 31 : 37
-                    )
+                    paceMetric(size: numberSize)
+                    distanceMetric(size: numberSize * 0.88)
                 }
 
-                if workoutManager.canStartNativeQueuedEndurancePart {
-                    Button {
-                        workoutManager.startNativeQueuedEndurancePart()
-                    } label: {
-                        Label(ATHLTHLocalization.choose(
-                            english: "Start next part", norwegian: "Start neste del"
-                        ), systemImage: "arrow.right.circle.fill")
-                        .font(.system(size: compact ? 10 : 12, weight: .bold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity, minHeight: compact ? 30 : 38)
+                if showsRoute {
+                    Button { selectedPage = 3 } label: {
+                        WatchRouteCueLabel(large: false)
+                            .padding(.horizontal, 9)
+                            .frame(height: 28)
+                            .background(WatchLiveTheme.planSelected, in: Capsule())
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(WatchTheme.accentDeep)
-                    .accessibilityIdentifier("athlth-watch-start-queued-endurance")
-                } else if workoutManager.state == .running,
-                   (workoutManager.currentStructuredRunningStep?.phase == "warmup" ||
-                    workoutManager.awaitingMainStart),
-                   (workoutManager.nextStructuredRunningStep != nil ||
-                    workoutManager.awaitingMainStart) {
-                    Button {
-                        workoutManager.advanceStructuredRunningWorkoutManually()
-                    } label: {
-                        Label(
-                            ATHLTHLocalization.choose(
-                                english: "Start main section",
-                                norwegian: "Start hoveddel"
-                            ),
-                            systemImage: "arrow.right.circle.fill"
-                        )
-                        .font(.system(size: compact ? 10 : 12, weight: .bold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity, minHeight: compact ? 30 : 38)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(WatchTheme.liveAction)
-                    .handGestureShortcut(.primaryAction)
-                    .accessibilityIdentifier("athlth-watch-start-main-first-page")
+                    .buttonStyle(.plain)
+                    .accessibilityHint(ATHLTHLocalization.choose(english: "Opens navigation", norwegian: "Åpner navigasjonen"))
                 }
 
-                if workoutManager.isNearVerifiedRouteFinish {
-                    Button {
-                        confirmingEnd = true
-                    } label: {
-                        Label(
-                            ATHLTHLocalization.choose(
-                                english: "At the finish? End workout",
-                                norwegian: "Ved mål? Avslutt økt"
-                            ),
-                            systemImage: "flag.checkered"
-                        )
-                        .font(.system(size: compact ? 10 : 12, weight: .bold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                        .frame(maxWidth: .infinity, minHeight: compact ? 31 : 39)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    // Gold remains an accent; a dark action background keeps
-                    // white Watch button text readable outdoors.
-                    .tint(WatchTheme.liveAction)
-                    .accessibilityHint(ATHLTHLocalization.choose(
-                        english: "Requires confirmation; the workout does not end automatically",
-                        norwegian: "Krever bekreftelse; økten avsluttes ikke automatisk"
-                    ))
-                    .accessibilityIdentifier("athlth-watch-verified-route-finish")
-                }
-
-                // Keep the free-workout metrics together instead of pinning
-                // the time and pulse against the rounded bottom edge.
-                if !freeMetrics {
-                    Spacer(minLength: 0)
-                }
-
-                HStack(spacing: 5) {
-                    Label(
-                        durationText(workoutManager.elapsedTime),
-                        systemImage: "clock"
-                    )
-                    .font(.system(size: compact ? 11 : 12, weight: .semibold))
-                    .foregroundStyle(WatchTheme.textSecondary)
-
-                    Spacer(minLength: 2)
-
-                    Label(
-                        workoutManager.hasFreshHeartRate
-                          ? heartRateText : "—",
-                        systemImage: "heart.fill"
-                    )
-                    .font(.system(size: compact ? 12 : 13, weight: .bold))
-                    .foregroundStyle(WatchTheme.liveHeart)
-
-                    if let zone = workoutManager.currentStructuredRunningStep?
-                        .targetHeartRateZone ??
-                        workoutManager.targetAlertConfiguration?.heartRateZone {
-                        Text(ATHLTHLocalization.choose(
-                            english: "TARGET Z", norwegian: "MÅL S"
-                        ) + "\(zone)")
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(WatchTheme.accentDeep)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 4)
-                        .background(WatchTheme.planSelected, in: Capsule())
-                    }
-                }
-                .monospacedDigit()
-                .lineLimit(1)
+                metricsActions
+                Spacer(minLength: 0)
+                metricsFooter
             }
-            .padding(.horizontal, compact ? 10 : 12)
-            .padding(.top, freeMetrics ? 4 : (compact ? 6 : 8))
-            .padding(.bottom, compact ? 6 : 8)
-            .frame(
-                width: viewport.size.width,
-                height: viewport.size.height,
-                alignment: .topLeading
-            )
-            .background(WatchTheme.canvas)
+            .padding(.horizontal, compact ? 10 : 13)
+            .padding(.top, compact ? 8 : 12)
+            .padding(.bottom, 2)
+            .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
         }
-        // The vertical page otherwise keeps the full navigation top
-        // inset even though the workout hides its navigation bar.
-        // Reclaim it for free workouts only; reserve a small top margin
-        // for the curved display and leave structured/social pages intact.
-        .padding(.top, isFreeEnduranceWorkout ? 12 : 0)
-        .ignoresSafeArea(.container, edges: isFreeEnduranceWorkout ? .top : [])
-        .background(WatchTheme.canvas.ignoresSafeArea())
+        .ignoresSafeArea(.container, edges: .top)
+        .background(WatchLiveTheme.canvas.ignoresSafeArea())
+    }
+
+    private func metricSize(height: CGFloat, compact: Bool, actions: Int, showsRoute: Bool, showsTitle: Bool) -> CGFloat {
+        // Header, footer, margins and spacing.
+        var used: CGFloat = 96 + CGFloat(actions) * 42
+        if showsRoute { used += 32 }
+        if showsTitle { used += 18 }
+        let perMetric: CGFloat = (height - used) / 2 - 12
+        let largest: CGFloat = compact ? 42 : 52
+        return min(largest, max(25, perMetric / 1.2))
+    }
+
+    /// Stays left of the system clock.
+    private var metricsHeader: some View {
+        let paused = workoutManager.state == .paused || workoutManager.automaticPauseActive
+        return HStack(spacing: 5) {
+            Image(systemName: workoutManager.kind == .walking ? "figure.walk" : "figure.run")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(paused ? WatchLiveTheme.warning : WatchLiveTheme.accent)
+            Text(workoutManager.automaticPauseActive
+                ? ATHLTHLocalization.choose(english: "AUTO PAUSE", norwegian: "AUTOPAUSE")
+                : paused ? ATHLTHLocalization.choose(english: "PAUSED", norwegian: "PAUSE")
+                : workoutManager.kind == .walking ? ATHLTHLocalization.choose(english: "WALK", norwegian: "GÅTUR")
+                : ATHLTHLocalization.choose(english: "RUN", norwegian: "LØPING"))
+                .font(.system(size: 12, weight: .heavy))
+                .foregroundStyle(paused ? WatchLiveTheme.warning : WatchLiveTheme.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Spacer(minLength: 0)
+        }
+        .overlay(alignment: .bottom) {
+            if let step = workoutManager.currentStructuredRunningStep, step.measure != .open {
+                WatchLiveProgress(value: currentStepProgress(step), tint: WatchLiveTheme.accent)
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Interval progress", norwegian: "Intervallfremdrift"))
+            }
+        }
+    }
+
+    private func paceMetric(size: CGFloat) -> some View {
+        let title: String
+        if liveDisplayedPace == nil {
+            title = ATHLTHLocalization.choose(english: "WORKOUT TIME", norwegian: "ØKTTID")
+        } else if workoutManager.lastKilometerPaceSecondsPerKilometer != nil {
+            title = ATHLTHLocalization.choose(english: "LAST KM", norwegian: "SISTE KM")
+        } else if livePaceIsAverage {
+            title = ATHLTHLocalization.choose(english: "AVG PACE", norwegian: "SNITTEMPO")
+        } else {
+            title = ATHLTHLocalization.choose(english: "PACE", norwegian: "TEMPO")
+        }
+        return liveHeroMetric(title: title, value: liveDisplayedPace.map { paceText($0) } ?? liveWorkoutElapsedLabel,
+                              unit: liveDisplayedPace == nil ? "" : "/km", fontSize: size)
+    }
+
+    private func distanceMetric(size: CGFloat) -> some View {
+        liveHeroMetric(title: ATHLTHLocalization.choose(english: "DISTANCE", norwegian: "DISTANSE"),
+                       value: distanceKilometersText, unit: "km", fontSize: size)
+    }
+
+    @ViewBuilder
+    private var metricsActions: some View {
+        if workoutManager.canStartNativeQueuedEndurancePart {
+            metricsAction(ATHLTHLocalization.choose(english: "Start next part", norwegian: "Start neste del"),
+                          icon: "arrow.right.circle.fill") { workoutManager.startNativeQueuedEndurancePart() }
+                .accessibilityIdentifier("athlth-watch-start-queued-endurance")
+        } else if showsStartMain {
+            metricsAction(ATHLTHLocalization.choose(english: "Start main section", norwegian: "Start hoveddel"),
+                          icon: "arrow.right.circle.fill") { workoutManager.advanceStructuredRunningWorkoutManually() }
+                .handGestureShortcut(.primaryAction)
+                .accessibilityIdentifier("athlth-watch-start-main-first-page")
+        }
+        if workoutManager.isNearVerifiedRouteFinish {
+            metricsAction(ATHLTHLocalization.choose(english: "At the finish? End workout", norwegian: "Ved mål? Avslutt økt"),
+                          icon: "flag.checkered") { confirmingEnd = true }
+                .accessibilityHint(ATHLTHLocalization.choose(
+                    english: "Requires confirmation; the workout does not end automatically",
+                    norwegian: "Krever bekreftelse; økten avsluttes ikke automatisk"))
+                .accessibilityIdentifier("athlth-watch-verified-route-finish")
+        }
+    }
+
+    private func metricsAction(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.system(size: 13, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 38)
+                .background(WatchLiveTheme.liveAction, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var metricsFooter: some View {
+        HStack(spacing: 8) {
+            Text(durationText(workoutManager.elapsedTime))
+                .foregroundStyle(WatchLiveTheme.textPrimary)
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Workout time", norwegian: "Økttid"))
+                .accessibilityValue(durationText(workoutManager.elapsedTime))
+            Spacer(minLength: 2)
+            HStack(spacing: 4) {
+                Image(systemName: "heart.fill").font(.system(size: 13))
+                Text(heartRateText)
+            }
+            .foregroundStyle(WatchLiveTheme.liveHeart)
+            .accessibilityElement(children: .combine)
+            if let zone = workoutManager.currentStructuredRunningStep?.targetHeartRateZone ??
+                workoutManager.targetAlertConfiguration?.heartRateZone {
+                Text(ATHLTHLocalization.choose(english: "TARGET Z", norwegian: "MÅL S") + "\(zone)")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(WatchLiveTheme.accent)
+            }
+            Button { confirmingEnd = true } label: {
+                Image(systemName: "stop.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 30, height: 30)
+                    .background(WatchLiveTheme.danger, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(ATHLTHLocalization.choose(
+                english: "Finish workout (confirmation required)", norwegian: "Avslutt økten (må bekreftes)"))
+            .accessibilityHint(ATHLTHLocalization.choose(
+                english: "Requires confirmation before ending", norwegian: "Krever bekreftelse før avslutning"))
+            .accessibilityIdentifier("athlth-watch-first-page-workout-controls")
+        }
+        .font(.system(size: 17, weight: .bold, design: .rounded))
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
     }
 
     /// One scan-friendly line replaces the workout subtitle during a duel.
@@ -705,7 +641,7 @@ struct WatchRunWorkoutExperienceView: View {
             }
             .font(.system(size: 10, weight: .bold))
             .foregroundStyle(signal == .live
-                ? WatchTheme.accentDeep : WatchTheme.warning)
+                ? WatchLiveTheme.accentDeep : WatchLiveTheme.warning)
             .lineLimit(1)
             .minimumScaleFactor(0.74)
         }
@@ -751,50 +687,25 @@ struct WatchRunWorkoutExperienceView: View {
         )
     }
 
-    private func liveHeroMetric(
-        title: String,
-        value: String,
-        unit: String,
-        tint: Color,
-        fontSize: CGFloat
-    ) -> some View {
-        HStack(alignment: .center, spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.system(size: 8, weight: .bold))
-                    .tracking(0.8)
-                    .foregroundStyle(WatchTheme.accentDeep)
-
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(value)
-                        .font(.system(
-                            size: fontSize,
-                            weight: .bold,
-                            design: .rounded
-                        ))
-                        .monospacedDigit()
-                        .foregroundStyle(WatchTheme.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.65)
-
-                    Text(unit)
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(WatchTheme.accentDeep)
-                }
+    private func liveHeroMetric(title: String, value: String, unit: String, fontSize: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: -2) {
+            Text(title)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(WatchLiveTheme.accent)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(value)
+                    .font(.system(size: fontSize, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(WatchLiveTheme.textPrimary)
+                Text(unit)
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundStyle(WatchLiveTheme.textSecondary)
             }
-            Spacer(minLength: 0)
+            .lineLimit(1)
+            .minimumScaleFactor(0.65)
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 3)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            WatchTheme.planSelected,
-            in: RoundedRectangle(cornerRadius: 13, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .stroke(WatchTheme.planBorder, lineWidth: 0.8)
-        }
+        .accessibilityElement(children: .combine)
     }
 
 
@@ -806,7 +717,7 @@ struct WatchRunWorkoutExperienceView: View {
             VStack(alignment: .leading, spacing: compact ? 5 : 9) {
                 HStack(spacing: 7) {
                     Image(systemName: "flag.checkered")
-                        .foregroundStyle(WatchTheme.premiumGold)
+                        .foregroundStyle(WatchLiveTheme.premiumGold)
                     Text(ATHLTHLocalization.choose(
                         english: "COMPETITION", norwegian: "KONKURRANSE"
                     ))
@@ -815,14 +726,14 @@ struct WatchRunWorkoutExperienceView: View {
                     Spacer(minLength: 0)
                     Circle()
                         .fill(workoutManager.state == .paused
-                            ? WatchTheme.warning : WatchTheme.accent)
+                            ? WatchLiveTheme.warning : WatchLiveTheme.accent)
                         .frame(width: 7, height: 7)
                     Button {
                         confirmingEnd = true
                     } label: {
                         Image(systemName: "stop.circle")
                             .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(WatchTheme.textSecondary)
+                            .foregroundStyle(WatchLiveTheme.textSecondary)
                             .frame(width: 32, height: 32)
                             .contentShape(Rectangle())
                     }
@@ -839,7 +750,7 @@ struct WatchRunWorkoutExperienceView: View {
                     .monospacedDigit()
                     .minimumScaleFactor(0.7)
                     .lineLimit(1)
-                    .foregroundStyle(WatchTheme.textPrimary)
+                    .foregroundStyle(WatchLiveTheme.textPrimary)
                 Text(liveDisplayedPace == nil
                     ? ATHLTHLocalization.choose(
                         english: "TIME", norwegian: "TID"
@@ -854,7 +765,7 @@ struct WatchRunWorkoutExperienceView: View {
                             english: "PACE /KM", norwegian: "TEMPO /KM"
                         ))
                     .font(.system(size: 9, weight: .heavy))
-                    .foregroundStyle(WatchTheme.premiumGold)
+                    .foregroundStyle(WatchLiveTheme.premiumGold)
 
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -864,7 +775,7 @@ struct WatchRunWorkoutExperienceView: View {
                         Text(ATHLTHLocalization.choose(
                             english: "DISTANCE KM", norwegian: "DISTANSE KM"
                         )).font(.system(size: 8, weight: .semibold))
-                            .foregroundStyle(WatchTheme.muted)
+                            .foregroundStyle(WatchLiveTheme.muted)
                     }
                     Spacer(minLength: 0)
                     VStack(alignment: .trailing, spacing: 2) {
@@ -874,7 +785,7 @@ struct WatchRunWorkoutExperienceView: View {
                         Text(ATHLTHLocalization.choose(
                             english: "PULSE BPM", norwegian: "PULS BPM"
                         )).font(.system(size: 8, weight: .semibold))
-                            .foregroundStyle(WatchTheme.muted)
+                            .foregroundStyle(WatchLiveTheme.muted)
                     }
                 }
                 Spacer(minLength: 0)
@@ -884,12 +795,12 @@ struct WatchRunWorkoutExperienceView: View {
                     Text(String(format: "%.0f m ", abs(delta)) + (delta >= 0
                         ? ATHLTHLocalization.choose(english: "ahead", norwegian: "foran")
                         : ATHLTHLocalization.choose(english: "behind", norwegian: "bak")))
-                        .font(.caption.bold()).foregroundStyle(WatchTheme.premiumGold)
+                        .font(.caption.bold()).foregroundStyle(WatchLiveTheme.premiumGold)
                 } else if workoutManager.currentStructuredRunningStep != nil {
                     Text(liveWorkoutStepTitle)
                         .font(.system(size: 10, weight: .semibold))
                         .lineLimit(1)
-                        .foregroundStyle(WatchTheme.premiumGold)
+                        .foregroundStyle(WatchLiveTheme.premiumGold)
                 }
             }
             .padding(.horizontal, compact ? 8 : 10)
@@ -920,7 +831,7 @@ struct WatchRunWorkoutExperienceView: View {
                 ))
                 .font(.system(size: compact ? 18 : 22,
                               weight: .bold, design: .rounded))
-                .foregroundStyle(WatchTheme.premiumGold)
+                .foregroundStyle(WatchLiveTheme.premiumGold)
                 .monospacedDigit()
 
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())],
@@ -939,7 +850,7 @@ struct WatchRunWorkoutExperienceView: View {
                                        minHeight: compact ? 26 : 29)
                         }
                         .buttonStyle(.bordered)
-                        .tint(WatchTheme.premiumGold)
+                        .tint(WatchLiveTheme.premiumGold)
                     }
                 }
 
@@ -957,7 +868,7 @@ struct WatchRunWorkoutExperienceView: View {
                         )
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(WatchTheme.premiumGold)
+                    .tint(WatchLiveTheme.liveAction)
                 }
                 Spacer(minLength: 0)
             }
@@ -1043,7 +954,7 @@ struct WatchRunWorkoutExperienceView: View {
             )
             .font(.caption2)
             .foregroundStyle(
-                WatchTheme.textSecondary
+                WatchLiveTheme.textSecondary
             )
             .multilineTextAlignment(.center)
         }
@@ -1083,7 +994,7 @@ struct WatchRunWorkoutExperienceView: View {
                         )
                     )
                     .foregroundStyle(
-                        WatchTheme.muted
+                        WatchLiveTheme.muted
                     )
 
                 Text(
@@ -1109,14 +1020,14 @@ struct WatchRunWorkoutExperienceView: View {
                         )
                     )
                     .foregroundStyle(
-                        WatchTheme.muted
+                        WatchLiveTheme.muted
                     )
             }
             .frame(
                 maxWidth: .infinity
             )
             .padding(.vertical, 12)
-            .watchSurface(radius: 20)
+            .watchLiveSurface(radius: 20)
 
             HStack(spacing: 7) {
                 metricTile(
@@ -1143,247 +1054,12 @@ struct WatchRunWorkoutExperienceView: View {
                 .system(size: 8)
             )
             .foregroundStyle(
-                WatchTheme.muted
+                WatchLiveTheme.muted
             )
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
     }
-
-    // MARK: - Route navigation
-
-    /// One navigation map per vertical Watch page; no inner scroll.
-    private var navigationPage: some View {
-        GeometryReader { proxy in
-            let compact = proxy.size.height < 205
-            VStack(alignment: .leading, spacing: compact ? 4 : 7) {
-                pageLabel(ATHLTHLocalization.choose(
-                    english: "NAVIGATION", norwegian: "NAVIGASJON"
-                ), icon: "location.north.fill")
-                if navigationRouteCoordinates.count >= 2 {
-                    Map(position: $navigationMapPosition, interactionModes: []) {
-                        MapPolyline(coordinates: navigationRouteCoordinates)
-                            .stroke(WatchTheme.accent, lineWidth: 5)
-                        if let point = navigationUserCoordinate {
-                            Annotation(ATHLTHLocalization.choose(english: "You", norwegian: "Du"), coordinate: point) {
-                                Circle().fill(WatchTheme.premiumGold)
-                                    .frame(width: 11, height: 11)
-                            }
-                        }
-                    }
-                    .frame(height: max(75, proxy.size.height * (compact ? 0.52 : 0.56)))
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                } else {
-                    Label(ATHLTHLocalization.choose(
-                        english: "Waiting for route", norwegian: "Venter på rute"
-                    ), systemImage: "location.slash")
-                    .font(.system(size: 11))
-                    .frame(maxWidth: .infinity,
-                           minHeight: max(65, proxy.size.height * 0.45))
-                }
-                HStack(spacing: 7) {
-                    Label(workoutManager.routeRemainingMeters.map {
-                        String(format: "%.1f km", $0 / 1000)
-                    } ?? "—", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
-                    Spacer(minLength: 2)
-                    Text(routeDeviationText)
-                        .foregroundStyle(WatchTheme.premiumGold)
-                }
-                .font(.system(size: 11, weight: .bold))
-                .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-
-    private var navigationUserCoordinate:
-        CLLocationCoordinate2D? {
-        guard let latitude =
-                workoutManager
-                    .routeNavigationLatitude,
-              let longitude =
-                workoutManager
-                    .routeNavigationLongitude
-        else {
-            return nil
-        }
-
-        let coordinate =
-            CLLocationCoordinate2D(
-                latitude: latitude,
-                longitude: longitude
-            )
-
-        return CLLocationCoordinate2DIsValid(
-            coordinate
-        )
-            ? coordinate
-            : nil
-    }
-
-    private var navigationRouteCoordinates:
-        [CLLocationCoordinate2D] {
-        guard let route =
-                workoutManager
-                    .plannedRoute
-        else {
-            return []
-        }
-
-        let points =
-            route.points.sorted {
-                $0.sequence <
-                $1.sequence
-            }
-
-        guard points.count >= 2,
-              let nearestIndex =
-                workoutManager
-                    .routeNavigationNearestPointIndex
-        else {
-            return points
-                .prefix(40)
-                .map {
-                    CLLocationCoordinate2D(
-                        latitude:
-                            $0.latitude,
-                        longitude:
-                            $0.longitude
-                    )
-                }
-        }
-
-        let routeDistance =
-            max(
-                route
-                    .distanceKilometers *
-                    1_000,
-                1
-            )
-        let averageSpacing =
-            max(
-                routeDistance /
-                Double(
-                    max(
-                        points.count - 1,
-                        1
-                    )
-                ),
-                1
-            )
-        let behindCount =
-            max(
-                Int(
-                    ceil(
-                        55 /
-                        averageSpacing
-                    )
-                ),
-                2
-            )
-        let aheadCount =
-            max(
-                Int(
-                    ceil(
-                        450 /
-                        averageSpacing
-                    )
-                ),
-                12
-            )
-        let lower =
-            max(
-                nearestIndex -
-                behindCount,
-                0
-            )
-        let upper =
-            min(
-                nearestIndex +
-                aheadCount,
-                points.count - 1
-            )
-
-        guard lower <= upper
-        else {
-            return []
-        }
-
-        return points[
-            lower...upper
-        ]
-        .map {
-            CLLocationCoordinate2D(
-                latitude:
-                    $0.latitude,
-                longitude:
-                    $0.longitude
-            )
-        }
-    }
-
-
-
-
-
-
-    // MARK: - Page 3: route, Route Guardian and Ghost
-
-    /// Compact route overview. Ghost and turn-by-turn are on their own pages.
-    /// Swiping vertically always changes the Watch page.
-    private var routePage: some View {
-        GeometryReader { proxy in
-            let compact = proxy.size.height < 205
-            VStack(alignment: .leading, spacing: compact ? 4 : 7) {
-                pageLabel(workoutManager.plannedRoute == nil
-                    ? "GPS" : ATHLTHLocalization.choose(
-                        english: "ROUTE", norwegian: "RUTE"
-                    ), icon: "map.fill")
-                if routeCoordinates.count >= 2 {
-                    Map(interactionModes: []) {
-                        MapPolyline(coordinates: routeCoordinates)
-                            .stroke(WatchTheme.accent, lineWidth: 4)
-                    }
-                    .frame(height: max(70, proxy.size.height * (compact ? 0.52 : 0.59)))
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                } else {
-                    Label(ATHLTHLocalization.choose(
-                        english: "Route appears when GPS is ready",
-                        norwegian: "Ruten vises når GPS er klar"
-                    ), systemImage: "location")
-                    .font(.system(size: 10, weight: .semibold))
-                    .frame(maxWidth: .infinity,
-                           minHeight: max(65, proxy.size.height * 0.48))
-                }
-                HStack(spacing: 8) {
-                    Label(distanceKilometersText + " km",
-                          systemImage: "figure.run")
-                    Spacer(minLength: 0)
-                    if let progress = workoutManager.routeProgressPercent,
-                       progress.isFinite {
-                        Text(String(format: "%.0f %%", progress))
-                            .foregroundStyle(WatchTheme.premiumGold)
-                    }
-                }
-                .font(.system(size: 11, weight: .bold))
-                .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-
-
-
-
-
 
     // MARK: - Page 5: controls
 
@@ -1440,7 +1116,7 @@ struct WatchRunWorkoutExperienceView: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                             .frame(maxWidth: .infinity, minHeight: compact ? 33 : 39)
-                            .watchSurface(radius: 12)
+                            .watchLiveSurface(radius: 12)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("athlth-watch-add-endurance")
@@ -1456,7 +1132,7 @@ struct WatchRunWorkoutExperienceView: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                             .frame(maxWidth: .infinity, minHeight: compact ? 33 : 39)
-                            .watchSurface(radius: 12)
+                            .watchLiveSurface(radius: 12)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("athlth-watch-start-queued-endurance-controls")
@@ -1471,7 +1147,7 @@ struct WatchRunWorkoutExperienceView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity, minHeight: compact ? 33 : 39)
-                        .watchSurface(radius: 12)
+                        .watchLiveSurface(radius: 12)
                     }
                     .buttonStyle(.plain)
                 }
@@ -1486,7 +1162,7 @@ struct WatchRunWorkoutExperienceView: View {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: compact ? 42 : 48)
-                    .background(WatchTheme.danger,
+                    .background(WatchLiveTheme.danger,
                                 in: RoundedRectangle(cornerRadius: 15))
                 }
                 .buttonStyle(.plain)
@@ -1520,7 +1196,7 @@ struct WatchRunWorkoutExperienceView: View {
                         ), systemImage: "location.circle")
                         .font(.system(size: 10, weight: .semibold))
                         .frame(maxWidth: .infinity, minHeight: 34)
-                        .watchSurface(radius: 12)
+                        .watchLiveSurface(radius: 12)
                     }
                     .buttonStyle(.plain)
                 }
@@ -1540,7 +1216,7 @@ struct WatchRunWorkoutExperienceView: View {
                         )
                         .font(.system(size: 10, weight: .semibold))
                         .frame(maxWidth: .infinity, minHeight: 34)
-                        .watchSurface(radius: 12)
+                        .watchLiveSurface(radius: 12)
                     }
                     .buttonStyle(.plain)
                 }
@@ -1550,7 +1226,7 @@ struct WatchRunWorkoutExperienceView: View {
                     norwegian: "Sveip for å bytte skjerm"
                 ))
                 .font(.system(size: 8))
-                .foregroundStyle(WatchTheme.muted)
+                .foregroundStyle(WatchLiveTheme.muted)
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
@@ -1568,7 +1244,7 @@ struct WatchRunWorkoutExperienceView: View {
         HStack(spacing: 6) {
             Image(systemName: icon)
                 .foregroundStyle(
-                    WatchTheme.accent
+                    WatchLiveTheme.accent
                 )
 
             Text(title)
@@ -1611,7 +1287,7 @@ struct WatchRunWorkoutExperienceView: View {
                     .tracking(0.6)
             }
             .foregroundStyle(
-                WatchTheme.muted
+                WatchLiveTheme.muted
             )
 
             HStack(
@@ -1639,7 +1315,7 @@ struct WatchRunWorkoutExperienceView: View {
                             )
                         )
                         .foregroundStyle(
-                            WatchTheme.muted
+                            WatchLiveTheme.muted
                         )
                 }
             }
@@ -1649,7 +1325,7 @@ struct WatchRunWorkoutExperienceView: View {
             alignment: .leading
         )
         .padding(9)
-        .watchSurface(radius: 16)
+        .watchLiveSurface(radius: 16)
     }
 
     private func controlButton(
@@ -1679,7 +1355,7 @@ struct WatchRunWorkoutExperienceView: View {
             .foregroundStyle(
                 accent
                     ? Color.white
-                    : WatchTheme
+                    : WatchLiveTheme
                         .textPrimary
             )
             .frame(
@@ -1688,8 +1364,8 @@ struct WatchRunWorkoutExperienceView: View {
             .frame(height: 54)
             .background(
                 accent
-                    ? WatchTheme.accent
-                    : WatchTheme.cardRaised,
+                    ? WatchLiveTheme.liveAction
+                    : WatchLiveTheme.cardRaised,
                 in: RoundedRectangle(
                     cornerRadius: 17,
                     style: .continuous
@@ -1721,90 +1397,6 @@ struct WatchRunWorkoutExperienceView: View {
         }
 
         return "\(Int(workoutManager.heartRate.rounded()))"
-    }
-
-    private var routeCoordinates:
-        [CLLocationCoordinate2D] {
-        let live =
-            workoutManager
-                .routePoints
-                .sorted {
-                    $0.sequence < $1.sequence
-                }
-                .map {
-                    CLLocationCoordinate2D(
-                        latitude: $0.latitude,
-                        longitude: $0.longitude
-                    )
-                }
-
-        if live.count >= 2 {
-            return live
-        }
-
-        let planned =
-            workoutManager
-                .plannedRoute?
-                .points
-                .sorted {
-                    $0.sequence < $1.sequence
-                } ?? []
-
-        guard planned.count > 240
-        else {
-            return planned.map {
-                CLLocationCoordinate2D(
-                    latitude:
-                        $0.latitude,
-                    longitude:
-                        $0.longitude
-                )
-            }
-        }
-
-        let strideValue =
-            max(
-                planned.count / 220,
-                1
-            )
-
-        var sampled =
-            stride(
-                from: 0,
-                to: planned.count,
-                by: strideValue
-            )
-            .map {
-                planned[$0]
-            }
-
-        if let last = planned.last,
-           sampled.last?.sequence !=
-            last.sequence {
-            sampled.append(last)
-        }
-
-        return sampled.map {
-            CLLocationCoordinate2D(
-                latitude:
-                    $0.latitude,
-                longitude:
-                    $0.longitude
-            )
-        }
-    }
-
-
-    private var routeDeviationText:
-        String {
-        guard let meters =
-                workoutManager
-                    .routeDeviationMeters
-        else {
-            return "—"
-        }
-
-        return "\(Int(max(meters, 0).rounded())) m"
     }
 
     private func currentStepProgress(
@@ -1968,14 +1560,14 @@ private struct WatchNativeEnduranceAddSheet: View {
                 Section(tr("Favorites", "Favoritter")) {
                     if favoriteRecipes.isEmpty {
                         Text(tr("No compatible favorites", "Ingen passende favoritter"))
-                            .font(.caption).foregroundStyle(WatchTheme.textSecondary)
+                            .font(.caption).foregroundStyle(WatchLiveTheme.textSecondary)
                     }
                     ForEach(favoriteRecipes, id: \.id, content: recipeButton)
                 }
                 Section(tr("Recently used", "Sist brukt")) {
                     if recentParts.isEmpty {
                         Text(tr("No parts added yet", "Ingen deler lagt til ennå"))
-                            .font(.caption).foregroundStyle(WatchTheme.textSecondary)
+                            .font(.caption).foregroundStyle(WatchLiveTheme.textSecondary)
                     }
                     ForEach(recentParts) { recent in
                         Button(recent.workout.title) {
