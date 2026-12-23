@@ -1486,7 +1486,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             ForEach([RoomTab.chat, .participants, .settings], id: \.self) { tab in
                 Button { selectedTab = tab } label: {
                     ATHLTHLobbyShortcutLabel(title: tabTitle(tab), symbol: tabIcon(tab),
-                        detail: tab == .participants ? "\(live.draft.map { 1 + (partnerAccepted($0) ? 1 : 0) } ?? 0) av 2" : nil,
+                        detail: tab == .participants ? ATHLTHLocalization.choose(english: "\(live.draft.map { 1 + (partnerAccepted($0) ? 1 : 0) } ?? 0) of 2", norwegian: "\(live.draft.map { 1 + (partnerAccepted($0) ? 1 : 0) } ?? 0) av 2") : nil,
                         unread: tab == .chat ? unreadRoomMessages : 0)
                 }.buttonStyle(.plain)
             }
@@ -2647,8 +2647,8 @@ struct TrainTogetherLiveDraftRoomView: View {
                 Text(proposed.formatted(date: .complete, time: .shortened))
                     .font(.headline)
                 Text(proposer == session.profile.userID
-                    ? "Venter på svar fra " + name(otherID(draft))
-                    : name(proposer) + " foreslår et nytt tidspunkt.")
+                    ? ATHLTHLocalization.choose(english: "Waiting for a reply from ", norwegian: "Venter på svar fra ") + name(otherID(draft))
+                    : name(proposer) + ATHLTHLocalization.choose(english: " suggests a new time.", norwegian: " foreslår et nytt tidspunkt."))
                     .font(.caption).foregroundStyle(.secondary)
                 if mayNegotiate && proposer != session.profile.userID {
                     Button {
@@ -2689,7 +2689,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                                            Date().addingTimeInterval(3600))
                         dateProposalRevision = draft.revision
                     } label: {
-                        Label(draft.proposedDate == nil ? "Foreslå ny dato" : "Foreslå en annen dato",
+                        Label(draft.proposedDate == nil ? ATHLTHLocalization.choose(english: "Suggest a new date", norwegian: "Foreslå ny dato") : ATHLTHLocalization.choose(english: "Suggest another date", norwegian: "Foreslå en annen dato"),
                               systemImage: "calendar.badge.plus")
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }

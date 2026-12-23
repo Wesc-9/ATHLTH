@@ -1717,11 +1717,11 @@ final class SocialStore: ObservableObject {
     }
 
     func savePlannedGroupRecipe(sessionID: UUID, revision: Int, workout: PlannedSession) async -> String? {
-        guard let scope = workoutLobbyRefreshScope else { return "Logg inn på nytt." }
+        guard let scope = workoutLobbyRefreshScope else { return ATHLTHLocalization.choose(english: "Sign in again.", norwegian: "Logg inn på nytt.") }
         do {
             _ = try await service.savePlannedGroupRecipe(sessionID: sessionID, revision: revision, workout: workout)
             guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else {
-                return "Tilkoblingen ble avbrutt. Åpne lobbyen på nytt."
+                return ATHLTHLocalization.choose(english: "The connection was interrupted. Open the lobby again.", norwegian: "Tilkoblingen ble avbrutt. Åpne lobbyen på nytt.")
             }
             try await refreshWorkoutLobby(sessionID: sessionID, promoteToActive: false)
             return nil
@@ -2179,7 +2179,7 @@ final class SocialStore: ObservableObject {
 
             if let payload = live.invitePayload, payload.workout.plannedGroupLobbyID == sessionID {
                 guard let shownRevision, shownRevision == payload.resolvedGroupRecipeRevision else {
-                    errorMessage = "Økten er oppdatert. Se gjennom siste versjon før du trykker Klar."
+                    errorMessage = ATHLTHLocalization.choose(english: "The workout was updated. Review the latest version before you tap Ready.", norwegian: "Økten er oppdatert. Se gjennom siste versjon før du trykker Klar.")
                     return false
                 }
                 try await service.setPlannedGroupReady(sessionID: sessionID, revision: shownRevision, captureDevice: captureDevice)

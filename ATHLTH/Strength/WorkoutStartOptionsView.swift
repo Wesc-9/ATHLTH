@@ -952,14 +952,14 @@ struct WorkoutStartOptionsView: View {
                             english: "No target", norwegian: "Ingen mål"
                         )) { targetHeartRateZone = nil }
                         ForEach(1...5, id: \.self) { zone in
-                            Button("Sone \(zone)") {
+                            Button(ATHLTHLocalization.choose(english: "Zone \(zone)", norwegian: "Sone \(zone)")) {
                                 targetHeartRateZone = zone
                             }
                         }
                     } label: {
                         HStack(spacing: 5) {
                             Text(targetHeartRateZone.map {
-                                "Sone \($0)"
+                                ATHLTHLocalization.choose(english: "Zone \($0)", norwegian: "Sone \($0)")
                             } ?? ATHLTHLocalization.choose(
                                 english: "No target", norwegian: "Ingen mål"
                             ))

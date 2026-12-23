@@ -281,7 +281,7 @@ struct ATHLTHIntervalResultSummaryCard: View {
                         ForEach(Array(work.enumerated()), id: \.offset) { offset, effort in
                             if let kmh = effort.actualSpeedKilometersPerHour {
                                 BarMark(
-                                    x: .value("Drag", offset + 1),
+                                    x: .value(ATHLTHLocalization.choose(english: "Interval", norwegian: "Drag"), offset + 1),
                                     y: .value("km/t", kmh)
                                 )
                                 .foregroundStyle(ATHLTHPlanDesign.accentInk)
@@ -290,7 +290,7 @@ struct ATHLTHIntervalResultSummaryCard: View {
                             if let target = effort.targetPaceSecondsPerKilometer,
                                target > 0 {
                                 PointMark(
-                                    x: .value("Drag", offset + 1),
+                                    x: .value(ATHLTHLocalization.choose(english: "Interval", norwegian: "Drag"), offset + 1),
                                     y: .value(tr("Target speed", "Målfart"), 3_600 / target)
                                 )
                                 .symbolSize(80)
@@ -443,7 +443,7 @@ struct ATHLTHIntervalResultSummaryCard: View {
                                             Text(tr("Incline", "Stigning") + " " +
                                                  duration(from) + "–" +
                                                  duration(sample.stepElapsedAtEndSeconds) +
-                                                 String(format: " · %.1f %% (manuelt)", incline))
+                                                 String(format: ATHLTHLocalization.choose(english: " · %.1f %% (manual)", norwegian: " · %.1f %% (manuelt)"), incline))
                                         }
                                     }
                                     .font(.caption2)

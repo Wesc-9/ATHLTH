@@ -333,7 +333,7 @@ private struct ThreadWorkoutInvitationDetailsView: View {
                         }
                         if let proposed = sharedDraft.draft?.proposedDate {
                             detailRow(icon: "calendar.badge.clock",
-                                      label: "Nytt datoforslag",
+                                      label: ATHLTHLocalization.choose(english: "New suggested date", norwegian: "Nytt datoforslag"),
                                       value: proposed.formatted(date: .complete, time: .shortened))
                         }
                         if let minutes = workout.durationMinutes {
@@ -842,7 +842,7 @@ struct PlannedWorkoutLobbyView: View {
         let knownPartner = workout.sharedSourceOwnerID == nil ? workout.invitedPartnerID : session.profile.userID
         if let knownPartner, !markers.contains(where: { $0.id == knownPartner }),
            !invitedAthletes.contains(where: { $0.id == knownPartner && $0.decision == .declined }) {
-            markers.append(.init(id: knownPartner, name: lobbyName(knownPartner), profile: calendarProfile(knownPartner), accepted: false, fraction: 0, status: "Invitert"))
+            markers.append(.init(id: knownPartner, name: lobbyName(knownPartner), profile: calendarProfile(knownPartner), accepted: false, fraction: 0, status: ATHLTHLocalization.choose(english: "Invited", norwegian: "Invitert")))
         }
         return markers
     }
@@ -922,7 +922,7 @@ struct PlannedWorkoutLobbyView: View {
             }
             ATHLTHLobbyParticipantManagement { participantsCard }
             if calendarCancelled || calendarCompleted {
-                Label(calendarCancelled ? "Avlyst" : "Fullført", systemImage: calendarCancelled ? "xmark.circle" : "checkmark.circle")
+                Label(calendarCancelled ? ATHLTHLocalization.choose(english: "Cancelled", norwegian: "Avlyst") : ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført"), systemImage: calendarCancelled ? "xmark.circle" : "checkmark.circle")
             } else {
                 startOptionsCard
                 if isOrganizer { organizerActions }
@@ -937,7 +937,7 @@ struct PlannedWorkoutLobbyView: View {
             if compactCalendar {
                 VStack(spacing: 8) {
                     if needsSharedApproval && !calendarCancelled && !calendarCompleted {
-                        ATHLTHLobbyApprovalAction(title: "Til godkjenning") { showingApprovalRoom = true }
+                        ATHLTHLobbyApprovalAction(title: ATHLTHLocalization.choose(english: "To approve", norwegian: "Til godkjenning")) { showingApprovalRoom = true }
                     }
                     if openingReadyLobby { ProgressView().controlSize(.small) }
                     if let launchError { Text(launchError).font(.caption).foregroundStyle(.red) }
@@ -971,7 +971,7 @@ struct PlannedWorkoutLobbyView: View {
                                 }
                                 if needsSharedApproval { Button("Til godkjenning", systemImage: "checkmark.shield") { showingApprovalRoom = true } }
                             } label: {
-                                Label(matchingReadyLobbyID != nil ? "Fortsett til lobby" : "Start økt", systemImage: "play.fill")
+                                Label(matchingReadyLobbyID != nil ? ATHLTHLocalization.choose(english: "Continue to lobby", norwegian: "Fortsett til lobby") : ATHLTHLocalization.choose(english: "Start workout", norwegian: "Start økt"), systemImage: "play.fill")
                                     .frame(maxWidth: .infinity, minHeight: 44)
                             }.buttonStyle(.borderedProminent)
                             .disabled(!canLaunchWorkout || !hasLoaded || loadError != nil || openingReadyLobby)
@@ -1353,7 +1353,7 @@ struct PlannedWorkoutLobbyView: View {
                                     )
                                     : ATHLTHLocalization.choose(
                                         english: "Open ready lobby",
-                                        norwegian: "Åpne klar-lobby"
+                                        norwegian: ATHLTHLocalization.choose(english: "Open ready lobby", norwegian: "Åpne klar-lobby")
                                     ),
                                 systemImage: "person.2.fill"
                             )
@@ -1825,10 +1825,10 @@ struct PlannedGroupWorkoutLobbyView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 ATHLTHLobbyScheduleCard(date: recipe.scheduledStart,
-                    unscheduledText: "Ikke avtalt",
-                    place: recipe.meetingPoint?.name ?? (recipe.trainTogetherMode == .physical ? "Møtested ikke valgt" : "Tren hvor du vil"),
+                    unscheduledText: ATHLTHLocalization.choose(english: "Not agreed yet", norwegian: "Ikke avtalt"),
+                    place: recipe.meetingPoint?.name ?? (recipe.trainTogetherMode == .physical ? ATHLTHLocalization.choose(english: "Meeting point not chosen", norwegian: "Møtested ikke valgt") : ATHLTHLocalization.choose(english: "Train anywhere", norwegian: "Tren hvor du vil")),
                     placeDetail: recipe.meetingPoint?.address, workoutTitle: recipe.title,
-                    environment: recipe.trainTogetherIndoor.map { $0 ? "Innendørs" : "Utendørs" })
+                    environment: recipe.trainTogetherIndoor.map { $0 ? ATHLTHLocalization.choose(english: "Indoors", norwegian: "Innendørs") : ATHLTHLocalization.choose(english: "Outdoors", norwegian: "Utendørs") })
                 ATHLTHLobbyExerciseCard(workout: recipe, routes: session.savedRoutes) { EmptyView() }
                 ATHLTHTrainTogetherSurface {
                     VStack(alignment: .leading, spacing: 12) {
@@ -1837,9 +1837,9 @@ struct PlannedGroupWorkoutLobbyView: View {
                             HStack {
                                 Text(person.displayNameSnapshot)
                                 Spacer()
-                                Text(person.state == .creator ? "Arrangør" :
-                                    person.state == .accepted ? (person.isReady ? "Klar" : "Godtatt") :
-                                    person.state == .declined ? "Avslått" : "Invitert")
+                                Text(person.state == .creator ? ATHLTHLocalization.choose(english: "Organizer", norwegian: "Arrangør") :
+                                    person.state == .accepted ? (person.isReady ? ATHLTHLocalization.choose(english: "Ready", norwegian: "Klar") : ATHLTHLocalization.choose(english: "Accepted", norwegian: "Godtatt")) :
+                                    person.state == .declined ? ATHLTHLocalization.choose(english: "Declined", norwegian: "Avslått") : ATHLTHLocalization.choose(english: "Invited", norwegian: "Invitert"))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                         }
@@ -1907,7 +1907,7 @@ struct PlannedGroupWorkoutLobbyView: View {
         if accept { success = await social.acceptWorkoutInvite(invite) }
         else { success = await social.declineWorkoutInvite(invite) }
         if success { await refresh() }
-        else { error = social.errorMessage ?? "Kunne ikke svare på invitasjonen." }
+        else { error = social.errorMessage ?? ATHLTHLocalization.choose(english: "Couldn't respond to the invitation.", norwegian: "Kunne ikke svare på invitasjonen.") }
     }
 
     private func refresh() async {

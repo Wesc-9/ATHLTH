@@ -1669,7 +1669,10 @@ struct SocialPublishableWorkout: Identifiable, Hashable {
                 }
             }.reduce(0, +)
             let name = exercise.exercise.displayName
-            var details = ["\(name) · \(sets.count) sett"]
+            var details = [ATHLTHLocalization.choose(
+                english: "\(name) · \(sets.count) \(sets.count == 1 ? "set" : "sets")",
+                norwegian: "\(name) · \(sets.count) sett"
+            )]
             if totalSeconds > 0 {
                 details.append(String(
                     format: "%d:%02d min", totalSeconds / 60, totalSeconds % 60
@@ -1690,25 +1693,25 @@ struct SocialPublishableWorkout: Identifiable, Hashable {
                 let estimated = sets.compactMap(\.manuallyEstimatedTreadmillDistanceMeters)
                     .reduce(0, +)
                 if measured > 0 {
-                    details.append(String(format: "%.2f km (målt med Watch)", measured / 1000))
+                    details.append(String(format: ATHLTHLocalization.choose(english: "%.2f km (measured by Watch)", norwegian: "%.2f km (målt med Watch)"), measured / 1000))
                 } else if estimated > 0 {
-                    details.append(String(format: "%.2f km (estimert)", estimated / 1000))
+                    details.append(String(format: ATHLTHLocalization.choose(english: "%.2f km (estimated)", norwegian: "%.2f km (estimert)"), estimated / 1000))
                 }
                 if sets.count == 1, let speed = sets[0].completedTreadmillSpeedKilometersPerHour {
-                    details.append(String(format: "%.1f km/t manuelt", speed))
+                    details.append(String(format: ATHLTHLocalization.choose(english: "%.1f km/h manual", norwegian: "%.1f km/t manuelt"), speed))
                     if let incline = sets[0].completedTreadmillInclinePercent {
-                        details.append(String(format: "%.1f %% stigning", incline))
+                        details.append(String(format: ATHLTHLocalization.choose(english: "%.1f %% incline", norwegian: "%.1f %% stigning"), incline))
                     }
                 }
                 if sets.count == 1, let heartRate = sets[0].watchAverageHeartRateBPM {
-                    details.append(String(format: "Øktpuls %.0f bpm (Watch)", heartRate))
+                    details.append(String(format: ATHLTHLocalization.choose(english: "Workout heart rate %.0f bpm (Watch)", norwegian: "Øktpuls %.0f bpm (Watch)"), heartRate))
                 }
             } else if let weight = sets.filter({
                 $0.countsTowardTrainingLoad &&
                 $0.recordsWeight != false &&
                 $0.resolvedTargetKind == .reps
             }).compactMap(\.completedWeightKilograms).max(), weight > 0 {
-                details.append(String(format: "opptil %.1f kg", weight))
+                details.append(String(format: ATHLTHLocalization.choose(english: "up to %.1f kg", norwegian: "opptil %.1f kg"), weight))
             }
             return details.joined(separator: " · ")
         }

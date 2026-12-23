@@ -34,10 +34,10 @@ struct TrainTogetherCreatorLobbyView: View {
         case overview, exercises, participants, ready
         var title: String {
             switch self {
-            case .overview: "Oversikt"
-            case .exercises: "Øvelser"
-            case .participants: "Deltakere"
-            case .ready: "Klar"
+            case .overview: ATHLTHLocalization.choose(english: "Overview", norwegian: "Oversikt")
+            case .exercises: ATHLTHLocalization.choose(english: "Exercises", norwegian: "Øvelser")
+            case .participants: ATHLTHLocalization.choose(english: "Participants", norwegian: "Deltakere")
+            case .ready: ATHLTHLocalization.choose(english: "Ready", norwegian: "Klar")
             }
         }
     }
@@ -1197,15 +1197,15 @@ struct ATHLTHPlannedGroupRecipeCard: View {
     var body: some View {
         if let payload = room.invitePayload {
             VStack(alignment: .leading, spacing: 10) {
-                Label(payload.workout.allowInviteeExercises == true ? "Bygg økten sammen" : "Låst treningsøkt",
+                Label(payload.workout.allowInviteeExercises == true ? ATHLTHLocalization.choose(english: "Build the workout together", norwegian: "Bygg økten sammen") : ATHLTHLocalization.choose(english: "Locked workout", norwegian: "Låst treningsøkt"),
                       systemImage: payload.workout.allowInviteeExercises == true ? "person.3" : "lock")
                     .font(.headline)
-                Text("Versjon \(payload.resolvedGroupRecipeRevision + 1)")
+                Text(ATHLTHLocalization.choose(english: "Version \(payload.resolvedGroupRecipeRevision + 1)", norwegian: "Versjon \(payload.resolvedGroupRecipeRevision + 1)"))
                     .font(.caption).foregroundStyle(.secondary)
                 if payload.workout.allowInviteeExercises == true {
                     Text(everyoneUnready
-                        ? "Godkjente deltakere kan endre øvelser, format og treningsinnhold. Tid, sted og rute er faste."
-                        : "Alle må angre Klar før økten kan endres.")
+                        ? ATHLTHLocalization.choose(english: "Approved participants can change exercises, format and workout content. Time, place and route are fixed.", norwegian: "Godkjente deltakere kan endre øvelser, format og treningsinnhold. Tid, sted og rute er faste.")
+                        : ATHLTHLocalization.choose(english: "Everyone must undo Ready before the workout can be changed.", norwegian: "Alle må angre Klar før økten kan endres."))
                         .font(.caption).foregroundStyle(.secondary)
                     Button {
                         editing = Selection(workout: payload.workout, revision: payload.resolvedGroupRecipeRevision)
@@ -1237,10 +1237,10 @@ struct ATHLTHPlannedGroupRecipeCard: View {
             initialActivity: nil,
             collaborationWorkoutID: source.id,
             collaborationInviteSent: true,
-            saveButtonTitle: "Lagre fellesøkt",
+            saveButtonTitle: ATHLTHLocalization.choose(english: "Save shared workout", norwegian: "Lagre fellesøkt"),
             usesDirectTrainTogetherSetup: source.trainTogetherIndoor != nil,
             onSaveSharedRevision: { edited in
-                guard edited.routeID == source.routeID else { return "Ruten er låst i denne gruppeøkten." }
+                guard edited.routeID == source.routeID else { return ATHLTHLocalization.choose(english: "The route is locked in this group workout.", norwegian: "Ruten er låst i denne gruppeøkten.") }
                 let recipe = TrainTogetherLiveDraftStore.mergingEditorRecipe(edited, into: source)
                 return await social.savePlannedGroupRecipe(sessionID: source.id, revision: selection.revision, workout: recipe)
             },

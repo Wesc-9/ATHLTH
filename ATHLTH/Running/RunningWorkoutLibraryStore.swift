@@ -417,50 +417,50 @@ final class RunningWorkoutLibraryStore: ObservableObject {
         // cooldown: the recovery is only inserted between repetitions.
         template(
             51,
-            title: "4 × 4 intervaller",
+            title: ATHLTHLocalization.choose(english: "4 × 4 intervals", norwegian: "4 × 4 intervaller"),
             type: .intervals,
-            summary: "10 min oppvarming · 4 × 4 min drag · 2 min aktiv pause · 10 min nedjogging.",
+            summary: ATHLTHLocalization.choose(english: "10 min warm-up · 4 × 4 min efforts · 2 min active recovery · 10 min cool-down.", norwegian: "10 min oppvarming · 4 × 4 min drag · 2 min aktiv pause · 10 min nedjogging."),
             blocks: [
-                timeBlock(.warmup, "Oppvarming", minutes: 10, intensity: .easy),
-                timeBlock(.work, "Intervall", minutes: 4, intensity: rpe(8),
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 10, intensity: .easy),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "Interval", norwegian: "Intervall"), minutes: 4, intensity: rpe(8),
                           repetitions: 4, recoverySeconds: 120, recoveryStyle: .activeJog),
-                timeBlock(.cooldown, "Nedjogging", minutes: 10, intensity: .easy)
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             52,
-            title: "30/30 – 20 drag",
+            title: ATHLTHLocalization.choose(english: "30/30 – 20 reps", norwegian: "30/30 – 20 drag"),
             type: .intervals,
-            summary: "12 min oppvarming · 20 × 30 sek raskt / 30 sek rolig (kun mellom dragene) · 10 min nedjogging.",
+            summary: ATHLTHLocalization.choose(english: "12 min warm-up · 20 × 30 sec fast / 30 sec easy (between reps only) · 10 min cool-down.", norwegian: "12 min oppvarming · 20 × 30 sek raskt / 30 sek rolig (kun mellom dragene) · 10 min nedjogging."),
             blocks: [
-                timeBlock(.warmup, "Oppvarming", minutes: 12, intensity: .easy),
-                timeBlock(.work, "30 sek raskt", minutes: 0.5, intensity: rpe(8),
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 12, intensity: .easy),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "30 sec fast", norwegian: "30 sek raskt"), minutes: 0.5, intensity: rpe(8),
                           repetitions: 20, recoverySeconds: 30, recoveryStyle: .activeJog),
-                timeBlock(.cooldown, "Nedjogging", minutes: 10, intensity: .easy)
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             53,
-            title: "45/15 – 15 drag",
+            title: ATHLTHLocalization.choose(english: "45/15 – 15 reps", norwegian: "45/15 – 15 drag"),
             type: .intervals,
-            summary: "12 min oppvarming · 15 × 45 sek raskt / 15 sek rolig (kun mellom dragene) · 10 min nedjogging.",
+            summary: ATHLTHLocalization.choose(english: "12 min warm-up · 15 × 45 sec fast / 15 sec easy (between reps only) · 10 min cool-down.", norwegian: "12 min oppvarming · 15 × 45 sek raskt / 15 sek rolig (kun mellom dragene) · 10 min nedjogging."),
             blocks: [
-                timeBlock(.warmup, "Oppvarming", minutes: 12, intensity: .easy),
-                timeBlock(.work, "45 sek raskt", minutes: 0.75, intensity: rpe(8),
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 12, intensity: .easy),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "45 sec fast", norwegian: "45 sek raskt"), minutes: 0.75, intensity: rpe(8),
                           repetitions: 15, recoverySeconds: 15, recoveryStyle: .activeJog),
-                timeBlock(.cooldown, "Nedjogging", minutes: 10, intensity: .easy)
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
             54,
-            title: "5 × 3 minutter",
+            title: ATHLTHLocalization.choose(english: "5 × 3 minutes", norwegian: "5 × 3 minutter"),
             type: .intervals,
-            summary: "12 min oppvarming · 5 × 3 min kontrollert hardt / 90 sek aktiv pause · 10 min nedjogging.",
+            summary: ATHLTHLocalization.choose(english: "12 min warm-up · 5 × 3 min controlled hard / 90 sec active recovery · 10 min cool-down.", norwegian: "12 min oppvarming · 5 × 3 min kontrollert hardt / 90 sek aktiv pause · 10 min nedjogging."),
             blocks: [
-                timeBlock(.warmup, "Oppvarming", minutes: 12, intensity: .easy),
-                timeBlock(.work, "3 min intervall", minutes: 3, intensity: rpe(8),
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 12, intensity: .easy),
+                timeBlock(.work, ATHLTHLocalization.choose(english: "3 min interval", norwegian: "3 min intervall"), minutes: 3, intensity: rpe(8),
                           repetitions: 5, recoverySeconds: 90, recoveryStyle: .activeJog),
-                timeBlock(.cooldown, "Nedjogging", minutes: 10, intensity: .easy)
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
@@ -505,11 +505,11 @@ final class RunningWorkoutLibraryStore: ObservableObject {
             5,
             title: "6 × 400 m",
             type: .intervals,
-            summary: "12 min oppvarming · 6 × 400 m raskt / 90 sek aktiv pause · 10 min nedjogging.",
+            summary: ATHLTHLocalization.choose(english: "12 min warm-up · 6 × 400 m fast / 90 sec active recovery · 10 min cool-down.", norwegian: "12 min oppvarming · 6 × 400 m raskt / 90 sek aktiv pause · 10 min nedjogging."),
             blocks: [
-                timeBlock(.warmup, "Oppvarming", minutes: 12, intensity: .easy),
-                distanceBlock(.work, "400 m intervall", meters: 400, intensity: rpe(8), repetitions: 6, recoverySeconds: 90),
-                timeBlock(.cooldown, "Nedjogging", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 12, intensity: .easy),
+                distanceBlock(.work, ATHLTHLocalization.choose(english: "400 m interval", norwegian: "400 m intervall"), meters: 400, intensity: rpe(8), repetitions: 6, recoverySeconds: 90),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
@@ -710,13 +710,13 @@ final class RunningWorkoutLibraryStore: ObservableObject {
         ),
         template(
             26,
-            title: "5 × 1 km terskel",
+            title: ATHLTHLocalization.choose(english: "5 × 1 km threshold", norwegian: "5 × 1 km terskel"),
             type: .threshold,
-            summary: "15 min oppvarming · 5 × 1 km kontrollert hardt / 2 min rolig jogg · 10 min nedjogging.",
+            summary: ATHLTHLocalization.choose(english: "15 min warm-up · 5 × 1 km controlled hard / 2 min easy jog · 10 min cool-down.", norwegian: "15 min oppvarming · 5 × 1 km kontrollert hardt / 2 min rolig jogg · 10 min nedjogging."),
             blocks: [
-                timeBlock(.warmup, "Oppvarming", minutes: 15, intensity: .easy),
-                distanceBlock(.work, "1 km terskeldrag", meters: 1_000, intensity: rpe(7.5), repetitions: 5, recoverySeconds: 120),
-                timeBlock(.cooldown, "Nedjogging", minutes: 10, intensity: .easy)
+                timeBlock(.warmup, ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), minutes: 15, intensity: .easy),
+                distanceBlock(.work, ATHLTHLocalization.choose(english: "1 km threshold rep", norwegian: "1 km terskeldrag"), meters: 1_000, intensity: rpe(7.5), repetitions: 5, recoverySeconds: 120),
+                timeBlock(.cooldown, ATHLTHLocalization.choose(english: "Cool-down", norwegian: "Nedjogging"), minutes: 10, intensity: .easy)
             ]
         ),
         template(
