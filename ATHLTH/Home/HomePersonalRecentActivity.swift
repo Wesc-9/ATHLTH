@@ -2067,7 +2067,10 @@ private struct HomeCompactActivityEngagementRow:
 
             Spacer(minLength: 0)
             if snapshotOnly, let current {
-                ATHLTHSharedPostSendButton(item: current)
+                HStack(spacing: 0) {
+                    ATHLTHSharedPostSendButton(item: current)
+                    ATHLTHOwnWorkoutShareButton(item: current)
+                }
             }
         }
         .font(
@@ -2169,6 +2172,39 @@ struct ATHLTHSharedPostSendButton: View {
                 ATHLTHActivityForwardSheet(activityID: item.id, expectedOwnerID: owner)
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
+            }
+        }
+    }
+}
+
+/// Share the athlete's own workout as a picture outside ATHLTH. It uses the
+/// same composer and the same private lookup as the workout page.
+struct ATHLTHOwnWorkoutShareButton: View {
+    let item: SocialFeedItem
+    @State private var showing = false
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var social: SocialStore
+
+    private var isOwn: Bool {
+        guard session.signedIn, let owner = social.currentUserID, owner == session.profile.userID else { return false }
+        return ATHLTHFeedWorkoutExportPolicy.allows(item.activity, displayedActorID: item.actor.userID, owner: owner) &&
+            HomeFollowingWorkoutDetailView.workoutID(for: item) != nil
+    }
+
+    var body: some View {
+        if isOwn {
+            Button { showing = true } label: {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(ATHLTHTheme.mutedText)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "Share workout", norwegian: "Del økt"))
+            .accessibilityIdentifier("athlth-home-feed-share-workout")
+            .sheet(isPresented: $showing) {
+                HomeFollowingWorkoutDetailView(item: item, showsShareComposerOnly: true)
             }
         }
     }
@@ -5309,6 +5345,10 @@ private struct HomePersonalActivityDestination:
 /// the signed-in author's device, by exact recording identity.
 struct HomeFollowingWorkoutDetailView: View {
     let item: SocialFeedItem
+    /// Opened from the share icon in the feed: prepare the same export data,
+    /// then go straight to the composer.
+    var showsShareComposerOnly = false
+    @State private var shareReady = false
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var health: HealthKitManager
@@ -5335,7 +5375,9 @@ struct HomeFollowingWorkoutDetailView: View {
               ATHLTHFeedWorkoutExportPolicy.allows(item.activity, displayedActorID: item.actor.userID, owner: id) else { return nil }
         return id
     }
-    private var workoutID: UUID? {
+    private var workoutID: UUID? { Self.workoutID(for: item) }
+
+    static func workoutID(for item: SocialFeedItem) -> UUID? {
         if let raw = item.activity.metadata?["workout_id"], let id = UUID(uuidString: raw) { return id }
         guard let key = item.activity.eventKey?.lowercased() else { return nil }
         for prefix in ["strength-workout-", "workout-"] where key.hasPrefix(prefix) {
@@ -5407,6 +5449,34 @@ struct HomeFollowingWorkoutDetailView: View {
     }
 
     var body: some View {
+        if showsShareComposerOnly { shareContent } else { detailContent }
+    }
+
+    private var shareContent: some View {
+        Group {
+            if shareReady, let sharePayload {
+                ATHLTHWorkoutShareComposer(payload: sharePayload)
+            } else if shareReady {
+                ContentUnavailableView(tr("This workout cannot be shared", "Denne økten kan ikke deles"),
+                                       systemImage: "square.and.arrow.up")
+            } else {
+                ProgressView(tr("Preparing workout…", "Gjør klar økten …"))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .task(id: owner) {
+            shareReady = false
+            publishedRoute = WorkoutRouteSharing.decode(item.activity.metadata?["route_preview"]).map(\.coordinate)
+            await loadOwnWorkout()
+            guard !Task.isCancelled else { return }
+            shareReady = true
+        }
+    }
+
+    private var detailContent: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
                 ATHLTHWorkoutSummaryHero(
