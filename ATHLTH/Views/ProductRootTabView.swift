@@ -8501,7 +8501,6 @@ struct ATHLTHProfileView: View {
     }
     @State private var profileTool: ProfileTool?
     @State private var showingAchievements = false
-    @State private var showingProfileSharing = false
     @State private var sharedSummaryTask: Task<Void, Never>?
     @State private var selectedAwardShare: ATHLTHAwardSharePayload?
     @State private var profileLayout = ATHLTHProfileLayout()
@@ -8602,11 +8601,15 @@ struct ATHLTHProfileView: View {
             profileHero
         } content: {
             LazyVStack(spacing: 12) {
-                Button { showingProfileSharing = true } label: {
-                    Label(ATHLTHLocalization.choose(english: "Profile visibility", norwegian: "Synlighet på profil"), systemImage: "eye")
-                        .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                }.buttonStyle(.plain)
+                if session.signedIn {
+                    NavigationLink {
+                        ATHLTHCustomizeProfileView(onLayoutChanged: applyProfileLayout)
+                    } label: {
+                        ATHLTHCustomizeProfileRow()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("athlth-profile-customize")
+                }
                 ForEach(currentLayout.presentationSections) { section in
                     VStack(spacing: 0) { profileSectionContent(section) }
                 }
@@ -8756,7 +8759,6 @@ struct ATHLTHProfileView: View {
         profileRefreshID = UUID()
         profileRefreshOwner = nil
         loadingProfileData = false
-        showingProfileSharing = false
         profileTool = nil
         profileLayout = .init()
         layoutOwner = nil
@@ -9040,9 +9042,6 @@ struct ATHLTHProfileView: View {
 
     private var profileHeaderPresentation: some View {
         profileHeaderCropPresentation
-        .sheet(isPresented: $showingProfileSharing) {
-            NavigationStack { ATHLTHProfileSharingEditor(owner: session.profile.userID) }
-        }
         .sheet(
             isPresented:
                 $showingProfileHeaderUploadPreview
@@ -9093,16 +9092,16 @@ struct ATHLTHProfileView: View {
     }
 
     private var editProfileDestination: some View {
-        let owner = session.profile.userID
-        return ATHLTHEditProfileView(
+        ATHLTHEditProfileView(
             onEditHeader: { showingHeaderPicker = true },
-            previewStats: profileRefreshOwner == owner ? performanceStats : nil,
-            onProfileLayoutChanged: { updated in
-                guard session.signedIn, session.profile.userID == owner else { return }
-                profileLayout = updated
-                layoutOwner = owner
-            }
+            onProfileLayoutChanged: applyProfileLayout
         )
+    }
+
+    private func applyProfileLayout(_ updated: ATHLTHProfileLayout) {
+        guard session.signedIn else { return }
+        profileLayout = updated
+        layoutOwner = session.profile.userID
     }
 
     @ViewBuilder

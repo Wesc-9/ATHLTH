@@ -9,12 +9,10 @@ struct ATHLTHEditProfileView: View {
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var gear: ProfileGearStore
     @EnvironmentObject private var settings: AppSettingsStore
-    @EnvironmentObject private var trophyStore: TrophyStore
 
     // Allows the same header picker and upload/cropping flow to be
     // reused from the profile hero instead of creating a second editor.
     var onEditHeader: (() -> Void)? = nil
-    var previewStats: ProfilePerformanceStats? = nil
     var onProfileLayoutChanged: ((ATHLTHProfileLayout) -> Void)? = nil
 
     @State private var displayName = ""
@@ -66,26 +64,9 @@ struct ATHLTHEditProfileView: View {
                     profileIdentityCard
 
                     NavigationLink {
-                        ATHLTHProfileAudiencePreview(
-                            name: session.profile.displayName,
-                            username: session.profile.username,
-                            bio: session.profile.bio,
-                            privacy: social.privacy?.userID == session.profile.userID ? social.privacy : nil,
-                            stats: previewStats,
-                            gear: gear.items.filter { $0.userID == session.profile.userID },
-                            trophies: trophyStore.showcaseTrophies.filter { !$0.isPrivateGoalAward }
-                        )
+                        ATHLTHCustomizeProfileView(onLayoutChanged: onProfileLayoutChanged)
                     } label: {
-                        ATHLTHCard {
-                            HStack(spacing: 12) {
-                                Image(systemName: "eye").foregroundStyle(ATHLTHTheme.accentDeep)
-                                Text(ATHLTHLocalization.choose(english: "View profile as", norwegian: "Se som"))
-                                    .font(.subheadline.weight(.semibold))
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-                            }
-                            .frame(minHeight: 44)
-                        }
+                        ATHLTHCustomizeProfileRow()
                     }
                     .buttonStyle(.plain)
 
@@ -148,13 +129,13 @@ struct ATHLTHEditProfileView: View {
                                                 in: RoundedRectangle(cornerRadius: 13))
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(ATHLTHLocalization.choose(
-                                        english: "Visibility & social permissions",
-                                        norwegian: "Synlighet og sosiale tillatelser"
+                                        english: "Sharing & privacy",
+                                        norwegian: "Deling og personvern"
                                     ))
                                     .font(.subheadline.weight(.semibold))
                                     Text(ATHLTHLocalization.choose(
-                                        english: "Profile, friend requests, messages, challenges and sharing",
-                                        norwegian: "Profil, venneforespørsler, meldinger, utfordringer og deling"
+                                        english: "Who can contact you, your status and workout sharing",
+                                        norwegian: "Hvem som kan kontakte deg, status og deling av økter"
                                     ))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
@@ -3162,6 +3143,8 @@ struct PersonalHealthProfileView: View {
     }
 }
 
+/// Who may contact the athlete, live status and workout sharing. What the
+/// profile itself shows lives in ATHLTHCustomizeProfileView only.
 struct ATHLTHPrivacyCenterView: View {
     @EnvironmentObject private var settings: AppSettingsStore
     @EnvironmentObject private var session: AppSessionStore
@@ -3169,536 +3152,323 @@ struct ATHLTHPrivacyCenterView: View {
     @EnvironmentObject private var realtime: ATHLTHRealtimeSocialStore
 
     var onProfileLayoutChanged: ((ATHLTHProfileLayout) -> Void)? = nil
-    @State private var showingProfileLayout = false
-    @State private var draft: SocialPrivacySettings?
-    @State private var saving = false
-    @State private var saveError: String?
+    @StateObject private var privacy = ATHLTHPrivacyDraft()
     @State private var showingAutoShareConsent = false
     @State private var enablingAutoShare = false
     @State private var autoShareError: String?
-    @State private var showMoreSharing = false
-    @State private var showingRecommendedSharingConsent = false
-
-    var body: some View {
-        ZStack {
-            ATHLTHTrainDesign.canvas.ignoresSafeArea()
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 18) {
-                    Button {
-                        showingProfileLayout = true
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "slider.horizontal.3")
-                            Text(tr("Customize profile", "Tilpass profil")).font(.subheadline.weight(.semibold))
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.caption)
-                        }
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                        .frame(minHeight: 44)
-                        .padding(14)
-                        .athlthTrainPaper()
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!session.signedIn)
-
-                    if let binding = draftBinding {
-                        privacyPanel(
-                            title: tr("Social & messages", "Sosialt og meldinger"),
-                            icon: "person.2.fill"
-                        ) {
-                            HStack(spacing: 10) {
-                                Text(tr("Profile visibility", "Profilsynlighet"))
-                                    .font(.subheadline.weight(.medium))
-                                Spacer(minLength: 6)
-                                Picker(
-                                    tr("Profile visibility", "Profilsynlighet"),
-                                    selection: binding.profileVisibility
-                                ) {
-                                    Text(tr("Private", "Privat")).tag("private")
-                                    Text(tr("Friends", "Venner")).tag("friends")
-                                    Text(tr("Public", "Offentlig")).tag("public")
-                                }
-                                .labelsHidden()
-                                .pickerStyle(.menu)
-                                .tint(ATHLTHPlanDesign.accentInk)
-                            }
-                            Divider().padding(.vertical, 8)
-                            privacyToggle(
-                                tr("Allow friend requests", "Tillat venneforespørsler"),
-                                icon: "person.badge.plus",
-                                isOn: binding.allowFriendRequests
-                            )
-                            Divider().padding(.vertical, 8)
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack(spacing: 10) {
-                                    Text(tr("Messages from", "Meldinger fra"))
-                                        .font(.subheadline.weight(.medium))
-                                    Spacer(minLength: 6)
-                                    Picker(
-                                        tr("Messages from", "Meldinger fra"),
-                                        selection: binding.allowDirectMessages
-                                    ) {
-                                        Text(tr("Friends + requests", "Venner + forespørsler"))
-                                            .tag("requests")
-                                        Text(tr("Friends only", "Kun venner")).tag("friends")
-                                        Text(tr("Nobody", "Ingen")).tag("nobody")
-                                    }
-                                    .labelsHidden()
-                                    .pickerStyle(.menu)
-                                    .tint(ATHLTHPlanDesign.accentInk)
-                                }
-                                Text(tr(
-                                    "Message requests allow one first message. Blocking always stops messages.",
-                                    "Meldingsforespørsler tillater én første melding. Blokkerte brukere kan aldri sende meldinger."
-                                ))
-                                .font(.caption)
-                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            }
-                        }
-
-                        privacyPanel(
-                            title: tr("Activity status", "Aktivitetsstatus"),
-                            icon: "bolt.fill"
-                        ) {
-                            HStack(alignment: .top, spacing: 10) {
-                                statusTile(
-                                    title: tr("Online", "Pålogget"),
-                                    icon: "circle.fill",
-                                    isOn: binding.showOnlineStatus
-                                )
-                                statusTile(
-                                    title: tr("Training", "Trener"),
-                                    icon: "figure.run",
-                                    isOn: binding.shareTrainingPresence
-                                )
-                            }
-                            Text(tr(
-                                "Only mutual friends see your status. Live position and heart rate are never shown here.",
-                                "Kun gjensidige venner ser statusen din. Liveposisjon og puls vises ikke her."
-                            ))
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            .padding(.top, 4)
-                        }
-
-                        privacyPanel(
-                            title: tr("What others can see", "Dette kan andre se"),
-                            icon: "eye.fill"
-                        ) {
-                            Text(tr(
-                                "Recommended profile sections",
-                                "Anbefalte profilseksjoner"
-                            ))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            if !binding.wrappedValue.sharePerformanceStats ||
-                                !binding.wrappedValue.shareGear {
-                                Button {
-                                    showingRecommendedSharingConsent = true
-                                } label: {
-                                    Label(
-                                        tr("Enable recommended sharing", "Aktiver anbefalt deling"),
-                                        systemImage: "checkmark.shield"
-                                    )
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                    .frame(maxWidth: .infinity, minHeight: 38)
-                                    .background(
-                                        ATHLTHPlanDesign.selectedSurface.opacity(0.55),
-                                        in: RoundedRectangle(cornerRadius: 12)
-                                    )
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            privacyToggle(
-                                tr("Performance stats", "Prestasjonsstatistikk"),
-                                icon: "chart.bar.fill",
-                                isOn: binding.sharePerformanceStats
-                            )
-                            Divider()
-                            privacyToggle(
-                                tr("Gear", "Utstyr"),
-                                icon: "shoeprints.fill",
-                                isOn: binding.shareGear
-                            )
-                            Divider().padding(.vertical, 5)
-
-                            DisclosureGroup(isExpanded: $showMoreSharing) {
-                                VStack(spacing: 0) {
-                                    privacyToggle(
-                                        tr("Trophy cabinet", "Troféskap"),
-                                        icon: "trophy.fill",
-                                        isOn: binding.shareTrophyCabinet
-                                    )
-                                    Divider()
-                                    privacyToggle(
-                                        tr("Running records", "Løperekorder"),
-                                        icon: "figure.run",
-                                        isOn: binding.shareRunningPRs
-                                    )
-                                    Divider()
-                                    privacyToggle(
-                                        tr("Strength records", "Styrkerekorder"),
-                                        icon: "dumbbell.fill",
-                                        isOn: binding.shareStrengthPRs
-                                    )
-                                    Divider()
-                                    privacyToggle(
-                                        tr("Workout totals", "Treningssummer"),
-                                        icon: "chart.pie.fill",
-                                        isOn: binding.shareWorkoutTotals
-                                    )
-                                }
-                                .padding(.top, 8)
-                            } label: {
-                                HStack {
-                                    Label(
-                                        tr("More sharing options", "Flere delingsvalg"),
-                                        systemImage: "slider.horizontal.3"
-                                    )
-                                    .font(.subheadline.weight(.medium))
-                                    Spacer(minLength: 6)
-                                    let otherCount = [
-                                        binding.wrappedValue.shareTrophyCabinet,
-                                        binding.wrappedValue.shareRunningPRs,
-                                        binding.wrappedValue.shareStrengthPRs,
-                                        binding.wrappedValue.shareWorkoutTotals
-                                    ].filter { $0 }.count
-                                    if otherCount > 0 {
-                                        Text("\(otherCount) " + tr("on", "på"))
-                                            .font(.caption2.weight(.semibold))
-                                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                    }
-                                }
-                            }
-                            .tint(ATHLTHPlanDesign.accentInk)
-
-                            Text(tr(
-                                "Performance data stays private until you enable it. Gear can default to friends for new accounts; earlier privacy choices are never reset.",
-                                "Prestasjonsdata forblir private til du aktiverer deling selv. Utstyr kan være på for venner som ny kontostandard. Tidligere personvernvalg endres aldri automatisk."
-                            ))
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            .padding(.top, 8)
-                        }
-
-                        privacyPanel(
-                            title: tr("Challenges", "Utfordringer"),
-                            icon: "trophy.fill"
-                        ) {
-                            HStack(spacing: 10) {
-                                Text(tr("Invitations from", "Invitasjoner fra"))
-                                    .font(.subheadline.weight(.medium))
-                                Spacer(minLength: 6)
-                                Picker(
-                                    tr("Challenge invites", "Utfordringsinvitasjoner"),
-                                    selection: binding.allowChallengeInvites
-                                ) {
-                                    Text(tr("Friends", "Venner")).tag("friends")
-                                    Text(tr("Everyone", "Alle")).tag("everyone")
-                                    Text(tr("Nobody", "Ingen")).tag("nobody")
-                                }
-                                .labelsHidden()
-                                .pickerStyle(.menu)
-                                .tint(ATHLTHPlanDesign.accentInk)
-                            }
-                        }
-
-                        if saving || saveError != nil {
-                            privacyPanel(
-                                title: tr("Saving", "Lagring"),
-                                icon: "arrow.triangle.2.circlepath"
-                            ) {
-                                if saving {
-                                    ProgressView(tr("Saving changes…", "Lagrer endringer…"))
-                                } else if let saveError {
-                                    Label(
-                                        tr("Could not save", "Kunne ikke lagre"),
-                                        systemImage: "exclamationmark.triangle"
-                                    )
-                                    .foregroundStyle(.red)
-                                    Text(saveError)
-                                        .font(.caption)
-                                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                    Button(tr("Retry", "Prøv igjen")) {
-                                        schedulePrivacySave()
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        ProgressView(tr("Loading privacy settings…", "Laster personvern…"))
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 70)
-                    }
-
-                    privacyPanel(
-                        title: tr("Friends feed", "Vennefeed"),
-                        icon: "person.2.wave.2.fill"
-                    ) {
-                        Toggle(
-                            tr("Share workouts with friends by default",
-                               "Del økter med venner som standard"),
-                            isOn: Binding(
-                                get: {
-                                    guard let userID = social.currentUserID else { return false }
-                                    return draft?.shareRecentActivity == true &&
-                                        draft?.recentActivityVisibility != "private" &&
-                                        FriendFeedSharingPreference.reviewVisibility(
-                                            configured: settings.defaultActivityVisibility,
-                                            profile: ProfileVisibility(rawValue: draft?.profileVisibility ?? "") ?? .privateOnly,
-                                            explicitChoice: FriendFeedSharingPreference.explicitChoice(userID: userID),
-                                            isNewCompletion: true
-                                        ) == .friends
-                                },
-                                set: { wantsToShare in
-                                    if wantsToShare {
-                                        showingAutoShareConsent = true
-                                    } else {
-                                        if let userID = social.currentUserID {
-                                            FriendFeedSharingPreference.setEnabled(
-                                                false, userID: userID
-                                            )
-                                        }
-                                        settings.autoPublishCompletedWorkouts = false
-                                        settings.workoutSharingChoiceCompleted = true
-                                        if var updated = draft {
-                                            updated.shareRecentActivity = false
-                                            updated.recentActivityVisibility = "private"
-                                            draft = updated
-                                            schedulePrivacySave()
-                                        }
-                                    }
-                                }
-                            )
-                        )
-                        .tint(ATHLTHPlanDesign.accentInk)
-                        .disabled(enablingAutoShare || saving || draft == nil)
-
-                        Text(tr(
-                            "Friends is selected when you save a new workout. Choose Private for any individual workout. Turning this off also hides previously shared workouts. GPS and HealthKit measurements stay private.",
-                            "Venner er forhåndsvalgt når du lagrer en ny økt. Velg Privat for enkeltøkter. Slår du av, skjules også tidligere delte økter. GPS og Apple Helse-målinger forblir private."
-                        ))
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        if let autoShareError {
-                            Text(autoShareError)
-                                .font(.caption)
-                                .foregroundStyle(.red)
-                        }
-                    }
-
-                    privacyPanel(
-                        title: tr("Security", "Sikkerhet"),
-                        icon: "lock.shield.fill"
-                    ) {
-                        NavigationLink {
-                            BlockedUsersView()
-                        } label: {
-                            HStack {
-                                Label(
-                                    tr("Blocked users", "Blokkerte brukere"),
-                                    systemImage: "person.crop.circle.badge.xmark"
-                                )
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                            }
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(ATHLTHPlanDesign.ink)
-                            .frame(minHeight: 42)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 22)
-                .padding(.bottom, 110)
-                .frame(maxWidth: 760)
-                .frame(maxWidth: .infinity)
-            }
-            .scrollIndicators(.hidden)
-        }
-        .navigationTitle(ATHLTHLocalization.choose(
-            english: "Sharing & privacy",
-            norwegian: "Deling og personvern"
-        ))
-        .sheet(isPresented: $showingProfileLayout) {
-            NavigationStack {
-                let owner = session.profile.userID
-                ATHLTHProfileLayoutEditor(layout: ATHLTHProfileLayout.load(owner: owner)) { layout in
-                    guard session.signedIn, session.profile.userID == owner else { return }
-                    AccountLocalStorage.write(layout, name: "profileLayout", userID: owner)
-                    onProfileLayoutChanged?(layout)
-                }
-            }
-        }
-        .confirmationDialog(
-            tr("Share performance and gear with friends?",
-               "Dele prestasjoner og utstyr med venner?"),
-            isPresented: $showingRecommendedSharingConsent,
-            titleVisibility: .visible
-        ) {
-            Button(tr("Enable for friends", "Aktiver for venner")) {
-                enableRecommendedProfileSharing()
-            }
-            Button(tr("Cancel", "Avbryt"), role: .cancel) {}
-        } message: {
-            Text(tr(
-                "Only summary statistics and gear become available to approved friends. Your HealthKit samples, heart rate and GPS routes stay private.",
-                "Bare oppsummerte prestasjoner og utstyr blir tilgjengelig for godkjente venner. Apple Helse-målinger, puls og GPS-ruter forblir private."
-            ))
-        }
-        .confirmationDialog(
-            ATHLTHLocalization.choose(
-                english: "Share future workouts with friends?",
-                norwegian: "Dele fremtidige treningsøkter med venner?"
-            ),
-            isPresented: $showingAutoShareConsent,
-            titleVisibility: .visible
-        ) {
-            Button(ATHLTHLocalization.choose(
-                english: "Enable friends feed",
-                norwegian: "Aktiver vennefeed"
-            )) {
-                Task { await enableAutomaticFriendSharing() }
-            }
-            Button(ATHLTHLocalization.choose(
-                english: "Keep private", norwegian: "Behold privat"
-            ), role: .cancel) {}
-        } message: {
-            Text(ATHLTHLocalization.choose(
-                english: "Friends will be selected by default, and summaries are shared when you save. Select Private to keep a workout to yourself. Previously shared posts may become visible again.",
-                norwegian: "Venner blir forhåndsvalgt, og oppsummeringen deles når du lagrer. Velg Privat for å holde en økt for deg selv. Tidligere delte innlegg kan bli synlige igjen."
-            ))
-        }
-        .navigationBarTitleDisplayMode(.inline)
-        .task {
-            guard draft == nil else { return }
-            if social.privacy == nil {
-                await social.refresh()
-            }
-
-            draft = social.privacy
-        }
-    }
 
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
     }
 
-    private func privacyPanel<Content: View>(
-        title: String,
-        icon: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label(title, systemImage: icon)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(ATHLTHPlanDesign.ink)
-                .padding(.leading, 3)
-            VStack(alignment: .leading, spacing: 10) {
-                content()
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 22) {
+                if privacy.value != nil {
+                    group(tr("Your profile", "Profilen din")) {
+                        visibilityChoice
+                    }
+                    NavigationLink {
+                        ATHLTHCustomizeProfileView(privacy: privacy, onLayoutChanged: onProfileLayoutChanged)
+                    } label: {
+                        ATHLTHCustomizeProfileRow()
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!session.signedIn)
+                    .padding(.top, -10)
+
+                    group(tr("Contact", "Kontakt")) {
+                        toggleRow("person.badge.plus", tr("Friend requests", "Venneforespørsler"),
+                                  tr("Others can ask to become your friend", "Andre kan be om å bli venn med deg"),
+                                  isOn: binding(\.allowFriendRequests, false))
+                        rowDivider
+                        menuRow("bubble.left.and.bubble.right.fill", tr("Messages", "Meldinger"),
+                                messagesExplanation,
+                                options: [("requests", tr("Everyone", "Alle")),
+                                          ("friends", tr("Friends", "Venner")),
+                                          ("nobody", tr("Nobody", "Ingen"))],
+                                selection: binding(\.allowDirectMessages, "friends"))
+                        rowDivider
+                        menuRow("trophy.fill", tr("Challenge invitations", "Invitasjoner til utfordringer"), nil,
+                                options: [("everyone", tr("Everyone", "Alle")),
+                                          ("friends", tr("Friends", "Venner")),
+                                          ("nobody", tr("Nobody", "Ingen"))],
+                                selection: binding(\.allowChallengeInvites, "friends"))
+                    }
+
+                    group(tr("Visible to friends", "Synlig for venner"),
+                          note: tr("Live position and heart rate are never shown here.",
+                                   "Posisjon og puls vises aldri her.")) {
+                        toggleRow("circle.fill", tr("Online", "Pålogget"),
+                                  tr("Shows when you use ATHLTH", "Viser når du bruker ATHLTH"),
+                                  isOn: binding(\.showOnlineStatus, false))
+                        rowDivider
+                        toggleRow("figure.run", tr("Training now", "Trener nå"),
+                                  tr("Shows when a workout is in progress", "Viser når du er i gang med en økt"),
+                                  isOn: binding(\.shareTrainingPresence, false))
+                    }
+
+                    group(tr("Workouts", "Økter"),
+                          note: tr("You can still choose Private for a single workout. Turning this off also hides workouts you have shared before. GPS and Apple Health measurements stay private.",
+                                   "Du kan fortsatt velge Privat for enkeltøkter. Slår du av, skjules også økter du har delt før. GPS og målinger fra Apple Helse forblir private.")) {
+                        toggleRow("person.2.wave.2.fill", tr("Share with friends", "Del med venner"),
+                                  tr("Friends is selected when you save a workout", "Venner er forhåndsvalgt når du lagrer en økt"),
+                                  isOn: sharingBinding)
+                            .disabled(enablingAutoShare || privacy.saving)
+                        if let autoShareError {
+                            Text(autoShareError).font(.caption).foregroundStyle(.red)
+                                .padding(.horizontal, 14).padding(.bottom, 12)
+                        }
+                    }
+
+                    group(tr("Security", "Sikkerhet")) {
+                        NavigationLink {
+                            BlockedUsersView()
+                        } label: {
+                            row("person.crop.circle.badge.xmark", tr("Blocked users", "Blokkerte brukere"), nil) {
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } else {
+                    ProgressView(tr("Loading privacy settings…", "Laster personvern…"))
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 70)
+                }
             }
-            .padding(17)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                ATHLTHTrainDesign.paper,
-                in: RoundedRectangle(cornerRadius: 24, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(
-                        ATHLTHPlanDesign.warmDivider.opacity(0.68),
-                        lineWidth: 0.8
-                    )
-                    .allowsHitTesting(false)
+            .padding(.horizontal, 16)
+            .padding(.top, 16)
+            .padding(.bottom, 110)
+            .frame(maxWidth: 760)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollIndicators(.hidden)
+        .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
+        // A failed save stays in view until it has been retried.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let saveError = privacy.saveError { saveErrorBar(saveError) }
+        }
+        .navigationTitle(tr("Sharing & privacy", "Deling og personvern"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if privacy.saving {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ProgressView().controlSize(.small)
+                        .accessibilityLabel(tr("Saving changes", "Lagrer endringer"))
+                }
             }
         }
+        .confirmationDialog(
+            tr("Share future workouts with friends?", "Dele fremtidige treningsøkter med venner?"),
+            isPresented: $showingAutoShareConsent,
+            titleVisibility: .visible
+        ) {
+            Button(tr("Share with friends", "Del med venner")) {
+                Task { await enableAutomaticFriendSharing() }
+            }
+            Button(tr("Keep private", "Behold privat"), role: .cancel) {}
+        } message: {
+            Text(tr(
+                "Friends will be selected by default, and summaries are shared when you save. Select Private to keep a workout to yourself. Previously shared posts may become visible again.",
+                "Venner blir forhåndsvalgt, og oppsummeringen deles når du lagrer. Velg Privat for å holde en økt for deg selv. Tidligere delte innlegg kan bli synlige igjen."
+            ))
+        }
+        .task { await privacy.load(from: social) }
     }
 
-    private func privacyToggle(
-        _ title: String,
-        icon: String,
-        isOn: Binding<Bool>
-    ) -> some View {
-        Toggle(isOn: isOn) {
-            Label(title, systemImage: icon)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(ATHLTHPlanDesign.ink)
+    // MARK: Profile visibility
+
+    private var visibilityChoice: some View {
+        let selection = binding(\.profileVisibility, "private")
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                ForEach(ATHLTHProfileVisibilityChoice.all, id: \.self) { value in
+                    let selected = selection.wrappedValue == value
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.15)) { selection.wrappedValue = value }
+                    } label: {
+                        VStack(spacing: 7) {
+                            Image(systemName: ATHLTHProfileVisibilityChoice.symbol(value))
+                                .font(.system(size: 17, weight: .semibold))
+                                .frame(height: 20)
+                            Text(ATHLTHProfileVisibilityChoice.title(value))
+                                .font(.footnote.weight(.semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                        }
+                        .foregroundStyle(selected ? Color.white : ATHLTHPlanDesign.ink)
+                        .frame(maxWidth: .infinity, minHeight: 68)
+                        .background(
+                            selected ? ATHLTHPlanDesign.ink : ATHLTHPlanDesign.selectedSurface,
+                            in: RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            Text(ATHLTHProfileVisibilityChoice.explanation(selection.wrappedValue))
+                .font(.caption)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .tint(ATHLTHPlanDesign.accentInk)
-        .frame(minHeight: 40)
+        .padding(14)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(tr("Profile visibility", "Profilsynlighet"))
     }
 
-    private func statusTile(
-        title: String,
-        icon: String,
-        isOn: Binding<Bool>
+    private var messagesExplanation: String {
+        privacy.value?.allowDirectMessages == "requests"
+            ? tr("People who are not friends can send one first message", "De som ikke er venner, kan sende én første melding")
+            : tr("Blocked users can never write to you", "Blokkerte brukere kan aldri skrive til deg")
+    }
+
+    // MARK: Building blocks
+
+    private func group<Content: View>(
+        _ title: String, note: String? = nil, @ViewBuilder content: () -> Content
     ) -> some View {
-        HStack(spacing: 6) {
-            VStack(alignment: .leading, spacing: 3) {
-                Image(systemName: icon)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                Text(title)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .padding(.leading, 6)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 0) { content() }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .athlthTrainPaper()
+            if let note {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 6)
             }
-            Spacer(minLength: 0)
+        }
+    }
+
+    private var rowDivider: some View {
+        Divider().overlay(ATHLTHPlanDesign.warmDivider.opacity(0.5)).padding(.leading, 62)
+    }
+
+    private func row<Trailing: View>(
+        _ icon: String, _ title: String, _ detail: String?, @ViewBuilder trailing: () -> Trailing
+    ) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .frame(width: 36, height: 36)
+                .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 11))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                if let detail {
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 6)
+            trailing()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(minHeight: 60)
+        .contentShape(Rectangle())
+    }
+
+    private func toggleRow(_ icon: String, _ title: String, _ detail: String?, isOn: Binding<Bool>) -> some View {
+        row(icon, title, detail) {
             Toggle(title, isOn: isOn)
                 .labelsHidden()
                 .tint(ATHLTHPlanDesign.accentInk)
-                .accessibilityLabel(title)
+                .fixedSize()
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 11)
-        .frame(maxWidth: .infinity, minHeight: 62)
-        .background(
-            ATHLTHPlanDesign.selectedSurface.opacity(0.53),
-            in: RoundedRectangle(cornerRadius: 16)
+    }
+
+    private func menuRow(_ icon: String, _ title: String, _ detail: String?,
+                         options: [(value: String, title: String)], selection: Binding<String>) -> some View {
+        row(icon, title, detail) {
+            ATHLTHPrivacyMenu(label: title, options: options, selection: selection)
+        }
+    }
+
+    private func saveErrorBar(_ message: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tr("Could not save", "Kunne ikke lagre")).font(.subheadline.weight(.semibold))
+                Text(message).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(2)
+            }
+            Spacer(minLength: 6)
+            Button(tr("Try again", "Prøv igjen")) {
+                privacy.save(social: social, settings: settings, realtime: realtime)
+            }
+            .font(.footnote.weight(.semibold))
+        }
+        .foregroundStyle(ATHLTHPlanDesign.ink)
+        .padding(12)
+        .background(.regularMaterial)
+    }
+
+    // MARK: State
+
+    private func binding<Value>(
+        _ key: WritableKeyPath<SocialPrivacySettings, Value>, _ fallback: Value
+    ) -> Binding<Value> {
+        Binding(
+            get: { privacy.value?[keyPath: key] ?? fallback },
+            set: { newValue in
+                guard var updated = privacy.value else { return }
+                updated[keyPath: key] = newValue
+                privacy.update(updated, social: social, settings: settings, realtime: realtime)
+            }
         )
     }
 
-    private var draftBinding: Binding<SocialPrivacySettings>? {
-        guard draft != nil else {
-            return nil
-        }
-
-        return Binding(
-            get: { draft! },
-            set: { updated in
-                guard updated != draft else { return }
-                if !updated.shareRecentActivity || updated.profileVisibility == "private" {
+    private var sharingBinding: Binding<Bool> {
+        Binding(
+            get: {
+                guard let userID = social.currentUserID, let draft = privacy.value else { return false }
+                return draft.shareRecentActivity &&
+                    draft.recentActivityVisibility != "private" &&
+                    FriendFeedSharingPreference.reviewVisibility(
+                        configured: settings.defaultActivityVisibility,
+                        profile: ProfileVisibility(rawValue: draft.profileVisibility) ?? .privateOnly,
+                        explicitChoice: FriendFeedSharingPreference.explicitChoice(userID: userID),
+                        isNewCompletion: true
+                    ) == .friends
+            },
+            set: { wantsToShare in
+                if wantsToShare {
+                    showingAutoShareConsent = true
+                } else {
                     if let userID = social.currentUserID {
                         FriendFeedSharingPreference.setEnabled(false, userID: userID)
                     }
                     settings.autoPublishCompletedWorkouts = false
+                    settings.workoutSharingChoiceCompleted = true
+                    if var updated = privacy.value {
+                        updated.shareRecentActivity = false
+                        updated.recentActivityVisibility = "private"
+                        privacy.update(updated, social: social, settings: settings, realtime: realtime)
+                    }
                 }
-                draft = updated
-                schedulePrivacySave()
             }
         )
     }
 
     @MainActor
-    private func enableRecommendedProfileSharing() {
-        guard var updated = draft else { return }
-        // Explicit per-account opt-in. Never change unrelated privacy
-        // choices or silently publish data from older accounts.
-        updated.sharePerformanceStats = true
-        updated.performanceStatsVisibility = "friends"
-        updated.shareGear = true
-        updated.gearVisibility = "friends"
-        draft = updated
-        schedulePrivacySave()
-    }
-
-    @MainActor
     private func enableAutomaticFriendSharing() async {
-        guard !saving, !enablingAutoShare, var updated = draft,
+        guard !privacy.saving, !enablingAutoShare, var updated = privacy.value,
               let userID = social.currentUserID,
               updated.userID == userID else { return }
         enablingAutoShare = true
@@ -3714,7 +3484,7 @@ struct ATHLTHPrivacyCenterView: View {
 
         switch await social.updatePrivacy(updated) {
         case .success:
-            draft = social.privacy ?? updated
+            privacy.accept(social.privacy ?? updated)
             settings.defaultActivityVisibility = .friends
             settings.includeWorkoutHealthDataByDefault = false
             settings.workoutSharingChoiceCompleted = true
@@ -3724,40 +3494,6 @@ struct ATHLTHPrivacyCenterView: View {
             FriendFeedSharingPreference.setEnabled(false, userID: userID)
             settings.autoPublishCompletedWorkouts = false
             autoShareError = error.localizedDescription
-        }
-    }
-
-    @MainActor
-    private func schedulePrivacySave() {
-        saveError = nil
-        guard !saving, draft != nil else { return }
-        saving = true
-
-        // Keep one writer alive when navigating away. Edits made during a
-        // request are coalesced into the next write, never sent concurrently.
-        Task { @MainActor in
-            defer { saving = false }
-            while let snapshot = draft {
-                let result = await social.updatePrivacy(snapshot)
-                if case .failure(let error) = result {
-                    saveError = error.localizedDescription
-                    return
-                }
-                guard draft == snapshot else { continue }
-
-                // Only mirror the final confirmed values locally. This also
-                // avoids triggering core-privacy observers with stale values.
-                if let visibility = ProfileVisibility(rawValue: snapshot.profileVisibility) {
-                    settings.profileVisibility = visibility
-                }
-                settings.shareTrainingPresence = snapshot.shareTrainingPresence
-                await realtime.configureOnlinePresence(
-                    appIsActive: true,
-                    enabled: snapshot.showOnlineStatus
-                )
-                draft = social.privacy ?? snapshot
-                return
-            }
         }
     }
 }

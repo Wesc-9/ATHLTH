@@ -56,6 +56,12 @@ final class ProfilePresentationRegressionTests: XCTestCase {
         XCTAssertFalse(ATHLTHProfileAudience.publicViewer.permits("public", enabled: true, settings: nil))
     }
 
+    func testEveryVisitorCardCanBeControlledFromTheProfileOrder() {
+        let offered = Set(ATHLTHProfileLayout().sections.compactMap(\.shared))
+        XCTAssertEqual(offered, Set(ATHLTHProfileSharedSection.allCases))
+        XCTAssertNil(ATHLTHProfileSection.records.shared)
+    }
+
     func testLegacyGoalTrophyPostIsPrivate() {
         let record = SocialActivityRecord(id: UUID(), actorID: UUID(), kind: "trophy",
             title: "Goal title", subtitle: nil, metadata: ["trophy_id": "goal.journey.test"],
