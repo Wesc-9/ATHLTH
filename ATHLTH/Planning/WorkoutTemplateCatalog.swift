@@ -9669,10 +9669,10 @@ struct WorkoutTemplateBuilderView: View {
                                 Button { selectedExerciseReplacement = first } label: { Label(tr("Find alternatives", "Finn alternativer"), systemImage: "arrow.left.arrow.right") }
                             }
                             if first.exerciseID != nil || first.exerciseSlug != nil {
-                                Button { overviewExerciseTargetIDs = [first.editorDragID]; selectedExerciseInfo = first } label: { Label("Om øvelsen", systemImage: "info.circle") }
+                                Button { overviewExerciseTargetIDs = [first.editorDragID]; selectedExerciseInfo = first } label: { Label(tr("About the exercise", "Om øvelsen"), systemImage: "info.circle") }
                             }
                             if first.groupID == nil && first.compoundExerciseID == nil && first.assessmentMethod == nil && !first.isRestOrActiveRecovery && (first.kind == .run || first.kind == .exercise) {
-                                Button { studioActionDuplicate(first.editorDragID) } label: { Label("Dupliser", systemImage: "plus.square.on.square") }
+                                Button { studioActionDuplicate(first.editorDragID) } label: { Label(tr("Duplicate", "Dupliser"), systemImage: "plus.square.on.square") }
                             }
                             if first.groupID == nil {
                                 Menu {
@@ -9681,9 +9681,9 @@ struct WorkoutTemplateBuilderView: View {
                                             Label(phase.title, systemImage: first.resolvedPhase == phase ? "checkmark" : phase.symbol)
                                         }
                                     }
-                                } label: { Label("Flytt til øktdel", systemImage: "arrow.up.arrow.down") }
+                                } label: { Label(tr("Move to workout section", "Flytt til øktdel"), systemImage: "arrow.up.arrow.down") }
                             }
-                            Button(role: .destructive) { removeBasicContent(startingAt: item.id, representedSteps: item.representedSteps) } label: { Label("Fjern", systemImage: "trash") }
+                            Button(role: .destructive) { removeBasicContent(startingAt: item.id, representedSteps: item.representedSteps) } label: { Label(tr("Remove", "Fjern"), systemImage: "trash") }
                         } label: {
                             Image(systemName: "ellipsis").foregroundStyle(ATHLTHTrainDesign.bronze)
                                 .frame(minWidth: 32, minHeight: 36)
@@ -9762,107 +9762,111 @@ struct WorkoutTemplateBuilderView: View {
         let count = item.representedSteps
         let members = Array(blocks.dropFirst(start).prefix(count))
         let expanded = expandedBasicFormats.contains(group)
-        return VStack(alignment: .leading, spacing: 9) {
+        // Same measurements, type and single subtitle as an ordinary exercise row.
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
-                overviewSectionReorderHandle(group)
-                if kind == .intervals {
-                    Button {
-                        basicFormatSelection = BasicFormatSelection(id: group)
-                    } label: {
-                        HStack(spacing: 12) {
-                        ATHLTHWorkoutFormatArtwork(kind: kind, size: 46)
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(item.title)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(ATHLTHPlanDesign.ink)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Text(item.detail)
-                                .font(.caption)
-                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+                VStack(spacing: 0) {
+                    if kind == .intervals,
+                       let effort = members.first(where: { $0.kind == .run && !$0.isActiveRecovery }) {
+                        overviewEnvironmentIcon(effort, appliesTo: members.filter { $0.kind == .run }.map(\.editorDragID))
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("athlth-basic-interval-settings")
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.18)) {
-                            if expanded { expandedBasicFormats.remove(group) }
-                            else { expandedBasicFormats.insert(group) }
-                        }
-                    } label: {
-                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(expanded ? tr("Collapse interval", "Skjul intervall") : tr("Expand interval", "Vis intervall"))
-                    .accessibilityValue(expanded ? tr("Expanded", "Åpent") : tr("Collapsed", "Lukket"))
-                    .accessibilityIdentifier("athlth-basic-format-" + kind.rawValue)
-                } else {
+                    overviewSectionReorderHandle(group)
+                }
+                .frame(width: 32, alignment: .center)
                 Button {
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        if expanded { expandedBasicFormats.remove(group) }
-                        else { expandedBasicFormats.insert(group) }
+                    if kind == .intervals {
+                        basicFormatSelection = BasicFormatSelection(id: group)
+                    } else {
+                        toggleBasicFormat(group)
                     }
                 } label: {
-                    HStack(spacing: 12) {
-                        ATHLTHWorkoutFormatArtwork(kind: kind, size: 46)
-                        VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 8) {
+                        ATHLTHWorkoutFormatArtwork(kind: kind, size: ATHLTHWorkoutCompactRowMetrics.artworkSize)
+                        VStack(alignment: .leading, spacing: 3) {
                             Text(item.title)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(ATHLTHPlanDesign.ink)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Text(item.detail)
-                                .font(.caption)
+                                .lineLimit(studioDynamicType.isAccessibilitySize ? 2 : 1)
+                            Text(kind.isStrengthGroup
+                                ? ([item.detail] + item.previewLines).filter { !$0.isEmpty }.joined(separator: " · ")
+                                : item.detail)
+                                .font(.caption2.weight(.medium))
                                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                .fixedSize(horizontal: false, vertical: true)
+                                .lineLimit(studioDynamicType.isAccessibilitySize ? nil : 1)
+                                .minimumScaleFactor(0.8)
                         }
                         Spacer(minLength: 0)
-                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityValue(expanded ? tr("Expanded", "Åpent") : tr("Collapsed", "Lukket"))
-                .accessibilityIdentifier("athlth-basic-format-" + kind.rawValue)
+                .accessibilityIdentifier(kind == .intervals
+                    ? "athlth-basic-interval-settings" : "athlth-basic-format-title-" + kind.rawValue)
+                HStack(spacing: 0) {
+                    Button {
+                        toggleBasicFormat(group)
+                    } label: {
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            .frame(width: 28, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel((expanded ? tr("Collapse", "Skjul") : tr("Expand", "Vis")) + " " + item.title)
+                    .accessibilityValue(expanded ? tr("Expanded", "Åpent") : tr("Collapsed", "Lukket"))
+                    .accessibilityIdentifier("athlth-basic-format-" + kind.rawValue)
+                    basicFormatOptions(group, kind: kind, start: start, count: count, members: members)
+                    Button {
+                        removeBasicContent(startingAt: start, representedSteps: count)
+                    } label: {
+                        Image(systemName: "xmark.circle")
+                            .font(.system(size: 18))
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            .frame(minWidth: 35, minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(tr("Remove", "Fjern") + " " + item.title)
                 }
-                basicFormatOptions(group, kind: kind, start: start, count: count, members: members)
-                Button {
-                    removeBasicContent(startingAt: start, representedSteps: count)
-                } label: {
-                    Image(systemName: "xmark.circle")
-                        .font(.system(size: 18))
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        .frame(minWidth: 35, minHeight: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(tr("Remove", "Fjern") + " " + item.title)
             }
             if expanded {
                 basicExpandedFormatContent(group, kind: kind, members: members)
-            } else {
-                Button {
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        expandedBasicFormats.insert(group)
-                    }
-                } label: {
-                    ATHLTHBasicFormatNames(lines: item.previewLines)
-                        .padding(.leading, 20)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                    .padding(.horizontal, 3)
             }
         }
-        .padding(12)
+        .padding(.horizontal, 9)
+        .padding(.top, 3)
+        .padding(.bottom, expanded ? 10 : 3)
+        .frame(minHeight: ATHLTHWorkoutCompactRowMetrics.height)
         .background(ATHLTHPlanDesign.selectedSurface.opacity(0.65),
                     in: RoundedRectangle(cornerRadius: 17))
+    }
+
+    private func toggleBasicFormat(_ group: UUID) {
+        withAnimation(.easeInOut(duration: 0.18)) {
+            if expandedBasicFormats.contains(group) { expandedBasicFormats.remove(group) }
+            else { expandedBasicFormats.insert(group) }
+        }
+    }
+
+    /// Swap the movement of every effort. Durations and targets stay, and
+    /// active recoveries only follow between treadmill and outdoors.
+    private func replaceIntervalActivity(_ group: UUID, with choice: ATHLTHIntervalCardioExercise) {
+        let entries = exerciseLibrary.selectableExercises
+        var updated = blocks
+        for index in updated.indices where updated[index].groupID == group && updated[index].kind == .run {
+            let current = ATHLTHIntervalCardioExercise(block: updated[index])
+            if !updated[index].isActiveRecovery {
+                if current != choice { updated[index] = choice.applying(to: updated[index], entries: entries) }
+            } else if current.treadmill != choice.treadmill {
+                updated[index] = ATHLTHIntervalCardioExercise(walking: current.walking, treadmill: choice.treadmill)
+                    .applying(to: updated[index], entries: entries)
+            }
+        }
+        guard updated != blocks else { return }
+        blocks = updated
+        persistWorkoutDraft()
     }
 
     private func basicFormatOptions(
@@ -9874,6 +9878,29 @@ struct WorkoutTemplateBuilderView: View {
                 basicFormatSelection = BasicFormatSelection(id: group)
             } label: {
                 Label(tr("Format settings", "Formatinnstillinger"), systemImage: "slider.horizontal.3")
+            }
+            if kind == .intervals,
+               let effort = members.first(where: { $0.kind == .run && !$0.isActiveRecovery }) {
+                Menu {
+                    let current = ATHLTHIntervalCardioExercise(block: effort)
+                    ForEach(ATHLTHIntervalCardioExercise.allCases, id: \.self) { choice in
+                        Button {
+                            replaceIntervalActivity(group, with: choice)
+                        } label: {
+                            Label(choice.title, systemImage: choice == current
+                                ? "checkmark" : choice.cardioChoice.symbol(walking: choice.walking))
+                        }
+                    }
+                } label: {
+                    Label(tr("Find alternatives", "Finn alternativer"), systemImage: "arrow.left.arrow.right")
+                }
+                Button {
+                    let linked = ATHLTHIntervalCardioExercise.addingMissingReference(effort)
+                    overviewExerciseTargetIDs = [effort.editorDragID]
+                    selectedExerciseInfo = linked
+                } label: {
+                    Label(tr("About the exercise", "Om øvelsen"), systemImage: "info.circle")
+                }
             }
             if kind.isStrengthGroup, let first = members.first, mayInsertStrengthModes {
                 Button {
@@ -10349,7 +10376,7 @@ struct WorkoutTemplateBuilderView: View {
         persistWorkoutDraft()
     }
 
-    @ViewBuilder private func overviewEnvironmentIcon(_ block: WorkoutTemplateBlock) -> some View {
+    @ViewBuilder private func overviewEnvironmentIcon(_ block: WorkoutTemplateBlock, appliesTo stepIDs: [UUID]? = nil) -> some View {
         let treadmill = ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block)
         let indoor = treadmill || (block.isIndoor ?? (studioBasicRunEnvironment != .outdoor))
         if block.routeID != nil {
@@ -10364,9 +10391,13 @@ struct WorkoutTemplateBuilderView: View {
             Menu {
                 ForEach([false, true], id: \.self) { value in
                     Button {
-                        guard let index = blocks.firstIndex(where: { $0.editorDragID == block.editorDragID }) else { return }
-                        manualEnvironmentStepIDs.insert(blocks[index].editorDragID)
-                        blocks[index] = ATHLTHPlannedRunStepEditor.applyingIndoor(value, to: blocks[index])
+                        let targets = Set(stepIDs ?? [block.editorDragID])
+                        var updated = blocks
+                        for index in updated.indices where targets.contains(updated[index].editorDragID) {
+                            manualEnvironmentStepIDs.insert(updated[index].editorDragID)
+                            updated[index] = ATHLTHPlannedRunStepEditor.applyingIndoor(value, to: updated[index])
+                        }
+                        blocks = updated
                         persistWorkoutDraft()
                     } label: {
                         Label(value ? tr("Indoor", "Inne") : tr("Outdoor", "Ute"), systemImage: value == indoor ? "checkmark" : value ? "house" : "tree")
