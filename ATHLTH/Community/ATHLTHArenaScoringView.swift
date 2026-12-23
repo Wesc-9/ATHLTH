@@ -457,7 +457,7 @@ struct ATHLTHArenaScoringSection: View {
                         .font(.subheadline.weight(rank == 1 ? .semibold : .regular))
                         .foregroundStyle(member.isDeleted ? Color.gray : ATHLTHArenaLightStyle.ink)
                     Spacer()
-                    Text("\(ATHLTHArenaSeriesScorePresentation.visiblePoints(member.points).formatted()) p")
+                    Text(ATHLTHLocalization.choose(english: "\(ATHLTHArenaSeriesScorePresentation.visiblePoints(member.points).formatted()) pts", norwegian: "\(ATHLTHArenaSeriesScorePresentation.visiblePoints(member.points).formatted()) p"))
                         .font(.subheadline.weight(.bold).monospacedDigit())
                         .foregroundStyle(member.isDeleted ? Color.gray : ATHLTHArenaLightStyle.ink)
                 }
@@ -778,7 +778,7 @@ struct ATHLTHArenaScoringSection: View {
                         .foregroundStyle(ATHLTHArenaLightStyle.secondary)
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("\(points.formatted()) p")
+                        Text(ATHLTHLocalization.choose(english: "\(points.formatted()) pts", norwegian: "\(points.formatted()) p"))
                             .font(.system(.title2, design: .rounded, weight: .bold))
                             .monospacedDigit()
                             .foregroundStyle(ATHLTHArenaLightStyle.ink)
@@ -954,7 +954,7 @@ struct ATHLTHArenaScoringSection: View {
                                 ATHLTHLocalization.choose(
                                     english: "Your approved points",
                                     norwegian: "Dine godkjente poeng"
-                                ) + ": +\(points.formatted()) p",
+                                ) + ATHLTHLocalization.choose(english: ": +\(points.formatted()) pts", norwegian: ": +\(points.formatted()) p"),
                                 systemImage: "checkmark.seal.fill"
                             )
                             .font(.caption.weight(.semibold))

@@ -3104,7 +3104,7 @@ struct ATHLTHClubMatchHubView: View {
                     Toggle("Kapteinens poeng teller dobbelt", isOn: $captainDouble)
                     Picker("Rundens beste spiller", selection: $mvpPoints) {
                         Text("Av").tag(0)
-                        ForEach(1...3, id: \.self) { points in Text("+\(points) p").tag(points) }
+                        ForEach(1...3, id: \.self) { points in Text(ATHLTHLocalization.choose(english: "+\(points) pts", norwegian: "+\(points) p")).tag(points) }
                     }
                     if mvpPoints > 0 {
                         Text("Beste godkjente måling i oppgjøret får bonus. Ved lik prestasjon deles bonusen likt, uavhengig av kapteinsrollen.")
@@ -4159,7 +4159,7 @@ struct ATHLTHClubRosterView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("LAGOPPSTILLING").font(.caption.weight(.semibold)).tracking(1.5)
                         .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    Text("\(selected.count) / \(proposal.teamSize) spillere")
+                    Text(ATHLTHLocalization.choose(english: "\(selected.count) / \(proposal.teamSize) players", norwegian: "\(selected.count) / \(proposal.teamSize) spillere"))
                         .font(.title3.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.ink)
                 }
                 Spacer()
@@ -4264,7 +4264,7 @@ struct ATHLTHClubRosterView: View {
                 HStack(spacing: 3) {
                     if discipline.penalty > 0 {
                         RoundedRectangle(cornerRadius: 2).fill(Color.yellow).frame(width: 8,height: 12)
-                        Text(proposal.pointsMode ? "−\(discipline.penalty)p" :
+                        Text(proposal.pointsMode ? ATHLTHLocalization.choose(english: "−\(discipline.penalty) pts", norwegian: "−\(discipline.penalty)p") :
                              "\(proposal.metric == "time" ? "+" : "−")\(discipline.penalty * (proposal.absencePercent ?? 0)) %")
                             .font(.caption2.weight(.semibold))
                     } else {
@@ -4273,7 +4273,7 @@ struct ATHLTHClubRosterView: View {
                 }.foregroundStyle(ATHLTHPlanDesign.ink)
             }
             if let user, let award = result?.own_mvp?.first(where: { $0.user_id == user }) {
-                Label("+\(award.bonus.formatted(.number.precision(.fractionLength(0...2)))) p", systemImage: "star.fill")
+                Label(ATHLTHLocalization.choose(english: "+\(award.bonus.formatted(.number.precision(.fractionLength(0...2)))) pts", norwegian: "+\(award.bonus.formatted(.number.precision(.fractionLength(0...2)))) p"), systemImage: "star.fill")
                     .font(.caption2.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
             }
             Text(user.map { memberName($0) } ?? ATHLTHLocalization.choose(english: "Slot \(index + 1)", norwegian: "Plass \(index + 1)"))

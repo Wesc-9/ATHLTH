@@ -5,8 +5,9 @@ import UIKit
 import CoreTransferable
 import UniformTypeIdentifiers
 
-private let athlthCompetitionDeviceVerificationUnavailable =
+private var athlthCompetitionDeviceVerificationUnavailable: String {
     ATHLTHLocalization.choose(english: "The competition requires a verified recording device. ATHLTH cannot confirm the device for competitions yet, so the result cannot be submitted.", norwegian: "Konkurransen krever verifisert opptaksenhet. ATHLTH kan ennå ikke bekrefte enheten for konkurranser, så resultatet kan ikke sendes inn.")
+}
 
 /// One shared competition event, not a league with fake pairwise fixtures.
 /// Actual workout recording stays with the universal ATHLTH workout engine.

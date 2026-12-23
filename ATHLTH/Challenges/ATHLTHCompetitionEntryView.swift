@@ -58,6 +58,13 @@ struct ATHLTHCompetitionEntryView: View {
     private enum HubTab: String, CaseIterable, Identifiable {
         case mine = "Mine", invitations = "Invitasjoner", history = "Historikk"
         var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .mine: ATHLTHLocalization.choose(english: "Mine", norwegian: "Mine")
+            case .invitations: ATHLTHLocalization.choose(english: "Invitations", norwegian: "Invitasjoner")
+            case .history: ATHLTHLocalization.choose(english: "History", norwegian: "Historikk")
+            }
+        }
     }
     private var isDirectEntry: Bool { preselectedFriend != nil || initialFormat != nil }
     private var isStudioHub: Bool { usesStudioHubLayout && !isDirectEntry }
@@ -496,7 +503,7 @@ struct ATHLTHCompetitionEntryView: View {
                         hubTab = tab
                     } label: {
                         VStack(spacing: 5) {
-                            Text(tab.rawValue).font(.subheadline.weight(.semibold))
+                            Text(tab.title).font(.subheadline.weight(.semibold))
                             Text(String(tabCount(tab))).font(.caption.monospacedDigit())
                         }
                         .foregroundStyle(hubTab == tab ? ATHLTHTrainDesign.bronze : ATHLTHTrainDesign.secondary)

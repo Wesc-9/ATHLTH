@@ -27,6 +27,7 @@ enum ChallengeChangeDiff {
         let before = properties(old.rules)
         let after = properties(new.rules)
         let keys = Set(before.keys).union(after.keys).sorted()
+        let labels = Self.labels
         for key in keys {
             let a = before[key]
             let b = after[key]
@@ -47,7 +48,7 @@ enum ChallengeChangeDiff {
         return rows
     }
 
-    private static let labels: [String: String] = [
+    private static var labels: [String: String] { [
         "scoring": ATHLTHLocalization.choose(english: "Competition type", norwegian: "Konkurransetype"),
         "verificationPolicy": ATHLTHLocalization.choose(english: "Result control", norwegian: "Resultatkontroll"),
         "targetDistanceMeters": ATHLTHLocalization.choose(english: "Target distance", norwegian: "Måldistanse"),
@@ -77,7 +78,7 @@ enum ChallengeChangeDiff {
         "allowMultipleAttempts": ATHLTHLocalization.choose(english: "Multiple attempts", norwegian: "Flere forsøk"),
         "lockRulesAtStart": ATHLTHLocalization.choose(english: "Rule lock", norwegian: "Regellås"),
         "meetup": ATHLTHLocalization.choose(english: "Meeting point", norwegian: "Møtepunkt")
-    ]
+    ] }
 
     private static func properties(_ rules: ATHLTHChallengeRules) -> [String: Any] {
         guard let data = try? JSONEncoder().encode(rules),

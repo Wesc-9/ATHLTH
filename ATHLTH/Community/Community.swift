@@ -2955,7 +2955,7 @@ struct CommunityEventDetailView: View {
                                     Label(
                                         String(
                                             format:
-                                                "%.0f km/t",
+                                                ATHLTHLocalization.choose(english: "%.0f km/h", norwegian: "%.0f km/t"),
                                             wind
                                         ),
                                         systemImage:
@@ -6899,8 +6899,8 @@ struct CommunityEventDetailView: View {
 
         if hours > 0 {
             return minutes > 0
-                ? "\(hours)t \(minutes)min"
-                : "\(hours)t"
+                ? ATHLTHLocalization.choose(english: "\(hours)h \(minutes)min", norwegian: "\(hours)t \(minutes)min")
+                : ATHLTHLocalization.choose(english: "\(hours)h", norwegian: "\(hours)t")
         }
 
         return "\(minutes) min"

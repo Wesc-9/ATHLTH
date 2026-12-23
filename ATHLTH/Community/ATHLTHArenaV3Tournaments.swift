@@ -2795,7 +2795,7 @@ struct ATHLTHTournamentCreator: View {
                                 .font(.caption2).foregroundStyle(ATHLTHArenaV3Style.secondary)
                         }
                         Spacer()
-                        Text("\(points[index]) p").font(.headline.monospacedDigit())
+                        Text(ATHLTHLocalization.choose(english: "\(points[index]) pts", norwegian: "\(points[index]) p")).font(.headline.monospacedDigit())
                     }.font(.subheadline)
                 }
             }
@@ -3001,7 +3001,7 @@ struct ATHLTHTournamentCreator: View {
             let seconds = item.paceSecondsPerKM % 60
             details.append("\(item.paceSecondsPerKM / 60):\(seconds < 10 ? "0" : "")\(seconds) min/km")
         }
-        if item.measure.needsSpeed { details.append("\(item.speedKMH.formatted()) km/t") }
+        if item.measure.needsSpeed { details.append(ATHLTHLocalization.choose(english: "\(item.speedKMH.formatted()) km/h", norwegian: "\(item.speedKMH.formatted()) km/t")) }
         if item.measure == .intervalDistance {
             details.append(ATHLTHLocalization.choose(english: "\(item.intervals) × \(item.workSeconds) sec · rest \(item.restSeconds) sec", norwegian: "\(item.intervals) × \(item.workSeconds) sek · pause \(item.restSeconds) sek"))
         }
@@ -3325,7 +3325,7 @@ struct ATHLTHTournamentDraftDetailView: View {
                 Text("#").frame(width: 22, alignment: .leading)
                 Text("Deltaker")
                 Spacer()
-                Text("K").frame(width: 26)
+                Text(ATHLTHLocalization.choose(english: "M", norwegian: "K")).frame(width: 26)
                 Text("P").frame(width: 26)
             }
             .font(.caption2.weight(.semibold))

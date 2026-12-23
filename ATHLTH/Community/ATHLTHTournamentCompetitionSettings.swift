@@ -287,7 +287,8 @@ struct ATHLTHTournamentCompetitionSettings: Codable, Equatable {
 
     var meetingDisplayAddress: String {
         let address = (meetingAddress ?? meetingPlace).trimmingCharacters(in: .whitespacesAndNewlines)
-        return address.isEmpty ? ATHLTHLocalization.choose(english: "Selected point on map", norwegian: "Valgt punkt på kart") : address
+        // The stored placeholder is Norwegian; show it in the app language.
+        return address.isEmpty || address == "Valgt punkt på kart" ? ATHLTHLocalization.choose(english: "Selected point on map", norwegian: "Valgt punkt på kart") : address
     }
 
     var meetingDisplayDescription: String? {

@@ -1582,8 +1582,8 @@ struct ATHLTHTournamentLiveDetailView: View {
                 Text("#").frame(width: 22, alignment: .leading)
                 Text("Utøver")
                 Spacer(minLength: 4)
-                Text("K").frame(width: 20)
-                Text("MF").frame(width: 36)
+                Text(ATHLTHLocalization.choose(english: "M", norwegian: "K")).frame(width: 20)
+                Text(ATHLTHLocalization.choose(english: "+/−", norwegian: "MF")).frame(width: 36)
                 Text("P").frame(width: 24)
             }
             .font(.caption2.weight(.medium))

@@ -91,9 +91,9 @@ enum ATHLTHTournamentCadence {
     static func window(_ hours: Int) -> String {
         if hours >= 24 && hours.isMultiple(of: 24) {
             let days = hours / 24
-            return days == 1 ? "24 timer" : ATHLTHLocalization.choose(english: "\(days) days", norwegian: "\(days) dager")
+            return days == 1 ? ATHLTHLocalization.choose(english: "24 hours", norwegian: "24 timer") : ATHLTHLocalization.choose(english: "\(days) days", norwegian: "\(days) dager")
         }
-        return "\(hours) timer"
+        return ATHLTHLocalization.choose(english: "\(hours) hours", norwegian: "\(hours) timer")
     }
 }
 
