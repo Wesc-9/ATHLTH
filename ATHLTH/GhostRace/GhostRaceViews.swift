@@ -190,6 +190,7 @@ struct GhostRaceHubView: View {
     @State private var captureDevice:
         WorkoutCaptureDevice = .iPhone
     @State private var shareWithOwnIPad = false
+    @State private var warmup = ATHLTHRouteWarmupConfiguration.disabled
     @State private var remoteOwnGhostStatus: ATHLTHPrivateGhostSpectatorSnapshot?
 
     private var canStartRace: Bool {
@@ -222,6 +223,7 @@ struct GhostRaceHubView: View {
                     ghostExperiencePicker
                 } else {
                     workoutDeviceCard
+                    ATHLTHRouteWarmupCard(configuration: $warmup, startsRace: true)
                     ATHLTHGhostAudioCoachCard()
                 }
 
@@ -2045,7 +2047,8 @@ struct GhostRaceHubView: View {
                 maximumHeartRateBPM: ATHLTHHeartRateZones.resolvedMaximumBPM(
                     configured: session.onboardingProfile?.maximumHeartRateBPM,
                     dateOfBirth: session.onboardingProfile?.dateOfBirth
-                )
+                ),
+                warmup: replayOnly ? warmup : .disabled
             )
             onStarted?()
         } catch {
@@ -4330,6 +4333,7 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
     @State private var goal: GhostTargetGoalType = .pace
     @State private var finishTime = "27:30"
     @State private var pacePlan = ATHLTHGhostPacePlan()
+    @State private var warmup = ATHLTHRouteWarmupConfiguration.disabled
 
     private var meters: Double? {
         guard fixedDistance else { return nil }
@@ -4377,6 +4381,7 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
                 if !fixedDistance { timeCard }
                 ATHLTHGhostPacingCard(plan: $pacePlan, averagePace: paceSeconds,
                                       targetMeters: meters, targetSeconds: duration)
+                ATHLTHRouteWarmupCard(configuration: $warmup, startsRace: true)
                 ATHLTHGhostAudioCoachCard()
                 QuickStartWorkoutDeviceCard(
                     selection: $device,
@@ -4421,6 +4426,7 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
             }
             durationMinutes = Int((template.durationSeconds ?? 0) / 60)
             if let plan = template.pacePlan { pacePlan = plan }
+            if let saved = template.warmup { warmup = saved }
             if let distance = template.distanceMeters, template.paceSeconds != template.paceSeconds.rounded() {
                 goal = .finishTime
                 finishTime = GhostTargetTimeFormatter.string(distance / 1_000 * template.paceSeconds)
@@ -4459,7 +4465,8 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
         ATHLTHSoloGhostTemplateStore.save(
             .init(id: UUID(), name: name, paceSeconds: paceSeconds,
                   distanceMeters: meters, durationSeconds: duration,
-                  pacePlan: pacePlan.shape == .even ? nil : pacePlan),
+                  pacePlan: pacePlan.shape == .even ? nil : pacePlan,
+                  warmup: warmup.enabled ? warmup : nil),
             userID: session.profile.userID)
         savedTemplate = true
     }
@@ -4644,6 +4651,9 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
                             if let meters { LabeledContent("Distanse", value: String(format: "%.3g km", meters / 1_000)) }
                             else { LabeledContent("Varighet", value: durationMinutes == 0 ? ATHLTHLocalization.choose(english: "Open workout", norwegian: "Fri økt") : "\(durationMinutes) min") }
                             LabeledContent(ATHLTHLocalization.choose(english: "Pacing", norwegian: "Fartsplan"), value: pacingSummary)
+                            LabeledContent(ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), value: !warmup.enabled
+                                ? ATHLTHLocalization.choose(english: "None", norwegian: "Ingen")
+                                : warmup.durationMinutes == 0 ? ATHLTHLocalization.choose(english: "Open", norwegian: "Fri") : "\(warmup.durationMinutes) min")
                             LabeledContent(ATHLTHLocalization.choose(english: "Audio Coach", norwegian: "Lydcoach"), value: settings.ghostRaceAudioEnabled
                                 ? ATHLTHLocalization.choose(english: "On", norwegian: "På") : ATHLTHLocalization.choose(english: "Off", norwegian: "Av"))
                             LabeledContent(ATHLTHLocalization.choose(english: "Device", norwegian: "Enhet"), value: device == .iPhone ? "iPhone" : "Apple Watch")
@@ -4672,7 +4682,7 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
         do {
             try await GhostRaceStartService.startSoloPace(
                 paceSeconds: paceSeconds, distanceMeters: meters, durationSeconds: duration,
-                pacePlan: pacePlan,
+                pacePlan: pacePlan, warmup: warmup,
                 ghostRace: ghostRace, realtime: realtime, watchConnection: watchConnection,
                 phoneWorkout: phoneWorkout, captureDevice: device, settings: settings,
                 maximumHeartRateBPM: ATHLTHHeartRateZones.resolvedMaximumBPM(
@@ -4707,6 +4717,7 @@ private struct ATHLTHSharedSoloGhostView: View {
     @StateObject private var shares = GhostFriendRaceStore()
     @State private var device: WorkoutCaptureDevice = .iPhone
     @State private var selected: GhostFriendRaceChallengeRecord?
+    @State private var warmup = ATHLTHRouteWarmupConfiguration.disabled
     @State private var starting = false
     @State private var error: String?
 
@@ -4739,7 +4750,10 @@ private struct ATHLTHSharedSoloGhostView: View {
                     ContentUnavailableView("Ingen delte GPS-økter", systemImage: "person.2",
                         description: Text("En venn må dele en GPS-økt med deg gjennom en Ghost-invitasjon først."))
                 }
-                if !available.isEmpty { ATHLTHGhostAudioCoachCard() }
+                if !available.isEmpty {
+                    ATHLTHRouteWarmupCard(configuration: $warmup, startsRace: true)
+                    ATHLTHGhostAudioCoachCard()
+                }
                 ForEach(available) { item in
                     Button { selected = item } label: {
                         ATHLTHUnifiedCard {
@@ -4803,7 +4817,7 @@ private struct ATHLTHSharedSoloGhostView: View {
                 ownerID: account,
                 opponentName: social.mutualFollows.first(where: { $0.userID == fresh.senderID })?.resolvedName,
                 ghostRace: ghostRace, watchConnection: watchConnection,
-                phoneWorkout: phoneWorkout, captureDevice: device, settings: settings)
+                phoneWorkout: phoneWorkout, captureDevice: device, settings: settings, warmup: warmup)
             onStarted()
         } catch {
             self.error = error.localizedDescription

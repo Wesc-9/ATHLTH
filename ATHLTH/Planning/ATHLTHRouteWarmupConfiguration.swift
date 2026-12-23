@@ -19,8 +19,8 @@ struct ATHLTHRouteWarmupConfiguration: Codable, Hashable {
 
     func runningTransfer(
         title: String,
-        routeAlerts: WatchRouteAlertConfiguration,
-        autoPauseEnabled: Bool
+        routeAlerts: WatchRouteAlertConfiguration?,
+        autoPauseEnabled: Bool?
     ) -> WatchRunningWorkoutTransfer? {
         guard enabled else { return nil }
 

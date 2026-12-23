@@ -235,4 +235,28 @@ final class ATHLTHSoloGhostTimelineTests: XCTestCase {
         }
         XCTAssertEqual(cues, ["Ghosten øker farten nå."])
     }
+
+    func testWarmupComesBeforeTheRaceAndNeverCounts() throws {
+        var warmup = ATHLTHRouteWarmupConfiguration()
+        warmup.enabled = true
+        warmup.durationMinutes = 10
+        warmup.autoStartMain = false
+        let transfer = try XCTUnwrap(ATHLTHSoloGhostPacePolicy.transfer(paceSeconds: 330, distanceMeters: 5_000,
+            durationSeconds: nil, warmup: warmup))
+        XCTAssertEqual(transfer.steps.map(\.phase), ["warmup", "work"])
+        XCTAssertEqual(transfer.soloGhostStepIndex, 1)
+        XCTAssertEqual(transfer.autoStartMainAfterWarmup, false)
+        XCTAssertNil(ATHLTHSoloGhostTimeline(step: transfer.steps[0]))
+        XCTAssertEqual(ATHLTHSoloGhostPacePolicy.transfer(paceSeconds: 330, distanceMeters: 5_000,
+            durationSeconds: nil)?.soloGhostStepIndex, 0)
+    }
+
+    func testOnlyFinishedResultsCanBeShared() throws {
+        let finished = try XCTUnwrap(ATHLTHSoloGhostComparison.result(elapsed: 1_600, meters: 5_000, pace: 330,
+            targetMeters: 5_000, targetSeconds: nil))
+        let stopped = try XCTUnwrap(ATHLTHSoloGhostComparison.result(elapsed: 600, meters: 2_000, pace: 330,
+            targetMeters: 5_000, targetSeconds: nil))
+        XCTAssertTrue(ATHLTHAwardSharePayload.ghostRace(owner: UUID(), result: finished).isShareable)
+        XCTAssertFalse(ATHLTHAwardSharePayload.ghostRace(owner: UUID(), result: stopped).isShareable)
+    }
 }

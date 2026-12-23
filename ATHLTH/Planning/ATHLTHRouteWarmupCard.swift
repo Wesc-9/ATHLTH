@@ -3,6 +3,8 @@ import SwiftUI
 /// A small, optional section in the existing Quick Run setup flow.
 struct ATHLTHRouteWarmupCard: View {
     @Binding var configuration: ATHLTHRouteWarmupConfiguration
+    /// Ghost Race starts a race after the warm-up, not only a route.
+    var startsRace = false
 
     private let durations = [0, 5, 10, 15, 20, 30, 45, 60]
 
@@ -119,8 +121,8 @@ struct ATHLTHRouteWarmupCard: View {
                     if configuration.durationMinutes > 0 {
                         Toggle(
                             ATHLTHLocalization.choose(
-                                english: "Start route automatically",
-                                norwegian: "Start ruten automatisk"
+                                english: startsRace ? "Start the race automatically" : "Start route automatically",
+                                norwegian: startsRace ? "Start løpet automatisk" : "Start ruten automatisk"
                             ),
                             isOn: $configuration.autoStartMain
                         )
@@ -139,6 +141,15 @@ struct ATHLTHRouteWarmupCard: View {
     }
 
     private var explanation: String {
+        if startsRace {
+            return configuration.durationMinutes > 0 && configuration.autoStartMain
+                ? ATHLTHLocalization.choose(
+                    english: "The ghost starts when the warm-up is over. The warm-up does not count in the race.",
+                    norwegian: "Ghosten starter når oppvarmingen er over. Oppvarmingen teller ikke i løpet.")
+                : ATHLTHLocalization.choose(
+                    english: "Tap Start main when you are ready. The ghost starts at the same time.",
+                    norwegian: "Trykk Start hoveddel når du er klar. Ghosten starter samtidig.")
+        }
         if configuration.durationMinutes == 0 {
             return ATHLTHLocalization.choose(
                 english: "Warm up as long as you need. Tap Start main to begin following the route.",

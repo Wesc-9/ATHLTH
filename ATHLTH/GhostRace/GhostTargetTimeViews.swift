@@ -361,6 +361,7 @@ struct TargetGhostSetupView: View {
     @State private var basicShowCustomTime = false
     @State private var goalType: GhostTargetGoalType = .finishTime
     @State private var pacingStrategy: GhostTargetPacingStrategy = .even
+    @State private var warmup = ATHLTHRouteWarmupConfiguration.disabled
     @AppStorage("athlth.ghostRace.target.advancedMode")
     private var advancedMode = false
     @State private var confirmingStart = false
@@ -680,6 +681,7 @@ struct TargetGhostSetupView: View {
                     targetChoiceCard
                     ghostStrategyCard
                     splitPreviewCard
+                    ATHLTHRouteWarmupCard(configuration: $warmup, startsRace: true)
                     ATHLTHGhostAudioCoachCard()
 
                     if personalBest != nil ||
@@ -692,6 +694,7 @@ struct TargetGhostSetupView: View {
                 } else {
                     basicTargetCard
                     ghostStrategyCard
+                    ATHLTHRouteWarmupCard(configuration: $warmup, startsRace: true)
                     ATHLTHGhostAudioCoachCard()
                     workoutDeviceCard
                 }
@@ -2022,7 +2025,8 @@ struct TargetGhostSetupView: View {
                     maximumHeartRateBPM: ATHLTHHeartRateZones.resolvedMaximumBPM(
                         configured: session.onboardingProfile?.maximumHeartRateBPM,
                         dateOfBirth: session.onboardingProfile?.dateOfBirth
-                    )
+                    ),
+                    warmup: warmup
                 )
 
             dismiss()

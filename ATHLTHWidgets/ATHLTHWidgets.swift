@@ -2869,12 +2869,12 @@ struct ATHLTHWorkoutLiveActivity: Widget {
             Int(abs(delta).rounded())
 
         if meters < 8 {
-            return "Neck and neck"
+            return ATHLTHSurfaceLanguage.choose("Neck and neck", "Jevnt løp")
         }
 
         return delta >= 0
-            ? "You +\(meters) m"
-            : "Ghost +\(meters) m"
+            ? ATHLTHSurfaceLanguage.choose("\(meters) m ahead", "\(meters) m foran")
+            : ATHLTHSurfaceLanguage.choose("\(meters) m behind", "\(meters) m bak")
     }
 
     private func ghostTimeText(

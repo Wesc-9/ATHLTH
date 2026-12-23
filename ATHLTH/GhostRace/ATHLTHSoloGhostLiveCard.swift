@@ -13,6 +13,12 @@ struct ATHLTHSoloGhostLiveCard: View {
                     signedLeadMeters: state.leadMeters,
                     timeGapSeconds: state.gapSeconds
                 )
+            } else {
+                Label(ATHLTHLocalization.choose(
+                    english: "The ghost starts after the warm-up.",
+                    norwegian: "Ghosten starter etter oppvarmingen."), systemImage: "figure.cooldown")
+                    .font(.subheadline)
+                    .foregroundStyle(ATHLTHTheme.mutedText)
             }
         }
     }

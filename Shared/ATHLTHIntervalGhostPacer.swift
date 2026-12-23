@@ -301,10 +301,11 @@ enum ATHLTHSoloGhostComparison {
     /// inconsistent samples make these optional statistics unavailable.
     static func sampledStats(samples: [ATHLTHRecordedRunningMinute], pace: Double,
                              finishElapsed: Double,
-                             timeline: ATHLTHSoloGhostTimeline? = nil) -> SampledStats? {
+                             timeline: ATHLTHSoloGhostTimeline? = nil,
+                             stepIndex: Int = 0) -> SampledStats? {
         guard finishElapsed.isFinite, finishElapsed > 0 else { return nil }
         let phase = samples.filter {
-            $0.stepIndex == 0 && $0.stepElapsedAtEndSeconds <= finishElapsed + 0.5
+            $0.stepIndex == stepIndex && $0.stepElapsedAtEndSeconds <= finishElapsed + 0.5
         }.sorted { $0.stepElapsedAtEndSeconds < $1.stepElapsedAtEndSeconds }
         guard phase.count >= 2 else { return nil }
         var elapsed = 0.0, distance = 0.0, best = 0.0, worst = 0.0
@@ -336,7 +337,8 @@ enum ATHLTHSoloGhostComparison {
     static func result(elapsed: Double, meters: Double, pace: Double,
                        targetMeters: Double?, targetSeconds: Double?,
                        samples: [ATHLTHRecordedRunningMinute] = [],
-                       plan: ATHLTHGhostPacePlan? = nil) -> Result? {
+                       plan: ATHLTHGhostPacePlan? = nil,
+                       stepIndex: Int = 0) -> Result? {
         guard let timeline = ATHLTHSoloGhostTimeline(averagePace: pace, targetMeters: targetMeters,
                                                      targetSeconds: targetSeconds, plan: plan),
               let lead = timeline.lead(elapsed: elapsed, meters: meters),
@@ -357,7 +359,8 @@ enum ATHLTHSoloGhostComparison {
         let outcome: Outcome = incomplete ? .incomplete
             : abs(finishGap) < 0.5 ? .tied : finishGap > 0 ? .ahead : .behind
         return Result(leadMeters: lead, timeGapSeconds: finishGap, outcome: outcome,
-                      sampledStats: sampledStats(samples: samples, pace: pace, finishElapsed: elapsed, timeline: timeline))
+                      sampledStats: sampledStats(samples: samples, pace: pace, finishElapsed: elapsed, timeline: timeline,
+                                                 stepIndex: stepIndex))
     }
 
     static func coachPhrase(leadMeters: Double, pace: Double, norwegian: Bool) -> String? {
@@ -406,12 +409,14 @@ struct ATHLTHSoloGhostCueTracker {
     private var serial = 0
     private var finalAnnounced = false
     private var shiftAnnounced = false
+    private var startAnnounced = false
 
     mutating func evaluate(stepID: UUID, elapsed: Double, meters: Double,
                            pace: Double, targetMeters: Double?, targetSeconds: Double?,
                            norwegian: Bool, plan: ATHLTHGhostPacePlan? = nil,
                            announcesLeadChanges: Bool = true,
-                           announcesFinalStretch: Bool = true) -> Cue? {
+                           announcesFinalStretch: Bool = true,
+                           announcesStart: Bool = false) -> Cue? {
         if self.stepID != stepID || elapsed < (lastElapsed ?? 0) || meters < (lastMeters ?? 0) {
             self = .init()
             self.stepID = stepID
@@ -422,6 +427,14 @@ struct ATHLTHSoloGhostCueTracker {
               elapsed > (lastElapsed ?? -1) else { return nil }
         lastElapsed = elapsed
         lastMeters = meters
+        if announcesStart && !startAnnounced {
+            startAnnounced = true
+            if elapsed <= 10 {
+                lastCueElapsed = elapsed
+                return Cue(key: stepID.uuidString + "-start",
+                           text: norwegian ? "Løpet er i gang. Ghosten har startet." : "The race is on. The ghost has started.")
+            }
+        }
         if tracker.observe(signedGapMeters: gap, elapsedSeconds: elapsed) {
             pendingLead = tracker.confirmedSign
         }

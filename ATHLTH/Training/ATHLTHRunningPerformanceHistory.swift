@@ -57,14 +57,15 @@ struct ATHLTHCompletedRunningPerformance: Identifiable, Codable, Hashable {
         let full = phone.structuredWorkoutComplete == true &&
             Self.validFullRecording(recorded, expectedCount: recipe.steps.count)
         let solo: ATHLTHSoloGhostComparison.Result? = {
-            guard recipe.soloGhostRace == true, let step = recipe.steps.first,
+            guard let raceIndex = recipe.soloGhostStepIndex,
+                  let step = Optional(recipe.steps[raceIndex]),
                   let pace = step.ghostPaceSecondsPerKilometer,
-                  let phase = recorded.first(where: { $0.index == 0 }),
+                  let phase = recorded.first(where: { $0.index == raceIndex }),
                   phase.activeSeconds > 0 else { return nil }
             return ATHLTHSoloGhostComparison.result(
                 elapsed: phase.activeSeconds, meters: phase.distanceMeters, pace: pace,
                 targetMeters: step.distanceMeters, targetSeconds: step.durationSeconds,
-                samples: phone.recordedRunningMinutes ?? [], plan: step.ghostPacePlan)
+                samples: phone.recordedRunningMinutes ?? [], plan: step.ghostPacePlan, stepIndex: raceIndex)
         }()
         guard full || solo != nil else { return nil }
         id = phone.id

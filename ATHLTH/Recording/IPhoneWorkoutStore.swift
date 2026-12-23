@@ -3324,20 +3324,27 @@ final class IPhoneWorkoutStore:
         let gapSeconds: Double
         let ghostPace: Double
         let averagePace: Double
+
+        var title: String { "Ghost" }
     }
 
     /// Live position against a digital pacer, from the workout's own clock.
     func soloGhostLiveState(at date: Date = Date()) -> SoloGhostLiveState? {
-        guard let workout = active, let plan = workout.structuredRunningWorkout,
-              plan.soloGhostRace == true, let step = plan.steps.first,
-              let timeline = ATHLTHSoloGhostTimeline(step: step) else { return nil }
+        active.flatMap { soloGhostLiveState(for: $0, at: date) }
+    }
+
+    private func soloGhostLiveState(for workout: PhoneWorkout, at date: Date = Date()) -> SoloGhostLiveState? {
+        guard let plan = workout.structuredRunningWorkout, let raceIndex = plan.soloGhostStepIndex,
+              let timeline = ATHLTHSoloGhostTimeline(step: plan.steps[raceIndex]) else { return nil }
         let elapsed: Double
         let meters: Double
-        if let recorded = workout.recordedRunningSteps?.first(where: { $0.index == 0 }) {
+        if let recorded = workout.recordedRunningSteps?.first(where: { $0.index == raceIndex }) {
             elapsed = recorded.activeSeconds
             meters = recorded.distanceMeters
         } else {
-            guard workout.awaitingMainStart != true, workout.structuredWorkoutComplete != true else { return nil }
+            // During the warm-up the ghost has not started yet.
+            guard workout.awaitingMainStart != true, workout.structuredWorkoutComplete != true,
+                  (workout.structuredStepIndex ?? 0) == raceIndex else { return nil }
             elapsed = max(0, workout.elapsed(at: date) - (workout.structuredStepStartElapsedTime ?? 0))
             meters = max(0, workout.distanceMeters - (workout.structuredStepStartDistanceMeters ?? 0))
         }
@@ -5506,7 +5513,9 @@ final class IPhoneWorkoutStore:
            workout.structuredWorkoutComplete != true,
            workout.awaitingMainStart != true,
            workout.resumedAt != nil,
-           let step = workout.structuredRunningWorkout?.steps.first,
+           let raceIndex = workout.structuredRunningWorkout?.soloGhostStepIndex,
+           (workout.structuredStepIndex ?? 0) == raceIndex,
+           let step = workout.structuredRunningWorkout?.steps[raceIndex],
            let pace = step.ghostPaceSecondsPerKilometer,
            let cue = soloGhostCueTracker.evaluate(
                stepID: step.id,
@@ -5516,7 +5525,8 @@ final class IPhoneWorkoutStore:
                norwegian: localizedCoachPhrase(english: "en", norwegian: "no", configuration: configuration) == "no",
                plan: step.ghostPacePlan,
                announcesLeadChanges: configuration.ghostAnnouncesLeadChanges != false,
-               announcesFinalStretch: configuration.ghostAnnouncesFinalStretch != false) {
+               announcesFinalStretch: configuration.ghostAnnouncesFinalStretch != false,
+               announcesStart: raceIndex > 0) {
             speak(cue.text, configuration: configuration, priority: .routineCoach,
                   event: ATHLTHCoachEvent(kind: .ghostUpdate, key: cue.key, priority: .routineCoach, validFor: 10))
         } else if workout.resumedAt == nil {
@@ -6512,6 +6522,7 @@ final class IPhoneWorkoutStore:
 
         let latest =
             workout.points.last
+        let soloGhost = workout.resumedAt == nil ? nil : soloGhostLiveState(for: workout)
 
         return WatchWorkoutLiveSnapshot(
             kind:
@@ -6564,13 +6575,11 @@ final class IPhoneWorkoutStore:
                     .routeAlertConfiguration?
                     .deviationMeters,
             ghostRaceTitle:
-                workout.ghostRaceTitle,
+                workout.ghostRaceTitle ?? soloGhost?.title,
             ghostDistanceDeltaMeters:
-                workout
-                    .ghostDistanceDeltaMeters,
+                workout.ghostDistanceDeltaMeters ?? soloGhost?.leadMeters,
             ghostTimeDeltaSeconds:
-                workout
-                    .ghostTimeDeltaSeconds,
+                workout.ghostTimeDeltaSeconds ?? soloGhost?.gapSeconds,
             liveSurfaceConfiguration:
                 ATHLTHLiveWorkoutPreferencesStore
                     .load(),
@@ -6675,6 +6684,8 @@ final class IPhoneWorkoutStore:
                 currentIndex: workout.structuredStepIndex ?? 0
             )
         }
+        // A paused run must not show an advantage that keeps changing.
+        let soloGhost = state == .running ? soloGhostLiveState(for: workout) : nil
         let snapshot =
             WatchWorkoutLiveSnapshot(
                 kind:
@@ -6776,13 +6787,11 @@ final class IPhoneWorkoutStore:
                 runningStepPhase: currentStep?.phase,
                 runningStepTargetHeartRateZone: currentStep?.targetHeartRateZone,
                 ghostRaceTitle:
-                    workout.ghostRaceTitle,
+                    workout.ghostRaceTitle ?? soloGhost?.title,
                 ghostDistanceDeltaMeters:
-                    workout
-                        .ghostDistanceDeltaMeters,
+                    workout.ghostDistanceDeltaMeters ?? soloGhost?.leadMeters,
                 ghostTimeDeltaSeconds:
-                    workout
-                        .ghostTimeDeltaSeconds,
+                    workout.ghostTimeDeltaSeconds ?? soloGhost?.gapSeconds,
                 liveSurfaceConfiguration:
                     ATHLTHLiveWorkoutPreferencesStore
                         .load(),

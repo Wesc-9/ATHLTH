@@ -1544,9 +1544,9 @@ struct IPhoneWorkoutView: View {
                                         result.activeSeconds / 60
                                     )
                                 )
-                                if let plan = workout.structuredRunningWorkout, plan.soloGhostRace == true,
-                                   let step = plan.steps.first, let pace = step.ghostPaceSecondsPerKilometer,
-                                   let race = result.segments.first(where: { $0.index == 0 }),
+                                if let plan = workout.structuredRunningWorkout, let raceIndex = plan.soloGhostStepIndex,
+                                   let step = Optional(plan.steps[raceIndex]), let pace = step.ghostPaceSecondsPerKilometer,
+                                   let race = result.segments.first(where: { $0.index == raceIndex }),
                                    let comparison = ATHLTHSoloGhostComparison.result(
                                        elapsed: race.activeSeconds, meters: race.distanceMeters, pace: pace,
                                        targetMeters: step.distanceMeters, targetSeconds: step.durationSeconds,
@@ -1569,6 +1569,7 @@ struct IPhoneWorkoutView: View {
                                             .font(.caption).foregroundStyle(.secondary)
                                         Text(ATHLTHLocalization.choose(english: "Run segment: ", norwegian: "Løpsdel: ") + ATHLTHRunStepCountdown.display(race.activeSeconds))
                                             .font(.caption).foregroundStyle(.secondary)
+                                        ATHLTHGhostShareButton(result: comparison)
                                     }
                                 }
                                 if result.pausedSeconds > 0.5 {

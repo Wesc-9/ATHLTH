@@ -28,12 +28,38 @@ struct ATHLTHAwardSharePayload: Identifiable {
               ATHLTHLocalization.choose(english: "Medal", norwegian: "Medalje"), trophy: trophy)
     }
 
+    /// Only the outcome and the gap are shared, never route or health data.
+    static func ghostRace(owner: UUID, result: ATHLTHSoloGhostComparison.Result) -> Self {
+        let seconds = Int(abs(result.timeGapSeconds).rounded())
+        let title: String
+        let value: String
+        switch result.outcome {
+        case .ahead:
+            title = ATHLTHLocalization.choose(english: "I beat the ghost", norwegian: "Jeg slo ghosten")
+            value = ATHLTHLocalization.choose(english: "\(seconds) sec ahead", norwegian: "\(seconds) sek foran")
+        case .behind:
+            title = ATHLTHLocalization.choose(english: "The ghost won this time", norwegian: "Ghosten vant denne gangen")
+            value = ATHLTHLocalization.choose(english: "\(seconds) sec behind", norwegian: "\(seconds) sek bak")
+        case .tied:
+            title = ATHLTHLocalization.choose(english: "Neck and neck with the ghost", norwegian: "Side om side med ghosten")
+            value = ATHLTHLocalization.choose(english: "Tie", norwegian: "Uavgjort")
+        case .incomplete:
+            title = "Ghost Race"
+            value = ""
+        }
+        return .init(owner: owner, title: title, value: value, icon: "flag.checkered",
+                     kindLabel: ghostLabel, trophy: nil)
+    }
+
+    private static let ghostLabel = "Ghost Race"
+    var isGhostRace: Bool { kindLabel == Self.ghostLabel }
+
     var isShareable: Bool {
         if let trophy { return trophy.isUnlocked && !trophy.isPrivateGoalAward }
         return !value.isEmpty && value != "—" && value != "-"
     }
 
-    var message: String { "🏅 ATHLTH · " + kindLabel + "\n" + title + " · " + value }
+    var message: String { (isGhostRace ? "🏁" : "🏅") + " ATHLTH · " + kindLabel + "\n" + title + " · " + value }
 }
 
 private struct ATHLTHAwardShareArtwork: View {
@@ -156,7 +182,7 @@ struct ATHLTHAwardShareView: View {
             }
         }
         .background(ATHLTHTheme.canvasTop.ignoresSafeArea())
-        .navigationTitle(tr("Share achievement", "Del utmerkelse"))
+        .navigationTitle(payload.isGhostRace ? tr("Share result", "Del resultatet") : tr("Share achievement", "Del utmerkelse"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Done", "Ferdig")) { dismiss() } } }
         .sheet(item: $exported) { item in
@@ -343,7 +369,9 @@ private struct ATHLTHAwardFriendShareView: View {
             guard allowed, !Task.isCancelled, social.isMutualFollow(recipient),
                   social.relationshipState(with: recipient) != .blocked else { return }
             sent = await messaging.send(to: recipient, conversationID: conversation, body: payload.message)
-            if !sent { error = messaging.errorMessage ?? tr("Could not send achievement.", "Kunne ikke sende utmerkelsen.") }
+            if !sent { error = messaging.errorMessage ?? (payload.isGhostRace
+                ? tr("Could not send the result.", "Kunne ikke sende resultatet.")
+                : tr("Could not send achievement.", "Kunne ikke sende utmerkelsen.")) }
         } catch { if allowed { self.error = error.localizedDescription } }
     }
 }

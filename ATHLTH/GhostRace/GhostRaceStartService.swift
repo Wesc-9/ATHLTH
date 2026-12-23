@@ -10,6 +10,7 @@ struct ATHLTHSoloGhostTemplate: Identifiable, Codable, Hashable {
     let distanceMeters: Double?
     let durationSeconds: Double?
     var pacePlan: ATHLTHGhostPacePlan? = nil
+    var warmup: ATHLTHRouteWarmupConfiguration? = nil
 
     var isValid: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
@@ -32,7 +33,8 @@ enum ATHLTHSoloGhostTemplateStore {
         values.removeAll {
             $0.id == template.id || ($0.paceSeconds == template.paceSeconds &&
                 $0.distanceMeters == template.distanceMeters && $0.durationSeconds == template.durationSeconds &&
-                $0.pacePlan == template.pacePlan && $0.name == template.name)
+                $0.pacePlan == template.pacePlan &&
+                $0.warmup == template.warmup && $0.name == template.name)
         }
         values.insert(template, at: 0)
         AccountLocalStorage.write(Array(values.prefix(50)), name: name, userID: userID)
@@ -115,7 +117,8 @@ enum ATHLTHSoloGhostPacePolicy {
 
     static func transfer(paceSeconds: Double, distanceMeters: Double?,
                          durationSeconds: Double?,
-                         pacePlan: ATHLTHGhostPacePlan? = nil) -> WatchRunningWorkoutTransfer? {
+                         pacePlan: ATHLTHGhostPacePlan? = nil,
+                         warmup: ATHLTHRouteWarmupConfiguration = .disabled) -> WatchRunningWorkoutTransfer? {
         guard paceSeconds.isFinite, (120...1_800).contains(paceSeconds),
               distanceMeters == nil || durationSeconds == nil else { return nil }
         if let distanceMeters, !distanceMeters.isFinite || !(200...100_000).contains(distanceMeters) { return nil }
@@ -133,7 +136,9 @@ enum ATHLTHSoloGhostPacePolicy {
         configuration.isEnabled = true
         configuration.defaultPaceSecondsPerKilometer = paceSeconds
         configuration.coverage = .entireWorkout
-        var transfer = WatchRunningWorkoutTransfer(title: "Ghost Race", steps: [step])
+        let warmupStep = warmup.runningTransfer(title: "Ghost Race", routeAlerts: nil, autoPauseEnabled: nil)?.steps.first
+        var transfer = WatchRunningWorkoutTransfer(title: "Ghost Race", steps: [warmupStep, step].compactMap { $0 })
+        if warmupStep != nil { transfer.autoStartMainAfterWarmup = warmup.startsMainAutomatically }
         transfer.intervalGhostConfiguration = configuration
         transfer.soloGhostRace = true
         transfer.autoAdvanceTimedSteps = true
@@ -216,6 +221,7 @@ enum GhostRaceStartService {
     static func startSoloPace(
         paceSeconds: Double, distanceMeters: Double?, durationSeconds: Double?,
         pacePlan: ATHLTHGhostPacePlan? = nil,
+        warmup: ATHLTHRouteWarmupConfiguration = .disabled,
         ghostRace: GhostRaceStore, realtime: ATHLTHRealtimeSocialStore,
         watchConnection: AppleWatchConnectionStore, phoneWorkout: IPhoneWorkoutStore,
         captureDevice: WorkoutCaptureDevice, settings: AppSettingsStore,
@@ -228,7 +234,7 @@ enum GhostRaceStartService {
         }
         guard var transfer = ATHLTHSoloGhostPacePolicy.transfer(
             paceSeconds: paceSeconds, distanceMeters: distanceMeters, durationSeconds: durationSeconds,
-            pacePlan: pacePlan
+            pacePlan: pacePlan, warmup: warmup
         ) else { throw failure(ATHLTHLocalization.choose(english: "Choose a valid target pace and distance.", norwegian: "Velg en gyldig målfart og distanse.")) }
         try await validateSoloLaunch(phoneWorkout: phoneWorkout, watchConnection: watchConnection,
                                      captureDevice: captureDevice)
@@ -287,7 +293,8 @@ enum GhostRaceStartService {
         phoneWorkout: IPhoneWorkoutStore? = nil,
         captureDevice: WorkoutCaptureDevice = .appleWatch,
         settings: AppSettingsStore,
-        maximumHeartRateBPM: Double? = nil
+        maximumHeartRateBPM: Double? = nil,
+        warmup: ATHLTHRouteWarmupConfiguration = .disabled
     ) async throws {
         try await validateSoloLaunch(phoneWorkout: phoneWorkout, watchConnection: watchConnection,
                                      captureDevice: captureDevice)
@@ -309,7 +316,8 @@ enum GhostRaceStartService {
             phoneWorkout: phoneWorkout,
             captureDevice: captureDevice,
             settings: settings,
-            maximumHeartRateBPM: maximumHeartRateBPM
+            maximumHeartRateBPM: maximumHeartRateBPM,
+            warmup: warmup
         )
     }
 
@@ -323,7 +331,8 @@ enum GhostRaceStartService {
         phoneWorkout: IPhoneWorkoutStore? = nil,
         captureDevice: WorkoutCaptureDevice = .appleWatch,
         settings: AppSettingsStore,
-        maximumHeartRateBPM: Double? = nil
+        maximumHeartRateBPM: Double? = nil,
+        warmup: ATHLTHRouteWarmupConfiguration = .disabled
     ) async throws {
         try await validateSoloLaunch(phoneWorkout: phoneWorkout, watchConnection: watchConnection,
                                      captureDevice: captureDevice)
@@ -343,7 +352,8 @@ enum GhostRaceStartService {
             phoneWorkout: phoneWorkout,
             captureDevice: captureDevice,
             settings: settings,
-            maximumHeartRateBPM: maximumHeartRateBPM
+            maximumHeartRateBPM: maximumHeartRateBPM,
+            warmup: warmup
         )
     }
 
@@ -357,7 +367,8 @@ enum GhostRaceStartService {
         phoneWorkout: IPhoneWorkoutStore? = nil,
         captureDevice: WorkoutCaptureDevice = .appleWatch,
         settings: AppSettingsStore,
-        maximumHeartRateBPM: Double? = nil
+        maximumHeartRateBPM: Double? = nil,
+        warmup: ATHLTHRouteWarmupConfiguration = .disabled
     ) async throws {
         try await validateSoloLaunch(phoneWorkout: phoneWorkout, watchConnection: watchConnection,
                                      captureDevice: captureDevice)
@@ -377,7 +388,8 @@ enum GhostRaceStartService {
             phoneWorkout: phoneWorkout,
             captureDevice: captureDevice,
             settings: settings,
-            maximumHeartRateBPM: maximumHeartRateBPM
+            maximumHeartRateBPM: maximumHeartRateBPM,
+            warmup: warmup
         )
     }
 
@@ -390,7 +402,8 @@ enum GhostRaceStartService {
         phoneWorkout: IPhoneWorkoutStore? = nil,
         captureDevice: WorkoutCaptureDevice = .appleWatch,
         settings: AppSettingsStore,
-        maximumHeartRateBPM: Double? = nil
+        maximumHeartRateBPM: Double? = nil,
+        warmup: ATHLTHRouteWarmupConfiguration = .disabled
     ) async throws {
         try await start(
             workoutID: workout.id,
@@ -407,7 +420,8 @@ enum GhostRaceStartService {
             phoneWorkout: phoneWorkout,
             captureDevice: captureDevice,
             settings: settings,
-            maximumHeartRateBPM: maximumHeartRateBPM
+            maximumHeartRateBPM: maximumHeartRateBPM,
+            warmup: warmup
         )
     }
 
@@ -420,7 +434,8 @@ enum GhostRaceStartService {
         phoneWorkout: IPhoneWorkoutStore? = nil,
         captureDevice: WorkoutCaptureDevice = .appleWatch,
         settings: AppSettingsStore,
-        maximumHeartRateBPM: Double? = nil
+        maximumHeartRateBPM: Double? = nil,
+        warmup: ATHLTHRouteWarmupConfiguration = .disabled
     ) async throws {
         try await start(
             workoutID: workout.id,
@@ -437,7 +452,8 @@ enum GhostRaceStartService {
             phoneWorkout: phoneWorkout,
             captureDevice: captureDevice,
             settings: settings,
-            maximumHeartRateBPM: maximumHeartRateBPM
+            maximumHeartRateBPM: maximumHeartRateBPM,
+            warmup: warmup
         )
     }
 
@@ -775,7 +791,8 @@ enum GhostRaceStartService {
         phoneWorkout: IPhoneWorkoutStore?,
         captureDevice: WorkoutCaptureDevice,
         settings: AppSettingsStore,
-        maximumHeartRateBPM: Double? = nil
+        maximumHeartRateBPM: Double? = nil,
+        warmup: ATHLTHRouteWarmupConfiguration = .disabled
     ) async throws {
         guard let raceRoute =
                 ghostRace.temporaryRoute(
@@ -845,6 +862,11 @@ enum GhostRaceStartService {
                         "Ghost Race · \(title)",
                     audioCoach:
                         standardAudioCoach,
+                    structuredWorkout:
+                        warmup.runningTransfer(
+                            title: "Ghost Race · \(title)",
+                            routeAlerts: settings.routeAlertConfiguration,
+                            autoPauseEnabled: nil),
                     routeAlerts:
                         settings
                             .routeAlertConfiguration,
@@ -945,7 +967,11 @@ enum GhostRaceStartService {
                 )
             watchConnection.sendGhostRace(ghostTransfer)
 
-            var runningTransfer =
+            var runningTransfer = warmup.runningTransfer(
+                title: "Ghost Race · \(title)",
+                routeAlerts: settings.routeAlertConfiguration,
+                autoPauseEnabled: nil
+            ) ??
                 WatchRunningWorkoutTransfer(
                     title: "Ghost Race · \(title)",
                     steps: [],

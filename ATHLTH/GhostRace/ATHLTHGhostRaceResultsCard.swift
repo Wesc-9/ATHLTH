@@ -54,9 +54,9 @@ struct ATHLTHGhostRaceResultsCard: View {
                     ? tr("sec ahead", "sek foran") : tr("sec behind", "sek bak")))
                     .font(.subheadline.weight(.medium).monospacedDigit())
             }
+            ATHLTHGhostShareButton(result: result, compact: true)
         }
         .foregroundStyle(ATHLTHTheme.primaryText)
-        .accessibilityElement(children: .combine)
     }
 
     private func title(_ outcome: ATHLTHSoloGhostComparison.Outcome) -> String {

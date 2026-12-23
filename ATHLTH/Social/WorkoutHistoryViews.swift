@@ -5100,6 +5100,7 @@ private struct ATHLTHSoloGhostHistoryCard: View {
                     Text("Basert på registrerte minuttpunkter. Korte endringer mellom målingene kan mangle.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                ATHLTHGhostShareButton(result: result)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

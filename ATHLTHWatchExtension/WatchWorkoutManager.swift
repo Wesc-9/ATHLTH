@@ -4017,16 +4017,17 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
     /// Live position against a digital pacer, from the recorded race step.
     var soloGhostLiveState: (leadMeters: Double, gapSeconds: Double)? {
-        guard let workout = structuredRunningWorkout, workout.soloGhostRace == true,
-              let step = workout.steps.first,
-              let timeline = ATHLTHSoloGhostTimeline(step: step) else { return nil }
+        guard let workout = structuredRunningWorkout, let raceIndex = workout.soloGhostStepIndex,
+              let timeline = ATHLTHSoloGhostTimeline(step: workout.steps[raceIndex]) else { return nil }
         let elapsed: Double
         let meters: Double
-        if let recorded = recordedStructuredRunSteps.first(where: { $0.index == 0 }) {
+        if let recorded = recordedStructuredRunSteps.first(where: { $0.index == raceIndex }) {
             elapsed = recorded.activeSeconds
             meters = recorded.distanceMeters
         } else {
-            guard !awaitingMainStart, !structuredWorkoutComplete else { return nil }
+            // During the warm-up the ghost has not started yet.
+            guard !awaitingMainStart, !structuredWorkoutComplete,
+                  structuredStepIndex == raceIndex else { return nil }
             elapsed = max(0, currentStructuredStepElapsedTime)
             meters = max(0, currentStructuredStepDistanceMeters)
         }
@@ -6714,7 +6715,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                norwegian: coachPhrase(english: "en", norwegian: "no") == "no",
                plan: step.ghostPacePlan,
                announcesLeadChanges: audioCoachConfiguration.ghostAnnouncesLeadChanges != false,
-               announcesFinalStretch: audioCoachConfiguration.ghostAnnouncesFinalStretch != false) {
+               announcesFinalStretch: audioCoachConfiguration.ghostAnnouncesFinalStretch != false,
+               announcesStart: structuredStepIndex > 0) {
             speak(cue.text, priority: .routineCoach,
                   event: ATHLTHCoachEvent(kind: .ghostUpdate, key: cue.key, priority: .routineCoach, validFor: 10))
         }
@@ -7094,7 +7096,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
         let mustStartMainManually = finishedStep?.phase == "warmup" &&
             workout.autoStartMainAfterWarmup != true &&
-            !(manually && workout.deferRouteUntilMain == true)
+            !(manually && (workout.deferRouteUntilMain == true || workout.soloGhostRace == true))
         if finishedStep?.phase == "warmup",
            workout.deferRouteUntilMain == true {
             routeLegDistanceOffsetMeters = distanceMeters
@@ -10170,14 +10172,18 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             result.recordedRunningMinutes = recordedStructuredRunMinutes
         }
 
-        if let plan = structuredRunningWorkout, plan.soloGhostRace == true,
-           let step = plan.steps.first, let pace = step.ghostPaceSecondsPerKilometer {
-            let phase = recordedStructuredRunSteps.first(where: { $0.index == 0 })
+        if let plan = structuredRunningWorkout, let raceIndex = plan.soloGhostStepIndex,
+           let pace = plan.steps[raceIndex].ghostPaceSecondsPerKilometer,
+           // Ending during the warm-up is not a race.
+           recordedStructuredRunSteps.contains(where: { $0.index == raceIndex }) ||
+            (structuredStepIndex == raceIndex && !awaitingMainStart) {
+            let step = plan.steps[raceIndex]
+            let phase = recordedStructuredRunSteps.first(where: { $0.index == raceIndex })
             result.soloGhostResult = ATHLTHSoloGhostComparison.result(
                 elapsed: phase?.activeSeconds ?? max(0, elapsedTime - structuredStepStartElapsedTime),
                 meters: phase?.distanceMeters ?? max(0, distanceMeters - structuredStepStartDistanceMeters),
                 pace: pace, targetMeters: step.distanceMeters, targetSeconds: step.durationSeconds,
-                samples: recordedStructuredRunMinutes, plan: step.ghostPacePlan)
+                samples: recordedStructuredRunMinutes, plan: step.ghostPacePlan, stepIndex: raceIndex)
         }
 
         if let structured = structuredRunningWorkout {
@@ -10592,6 +10598,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 steps: $0.steps, currentIndex: structuredStepIndex
             )
         }
+        // iPhone's lock screen and iPad show the same gap as the Watch.
+        let soloGhost = state == .running ? soloGhostLiveState : nil
         var snapshot = WatchWorkoutLiveSnapshot(
             kind: kind,
             state: stateOverride ?? mirrorState(for: state),
@@ -10697,11 +10705,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             heartRateTargetStatus:
                 liveTargetStatus,
             ghostRaceTitle:
-                ghostRaceTitle,
+                ghostRaceTitle ?? soloGhost.map { _ in "Ghost" },
             ghostDistanceDeltaMeters:
-                ghostDistanceDeltaMeters,
+                ghostDistanceDeltaMeters ?? soloGhost?.leadMeters,
             ghostTimeDeltaSeconds:
-                ghostTimeDeltaSeconds,
+                ghostTimeDeltaSeconds ?? soloGhost?.gapSeconds,
             workoutAutoPaused: automaticPauseActive,
             strengthExerciseName:
                 strengthSession?.exerciseName,
