@@ -2636,8 +2636,8 @@ struct ATHLTHClubMatchProposal: Decodable, Identifiable {
     var measurementDetail: String? {
         if let arenaTemplateTitle { return arenaTemplateTitle }
         if let weightReps, metric == "weight" {
-            let basis = weightBasis == "kilogramsPerHand" ? "per hånd" : weightBasis == "machineStackKilograms" ? "vektmagasin" : "totalvekt"
-            return "Tyngste løft · \(weightReps) reps · \(basis) · ett forsøk"
+            let basis = weightBasis == "kilogramsPerHand" ? ATHLTHLocalization.choose(english: "per hand", norwegian: "per hånd") : weightBasis == "machineStackKilograms" ? "vektmagasin" : ATHLTHLocalization.choose(english: "total weight", norwegian: "totalvekt")
+            return ATHLTHLocalization.choose(english: "Heaviest lift · \(weightReps) reps · \(basis) · one attempt", norwegian: "Tyngste løft · \(weightReps) reps · \(basis) · ett forsøk")
         }
         return nil
     }
@@ -2908,7 +2908,7 @@ struct ATHLTHClubMatchHubView: View {
                     Text("VS").font(.caption.weight(.bold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
                     teamName(first.opponentName)
                 }
-                Text("\(first.roundCount ?? rounds.count) øvelser · " + statusTitle(first.status))
+                Text(ATHLTHLocalization.choose(english: "\(first.roundCount ?? rounds.count) exercises · ", norwegian: "\(first.roundCount ?? rounds.count) øvelser · ") + statusTitle(first.status))
                     .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 if let seriesID = first.seriesID, first.status == "accepted" {
                     NavigationLink {
@@ -2924,33 +2924,33 @@ struct ATHLTHClubMatchHubView: View {
                 }
                 ForEach(rounds) { round in
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("RUNDE \(round.roundNumber ?? 1)").font(.caption2.weight(.semibold))
+                        Text(ATHLTHLocalization.choose(english: "ROUND \(round.roundNumber ?? 1)", norwegian: "RUNDE \(round.roundNumber ?? 1)")).font(.caption2.weight(.semibold))
                             .tracking(1).foregroundStyle(ATHLTHPlanDesign.accentInk)
                         Text(round.title).font(.headline).foregroundStyle(ATHLTHPlanDesign.ink)
                         Text(ATHLTHClubScoringRule.label(round.aggregation, metric: round.metric) +
-                             " · \(round.teamSize) per lag")
+                             ATHLTHLocalization.choose(english: " · \(round.teamSize) per team", norwegian: " · \(round.teamSize) per lag"))
                             .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         if let detail = round.measurementDetail {
                             Text(detail).font(.caption.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.ink)
                         }
-                        Text("Påmelding " + round.registrationCloses.formatted(date: .abbreviated, time: .shortened))
+                        Text(ATHLTHLocalization.choose(english: "Sign-up ", norwegian: "Påmelding ") + round.registrationCloses.formatted(date: .abbreviated, time: .shortened))
                             .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        Text("Lagfrist " + round.lineupCloses.formatted(date: .abbreviated, time: .shortened) +
+                        Text(ATHLTHLocalization.choose(english: "Team deadline ", norwegian: "Lagfrist ") + round.lineupCloses.formatted(date: .abbreviated, time: .shortened) +
                              " · Start " + round.startsAt.formatted(date: .abbreviated, time: .shortened))
                             .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        Text("Slutt " + round.endsAt.formatted(date: .abbreviated, time: .shortened) +
-                             " · Minst \(round.minimumPlayers) per lag")
+                        Text(ATHLTHLocalization.choose(english: "End ", norwegian: "Slutt ") + round.endsAt.formatted(date: .abbreviated, time: .shortened) +
+                             ATHLTHLocalization.choose(english: " · At least \(round.minimumPlayers) per team", norwegian: " · Minst \(round.minimumPlayers) per lag"))
                             .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        Text((round.selectionMode == "automatic" ? "Automatisk uttak" : "Treneruttak") + " · " +
+                        Text((round.selectionMode == "automatic" ? ATHLTHLocalization.choose(english: "Automatic selection", norwegian: "Automatisk uttak") : ATHLTHLocalization.choose(english: "Coach selection", norwegian: "Treneruttak")) + " · " +
                              ATHLTHClubSchedulePolicy.label(round.shortTeamPolicy))
                             .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         if round.yellowCards == true {
-                            Text(round.pointsMode ? "Gult kort: −1 p / kaptein −2 p" :
-                                 "Gult kort: \(round.absencePercent ?? 0) % per uteblivelse")
+                            Text(round.pointsMode ? ATHLTHLocalization.choose(english: "Yellow card: −1 pt / captain −2 pts", norwegian: "Gult kort: −1 p / kaptein −2 p") :
+                                 ATHLTHLocalization.choose(english: "Yellow card: \(round.absencePercent ?? 0)% per no-show", norwegian: "Gult kort: \(round.absencePercent ?? 0) % per uteblivelse"))
                                 .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         }
                         if round.captainDouble == true { Text("Doble kapteinspoeng").font(.caption) }
-                        if (round.mvpPoints ?? 0) > 0 { Text("Rundens beste +\(round.mvpPoints ?? 0) p").font(.caption) }
+                        if (round.mvpPoints ?? 0) > 0 { Text(ATHLTHLocalization.choose(english: "Round MVP +\(round.mvpPoints ?? 0) pts", norwegian: "Rundens beste +\(round.mvpPoints ?? 0) p")).font(.caption) }
                         if round.status == "accepted" {
                             NavigationLink {
                                 ATHLTHClubRosterView(proposal: round)
@@ -3007,24 +3007,24 @@ struct ATHLTHClubMatchHubView: View {
                 Text(detail).font(.caption.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.ink)
             }
             if proposal.pointsMode {
-                Text("Poengdueller" + (proposal.yellowCards == true ? " · Gult kort" : "") +
-                     (proposal.captainDouble == true ? " · Dobbel kaptein" : ""))
+                Text(ATHLTHLocalization.choose(english: "Point duels", norwegian: "Poengdueller") + (proposal.yellowCards == true ? ATHLTHLocalization.choose(english: " · Yellow card", norwegian: " · Gult kort") : "") +
+                     (proposal.captainDouble == true ? ATHLTHLocalization.choose(english: " · Double captain", norwegian: " · Dobbel kaptein") : ""))
                     .font(.caption.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.accentInk)
             }
             if (proposal.absencePercent ?? 0) > 0 {
-                Text("Gult kort · \(proposal.absencePercent ?? 0) % per uteblivelse")
+                Text(ATHLTHLocalization.choose(english: "Yellow card · \(proposal.absencePercent ?? 0)% per no-show", norwegian: "Gult kort · \(proposal.absencePercent ?? 0) % per uteblivelse"))
                     .font(.caption.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.accentInk)
             }
             if (proposal.mvpPoints ?? 0) > 0 {
-                Label("Rundens beste · +\(proposal.mvpPoints ?? 0) p", systemImage: "star.fill")
+                Label(ATHLTHLocalization.choose(english: "Round MVP · +\(proposal.mvpPoints ?? 0) pts", norwegian: "Rundens beste · +\(proposal.mvpPoints ?? 0) p"), systemImage: "star.fill")
                     .font(.caption.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.accentInk)
             }
             if proposal.registrationDeadline != nil {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Påmelding: " + proposal.registrationCloses.formatted(date: .abbreviated, time: .shortened))
-                    Text("Lag klart: " + proposal.lineupCloses.formatted(date: .abbreviated, time: .shortened))
+                    Text(ATHLTHLocalization.choose(english: "Sign-up: ", norwegian: "Påmelding: ") + proposal.registrationCloses.formatted(date: .abbreviated, time: .shortened))
+                    Text(ATHLTHLocalization.choose(english: "Team ready: ", norwegian: "Lag klart: ") + proposal.lineupCloses.formatted(date: .abbreviated, time: .shortened))
                     Text("Start: " + proposal.startsAt.formatted(date: .abbreviated, time: .shortened))
-                    Text((proposal.selectionMode == "automatic" ? "Automatisk uttak" : "Treneruttak") + " · " + ATHLTHClubSchedulePolicy.label(proposal.shortTeamPolicy))
+                    Text((proposal.selectionMode == "automatic" ? ATHLTHLocalization.choose(english: "Automatic selection", norwegian: "Automatisk uttak") : ATHLTHLocalization.choose(english: "Coach selection", norwegian: "Treneruttak")) + " · " + ATHLTHClubSchedulePolicy.label(proposal.shortTeamPolicy))
                     if proposal.scheduleState == "cancelled" { Text("Avlyst").fontWeight(.semibold) }
                 }.font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
@@ -3104,7 +3104,7 @@ struct ATHLTHClubMatchHubView: View {
                     Toggle("Kapteinens poeng teller dobbelt", isOn: $captainDouble)
                     Picker("Rundens beste spiller", selection: $mvpPoints) {
                         Text("Av").tag(0)
-                        ForEach(1...3, id: \.self) { points in Text("+\(points) p").tag(points) }
+                        ForEach(1...3, id: \.self) { points in Text(ATHLTHLocalization.choose(english: "+\(points) pts", norwegian: "+\(points) p")).tag(points) }
                     }
                     if mvpPoints > 0 {
                         Text("Beste godkjente måling i oppgjøret får bonus. Ved lik prestasjon deles bonusen likt, uavhengig av kapteinsrollen.")
@@ -3118,7 +3118,7 @@ struct ATHLTHClubMatchHubView: View {
                         ForEach([1, 2, 5, 10, 15, 20, 25], id: \.self) { percent in Text("\(percent) %").tag(percent) }
                     }
                     if absencePercent > 0 {
-                        Text("Per uteblitt utøver: +\(absencePercent) % på tid eller −\(absencePercent) % på vekt, distanse og repetisjoner. Kaptein gir dobbelt trekk. Maks 100 % samlet.")
+                        Text(ATHLTHLocalization.choose(english: "Per absent athlete: +\(absencePercent)% on time or −\(absencePercent)% on weight, distance and repetitions. A captain doubles the penalty. Max 100% in total.", norwegian: "Per uteblitt utøver: +\(absencePercent) % på tid eller −\(absencePercent) % på vekt, distanse og repetisjoner. Kaptein gir dobbelt trekk. Maks 100 % samlet."))
                             .font(.footnote)
                         Text("Målt prestasjon beholdes; kun klubbresultatet justeres. En uteblitt tid kan aldri bli null sekunder.")
                             .font(.footnote)
@@ -3154,12 +3154,12 @@ struct ATHLTHClubMatchHubView: View {
                     Text("Start med handicap").tag("handicap")
                 }
                 if shortTeamPolicy != "cancel" {
-                    Stepper("Minst \(min(minimumTeamSize, teamSize)) per lag", value: $minimumTeamSize, in: 2...max(2,teamSize))
+                    Stepper(ATHLTHLocalization.choose(english: "At least \(min(minimumTeamSize, teamSize)) per team", norwegian: "Minst \(min(minimumTeamSize, teamSize)) per lag"), value: $minimumTeamSize, in: 2...max(2,teamSize))
                 }
                 Text(shortTeamPolicy == "handicap"
-                    ? "Totalsum eller opptjente duellpoeng × avtalt lagstørrelse / faktisk lagstørrelse. Minuspoeng justeres ikke."
-                     : shortTeamPolicy == "normal" ? "Kun bekreftede utøvere teller. Ved totaltid justeres tiden til avtalt lagstørrelse."
-                    : "Begge lag må ha alle avtalte plasser godkjent innen lagfristen.")
+                    ? ATHLTHLocalization.choose(english: "Total or earned duel points × agreed team size / actual team size. Negative points are not adjusted.", norwegian: "Totalsum eller opptjente duellpoeng × avtalt lagstørrelse / faktisk lagstørrelse. Minuspoeng justeres ikke.")
+                     : shortTeamPolicy == "normal" ? ATHLTHLocalization.choose(english: "Only confirmed athletes count. For total time, the time is adjusted to the agreed team size.", norwegian: "Kun bekreftede utøvere teller. Ved totaltid justeres tiden til avtalt lagstørrelse.")
+                    : ATHLTHLocalization.choose(english: "Both teams must have every agreed slot approved by the team deadline.", norwegian: "Begge lag må ha alle avtalte plasser godkjent innen lagfristen."))
                     .font(.footnote)
                 Text("Begge klubber godkjenner frister og regler før påmelding.").font(.footnote)
                 if format != "team" {
@@ -3192,7 +3192,7 @@ struct ATHLTHClubMatchHubView: View {
                             }
                             ATHLTHClubMeasurementSelection(metric: round.metric, exercise: $round.exerciseID, template: $round.templateID,
                                 weightReps: $round.weightReps, weightBasis: $round.weightBasis)
-                            Stepper("\(round.teamSize) per lag", value: $round.teamSize, in: 2...20)
+                            Stepper(ATHLTHLocalization.choose(english: "\(round.teamSize) per team", norwegian: "\(round.teamSize) per lag"), value: $round.teamSize, in: 2...20)
                             DatePicker("Lagfrist", selection: $round.lineupDeadline, in: registrationDeadline...)
                             DatePicker("Start", selection: $round.startsAt, in: round.lineupDeadline...)
                             DatePicker("Slutt", selection: $round.endsAt, in: round.startsAt...)
@@ -3304,7 +3304,7 @@ struct ATHLTHClubMatchHubView: View {
                     p_weight_reps: reps, p_weight_basis: basis)
             }
             if format == "team" && !extraRounds.isEmpty {
-                guard validRounds else { creationError = "Kontroller øvelsene og tidsfristene."; return }
+                guard validRounds else { creationError = ATHLTHLocalization.choose(english: "Check the exercises and deadlines.", norwegian: "Kontroller øvelsene og tidsfristene."); return }
                 let rounds = [parameters(name: firstRoundTitle, exercise: exerciseID, template: arenaTemplateID, measurement: metric,
                     size: teamSize, reps: weightReps, basis: weightBasis, lineup: lineupDeadline, start: startsAt, end: endsAt)] +
                     extraRounds.map { parameters(name: $0.title, exercise: $0.exerciseID, template: $0.templateID, measurement: $0.metric,
@@ -3671,8 +3671,8 @@ private struct ATHLTHClubLibraryDetail: View {
 
 enum ATHLTHClubScoringRule {
     static func label(_ mode: String, metric: String) -> String {
-        let name = mode == "points" ? "Poengdueller" : mode == "total" ? "Totalt" : mode == "best" ? "Beste resultat" : "Gjennomsnitt"
-        let unit = metric == "time" ? "tid" : metric == "distance" ? "distanse" : metric == "weight" ? "vekt" : "repetisjoner"
+        let name = mode == "points" ? ATHLTHLocalization.choose(english: "Point duels", norwegian: "Poengdueller") : mode == "total" ? ATHLTHLocalization.choose(english: "Total", norwegian: "Totalt") : mode == "best" ? ATHLTHLocalization.choose(english: "Best result", norwegian: "Beste resultat") : ATHLTHLocalization.choose(english: "Average", norwegian: "Gjennomsnitt")
+        let unit = metric == "time" ? ATHLTHLocalization.choose(english: "time", norwegian: "tid") : metric == "distance" ? ATHLTHLocalization.choose(english: "distance", norwegian: "distanse") : metric == "weight" ? ATHLTHLocalization.choose(english: "weight", norwegian: "vekt") : ATHLTHLocalization.choose(english: "repetitions", norwegian: "repetisjoner")
         return name + " · " + unit
     }
     // No partial team scores, mixed measurements or inferred missing values.
@@ -3764,9 +3764,9 @@ struct ATHLTHClubCaptainsView: View {
                 ForEach(rows) { row in
                     VStack(alignment: .leading, spacing: 5) {
                         Text(name(row.user_id)).font(.headline)
-                        Text(row.exercise_id == nil ? "Fast trener" : "Øvelsestrener").font(.subheadline)
+                        Text(row.exercise_id == nil ? ATHLTHLocalization.choose(english: "Permanent coach", norwegian: "Fast trener") : ATHLTHLocalization.choose(english: "Exercise coach", norwegian: "Øvelsestrener")).font(.subheadline)
                         Text(row.starts_at.formatted(date: .abbreviated, time: .omitted) + " – " +
-                             (row.ends_at?.formatted(date: .abbreviated, time: .omitted) ?? "Fast rolle"))
+                             (row.ends_at?.formatted(date: .abbreviated, time: .omitted) ?? ATHLTHLocalization.choose(english: "Permanent role", norwegian: "Fast rolle")))
                             .font(.caption).foregroundStyle(.secondary)
                         if groups.canManage(group) {
                             Button("Fjern rolle", role: .destructive) { Task { await remove(row.id) } }.disabled(saving)
@@ -3797,7 +3797,7 @@ struct ATHLTHClubCaptainsView: View {
         .scrollContentBackground(.hidden)
         .background(ATHLTHPlanDesign.canvas)
         .tint(ATHLTHPlanDesign.accentInk)
-        .navigationTitle("Trenere")
+        .navigationTitle(ATHLTHLocalization.choose(english: "Coaches", norwegian: "Trenere"))
         .navigationBarTitleDisplayMode(.inline)
         .task(id: session.profile.userID) {
             await groups.loadGroupContent(group.id)
@@ -3807,7 +3807,7 @@ struct ATHLTHClubCaptainsView: View {
     }
 
     private func name(_ user: UUID) -> String {
-        user == session.profile.userID ? "Deg" : groups.profileCard(for: user)?.resolvedName ?? "Klubbmedlem"
+        user == session.profile.userID ? ATHLTHLocalization.choose(english: "You", norwegian: "Deg") : groups.profileCard(for: user)?.resolvedName ?? ATHLTHLocalization.choose(english: "Club member", norwegian: "Klubbmedlem")
     }
     @MainActor private func reload() async {
         let account = session.profile.userID
@@ -3816,7 +3816,7 @@ struct ATHLTHClubCaptainsView: View {
                 .from("community_group_captains").select().eq("group_id", value: group.id)
                 .order("starts_at").execute().value
             if !Task.isCancelled, session.profile.userID == account { rows = result; error = nil }
-        } catch { if session.profile.userID == account { self.error = "Kunne ikke hente trenere." } }
+        } catch { if session.profile.userID == account { self.error = ATHLTHLocalization.choose(english: "Could not load coaches.", norwegian: "Kunne ikke hente trenere.") } }
     }
     @MainActor private func assign() async {
         guard let selected, !saving, groups.canManage(group) else { return }
@@ -3826,7 +3826,7 @@ struct ATHLTHClubCaptainsView: View {
                 p_club: group.id, p_user: selected, p_exercise: exercise, p_starts: starts,
                 p_ends: limited ? ends : nil)).execute()
             await reload()
-        } catch { self.error = "Kunne ikke utnevne trener. Sjekk rettigheter og overlappende perioder." }
+        } catch { self.error = ATHLTHLocalization.choose(english: "Could not appoint the coach. Check permissions and overlapping periods.", norwegian: "Kunne ikke utnevne trener. Sjekk rettigheter og overlappende perioder.") }
     }
     @MainActor private func remove(_ id: UUID) async {
         guard !saving, groups.canManage(group) else { return }
@@ -3834,7 +3834,7 @@ struct ATHLTHClubCaptainsView: View {
         do {
             try await SupabaseEnvironment.client.rpc("community_remove_captain", params: ATHLTHClubCaptainRemove(p_assignment: id)).execute()
             await reload()
-        } catch { self.error = "Kunne ikke fjerne treneren." }
+        } catch { self.error = ATHLTHLocalization.choose(english: "Could not remove the coach.", norwegian: "Kunne ikke fjerne treneren.") }
     }
 }
 private struct ATHLTHClubRosterRow: Decodable {
@@ -3925,10 +3925,10 @@ struct ATHLTHClubRosterView: View {
         Form {
             Section("Konkurranseregler") {
                 Text(ATHLTHClubScoringRule.label(proposal.aggregation, metric: proposal.metric))
-                Text("\(proposal.teamSize) utøvere per lag")
-                Text("Minst \(proposal.minimumPlayers) bekreftede utøvere per lag. " + ATHLTHClubSchedulePolicy.label(proposal.shortTeamPolicy))
+                Text(ATHLTHLocalization.choose(english: "\(proposal.teamSize) athletes per team", norwegian: "\(proposal.teamSize) utøvere per lag"))
+                Text(ATHLTHLocalization.choose(english: "At least \(proposal.minimumPlayers) confirmed athletes per team. ", norwegian: "Minst \(proposal.minimumPlayers) bekreftede utøvere per lag. ") + ATHLTHClubSchedulePolicy.label(proposal.shortTeamPolicy))
                     .font(.footnote)
-                Text("\(locks.count) av 2 lag har låst uttaket").font(.subheadline)
+                Text(ATHLTHLocalization.choose(english: "\(locks.count) of 2 teams have locked their selection", norwegian: "\(locks.count) av 2 lag har låst uttaket")).font(.subheadline)
             }
             if proposal.registrationDeadline != nil {
                 Section("Tidslinje") {
@@ -3937,7 +3937,7 @@ struct ATHLTHClubRosterView: View {
                     LabeledContent("Oppstart", value: proposal.startsAt.formatted(date: .abbreviated, time: .shortened))
                     TimelineView(.periodic(from: .now, by: 60)) { context in
                         if context.date < proposal.registrationCloses {
-                            Text("Påmelding stenger " + proposal.registrationCloses.formatted(.relative(presentation: .numeric)))
+                            Text(ATHLTHLocalization.choose(english: "Sign-up closes ", norwegian: "Påmelding stenger ") + proposal.registrationCloses.formatted(.relative(presentation: .numeric)))
                                 .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         }
                     }
@@ -3960,7 +3960,7 @@ struct ATHLTHClubRosterView: View {
             if !clubs.isEmpty {
                 Section("Tilgjengelighet") {
                     if let representedClubID, let club = clubs.first(where: { $0.id == representedClubID }) {
-                        Label("Representerer " + club.name, systemImage: "shield.checkered")
+                        Label(ATHLTHLocalization.choose(english: "Representing ", norwegian: "Representerer ") + club.name, systemImage: "shield.checkered")
                             .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
                     }
                     if clubs.count > 1 {
@@ -3975,13 +3975,13 @@ struct ATHLTHClubRosterView: View {
                                 else { Task { await setAvailability(club.id, available: available) } }
                             }
                         )) {
-                            Text("Jeg ønsker å delta · " + club.name)
+                            Text(ATHLTHLocalization.choose(english: "I want to take part · ", norwegian: "Jeg ønsker å delta · ") + club.name)
                         }.disabled(busy || loading || proposal.registrationCloses <= Date() || schedule?.state == "cancelled" ||
                             (representedClubID != nil && representedClubID != club.id) || locks.contains { $0.club_id == club.id })
                     }
                     Text(proposal.selectionMode == "automatic"
-                        ? "Ved påmeldingsfristen kan du bli valgt automatisk, også som reserve før lagfristen. Du kan trekke tilgjengeligheten før påmeldingsfristen."
-                        : "Treneren velger laget. Du må godta en eventuell invitasjon.")
+                        ? ATHLTHLocalization.choose(english: "At the sign-up deadline you may be selected automatically, also as a reserve before the team deadline. You can withdraw your availability before the sign-up deadline.", norwegian: "Ved påmeldingsfristen kan du bli valgt automatisk, også som reserve før lagfristen. Du kan trekke tilgjengeligheten før påmeldingsfristen.")
+                        : ATHLTHLocalization.choose(english: "The coach selects the team. You must accept any invitation.", norwegian: "Treneren velger laget. Du må godta en eventuell invitasjon."))
                         .font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     ForEach(clubs) { club in
                         if representedClubID == club.id {
@@ -3989,7 +3989,7 @@ struct ATHLTHClubRosterView: View {
                                 get: { reserveConsents.contains { $0.club_id == club.id && $0.user_id == session.profile.userID } },
                                 set: { value in Task { await updateReserveConsent(club.id, consent: value) } }
                             )) {
-                                Text("Jeg kan tre inn som reserve · " + club.name)
+                                Text(ATHLTHLocalization.choose(english: "I can step in as a reserve · ", norwegian: "Jeg kan tre inn som reserve · ") + club.name)
                             }.disabled(busy || proposal.startsAt <= Date() || schedule?.state == "cancelled")
                         }
                     }
@@ -4021,7 +4021,7 @@ struct ATHLTHClubRosterView: View {
                                     }
                                 }
                             } label: {
-                                Label(matchCaptain.map { "Kaptein: " + memberName($0) } ?? "Velg kaptein fra laget", systemImage: "c.circle")
+                                Label(matchCaptain.map { ATHLTHLocalization.choose(english: "Captain: ", norwegian: "Kaptein: ") + memberName($0) } ?? ATHLTHLocalization.choose(english: "Choose captain from the team", norwegian: "Velg kaptein fra laget"), systemImage: "c.circle")
                                     .frame(minHeight: 44)
                             }.disabled(busy)
                         }
@@ -4053,7 +4053,7 @@ struct ATHLTHClubRosterView: View {
             if loading { ProgressView() }
             if let error { Text(error).foregroundStyle(.secondary) }
         }
-        .navigationTitle("Lag og regler")
+        .navigationTitle(ATHLTHLocalization.choose(english: "Team and rules", norwegian: "Lag og regler"))
         .navigationBarTitleDisplayMode(.inline)
         .task(id: session.profile.userID) {
             clubID = clubs.first?.id
@@ -4081,48 +4081,48 @@ struct ATHLTHClubRosterView: View {
         .sheet(isPresented: $showingEventLink) {
             NavigationStack { eventPicker }
         }
-        .confirmationDialog("Bekreft spillerbytte", isPresented: Binding(
+        .confirmationDialog(ATHLTHLocalization.choose(english: "Confirm player change", norwegian: "Bekreft spillerbytte"), isPresented: Binding(
             get: { lateSwap != nil }, set: { if !$0 { lateSwap = nil } }
         ), titleVisibility: .visible) {
             if let swap = lateSwap {
-                Button("Gjennomfør bytte") { lateSwap = nil; Task { await performLateSwap(swap) } }
+                Button(ATHLTHLocalization.choose(english: "Make the change", norwegian: "Gjennomfør bytte")) { lateSwap = nil; Task { await performLateSwap(swap) } }
             }
-            Button("Avbryt", role: .cancel) { lateSwap = nil }
+            Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt"), role: .cancel) { lateSwap = nil }
         } message: {
             Text(canRebuildAfterSwap
-                 ? "Et koblet Arena-oppgjør erstattes automatisk. Motparten må godkjenne og deltakerne må bekrefte på nytt. Hvis opprettelsen feiler, beholdes opprinnelig oppgjør."
-                 : "Et koblet Arena-oppgjør avlyses. En klubbadministrator må opprette et nytt oppgjør som motparten godkjenner før start.")
+                 ? ATHLTHLocalization.choose(english: "A linked Arena match is replaced automatically. The opponent must approve and the participants must confirm again. If creation fails, the original match is kept.", norwegian: "Et koblet Arena-oppgjør erstattes automatisk. Motparten må godkjenne og deltakerne må bekrefte på nytt. Hvis opprettelsen feiler, beholdes opprinnelig oppgjør.")
+                 : ATHLTHLocalization.choose(english: "A linked Arena match is called off. A club administrator must create a new match for the opponent to approve before the start.", norwegian: "Et koblet Arena-oppgjør avlyses. En klubbadministrator må opprette et nytt oppgjør som motparten godkjenner før start."))
         }
-        .confirmationDialog("Åpne laguttaket på nytt?", isPresented: $showingReopenConfirmation,
+        .confirmationDialog(ATHLTHLocalization.choose(english: "Reopen team selection?", norwegian: "Åpne laguttaket på nytt?"), isPresented: $showingReopenConfirmation,
                             titleVisibility: .visible) {
-            Button("Åpne for bytte") { Task { await reopenLineup() } }
-            Button("Avbryt", role: .cancel) {}
+            Button(ATHLTHLocalization.choose(english: "Open for changes", norwegian: "Åpne for bytte")) { Task { await reopenLineup() } }
+            Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt"), role: .cancel) {}
         } message: {
-            Text("Bytter kan gjøres før lagfristen så lenge Arena-oppgjøret ikke er koblet til. Nye utøvere må godta lagplassen.")
+            Text(ATHLTHLocalization.choose(english: "Changes can be made before the team deadline as long as the Arena match is not linked. New athletes must accept their team place.", norwegian: "Bytter kan gjøres før lagfristen så lenge Arena-oppgjøret ikke er koblet til. Nye utøvere må godta lagplassen."))
         }
-        .confirmationDialog("Erstatte utkastet med forrige lag?", isPresented: $showingRepeatConfirmation,
+        .confirmationDialog(ATHLTHLocalization.choose(english: "Replace the draft with the previous team?", norwegian: "Erstatte utkastet med forrige lag?"), isPresented: $showingRepeatConfirmation,
                             titleVisibility: .visible) {
-            Button("Bruk forrige lag") { Task { await reuseLineup() } }
-            Button("Avbryt", role: .cancel) {}
+            Button(ATHLTHLocalization.choose(english: "Use previous team", norwegian: "Bruk forrige lag")) { Task { await reuseLineup() } }
+            Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt"), role: .cancel) {}
         } message: {
-            Text("Kun medlemmer som fortsatt kan velges. De må godta en ny lagplass.")
+            Text(ATHLTHLocalization.choose(english: "Only members who can still be selected. They must accept a new team place.", norwegian: "Kun medlemmer som fortsatt kan velges. De må godta en ny lagplass."))
         }
-        .confirmationDialog("Godta automatisk lagplass?", isPresented: Binding(
+        .confirmationDialog(ATHLTHLocalization.choose(english: "Accept an automatic team place?", norwegian: "Godta automatisk lagplass?"), isPresented: Binding(
             get: { autoConsentClub != nil }, set: { if !$0 { autoConsentClub = nil } }
         ), titleVisibility: .visible) {
             if let club = autoConsentClub {
-                Button("Jeg godtar automatisk uttak") { autoConsentClub = nil; Task { await setAvailability(club, available: true) } }
+                Button(ATHLTHLocalization.choose(english: "I accept automatic selection", norwegian: "Jeg godtar automatisk uttak")) { autoConsentClub = nil; Task { await setAvailability(club, available: true) } }
             }
-            Button("Avbryt", role: .cancel) { autoConsentClub = nil }
+            Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt"), role: .cancel) { autoConsentClub = nil }
         } message: {
             Text("Hvis du velges ved fristen, regnes lagplassen som godtatt. Du må fortsatt godkjenne Arena-reglene og trykke Klar.")
         }
-        .confirmationDialog("Lage nytt forslag til lag?", isPresented: $showingSuggestionConfirmation,
+        .confirmationDialog(ATHLTHLocalization.choose(english: "Create a new team suggestion?", norwegian: "Lage nytt forslag til lag?"), isPresented: $showingSuggestionConfirmation,
                             titleVisibility: .visible) {
-            Button("Foreslå lag") { Task { await suggestLineup() } }
-            Button("Avbryt", role: .cancel) {}
+            Button(ATHLTHLocalization.choose(english: "Suggest team", norwegian: "Foreslå lag")) { Task { await suggestLineup() } }
+            Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt"), role: .cancel) {}
         } message: {
-            Text("Forslaget erstatter utkastet, men sender ingen invitasjoner før du lagrer.")
+            Text(ATHLTHLocalization.choose(english: "The suggestion replaces the draft, but sends no invitations until you save.", norwegian: "Forslaget erstatter utkastet, men sender ingen invitasjoner før du lagrer."))
         }
         .modifier(ClubSignalObserver(scope: proposal.id, owner: session.signedIn ? session.profile.userID : nil, revision: $signalRevision))
         .task(id: "\(scenePhase)-\(session.profile.userID)-\(session.signedIn)-\(signalRevision)") {
@@ -4159,7 +4159,7 @@ struct ATHLTHClubRosterView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("LAGOPPSTILLING").font(.caption.weight(.semibold)).tracking(1.5)
                         .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    Text("\(selected.count) / \(proposal.teamSize) spillere")
+                    Text(ATHLTHLocalization.choose(english: "\(selected.count) / \(proposal.teamSize) players", norwegian: "\(selected.count) / \(proposal.teamSize) spillere"))
                         .font(.title3.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.ink)
                 }
                 Spacer()
@@ -4264,7 +4264,7 @@ struct ATHLTHClubRosterView: View {
                 HStack(spacing: 3) {
                     if discipline.penalty > 0 {
                         RoundedRectangle(cornerRadius: 2).fill(Color.yellow).frame(width: 8,height: 12)
-                        Text(proposal.pointsMode ? "−\(discipline.penalty)p" :
+                        Text(proposal.pointsMode ? ATHLTHLocalization.choose(english: "−\(discipline.penalty) pts", norwegian: "−\(discipline.penalty)p") :
                              "\(proposal.metric == "time" ? "+" : "−")\(discipline.penalty * (proposal.absencePercent ?? 0)) %")
                             .font(.caption2.weight(.semibold))
                     } else {
@@ -4273,16 +4273,16 @@ struct ATHLTHClubRosterView: View {
                 }.foregroundStyle(ATHLTHPlanDesign.ink)
             }
             if let user, let award = result?.own_mvp?.first(where: { $0.user_id == user }) {
-                Label("+\(award.bonus.formatted(.number.precision(.fractionLength(0...2)))) p", systemImage: "star.fill")
+                Label(ATHLTHLocalization.choose(english: "+\(award.bonus.formatted(.number.precision(.fractionLength(0...2)))) pts", norwegian: "+\(award.bonus.formatted(.number.precision(.fractionLength(0...2)))) p"), systemImage: "star.fill")
                     .font(.caption2.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
             }
-            Text(user.map { memberName($0) } ?? "Plass \(index + 1)")
+            Text(user.map { memberName($0) } ?? ATHLTHLocalization.choose(english: "Slot \(index + 1)", norwegian: "Plass \(index + 1)"))
                 .font(.caption2.weight(.medium)).lineLimit(2).multilineTextAlignment(.center)
                 .foregroundStyle(ATHLTHPlanDesign.ink)
         }
         .frame(minWidth: 44, maxWidth: 78, minHeight: 62)
         .contentShape(Rectangle())
-        .accessibilityLabel(user.map { "Plass \(index + 1), " + memberName($0) + ", " + status(response ?? "invited") } ?? "Legg til spiller på plass \(index + 1)")
+        .accessibilityLabel(user.map { ATHLTHLocalization.choose(english: "Slot \(index + 1), ", norwegian: "Plass \(index + 1), ") + memberName($0) + ", " + status(response ?? "invited") } ?? ATHLTHLocalization.choose(english: "Add a player to slot \(index + 1)", norwegian: "Legg til spiller på plass \(index + 1)"))
     }
 
     private var captainRail: some View {
@@ -4299,7 +4299,7 @@ struct ATHLTHClubRosterView: View {
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
                     .padding(4).background(ATHLTHPlanDesign.surface, in: Circle()).offset(x: 4, y: 8)
             }
-            Text(captain.map { memberName($0.user_id) } ?? "Ikke valgt")
+            Text(captain.map { memberName($0.user_id) } ?? ATHLTHLocalization.choose(english: "Not selected", norwegian: "Ikke valgt"))
                 .font(.caption2.weight(.semibold)).multilineTextAlignment(.center)
                 .foregroundStyle(ATHLTHPlanDesign.ink)
             if let trainer = captain, selected.contains(trainer.user_id) {
@@ -4324,8 +4324,8 @@ struct ATHLTHClubRosterView: View {
     }
 
     private func memberName(_ user: UUID) -> String {
-        if user == session.profile.userID { return "Deg" }
-        return groups.profileCard(for: user)?.resolvedName ?? "Klubbmedlem"
+        if user == session.profile.userID { return ATHLTHLocalization.choose(english: "You", norwegian: "Deg") }
+        return groups.profileCard(for: user)?.resolvedName ?? ATHLTHLocalization.choose(english: "Club member", norwegian: "Klubbmedlem")
     }
 
     @ViewBuilder private func personAvatar(_ user: UUID, size: CGFloat) -> some View {
@@ -4375,8 +4375,8 @@ struct ATHLTHClubRosterView: View {
         .scrollContentBackground(.hidden)
         .background(ATHLTHPlanDesign.canvas)
         .tint(ATHLTHPlanDesign.accentInk)
-        .searchable(text: $memberQuery, prompt: "Søk etter klubbmedlem")
-        .navigationTitle(pickingSlot.map { "Spillerplass \($0 + 1)" } ?? "Velg spiller")
+        .searchable(text: $memberQuery, prompt: ATHLTHLocalization.choose(english: "Search club members", norwegian: "Søk etter klubbmedlem"))
+        .navigationTitle(pickingSlot.map { ATHLTHLocalization.choose(english: "Player slot \($0 + 1)", norwegian: "Spillerplass \($0 + 1)") } ?? ATHLTHLocalization.choose(english: "Choose player", norwegian: "Velg spiller"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) {
             Button("Lukk") { pickingSlot = nil }
@@ -4406,7 +4406,7 @@ struct ATHLTHClubRosterView: View {
                                     reserveConsents.contains(where: { $0.club_id == clubID && $0.user_id == user }) {
                                     Menu {
                                         ForEach(rows.filter { $0.club_id == clubID && $0.response == "accepted" && $0.user_id != matchCaptain }, id: \.user_id) { row in
-                                            Button("Bytt ut " + memberName(row.user_id)) {
+                                            Button(ATHLTHLocalization.choose(english: "Swap out ", norwegian: "Bytt ut ") + memberName(row.user_id)) {
                                                 lateSwap = ATHLTHClubLateSwap(outgoing: row.user_id, incoming: user)
                                             }
                                         }
@@ -4417,7 +4417,7 @@ struct ATHLTHClubRosterView: View {
                                                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
                                                     .background(ATHLTHPlanDesign.surface, in: Circle())
                                             }
-                                    }.disabled(busy).accessibilityLabel("Bytt inn " + memberName(user))
+                                    }.disabled(busy).accessibilityLabel(ATHLTHLocalization.choose(english: "Swap in ", norwegian: "Bytt inn ") + memberName(user))
                                 } else {
                                     personAvatar(user, size: 40)
                                 }
@@ -4453,7 +4453,7 @@ struct ATHLTHClubRosterView: View {
         .scrollContentBackground(.hidden)
         .background(ATHLTHPlanDesign.canvas)
         .tint(ATHLTHPlanDesign.accentInk)
-        .navigationTitle("Reservebenk")
+        .navigationTitle(ATHLTHLocalization.choose(english: "Bench", norwegian: "Reservebenk"))
         .toolbar { ToolbarItem(placement: .confirmationAction) {
             Button("Ferdig") { showingReservePicker = false }
         } }
@@ -4474,7 +4474,7 @@ struct ATHLTHClubRosterView: View {
             try await SupabaseEnvironment.client.rpc("arena_set_club_reserve_consent",
                 params: ATHLTHClubReserveConsentParams(p_match: proposal.id,p_club: club,p_consent: consent)).execute()
             if account == session.profile.userID { await reloadReserveConsents() }
-        } catch { if account == session.profile.userID { self.error = "Kunne ikke oppdatere reservegodkjenning." } }
+        } catch { if account == session.profile.userID { self.error = ATHLTHLocalization.choose(english: "Could not update reserve approval.", norwegian: "Kunne ikke oppdatere reservegodkjenning.") } }
     }
     private var canRebuildAfterSwap: Bool {
         clubs.contains { $0.id == clubID && groups.canManage($0) }
@@ -4492,7 +4492,7 @@ struct ATHLTHClubRosterView: View {
                 try await SupabaseEnvironment.client.rpc("arena_substitute_club_reserve", params: params).execute()
             }
             if account == session.profile.userID { await reload() }
-        } catch { if account == session.profile.userID { self.error = "Kunne ikke bekrefte byttet. Oppdater laget og kontroller samtykke, kaptein, Arena-invitasjoner og startfrist." } }
+        } catch { if account == session.profile.userID { self.error = ATHLTHLocalization.choose(english: "Could not confirm the change. Refresh the team and check consent, captain, Arena invitations and the start deadline.", norwegian: "Kunne ikke bekrefte byttet. Oppdater laget og kontroller samtykke, kaptein, Arena-invitasjoner og startfrist.") } }
     }
     @MainActor private func loadReserves() async {
         guard let clubID, canSelect else { reserves = []; return }
@@ -4503,7 +4503,7 @@ struct ATHLTHClubRosterView: View {
                 .eq("match_id", value: proposal.id).eq("club_id", value: clubID).execute().value
             guard !Task.isCancelled, self.clubID == clubID, account == session.profile.userID else { return }
             reserves = Set(rows.map(\.user_id)).subtracting(selected)
-        } catch { if self.clubID == clubID && account == session.profile.userID { self.error = "Kunne ikke hente reserver." } }
+        } catch { if self.clubID == clubID && account == session.profile.userID { self.error = ATHLTHLocalization.choose(english: "Could not load reserves.", norwegian: "Kunne ikke hente reserver.") } }
     }
     @MainActor private func setAvailability(_ club: UUID, available: Bool) async {
         guard !busy else { return }
@@ -4520,7 +4520,7 @@ struct ATHLTHClubRosterView: View {
                 availability = data
                 await refreshResult()
             }
-        } catch { if account == session.profile.userID { self.error = "Kunne ikke oppdatere tilgjengelighet." } }
+        } catch { if account == session.profile.userID { self.error = ATHLTHLocalization.choose(english: "Could not update availability.", norwegian: "Kunne ikke oppdatere tilgjengelighet.") } }
     }
     @MainActor private func suggestLineup() async {
         guard let clubID, editable else { return }
@@ -4530,12 +4530,12 @@ struct ATHLTHClubRosterView: View {
             let suggestions: [ATHLTHClubPreviousSlot] = try await SupabaseEnvironment.client
                 .rpc("arena_suggest_club_lineup", params: ATHLTHClubSideParams(p_match: proposal.id,p_club: clubID)).execute().value
             guard account == session.profile.userID, self.clubID == clubID else { return }
-            guard !suggestions.isEmpty else { error = "Ingen tilgjengelige medlemmer ennå. Medlemmer kan melde interesse i klubboppgjøret."; return }
+            guard !suggestions.isEmpty else { error = ATHLTHLocalization.choose(english: "No available members yet. Members can register interest in the club match.", norwegian: "Ingen tilgjengelige medlemmer ennå. Medlemmer kan melde interesse i klubboppgjøret."); return }
             slots = Array<UUID?>(repeating: nil, count: proposal.teamSize)
             for item in suggestions where slots.indices.contains(item.slot - 1) { slots[item.slot - 1] = item.user_id }
             reserves.subtract(selected)
             error = nil
-        } catch { if account == session.profile.userID { self.error = "Kunne ikke lage lagforslag." } }
+        } catch { if account == session.profile.userID { self.error = ATHLTHLocalization.choose(english: "Could not create a team suggestion.", norwegian: "Kunne ikke lage lagforslag.") } }
     }
     @MainActor private func reuseLineup() async {
         guard let clubID, editable else { return }
@@ -4545,14 +4545,14 @@ struct ATHLTHClubRosterView: View {
             let old: [ATHLTHClubPreviousSlot] = try await SupabaseEnvironment.client
                 .rpc("arena_previous_club_lineup", params: ATHLTHClubSideParams(p_match: proposal.id,p_club: clubID)).execute().value
             guard account == session.profile.userID, self.clubID == clubID else { return }
-            guard !old.isEmpty else { error = "Fant ikke et tidligere godkjent lag for denne øvelsen og målingen."; return }
+            guard !old.isEmpty else { error = ATHLTHLocalization.choose(english: "No previously approved team was found for this exercise and measurement.", norwegian: "Fant ikke et tidligere godkjent lag for denne øvelsen og målingen."); return }
             slots = Array<UUID?>(repeating: nil, count: proposal.teamSize)
             for item in old {
                 if slots.indices.contains(item.slot - 1) { slots[item.slot - 1] = item.user_id }
                 else if let empty = slots.firstIndex(where: { $0 == nil }) { slots[empty] = item.user_id }
             }
             reserves.subtract(selected)
-        } catch { self.error = "Kunne ikke hente tidligere laguttak." }
+        } catch { self.error = ATHLTHLocalization.choose(english: "Could not load the previous team selection.", norwegian: "Kunne ikke hente tidligere laguttak.") }
     }
 
     @ViewBuilder private var competitionSection: some View {
@@ -4563,13 +4563,13 @@ struct ATHLTHClubRosterView: View {
                     Text("VS").font(.caption.weight(.bold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
                     scoreColumn(proposal.opponentName, value: away)
                 }
-                Text(result.winner == "draw" ? "Uavgjort" :
-                    (result.winner == "home" ? proposal.challengerName : proposal.opponentName) + " vant")
+                Text(result.winner == "draw" ? ATHLTHLocalization.choose(english: "Draw", norwegian: "Uavgjort") :
+                    (result.winner == "home" ? proposal.challengerName : proposal.opponentName) + ATHLTHLocalization.choose(english: " won", norwegian: " vant"))
                     .font(.headline).foregroundStyle(ATHLTHPlanDesign.accentInk)
                 Text("Godkjent Arena-resultat").font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 if (result.home_percent ?? 0) + (result.away_percent ?? 0) > 0,
                    let baseHome = result.home_base, let baseAway = result.away_base {
-                    Text("Før resultatjustering: " + baseHome.formatted(.number.precision(.fractionLength(0...2))) + " – " +
+                    Text(ATHLTHLocalization.choose(english: "Before result adjustment: ", norwegian: "Før resultatjustering: ") + baseHome.formatted(.number.precision(.fractionLength(0...2))) + " – " +
                          baseAway.formatted(.number.precision(.fractionLength(0...2))))
                         .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
@@ -4587,28 +4587,28 @@ struct ATHLTHClubRosterView: View {
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(10).athlthPlanCard(radius: 12)
                 }
                 if (result.home_missed ?? 0) + (result.away_missed ?? 0) > 0 {
-                    Text("Stryk: \(result.home_missed ?? 0) – \(result.away_missed ?? 0)")
+                    Text(ATHLTHLocalization.choose(english: "Missed: \(result.home_missed ?? 0) – \(result.away_missed ?? 0)", norwegian: "Stryk: \(result.home_missed ?? 0) – \(result.away_missed ?? 0)"))
                         .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
                 if (result.home_yellow ?? 0) + (result.away_yellow ?? 0) > 0 {
                     HStack {
                         RoundedRectangle(cornerRadius: 2).fill(Color.yellow).frame(width: 10,height: 14)
-                        Text("Gule kort \(result.home_yellow ?? 0) – \(result.away_yellow ?? 0)" +
-                             (proposal.pointsMode ? " · trekk \(result.home_penalty ?? 0) – \(result.away_penalty ?? 0) p" :
-                              " · justering \(result.home_percent ?? 0) % – \(result.away_percent ?? 0) %"))
+                        Text(ATHLTHLocalization.choose(english: "Yellow cards \(result.home_yellow ?? 0) – \(result.away_yellow ?? 0)", norwegian: "Gule kort \(result.home_yellow ?? 0) – \(result.away_yellow ?? 0)") +
+                             (proposal.pointsMode ? ATHLTHLocalization.choose(english: " · penalty \(result.home_penalty ?? 0) – \(result.away_penalty ?? 0) pts", norwegian: " · trekk \(result.home_penalty ?? 0) – \(result.away_penalty ?? 0) p") :
+                              ATHLTHLocalization.choose(english: " · adjustment \(result.home_percent ?? 0)% – \(result.away_percent ?? 0)%", norwegian: " · justering \(result.home_percent ?? 0) % – \(result.away_percent ?? 0) %")))
                             .font(.caption).foregroundStyle(ATHLTHPlanDesign.ink)
                     }
                 }
             }.padding(.vertical, 8)
         } else if let result, result.state == "progress" || result.state == "incomplete" {
             VStack(alignment: .leading, spacing: 10) {
-                Text(result.state == "incomplete" ? "Mangler godkjente resultater" : "Resultatstatus").font(.headline)
+                Text(result.state == "incomplete" ? ATHLTHLocalization.choose(english: "Missing approved results", norwegian: "Mangler godkjente resultater") : ATHLTHLocalization.choose(english: "Result status", norwegian: "Resultatstatus")).font(.headline)
                 if let count = result.home_count, let size = result.home_size {
                     ProgressView(value: Double(count), total: Double(max(1,size))) {
                         Text(proposal.challengerName + " · \(count)/\(size)")
                     }.tint(ATHLTHPlanDesign.accentInk)
                 } else {
-                    Label(proposal.challengerName + " · skjult", systemImage: "lock")
+                    Label(proposal.challengerName + ATHLTHLocalization.choose(english: " · hidden", norwegian: " · skjult"), systemImage: "lock")
                         .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
                 if let count = result.away_count, let size = result.away_size {
@@ -4616,7 +4616,7 @@ struct ATHLTHClubRosterView: View {
                         Text(proposal.opponentName + " · \(count)/\(size)")
                     }.tint(ATHLTHPlanDesign.accentInk)
                 } else {
-                    Label(proposal.opponentName + " · skjult", systemImage: "lock")
+                    Label(proposal.opponentName + ATHLTHLocalization.choose(english: " · hidden", norwegian: " · skjult"), systemImage: "lock")
                         .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
                 Text("Målinger holdes skjult frem til alle bekreftede utøveres resultater er godkjent og Arena-oppgjøret er avsluttet.")
@@ -4629,9 +4629,9 @@ struct ATHLTHClubRosterView: View {
         if let link {
             Text(link.event_title).font(.headline)
             Text(link.definition.title + " · " + link.definition.metric +
-                 (link.definition.target_value.map { " · Mål: " + $0.formatted() } ?? ""))
+                 (link.definition.target_value.map { ATHLTHLocalization.choose(english: " · Target: ", norwegian: " · Mål: ") + $0.formatted() } ?? ""))
                 .font(.caption).foregroundStyle(.secondary)
-            Text(link.approved_at == nil ? "Venter på motstanderens godkjenning" : "Arena-oppgjør godkjent")
+            Text(link.approved_at == nil ? ATHLTHLocalization.choose(english: "Waiting for the opponent's approval", norwegian: "Venter på motstanderens godkjenning") : ATHLTHLocalization.choose(english: "Arena match approved", norwegian: "Arena-oppgjør godkjent"))
                 .font(.caption).foregroundStyle(.secondary)
             if link.approved_at == nil, let club = clubs.first(where: { $0.id == clubID }),
                groups.canManage(club), club.id != link.proposed_by_club, proposal.startsAt > Date() {
@@ -4643,7 +4643,7 @@ struct ATHLTHClubRosterView: View {
                 Button("Godkjenn Arena-oppgjør") { Task { await approveLink(club.id) } }.disabled(busy)
             }
             NavigationLink { ATHLTHClubLinkedEventView(eventID: link.tournament_id) } label: {
-                Label(link.approved_at == nil ? "Åpne lobby · godta og gjør klar" : "Åpne Arena-oppgjør",
+                Label(link.approved_at == nil ? ATHLTHLocalization.choose(english: "Open lobby · accept and get ready", norwegian: "Åpne lobby · godta og gjør klar") : ATHLTHLocalization.choose(english: "Open Arena match", norwegian: "Åpne Arena-oppgjør"),
                       systemImage: "flag.checkered")
             }
         } else if locks.count == 2 && proposal.format == "team" && proposal.startsAt > Date(),
@@ -4676,7 +4676,7 @@ struct ATHLTHClubRosterView: View {
             Text(name).font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
             Text(value.formatted(.number.precision(.fractionLength(0...2))))
                 .font(.system(.largeTitle, design: .rounded).weight(.bold)).monospacedDigit()
-            Text(proposal.pointsMode ? "poeng" : proposal.metric == "time" ? "sek" : proposal.metric == "distance" ? "m" : proposal.metric == "weight" ? "kg" : "reps")
+            Text(proposal.pointsMode ? ATHLTHLocalization.choose(english: "points", norwegian: "poeng") : proposal.metric == "time" ? ATHLTHLocalization.choose(english: "sec", norwegian: "sek") : proposal.metric == "distance" ? "m" : proposal.metric == "weight" ? "kg" : "reps")
                 .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
         }.frame(maxWidth: .infinity)
     }
@@ -4697,7 +4697,7 @@ struct ATHLTHClubRosterView: View {
         .scrollContentBackground(.hidden)
         .background(ATHLTHPlanDesign.canvas)
         .tint(ATHLTHPlanDesign.accentInk)
-        .navigationTitle("Koble til Arena")
+        .navigationTitle(ATHLTHLocalization.choose(english: "Link to Arena", norwegian: "Koble til Arena"))
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { showingEventLink = false }.disabled(busy) }
             ToolbarItem(placement: .confirmationAction) {
@@ -4713,7 +4713,7 @@ struct ATHLTHClubRosterView: View {
                     .eq("owner_id", value: session.profile.userID).eq("status", value: "inviting")
                     .eq("single_event_mode", value: true).order("created_at", ascending: false).limit(40).execute().value
                 if !Task.isCancelled { eventOptions = items }
-            } catch { if !Task.isCancelled { self.error = "Kunne ikke hente Arena-konkurranser." } }
+            } catch { if !Task.isCancelled { self.error = ATHLTHLocalization.choose(english: "Could not load Arena competitions.", norwegian: "Kunne ikke hente Arena-konkurranser.") } }
         }
     }
     @MainActor private func refreshResult() async {
@@ -4753,7 +4753,7 @@ struct ATHLTHClubRosterView: View {
             if session.profile.userID == account { await refreshResult() }
         } catch {
             if session.profile.userID == account {
-                self.error = "Kunne ikke opprette Arena-oppgjør automatisk. Kontroller øvelsen, invitasjonsrettigheter og tidsfristene."
+                self.error = ATHLTHLocalization.choose(english: "Could not create the Arena match automatically. Check the exercise, invitation permissions and deadlines.", norwegian: "Kunne ikke opprette Arena-oppgjør automatisk. Kontroller øvelsen, invitasjonsrettigheter og tidsfristene.")
             }
         }
     }
@@ -4765,7 +4765,7 @@ struct ATHLTHClubRosterView: View {
                 params: ATHLTHClubEventLinkParams(p_match: proposal.id,p_event: eventSelection,p_club: clubID)).execute()
             showingEventLink = false
             await refreshResult()
-        } catch { self.error = "Konkurransen må ha de eksakte godkjente lagene, én øvelse og avtalt måling." }
+        } catch { self.error = ATHLTHLocalization.choose(english: "The competition must have the exact approved teams, one exercise and the agreed measurement.", norwegian: "Konkurransen må ha de eksakte godkjente lagene, én øvelse og avtalt måling.") }
     }
     @MainActor private func approveLink(_ club: UUID) async {
         guard !busy else { return }
@@ -4774,11 +4774,11 @@ struct ATHLTHClubRosterView: View {
             try await SupabaseEnvironment.client.rpc("arena_approve_club_event_link",
                 params: ATHLTHClubSideParams(p_match: proposal.id,p_club: club)).execute()
             await refreshResult()
-        } catch { self.error = "Kunne ikke godkjenne. Kontroller at Arena-oppsettet ikke er endret." }
+        } catch { self.error = ATHLTHLocalization.choose(english: "Could not approve. Check that the Arena setup has not changed.", norwegian: "Kunne ikke godkjenne. Kontroller at Arena-oppsettet ikke er endret.") }
     }
 
     private func status(_ value: String) -> String {
-        value == "accepted" ? "Godtatt" : value == "declined" ? "Avslått" : "Venter på svar"
+        value == "accepted" ? ATHLTHLocalization.choose(english: "Accepted", norwegian: "Godtatt") : value == "declined" ? ATHLTHLocalization.choose(english: "Declined", norwegian: "Avslått") : ATHLTHLocalization.choose(english: "Awaiting reply", norwegian: "Venter på svar")
     }
     @MainActor private func reload() async {
         let account = session.profile.userID
@@ -4801,7 +4801,7 @@ struct ATHLTHClubRosterView: View {
             restoreFormation(); error = nil
             await loadReserves()
             await refreshResult()
-        } catch { if session.profile.userID == account { self.error = "Kunne ikke hente laguttaket." } }
+        } catch { if session.profile.userID == account { self.error = ATHLTHLocalization.choose(english: "Could not load the team selection.", norwegian: "Kunne ikke hente laguttaket.") } }
     }
     @MainActor private func reopenLineup() async {
         guard let clubID, canSelect, isLocked, !busy, link == nil else { return }
@@ -4810,7 +4810,7 @@ struct ATHLTHClubRosterView: View {
             try await SupabaseEnvironment.client.rpc("arena_reopen_club_lineup",
                 params: ATHLTHClubSideParams(p_match: proposal.id,p_club: clubID)).execute()
             await reload()
-        } catch { self.error = "Laguttaket kan ikke åpnes etter lagfristen eller når Arena er koblet til." }
+        } catch { self.error = ATHLTHLocalization.choose(english: "The team selection cannot be opened after the team deadline or once Arena is linked.", norwegian: "Laguttaket kan ikke åpnes etter lagfristen eller når Arena er koblet til.") }
     }
     @MainActor private func setMatchCaptain(_ user: UUID) async {
         guard let clubID, canSelect, !busy, proposal.startsAt > Date() else { return }
@@ -4819,7 +4819,7 @@ struct ATHLTHClubRosterView: View {
             try await SupabaseEnvironment.client.rpc("arena_set_match_captain",
                 params: ATHLTHClubMatchCaptainParams(p_match: proposal.id,p_club: clubID,p_user: user)).execute()
             await reload()
-        } catch { self.error = "Kunne ikke velge kaptein. Utøveren må være bekreftet og øvelsen ikke startet." }
+        } catch { self.error = ATHLTHLocalization.choose(english: "Could not choose the captain. The athlete must be confirmed and the exercise must not have started.", norwegian: "Kunne ikke velge kaptein. Utøveren må være bekreftet og øvelsen ikke startet.") }
     }
     @MainActor private func save(_ id: UUID) async {
         guard editable else { return }
@@ -4829,7 +4829,7 @@ struct ATHLTHClubRosterView: View {
                 ATHLTHClubLineupParams(p_match: proposal.id, p_club: id, p_users: slots,
                     p_reserves: Array(reserves.subtracting(selected)))).execute()
             await reload()
-        } catch { self.error = "Kunne ikke lagre uttaket. Sjekk medlemskap og lagstørrelse." }
+        } catch { self.error = ATHLTHLocalization.choose(english: "Could not save the selection. Check membership and team size.", norwegian: "Kunne ikke lagre uttaket. Sjekk medlemskap og lagstørrelse.") }
     }
     @MainActor private func respond(_ accept: Bool) async {
         guard !busy else { return }
@@ -4838,7 +4838,7 @@ struct ATHLTHClubRosterView: View {
             try await SupabaseEnvironment.client.rpc("arena_respond_club_roster", params:
                 ATHLTHClubRosterRespond(p_match: proposal.id, p_accept: accept)).execute()
             await reload()
-        } catch { self.error = "Kunne ikke svare på laginvitasjonen." }
+        } catch { self.error = ATHLTHLocalization.choose(english: "Could not reply to the team invitation.", norwegian: "Kunne ikke svare på laginvitasjonen.") }
     }
     @MainActor private func lock(_ id: UUID) async {
         guard editable else { return }
@@ -4847,7 +4847,7 @@ struct ATHLTHClubRosterView: View {
             try await SupabaseEnvironment.client.rpc("arena_lock_club_roster", params:
                 ATHLTHClubRosterLockParams(p_match: proposal.id, p_club: id)).execute()
             await reload()
-        } catch { self.error = "Alle lagplasser må være godkjent før laget kan låses." }
+        } catch { self.error = ATHLTHLocalization.choose(english: "Every team place must be approved before the team can be locked.", norwegian: "Alle lagplasser må være godkjent før laget kan låses.") }
     }
 }
 
@@ -4985,8 +4985,8 @@ struct ATHLTHClubSeasonOverview: View {
                     }
                 }.padding(12).athlthPlanCard()
                 HStack {
-                    stat("Seire", history.filter { $0.outcome == "win" }.count)
-                    stat("Uavgjort", history.filter { $0.outcome == "draw" }.count)
+                    stat(ATHLTHLocalization.choose(english: "Wins", norwegian: "Seire"), history.filter { $0.outcome == "win" }.count)
+                    stat(ATHLTHLocalization.choose(english: "Draw", norwegian: "Uavgjort"), history.filter { $0.outcome == "draw" }.count)
                     stat("Tap", history.filter { $0.outcome == "loss" }.count)
                 }.padding(14).athlthPlanCard()
                 Text("Fullførte klubboppgjør").font(.system(.title2, design: .serif).weight(.semibold))
@@ -5001,10 +5001,10 @@ struct ATHLTHClubSeasonOverview: View {
                         HStack {
                             Text(item.title).font(.headline)
                             Spacer()
-                            Text(item.outcome == "win" ? "Seier" : item.outcome == "loss" ? "Tap" : "Uavgjort")
+                            Text(item.outcome == "win" ? ATHLTHLocalization.choose(english: "Win", norwegian: "Seier") : item.outcome == "loss" ? "Tap" : ATHLTHLocalization.choose(english: "Draw", norwegian: "Uavgjort"))
                                 .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
                         }
-                        Text("Mot " + item.opponent).font(.subheadline)
+                        Text(ATHLTHLocalization.choose(english: "Against ", norwegian: "Mot ") + item.opponent).font(.subheadline)
                         Text(item.own_score.formatted(.number.precision(.fractionLength(0...2))) + " – " +
                              item.opponent_score.formatted(.number.precision(.fractionLength(0...2))))
                             .font(.title3.weight(.semibold)).monospacedDigit()
@@ -5016,7 +5016,7 @@ struct ATHLTHClubSeasonOverview: View {
             }.padding(16).frame(maxWidth: 760).frame(maxWidth: .infinity)
         }
         .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
-        .navigationTitle("Sesongoversikt")
+        .navigationTitle(ATHLTHLocalization.choose(english: "Season overview", norwegian: "Sesongoversikt"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if club == nil { club = clubs.first(where: { $0.id == initialClubID })?.id ?? clubs.first?.id } }
         .onChange(of: session.profile.userID) { _, _ in
@@ -5055,13 +5055,13 @@ private struct ATHLTHClubScheduleSnapshot: Decodable, Equatable {
 }
 enum ATHLTHClubSchedulePolicy {
     static func label(_ policy: String?) -> String {
-        switch policy { case "normal": return "Start som normalt"; case "handicap": return "Start med handicap"; default: return "Avlys ved ufullstendig lag" }
+        switch policy { case "normal": return ATHLTHLocalization.choose(english: "Start as normal", norwegian: "Start som normalt"); case "handicap": return ATHLTHLocalization.choose(english: "Start with a handicap", norwegian: "Start med handicap"); default: return ATHLTHLocalization.choose(english: "Call off if the team is incomplete", norwegian: "Avlys ved ufullstendig lag") }
     }
     static func stateLabel(_ state: String) -> String {
-        switch state { case "registration": return "Påmelding åpen"; case "selection": return "Laguttak pågår"; case "ready": return "Lagene er låst · klargjør Arena"; case "waiting": return "Venter på Arena-klargjøring"; case "started": return "Oppgjøret er startet"; case "cancelled": return "Oppgjøret er avlyst"; case "completed": return "Oppgjøret er fullført"; default: return "Planlagt oppgjør" }
+        switch state { case "registration": return ATHLTHLocalization.choose(english: "Sign-up open", norwegian: "Påmelding åpen"); case "selection": return ATHLTHLocalization.choose(english: "Team selection in progress", norwegian: "Laguttak pågår"); case "ready": return ATHLTHLocalization.choose(english: "Teams are locked · prepare Arena", norwegian: "Lagene er låst · klargjør Arena"); case "waiting": return ATHLTHLocalization.choose(english: "Waiting for Arena setup", norwegian: "Venter på Arena-klargjøring"); case "started": return ATHLTHLocalization.choose(english: "The match has started", norwegian: "Oppgjøret er startet"); case "cancelled": return ATHLTHLocalization.choose(english: "The match has been called off", norwegian: "Oppgjøret er avlyst"); case "completed": return ATHLTHLocalization.choose(english: "The match is complete", norwegian: "Oppgjøret er fullført"); default: return ATHLTHLocalization.choose(english: "Planned match", norwegian: "Planlagt oppgjør") }
     }
     static func reasonLabel(_ reason: String) -> String {
-        switch reason { case "short_team": return "For få bekreftede utøvere innen lagfristen."; case "arena_not_ready": return "Arena-reglene, koblingen eller klarstatus var ikke godkjent innen start."; default: return "Oppgjøret kunne ikke startes." }
+        switch reason { case "short_team": return ATHLTHLocalization.choose(english: "Too few confirmed athletes by the team deadline.", norwegian: "For få bekreftede utøvere innen lagfristen."); case "arena_not_ready": return ATHLTHLocalization.choose(english: "The Arena rules, link or ready status were not approved before the start.", norwegian: "Arena-reglene, koblingen eller klarstatus var ikke godkjent innen start."); default: return ATHLTHLocalization.choose(english: "The match could not be started.", norwegian: "Oppgjøret kunne ikke startes.") }
     }
 }
 
@@ -5117,7 +5117,7 @@ private struct ATHLTHClubSpectatorView: View {
                 Text(proposal.title).font(.system(.largeTitle, design: .serif).weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.ink)
                 if let snapshot {
-                    Label(snapshot.revealed ? "Runden er ferdig · resultater åpne" : "Motstanderens resultater er skjult",
+                    Label(snapshot.revealed ? ATHLTHLocalization.choose(english: "The round is over · results open", norwegian: "Runden er ferdig · resultater åpne") : ATHLTHLocalization.choose(english: "The opponent's results are hidden", norwegian: "Motstanderens resultater er skjult"),
                           systemImage: snapshot.revealed ? "flag.checkered" : "lock.fill")
                         .font(.subheadline.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.accentInk)
                     if snapshot.state == "cancelled" {
@@ -5136,7 +5136,7 @@ private struct ATHLTHClubSpectatorView: View {
             }.padding(16).frame(maxWidth: 820).frame(maxWidth: .infinity)
         }
         .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
-        .navigationTitle("Liveoversikt")
+        .navigationTitle(ATHLTHLocalization.choose(english: "Live overview", norwegian: "Liveoversikt"))
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: session.profile.userID) { _, _ in snapshot = nil; failed = false }
         .modifier(ClubSignalObserver(scope: proposal.id, owner: session.signedIn && snapshot?.revealed != true ? session.profile.userID : nil, revision: $signalRevision))
@@ -5160,7 +5160,7 @@ private struct ATHLTHClubSpectatorView: View {
                 if players.isEmpty && !snapshot.revealed { Image(systemName: "lock").foregroundStyle(ATHLTHPlanDesign.secondaryInk) }
             }
             if players.isEmpty {
-                Text(snapshot.revealed ? "Ingen registrerte resultater" : "Resultater skjult eller ikke tilgjengelige ennå")
+                Text(snapshot.revealed ? ATHLTHLocalization.choose(english: "No recorded results", norwegian: "Ingen registrerte resultater") : ATHLTHLocalization.choose(english: "Results hidden or not available yet", norwegian: "Resultater skjult eller ikke tilgjengelige ennå"))
                     .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
             ForEach(players) { player in
@@ -5168,8 +5168,8 @@ private struct ATHLTHClubSpectatorView: View {
                     Text("\(player.slot)").font(.caption.weight(.semibold)).frame(width: 24)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(player.name).font(.subheadline.weight(.medium))
-                        Text(player.state == "approved" ? "Godkjent" : player.state == "submitted" ? "Til kontroll" :
-                             player.state == "missed" ? "Stryk" : player.state == "rejected" ? "Underkjent" : "Venter")
+                        Text(player.state == "approved" ? ATHLTHLocalization.choose(english: "Approved", norwegian: "Godkjent") : player.state == "submitted" ? ATHLTHLocalization.choose(english: "Under review", norwegian: "Til kontroll") :
+                             player.state == "missed" ? ATHLTHLocalization.choose(english: "Missed", norwegian: "Stryk") : player.state == "rejected" ? ATHLTHLocalization.choose(english: "Rejected", norwegian: "Underkjent") : ATHLTHLocalization.choose(english: "Waiting", norwegian: "Venter"))
                             .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     }
                     Spacer()
@@ -5182,7 +5182,7 @@ private struct ATHLTHClubSpectatorView: View {
         }.padding(14).athlthPlanCard()
     }
     private var unit: String {
-        switch proposal.metric { case "time": return "sek"; case "distance": return "m"; case "weight": return "kg"; default: return "reps" }
+        switch proposal.metric { case "time": return ATHLTHLocalization.choose(english: "sec", norwegian: "sek"); case "distance": return "m"; case "weight": return "kg"; default: return "reps" }
     }
     @MainActor private func reload() async {
         let account = session.profile.userID
@@ -5254,17 +5254,17 @@ struct ATHLTHClubPlayerStatisticsView: View {
                             }
                         }
                         HStack {
-                            stat("Runder",row.rounds)
-                            stat("Godkjent",row.approved)
-                            stat("Stryk",row.missed)
+                            stat(ATHLTHLocalization.choose(english: "Rounds", norwegian: "Runder"),row.rounds)
+                            stat(ATHLTHLocalization.choose(english: "Approved", norwegian: "Godkjent"),row.approved)
+                            stat(ATHLTHLocalization.choose(english: "Missed", norwegian: "Stryk"),row.missed)
                         }
                         HStack {
-                            Label("\(row.captain_rounds) kapteinsrunder",systemImage: "c.circle")
+                            Label(ATHLTHLocalization.choose(english: "\(row.captain_rounds) rounds as captain", norwegian: "\(row.captain_rounds) kapteinsrunder"),systemImage: "c.circle")
                             Spacer()
-                            Label("\(row.yellow_cards) gule kort",systemImage: "rectangle.fill")
+                            Label(ATHLTHLocalization.choose(english: "\(row.yellow_cards) yellow cards", norwegian: "\(row.yellow_cards) gule kort"),systemImage: "rectangle.fill")
                         }.font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         if row.mvp_bonus > 0 {
-                            Label(row.mvp_bonus.formatted(.number.precision(.fractionLength(0...2))) + " bonuspoeng",
+                            Label(row.mvp_bonus.formatted(.number.precision(.fractionLength(0...2))) + ATHLTHLocalization.choose(english: " bonus points", norwegian: " bonuspoeng"),
                                   systemImage: "star.fill").font(.caption)
                                 .foregroundStyle(ATHLTHPlanDesign.accentInk)
                         }
@@ -5272,7 +5272,7 @@ struct ATHLTHClubPlayerStatisticsView: View {
                 }
             }.padding(16).frame(maxWidth: 820).frame(maxWidth: .infinity)
         }.background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
-        .navigationTitle("Spillerstatistikk").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(ATHLTHLocalization.choose(english: "Player statistics", norwegian: "Spillerstatistikk")).navigationBarTitleDisplayMode(.inline)
         .onAppear { if club == nil { club = clubs.first(where: { $0.id == initialClubID })?.id ?? clubs.first?.id } }
         .onChange(of: session.profile.userID) { _, _ in rows = []; club = nil }
         .task(id: key) { await reload() }.refreshable { await reload() }
@@ -5341,16 +5341,16 @@ private struct ATHLTHClubSeriesOverview: View {
                                 Text("VS").font(.caption.weight(.bold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
                                 team(first.opponentName, score: summary.away)
                             }
-                            Text("\(summary.completed) av \(summary.total) runder ferdig")
+                            Text(ATHLTHLocalization.choose(english: "\(summary.completed) of \(summary.total) rounds finished", norwegian: "\(summary.completed) av \(summary.total) runder ferdig"))
                                 .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                             if summary.final {
-                                Text(summary.home == summary.away ? "Uavgjort" :
-                                     (summary.home > summary.away ? first.challengerName : first.opponentName) + " vant oppgjøret")
+                                Text(summary.home == summary.away ? ATHLTHLocalization.choose(english: "Draw", norwegian: "Uavgjort") :
+                                     (summary.home > summary.away ? first.challengerName : first.opponentName) + ATHLTHLocalization.choose(english: " won the match", norwegian: " vant oppgjøret"))
                                     .font(.headline).foregroundStyle(ATHLTHPlanDesign.accentInk)
                         } else if summary.total == 0 {
                             Text("Alle rundene er strøket. Ingen vinner kåres.")
                         } else if summary.cancelled > 0 {
-                            Text("\(summary.cancelled) avlyst · avtal ny tid, ny øvelse eller stryk runden.")
+                            Text(ATHLTHLocalization.choose(english: "\(summary.cancelled) called off · agree on a new time or exercise, or scratch the round.", norwegian: "\(summary.cancelled) avlyst · avtal ny tid, ny øvelse eller stryk runden."))
                                 .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                             }
                             Text("Rundeseier 1 p · uavgjort ½ p. Ulike måleenheter summeres ikke.")
@@ -5360,7 +5360,7 @@ private struct ATHLTHClubSeriesOverview: View {
                     ForEach(fixtures) { round in
                         let result = summary?.rounds.first { $0.id == round.id }
                         VStack(alignment: .leading, spacing: 7) {
-                            Text("RUNDE \(round.roundNumber ?? 1)").font(.caption2.weight(.semibold))
+                            Text(ATHLTHLocalization.choose(english: "ROUND \(round.roundNumber ?? 1)", norwegian: "RUNDE \(round.roundNumber ?? 1)")).font(.caption2.weight(.semibold))
                                 .foregroundStyle(ATHLTHPlanDesign.accentInk)
                             Text(round.title).font(.headline).foregroundStyle(ATHLTHPlanDesign.ink)
                             if result?.state == "completed", let home = result?.home_score, let away = result?.away_score {
@@ -5371,11 +5371,11 @@ private struct ATHLTHClubSeriesOverview: View {
                             } else if result?.state == "omitted" {
                                 Label("Strøket av begge klubber", systemImage: "minus.circle")
                             } else if result?.state == "cancelled" {
-                                Label(result?.change == nil ? "Avlyst" : "Avlyst · forslag venter på svar", systemImage: "calendar.badge.exclamationmark")
+                                Label(result?.change == nil ? ATHLTHLocalization.choose(english: "Called off", norwegian: "Avlyst") : ATHLTHLocalization.choose(english: "Called off · proposal awaiting reply", norwegian: "Avlyst · forslag venter på svar"), systemImage: "calendar.badge.exclamationmark")
                                 if groups.groups.contains(where: {
                                     ($0.id == round.challengerClubID || $0.id == round.opponentClubID) && groups.canManage($0)
                                 }) {
-                                    Button(result?.change == nil ? "Foreslå endring" : "Vis forslag") { editingRound = round }
+                                    Button(result?.change == nil ? ATHLTHLocalization.choose(english: "Suggest change", norwegian: "Foreslå endring") : ATHLTHLocalization.choose(english: "Show proposal", norwegian: "Vis forslag")) { editingRound = round }
                                         .buttonStyle(.bordered)
                                 }
                             } else {
@@ -5397,7 +5397,7 @@ private struct ATHLTHClubSeriesOverview: View {
                 else if summary == nil { ProgressView().frame(maxWidth: .infinity) }
             }.padding(16).frame(maxWidth: 820).frame(maxWidth: .infinity)
         }.background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
-        .navigationTitle("Klubboppgjør").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(ATHLTHLocalization.choose(english: "Club match", norwegian: "Klubboppgjør")).navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editingRound) { round in
             ClubRoundEditor(round: round, request: summary?.rounds.first(where: { $0.id == round.id })?.change) {
                 await reload()
@@ -5467,7 +5467,7 @@ private struct ATHLTHClubMeasurementSelection: View {
     var body: some View {
         Group {
         if metric == "time" || metric == "distance" {
-            Picker(metric == "time" ? "Fast distanse" : "Fast varighet", selection: $template) {
+            Picker(metric == "time" ? ATHLTHLocalization.choose(english: "Fixed distance", norwegian: "Fast distanse") : ATHLTHLocalization.choose(english: "Fixed duration", norwegian: "Fast varighet"), selection: $template) {
                 Text("Velg Arena-mal").tag(UUID?.none)
                 ForEach(templates) { item in Text(item.title).tag(Optional(item.id)) }
             }
@@ -5476,7 +5476,7 @@ private struct ATHLTHClubMeasurementSelection: View {
         } else {
             ATHLTHClubExerciseSelector(selection: $exercise)
             if metric == "weight" {
-                Stepper("Minst \(weightReps) repetisjoner", value: $weightReps, in: 1...100)
+                Stepper(ATHLTHLocalization.choose(english: "At least \(weightReps) repetitions", norwegian: "Minst \(weightReps) repetisjoner"), value: $weightReps, in: 1...100)
                 Picker("Vektregistrering", selection: $weightBasis) {
                     Text("Totalvekt").tag("totalKilograms")
                     Text("Vekt per hånd").tag("kilogramsPerHand")
@@ -5542,26 +5542,26 @@ struct ATHLTHClubArenaOverviewCard: View {
             }
             if let fixture = pending {
                 NavigationLink { ATHLTHClubMatchHubView(initialClubID: club.id) } label: {
-                    Label("Nytt oppgjørsforslag fra " + fixture.challengerName, systemImage: "envelope.badge")
+                    Label(ATHLTHLocalization.choose(english: "New match proposal from ", norwegian: "Nytt oppgjørsforslag fra ") + fixture.challengerName, systemImage: "envelope.badge")
                         .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading)
                         .padding(10).background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 10))
                 }.buttonStyle(.plain).foregroundStyle(ATHLTHPlanDesign.accentInk)
             }
             if let fixture = upcoming {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(fixture.startsAt > Date() ? "NESTE RUNDE" : "PLANLAGT TIDSVINDU")
+                    Text(fixture.startsAt > Date() ? ATHLTHLocalization.choose(english: "NEXT ROUND", norwegian: "NESTE RUNDE") : ATHLTHLocalization.choose(english: "PLANNED TIME WINDOW", norwegian: "PLANLAGT TIDSVINDU"))
                         .font(.caption2.weight(.semibold)).tracking(0.8).foregroundStyle(ATHLTHPlanDesign.accentInk)
                     Text(fixture.challengerName + "  vs  " + fixture.opponentName)
                         .font(.headline).foregroundStyle(ATHLTHPlanDesign.ink)
                     Text(fixture.seriesTitle.map { $0 + " · " + fixture.title } ?? fixture.title)
                         .font(.subheadline).foregroundStyle(ATHLTHPlanDesign.ink)
                     if let round = fixture.roundNumber, let total = fixture.roundCount {
-                        Text("Runde \(round) av \(total)").font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        Text(ATHLTHLocalization.choose(english: "Round \(round) of \(total)", norwegian: "Runde \(round) av \(total)")).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     }
                     Text(fixture.startsAt.formatted(date: .abbreviated, time: .shortened))
                         .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     if fixture.startsAt > Date() {
-                        Text("Lagfrist " + fixture.lineupCloses.formatted(date: .abbreviated, time: .shortened))
+                        Text(ATHLTHLocalization.choose(english: "Team deadline ", norwegian: "Lagfrist ") + fixture.lineupCloses.formatted(date: .abbreviated, time: .shortened))
                             .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     }
                     let actions = dynamicTypeSize.isAccessibilitySize
@@ -5586,16 +5586,16 @@ struct ATHLTHClubArenaOverviewCard: View {
                 Text("Ingen kommende klubboppgjør").font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
             NavigationLink { ATHLTHClubMatchHubView(initialClubID: club.id) } label: {
-                action("Alle klubboppgjør", symbol: "flag.checkered")
+                action(ATHLTHLocalization.choose(english: "All club matches", norwegian: "Alle klubboppgjør"), symbol: "flag.checkered")
             }.buttonStyle(.plain)
             if !compact {
                 Divider()
                 NavigationLink { ATHLTHClubPlayerStatisticsView(initialClubID: club.id) } label: {
-                    action("Spillerstatistikk", symbol: "person.3.sequence.fill")
+                    action(ATHLTHLocalization.choose(english: "Player statistics", norwegian: "Spillerstatistikk"), symbol: "person.3.sequence.fill")
                 }.buttonStyle(.plain)
                 Divider()
                 NavigationLink { ATHLTHClubSeasonOverview(initialClubID: club.id) } label: {
-                    action("Klubbstatistikk", symbol: "chart.bar.xaxis")
+                    action(ATHLTHLocalization.choose(english: "Club statistics", norwegian: "Klubbstatistikk"), symbol: "chart.bar.xaxis")
                 }.buttonStyle(.plain)
             }
         }.padding(15).athlthPlanCard(radius: 20)
@@ -5739,13 +5739,13 @@ private struct ClubRoundEditor: View {
                 Section(round.title) {
                     Text(ATHLTHClubScoringRule.label(round.aggregation, metric: round.metric))
                     if let request {
-                        Text(request.action == "omit" ? "Stryk runden" : request.action == "replace" ? "Erstatt øvelsen" : "Utsett runden")
+                        Text(request.action == "omit" ? ATHLTHLocalization.choose(english: "Scratch round", norwegian: "Stryk runden") : request.action == "replace" ? ATHLTHLocalization.choose(english: "Replace exercise", norwegian: "Erstatt øvelsen") : ATHLTHLocalization.choose(english: "Postpone round", norwegian: "Utsett runden"))
                             .font(.headline)
                         if let label = request.label { Text(label) }
-                        if let value = request.registration { dateLine("Påmeldingsfrist", value) }
-                        if let value = request.lineup { dateLine("Lagfrist", value) }
+                        if let value = request.registration { dateLine(ATHLTHLocalization.choose(english: "Sign-up deadline", norwegian: "Påmeldingsfrist"), value) }
+                        if let value = request.lineup { dateLine(ATHLTHLocalization.choose(english: "Team deadline", norwegian: "Lagfrist"), value) }
                         if let value = request.starts { dateLine("Start", value) }
-                        if let value = request.ends { dateLine("Slutt", value) }
+                        if let value = request.ends { dateLine(ATHLTHLocalization.choose(english: "End", norwegian: "Slutt"), value) }
                     } else {
                         Picker("Endring", selection: $action) {
                             Text("Utsett runden").tag("postpone")
@@ -5761,12 +5761,12 @@ private struct ClubRoundEditor: View {
                             DatePicker("Påmeldingsfrist", selection: $registration, in: Date()...)
                             DatePicker("Lagfrist", selection: $lineup, in: registration...)
                             DatePicker("Start", selection: $start, in: lineup...)
-                            dateLine("Slutt", start.addingTimeInterval(round.endsAt.timeIntervalSince(round.startsAt)).timeIntervalSince1970)
+                            dateLine(ATHLTHLocalization.choose(english: "End", norwegian: "Slutt"), start.addingTimeInterval(round.endsAt.timeIntervalSince(round.startsAt)).timeIntervalSince1970)
                         }
                     }
                     Text((request?.action ?? action) == "omit"
-                        ? "Runden tas ut av resultatet når begge klubber har godkjent. Minst én runde må være fullført for å kåre en vinner."
-                        : "Ny påmelding og nytt laguttak kreves. Målemetode og varighet beholdes. Ved ulik lagstørrelse justeres samlet tid automatisk.")
+                        ? ATHLTHLocalization.choose(english: "The round is removed from the result once both clubs have approved. At least one round must be completed to declare a winner.", norwegian: "Runden tas ut av resultatet når begge klubber har godkjent. Minst én runde må være fullført for å kåre en vinner.")
+                        : ATHLTHLocalization.choose(english: "New sign-up and team selection are required. The measurement method and duration are kept. If team sizes differ, total time is adjusted automatically.", norwegian: "Ny påmelding og nytt laguttak kreves. Målemetode og varighet beholdes. Ved ulik lagstørrelse justeres samlet tid automatisk."))
                         .font(.footnote)
                 }
                 ForEach(clubs) { club in
@@ -5788,7 +5788,7 @@ private struct ClubRoundEditor: View {
             }
             .disabled(busy)
             .interactiveDismissDisabled(busy)
-            .navigationTitle("Endre avlyst runde")
+            .navigationTitle(ATHLTHLocalization.choose(english: "Change called-off round", norwegian: "Endre avlyst runde"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Lukk") { dismiss() }.disabled(busy) }
         }
@@ -5820,7 +5820,7 @@ private struct ClubRoundEditor: View {
                 await refresh()
                 dismiss()
             } catch {
-                failure = "Kunne ikke endre runden. Kontroller frister og overlapp, eller åpne forslaget på nytt."
+                failure = ATHLTHLocalization.choose(english: "Could not change the round. Check deadlines and overlaps, or reopen the proposal.", norwegian: "Kunne ikke endre runden. Kontroller frister og overlapp, eller åpne forslaget på nytt.")
             }
         }
     }

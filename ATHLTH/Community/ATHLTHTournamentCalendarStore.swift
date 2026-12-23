@@ -198,7 +198,7 @@ final class ATHLTHTournamentCalendarStore: ObservableObject {
                 for slot in slots where activeSlotIDs.contains(slot.id) {
                     let exerciseName = candidateLookup[slot.candidateID]
                         .flatMap { candidateNames[$0] } ??
-                        "Øvelse \(slot.position)"
+                        ATHLTHLocalization.choose(english: "Exercise \(slot.position)", norwegian: "Øvelse \(slot.position)")
                     newItems.append(ATHLTHTournamentCalendarItem(
                         id: slot.id,
                         tournamentID: tournament.id,

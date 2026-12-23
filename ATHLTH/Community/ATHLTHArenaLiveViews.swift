@@ -1638,7 +1638,7 @@ struct ATHLTHArenaSeasonDetailView: View {
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(tournament.title)
                                             .font(.subheadline.weight(.semibold))
-                                        Text(tournament.format.title + " · Utkast")
+                                        Text(tournament.format.title + ATHLTHLocalization.choose(english: " · Draft", norwegian: " · Utkast"))
                                             .font(.caption)
                                             .foregroundStyle(ATHLTHArenaV3Style.secondary)
                                     }
@@ -1722,7 +1722,7 @@ struct ATHLTHArenaSeasonDetailView: View {
                             Spacer(minLength: 0)
                         }
                         HStack(spacing: 7) {
-                            Text("\(leaders[0].points.formatted()) p")
+                            Text(ATHLTHLocalization.choose(english: "\(leaders[0].points.formatted()) pts", norwegian: "\(leaders[0].points.formatted()) p"))
                                 .font(.title3.weight(.bold).monospacedDigit())
                             Spacer()
                             Text("\(links.count) " + ATHLTHLocalization.choose(
@@ -2030,8 +2030,8 @@ struct ATHLTHArenaSeasonDetailView: View {
                                 Text(tournament.title)
                                     .font(.subheadline.weight(.semibold))
                                 Text(tournament.format.title + " · " +
-                                     (tournament.status == "completed" ? "Fullført" :
-                                      tournament.status == "active" ? "Pågår" : "Invitasjoner"))
+                                     (tournament.status == "completed" ? ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført") :
+                                      tournament.status == "active" ? ATHLTHLocalization.choose(english: "In progress", norwegian: "Pågår") : ATHLTHLocalization.choose(english: "Invitations", norwegian: "Invitasjoner")))
                                     .font(.caption)
                                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
                             }
@@ -3750,7 +3750,7 @@ struct ATHLTHArenaOnlineDetailView: View {
                                 )
                             Spacer()
                             VStack(alignment: .trailing, spacing: 3) {
-                                Text("\(member.points.formatted()) p")
+                                Text(ATHLTHLocalization.choose(english: "\(member.points.formatted()) pts", norwegian: "\(member.points.formatted()) p"))
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(
                                         member.isDeleted ? Color.gray : ATHLTHTheme.primaryText
@@ -5233,7 +5233,7 @@ private struct ATHLTHArenaRelaySection: View {
                        let route = availableRoutes.first(where: { $0.id == routeID }) {
                         Label(
                             route.title + " · " + String(
-                                format: "%.2f km / etappe",
+                                format: ATHLTHLocalization.choose(english: "%.2f km / leg", norwegian: "%.2f km / etappe"),
                                 route.routeSnapshot?.distanceKilometers ?? 0
                             ),
                             systemImage: "map"

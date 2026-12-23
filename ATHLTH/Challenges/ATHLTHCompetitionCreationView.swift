@@ -8,9 +8,9 @@ enum ATHLTHCompetitionFormat: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .duel: "Duell"
-        case .single: "Enkeltkonkurranse"
-        case .league: "Liga"
+        case .duel: ATHLTHLocalization.choose(english: "Duel", norwegian: "Duell")
+        case .single: ATHLTHLocalization.choose(english: "Single competition", norwegian: "Enkeltkonkurranse")
+        case .league: ATHLTHLocalization.choose(english: "League", norwegian: "Liga")
         case .cup: "Cup"
         }
     }
@@ -43,7 +43,7 @@ enum ATHLTHCompetitionFormat: String, CaseIterable, Identifiable {
 enum ATHLTHRunningCompetitionBranch: String, CaseIterable, Identifiable {
     case running, sprint
     var id: String { rawValue }
-    var title: String { self == .sprint ? "Sprint" : "Vanlig løping" }
+    var title: String { self == .sprint ? "Sprint" : ATHLTHLocalization.choose(english: "Regular run", norwegian: "Vanlig løping") }
 }
 
 enum ATHLTHSprintGoal: String, CaseIterable, Identifiable {
@@ -51,9 +51,9 @@ enum ATHLTHSprintGoal: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .distance: "Distanse"
-        case .time: "Tid"
-        case .route: "Rute"
+        case .distance: ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse")
+        case .time: ATHLTHLocalization.choose(english: "Time", norwegian: "Tid")
+        case .route: ATHLTHLocalization.choose(english: "Route", norwegian: "Rute")
         }
     }
 }
@@ -138,14 +138,14 @@ enum ATHLTHCompetitionCreationPolicy {
 
     static func setupIssue(name: String, ownerID: UUID, opponents: Set<UUID>,
                            availableFriends: Set<UUID>, format: ATHLTHCompetitionFormat) -> String? {
-        if !opponents.isSubset(of: availableFriends) { return "Sjekk deltakere som mangler i vennelisten." }
+        if !opponents.isSubset(of: availableFriends) { return ATHLTHLocalization.choose(english: "Check participants missing from your friends list.", norwegian: "Sjekk deltakere som mangler i vennelisten.") }
         if !(3...80).contains(name.trimmingCharacters(in: .whitespacesAndNewlines).count) {
-            return "Navnet må ha 3–80 tegn."
+            return ATHLTHLocalization.choose(english: "The name must be 3–80 characters.", norwegian: "Navnet må ha 3–80 tegn.")
         }
         let missing = minOpponents(format) - opponents.count
-        if missing > 0 { return missing == 1 ? "Legg til én deltaker til." : "Legg til \(missing) deltakere til." }
+        if missing > 0 { return missing == 1 ? ATHLTHLocalization.choose(english: "Add one more participant.", norwegian: "Legg til én deltaker til.") : ATHLTHLocalization.choose(english: "Add \(missing) more participants.", norwegian: "Legg til \(missing) deltakere til.") }
         return canCompleteSetup(name: name, ownerID: ownerID, opponents: opponents, format: format)
-            ? nil : "Sjekk deltakerlisten."
+            ? nil : ATHLTHLocalization.choose(english: "Check the participant list.", norwegian: "Sjekk deltakerlisten.")
     }
 
     static func opponentsAfterFormatChange(
@@ -256,7 +256,7 @@ struct ATHLTHCompetitionWorkspace: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityValue(compactSummaryExpanded ? "Utvidet" : "Sammenfoldet")
+                    .accessibilityValue(compactSummaryExpanded ? ATHLTHLocalization.choose(english: "Expanded", norwegian: "Utvidet") : ATHLTHLocalization.choose(english: "Collapsed", norwegian: "Sammenfoldet"))
                     if compactSummaryExpanded {
                         ScrollView { summaryContent }
                             .frame(maxHeight: min(320, geometry.size.height * 0.42))
@@ -401,7 +401,7 @@ struct ATHLTHCompetitionCreationView: View {
                 return ATHLTHTournamentParticipant(id: id, username: friend.username ?? friend.resolvedName)
             }
             return ruleDraft?.participants.first { $0.id == id } ??
-                ATHLTHTournamentParticipant(id: id, username: "Utøver")
+                ATHLTHTournamentParticipant(id: id, username: ATHLTHLocalization.choose(english: "Athlete", norwegian: "Utøver"))
         }
     }
 
@@ -409,7 +409,7 @@ struct ATHLTHCompetitionCreationView: View {
         NavigationStack {
             setupEditor
             .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
-            .navigationTitle("Konkurranse").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(ATHLTHLocalization.choose(english: "Competition", norwegian: "Konkurranse")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Avbryt") { confirmDiscard = true }
@@ -562,8 +562,8 @@ struct ATHLTHCompetitionCreationView: View {
                     } label: {
                         ATHLTHCompetitionEntryView.compactArtworkCard(
                             artwork: ATHLTHCompetitionEntryView.artworkName(for: item),
-                            participants: item == .duel ? "2 deltakere" :
-                                "Minst \(ATHLTHCompetitionCreationPolicy.minOpponents(item) + 1) deltakere",
+                            participants: item == .duel ? ATHLTHLocalization.choose(english: "2 participants", norwegian: "2 deltakere") :
+                                ATHLTHLocalization.choose(english: "At least \(ATHLTHCompetitionCreationPolicy.minOpponents(item) + 1) participants", norwegian: "Minst \(ATHLTHCompetitionCreationPolicy.minOpponents(item) + 1) deltakere"),
                             symbol: item.symbol,
                             title: item.title,
                             subtitle: item.subtitle,

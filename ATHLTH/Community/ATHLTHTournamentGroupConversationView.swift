@@ -118,7 +118,7 @@ struct ATHLTHTournamentGroupConversationView: View {
                     Text(displayed.title)
                         .font(.headline)
                         .foregroundStyle(ATHLTHArenaV3Style.ink)
-                    Text("\(acceptedCount) deltakere · \(statusText)")
+                    Text(ATHLTHLocalization.choose(english: "\(acceptedCount) participants · \(statusText)", norwegian: "\(acceptedCount) deltakere · \(statusText)"))
                         .font(.caption)
                         .foregroundStyle(ATHLTHArenaV3Style.secondary)
                 }
@@ -126,7 +126,7 @@ struct ATHLTHTournamentGroupConversationView: View {
             }
             if let date = displayed.plannedStartsAt,
                displayed.status == "inviting" {
-                Label("Planlagt start: " + date.formatted(
+                Label(ATHLTHLocalization.choose(english: "Planned start: ", norwegian: "Planlagt start: ") + date.formatted(
                     date: .abbreviated, time: .shortened
                 ), systemImage: "calendar")
                     .font(.caption)
@@ -151,16 +151,16 @@ struct ATHLTHTournamentGroupConversationView: View {
 
     private var statusText: String {
         switch displayed.status {
-        case "active": return "Pågår"
-        case "completed": return "Ferdig"
-        case "cancelled": return "Avlyst"
-        default: return "Invitasjoner"
+        case "active": return ATHLTHLocalization.choose(english: "In progress", norwegian: "Pågår")
+        case "completed": return ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig")
+        case "cancelled": return ATHLTHLocalization.choose(english: "Called off", norwegian: "Avlyst")
+        default: return ATHLTHLocalization.choose(english: "Invitations", norwegian: "Invitasjoner")
         }
     }
 
     private var invitationCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(displayed.isRematch ? "Du er invitert til rematch" : "Du er invitert", systemImage: "envelope.badge")
+            Label(displayed.isRematch ? ATHLTHLocalization.choose(english: "You are invited to a rematch", norwegian: "Du er invitert til rematch") : ATHLTHLocalization.choose(english: "You are invited", norwegian: "Du er invitert"), systemImage: "envelope.badge")
                 .font(.headline)
                 .foregroundStyle(ATHLTHArenaV3Style.ink)
             Label(displayed.selectedBranchesLabel, systemImage: "figure.mixed.cardio")
@@ -174,16 +174,16 @@ struct ATHLTHTournamentGroupConversationView: View {
                 .font(.caption)
                 .foregroundStyle(ATHLTHArenaV3Style.secondary)
             if !displayed.allowedActions.isEmpty {
-                Text("Tillatt: " + displayed.allowedActions).font(.caption)
+                Text(ATHLTHLocalization.choose(english: "Allowed: ", norwegian: "Tillatt: ") + displayed.allowedActions).font(.caption)
             }
             if !displayed.prohibitedActions.isEmpty {
-                Text("Ikke tillatt: " + displayed.prohibitedActions).font(.caption)
+                Text(ATHLTHLocalization.choose(english: "Not allowed: ", norwegian: "Ikke tillatt: ") + displayed.prohibitedActions).font(.caption)
             }
             if !displayed.prizeFirst.isEmpty {
-                Text("Premie til vinner: " + displayed.prizeFirst).font(.caption)
+                Text(ATHLTHLocalization.choose(english: "Prize for the winner: ", norwegian: "Premie til vinner: ") + displayed.prizeFirst).font(.caption)
             }
             if !displayed.loserConsequence.isEmpty {
-                Text("Frivillig konsekvens: " + displayed.loserConsequence)
+                Text(ATHLTHLocalization.choose(english: "Voluntary forfeit: ", norwegian: "Frivillig konsekvens: ") + displayed.loserConsequence)
                     .font(.caption)
             }
             HStack(spacing: 10) {
@@ -237,9 +237,9 @@ struct ATHLTHTournamentGroupConversationView: View {
                 if isMine { Spacer(minLength: 48) }
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
-                        Text(isMine ? "Du" :
+                        Text(isMine ? ATHLTHLocalization.choose(english: "You", norwegian: "Du") :
                             (message.kind == "announcement"
-                             ? "Arrangør" : "Deltaker"))
+                             ? ATHLTHLocalization.choose(english: "Organizer", norwegian: "Arrangør") : ATHLTHLocalization.choose(english: "Participant", norwegian: "Deltaker")))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(ATHLTHArenaV3Style.gold)
                         Spacer(minLength: 6)
@@ -260,7 +260,7 @@ struct ATHLTHTournamentGroupConversationView: View {
                         .foregroundStyle(ATHLTHArenaV3Style.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     if isMine, let names = receipts[message.id], !names.isEmpty {
-                        Text("Lest av " + names.joined(separator: ", "))
+                        Text(ATHLTHLocalization.choose(english: "Read by ", norwegian: "Lest av ") + names.joined(separator: ", "))
                             .font(.caption2)
                             .foregroundStyle(ATHLTHArenaV3Style.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -344,7 +344,7 @@ struct ATHLTHTournamentGroupConversationView: View {
             async let nextMessages = lobby.messages(tournamentID: displayed.id)
             let all = try await tournaments
             guard let latest = all.first(where: { $0.id == tournament.id }) else {
-                errorMessage = "Konkurransen er ikke tilgjengelig lenger."
+                errorMessage = ATHLTHLocalization.choose(english: "The competition is no longer available.", norwegian: "Konkurransen er ikke tilgjengelig lenger.")
                 return
             }
             let athletes = try await nextEntries
@@ -354,7 +354,7 @@ struct ATHLTHTournamentGroupConversationView: View {
                 $0.removedAt == nil &&
                 $0.response != "declined"
             }) else {
-                errorMessage = "Du har ikke lenger tilgang til denne samtalen."
+                errorMessage = ATHLTHLocalization.choose(english: "You no longer have access to this chat.", norwegian: "Du har ikke lenger tilgang til denne samtalen.")
                 return
             }
             current = latest

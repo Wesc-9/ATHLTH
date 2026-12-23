@@ -67,7 +67,7 @@ struct ATHLTHTournamentLobbyRulesView: View {
 
             VStack(alignment: .leading, spacing: 13) {
                 Label(tournament.rulesAuthority == .owner
-                    ? "Arrangøren bestemmer" : "Gruppen bestemmer",
+                    ? ATHLTHLocalization.choose(english: "The organizer decides", norwegian: "Arrangøren bestemmer") : ATHLTHLocalization.choose(english: "The group decides", norwegian: "Gruppen bestemmer"),
                     systemImage: tournament.rulesAuthority == .owner
                        ? "person.crop.circle" : "person.3")
                     .font(.subheadline.weight(.medium))
@@ -86,18 +86,18 @@ struct ATHLTHTournamentLobbyRulesView: View {
                         .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
                     Label(tournament.raceRules.scoringSummary, systemImage: "chart.bar").font(.subheadline.weight(.medium))
                     if let hours = tournament.raceRules.reviewHours {
-                        Text("Godkjenningsfrist: \(hours) timer. Ubestridte resultater godkjennes automatisk etter fristen, ikke som sensorverifiserte målinger.").font(.caption)
+                        Text(ATHLTHLocalization.choose(english: "Approval deadline: \(hours) hours. Undisputed results are approved automatically after the deadline, not as sensor-verified measurements.", norwegian: "Godkjenningsfrist: \(hours) timer. Ubestridte resultater godkjennes automatisk etter fristen, ikke som sensorverifiserte målinger.")).font(.caption)
                     }
                     ForEach(entries.filter { tournament.raceRules.handicap(for: $0.userID) > 0 }, id: \.userID) { athlete in
-                        Text("Handicap: " + (names[athlete.userID] ?? "Utøver") + " · " + String(tournament.raceRules.handicap(for: athlete.userID)) + " %").font(.caption)
+                        Text("Handicap: " + (names[athlete.userID] ?? ATHLTHLocalization.choose(english: "Athlete", norwegian: "Utøver")) + " · " + String(tournament.raceRules.handicap(for: athlete.userID)) + " %").font(.caption)
                     }
                     ForEach(scoredCandidates.filter { $0.selectedPosition != nil }.sorted { ($0.selectedPosition ?? 0) < ($1.selectedPosition ?? 0) }) { item in
                         let metric = scoredMetrics[item.lookupID] ?? "repetitions"
-                        let unit = metric == "duration" ? "m" : metric == "distance" || metric == "time" ? "sek" : "repetisjoner"
+                        let unit = metric == "duration" ? "m" : metric == "distance" || metric == "time" ? ATHLTHLocalization.choose(english: "sec", norwegian: "sek") : ATHLTHLocalization.choose(english: "repetitions", norwegian: "repetisjoner")
                         let rule = tournament.raceRules.manualStrengthRule(libraryID: item.exerciseID)
                         VStack(alignment: .leading, spacing: 5) {
                             ATHLTHWorkoutMovementHeader(
-                                title: scoredNames[item.lookupID] ?? "Konkurranseøvelse",
+                                title: scoredNames[item.lookupID] ?? ATHLTHLocalization.choose(english: "Competition exercise", norwegian: "Konkurranseøvelse"),
                                 detail: rule?.manualRuleSummary ?? tournament.raceRules.goal(for: item.lookupID).map { $0.formatted() + " " + unit } ?? "",
                                 entry: item.exerciseID.flatMap { exerciseLibrary.entry(withID: $0) },
                                 symbol: item.exerciseID == nil ? "figure.mixed.cardio" : "dumbbell",
@@ -111,27 +111,27 @@ struct ATHLTHTournamentLobbyRulesView: View {
 
                 Divider().opacity(0.5)
                 HStack(spacing: 12) {
-                    compactValue("Ny øvelse",
+                    compactValue(ATHLTHLocalization.choose(english: "New exercise", norwegian: "Ny øvelse"),
                         ATHLTHTournamentCadence.title(for: tournament.cadenceDays))
-                    compactValue("Gjennomføringstid",
+                    compactValue(ATHLTHLocalization.choose(english: "Completion time", norwegian: "Gjennomføringstid"),
                         ATHLTHTournamentCadence.window(tournament.completionHours))
                 }
 
                 Divider().opacity(0.5)
                 HStack(spacing: 12) {
-                    compactValue("Øvelser",
+                    compactValue(ATHLTHLocalization.choose(english: "Exercises", norwegian: "Øvelser"),
                         tournament.rotationMode.title)
                     if tournament.raceRules.scoringMode != nil && tournament.singleEventMode {
-                        compactValue("Øvelsespoeng", tournament.raceRules.scoringSummary)
+                        compactValue(ATHLTHLocalization.choose(english: "Exercise points", norwegian: "Øvelsespoeng"), tournament.raceRules.scoringSummary)
                     } else {
-                        compactValue(tournament.raceRules.scoringMode != nil ? "Tabellpoeng" : "Poeng",
-                            "\(tournament.winPoints) seier · \(tournament.drawPoints) uavgjort")
+                        compactValue(tournament.raceRules.scoringMode != nil ? ATHLTHLocalization.choose(english: "Table points", norwegian: "Tabellpoeng") : ATHLTHLocalization.choose(english: "Points", norwegian: "Poeng"),
+                            ATHLTHLocalization.choose(english: "\(tournament.winPoints) win · \(tournament.drawPoints) draw", norwegian: "\(tournament.winPoints) seier · \(tournament.drawPoints) uavgjort"))
                     }
                 }
                 if !tournament.restWeekdays.isEmpty {
-                    Text("Hviledager: " +
+                    Text(ATHLTHLocalization.choose(english: "Rest days: ", norwegian: "Hviledager: ") +
                          tournament.restWeekdays.compactMap { day in
-                            (1...7).contains(day) ? ["Man","Tir","Ons","Tor","Fre","Lør","Søn"][day-1] : nil
+                            (1...7).contains(day) ? [ATHLTHLocalization.choose(english: "Mon", norwegian: "Man"),ATHLTHLocalization.choose(english: "Tue", norwegian: "Tir"),ATHLTHLocalization.choose(english: "Wed", norwegian: "Ons"),ATHLTHLocalization.choose(english: "Thu", norwegian: "Tor"),ATHLTHLocalization.choose(english: "Fri", norwegian: "Fre"),ATHLTHLocalization.choose(english: "Sat", norwegian: "Lør"),ATHLTHLocalization.choose(english: "Sun", norwegian: "Søn")][day-1] : nil
                          }.joined(separator: " · "))
                         .font(.caption)
                         .foregroundStyle(ATHLTHArenaV3Style.secondary)
@@ -140,76 +140,76 @@ struct ATHLTHTournamentLobbyRulesView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Label(
                         tournament.startMode == "when_ready"
-                            ? "Starter automatisk når alle har godkjent og trykket Klar"
+                            ? ATHLTHLocalization.choose(english: "Starts automatically when everyone has approved and tapped Ready", norwegian: "Starter automatisk når alle har godkjent og trykket Klar")
                             : tournament.startMode == "scheduled"
-                            ? "Starter ved avtalt tidspunkt når alle er klare"
-                            : "Arrangøren starter manuelt når alle er klare",
+                            ? ATHLTHLocalization.choose(english: "Starts at the agreed time when everyone is ready", norwegian: "Starter ved avtalt tidspunkt når alle er klare")
+                            : ATHLTHLocalization.choose(english: "The organizer starts manually when everyone is ready", norwegian: "Arrangøren starter manuelt når alle er klare"),
                         systemImage: "checkmark.circle"
                     )
                     if tournament.requiredEnvironment != "any" {
-                        Label("Tillatt treningsmiljø: " + (ATHLTHCompetitionEnvironment(rawValue: tournament.requiredEnvironment)?.title ?? "Ukjent"),
+                        Label(ATHLTHLocalization.choose(english: "Allowed training environment: ", norwegian: "Tillatt treningsmiljø: ") + (ATHLTHCompetitionEnvironment(rawValue: tournament.requiredEnvironment)?.title ?? ATHLTHLocalization.choose(english: "Unknown", norwegian: "Ukjent")),
                               systemImage: "checkmark.shield")
                     }
                     if let place = tournament.meetingPlace, !place.isEmpty {
-                        Label("Møtepunkt: " + place,
+                        Label(ATHLTHLocalization.choose(english: "Meeting point: ", norwegian: "Møtepunkt: ") + place,
                               systemImage: "mappin.and.ellipse")
                     }
                     Label(
                         tournament.plannedStartsAt.map {
-                            "Tidligste start: " + $0.formatted(
+                            ATHLTHLocalization.choose(english: "Earliest start: ", norwegian: "Tidligste start: ") + $0.formatted(
                                 date: .abbreviated, time: .shortened
                             )
-                        } ?? "Start når invitasjoner og regler er godkjent",
+                        } ?? ATHLTHLocalization.choose(english: "Starts when invitations and rules are approved", norwegian: "Start når invitasjoner og regler er godkjent"),
                         systemImage: "calendar"
                     )
                     if let end = tournament.raceRules.endDate {
-                        Label("Slutt: " + end.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar.badge.clock")
+                        Label(ATHLTHLocalization.choose(english: "End: ", norwegian: "Slutt: ") + end.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar.badge.clock")
                     }
                     if !tournament.singleEventMode || tournament.raceRules.exerciseScoringVersion == 2 {
                     Label(
                         tournament.releaseMode == "all_at_start"
-                            ? "Alle øvelser tilgjengelig fra start"
+                            ? ATHLTHLocalization.choose(english: "All exercises available from the start", norwegian: "Alle øvelser tilgjengelig fra start")
                             : tournament.releaseMode == "everyone_finished"
-                            ? "Neste øvelse: når alle er ferdige"
-                            : "Neste øvelse: hver \(tournament.releaseEvery) " +
-                                (tournament.releaseUnit == "month" ? "måned(er)"
-                                : tournament.releaseUnit == "day" ? "dag(er)"
-                                : tournament.releaseUnit == "hour" ? "time(r)"
-                                : "minutt(er)"),
+                            ? ATHLTHLocalization.choose(english: "Next exercise: when everyone has finished", norwegian: "Neste øvelse: når alle er ferdige")
+                            : ATHLTHLocalization.choose(english: "Next exercise: every \(tournament.releaseEvery) ", norwegian: "Neste øvelse: hver \(tournament.releaseEvery) ") +
+                                (tournament.releaseUnit == "month" ? ATHLTHLocalization.choose(english: "month(s)", norwegian: "måned(er)")
+                                : tournament.releaseUnit == "day" ? ATHLTHLocalization.choose(english: "day(s)", norwegian: "dag(er)")
+                                : tournament.releaseUnit == "hour" ? ATHLTHLocalization.choose(english: "hour(s)", norwegian: "time(r)")
+                                : ATHLTHLocalization.choose(english: "minute(s)", norwegian: "minutt(er)")),
                         systemImage: "arrow.forward.circle"
                     )
                     Label(
-                        "Frist per øvelse: \(tournament.completionHours) timer · " +
-                        "ikke gjennomført: 0 poeng",
+                        ATHLTHLocalization.choose(english: "Deadline per exercise: \(tournament.completionHours) hours · ", norwegian: "Frist per øvelse: \(tournament.completionHours) timer · ") +
+                        ATHLTHLocalization.choose(english: "not completed: 0 points", norwegian: "ikke gjennomført: 0 poeng"),
                         systemImage: "clock.badge.exclamationmark"
                     )
                     } else {
                         Label("Alle øvelser i samme konkurranse", systemImage: "list.bullet")
                     }
-                    Label("Invitasjoner: svar innen \(tournament.invitationDays) dager",
+                    Label(ATHLTHLocalization.choose(english: "Invitations: reply within \(tournament.invitationDays) days", norwegian: "Invitasjoner: svar innen \(tournament.invitationDays) dager"),
                           systemImage: "clock")
                     Label(tournament.unansweredPolicy == "continue"
-                          ? "Ubesvarte: start uten dem som ikke godtar"
+                          ? ATHLTHLocalization.choose(english: "Unanswered: start without those who do not accept", norwegian: "Ubesvarte: start uten dem som ikke godtar")
                           : tournament.unansweredPolicy == "replace"
-                          ? "Ubesvarte: tid til å finne erstatter"
-                          : "Ubesvarte: konkurransen avlyses",
+                          ? ATHLTHLocalization.choose(english: "Unanswered: time to find a replacement", norwegian: "Ubesvarte: tid til å finne erstatter")
+                          : ATHLTHLocalization.choose(english: "Unanswered: the competition is called off", norwegian: "Ubesvarte: konkurransen avlyses"),
                           systemImage: "person.crop.circle.badge.questionmark")
                     Label(tournament.allowFeedPost
-                          ? "Etter avslutning: arrangøren kan dele resultatet i vennefeeden"
-                          : "Etter avslutning: deling i feed er ikke tillatt",
+                          ? ATHLTHLocalization.choose(english: "After finishing: the organizer can share the result in the friends feed", norwegian: "Etter avslutning: arrangøren kan dele resultatet i vennefeeden")
+                          : ATHLTHLocalization.choose(english: "After finishing: sharing to the feed is not allowed", norwegian: "Etter avslutning: deling i feed er ikke tillatt"),
                           systemImage: "square.and.arrow.up")
                     Label(
                         tournament.invitationPermission == "admin"
-                            ? "Invitasjoner: kun arrangør"
-                            : "Invitasjoner: godkjente deltakere",
+                            ? ATHLTHLocalization.choose(english: "Invitations: organizer only", norwegian: "Invitasjoner: kun arrangør")
+                            : ATHLTHLocalization.choose(english: "Invitations: approved participants", norwegian: "Invitasjoner: godkjente deltakere"),
                         systemImage: "person.badge.plus"
                     )
                     Label(
                         tournament.joinApproval == "open"
-                            ? "Nye deltakere: ingen ekstra godkjenning"
+                            ? ATHLTHLocalization.choose(english: "New participants: no extra approval", norwegian: "Nye deltakere: ingen ekstra godkjenning")
                             : tournament.joinApproval == "participants"
-                                ? "Nye deltakere: alle må godkjenne"
-                                : "Nye deltakere: kun admin godkjenner",
+                                ? ATHLTHLocalization.choose(english: "New participants: everyone must approve", norwegian: "Nye deltakere: alle må godkjenne")
+                                : ATHLTHLocalization.choose(english: "New participants: only the admin approves", norwegian: "Nye deltakere: kun admin godkjenner"),
                         systemImage: "person.crop.circle.badge.checkmark"
                     )
                 }
@@ -226,22 +226,22 @@ struct ATHLTHTournamentLobbyRulesView: View {
                         Text("Tilleggsavtaler")
                             .font(.subheadline.weight(.semibold))
                         if !tournament.allowedActions.isEmpty {
-                            ruleLine("Tillatt", tournament.allowedActions)
+                            ruleLine(ATHLTHLocalization.choose(english: "Allowed", norwegian: "Tillatt"), tournament.allowedActions)
                         }
                         if !tournament.prohibitedActions.isEmpty {
-                            ruleLine("Ikke tillatt", tournament.prohibitedActions)
+                            ruleLine(ATHLTHLocalization.choose(english: "Not allowed", norwegian: "Ikke tillatt"), tournament.prohibitedActions)
                         }
                         if !tournament.prizeFirst.isEmpty {
-                            ruleLine("1. plass", tournament.prizeFirst)
+                            ruleLine(ATHLTHLocalization.choose(english: "1st place", norwegian: "1. plass"), tournament.prizeFirst)
                         }
                         if !tournament.prizeSecond.isEmpty {
-                            ruleLine("2. plass", tournament.prizeSecond)
+                            ruleLine(ATHLTHLocalization.choose(english: "2nd place", norwegian: "2. plass"), tournament.prizeSecond)
                         }
                         if !tournament.prizeThird.isEmpty {
-                            ruleLine("3. plass", tournament.prizeThird)
+                            ruleLine(ATHLTHLocalization.choose(english: "3rd place", norwegian: "3. plass"), tournament.prizeThird)
                         }
                         if !tournament.loserConsequence.isEmpty {
-                            ruleLine("Avtale etter konkurransen", tournament.loserConsequence)
+                            ruleLine(ATHLTHLocalization.choose(english: "Agreement after the competition", norwegian: "Avtale etter konkurransen"), tournament.loserConsequence)
                         }
                         Text("Tilleggsavtalene er frivillige og krever deltakernes samtykke. ATHLTH administrerer ikke premier eller oppfølging.")
                             .font(.caption)
@@ -263,14 +263,14 @@ struct ATHLTHTournamentLobbyRulesView: View {
                     )
                     Label(
                         tournament.allowExtensions
-                            ? "Fristutsettelser tillatt før endelig resultat"
-                            : "Ingen fristutsettelser",
+                            ? ATHLTHLocalization.choose(english: "Deadline extensions allowed before the final result", norwegian: "Fristutsettelser tillatt før endelig resultat")
+                            : ATHLTHLocalization.choose(english: "No deadline extensions", norwegian: "Ingen fristutsettelser"),
                         systemImage: "calendar.badge.clock"
                     )
                     Label(
                         tournament.publicResults
-                            ? "Resultattabellen er offentlig · Lobbychat er privat"
-                            : "Resultater kun for deltakere",
+                            ? ATHLTHLocalization.choose(english: "The results table is public · Lobby chat is private", norwegian: "Resultattabellen er offentlig · Lobbychat er privat")
+                            : ATHLTHLocalization.choose(english: "Results for participants only", norwegian: "Resultater kun for deltakere"),
                         systemImage: "eye"
                     )
                 }
@@ -306,8 +306,8 @@ struct ATHLTHTournamentLobbyRulesView: View {
                     }
                 } label: {
                     Label(acknowledged
-                          ? "Du har godkjent regelversjon \(tournament.ruleVersion)"
-                          : "Jeg har lest og godkjenner alle reglene",
+                          ? ATHLTHLocalization.choose(english: "You have approved rule version \(tournament.ruleVersion)", norwegian: "Du har godkjent regelversjon \(tournament.ruleVersion)")
+                          : ATHLTHLocalization.choose(english: "I have read and approve all the rules", norwegian: "Jeg har lest og godkjenner alle reglene"),
                           systemImage: acknowledged
                               ? "checkmark.seal.fill" : "checkmark.shield")
                         .font(.subheadline.weight(.semibold))
@@ -331,12 +331,12 @@ struct ATHLTHTournamentLobbyRulesView: View {
                     Text("Velg konkurransereglene")
                         .font(.system(size: 21, weight: .regular, design: .serif))
                         .foregroundStyle(ATHLTHArenaV3Style.ink)
-                    Text("Flertall kreves: minst \(acceptedCount / 2 + 1) av \(acceptedCount) godtatte deltakere. Hver deltaker kan stemme på ett alternativ.")
+                    Text(ATHLTHLocalization.choose(english: "Majority required: at least \(acceptedCount / 2 + 1) of \(acceptedCount) accepted participants. Each participant can vote for one option.", norwegian: "Flertall kreves: minst \(acceptedCount / 2 + 1) av \(acceptedCount) godtatte deltakere. Hver deltaker kan stemme på ett alternativ."))
                         .font(.subheadline)
                         .foregroundStyle(ATHLTHArenaV3Style.secondary)
 
                     if pendingCount > 0 {
-                        Label("Avventer svar fra \(pendingCount) inviterte før reglene kan låses.",
+                        Label(ATHLTHLocalization.choose(english: "Waiting for replies from \(pendingCount) invited before the rules can be locked.", norwegian: "Avventer svar fra \(pendingCount) inviterte før reglene kan låses."),
                               systemImage: "clock")
                             .font(.caption)
                             .foregroundStyle(ATHLTHArenaV3Style.gold)
@@ -407,10 +407,10 @@ struct ATHLTHTournamentLobbyRulesView: View {
         let mine = votedFor == proposal.id
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(names[proposal.proposerID] ?? "Arrangørens forslag")
+                Text(names[proposal.proposerID] ?? ATHLTHLocalization.choose(english: "The organizer's suggestion", norwegian: "Arrangørens forslag"))
                     .font(.subheadline.weight(.semibold))
                 Spacer()
-                Text("\(votesFor) stemmer")
+                Text(ATHLTHLocalization.choose(english: "\(votesFor) votes", norwegian: "\(votesFor) stemmer"))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(ATHLTHArenaV3Style.gold)
             }
@@ -426,11 +426,11 @@ struct ATHLTHTournamentLobbyRulesView: View {
             .font(.caption.weight(.medium))
             .foregroundStyle(ATHLTHArenaV3Style.ink)
             Text(proposal.rotationMode.title +
-                 " · \(proposal.winPoints) poeng ved seier")
+                 ATHLTHLocalization.choose(english: " · \(proposal.winPoints) points per win", norwegian: " · \(proposal.winPoints) poeng ved seier"))
                 .font(.caption)
                 .foregroundStyle(ATHLTHArenaV3Style.secondary)
             if !proposal.restWeekdays.isEmpty {
-                Text("Hviledager: " +
+                Text(ATHLTHLocalization.choose(english: "Rest days: ", norwegian: "Hviledager: ") +
                      proposal.restWeekdays.map { String($0) }.joined(separator: ", "))
                     .font(.caption2)
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
@@ -439,7 +439,7 @@ struct ATHLTHTournamentLobbyRulesView: View {
                 Button {
                     Task { await vote(proposal.id) }
                 } label: {
-                    Label(mine ? "Din stemme" : "Stem på dette",
+                    Label(mine ? ATHLTHLocalization.choose(english: "Your vote", norwegian: "Din stemme") : ATHLTHLocalization.choose(english: "Vote for this", norwegian: "Stem på dette"),
                           systemImage: mine ? "checkmark.circle.fill" : "circle")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(ATHLTHArenaV3Style.gold)
@@ -603,7 +603,7 @@ private struct ATHLTHTournamentRuleProposalEditor: View {
                 .padding(18)
             }
             .background(ATHLTHArenaV3Style.cream.ignoresSafeArea())
-            .navigationTitle("Regelforslag")
+            .navigationTitle(ATHLTHLocalization.choose(english: "Rule suggestion", norwegian: "Regelforslag"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

@@ -8,37 +8,37 @@ enum ATHLTHCompetitionExerciseRegistrationError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidReceipt:
-            return "Konkurranseserveren bekreftet ikke øvelsens identitet. Prøv igjen."
+            return ATHLTHLocalization.choose(english: "The competition server did not confirm the exercise's identity. Try again.", norwegian: "Konkurranseserveren bekreftet ikke øvelsens identitet. Prøv igjen.")
         case let .rejected(status, code):
             switch status {
-            case 401, 403: return "Økten din er utløpt eller du mangler tilgang. Logg inn på nytt."
-            case 409: return "Øvelsen er ikke tilgjengelig for denne resultatmålingen."
+            case 401, 403: return ATHLTHLocalization.choose(english: "Your session has expired or you do not have access. Sign in again.", norwegian: "Økten din er utløpt eller du mangler tilgang. Logg inn på nytt.")
+            case 409: return ATHLTHLocalization.choose(english: "The exercise is not available for this result measurement.", norwegian: "Øvelsen er ikke tilgjengelig for denne resultatmålingen.")
             case 422:
                 if code == "measurement_type" {
-                    return "Øvelsen krever en annen resultatmåling. Velg en annen øvelse eller et støttet mål."
+                    return ATHLTHLocalization.choose(english: "The exercise requires a different result measurement. Choose another exercise or a supported target.", norwegian: "Øvelsen krever en annen resultatmåling. Velg en annen øvelse eller et støttet mål.")
                 }
-                return "Øvelsen er ikke godkjent for konkurranse ennå. Prøv en annen øvelse."
-            case 429: return "For mange forespørsler. Prøv igjen om litt."
-            case 500...599: return "Konkurranseserveren kunne ikke bekrefte øvelsen akkurat nå. Prøv igjen."
-            default: return "Konkurranseserveren avviste registreringen. Prøv igjen."
+                return ATHLTHLocalization.choose(english: "The exercise is not approved for competition yet. Try another exercise.", norwegian: "Øvelsen er ikke godkjent for konkurranse ennå. Prøv en annen øvelse.")
+            case 429: return ATHLTHLocalization.choose(english: "Too many requests. Try again in a moment.", norwegian: "For mange forespørsler. Prøv igjen om litt.")
+            case 500...599: return ATHLTHLocalization.choose(english: "The competition server could not confirm the exercise right now. Try again.", norwegian: "Konkurranseserveren kunne ikke bekrefte øvelsen akkurat nå. Prøv igjen.")
+            default: return ATHLTHLocalization.choose(english: "The competition server rejected the entry. Try again.", norwegian: "Konkurranseserveren avviste registreringen. Prøv igjen.")
             }
         }
     }
 
     static func message(for error: Error) -> String {
         if let registration = error as? Self {
-            return registration.errorDescription ?? "Kunne ikke bekrefte øvelsen."
+            return registration.errorDescription ?? ATHLTHLocalization.choose(english: "Could not confirm the exercise.", norwegian: "Kunne ikke bekrefte øvelsen.")
         }
         if let network = error as? URLError {
             switch network.code {
             case .notConnectedToInternet, .networkConnectionLost:
-                return "Du er ikke tilkoblet internett. Prøv igjen når forbindelsen er tilbake."
+                return ATHLTHLocalization.choose(english: "You are not connected to the internet. Try again when you are back online.", norwegian: "Du er ikke tilkoblet internett. Prøv igjen når forbindelsen er tilbake.")
             case .timedOut:
-                return "Registreringen tok for lang tid. Prøv igjen."
+                return ATHLTHLocalization.choose(english: "The registration took too long. Try again.", norwegian: "Registreringen tok for lang tid. Prøv igjen.")
             default: break
             }
         }
-        return "Kunne ikke bekrefte øvelsen. Kontroller at du er innlogget og prøv igjen."
+        return ATHLTHLocalization.choose(english: "Could not confirm the exercise. Check that you are signed in and try again.", norwegian: "Kunne ikke bekrefte øvelsen. Kontroller at du er innlogget og prøv igjen.")
     }
 }
 
@@ -107,20 +107,20 @@ struct ATHLTHTournamentExerciseSearchResult: Identifiable {
     var resultDescription: String {
         switch metric {
         case "distance":
-            guard let targetValue, targetValue.isFinite, targetValue > 0 else { return "Ukjent distansemål" }
+            guard let targetValue, targetValue.isFinite, targetValue > 0 else { return ATHLTHLocalization.choose(english: "Unknown distance target", norwegian: "Ukjent distansemål") }
             let distance = targetValue >= 1000
                 ? (targetValue / 1000).formatted(.number.precision(.fractionLength(0...2))) + " km"
                 : targetValue.formatted() + " m"
-            return "Raskest tid · " + distance
+            return ATHLTHLocalization.choose(english: "Fastest time · ", norwegian: "Raskest tid · ") + distance
         case "duration":
-            guard let targetValue, targetValue.isFinite, targetValue > 0 else { return "Ukjent tidsmål" }
+            guard let targetValue, targetValue.isFinite, targetValue > 0 else { return ATHLTHLocalization.choose(english: "Unknown time target", norwegian: "Ukjent tidsmål") }
             let duration = targetValue.truncatingRemainder(dividingBy: 60) == 0
                 ? (targetValue / 60).formatted() + " min"
-                : targetValue.formatted() + " sek"
-            return "Lengst distanse · " + duration
-        case "repetitions": return "Flest repetisjoner"
-        case "time": return "Lengst holdetid"
-        default: return "Resultatmål ikke tilgjengelig"
+                : targetValue.formatted() + ATHLTHLocalization.choose(english: " sec", norwegian: " sek")
+            return ATHLTHLocalization.choose(english: "Longest distance · ", norwegian: "Lengst distanse · ") + duration
+        case "repetitions": return ATHLTHLocalization.choose(english: "Most repetitions", norwegian: "Flest repetisjoner")
+        case "time": return ATHLTHLocalization.choose(english: "Longest hold", norwegian: "Lengst holdetid")
+        default: return ATHLTHLocalization.choose(english: "Result target not available", norwegian: "Resultatmål ikke tilgjengelig")
         }
     }
 }

@@ -65,17 +65,17 @@ struct ATHLTHTournamentRemote: Decodable, Identifiable {
 
     var selectedBranchesLabel: String {
         let titles = ATHLTHTournamentActivity.allCases.filter { allowedActivities.contains($0) }.map(\.title)
-        guard !titles.isEmpty else { return "Gren ikke angitt" }
-        return "Valgt gren: " + titles.joined(separator: " og ")
+        guard !titles.isEmpty else { return ATHLTHLocalization.choose(english: "Discipline not specified", norwegian: "Gren ikke angitt") }
+        return ATHLTHLocalization.choose(english: "Selected discipline: ", norwegian: "Valgt gren: ") + titles.joined(separator: " og ")
     }
 
     var isDuel: Bool { raceRules.duelMode == true }
     var isRematch: Bool { isDuel && raceRules.previousCompetitionID != nil }
-    var seasonLabel: String? { singleEventMode ? nil : "Sesong \(raceRules.seasonNumber ?? 1)" }
+    var seasonLabel: String? { singleEventMode ? nil : ATHLTHLocalization.choose(english: "Season \(raceRules.seasonNumber ?? 1)", norwegian: "Sesong \(raceRules.seasonNumber ?? 1)") }
     var minimumAthletes: Int { isDuel ? 2 : singleEventMode ? 3 : format == .cup ? 4 : 2 }
 
     var displayFormatTitle: String {
-        isDuel ? "Duell" : singleEventMode ? "Enkeltkonkurranse" : format.title
+        isDuel ? ATHLTHLocalization.choose(english: "Duel", norwegian: "Duell") : singleEventMode ? ATHLTHLocalization.choose(english: "Single competition", norwegian: "Enkeltkonkurranse") : format.title
     }
     var displayFormatSymbol: String {
         isDuel ? "person.2.fill" : singleEventMode ? "flag.checkered" : format.symbol
@@ -267,12 +267,12 @@ struct ATHLTHTournamentAthleteProgress: Decodable, Identifiable {
     }
     var label: String {
         switch phase {
-        case "invited": return "Venter på svar"
-        case "not_ready": return "Må trykke Klar"
-        case "training": return "Under trening"
-        case "reported": return "Ferdig · avventer resultat"
-        case "finished": return "Ferdig"
-        default: return "Venter start"
+        case "invited": return ATHLTHLocalization.choose(english: "Awaiting reply", norwegian: "Venter på svar")
+        case "not_ready": return ATHLTHLocalization.choose(english: "Must tap Ready", norwegian: "Må trykke Klar")
+        case "training": return ATHLTHLocalization.choose(english: "Working out", norwegian: "Under trening")
+        case "reported": return ATHLTHLocalization.choose(english: "Finished · awaiting result", norwegian: "Ferdig · avventer resultat")
+        case "finished": return ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig")
+        default: return ATHLTHLocalization.choose(english: "Waiting for start", norwegian: "Venter start")
         }
     }
     var symbol: String {
@@ -498,7 +498,7 @@ private struct ATHLTHTournamentProfile: Decodable {
     var preferredName: String {
         let handle = username?.trimmingCharacters(in: .whitespacesAndNewlines)
         return (handle?.isEmpty == false) ? handle! :
-            (displayName?.isEmpty == false ? displayName! : "Utøver")
+            (displayName?.isEmpty == false ? displayName! : ATHLTHLocalization.choose(english: "Athlete", norwegian: "Utøver"))
     }
 }
 
@@ -587,11 +587,11 @@ struct ATHLTHTournamentCloudService {
         guard paceMode == "none" || (draft.allowedActivities.contains(.running) &&
             ["shared", "hidden", "open"].contains(paceMode) &&
             (paceSeconds.map { $0.isFinite && (60...3600).contains($0) } ?? true)) else {
-            throw NSError(domain: "ATHLTHCompetition", code: 4, userInfo: [NSLocalizedDescriptionKey: "Ugyldig måltempo."])
+            throw NSError(domain: "ATHLTHCompetition", code: 4, userInfo: [NSLocalizedDescriptionKey: ATHLTHLocalization.choose(english: "Invalid target pace.", norwegian: "Ugyldig måltempo.")])
         }
         guard ATHLTHTournamentActivity.canCreate(with: Set(draft.allowedActivities)) else {
             throw NSError(domain: "ATHLTHCompetition", code: 2,
-                          userInfo: [NSLocalizedDescriptionKey: "Velg kun tilgjengelige konkurransegrener: løping, gange eller styrke."])
+                          userInfo: [NSLocalizedDescriptionKey: ATHLTHLocalization.choose(english: "Choose only available competition disciplines: running, walking or strength.", norwegian: "Velg kun tilgjengelige konkurransegrener: løping, gange eller styrke.")])
         }
         var publicationSettings = draft.competitionSettings
         // New workout-based shared events opt in only when the complete
@@ -603,7 +603,7 @@ struct ATHLTHTournamentCloudService {
                 publicationSettings.race.manualDistanceReview = true
             } else if publicationSettings.race.manualDistanceReview == true {
                 throw NSError(domain: "ATHLTHCompetition", code: 6,
-                    userInfo: [NSLocalizedDescriptionKey: "Godkjenning av manuell distanse er ikke tilgjengelig på serveren."])
+                    userInfo: [NSLocalizedDescriptionKey: ATHLTHLocalization.choose(english: "Approval of manual distance is not available on the server.", norwegian: "Godkjenning av manuell distanse er ikke tilgjengelig på serveren.")])
             }
         }
         if !publicationSettings.race.plannedMeasures.isEmpty {
@@ -615,7 +615,7 @@ struct ATHLTHTournamentCloudService {
         }
         guard publicationSettings.environmentsCanPublish(activities: Set(draft.allowedActivities)) else {
             throw NSError(domain: "ATHLTHCompetition", code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "Ulike treningsmiljøkrav per øvelse kan ikke publiseres ennå."])
+                userInfo: [NSLocalizedDescriptionKey: ATHLTHLocalization.choose(english: "Different training environment requirements per exercise cannot be published yet.", norwegian: "Ulike treningsmiljøkrav per øvelse kan ikke publiseres ennå.")])
         }
         publicationSettings.removeRedundantEnvironmentOverrides(activities: Set(draft.allowedActivities))
         if !publicationSettings.race.plannedMeasures.isEmpty {
@@ -625,7 +625,7 @@ struct ATHLTHTournamentCloudService {
                     singleEvent: draft.singleEventMode),
                   publication.selectedIDs.count == draft.exerciseCount else {
                 throw NSError(domain: "ATHLTHCompetition", code: 3,
-                    userInfo: [NSLocalizedDescriptionKey: "Tilpassede styrkemål krever en gyldig, fast øvelsesliste og manuell registrering."])
+                    userInfo: [NSLocalizedDescriptionKey: ATHLTHLocalization.choose(english: "Custom strength targets require a valid, fixed exercise list and manual logging.", norwegian: "Tilpassede styrkemål krever en gyldig, fast øvelsesliste og manuell registrering.")])
             }
             publicationSettings.selectedExerciseIDs = publication.selectedIDs
             publicationSettings.race = publication.rules

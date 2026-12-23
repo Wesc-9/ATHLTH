@@ -5,8 +5,9 @@ import UIKit
 import CoreTransferable
 import UniformTypeIdentifiers
 
-private let athlthCompetitionDeviceVerificationUnavailable =
-    "Konkurransen krever verifisert opptaksenhet. ATHLTH kan ennå ikke bekrefte enheten for konkurranser, så resultatet kan ikke sendes inn."
+private var athlthCompetitionDeviceVerificationUnavailable: String {
+    ATHLTHLocalization.choose(english: "The competition requires a verified recording device. ATHLTH cannot confirm the device for competitions yet, so the result cannot be submitted.", norwegian: "Konkurransen krever verifisert opptaksenhet. ATHLTH kan ennå ikke bekrefte enheten for konkurranser, så resultatet kan ikke sendes inn.")
+}
 
 /// One shared competition event, not a league with fake pairwise fixtures.
 /// Actual workout recording stays with the universal ATHLTH workout engine.
@@ -69,7 +70,7 @@ struct ATHLTHTournamentSingleEventView: View {
                 Label(tournament.displayFormatTitle, systemImage: tournament.displayFormatSymbol)
                     .font(.headline)
                 Spacer()
-                Text("\(entries.count) utøvere")
+                Text(ATHLTHLocalization.choose(english: "\(entries.count) athletes", norwegian: "\(entries.count) utøvere"))
                     .font(.caption)
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
             }
@@ -82,7 +83,7 @@ struct ATHLTHTournamentSingleEventView: View {
                         .font(.subheadline)
                 }
                 if tournament.raceRules.discipline == .laps {
-                    Text("\(tournament.raceRules.lapCount) runder · " +
+                    Text(ATHLTHLocalization.choose(english: "\(tournament.raceRules.lapCount) laps · ", norwegian: "\(tournament.raceRules.lapCount) runder · ") +
                          tournament.raceRules.lapCourseName)
                         .font(.subheadline)
                 }
@@ -92,7 +93,7 @@ struct ATHLTHTournamentSingleEventView: View {
                         .font(.caption)
                 }
                 if !tournament.raceRules.equipmentRules.isEmpty {
-                    Text("Utstyr: " + tournament.raceRules.equipmentRules)
+                    Text(ATHLTHLocalization.choose(english: "Equipment: ", norwegian: "Utstyr: ") + tournament.raceRules.equipmentRules)
                         .font(.caption)
                 }
             }
@@ -111,15 +112,15 @@ struct ATHLTHTournamentSingleEventView: View {
                     let remaining = max(0, Int(ceil(
                         signal.timeIntervalSince(timeline.date))))
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(remaining > 0 ? "Start om" : "Startsignal gitt")
+                        Text(remaining > 0 ? ATHLTHLocalization.choose(english: "Starts in", norwegian: "Start om") : ATHLTHLocalization.choose(english: "Start signal given", norwegian: "Startsignal gitt"))
                             .font(.caption.weight(.semibold))
                         Text(remaining > 0 ? "\(remaining)" : "START")
                             .font(.system(size: 36, weight: .semibold,
                                           design: .rounded))
                             .monospacedDigit()
                         Text(remaining > 0
-                             ? "Trening som starter før startsignalet, er ikke gyldig."
-                             : "Bruk den universelle treningsmotoren til å registrere økten.")
+                             ? ATHLTHLocalization.choose(english: "Training that starts before the start signal is not valid.", norwegian: "Trening som starter før startsignalet, er ikke gyldig.")
+                             : ATHLTHLocalization.choose(english: "Use the universal workout engine to record the workout.", norwegian: "Bruk den universelle treningsmotoren til å registrere økten."))
                             .font(.caption)
                     }
                     .foregroundStyle(ATHLTHArenaV3Style.ink)
@@ -153,7 +154,7 @@ struct ATHLTHTournamentSingleEventView: View {
                             Image(systemName: result.progress == "finished"
                                   ? "checkmark.circle.fill" : "clock")
                                 .foregroundStyle(ATHLTHArenaV3Style.gold)
-                            Text(names[result.userID] ?? "Utøver")
+                            Text(names[result.userID] ?? ATHLTHLocalization.choose(english: "Athlete", norwegian: "Utøver"))
                                 .font(.subheadline.weight(.medium))
                             Spacer()
                             Text(result.statusLabel)
@@ -161,8 +162,8 @@ struct ATHLTHTournamentSingleEventView: View {
                                 .foregroundStyle(ATHLTHArenaV3Style.secondary)
                         }
                         if let score = result.score {
-                            Text("Resultat: " + score.formatted() +
-                                 (result.rank.map { " · Plass \($0)" } ?? ""))
+                            Text(ATHLTHLocalization.choose(english: "Result: ", norwegian: "Resultat: ") + score.formatted() +
+                                 (result.rank.map { ATHLTHLocalization.choose(english: " · Place \($0)", norwegian: " · Plass \($0)") } ?? ""))
                                 .font(.caption.weight(.medium))
                         } else if result.progress == "finished" ||
                                   result.progress == "awaiting_review" {
@@ -258,7 +259,7 @@ struct ATHLTHTournamentSingleEventView: View {
                             Text(item.startedAt.map {
                                 $0.formatted(date: .abbreviated,
                                              time: .shortened)
-                            } ?? "Verifisert økt")
+                            } ?? ATHLTHLocalization.choose(english: "Verified workout", norwegian: "Verifisert økt"))
                                 .tag(item.sourceWorkoutID)
                         }
                     }
@@ -271,7 +272,7 @@ struct ATHLTHTournamentSingleEventView: View {
             } label: {
                 HStack {
                     if busy { ProgressView().tint(.white) }
-                    Text(busy ? "Sender resultat…" : "Send til godkjenning")
+                    Text(busy ? ATHLTHLocalization.choose(english: "Submitting result…", norwegian: "Sender resultat…") : ATHLTHLocalization.choose(english: "Send for approval", norwegian: "Send til godkjenning"))
                     Spacer()
                     Image(systemName: "checkmark.shield")
                 }
@@ -291,13 +292,13 @@ struct ATHLTHTournamentSingleEventView: View {
         switch tournament.raceRules.discipline {
         case .sprint:
             return tournament.raceRules.sprintTarget == .duration
-                ? "Distanse (meter)" : "Tid (sekunder)"
+                ? ATHLTHLocalization.choose(english: "Distance (meters)", norwegian: "Distanse (meter)") : ATHLTHLocalization.choose(english: "Time (seconds)", norwegian: "Tid (sekunder)")
         case .distance, .laps:
-            return "Tid (sekunder)"
+            return ATHLTHLocalization.choose(english: "Time (seconds)", norwegian: "Tid (sekunder)")
         case .duration:
-            return "Distanse (meter)"
+            return ATHLTHLocalization.choose(english: "Distance (meters)", norwegian: "Distanse (meter)")
         case .workout:
-            return "Treningsresultat (volum / repetisjoner)"
+            return ATHLTHLocalization.choose(english: "Workout result (volume / repetitions)", norwegian: "Treningsresultat (volum / repetisjoner)")
         }
     }
 
@@ -450,27 +451,27 @@ private struct ATHLTHSharedEventProgressView: View {
         if let own = ownExercises.first(where: { exercise in
             rows.contains { $0.candidateID == exercise.candidateID && mayReview($0, own: exercise) }
         }) {
-            return ("Godkjenn resultat", own.title, "checkmark.seal")
+            return (ATHLTHLocalization.choose(english: "Approve result", norwegian: "Godkjenn resultat"), own.title, "checkmark.seal")
         }
         let available = ownExercises.filter(\.canSubmit)
         if let first = available.first {
             guard tournament.raceRules.recordingDevice.allowsResultSubmission else {
-                return ("Innsending utilgjengelig", athlthCompetitionDeviceVerificationUnavailable, "exclamationmark.triangle")
+                return (ATHLTHLocalization.choose(english: "Submission unavailable", norwegian: "Innsending utilgjengelig"), athlthCompetitionDeviceVerificationUnavailable, "exclamationmark.triangle")
             }
-            return (first.progress == "rejected" ? "Lever resultat på nytt" : "Registrer resultat",
-                    available.count > 1 ? "\(available.count) øvelser tilgjengelig · \(first.title)" : first.title,
+            return (first.progress == "rejected" ? ATHLTHLocalization.choose(english: "Submit result again", norwegian: "Lever resultat på nytt") : ATHLTHLocalization.choose(english: "Record result", norwegian: "Registrer resultat"),
+                    available.count > 1 ? ATHLTHLocalization.choose(english: "\(available.count) exercises available · \(first.title)", norwegian: "\(available.count) øvelser tilgjengelig · \(first.title)") : first.title,
                     "figure.run")
         }
         if ownExercises.contains(where: { $0.progress == "submitted" }) {
-            return ("Venter på godkjenning", "Resultatet er sendt inn.", "hourglass")
+            return (ATHLTHLocalization.choose(english: "Awaiting approval", norwegian: "Venter på godkjenning"), ATHLTHLocalization.choose(english: "The result has been submitted.", norwegian: "Resultatet er sendt inn."), "hourglass")
         }
         if let upcoming = ownExercises.compactMap(\.opensAt).filter({ $0 > Date() }).min() {
-            return ("Neste øvelse åpner", upcoming.formatted(date: .abbreviated, time: .shortened), "calendar")
+            return (ATHLTHLocalization.choose(english: "Next exercise opens", norwegian: "Neste øvelse åpner"), upcoming.formatted(date: .abbreviated, time: .shortened), "calendar")
         }
         if decided == ownExercises.count {
-            return ("Dine øvelser er avgjort", "Venter på at konkurransen avsluttes.", "flag.checkered")
+            return (ATHLTHLocalization.choose(english: "Your exercises are decided", norwegian: "Dine øvelser er avgjort"), ATHLTHLocalization.choose(english: "Waiting for the competition to end.", norwegian: "Venter på at konkurransen avsluttes."), "flag.checkered")
         }
-        return ("Venter på neste øvelse", "Oppdater når neste øvelse blir tilgjengelig.", "clock")
+        return (ATHLTHLocalization.choose(english: "Waiting for the next exercise", norwegian: "Venter på neste øvelse"), ATHLTHLocalization.choose(english: "Refresh when the next exercise becomes available.", norwegian: "Oppdater når neste øvelse blir tilgjengelig."), "clock")
     }
 
     var body: some View {
@@ -479,7 +480,7 @@ private struct ATHLTHSharedEventProgressView: View {
             VStack(alignment: .leading, spacing: 9) {
                 Text("Fremdrift").font(ATHLTHTrainDesign.sectionHeading)
                 if !ownExercises.isEmpty {
-                    Text("\(decided) av \(ownExercises.count) øvelser avgjort").font(.caption.weight(.medium))
+                    Text(ATHLTHLocalization.choose(english: "\(decided) of \(ownExercises.count) exercises decided", norwegian: "\(decided) av \(ownExercises.count) øvelser avgjort")).font(.caption.weight(.medium))
                     ProgressView(value: Double(decided), total: Double(ownExercises.count))
                         .tint(ATHLTHTrainDesign.gold)
                 }
@@ -499,11 +500,11 @@ private struct ATHLTHSharedEventProgressView: View {
                 }
                 if !rows.isEmpty { participantProgress }
                 if let end = tournament.raceRules.endDate {
-                    Label("Slutt: " + end.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar.badge.clock")
+                    Label(ATHLTHLocalization.choose(english: "End: ", norwegian: "Slutt: ") + end.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar.badge.clock")
                         .font(.caption)
                 }
-                Text(tournament.raceRules.scoringSummary + ". Uteblitt øvelse gir 0 poeng." +
-                     (tournament.status == "completed" ? "" : " Sammenlagtresultatet vises når alle øvelser er avgjort."))
+                Text(tournament.raceRules.scoringSummary + ATHLTHLocalization.choose(english: ". A missed exercise earns 0 points.", norwegian: ". Uteblitt øvelse gir 0 poeng.") +
+                     (tournament.status == "completed" ? "" : ATHLTHLocalization.choose(english: " The overall result appears once all exercises are decided.", norwegian: " Sammenlagtresultatet vises når alle øvelser er avgjort.")))
                     .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
             }.padding(15).athlthTrainEditorialCard()
 
@@ -559,17 +560,17 @@ private struct ATHLTHSharedEventProgressView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await reload() } }
         }
-        .confirmationDialog("Start med personlig Ghost?",
+        .confirmationDialog(ATHLTHLocalization.choose(english: "Start with your personal Ghost?", norwegian: "Start med personlig Ghost?"),
             isPresented: Binding(get: { ghostReview != nil }, set: { if !$0 { ghostReview = nil } }),
             titleVisibility: .visible, presenting: ghostReview) { review in
-                Button("Start på iPhone") { Task { await startPersonalGhost(review, captureDevice: .iPhone) } }
+                Button(ATHLTHLocalization.choose(english: "Start on iPhone", norwegian: "Start på iPhone")) { Task { await startPersonalGhost(review, captureDevice: .iPhone) } }
                 if watchConnection.isReady {
-                    Button("Start på Apple Watch") { Task { await startPersonalGhost(review, captureDevice: .appleWatch) } }
+                    Button(ATHLTHLocalization.choose(english: "Start on Apple Watch", norwegian: "Start på Apple Watch")) { Task { await startPersonalGhost(review, captureDevice: .appleWatch) } }
                 }
-                Button("Avbryt", role: .cancel) {}
+                Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt"), role: .cancel) {}
             } message: { review in
                 Text(review.title + " · " + ATHLTHLobbyGoalLine.pace(review.pace) +
-                    ". Ghost er privat fartshjelp. Resultatet registreres fra originaløkten etterpå.")
+                    ATHLTHLocalization.choose(english: ". Ghost is private pacing help. The result is recorded from the original workout afterwards.", norwegian: ". Ghost er privat fartshjelp. Resultatet registreres fra originaløkten etterpå."))
             }
         .onChange(of: session.profile.userID) { _, _ in
             ghostReview = nil; reporting = nil; rows = []; standings = []
@@ -607,16 +608,16 @@ private struct ATHLTHSharedEventProgressView: View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Sluttresultat", systemImage: "flag.checkered").font(ATHLTHTrainDesign.sectionHeading)
             if let winner = ATHLTHSharedScoreComparison.winner(standings, expected: expectedAthletes) {
-                ATHLTHWinnerBadge(name: winner == userID ? "Du" : names[winner] ?? "Utøver")
+                ATHLTHWinnerBadge(name: winner == userID ? ATHLTHLocalization.choose(english: "You", norwegian: "Du") : names[winner] ?? ATHLTHLocalization.choose(english: "Athlete", norwegian: "Utøver"))
             }
             if standings.isEmpty {
-                Text(busy ? "Henter sluttresultatet …" : "Resultatlisten er ikke tilgjengelig ennå.")
+                Text(busy ? ATHLTHLocalization.choose(english: "Loading the final result…", norwegian: "Henter sluttresultatet …") : ATHLTHLocalization.choose(english: "The results list is not available yet.", norwegian: "Resultatlisten er ikke tilgjengelig ennå."))
                     .font(.subheadline)
             }
             ForEach(standings.sorted { ($0.rank ?? Int.max) < ($1.rank ?? Int.max) }) { row in
                 HStack(spacing: 10) {
                     Text(row.rank.map { "\($0)." } ?? "—").monospacedDigit()
-                    Text(row.userID == userID ? "Du" : names[row.userID] ?? "Utøver")
+                    Text(row.userID == userID ? ATHLTHLocalization.choose(english: "You", norwegian: "Du") : names[row.userID] ?? ATHLTHLocalization.choose(english: "Athlete", norwegian: "Utøver"))
                     Spacer(minLength: 4)
                     if let score = row.score, score.isFinite {
                         Text(score.formatted() + " p").monospacedDigit()
@@ -628,7 +629,7 @@ private struct ATHLTHSharedEventProgressView: View {
                 .accessibilityElement(children: .combine)
             }
             if let gap = ATHLTHSharedScoreComparison.gap(standings, userID: userID) {
-                Text(gap == 0 ? "Lik poengsum" : "Poengforskjell: " + gap.formatted())
+                Text(gap == 0 ? ATHLTHLocalization.choose(english: "Equal points", norwegian: "Lik poengsum") : ATHLTHLocalization.choose(english: "Points difference: ", norwegian: "Poengforskjell: ") + gap.formatted())
                     .font(.caption.weight(.medium)).foregroundStyle(ATHLTHTrainDesign.secondary)
             }
             if standings.isEmpty || standings.contains(where: { $0.score == nil }) {
@@ -644,7 +645,7 @@ private struct ATHLTHSharedEventProgressView: View {
             ForEach(Array(Set(rows.map(\.userID))).sorted { $0.uuidString < $1.uuidString }, id: \.self) { athlete in
                 let exercises = rows.filter { $0.userID == athlete }
                 let completed = exercises.filter { ["approved", "auto_approved", "missed"].contains($0.progress) }.count
-                let displayName = athlete == userID ? "Du" : names[athlete] ?? "Utøver"
+                let displayName = athlete == userID ? ATHLTHLocalization.choose(english: "You", norwegian: "Du") : names[athlete] ?? ATHLTHLocalization.choose(english: "Athlete", norwegian: "Utøver")
                 HStack(spacing: 10) {
                     Text(String(displayName.prefix(2)).uppercased())
                         .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTrainDesign.bronze)
@@ -673,20 +674,20 @@ private struct ATHLTHSharedEventProgressView: View {
                     .font(.caption2).foregroundStyle(ATHLTHTrainDesign.secondary)
             }
             if let opens = exercise.opensAt, opens > Date() {
-                Label("Åpner " + opens.formatted(date: .abbreviated, time: .shortened), systemImage: "lock")
+                Label(ATHLTHLocalization.choose(english: "Opens ", norwegian: "Åpner ") + opens.formatted(date: .abbreviated, time: .shortened), systemImage: "lock")
                     .font(.caption)
             } else if exercise.opensAt == nil && tournament.status == "active" {
                 Label("Venter på forrige øvelse", systemImage: "lock").font(.caption)
             }
             if let deadline = exercise.deadlineAt {
-                Label("Frist " + deadline.formatted(date: .abbreviated, time: .shortened), systemImage: "clock")
+                Label(ATHLTHLocalization.choose(english: "Deadline ", norwegian: "Frist ") + deadline.formatted(date: .abbreviated, time: .shortened), systemImage: "clock")
                     .font(.caption)
             }
             ForEach(rows.filter { $0.candidateID == exercise.candidateID }) { result in
                 let manual = manualDistanceReviews.first { $0.candidateID == result.candidateID && $0.athleteID == result.userID }
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
-                        Text(result.userID == userID ? "Du" : names[result.userID] ?? "Utøver")
+                        Text(result.userID == userID ? ATHLTHLocalization.choose(english: "You", norwegian: "Du") : names[result.userID] ?? ATHLTHLocalization.choose(english: "Athlete", norwegian: "Utøver"))
                         Spacer()
                         if result.userID != userID, result.score == nil,
                            ["submitted", "approved", "auto_approved"].contains(result.progress) {
@@ -697,9 +698,9 @@ private struct ATHLTHSharedEventProgressView: View {
                     }.font(.caption)
                     if let manual {
                         VStack(alignment: .leading, spacing: 5) {
-                            Label(manual.indoor ? "Manuell innendørsdistanse" : "Manuell distanse", systemImage: "ruler")
+                            Label(manual.indoor ? ATHLTHLocalization.choose(english: "Manual indoor distance", norwegian: "Manuell innendørsdistanse") : ATHLTHLocalization.choose(english: "Manual distance", norwegian: "Manuell distanse"), systemImage: "ruler")
                                 .font(.caption.weight(.semibold))
-                            Text((manual.meters / 1000).formatted(.number.precision(.fractionLength(0...3))) + " km · \(manual.approvedCount)/\(manual.requiredCount) godkjent")
+                            Text((manual.meters / 1000).formatted(.number.precision(.fractionLength(0...3))) + ATHLTHLocalization.choose(english: " km · \(manual.approvedCount)/\(manual.requiredCount) approved", norwegian: " km · \(manual.approvedCount)/\(manual.requiredCount) godkjent"))
                                 .font(.caption)
                             if manual.hasPhoto {
                                 Button {
@@ -770,7 +771,7 @@ private struct ATHLTHSharedEventProgressView: View {
         func unavailable() -> NSError {
             NSError(domain: "ATHLTH.CompetitionGhost", code: 409,
                 userInfo: [NSLocalizedDescriptionKey:
-                    "Øvelsen er ikke klar til Ghost-start, eller eget måltempo mangler. Du kan fortsatt trene uten Ghost og registrere resultatet."])
+                    ATHLTHLocalization.choose(english: "The exercise is not ready for a Ghost start, or your own target pace is missing. You can still train without Ghost and record the result.", norwegian: "Øvelsen er ikke klar til Ghost-start, eller eget måltempo mangler. Du kan fortsatt trene uten Ghost og registrere resultatet.")])
         }
         guard !ATHLTHDeviceRole.isIPad, session.signedIn, session.profile.userID == userID,
               phone.recordingAccountID == userID, scenePhase == .active else { throw unavailable() }
@@ -814,7 +815,7 @@ private struct ATHLTHSharedEventProgressView: View {
                     guard fresh == reviewed,
                           captureDevice != .appleWatch || watchConnection.isReady else {
                         throw NSError(domain: "ATHLTH.CompetitionGhost", code: 409,
-                            userInfo: [NSLocalizedDescriptionKey: "Øvelsen eller måltempoet har endret seg. Se gjennom på nytt."])
+                            userInfo: [NSLocalizedDescriptionKey: ATHLTHLocalization.choose(english: "The exercise or target pace has changed. Review it again.", norwegian: "Øvelsen eller måltempoet har endret seg. Se gjennom på nytt.")])
                     }
                 })
             errorMessage = nil
@@ -1022,7 +1023,7 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                         .font(.caption).foregroundStyle(.secondary)
                     if venue != .any {
                         Label(venue.title, systemImage: "checkmark.shield")
-                        Text(venue.detail + " Dokumenter treningsmiljøet ved innsending.").font(.caption)
+                        Text(venue.detail + ATHLTHLocalization.choose(english: " Document the training environment when you submit.", norwegian: " Dokumenter treningsmiljøet ved innsending.")).font(.caption)
                     }
                     if !suggestions.isEmpty {
                         Picker("Fra treningshistorikken", selection: Binding(
@@ -1048,13 +1049,13 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                         Picker("Hent fra registrert økt", selection: $source) {
                             Text("Manuelt resultat").tag(UUID?.none)
                             ForEach(eligible) { item in
-                                Text(item.startedAt?.formatted(date: .abbreviated, time: .shortened) ?? "Økt")
+                                Text(item.startedAt?.formatted(date: .abbreviated, time: .shortened) ?? ATHLTHLocalization.choose(english: "Workout", norwegian: "Økt"))
                                     .tag(item.sourceWorkoutID)
                             }
                         }
                     }
                     if source == nil {
-                        TextField(manuallyReportedDistance ? "Distanse i meter" : exercise.unit, text: $score).keyboardType(.decimalPad)
+                        TextField(manuallyReportedDistance ? ATHLTHLocalization.choose(english: "Distance in meters", norwegian: "Distanse i meter") : exercise.unit, text: $score).keyboardType(.decimalPad)
                         if manuallyReportedDistance {
                             Toggle("Gjennomført innendørs / på mølle", isOn: $manualDistanceIndoor)
                                 .disabled(venue == .outdoor || venue == .treadmill || venue == .indoor)
@@ -1068,7 +1069,7 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                             }
                             if distancePhotoAvailable {
                             PhotosPicker(selection: $photoItem, matching: .images) {
-                                Label(photoJPEG == nil ? "Legg til bildebevis (valgfritt)" : "Bytt bildebevis", systemImage: "photo")
+                                Label(photoJPEG == nil ? ATHLTHLocalization.choose(english: "Add photo proof (optional)", norwegian: "Legg til bildebevis (valgfritt)") : ATHLTHLocalization.choose(english: "Change photo proof", norwegian: "Bytt bildebevis"), systemImage: "photo")
                             }
                             if photoLoading { ProgressView("Komprimerer bilde") }
                             if let photoJPEG, let image = UIImage(data: photoJPEG) {
@@ -1100,7 +1101,7 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                                     .font(.subheadline.weight(.semibold))
                                 Text((change > 0 ? "+" : "") + change.formatted(.number.precision(.fractionLength(1))) + " %")
                                     .font(.title2.weight(.semibold).monospacedDigit())
-                                Text("Mot din beste tilsvarende økt de siste 90 dagene før øvelsen åpnet: " +
+                                Text(ATHLTHLocalization.choose(english: "Against your best comparable workout from the 90 days before the exercise opened: ", norwegian: "Mot din beste tilsvarende økt de siste 90 dagene før øvelsen åpnet: ") +
                                      baseline.value.formatted() + " " + exercise.unit)
                                     .font(.caption)
                                 Text("Privat sammenligning – påvirker ikke konkurransens poeng.")
@@ -1112,7 +1113,7 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                     } else {
                         Text("Resultatet beregnes fra originaløkten på serveren.").font(.caption)
                     }
-                    TextField(exercise.activity == "strength" ? "Merknad (valgfritt)" : "Beskriv gjennomføringen", text: $note, axis: .vertical)
+                    TextField(exercise.activity == "strength" ? ATHLTHLocalization.choose(english: "Note (optional)", norwegian: "Merknad (valgfritt)") : ATHLTHLocalization.choose(english: "Describe the completion", norwegian: "Beskriv gjennomføringen"), text: $note, axis: .vertical)
                         .lineLimit(1...4)
                 }
                 if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
@@ -1139,7 +1140,7 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                     (source.map { id in workoutLoadFailed || !eligible.contains { $0.sourceWorkoutID == id } } ?? false))
                 }
             }
-            .navigationTitle("Registrer resultat").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(ATHLTHLocalization.choose(english: "Record result", norwegian: "Registrer resultat")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } } }
             .task {
                 guard ownsReport, exercise.metric == "duration",
@@ -1162,10 +1163,10 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                     let imported = try await item.loadTransferable(type: ATHLTHCompetitionEvidenceImage.self)
                     guard !Task.isCancelled, ownsReport, photoItem == item else { return }
                     photoJPEG = imported?.jpeg
-                    if imported == nil { photoError = "Kunne ikke klargjøre bildet. Prøv et annet bilde." }
+                    if imported == nil { photoError = ATHLTHLocalization.choose(english: "Could not prepare the photo. Try another photo.", norwegian: "Kunne ikke klargjøre bildet. Prøv et annet bilde.") }
                 } catch {
                     guard !Task.isCancelled, ownsReport, photoItem == item else { return }
-                    photoError = "Kunne ikke laste bildet."
+                    photoError = ATHLTHLocalization.choose(english: "Could not load the photo.", norwegian: "Kunne ikke laste bildet.")
                 }
             }
             .task(id: ruleLoadRetry) {
@@ -1178,7 +1179,7 @@ private struct ATHLTHSharedExerciseReportSheet: View {
                 rulesLoaded = candidates != nil
                 if exercise.activity == "strength" && !raceRules.plannedMeasures.isEmpty && libraryExerciseID == nil {
                     rulesLoaded = false
-                    errorMessage = "Kunne ikke hente øvelsesreglene. Lukk og prøv igjen."
+                    errorMessage = ATHLTHLocalization.choose(english: "Could not load the exercise rules. Close and try again.", norwegian: "Kunne ikke hente øvelsesreglene. Lukk og prøv igjen.")
                     return
                 }
                 guard raceRules.resultRule(libraryID: libraryExerciseID, activity: exercise.activity) == .standard else { return }
@@ -1284,20 +1285,20 @@ struct ATHLTHManualStrengthReportFields: View {
     }
     private var weightTitle: String {
         switch rule.loadBasis ?? .totalKilograms {
-        case .kilogramsPerHand: return "Kg per hånd"
-        case .machineStackKilograms: return "Kg på apparatet"
-        default: return "Totalvekt (kg)"
+        case .kilogramsPerHand: return ATHLTHLocalization.choose(english: "Kg per hand", norwegian: "Kg per hånd")
+        case .machineStackKilograms: return ATHLTHLocalization.choose(english: "Kg on the machine", norwegian: "Kg på apparatet")
+        default: return ATHLTHLocalization.choose(english: "Total weight (kg)", norwegian: "Totalvekt (kg)")
         }
     }
 
     var body: some View {
-        Section(rule.libraryName ?? "Styrke") {
+        Section(rule.libraryName ?? ATHLTHLocalization.choose(english: "Strength", norwegian: "Styrke")) {
             Text(rule.manualRuleSummary).font(.subheadline.weight(.medium))
             if let rules = rule.executionRules, !rules.isEmpty { Text(rules).font(.caption) }
             if venue != .any {
                 Label(venue.title, systemImage: "checkmark.shield")
                     .font(.caption).foregroundStyle(.secondary)
-                Text(venue.detail + " Bekreft treningsmiljøet i resultatnotatet.")
+                Text(venue.detail + ATHLTHLocalization.choose(english: " Confirm the training environment in the result note.", norwegian: " Bekreft treningsmiljøet i resultatnotatet."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Label("Manuell registrering · tillitsbasert", systemImage: "info.circle")
@@ -1311,15 +1312,15 @@ struct ATHLTHManualStrengthReportFields: View {
                     TextField("Repetisjoner", text: $input.reps).keyboardType(.numberPad)
                     if rule.measure.needsReps {
                         Text(rule.measure == .fastestReps
-                            ? "Registrer nøyaktig \(rule.repetitions) repetisjoner."
-                            : "Minst \(rule.repetitions) repetisjoner.")
+                            ? ATHLTHLocalization.choose(english: "Record exactly \(rule.repetitions) repetitions.", norwegian: "Registrer nøyaktig \(rule.repetitions) repetisjoner.")
+                            : ATHLTHLocalization.choose(english: "At least \(rule.repetitions) repetitions.", norwegian: "Minst \(rule.repetitions) repetisjoner."))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 if needsWeight && rule.measure != .volume {
                     TextField(weightTitle, text: $input.weight).keyboardType(.decimalPad)
                     if rule.acceptsFixedLoad && rule.effectiveLoadMode == .shared {
-                        Text("Avtalt belastning: \(rule.kilograms.formatted()) kg. Registrer faktisk brukt vekt.")
+                        Text(ATHLTHLocalization.choose(english: "Agreed load: \(rule.kilograms.formatted()) kg. Record the weight you actually used.", norwegian: "Avtalt belastning: \(rule.kilograms.formatted()) kg. Registrer faktisk brukt vekt."))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -1331,10 +1332,10 @@ struct ATHLTHManualStrengthReportFields: View {
                                 let limit = rule.measure == .repsInTime ? Double(rule.durationSeconds) : Double.infinity
                                 VStack(alignment: .leading) {
                                     HStack {
-                                        Text(min(elapsed, limit).formatted(.number.precision(.fractionLength(1))) + " sek")
+                                        Text(min(elapsed, limit).formatted(.number.precision(.fractionLength(1))) + ATHLTHLocalization.choose(english: " sec", norwegian: " sek"))
                                             .font(.title3.monospacedDigit().weight(.semibold))
                                         Spacer()
-                                        Button(elapsed >= limit ? "Bruk tiden" : "Stopp") {
+                                        Button(elapsed >= limit ? ATHLTHLocalization.choose(english: "Use the time", norwegian: "Bruk tiden") : ATHLTHLocalization.choose(english: "Stop", norwegian: "Stopp")) {
                                             input.seconds = String((min(elapsed, limit) * 10).rounded(.down) / 10)
                                             input.timerStartedAt = nil
                                         }.buttonStyle(.borderless)
@@ -1355,7 +1356,7 @@ struct ATHLTHManualStrengthReportFields: View {
                     TextField("Tid (sek)", text: $input.seconds).keyboardType(.decimalPad)
                         .disabled(input.timerStartedAt != nil)
                     if rule.measure == .repsInTime {
-                        Text("Maksimalt \(rule.durationSeconds) sekunder.")
+                        Text(ATHLTHLocalization.choose(english: "At most \(rule.durationSeconds) seconds.", norwegian: "Maksimalt \(rule.durationSeconds) sekunder."))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -1391,7 +1392,7 @@ struct ATHLTHManualStrengthReportFields: View {
                     }
                 }
             } header: {
-                Text("Forsøk " + String((inputs.firstIndex(where: { $0.id == input.id }) ?? 0) + 1))
+                Text(ATHLTHLocalization.choose(english: "Attempt ", norwegian: "Forsøk ") + String((inputs.firstIndex(where: { $0.id == input.id }) ?? 0) + 1))
             }
         }
         if inputs.count < rule.attempts {

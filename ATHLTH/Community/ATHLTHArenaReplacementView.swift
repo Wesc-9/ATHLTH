@@ -49,7 +49,7 @@ struct ATHLTHArenaReplacementSection: View {
                         ))
                         .foregroundStyle(.gray)
                         Spacer()
-                        Text("\(member.points.formatted()) p")
+                        Text(ATHLTHLocalization.choose(english: "\(member.points.formatted()) pts", norwegian: "\(member.points.formatted()) p"))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.gray)
                     }

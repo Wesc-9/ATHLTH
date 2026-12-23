@@ -94,8 +94,8 @@ struct ATHLTHTournamentPublicDirectoryView: View {
                                 Text(competition.title)
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(ATHLTHArenaV3Style.ink)
-                                Text("\(competition.participantCount) deltakere · " +
-                                     (competition.status == "completed" ? "Fullført" : "Pågår"))
+                                Text(ATHLTHLocalization.choose(english: "\(competition.participantCount) participants · ", norwegian: "\(competition.participantCount) deltakere · ") +
+                                     (competition.status == "completed" ? ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført") : ATHLTHLocalization.choose(english: "In progress", norwegian: "Pågår")))
                                     .font(.caption)
                                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
                             }
@@ -113,7 +113,7 @@ struct ATHLTHTournamentPublicDirectoryView: View {
             .padding(18)
         }
         .background(ATHLTHArenaV3Style.cream.ignoresSafeArea())
-        .navigationTitle("Utforsk")
+        .navigationTitle(ATHLTHLocalization.choose(english: "Explore", norwegian: "Utforsk"))
         .navigationBarTitleDisplayMode(.inline)
         .task { await refresh() }
         .refreshable { await refresh() }
@@ -189,8 +189,8 @@ struct ATHLTHTournamentSpectatorDetailView: View {
                     ForEach(results.matches) { match in
                         HStack(spacing: 12) {
                             VStack(alignment: .leading,spacing: 5) {
-                                Text("Runde \(match.round)" +
-                                     (match.group.map { " · Gruppe \($0 + 1)" } ?? ""))
+                                Text(ATHLTHLocalization.choose(english: "Round \(match.round)", norwegian: "Runde \(match.round)") +
+                                     (match.group.map { ATHLTHLocalization.choose(english: " · Group \($0 + 1)", norwegian: " · Gruppe \($0 + 1)") } ?? ""))
                                     .font(.caption)
                                     .foregroundStyle(ATHLTHArenaV3Style.gold)
                                 Text(match.home + " vs " + match.away)
@@ -219,7 +219,7 @@ struct ATHLTHTournamentSpectatorDetailView: View {
             .padding(18)
         }
         .background(ATHLTHArenaV3Style.cream.ignoresSafeArea())
-        .navigationTitle("Resultater")
+        .navigationTitle(ATHLTHLocalization.choose(english: "Results", norwegian: "Resultater"))
         .navigationBarTitleDisplayMode(.inline)
         .task(id: id) { await refresh() }
         .refreshable { await refresh() }

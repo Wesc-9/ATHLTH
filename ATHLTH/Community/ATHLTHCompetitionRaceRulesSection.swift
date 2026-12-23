@@ -118,7 +118,7 @@ struct ATHLTHCompetitionRaceRulesSection: View {
             if settings.race.discipline == .duration ||
                (settings.race.discipline == .sprint &&
                 settings.race.sprintTarget == .duration) {
-                Stepper("Tid: \(settings.race.targetDurationSeconds) sekunder",
+                Stepper(ATHLTHLocalization.choose(english: "Time: \(settings.race.targetDurationSeconds) seconds", norwegian: "Tid: \(settings.race.targetDurationSeconds) sekunder"),
                         value: race.targetDurationSeconds, in: 10...86_400,
                         step: settings.race.targetDurationSeconds < 180 ? 10 : 60)
                     .font(.subheadline)
@@ -130,7 +130,7 @@ struct ATHLTHCompetitionRaceRulesSection: View {
                     showingSavedRoutes = true
                 } label: {
                     Label(settings.race.routeName.isEmpty
-                          ? "Velg lagret rute"
+                          ? ATHLTHLocalization.choose(english: "Choose saved route", norwegian: "Velg lagret rute")
                           : settings.race.routeName,
                           systemImage: "point.topleft.down.curvedto.point.bottomright.up")
                         .foregroundStyle(ATHLTHArenaV3Style.gold)
@@ -150,7 +150,7 @@ struct ATHLTHCompetitionRaceRulesSection: View {
             }
 
             if settings.race.discipline == .laps {
-                Stepper("Antall runder: \(settings.race.lapCount)",
+                Stepper(ATHLTHLocalization.choose(english: "Number of laps: \(settings.race.lapCount)", norwegian: "Antall runder: \(settings.race.lapCount)"),
                         value: race.lapCount, in: 1...500)
                     .font(.subheadline)
                 TextField("Beskriv felles løype, f.eks. rundt bygget",
@@ -169,8 +169,8 @@ struct ATHLTHCompetitionRaceRulesSection: View {
                         showingLapPoint = true
                     } label: {
                         Label(settings.race.lapCourseLatitude == nil
-                              ? "Velg felles rundepassasje på kart"
-                              : "Felles rundepassasje er valgt",
+                              ? ATHLTHLocalization.choose(english: "Choose a shared lap checkpoint on the map", norwegian: "Velg felles rundepassasje på kart")
+                              : ATHLTHLocalization.choose(english: "Shared lap checkpoint is selected", norwegian: "Felles rundepassasje er valgt"),
                               systemImage: "mappin.and.ellipse")
                             .foregroundStyle(ATHLTHArenaV3Style.gold)
                     }
@@ -185,7 +185,7 @@ struct ATHLTHCompetitionRaceRulesSection: View {
             }
 
             if settings.race.discipline == .sprint {
-                Stepper("Nedtelling før start: \(settings.race.countdownSeconds) sek",
+                Stepper(ATHLTHLocalization.choose(english: "Countdown before start: \(settings.race.countdownSeconds) sec", norwegian: "Nedtelling før start: \(settings.race.countdownSeconds) sek"),
                         value: race.countdownSeconds, in: 5...30, step: 5)
                     .font(.subheadline)
                 Label("Et gyldig starttidspunkt må komme fra konkurransen. Start før startsignalet skal ikke gi et gyldig resultat.",
@@ -233,7 +233,7 @@ struct ATHLTHCompetitionRaceRulesSection: View {
         .background(ATHLTHArenaV3Style.panel())
         .fullScreenCover(isPresented: $showingSavedRoutes) {
             NavigationStack {
-                SavedRoutesView(selectionTitle: "Konkurranserute") { route in
+                SavedRoutesView(selectionTitle: ATHLTHLocalization.choose(english: "Competition route", norwegian: "Konkurranserute")) { route in
                     settings.race.routeID = route.id
                     settings.race.routeName = String(route.title.prefix(120))
                     showingSavedRoutes = false

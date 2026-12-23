@@ -15,11 +15,11 @@ struct ATHLTHTournamentSingleEventResult: Decodable, Identifiable {
 
     var statusLabel: String {
         switch progress {
-        case "finished": return "Ferdig"
-        case "awaiting_review": return "Gjennomført · avventer godkjenning"
-        case "rejected": return "Må levere nytt resultat"
-        case "not_ready": return "Ikke klar"
-        default: return "Venter på start"
+        case "finished": return ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig")
+        case "awaiting_review": return ATHLTHLocalization.choose(english: "Completed · awaiting approval", norwegian: "Gjennomført · avventer godkjenning")
+        case "rejected": return ATHLTHLocalization.choose(english: "Must submit a new result", norwegian: "Må levere nytt resultat")
+        case "not_ready": return ATHLTHLocalization.choose(english: "Not ready", norwegian: "Ikke klar")
+        default: return ATHLTHLocalization.choose(english: "Waiting for the start", norwegian: "Venter på start")
         }
     }
 }
@@ -166,24 +166,24 @@ struct ATHLTHSharedEventExerciseRow: Decodable, Identifiable {
     }
     var instruction: String {
         switch metric {
-        case "distance": "Lavest tid vinner · " + (targetValue.map { $0.formatted() + " m" } ?? "avtalt distanse")
-        case "duration": "Lengst distanse vinner · " + (targetValue.map { $0.formatted() + " sek" } ?? "avtalt tid")
-        case "time": "Lengst tid vinner"
-        case "fastest_time": "Kortest tid vinner"
-        case "kilograms": "Høyeste vekt vinner"
-        case "volume": "Høyest treningsvolum vinner"
-        case "ratio": "Høyest relativ styrke vinner"
-        default: "Flest repetisjoner vinner"
+        case "distance": ATHLTHLocalization.choose(english: "Lowest time wins · ", norwegian: "Lavest tid vinner · ") + (targetValue.map { $0.formatted() + " m" } ?? ATHLTHLocalization.choose(english: "agreed distance", norwegian: "avtalt distanse"))
+        case "duration": ATHLTHLocalization.choose(english: "Longest distance wins · ", norwegian: "Lengst distanse vinner · ") + (targetValue.map { $0.formatted() + ATHLTHLocalization.choose(english: " sec", norwegian: " sek") } ?? ATHLTHLocalization.choose(english: "agreed time", norwegian: "avtalt tid"))
+        case "time": ATHLTHLocalization.choose(english: "Longest time wins", norwegian: "Lengst tid vinner")
+        case "fastest_time": ATHLTHLocalization.choose(english: "Shortest time wins", norwegian: "Kortest tid vinner")
+        case "kilograms": ATHLTHLocalization.choose(english: "Highest weight wins", norwegian: "Høyeste vekt vinner")
+        case "volume": ATHLTHLocalization.choose(english: "Highest training volume wins", norwegian: "Høyest treningsvolum vinner")
+        case "ratio": ATHLTHLocalization.choose(english: "Highest relative strength wins", norwegian: "Høyest relativ styrke vinner")
+        default: ATHLTHLocalization.choose(english: "Most repetitions wins", norwegian: "Flest repetisjoner vinner")
         }
     }
     var stateLabel: String {
         switch progress {
-        case "submitted": "Til godkjenning"
-        case "approved": "Godkjent"
-        case "auto_approved": "Godkjent etter svarfrist"
-        case "rejected": "Må leveres på nytt"
-        case "missed": "0 poeng · frist utløpt"
-        default: "Ikke gjennomført"
+        case "submitted": ATHLTHLocalization.choose(english: "To approve", norwegian: "Til godkjenning")
+        case "approved": ATHLTHLocalization.choose(english: "Approved", norwegian: "Godkjent")
+        case "auto_approved": ATHLTHLocalization.choose(english: "Approved after the reply deadline", norwegian: "Godkjent etter svarfrist")
+        case "rejected": ATHLTHLocalization.choose(english: "Must be submitted again", norwegian: "Må leveres på nytt")
+        case "missed": ATHLTHLocalization.choose(english: "0 points · deadline passed", norwegian: "0 poeng · frist utløpt")
+        default: ATHLTHLocalization.choose(english: "Not completed", norwegian: "Ikke gjennomført")
         }
     }
     /// Calculated only from official, accepted running results. The input
@@ -334,7 +334,7 @@ extension ATHLTHTournamentSingleEventCloud {
         }
         if photo != nil, !(await manualDistancePhotoAvailable()) {
             throw NSError(domain: "ATHLTHCompetition", code: 7,
-                userInfo: [NSLocalizedDescriptionKey: "Bildebevis er ikke tilgjengelig for godkjenning ennå."])
+                userInfo: [NSLocalizedDescriptionKey: ATHLTHLocalization.choose(english: "Photo proof is not available for approval yet.", norwegian: "Bildebevis er ikke tilgjengelig for godkjenning ennå.")])
         }
         // Do not retry with the legacy result endpoint. A missing server
         // capability must never result in automatic approval of a correction.

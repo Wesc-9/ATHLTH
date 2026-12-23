@@ -10,16 +10,16 @@ enum ATHLTHTournamentFormat: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .league: return "Liga"
-        case .groups: return "Gruppeliga"
+        case .league: return ATHLTHLocalization.choose(english: "League", norwegian: "Liga")
+        case .groups: return ATHLTHLocalization.choose(english: "Group league", norwegian: "Gruppeliga")
         case .cup: return "Cup"
         }
     }
     var subtitle: String {
         switch self {
-        case .league: return "Én tabell, alle møter alle"
-        case .groups: return "Små grupper med egen tabell"
-        case .cup: return "Én mot én, utslag til én vinner står igjen"
+        case .league: return ATHLTHLocalization.choose(english: "One table, everyone meets everyone", norwegian: "Én tabell, alle møter alle")
+        case .groups: return ATHLTHLocalization.choose(english: "Small groups with their own table", norwegian: "Små grupper med egen tabell")
+        case .cup: return ATHLTHLocalization.choose(english: "One against one, knockout until a single winner remains", norwegian: "Én mot én, utslag til én vinner står igjen")
         }
     }
     var symbol: String {
@@ -42,12 +42,12 @@ enum ATHLTHTournamentActivity: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .running: return "Løping"
-        case .strength: return "Styrke"
-        case .cycling: return "Sykling"
-        case .walking: return "Gange"
-        case .swimming: return "Svømming"
-        case .hiking: return "Tur"
+        case .running: return ATHLTHLocalization.choose(english: "Running", norwegian: "Løping")
+        case .strength: return ATHLTHLocalization.choose(english: "Strength", norwegian: "Styrke")
+        case .cycling: return ATHLTHLocalization.choose(english: "Cycling", norwegian: "Sykling")
+        case .walking: return ATHLTHLocalization.choose(english: "Walking", norwegian: "Gange")
+        case .swimming: return ATHLTHLocalization.choose(english: "Swimming", norwegian: "Svømming")
+        case .hiking: return ATHLTHLocalization.choose(english: "Hiking", norwegian: "Tur")
         }
     }
     var symbol: String {
@@ -65,10 +65,10 @@ enum ATHLTHTournamentActivity: String, Codable, CaseIterable, Identifiable {
 enum ATHLTHTournamentRulesAuthority: String, Codable, CaseIterable, Identifiable {
     case owner, group
     var id: String { rawValue }
-    var title: String { self == .owner ? "Arrangøren bestemmer" : "Hele gruppen bestemmer" }
+    var title: String { self == .owner ? ATHLTHLocalization.choose(english: "The organizer decides", norwegian: "Arrangøren bestemmer") : ATHLTHLocalization.choose(english: "The whole group decides", norwegian: "Hele gruppen bestemmer") }
     var subtitle: String {
-        self == .owner ? "Reglene er fastsatt ved invitasjon." :
-          "Alle kan foreslå og stemme. Flertallet bestemmer før start."
+        self == .owner ? ATHLTHLocalization.choose(english: "The rules are set when you are invited.", norwegian: "Reglene er fastsatt ved invitasjon.") :
+          ATHLTHLocalization.choose(english: "Everyone can suggest and vote. The majority decides before the start.", norwegian: "Alle kan foreslå og stemme. Flertallet bestemmer før start.")
     }
 }
 
@@ -77,12 +77,12 @@ enum ATHLTHTournamentCadence {
     static let options = Array(1...28)
     static func title(for days: Int) -> String {
         switch days {
-        case 1: return "Hver dag"
-        case 2: return "Annenhver dag"
-        case 7: return "Hver uke"
-        case 14: return "Annenhver uke"
-        case 28: return "Hver fjerde uke"
-        default: return "Hver \(days). dag"
+        case 1: return ATHLTHLocalization.choose(english: "Every day", norwegian: "Hver dag")
+        case 2: return ATHLTHLocalization.choose(english: "Every other day", norwegian: "Annenhver dag")
+        case 7: return ATHLTHLocalization.choose(english: "Every week", norwegian: "Hver uke")
+        case 14: return ATHLTHLocalization.choose(english: "Every other week", norwegian: "Annenhver uke")
+        case 28: return ATHLTHLocalization.choose(english: "Every four weeks", norwegian: "Hver fjerde uke")
+        default: return ATHLTHLocalization.choose(english: "Every \(days) days", norwegian: "Hver \(days). dag")
         }
     }
     static let completionHours = [
@@ -91,9 +91,9 @@ enum ATHLTHTournamentCadence {
     static func window(_ hours: Int) -> String {
         if hours >= 24 && hours.isMultiple(of: 24) {
             let days = hours / 24
-            return days == 1 ? "24 timer" : "\(days) dager"
+            return days == 1 ? ATHLTHLocalization.choose(english: "24 hours", norwegian: "24 timer") : ATHLTHLocalization.choose(english: "\(days) days", norwegian: "\(days) dager")
         }
-        return "\(hours) timer"
+        return ATHLTHLocalization.choose(english: "\(hours) hours", norwegian: "\(hours) timer")
     }
 }
 
@@ -102,16 +102,16 @@ enum ATHLTHTournamentRotationMode: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .all: return "Samme øvelser hver runde"
-        case .sequence: return "Én ny øvelse per runde"
-        case .shuffle: return "Tilfeldig uten gjentakelser"
+        case .all: return ATHLTHLocalization.choose(english: "Same exercises every round", norwegian: "Samme øvelser hver runde")
+        case .sequence: return ATHLTHLocalization.choose(english: "One new exercise per round", norwegian: "Én ny øvelse per runde")
+        case .shuffle: return ATHLTHLocalization.choose(english: "Random without repeats", norwegian: "Tilfeldig uten gjentakelser")
         }
     }
     var detail: String {
         switch self {
-        case .all: return "Alle godkjente øvelser inngår i hver runde."
-        case .sequence: return "Neste øvelse følger den fastsatte listen."
-        case .shuffle: return "Trekningen lagres. En øvelse gjentas først når alle har vært brukt."
+        case .all: return ATHLTHLocalization.choose(english: "All approved exercises are included in every round.", norwegian: "Alle godkjente øvelser inngår i hver runde.")
+        case .sequence: return ATHLTHLocalization.choose(english: "The next exercise follows the fixed list.", norwegian: "Neste øvelse følger den fastsatte listen.")
+        case .shuffle: return ATHLTHLocalization.choose(english: "The draw is saved. An exercise is only repeated once all have been used.", norwegian: "Trekningen lagres. En øvelse gjentas først når alle har vært brukt.")
         }
     }
 }
@@ -120,8 +120,8 @@ enum ATHLTHTournamentProofMode: String, Codable, CaseIterable, Identifiable {
     case opponent, verified
     var id: String { rawValue }
     var title: String {
-        self == .opponent ? "Motstanderen godkjenner" :
-          "Verifisert treningsøkt"
+        self == .opponent ? ATHLTHLocalization.choose(english: "The opponent approves", norwegian: "Motstanderen godkjenner") :
+          ATHLTHLocalization.choose(english: "Verified workout", norwegian: "Verifisert treningsøkt")
     }
 }
 
@@ -130,16 +130,16 @@ enum ATHLTHTournamentExerciseMode: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .owner: return "Arrangøren velger"
-        case .open: return "Alle kan legge til"
-        case .vote: return "Forslag og avstemning"
+        case .owner: return ATHLTHLocalization.choose(english: "The organizer chooses", norwegian: "Arrangøren velger")
+        case .open: return ATHLTHLocalization.choose(english: "Everyone can add", norwegian: "Alle kan legge til")
+        case .vote: return ATHLTHLocalization.choose(english: "Suggestions and voting", norwegian: "Forslag og avstemning")
         }
     }
     var detail: String {
         switch self {
-        case .owner: return "Arrangøren setter opp alle øvelsene."
-        case .open: return "Deltakerne fyller opp et felles øvelsesprogram."
-        case .vote: return "Alle foreslår. Hver får like mange stemmer som øvelser som velges."
+        case .owner: return ATHLTHLocalization.choose(english: "The organizer sets up all the exercises.", norwegian: "Arrangøren setter opp alle øvelsene.")
+        case .open: return ATHLTHLocalization.choose(english: "The participants fill a shared exercise program.", norwegian: "Deltakerne fyller opp et felles øvelsesprogram.")
+        case .vote: return ATHLTHLocalization.choose(english: "Everyone suggests. Each person gets as many votes as there are exercises to choose.", norwegian: "Alle foreslår. Hver får like mange stemmer som øvelser som velges.")
         }
     }
     var symbol: String {
@@ -427,7 +427,7 @@ enum ATHLTHTournamentStructure {
             if match < byes {
                 // Spread byes across separate matches. Two byes must never
                 // face each other while real contestants are paired elsewhere.
-                matchups.append((first, "Frirunde"))
+                matchups.append((first, ATHLTHLocalization.choose(english: "Bye", norwegian: "Frirunde")))
             } else {
                 let second = athletes[next].username
                 next += 1
@@ -460,9 +460,9 @@ enum ATHLTHArenaV3Filter: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .active: return "Pågående"
-        case .invitations: return "Invitasjoner"
-        case .finished: return "Fullført"
+        case .active: return ATHLTHLocalization.choose(english: "In progress", norwegian: "Pågående")
+        case .invitations: return ATHLTHLocalization.choose(english: "Invitations", norwegian: "Invitasjoner")
+        case .finished: return ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført")
         }
     }
 }
@@ -707,12 +707,12 @@ struct ATHLTHArenaV3HomeView: View {
                     competitionRow(
                         title: tournament.title,
                         caption: tournament.displayFormatTitle +
-                            (tournament.clubID == nil ? "" : " · Klubb"),
+                            (tournament.clubID == nil ? "" : ATHLTHLocalization.choose(english: " · Club", norwegian: " · Klubb")),
                         status: pendingTournamentIDs.contains(tournament.id)
-                            ? "Svar på invitasjon" :
-                            tournament.status == "completed" ? "Fullført" :
-                            tournament.status == "cancelled" ? "Avlyst" :
-                            tournament.status == "inviting" ? "Invitert" : "Pågår",
+                            ? ATHLTHLocalization.choose(english: "Reply to invitation", norwegian: "Svar på invitasjon") :
+                            tournament.status == "completed" ? ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført") :
+                            tournament.status == "cancelled" ? ATHLTHLocalization.choose(english: "Called off", norwegian: "Avlyst") :
+                            tournament.status == "inviting" ? ATHLTHLocalization.choose(english: "Invited", norwegian: "Invitert") : ATHLTHLocalization.choose(english: "In progress", norwegian: "Pågår"),
                         symbol: tournament.displayFormatSymbol
                     )
                 }
@@ -724,8 +724,8 @@ struct ATHLTHArenaV3HomeView: View {
                 } label: {
                     competitionRow(
                         title: challenge.title,
-                        caption: "Duell · \(challenge.sport.title)",
-                        status: challenge.status == .completed ? "Fullført" : "Utfordring",
+                        caption: ATHLTHLocalization.choose(english: "Duel · \(challenge.sport.title)", norwegian: "Duell · \(challenge.sport.title)"),
+                        status: challenge.status == .completed ? ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført") : ATHLTHLocalization.choose(english: "Challenge", norwegian: "Utfordring"),
                         symbol: "flag.checkered"
                     )
                 }
@@ -737,8 +737,8 @@ struct ATHLTHArenaV3HomeView: View {
                 } label: {
                     competitionRow(
                         title: item.title,
-                        caption: item.clubID == nil ? "Arena-serie" : "Klubbkonkurranse",
-                        status: item.status == "completed" ? "Fullført" : "Pågår",
+                        caption: item.clubID == nil ? ATHLTHLocalization.choose(english: "Arena series", norwegian: "Arena-serie") : ATHLTHLocalization.choose(english: "Club competition", norwegian: "Klubbkonkurranse"),
+                        status: item.status == "completed" ? ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført") : ATHLTHLocalization.choose(english: "In progress", norwegian: "Pågår"),
                         symbol: "person.3.sequence"
                     )
                 }
@@ -766,8 +766,8 @@ struct ATHLTHArenaV3HomeView: View {
                     } label: {
                         competitionRow(
                             title: draft.title,
-                            caption: "Tidligere Arena-oppsett",
-                            status: "Utkast",
+                            caption: ATHLTHLocalization.choose(english: "Earlier Arena setup", norwegian: "Tidligere Arena-oppsett"),
+                            status: ATHLTHLocalization.choose(english: "Draft", norwegian: "Utkast"),
                             symbol: "square.stack"
                         )
                     }
@@ -788,8 +788,8 @@ struct ATHLTHArenaV3HomeView: View {
                     } label: {
                         competitionRow(
                             title: draft.title,
-                            caption: (draft.singleEventMode ? "Enkeltkonkurranse" : draft.format.title) + (draft.clubID == nil ? "" : " · Klubb"),
-                            status: "Utkast",
+                            caption: (draft.singleEventMode ? ATHLTHLocalization.choose(english: "Single competition", norwegian: "Enkeltkonkurranse") : draft.format.title) + (draft.clubID == nil ? "" : ATHLTHLocalization.choose(english: " · Club", norwegian: " · Klubb")),
+                            status: ATHLTHLocalization.choose(english: "Draft", norwegian: "Utkast"),
                             symbol: (draft.singleEventMode ? "flag.checkered" : draft.format.symbol)
                         )
                     }
@@ -839,7 +839,7 @@ struct ATHLTHArenaV3HomeView: View {
         let outgoing = visibleOfficialTournaments.filter { !pendingTournamentIDs.contains($0.id) }
         return VStack(alignment: .leading, spacing: 11) {
             if !incoming.isEmpty || !receivedChallenges.isEmpty {
-                invitationHeading("Mottatt", count: incoming.count + receivedChallenges.count)
+                invitationHeading(ATHLTHLocalization.choose(english: "Received", norwegian: "Mottatt"), count: incoming.count + receivedChallenges.count)
                 ForEach(incoming.sorted { $0.createdAt > $1.createdAt }) { tournament in
                     NavigationLink {
                         AnyView(ATHLTHTournamentLiveDetailView(tournament: tournament))
@@ -850,13 +850,13 @@ struct ATHLTHArenaV3HomeView: View {
                 }
                 ForEach(receivedChallenges) { challenge in
                     NavigationLink { AnyView(ChallengeDetailView(challengeID: challenge.id)) } label: {
-                        invitationCard(title: challenge.title, detail: "Duell · " + challenge.sport.title,
+                        invitationCard(title: challenge.title, detail: ATHLTHLocalization.choose(english: "Duel · ", norwegian: "Duell · ") + challenge.sport.title,
                                        symbol: "flag.checkered", incoming: true)
                     }.buttonStyle(.plain)
                 }
             }
             if !outgoing.isEmpty || !sentChallenges.isEmpty {
-                invitationHeading("Sendt", count: outgoing.count + sentChallenges.count)
+                invitationHeading(ATHLTHLocalization.choose(english: "Sent", norwegian: "Sendt"), count: outgoing.count + sentChallenges.count)
                 ForEach(outgoing.sorted { $0.createdAt > $1.createdAt }) { tournament in
                     NavigationLink { AnyView(ATHLTHTournamentLiveDetailView(tournament: tournament)) } label: {
                         invitationCard(title: tournament.title, detail: tournament.displayFormatTitle,
@@ -865,7 +865,7 @@ struct ATHLTHArenaV3HomeView: View {
                 }
                 ForEach(sentChallenges) { challenge in
                     NavigationLink { AnyView(ChallengeDetailView(challengeID: challenge.id)) } label: {
-                        invitationCard(title: challenge.title, detail: "Duell · " + challenge.sport.title,
+                        invitationCard(title: challenge.title, detail: ATHLTHLocalization.choose(english: "Duel · ", norwegian: "Duell · ") + challenge.sport.title,
                                        symbol: "paperplane", incoming: false)
                     }.buttonStyle(.plain)
                 }
@@ -893,7 +893,7 @@ struct ATHLTHArenaV3HomeView: View {
                         .foregroundStyle(ATHLTHArenaV3Style.ink)
                     Text(detail).font(.subheadline)
                         .foregroundStyle(ATHLTHArenaV3Style.secondary)
-                    Label(incoming ? "Svar kreves" : "Venter på svar",
+                    Label(incoming ? ATHLTHLocalization.choose(english: "Reply needed", norwegian: "Svar kreves") : ATHLTHLocalization.choose(english: "Awaiting reply", norwegian: "Venter på svar"),
                           systemImage: incoming ? "exclamationmark.circle" : "clock")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(incoming ? Color.red : ATHLTHArenaV3Style.secondary)
@@ -1000,9 +1000,9 @@ struct ATHLTHArenaV3HomeView: View {
                     .font(.subheadline).multilineTextAlignment(.center)
             } else {
                 Text(selectedFilter == .active
-                     ? "Ingen konkurranser her ennå" :
+                     ? ATHLTHLocalization.choose(english: "No competitions here yet", norwegian: "Ingen konkurranser her ennå") :
                         selectedFilter == .invitations
-                     ? "Ingen invitasjoner som venter" : "Ingen avsluttede konkurranser")
+                     ? ATHLTHLocalization.choose(english: "No pending invitations", norwegian: "Ingen invitasjoner som venter") : ATHLTHLocalization.choose(english: "No finished competitions", norwegian: "Ingen avsluttede konkurranser"))
                     .font(.subheadline)
             }
         }
@@ -1106,7 +1106,7 @@ struct ATHLTHArenaV3HomeView: View {
             }
         } catch {
             guard session.signedIn, session.profile.userID == owner else { return }
-            tournamentError = "Turneringer kunne ikke oppdateres: " +
+            tournamentError = ATHLTHLocalization.choose(english: "Tournaments could not be refreshed: ", norwegian: "Turneringer kunne ikke oppdateres: ") +
                 error.localizedDescription
         }
         do {
@@ -1307,8 +1307,8 @@ struct ATHLTHArenaClubTournamentSection: View {
                     competitionRow(
                         title: tournament.title,
                         info: tournament.displayFormatTitle + " · " +
-                            (tournament.status == "completed" ? "Fullført" :
-                             tournament.status == "active" ? "Pågår" : "Invitasjoner"),
+                            (tournament.status == "completed" ? ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført") :
+                             tournament.status == "active" ? ATHLTHLocalization.choose(english: "In progress", norwegian: "Pågår") : ATHLTHLocalization.choose(english: "Invitations", norwegian: "Invitasjoner")),
                         symbol: tournament.displayFormatSymbol
                     )
                 }
@@ -1320,7 +1320,7 @@ struct ATHLTHArenaClubTournamentSection: View {
                 } label: {
                     competitionRow(
                         title: series.title,
-                        info: series.status == "completed" ? "Fullført" : "Pågår",
+                        info: series.status == "completed" ? ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført") : ATHLTHLocalization.choose(english: "In progress", norwegian: "Pågår"),
                         symbol: "trophy"
                     )
                 }
@@ -1345,7 +1345,7 @@ struct ATHLTHArenaClubTournamentSection: View {
                     let season = seasons.first { $0.id == draft.seasonID }
                     competitionRow(
                         title: draft.title,
-                        info: (season?.title ?? "Uten sesong") + " · Utkast",
+                        info: (season?.title ?? ATHLTHLocalization.choose(english: "No season", norwegian: "Uten sesong")) + ATHLTHLocalization.choose(english: " · Draft", norwegian: " · Utkast"),
                         symbol: (draft.singleEventMode ? "flag.checkered" : draft.format.symbol)
                     )
                 }
@@ -1424,7 +1424,7 @@ struct ATHLTHArenaClubTournamentSection: View {
             officialTournaments = allTournaments.filter { $0.clubID == clubID }
             loadError = nil
         } catch {
-            loadError = "Kunne ikke laste alle klubbens sesonger og konkurranser."
+            loadError = ATHLTHLocalization.choose(english: "Could not load all of the club's seasons and competitions.", norwegian: "Kunne ikke laste alle klubbens sesonger og konkurranser.")
         }
     }
 }
