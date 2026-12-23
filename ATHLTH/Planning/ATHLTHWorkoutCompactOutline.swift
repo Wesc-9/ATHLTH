@@ -588,7 +588,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                             if !subtitle.isEmpty {
                                 Text(subtitle)
                                     .italic(changed)
-                                    .font(.caption)
+                                    .font(.caption2.weight(.medium))
                                     .foregroundStyle(muted)
                                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : (kind == nil ? 2 : 1))
                                     .minimumScaleFactor(0.85)
