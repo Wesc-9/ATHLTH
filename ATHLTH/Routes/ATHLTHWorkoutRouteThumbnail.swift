@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// Cached 88-point bitmap of the actual route geometry. No interactive Map,
-/// tile loading, animations or recurring GPS rendering in workout rows.
+/// Cached 88-point map image with the actual route drawn on top. The plain
+/// route line is shown at once and stays when no map can be loaded.
 struct ATHLTHWorkoutRouteThumbnail: View {
     @EnvironmentObject private var session: AppSessionStore
     let route: TrainingRoute
@@ -29,8 +29,21 @@ struct ATHLTHWorkoutRouteThumbnail: View {
         .accessibilityHidden(true)
         .task(id: requestID) {
             guard !Task.isCancelled else { return }
+            let mapID = requestID + "|workout-map"
+            if let cached = RouteMapSnapshotCache.cachedImage(requestID: mapID) {
+                image = cached
+                loadedID = requestID
+                return
+            }
             image = RouteMapSnapshotCache.workoutTraceImage(for: route, requestID: requestID)
             loadedID = requestID
+            guard ATHLTHNetworkAvailability.permitsNetworkAttempt else { return }
+            let map = await RouteMapSnapshotCache.image(
+                for: route, size: CGSize(width: 88, height: 88),
+                requestID: mapID, compact: true
+            )
+            guard !Task.isCancelled, let map else { return }
+            image = map
         }
     }
 }

@@ -190,7 +190,8 @@ enum RouteMapSnapshotCache {
         images.object(forKey: requestID as NSString)
     }
 
-    /// Small static raster for the workout editor. Never requests MapKit tiles.
+    /// Immediate raster for the workout editor, shown until the map is ready
+    /// and kept when the phone is offline. Never requests MapKit tiles.
     static func workoutTraceImage(for route: TrainingRoute, requestID: String) -> UIImage? {
         let key = requestID + "|workout-trace"
         if let image = cachedImage(requestID: key) { return image }
@@ -235,7 +236,8 @@ enum RouteMapSnapshotCache {
     static func image(
         for route: TrainingRoute,
         size: CGSize,
-        requestID: String
+        requestID: String,
+        compact: Bool = false
     ) async -> UIImage? {
         guard validPreviewSize(size), !Task.isCancelled else { return nil }
         if let cached = cachedImage(requestID: requestID) { return cached }
@@ -243,7 +245,7 @@ enum RouteMapSnapshotCache {
         if let running = pending[requestID] { return await running.task.value }
 
         let token = UUID()
-        let task = Task { await render(route: route, size: size, requestID: requestID) }
+        let task = Task { await render(route: route, size: size, requestID: requestID, compact: compact) }
         pending[requestID] = PendingRender(token: token, task: task)
         let result = await task.value
         if pending[requestID]?.token == token {
@@ -255,7 +257,8 @@ enum RouteMapSnapshotCache {
     private static func render(
         route: TrainingRoute,
         size: CGSize,
-        requestID: String
+        requestID: String,
+        compact: Bool
     ) async -> UIImage? {
         // Avoid several MapKit instances allocating and compositing images
         // during a single scroll frame. Awaiting yields instead of blocking.
@@ -283,11 +286,14 @@ enum RouteMapSnapshotCache {
         options.mapType = .standard
         options.showsBuildings = false
         options.pointOfInterestFilter = .excludingAll
+        if compact {
+            options.traitCollection = UITraitCollection(userInterfaceStyle: .light)
+        }
 
         do {
             let snapshot = try await MKMapSnapshotter(options: options).start()
             guard !Task.isCancelled, scrollingOwners.isEmpty else { return nil }
-            let rendered = drawRoute(coordinates, on: snapshot, size: size)
+            let rendered = drawRoute(coordinates, on: snapshot, size: size, compact: compact)
             guard requestedGeneration == generation else { return nil }
             cacheImage(rendered, key: requestID as NSString)
             return rendered
@@ -462,7 +468,8 @@ enum RouteMapSnapshotCache {
             [CLLocationCoordinate2D],
         on snapshot:
             MKMapSnapshotter.Snapshot,
-        size: CGSize
+        size: CGSize,
+        compact: Bool = false
     ) -> UIImage {
         let format =
             UIGraphicsImageRendererFormat()
@@ -524,7 +531,7 @@ enum RouteMapSnapshotCache {
                     .withAlphaComponent(0.92)
                     .cgColor
             )
-            context.setLineWidth(7)
+            context.setLineWidth(compact ? 9 : 7)
             context.strokePath()
 
             context.addPath(
@@ -535,12 +542,15 @@ enum RouteMapSnapshotCache {
                     ATHLTHTheme.vitality
                 ).cgColor
             )
-            context.setLineWidth(4)
+            context.setLineWidth(compact ? 5.5 : 4)
             context.strokePath()
 
-            let turn = ATHLTHRouteDirectionGeometry.turnaroundIndex(coordinates)
+            // Direction arrows would cover the map in a small row icon.
+            let turn = compact ? nil
+                : ATHLTHRouteDirectionGeometry.turnaroundIndex(coordinates)
             // Reuse the turnaround calculation for marker placement and arrows.
-            for arrow in ATHLTHRouteDirectionGeometry.arrows(for: coordinates, knownTurnaround: turn) {
+            for arrow in compact ? []
+                : ATHLTHRouteDirectionGeometry.arrows(for: coordinates, knownTurnaround: turn) {
                 let location = snapshot.point(for: arrow.coordinate)
                 guard location.x.isFinite, location.y.isFinite else { continue }
                 context.saveGState()

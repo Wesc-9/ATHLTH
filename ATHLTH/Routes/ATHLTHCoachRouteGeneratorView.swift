@@ -239,7 +239,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     Form {
                         Section {
                             Text(route.title).font(.headline)
-                            Text(String(format: "%.1f km", route.distanceKilometers))
+                            Text(ATHLTHMetricText.kilometers(route.distanceKilometers))
                                 .foregroundStyle(.secondary)
                             DatePicker(tr("Date and time", "Dato og tid"), selection: $scheduleDate,
                                        in: Date()..., displayedComponents: [.date, .hourAndMinute])
@@ -503,7 +503,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                             HStack {
                                 Slider(value: $brief.distanceKilometers,
                                        in: 1...30, step: 0.5)
-                                Text(String(format: "%.1f km", brief.distanceKilometers))
+                                Text(ATHLTHMetricText.kilometers(brief.distanceKilometers))
                                     .monospacedDigit().frame(minWidth: 72, alignment: .trailing)
                             }
                         }
@@ -578,7 +578,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                         Picker(tr("Maximum distance to start", "Maks avstand til start"),
                                selection: $brief.startRadiusKilometers) {
                             ForEach(Array(Set([0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 30.0, brief.startRadiusKilometers])).sorted(), id: \.self) {
-                                Text(String(format: "%.1f km", $0)).tag($0)
+                                Text(ATHLTHMetricText.kilometers($0)).tag($0)
                             }
                         }
                     }
@@ -726,7 +726,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 .buttonStyle(.borderless)
                 HStack(alignment: .top, spacing: 12) {
                     resultMetric("point.topleft.down.to.point.bottomright.curvepath",
-                                 String(format: "%.1f km", item.distanceMeters / 1000), tr("Distance", "Distanse"))
+                                 ATHLTHMetricText.kilometers(item.distanceMeters / 1000), tr("Distance", "Distanse"))
                     resultMetric("clock", String(format: ATHLTHLocalization.choose(english: "approx. %.0f min", norwegian: "ca. %.0f min"), item.predictedRunMinutes), tr("Duration", "Varighet"))
                     resultMetric("mountain.2", (terrainResults[item.id]?.ascentMeters ?? item.sourceTrail?.elevationGainMeters)
                         .map { String(format: ATHLTHLocalization.choose(english: "≈%.0f m", norwegian: "≈%.0f hm"), $0) } ?? "–", tr("Elevation gain", "Stigning"))
@@ -791,7 +791,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 8)
-                            Text(String(format: "%.1f km", candidate.distanceMeters / 1000))
+                            Text(ATHLTHMetricText.kilometers(candidate.distanceMeters / 1000))
                                 .font(.subheadline.weight(.medium)).monospacedDigit()
                         }
                         .foregroundStyle(ATHLTHPlanDesign.ink)
@@ -1561,7 +1561,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
             ownerID: session.profile.userID,
             title: routeTitle.isEmpty
                 ? (selected.sourceTrail?.name ?? tr("ATHLTH Coach route", "Coach-rute")) +
-                    String(format: " · %.1f km", selected.distanceMeters / 1000)
+                    " · " + ATHLTHMetricText.kilometers(selected.distanceMeters / 1000)
                 : routeTitle,
             visibility: .privateOnly,
             coordinates: selected.coordinates.enumerated().map {

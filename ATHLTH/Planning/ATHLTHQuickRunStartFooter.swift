@@ -51,7 +51,11 @@ struct ATHLTHQuickRunStartFooter: View {
         }
         .padding(14)
         .background {
-            if advancedColors { ATHLTHAdvancedWorkoutPalette.canvas } else { Rectangle().fill(.regularMaterial) }
+            // Reach the bottom edge, so the list never shows below the bar.
+            Group {
+                if advancedColors { ATHLTHAdvancedWorkoutPalette.canvas } else { Rectangle().fill(.regularMaterial) }
+            }
+            .ignoresSafeArea(edges: .bottom)
         }
         .overlay(alignment: .top) {
             (advancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHTrainDesign.rule).opacity(0.7).frame(height: 0.7)
