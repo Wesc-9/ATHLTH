@@ -668,6 +668,11 @@ struct TargetGhostSetupView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
+                ATHLTHGhostRaceHero(
+                    title: ATHLTHLocalization.choose(english: "Set your goal. Chase it.", norwegian: "Sett et mål og jag det."),
+                    subtitle: challengeTitle ?? route.title,
+                    height: 290
+                )
                 summaryCard
                 experienceSelector
 
@@ -675,6 +680,7 @@ struct TargetGhostSetupView: View {
                     targetChoiceCard
                     ghostStrategyCard
                     splitPreviewCard
+                    ATHLTHGhostAudioCoachCard()
 
                     if personalBest != nil ||
                         latestAttempt != nil ||
@@ -685,6 +691,9 @@ struct TargetGhostSetupView: View {
                     workoutDeviceCard
                 } else {
                     basicTargetCard
+                    ghostStrategyCard
+                    ATHLTHGhostAudioCoachCard()
+                    workoutDeviceCard
                 }
                 if session.signedIn {
                     Button {
@@ -726,19 +735,16 @@ struct TargetGhostSetupView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: advancedMode) { _, isAdvanced in
             if !isAdvanced {
-                // Hidden advanced options must never change a Basic race.
+                // Pacing and device are visible in both modes, so keep them.
                 if let duration = targetDuration {
                     setTarget(duration)
                 }
-                pacingStrategy = .even
-                captureDevice = .iPhone
             } else {
                 Task { await loadAttemptHistory() }
             }
         }
         .onAppear {
             if let preferredStrategy {
-                if preferredStrategy != .even { advancedMode = true }
                 pacingStrategy = preferredStrategy
             }
         }
@@ -1014,13 +1020,6 @@ struct TargetGhostSetupView: View {
                         .monospacedDigit()
                     }
                 }
-
-                Label(ATHLTHLocalization.choose(
-                    english: "Basic uses even pacing and iPhone GPS. Switch to Advanced for split strategy and Apple Watch.",
-                    norwegian: "Enkel bruker jevnt tempo og iPhone-GPS. Velg Avansert for splittstrategi og Apple Watch."
-                ), systemImage: "info.circle")
-                .font(.caption2)
-                .foregroundStyle(ATHLTHTheme.mutedText)
             }
         }
     }
@@ -1137,20 +1136,11 @@ struct TargetGhostSetupView: View {
         ATHLTHCard {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("GHOST RACE")
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(1.8)
-                        .foregroundStyle(ATHLTHTheme.accentDeep)
+                    Text(ATHLTHLocalization.choose(english: "Route", norwegian: "Rute"))
+                        .font(.headline)
                     Spacer()
                     if loadingHistory { ProgressView().controlSize(.small) }
                 }
-                Text(ATHLTHLocalization.choose(
-                    english: "Set your goal. Chase it.",
-                    norwegian: "Sett et mål og jag det."
-                ))
-                .font(.system(size: 25, weight: .bold, design: .rounded))
-                .foregroundStyle(ATHLTHTheme.primaryText)
-
                 HStack(alignment: .top, spacing: 12) {
                     RouteMapSnapshotThumbnail(route: route, height: 115)
                         .frame(width: 124, height: 115)

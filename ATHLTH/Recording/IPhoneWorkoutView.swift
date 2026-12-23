@@ -1110,6 +1110,14 @@ struct IPhoneWorkoutView: View {
                         .hidden
                     )
 
+                    if workout.structuredRunningWorkout?.soloGhostRace == true {
+                        Section {
+                            ATHLTHSoloGhostLiveCard(recorder: recorder)
+                        } header: {
+                            Text("Ghost")
+                        }
+                    }
+
                     if let ghostTitle = workout.ghostRaceTitle {
                         Section {
                             ATHLTHGhostLiveComparisonTable(
@@ -1541,7 +1549,8 @@ struct IPhoneWorkoutView: View {
                                    let race = result.segments.first(where: { $0.index == 0 }),
                                    let comparison = ATHLTHSoloGhostComparison.result(
                                        elapsed: race.activeSeconds, meters: race.distanceMeters, pace: pace,
-                                       targetMeters: step.distanceMeters, targetSeconds: step.durationSeconds) {
+                                       targetMeters: step.distanceMeters, targetSeconds: step.durationSeconds,
+                                       plan: step.ghostPacePlan) {
                                     VStack(alignment: .leading, spacing: 5) {
                                         Text("Ghost Race · resultat").font(.subheadline.weight(.semibold))
                                         Text(soloGhostOutcome(comparison.outcome))

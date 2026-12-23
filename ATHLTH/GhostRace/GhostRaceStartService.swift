@@ -9,6 +9,7 @@ struct ATHLTHSoloGhostTemplate: Identifiable, Codable, Hashable {
     let paceSeconds: Double
     let distanceMeters: Double?
     let durationSeconds: Double?
+    var pacePlan: ATHLTHGhostPacePlan? = nil
 
     var isValid: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
@@ -31,7 +32,7 @@ enum ATHLTHSoloGhostTemplateStore {
         values.removeAll {
             $0.id == template.id || ($0.paceSeconds == template.paceSeconds &&
                 $0.distanceMeters == template.distanceMeters && $0.durationSeconds == template.durationSeconds &&
-                $0.name == template.name)
+                $0.pacePlan == template.pacePlan && $0.name == template.name)
         }
         values.insert(template, at: 0)
         AccountLocalStorage.write(Array(values.prefix(50)), name: name, userID: userID)
@@ -113,16 +114,21 @@ enum ATHLTHSoloGhostPacePolicy {
     ] }
 
     static func transfer(paceSeconds: Double, distanceMeters: Double?,
-                         durationSeconds: Double?) -> WatchRunningWorkoutTransfer? {
+                         durationSeconds: Double?,
+                         pacePlan: ATHLTHGhostPacePlan? = nil) -> WatchRunningWorkoutTransfer? {
         guard paceSeconds.isFinite, (120...1_800).contains(paceSeconds),
               distanceMeters == nil || durationSeconds == nil else { return nil }
         if let distanceMeters, !distanceMeters.isFinite || !(200...100_000).contains(distanceMeters) { return nil }
         if let durationSeconds, !durationSeconds.isFinite || !(60...86_400).contains(durationSeconds) { return nil }
-        let step = WatchRunningWorkoutStep(
+        var step = WatchRunningWorkoutStep(
             id: UUID(), title: "Ghost Race",
             measure: distanceMeters != nil ? .distance : durationSeconds != nil ? .time : .open,
             distanceMeters: distanceMeters, durationSeconds: durationSeconds,
             intensityText: nil, phase: "work", ghostPaceSecondsPerKilometer: paceSeconds)
+        // An open run has no finish to distribute the effort towards.
+        if let pacePlan, pacePlan.shape != .even, distanceMeters != nil || durationSeconds != nil {
+            step.ghostPacePlan = pacePlan
+        }
         var configuration = ATHLTHIntervalGhostPacer.WorkoutConfiguration()
         configuration.isEnabled = true
         configuration.defaultPaceSecondsPerKilometer = paceSeconds
@@ -172,8 +178,44 @@ enum GhostRaceStartService {
         try checkAvailable()
     }
 
+    /// The Ghost Race voice choices apply to digital pacers too. If only the
+    /// ghost voice is on, ordinary Audio Coach readouts stay silent.
+    static func soloAudio(settings: AppSettingsStore, distanceMeters: Double?) -> WatchAudioCoachConfiguration {
+        let coachEnabled = settings.audioCoachEnabledByDefault
+        let ghost = settings.ghostRaceAudioConfiguration
+        var audio = settings.audioCoachConfiguration(enabled: coachEnabled || ghost.enabled,
+                                                     routeDistanceMeters: distanceMeters)
+        audio.ghostUpdatesEnabled = ghost.enabled
+        audio.ghostAnnouncesLeadChanges = settings.ghostRaceAnnounceOvertakes
+        audio.ghostAnnouncesFinalStretch = settings.ghostRaceFinalPhaseEnabled
+        guard ghost.enabled else { return audio }
+        guard !coachEnabled else {
+            audio.distanceIntervalMeters = ghost.distanceIntervalMeters ?? audio.distanceIntervalMeters
+            audio.timeIntervalSeconds = ghost.timeIntervalSeconds ?? audio.timeIntervalSeconds
+            return audio
+        }
+        audio.distanceIntervalMeters = ghost.distanceIntervalMeters
+        audio.timeIntervalSeconds = ghost.timeIntervalSeconds
+        audio.customRules = nil
+        audio.smartPrompts = nil
+        audio.boundaryCountdownRules = nil
+        audio.fuelReminderIntervalMinutes = nil
+        audio.announceDistance = false
+        audio.announceElapsedTime = false
+        audio.announceAveragePace = false
+        audio.announceClockTime = false
+        audio.announceHeartRate = false
+        audio.announceRemainingRouteDistance = false
+        audio.announceEstimatedRemainingRouteTime = false
+        audio.announceCurrentWorkoutStep = false
+        audio.announceRemainingStepTime = false
+        audio.announceRemainingStepDistance = false
+        return audio
+    }
+
     static func startSoloPace(
         paceSeconds: Double, distanceMeters: Double?, durationSeconds: Double?,
+        pacePlan: ATHLTHGhostPacePlan? = nil,
         ghostRace: GhostRaceStore, realtime: ATHLTHRealtimeSocialStore,
         watchConnection: AppleWatchConnectionStore, phoneWorkout: IPhoneWorkoutStore,
         captureDevice: WorkoutCaptureDevice, settings: AppSettingsStore,
@@ -185,7 +227,8 @@ enum GhostRaceStartService {
                     userInfo: [NSLocalizedDescriptionKey: message])
         }
         guard var transfer = ATHLTHSoloGhostPacePolicy.transfer(
-            paceSeconds: paceSeconds, distanceMeters: distanceMeters, durationSeconds: durationSeconds
+            paceSeconds: paceSeconds, distanceMeters: distanceMeters, durationSeconds: durationSeconds,
+            pacePlan: pacePlan
         ) else { throw failure(ATHLTHLocalization.choose(english: "Choose a valid target pace and distance.", norwegian: "Velg en gyldig målfart og distanse.")) }
         try await validateSoloLaunch(phoneWorkout: phoneWorkout, watchConnection: watchConnection,
                                      captureDevice: captureDevice)
@@ -203,8 +246,7 @@ enum GhostRaceStartService {
         let admissionID = captureDevice == .iPhone ? try ATHLTHWorkoutRecordingArbiter.reserveLaunch() : nil
         defer { if let admissionID { ATHLTHWorkoutRecordingArbiter.releaseLaunch(admissionID) } }
         transfer.heartRateZoneMaximumBPM = maximumHeartRateBPM
-        var audio = settings.audioCoachConfiguration(enabled: settings.audioCoachEnabledByDefault,
-                                                    routeDistanceMeters: distanceMeters)
+        var audio = soloAudio(settings: settings, distanceMeters: distanceMeters)
         if captureDevice == .appleWatch {
             audio.preferIPhoneAudioWhenReachable = false
             audio.useAcknowledgedVoiceLease = false

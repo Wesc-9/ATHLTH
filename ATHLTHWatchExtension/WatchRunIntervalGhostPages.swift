@@ -79,9 +79,7 @@ struct WatchRunIntervalFocusPage: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(WatchTheme.accentDeep)
                         .accessibilityIdentifier("athlth-watch-interval-ghost-lead")
-                        if workout.structuredRunningWorkout?.soloGhostRace == true,
-                           let pace = step.ghostPaceSecondsPerKilometer,
-                           let gap = ATHLTHSoloGhostComparison.timeGap(leadMeters: lead, pace: pace) {
+                        if let gap = workout.soloGhostLiveState?.gapSeconds {
                             Text("\(Int(abs(gap).rounded())) " + (gap >= 0
                                 ? ATHLTHLocalization.choose(english: "sec ahead", norwegian: "sek foran")
                                 : ATHLTHLocalization.choose(english: "sec behind", norwegian: "sek bak")))

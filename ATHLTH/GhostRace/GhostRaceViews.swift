@@ -222,6 +222,7 @@ struct GhostRaceHubView: View {
                     ghostExperiencePicker
                 } else {
                     workoutDeviceCard
+                    ATHLTHGhostAudioCoachCard()
                 }
 
                 if ATHLTHDeviceRole.isIPad,
@@ -433,12 +434,9 @@ struct GhostRaceHubView: View {
         }
         .foregroundStyle(.white)
         .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            LinearGradient(colors: [ATHLTHTrainDesign.bronze, ATHLTHTrainDesign.ink],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 24)
-        )
+        .frame(maxWidth: .infinity, minHeight: 300, alignment: .bottomLeading)
+        .background { ATHLTHGhostArtwork(image: "GhostRaceHero", alignment: .top) }
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 
@@ -4022,6 +4020,8 @@ struct ATHLTHSoloGhostSetupView: View {
     @EnvironmentObject private var session: AppSessionStore
     @State private var templates: [ATHLTHSoloGhostTemplate] = []
     @State private var routeTemplates: [ATHLTHRouteGhostTemplate] = []
+    @State private var results: [ATHLTHCompletedRunningPerformance] = []
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss) private var dismiss
     @State private var showingBuilder = false
     @State private var createdRoute: TrainingRoute?
@@ -4030,32 +4030,37 @@ struct ATHLTHSoloGhostSetupView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                header
-                VStack(alignment: .leading, spacing: 8) {
+                ATHLTHGhostRaceHero(
+                    title: tr("Beat your ghost", "Slå ghosten din"),
+                    subtitle: tr("Race a route, a target pace or an earlier GPS workout.", "Løp mot en rute, en målfart eller en tidligere GPS-økt."),
+                    height: 380
+                )
+                VStack(alignment: .leading, spacing: 10) {
                     sectionTitle(tr("New race", "Nytt løp"))
-                    ATHLTHUnifiedCard {
-                        VStack(spacing: 0) {
-                            NavigationLink {
-                                ATHLTHSoloGhostRoutePicker(onCreate: {
-                                    createdRoute = nil
-                                    showingBuilder = true
-                                })
-                            } label: {
-                                choice(tr("Route", "Rute"), detail: tr("Race a course or a target time", "Løype eller måltid"), icon: "map")
-                            }.buttonStyle(.plain)
-                            Divider().padding(.leading, 50)
-                            NavigationLink {
-                                ATHLTHSoloGhostPaceSetupView(fixedDistance: true, onStarted: onStarted)
-                            } label: {
-                                choice(tr("Fixed distance", "Fast distanse"), detail: tr("Choose distance and target pace", "Distanse og målfart"), icon: "flag.checkered")
-                            }.buttonStyle(.plain)
-                            Divider().padding(.leading, 50)
-                            NavigationLink {
-                                ATHLTHSoloGhostPaceSetupView(fixedDistance: false, onStarted: onStarted)
-                            } label: {
-                                choice(tr("Free run", "Fri løping"), detail: tr("Run against a virtual pacer", "Løp mot en digital fartsholder"), icon: "figure.run")
-                            }.buttonStyle(.plain)
-                        }
+                    NavigationLink {
+                        ATHLTHSoloGhostRoutePicker(onCreate: {
+                            createdRoute = nil
+                            showingBuilder = true
+                        })
+                    } label: {
+                        ATHLTHGhostRaceTile(title: tr("Route", "Rute"), detail: tr("Race a course against a target time", "Løp en løype mot en måltid"),
+                                            icon: "map", image: "ProfileHero", height: 150)
+                    }.buttonStyle(.plain)
+                    let pair = dynamicTypeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+                    pair {
+                        NavigationLink {
+                            ATHLTHSoloGhostPaceSetupView(fixedDistance: true, onStarted: onStarted)
+                        } label: {
+                            ATHLTHGhostRaceTile(title: tr("Fixed distance", "Fast distanse"), detail: tr("Distance and target pace", "Distanse og målfart"),
+                                                icon: "flag.checkered", image: "ATHLTHTrackIntervals", height: 190)
+                        }.buttonStyle(.plain)
+                        NavigationLink {
+                            ATHLTHSoloGhostPaceSetupView(fixedDistance: false, onStarted: onStarted)
+                        } label: {
+                            ATHLTHGhostRaceTile(title: tr("Free run", "Fri løping"), detail: tr("Follow a digital pacer", "Følg en digital fartsholder"),
+                                                icon: "figure.run", image: "ATHLTHHillRun", height: 190)
+                        }.buttonStyle(.plain)
                     }
                 }
                 VStack(alignment: .leading, spacing: 8) {
@@ -4074,6 +4079,12 @@ struct ATHLTHSoloGhostSetupView: View {
                                 choice(tr("Shared GPS workouts", "Delte GPS-økter"), detail: tr("Race a friend's shared recording", "Løp mot en økt delt av en venn"), icon: "person.2")
                             }.buttonStyle(.plain)
                         }
+                    }
+                }
+                if !results.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        sectionTitle(tr("Your results", "Dine resultater"))
+                        ATHLTHGhostRaceResultsCard(results: results)
                     }
                 }
                 if !templates.isEmpty || !routeTemplates.isEmpty {
@@ -4154,32 +4165,15 @@ struct ATHLTHSoloGhostSetupView: View {
     private func reloadTemplates() {
         templates = session.signedIn ? ATHLTHSoloGhostTemplateStore.load(userID: session.profile.userID) : []
         routeTemplates = session.signedIn ? ATHLTHRouteGhostTemplateStore.load(userID: session.profile.userID) : []
+        results = session.signedIn
+            ? ATHLTHRunningPerformanceHistory.load(userID: session.profile.userID)
+                .filter { $0.soloGhostResult != nil }
+                .sorted { $0.completedAt > $1.completedAt }
+            : []
     }
 
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
-    }
-
-    private var header: some View {
-        ATHLTHUnifiedCard {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Ghost Race")
-                        .font(.system(.largeTitle, design: .serif).weight(.semibold))
-                        .foregroundStyle(ATHLTHTheme.primaryText)
-                    Text(tr("Race a route, a target pace or a GPS workout.", "Løp mot en rute, målfart eller GPS-økt."))
-                        .font(.subheadline)
-                        .foregroundStyle(ATHLTHTheme.mutedText)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "flag.checkered")
-                    .font(.title)
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                    .padding(15)
-                    .background(ATHLTHTrainDesign.bronze.opacity(0.10), in: RoundedRectangle(cornerRadius: 18))
-                    .accessibilityHidden(true)
-            }
-        }
     }
 
     private func sectionTitle(_ title: String) -> some View {
@@ -4333,6 +4327,9 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
     @State private var namingTemplate = false
     @State private var savedTemplate = false
     @State private var appliedTemplate = false
+    @State private var goal: GhostTargetGoalType = .pace
+    @State private var finishTime = "27:30"
+    @State private var pacePlan = ATHLTHGhostPacePlan()
 
     private var meters: Double? {
         guard fixedDistance else { return nil }
@@ -4341,10 +4338,24 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
               km.isFinite, (0.2...100).contains(km) else { return nil }
         return km * 1_000
     }
+    private var usesFinishTime: Bool { fixedDistance && goal == .finishTime }
     private var paceSeconds: Double? {
+        if usesFinishTime {
+            guard let meters, let time = GhostTargetTimeFormatter.parse(finishTime) else { return nil }
+            let seconds = time * 1_000 / meters
+            return seconds.isFinite && (120...1_800).contains(seconds) ? seconds : nil
+        }
         guard let seconds = GhostTargetPaceFormatter.secondsPerKilometer(from: pace),
               seconds.isFinite, (120...1_800).contains(seconds) else { return nil }
         return seconds
+    }
+    private var paceText: String {
+        paceSeconds.map { GhostTargetPaceFormatter.text(secondsPerKilometer: $0) } ?? "—"
+    }
+    /// Pace steps move the average; a finish time stays exact when typed.
+    private func adjustPace(_ seconds: Double) {
+        let next = min(max(((paceSeconds ?? 330) + seconds).rounded(), 120), 1_800)
+        pace = GhostTargetPaceFormatter.text(secondsPerKilometer: next)
     }
     private var valid: Bool { paceSeconds != nil && (!fixedDistance || meters != nil) }
     private var title: String { fixedDistance ? ATHLTHLocalization.choose(english: "Fixed distance", norwegian: "Fast distanse") : ATHLTHLocalization.choose(english: "Free run", norwegian: "Fri løping") }
@@ -4353,10 +4364,20 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 15) {
-                ATHLTHTrainPageTitle(title: title)
+                ATHLTHGhostRaceHero(
+                    title: title,
+                    subtitle: fixedDistance
+                        ? ATHLTHLocalization.choose(english: "Same distance. One of you crosses the line first.", norwegian: "Samme distanse. Én av dere er først i mål.")
+                        : ATHLTHLocalization.choose(english: "Run freely with a pacer beside you.", norwegian: "Løp fritt med en fartsholder ved siden av deg."),
+                    image: fixedDistance ? "GhostRaceHero" : "ATHLTHHillRun",
+                    height: 290
+                )
                 if fixedDistance { distanceCard }
                 paceCard
                 if !fixedDistance { timeCard }
+                ATHLTHGhostPacingCard(plan: $pacePlan, averagePace: paceSeconds,
+                                      targetMeters: meters, targetSeconds: duration)
+                ATHLTHGhostAudioCoachCard()
                 QuickStartWorkoutDeviceCard(
                     selection: $device,
                     watchConnected: watchConnection.isReady && !watchConnection.workoutLaunchInProgress,
@@ -4373,7 +4394,7 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
                     .disabled(!valid || starting)
                 if session.signedIn {
                     Button {
-                        templateName = title + " · " + pace + "/km"
+                        templateName = title + " · " + paceText + "/km"
                         namingTemplate = true
                     } label: {
                         Label(savedTemplate ? ATHLTHLocalization.choose(english: "Template saved", norwegian: "Mal lagret") : ATHLTHLocalization.choose(english: "Save as template", norwegian: "Lagre som mal"), systemImage: savedTemplate ? "checkmark" : "bookmark")
@@ -4399,12 +4420,30 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
                 }
             }
             durationMinutes = Int((template.durationSeconds ?? 0) / 60)
+            if let plan = template.pacePlan { pacePlan = plan }
+            if let distance = template.distanceMeters, template.paceSeconds != template.paceSeconds.rounded() {
+                goal = .finishTime
+                finishTime = GhostTargetTimeFormatter.string(distance / 1_000 * template.paceSeconds)
+            }
+        }
+        .onChange(of: goal) { _, newGoal in
+            // Carry the same target across, so switching never changes it.
+            guard let meters else { return }
+            if newGoal == .finishTime,
+               let seconds = GhostTargetPaceFormatter.secondsPerKilometer(from: pace) {
+                if let typed = GhostTargetTimeFormatter.parse(finishTime),
+                   GhostTargetPaceFormatter.text(secondsPerKilometer: typed * 1_000 / meters) == pace { return }
+                finishTime = GhostTargetTimeFormatter.string(seconds * meters / 1_000)
+            } else if newGoal == .pace, let time = GhostTargetTimeFormatter.parse(finishTime),
+                      (120...1_800).contains(time * 1_000 / meters) {
+                pace = GhostTargetPaceFormatter.text(secondsPerKilometer: time * 1_000 / meters)
+            }
         }
         .alert("Lagre Ghost Race-mal", isPresented: $namingTemplate) {
             TextField("Navn på mal", text: $templateName)
             Button("Lagre") { saveTemplate() }
             Button("Avbryt", role: .cancel) {}
-        } message: { Text("Lagre distanse, målfart og eventuell varighet.") }
+        } message: { Text(ATHLTHLocalization.choose(english: "Saves distance, target pace, pacing and any duration.", norwegian: "Lagrer distanse, målfart, fartsplan og eventuell varighet.")) }
         .sheet(isPresented: $reviewing, onDismiss: {
             if startedSuccessfully { onStarted() }
         }) { review }
@@ -4419,7 +4458,8 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
         guard !name.isEmpty else { return }
         ATHLTHSoloGhostTemplateStore.save(
             .init(id: UUID(), name: name, paceSeconds: paceSeconds,
-                  distanceMeters: meters, durationSeconds: duration),
+                  distanceMeters: meters, durationSeconds: duration,
+                  pacePlan: pacePlan.shape == .even ? nil : pacePlan),
             userID: session.profile.userID)
         savedTemplate = true
     }
@@ -4457,18 +4497,44 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
     private var paceCard: some View {
         ATHLTHUnifiedCard {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Ghostens målfart").font(.headline)
-                Text("Digital fartsholder med konstant tempo.").font(.caption).foregroundStyle(.secondary)
-                HStack {
-                    TextField("5:30", text: $pace)
-                        .font(.system(.largeTitle, design: .monospaced).weight(.semibold))
-                    Text("min/km").foregroundStyle(.secondary)
-                }.padding(12).background(ATHLTHTheme.surfaceStone, in: RoundedRectangle(cornerRadius: 12))
-                if paceSeconds == nil {
-                    Text("Velg en fart mellom 2:00 og 30:00 min/km.")
+                Text(ATHLTHLocalization.choose(english: "The ghost's target", norwegian: "Ghostens mål")).font(.headline)
+                if fixedDistance {
+                    Picker(ATHLTHLocalization.choose(english: "Target", norwegian: "Mål"), selection: $goal) {
+                        Text(ATHLTHLocalization.choose(english: "Pace", norwegian: "Fart")).tag(GhostTargetGoalType.pace)
+                        Text(ATHLTHLocalization.choose(english: "Finish time", norwegian: "Sluttid")).tag(GhostTargetGoalType.finishTime)
+                    }.pickerStyle(.segmented)
+                }
+                if usesFinishTime {
+                    HStack {
+                        TextField("27:30", text: $finishTime)
+                            .keyboardType(.numbersAndPunctuation)
+                            .font(.system(.largeTitle, design: .rounded).weight(.semibold))
+                            .monospacedDigit()
+                            .accessibilityLabel(ATHLTHLocalization.choose(english: "Finish time", norwegian: "Sluttid"))
+                        Text(paceText + " /km").foregroundStyle(.secondary).monospacedDigit()
+                    }.padding(12).background(ATHLTHTheme.surfaceStone, in: RoundedRectangle(cornerRadius: 12))
+                } else {
+                    HStack(spacing: 10) {
+                        paceStep(5, icon: "tortoise", label: ATHLTHLocalization.choose(english: "Slower", norwegian: "Roligere"))
+                        VStack(spacing: 0) {
+                            TextField("5:30", text: $pace)
+                                .keyboardType(.numbersAndPunctuation)
+                                .font(.system(.largeTitle, design: .rounded).weight(.semibold))
+                                .monospacedDigit()
+                                .multilineTextAlignment(.center)
+                                .accessibilityLabel(ATHLTHLocalization.choose(english: "Target pace", norwegian: "Målfart"))
+                            Text("min/km").font(.caption).foregroundStyle(.secondary)
+                        }
+                        paceStep(-5, icon: "hare", label: ATHLTHLocalization.choose(english: "Faster", norwegian: "Raskere"))
+                    }.padding(12).background(ATHLTHTheme.surfaceStone, in: RoundedRectangle(cornerRadius: 12))
+                }
+                if paceSeconds == nil && (!fixedDistance || meters != nil) {
+                    Text(usesFinishTime
+                        ? ATHLTHLocalization.choose(english: "Write the time as MM:SS or H:MM:SS, between 2:00 and 30:00 min/km.", norwegian: "Skriv tiden som MM:SS eller T:MM:SS, mellom 2:00 og 30:00 min/km.")
+                        : ATHLTHLocalization.choose(english: "Choose a pace between 2:00 and 30:00 min/km.", norwegian: "Velg en fart mellom 2:00 og 30:00 min/km."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 8)], spacing: 8) {
+                if !usesFinishTime { LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 8)], spacing: 8) {
                     ForEach(["7:00", "6:30", "6:00", "5:30", "5:00", "4:30", "4:00"], id: \.self) { option in
                         Button { pace = option } label: {
                             Text(option).font(.subheadline.weight(.medium))
@@ -4477,7 +4543,7 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
                                             in: RoundedRectangle(cornerRadius: 10))
                         }.buttonStyle(.plain)
                     }
-                }
+                } }
                 if fixedDistance, let meters {
                     let matching = health.workouts.filter { run in
                         guard run.activity == .running, let distance = run.distanceMeters,
@@ -4487,11 +4553,22 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
                         return (120...1_800).contains(average)
                     }.sorted { $0.startDate > $1.startDate }
                     if !matching.isEmpty {
+                        if let best = matching.compactMap({ run -> Double? in
+                            guard let distance = run.distanceMeters, distance > 0 else { return nil }
+                            return run.duration * 1_000 / distance
+                        }).min() {
+                            Button { useAverage(best) } label: {
+                                Label(ATHLTHLocalization.choose(english: "Race your best: ", norwegian: "Løp mot din beste: ") +
+                                      GhostTargetPaceFormatter.text(secondsPerKilometer: best) + " /km", systemImage: "medal")
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(minHeight: 44)
+                            }.buttonStyle(.plain)
+                        }
                         Menu {
                             ForEach(Array(matching.prefix(10))) { run in
                                 Button {
                                     if let distance = run.distanceMeters, distance > 0 {
-                                        pace = GhostTargetPaceFormatter.text(secondsPerKilometer: run.duration * 1_000 / distance)
+                                        useAverage(run.duration * 1_000 / distance)
                                     }
                                 } label: {
                                     Text(run.startDate.formatted(date: .abbreviated, time: .omitted) +
@@ -4514,6 +4591,26 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
         }
     }
 
+    /// Fill the field that is showing, so an earlier run always takes effect.
+    private func useAverage(_ seconds: Double) {
+        pace = GhostTargetPaceFormatter.text(secondsPerKilometer: seconds)
+        if usesFinishTime, let meters {
+            finishTime = GhostTargetTimeFormatter.string(seconds * meters / 1_000)
+        }
+    }
+
+    private func paceStep(_ seconds: Double, icon: String, label: String) -> some View {
+        Button { adjustPace(seconds) } label: {
+            Image(systemName: icon)
+                .font(.headline)
+                .frame(width: 44, height: 44)
+                .background(ATHLTHTheme.card, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .buttonRepeatBehavior(.enabled)
+        .accessibilityLabel(label)
+    }
+
     private var timeCard: some View {
         ATHLTHUnifiedCard {
             VStack(alignment: .leading, spacing: 8) {
@@ -4524,6 +4621,14 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
                 }.pickerStyle(.menu)
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private var pacingSummary: String {
+        guard pacePlan.shape != .even, meters != nil || duration != nil else {
+            return ATHLTHGhostPacePlan.Shape.even.title
+        }
+        return pacePlan.shape.title + " (± \(Int(pacePlan.variationSeconds)) " +
+            ATHLTHLocalization.choose(english: "sec", norwegian: "sek") + ")"
     }
 
     private var review: some View {
@@ -4538,6 +4643,9 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
                             LabeledContent("Målfart", value: (paceSeconds.map { GhostTargetPaceFormatter.text(secondsPerKilometer: $0) } ?? "—") + " /km")
                             if let meters { LabeledContent("Distanse", value: String(format: "%.3g km", meters / 1_000)) }
                             else { LabeledContent("Varighet", value: durationMinutes == 0 ? ATHLTHLocalization.choose(english: "Open workout", norwegian: "Fri økt") : "\(durationMinutes) min") }
+                            LabeledContent(ATHLTHLocalization.choose(english: "Pacing", norwegian: "Fartsplan"), value: pacingSummary)
+                            LabeledContent(ATHLTHLocalization.choose(english: "Audio Coach", norwegian: "Lydcoach"), value: settings.ghostRaceAudioEnabled
+                                ? ATHLTHLocalization.choose(english: "On", norwegian: "På") : ATHLTHLocalization.choose(english: "Off", norwegian: "Av"))
                             LabeledContent(ATHLTHLocalization.choose(english: "Device", norwegian: "Enhet"), value: device == .iPhone ? "iPhone" : "Apple Watch")
                         }
                     }
@@ -4564,6 +4672,7 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
         do {
             try await GhostRaceStartService.startSoloPace(
                 paceSeconds: paceSeconds, distanceMeters: meters, durationSeconds: duration,
+                pacePlan: pacePlan,
                 ghostRace: ghostRace, realtime: realtime, watchConnection: watchConnection,
                 phoneWorkout: phoneWorkout, captureDevice: device, settings: settings,
                 maximumHeartRateBPM: ATHLTHHeartRateZones.resolvedMaximumBPM(
@@ -4613,7 +4722,9 @@ private struct ATHLTHSharedSoloGhostView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                ATHLTHTrainPageTitle(title: ATHLTHLocalization.choose(english: "Shared GPS workouts", norwegian: "Delte GPS-økter"))
+                ATHLTHGhostRaceHero(title: ATHLTHLocalization.choose(english: "Shared GPS workouts", norwegian: "Delte GPS-økter"),
+                                    subtitle: ATHLTHLocalization.choose(english: "Race a workout a friend shared with you.", norwegian: "Løp mot en økt en venn har delt med deg."),
+                                    image: "ATHLTHTrailEndurance", height: 230)
                 Text("Kun godtatte, aktive GPS-invitasjoner fra venner. Du løper alene, uten fellesstart eller konkurransepoeng.")
                     .font(.subheadline).foregroundStyle(ATHLTHTheme.mutedText)
                 Picker("Registrer med", selection: $device) {
@@ -4628,6 +4739,7 @@ private struct ATHLTHSharedSoloGhostView: View {
                     ContentUnavailableView("Ingen delte GPS-økter", systemImage: "person.2",
                         description: Text("En venn må dele en GPS-økt med deg gjennom en Ghost-invitasjon først."))
                 }
+                if !available.isEmpty { ATHLTHGhostAudioCoachCard() }
                 ForEach(available) { item in
                     Button { selected = item } label: {
                         ATHLTHUnifiedCard {

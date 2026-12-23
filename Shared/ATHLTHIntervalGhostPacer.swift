@@ -300,7 +300,8 @@ enum ATHLTHSoloGhostComparison {
     /// rather than inventing second-by-second race history. Missing or
     /// inconsistent samples make these optional statistics unavailable.
     static func sampledStats(samples: [ATHLTHRecordedRunningMinute], pace: Double,
-                             finishElapsed: Double) -> SampledStats? {
+                             finishElapsed: Double,
+                             timeline: ATHLTHSoloGhostTimeline? = nil) -> SampledStats? {
         guard finishElapsed.isFinite, finishElapsed > 0 else { return nil }
         let phase = samples.filter {
             $0.stepIndex == 0 && $0.stepElapsedAtEndSeconds <= finishElapsed + 0.5
@@ -317,7 +318,8 @@ enum ATHLTHSoloGhostComparison {
                   abs(end - elapsed - duration) <= 2 else { return nil }
             distance += meters
             elapsed = end
-            guard let gap = lead(elapsed: elapsed, meters: distance, pace: pace) else { return nil }
+            guard let gap = timeline.map({ $0.lead(elapsed: elapsed, meters: distance) })
+                    ?? lead(elapsed: elapsed, meters: distance, pace: pace) else { return nil }
             best = max(best, gap)
             worst = max(worst, -gap)
             let direction = gap >= 8 ? 1 : gap <= -8 ? -1 : 0
@@ -333,9 +335,12 @@ enum ATHLTHSoloGhostComparison {
     /// which can include additional running after a completed goal.
     static func result(elapsed: Double, meters: Double, pace: Double,
                        targetMeters: Double?, targetSeconds: Double?,
-                       samples: [ATHLTHRecordedRunningMinute] = []) -> Result? {
-        guard let lead = lead(elapsed: elapsed, meters: meters, pace: pace),
-              let gap = timeGap(leadMeters: lead, pace: pace),
+                       samples: [ATHLTHRecordedRunningMinute] = [],
+                       plan: ATHLTHGhostPacePlan? = nil) -> Result? {
+        guard let timeline = ATHLTHSoloGhostTimeline(averagePace: pace, targetMeters: targetMeters,
+                                                     targetSeconds: targetSeconds, plan: plan),
+              let lead = timeline.lead(elapsed: elapsed, meters: meters),
+              let gap = timeline.timeGap(elapsed: elapsed, meters: meters),
               targetMeters == nil || targetSeconds == nil else { return nil }
         if let targetMeters, !targetMeters.isFinite || targetMeters <= 0 { return nil }
         if let targetSeconds, !targetSeconds.isFinite || targetSeconds <= 0 { return nil }
@@ -352,12 +357,16 @@ enum ATHLTHSoloGhostComparison {
         let outcome: Outcome = incomplete ? .incomplete
             : abs(finishGap) < 0.5 ? .tied : finishGap > 0 ? .ahead : .behind
         return Result(leadMeters: lead, timeGapSeconds: finishGap, outcome: outcome,
-                      sampledStats: sampledStats(samples: samples, pace: pace, finishElapsed: elapsed))
+                      sampledStats: sampledStats(samples: samples, pace: pace, finishElapsed: elapsed, timeline: timeline))
     }
 
     static func coachPhrase(leadMeters: Double, pace: Double, norwegian: Bool) -> String? {
-        guard let gap = timeGap(leadMeters: leadMeters, pace: pace),
-              abs(gap) <= 86_400 else { return nil }
+        guard let gap = timeGap(leadMeters: leadMeters, pace: pace) else { return nil }
+        return coachPhrase(gapSeconds: gap, norwegian: norwegian)
+    }
+
+    static func coachPhrase(gapSeconds gap: Double, norwegian: Bool) -> String? {
+        guard gap.isFinite, abs(gap) <= 86_400 else { return nil }
         let seconds = Int(abs(gap).rounded())
         if seconds < 1 { return norwegian ? "Du holder samme fart som ghosten." : "You are level with the ghost." }
         if norwegian {
@@ -396,15 +405,20 @@ struct ATHLTHSoloGhostCueTracker {
     private var pendingLead: Int?
     private var serial = 0
     private var finalAnnounced = false
+    private var shiftAnnounced = false
 
     mutating func evaluate(stepID: UUID, elapsed: Double, meters: Double,
                            pace: Double, targetMeters: Double?, targetSeconds: Double?,
-                           norwegian: Bool) -> Cue? {
+                           norwegian: Bool, plan: ATHLTHGhostPacePlan? = nil,
+                           announcesLeadChanges: Bool = true,
+                           announcesFinalStretch: Bool = true) -> Cue? {
         if self.stepID != stepID || elapsed < (lastElapsed ?? 0) || meters < (lastMeters ?? 0) {
             self = .init()
             self.stepID = stepID
         }
-        guard let gap = ATHLTHSoloGhostComparison.lead(elapsed: elapsed, meters: meters, pace: pace),
+        guard let timeline = ATHLTHSoloGhostTimeline(averagePace: pace, targetMeters: targetMeters,
+                                                     targetSeconds: targetSeconds, plan: plan),
+              let gap = timeline.lead(elapsed: elapsed, meters: meters),
               elapsed > (lastElapsed ?? -1) else { return nil }
         lastElapsed = elapsed
         lastMeters = meters
@@ -416,7 +430,7 @@ struct ATHLTHSoloGhostCueTracker {
         let remainingSeconds = targetSeconds.map { $0 - elapsed }
         let finalMeters = remainingMeters.map { $0 > 0 && $0 <= min(1_000, (targetMeters ?? 0) * 0.2) } ?? false
         let finalTime = remainingSeconds.map { $0 > 0 && $0 <= min(60, (targetSeconds ?? 0) * 0.2) } ?? false
-        if !finalAnnounced && (finalMeters || finalTime) {
+        if announcesFinalStretch && !finalAnnounced && (finalMeters || finalTime) {
             finalAnnounced = true
             lastCueElapsed = elapsed
             let text = finalMeters
@@ -424,7 +438,18 @@ struct ATHLTHSoloGhostCueTracker {
                 : (norwegian ? "Siste del av tiden." : "Final stretch of the timed race.")
             return Cue(key: stepID.uuidString + "-finish", text: text)
         }
-        guard let pending = pendingLead, elapsed >= 10,
+        if !shiftAnnounced, let shift = timeline.shiftElapsed, elapsed >= shift {
+            shiftAnnounced = true
+            // Joining late (for example after a restart) is not a gear change.
+            if elapsed - shift <= 20 {
+                lastCueElapsed = elapsed
+                let faster = timeline.shape == .negativeSplit
+                return Cue(key: stepID.uuidString + "-shift", text: faster
+                    ? (norwegian ? "Ghosten øker farten nå." : "The ghost is speeding up now.")
+                    : (norwegian ? "Ghosten roer ned nå." : "The ghost is easing off now."))
+            }
+        }
+        guard announcesLeadChanges, let pending = pendingLead, elapsed >= 10,
               elapsed - (lastCueElapsed ?? -60) >= 20,
               (pending > 0 && gap >= 8) || (pending < 0 && gap <= -8) else { return nil }
         pendingLead = nil

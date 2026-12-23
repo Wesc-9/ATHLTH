@@ -4015,10 +4015,31 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             plan.isWarmUp
     }
 
+    /// Live position against a digital pacer, from the recorded race step.
+    var soloGhostLiveState: (leadMeters: Double, gapSeconds: Double)? {
+        guard let workout = structuredRunningWorkout, workout.soloGhostRace == true,
+              let step = workout.steps.first,
+              let timeline = ATHLTHSoloGhostTimeline(step: step) else { return nil }
+        let elapsed: Double
+        let meters: Double
+        if let recorded = recordedStructuredRunSteps.first(where: { $0.index == 0 }) {
+            elapsed = recorded.activeSeconds
+            meters = recorded.distanceMeters
+        } else {
+            guard !awaitingMainStart, !structuredWorkoutComplete else { return nil }
+            elapsed = max(0, currentStructuredStepElapsedTime)
+            meters = max(0, currentStructuredStepDistanceMeters)
+        }
+        guard let lead = timeline.lead(elapsed: elapsed, meters: meters),
+              let gap = timeline.timeGap(elapsed: elapsed, meters: meters) else { return nil }
+        return (lead, gap)
+    }
+
     /// Rebuild Ghost from recorded steps and the current active step. This
     /// keeps the comparison continuous across intervals without a second
     /// timer or accumulating the same HealthKit sample twice.
     var intervalGhostLiveLeadMeters: Double? {
+        if structuredRunningWorkout?.soloGhostRace == true { return soloGhostLiveState?.leadMeters }
         guard let workout = structuredRunningWorkout,
               let configuration = workout.intervalGhostConfiguration,
               configuration.isEnabled, configuration.isValid,
@@ -6682,6 +6703,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         }
 
         if structuredRunningWorkout?.soloGhostRace == true,
+           audioCoachConfiguration.ghostUpdatesEnabled != false,
            !structuredWorkoutComplete, !awaitingMainStart,
            let step = currentStructuredRunningStep,
            let pace = step.ghostPaceSecondsPerKilometer,
@@ -6689,7 +6711,10 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                stepID: step.id, elapsed: currentStructuredStepElapsedTime,
                meters: currentStructuredStepDistanceMeters,
                pace: pace, targetMeters: step.distanceMeters, targetSeconds: step.durationSeconds,
-               norwegian: coachPhrase(english: "en", norwegian: "no") == "no") {
+               norwegian: coachPhrase(english: "en", norwegian: "no") == "no",
+               plan: step.ghostPacePlan,
+               announcesLeadChanges: audioCoachConfiguration.ghostAnnouncesLeadChanges != false,
+               announcesFinalStretch: audioCoachConfiguration.ghostAnnouncesFinalStretch != false) {
             speak(cue.text, priority: .routineCoach,
                   event: ATHLTHCoachEvent(kind: .ghostUpdate, key: cue.key, priority: .routineCoach, validFor: 10))
         }
@@ -6746,12 +6771,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         var standard = ""
         if maySpeakRoutine {
             standard = metricsAnnouncement(excluding: coveredMetrics)
-            if structuredRunningWorkout?.soloGhostRace == true,
+            if audioCoachConfiguration.ghostUpdatesEnabled != false,
                !structuredWorkoutComplete,
-               let pace = currentStructuredRunningStep?.ghostPaceSecondsPerKilometer,
-               let lead = intervalGhostLiveLeadMeters,
+               let ghost = soloGhostLiveState,
                let phrase = ATHLTHSoloGhostComparison.coachPhrase(
-                   leadMeters: lead, pace: pace, norwegian: coachPhrase(english: "en", norwegian: "no") == "no") {
+                   gapSeconds: ghost.gapSeconds, norwegian: coachPhrase(english: "en", norwegian: "no") == "no") {
                 standard += standard.isEmpty ? phrase : ". " + phrase
             }
             if let feedback = ATHLTHCoachGoalEncouragement.phrase(
@@ -10153,7 +10177,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 elapsed: phase?.activeSeconds ?? max(0, elapsedTime - structuredStepStartElapsedTime),
                 meters: phase?.distanceMeters ?? max(0, distanceMeters - structuredStepStartDistanceMeters),
                 pace: pace, targetMeters: step.distanceMeters, targetSeconds: step.durationSeconds,
-                samples: recordedStructuredRunMinutes)
+                samples: recordedStructuredRunMinutes, plan: step.ghostPacePlan)
         }
 
         if let structured = structuredRunningWorkout {

@@ -577,6 +577,10 @@ struct WatchAudioCoachConfiguration: Codable, Hashable {
     var intervalCountdownFromRecoverySeconds: Int? = nil
     var intervalAfterCountdownToRecovery: ATHLTHCoachCountdownAfter? = nil
     var intervalAfterCountdownFromRecovery: ATHLTHCoachCountdownAfter? = nil
+    // Solo Ghost Race speech. Nil keeps the behavior of older transfers: on.
+    var ghostUpdatesEnabled: Bool? = nil
+    var ghostAnnouncesLeadChanges: Bool? = nil
+    var ghostAnnouncesFinalStretch: Bool? = nil
 
     var resolvedFuelIntervalSeconds: TimeInterval? {
         guard enabled,
@@ -1231,6 +1235,8 @@ struct WatchRunningWorkoutStep: Identifiable, Codable, Hashable {
     /// Explicit athlete-entered transition, not a prescribed interval rest.
     var isLiveExerciseTransition: Bool? = nil
     var isLiveExercisePause: Bool? = nil
+    /// Solo Ghost Race only: how the pacer varies around its average pace.
+    var ghostPacePlan: ATHLTHGhostPacePlan? = nil
 }
 
 enum ATHLTHRunningStepEngine {

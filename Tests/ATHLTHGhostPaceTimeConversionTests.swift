@@ -180,3 +180,59 @@ final class ATHLTHSoloGhostPacePolicyTests: XCTestCase {
         XCTAssertNil(ATHLTHSoloGhostPacePolicy.transfer(paceSeconds: 300, distanceMeters: 1_000, durationSeconds: 900))
     }
 }
+
+final class ATHLTHSoloGhostTimelineTests: XCTestCase {
+    private func timeline(_ shape: ATHLTHGhostPacePlan.Shape, variation: Double = 10) throws -> ATHLTHSoloGhostTimeline {
+        try XCTUnwrap(ATHLTHSoloGhostTimeline(averagePace: 330, targetMeters: 5_000,
+            plan: .init(shape: shape, variationSeconds: variation)))
+    }
+
+    func testEveryShapeKeepsTheFinishTimeAndInverts() throws {
+        for shape in ATHLTHGhostPacePlan.Shape.allCases {
+            let ghost = try timeline(shape)
+            XCTAssertEqual(ghost.elapsed(atMeters: 5_000), 1_650, accuracy: 0.001)
+            XCTAssertEqual(ghost.meters(atElapsed: 1_650), 5_000, accuracy: 0.001)
+            for meters in stride(from: 0.0, through: 6_000, by: 250) {
+                XCTAssertEqual(ghost.meters(atElapsed: ghost.elapsed(atMeters: meters)), meters, accuracy: 0.01)
+            }
+        }
+    }
+
+    func testShapesChangeTheHalfwayTime() throws {
+        XCTAssertEqual(try timeline(.even).elapsed(atMeters: 2_500), 825, accuracy: 0.001)
+        XCTAssertEqual(try timeline(.negativeSplit).elapsed(atMeters: 2_500), 850, accuracy: 0.001)
+        XCTAssertEqual(try timeline(.fastStart).elapsed(atMeters: 2_500), 800, accuracy: 0.001)
+        XCTAssertGreaterThan(try timeline(.progressive).elapsed(atMeters: 2_500), 825)
+    }
+
+    func testOpenRunIsAlwaysEven() throws {
+        let ghost = try XCTUnwrap(ATHLTHSoloGhostTimeline(averagePace: 330,
+            plan: .init(shape: .progressive, variationSeconds: 20)))
+        XCTAssertEqual(ghost.shape, .even)
+        XCTAssertNil(ATHLTHSoloGhostPacePolicy.transfer(paceSeconds: 330, distanceMeters: nil,
+            durationSeconds: nil, pacePlan: .init(shape: .fastStart))?.steps.first?.ghostPacePlan)
+    }
+
+    func testPlanTravelsWithTheWorkoutAndOldTransfersStillDecode() throws {
+        let transfer = try XCTUnwrap(ATHLTHSoloGhostPacePolicy.transfer(paceSeconds: 330, distanceMeters: 5_000,
+            durationSeconds: nil, pacePlan: .init(shape: .negativeSplit, variationSeconds: 15)))
+        let decoded = try JSONDecoder().decode(WatchRunningWorkoutTransfer.self, from: JSONEncoder().encode(transfer))
+        XCTAssertEqual(decoded.steps.first?.ghostPacePlan, .init(shape: .negativeSplit, variationSeconds: 15))
+        let even = try XCTUnwrap(ATHLTHSoloGhostPacePolicy.transfer(paceSeconds: 330, distanceMeters: 5_000, durationSeconds: nil))
+        XCTAssertNil(even.steps.first?.ghostPacePlan)
+    }
+
+    func testVoiceAnnouncesTheGearChangeOnce() {
+        var tracker = ATHLTHSoloGhostCueTracker()
+        let step = UUID()
+        var cues: [String] = []
+        for second in stride(from: 1.0, through: 1_000, by: 1) {
+            if let cue = tracker.evaluate(stepID: step, elapsed: second, meters: second * 1_000 / 330, pace: 330,
+                targetMeters: 5_000, targetSeconds: nil, norwegian: true,
+                plan: .init(shape: .negativeSplit, variationSeconds: 10), announcesLeadChanges: false) {
+                cues.append(cue.text)
+            }
+        }
+        XCTAssertEqual(cues, ["Ghosten øker farten nå."])
+    }
+}

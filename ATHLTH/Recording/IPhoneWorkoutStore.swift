@@ -3318,9 +3318,41 @@ final class IPhoneWorkoutStore:
         syncLiveActivity()
     }
 
+    struct SoloGhostLiveState {
+        let meters: Double
+        let leadMeters: Double
+        let gapSeconds: Double
+        let ghostPace: Double
+        let averagePace: Double
+    }
+
+    /// Live position against a digital pacer, from the workout's own clock.
+    func soloGhostLiveState(at date: Date = Date()) -> SoloGhostLiveState? {
+        guard let workout = active, let plan = workout.structuredRunningWorkout,
+              plan.soloGhostRace == true, let step = plan.steps.first,
+              let timeline = ATHLTHSoloGhostTimeline(step: step) else { return nil }
+        let elapsed: Double
+        let meters: Double
+        if let recorded = workout.recordedRunningSteps?.first(where: { $0.index == 0 }) {
+            elapsed = recorded.activeSeconds
+            meters = recorded.distanceMeters
+        } else {
+            guard workout.awaitingMainStart != true, workout.structuredWorkoutComplete != true else { return nil }
+            elapsed = max(0, workout.elapsed(at: date) - (workout.structuredStepStartElapsedTime ?? 0))
+            meters = max(0, workout.distanceMeters - (workout.structuredStepStartDistanceMeters ?? 0))
+        }
+        guard let lead = timeline.lead(elapsed: elapsed, meters: meters),
+              let gap = timeline.timeGap(elapsed: elapsed, meters: meters) else { return nil }
+        return .init(meters: meters, leadMeters: lead, gapSeconds: gap,
+                     ghostPace: timeline.pace(atElapsed: elapsed), averagePace: timeline.averagePace)
+    }
+
     /// Uses the original iPhone workout clock and recorded steps, so Ghost
     /// stays continuous without creating another recording or timer.
     func intervalGhostLiveLeadMeters(at date: Date = Date()) -> Double? {
+        if active?.structuredRunningWorkout?.soloGhostRace == true {
+            return soloGhostLiveState(at: date)?.leadMeters
+        }
         guard let workout = active,
               let plan = workout.structuredRunningWorkout,
               let configuration = plan.intervalGhostConfiguration,
@@ -5470,6 +5502,7 @@ final class IPhoneWorkoutStore:
         }
 
         if workout.structuredRunningWorkout?.soloGhostRace == true,
+           configuration.ghostUpdatesEnabled != false,
            workout.structuredWorkoutComplete != true,
            workout.awaitingMainStart != true,
            workout.resumedAt != nil,
@@ -5480,7 +5513,10 @@ final class IPhoneWorkoutStore:
                elapsed: max(0, workout.elapsed(at: Date()) - (workout.structuredStepStartElapsedTime ?? 0)),
                meters: max(0, workout.distanceMeters - (workout.structuredStepStartDistanceMeters ?? 0)),
                pace: pace, targetMeters: step.distanceMeters, targetSeconds: step.durationSeconds,
-               norwegian: localizedCoachPhrase(english: "en", norwegian: "no", configuration: configuration) == "no") {
+               norwegian: localizedCoachPhrase(english: "en", norwegian: "no", configuration: configuration) == "no",
+               plan: step.ghostPacePlan,
+               announcesLeadChanges: configuration.ghostAnnouncesLeadChanges != false,
+               announcesFinalStretch: configuration.ghostAnnouncesFinalStretch != false) {
             speak(cue.text, configuration: configuration, priority: .routineCoach,
                   event: ATHLTHCoachEvent(kind: .ghostUpdate, key: cue.key, priority: .routineCoach, validFor: 10))
         } else if workout.resumedAt == nil {
@@ -5566,11 +5602,10 @@ final class IPhoneWorkoutStore:
             ) == "no"
 
         if standardAllowed,
-           workout.structuredRunningWorkout?.soloGhostRace == true,
-           let pace = activeStep?.ghostPaceSecondsPerKilometer,
-           let lead = intervalGhostLiveLeadMeters(),
+           configuration.ghostUpdatesEnabled != false,
+           let ghost = soloGhostLiveState(),
            let phrase = ATHLTHSoloGhostComparison.coachPhrase(
-               leadMeters: lead, pace: pace, norwegian: norwegian) {
+               gapSeconds: ghost.gapSeconds, norwegian: norwegian) {
             parts.append(phrase)
         }
 

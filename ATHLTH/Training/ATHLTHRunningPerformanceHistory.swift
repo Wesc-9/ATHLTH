@@ -64,7 +64,7 @@ struct ATHLTHCompletedRunningPerformance: Identifiable, Codable, Hashable {
             return ATHLTHSoloGhostComparison.result(
                 elapsed: phase.activeSeconds, meters: phase.distanceMeters, pace: pace,
                 targetMeters: step.distanceMeters, targetSeconds: step.durationSeconds,
-                samples: phone.recordedRunningMinutes ?? [])
+                samples: phone.recordedRunningMinutes ?? [], plan: step.ghostPacePlan)
         }()
         guard full || solo != nil else { return nil }
         id = phone.id
