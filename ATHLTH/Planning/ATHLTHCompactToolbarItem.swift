@@ -27,7 +27,7 @@ struct ATHLTHCompactToolbarItem<Label: View>: ToolbarContent {
                     Capsule()
                         .fill(ATHLTHPlanDesign.surface)
                         .overlay { Capsule().strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8) }
-                        .padding(.vertical, 6)
+                        .padding(.vertical, 2)
                 }
         }
     }

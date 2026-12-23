@@ -6729,9 +6729,11 @@ struct WorkoutTemplateBuilderView: View {
             if studioAdvanced { finishWorkoutBuilder() }
             else { openWorkoutBuilder() }
         } label: {
-            Text(studioAdvanced ? tr("Done", "Ferdig") : tr("Workout builder", "Øktbygger"))
-                .font(.caption.weight(.semibold))
+            Text(studioAdvanced ? tr("Done", "Ferdig") : tr("Builder", "Øktbygger"))
+                .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
+                .padding(.leading, studioAdvanced ? 14 : 0)
+                .padding(.trailing, 14)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -8520,6 +8522,7 @@ struct WorkoutTemplateBuilderView: View {
                         Text(studioAdvanced ? tr("Workout builder", "Øktbygger") : tr("Workout overview", "Øktoversikt"))
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                             .accessibilityAddTraits(.isHeader)
                     }
                     ATHLTHCompactToolbarItem(placement: .confirmationAction) {
@@ -8529,7 +8532,6 @@ struct WorkoutTemplateBuilderView: View {
                                     .accessibilityIdentifier("athlth-workout-extra-settings")
                             }
                             workoutBuilderToolbarButton
-                                .padding(.trailing, studioAdvanced ? 0 : 6)
                         }
                         .disabled(quickStartBusy)
                     }
@@ -8550,7 +8552,9 @@ struct WorkoutTemplateBuilderView: View {
                         }
                     } label: {
                         Text(tr("Cancel", "Avbryt"))
-                            .font(.caption.weight(.semibold))
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                            .padding(.horizontal, 14)
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                     }
