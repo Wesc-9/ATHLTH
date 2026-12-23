@@ -212,7 +212,7 @@ enum ATHLTHUniversalPlannedTargetPolicy {
 
         if let seconds = block.durationSeconds, seconds.isFinite, seconds > 0 {
             let time = seconds < 60
-                ? "\(Int(seconds)) sek"
+                ? ATHLTHLocalization.choose(english: "\(Int(seconds)) sec", norwegian: "\(Int(seconds)) sek")
                 : "\(Int(seconds / 60)) min"
             append(.time, time, "clock")
         }
@@ -221,7 +221,7 @@ enum ATHLTHUniversalPlannedTargetPolicy {
         case .running, .walking, .cycling, .rowing, .stairClimber:
             if let distance = block.distanceMeters,
                distance.isFinite, distance > 0 {
-                append(.distance, String(format: "%.2f km mål", distance / 1000),
+                append(.distance, String(format: ATHLTHLocalization.choose(english: "%.2f km target", norwegian: "%.2f km mål"), distance / 1000),
                        "point.topleft.down.curvedto.point.bottomright.up")
             }
         default: break
@@ -231,32 +231,32 @@ enum ATHLTHUniversalPlannedTargetPolicy {
             if let pace = block.targetPaceSecondsPerKilometer,
                pace.isFinite, (100...2400).contains(pace) {
                 let rounded = Int(pace.rounded())
-                append(.pace, String(format: "%d:%02d/km mål",
+                append(.pace, String(format: ATHLTHLocalization.choose(english: "%d:%02d/km target", norwegian: "%d:%02d/km mål"),
                                      rounded / 60, rounded % 60), "speedometer")
             }
             if let incline = block.treadmillInclinePercent,
                incline.isFinite, (0...40).contains(incline) {
-                append(.incline, String(format: "%.1f %% mål", incline),
+                append(.incline, String(format: ATHLTHLocalization.choose(english: "%.1f %% target", norwegian: "%.1f %% mål"), incline),
                        "mountain.2")
             }
         }
 
         if mode == .strength {
             if let reps = block.repetitions, reps > 0 {
-                append(.repetitions, "\(reps) reps mål", "number")
+                append(.repetitions, ATHLTHLocalization.choose(english: "\(reps) reps target", norwegian: "\(reps) reps mål"), "number")
             }
             if let kg = block.targetWeightKilograms, kg.isFinite, kg > 0 {
-                append(.weight, String(format: "%.1f kg mål", kg), "scalemass")
+                append(.weight, String(format: ATHLTHLocalization.choose(english: "%.1f kg target", norwegian: "%.1f kg mål"), kg), "scalemass")
             }
         }
 
         if mode != .recovery {
             if let zoneLabel = block.sourceIntensityZoneLabel,
                !zoneLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                append(.heartRateZone, "Sone \(zoneLabel)", "heart")
+                append(.heartRateZone, ATHLTHLocalization.choose(english: "Zone \(zoneLabel)", norwegian: "Sone \(zoneLabel)"), "heart")
             } else if let zone = block.targetHeartRateZone,
                       (1...5).contains(zone) {
-                append(.heartRateZone, "Sone \(zone)", "heart")
+                append(.heartRateZone, ATHLTHLocalization.choose(english: "Zone \(zone)", norwegian: "Sone \(zone)"), "heart")
             }
             if let effort = block.targetEffortRPE,
                (1...10).contains(effort) {

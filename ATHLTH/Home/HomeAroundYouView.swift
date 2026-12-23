@@ -2345,7 +2345,7 @@ struct AroundYouExploreView: View {
         if minutes >= 60 {
             let hours = minutes / 60
             let remainder = minutes % 60
-            return remainder == 0 ? "\(hours) t" : "\(hours) t \(remainder) min"
+            return remainder == 0 ? ATHLTHLocalization.choose(english: "\(hours) h", norwegian: "\(hours) t") : ATHLTHLocalization.choose(english: "\(hours) h \(remainder) min", norwegian: "\(hours) t \(remainder) min")
         }
         return "\(minutes) min"
     }
@@ -2977,7 +2977,7 @@ struct AroundYouExploreView: View {
                 .accessibilityLabel(ATHLTHLocalization.choose(english: "Distance to start", norwegian: "Avstand til start") + ": " + distance)
         }
         previewMetric(value: elevation.ascentMeters.map {
-            "\(elevation.isTerrainEstimate ? "≈" : "")\(Int($0.rounded())) hm"
+            "\(elevation.isTerrainEstimate ? "≈" : "")\(Int($0.rounded())) " + ATHLTHLocalization.choose(english: "m", norwegian: "hm")
         } ?? (routeTerrainLoading ? "…" : "—"), icon: "mountain.2")
         .accessibilityLabel(ATHLTHLocalization.choose(english: "Elevation gain", norwegian: "Høydemeter"))
     }

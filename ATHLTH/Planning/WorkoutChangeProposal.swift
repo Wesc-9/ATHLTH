@@ -96,30 +96,32 @@ enum WorkoutChangeComparison {
             else { return nil }
             return Row(
                 key: key,
-                label: titles[key] ?? displayName(key),
+                label: titles[key].map {
+                    ATHLTHLocalization.choose(english: $0.english, norwegian: $0.norwegian)
+                } ?? displayName(key),
                 before: label(before[key], key: key),
                 after: label(after[key], key: key)
             )
         }
     }
 
-    private static let titles: [String: String] = [
-        "title": "Øktnavn",
-        "kind": "Økttype",
-        "scheduledStart": "Tidspunkt",
-        "durationMinutes": "Varighet",
-        "targetDistanceKilometers": "Distanse",
-        "targetPaceSecondsPerKilometer": "Tempo",
-        "routeID": "Rute",
-        "exercises": "Øvelser og sett",
-        "notes": "Beskrivelse",
-        "runningWorkout": "Løpeøkt",
-        "runningWorkouts": "Løpeøkter",
-        "workoutBlocks": "Øktstruktur",
-        "audioCoachConfiguration": "Lydcoach",
-        "meetingPoint": "Oppmøtested",
-        "trainTogetherMode": "Hvordan trener dere?",
-        "reminderMinutesBefore": "Påminnelse"
+    private static let titles: [String: (english: String, norwegian: String)] = [
+        "title": ("Workout name", "Øktnavn"),
+        "kind": ("Workout type", "Økttype"),
+        "scheduledStart": ("Time", "Tidspunkt"),
+        "durationMinutes": ("Duration", "Varighet"),
+        "targetDistanceKilometers": ("Distance", "Distanse"),
+        "targetPaceSecondsPerKilometer": ("Pace", "Tempo"),
+        "routeID": ("Route", "Rute"),
+        "exercises": ("Exercises and sets", "Øvelser og sett"),
+        "notes": ("Description", "Beskrivelse"),
+        "runningWorkout": ("Run workout", "Løpeøkt"),
+        "runningWorkouts": ("Run workouts", "Løpeøkter"),
+        "workoutBlocks": ("Workout structure", "Øktstruktur"),
+        "audioCoachConfiguration": ("Audio Coach", "Lydcoach"),
+        "meetingPoint": ("Meeting point", "Oppmøtested"),
+        "trainTogetherMode": ("How you train", "Hvordan trener dere?"),
+        "reminderMinutesBefore": ("Reminder", "Påminnelse")
     ]
 
     private static func fields(_ workout: PlannedSession) -> [String: Any] {
@@ -150,15 +152,18 @@ enum WorkoutChangeComparison {
             return number.stringValue
         }
         if let list = value as? [Any] {
-            return list.isEmpty ? "–" : "\(list.count) elementer · endret"
+            return list.isEmpty ? "–" : ATHLTHLocalization.choose(
+                english: "\(list.count) items · changed",
+                norwegian: "\(list.count) elementer · endret"
+            )
         }
         if let object = value as? [String: Any] {
             if key == "meetingPoint" {
-                return object["name"] as? String ?? "Oppmøtested"
+                return object["name"] as? String ?? ATHLTHLocalization.choose(english: "Meeting point", norwegian: "Oppmøtested")
             }
-            return "Endret"
+            return ATHLTHLocalization.choose(english: "Changed", norwegian: "Endret")
         }
-        return "Endret"
+        return ATHLTHLocalization.choose(english: "Changed", norwegian: "Endret")
     }
 
     private static func displayName(_ key: String) -> String {

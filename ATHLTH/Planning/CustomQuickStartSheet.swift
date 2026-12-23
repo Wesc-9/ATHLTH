@@ -669,9 +669,9 @@ struct CustomQuickStartSheet: View {
                 case .intervals:
                     stepperRow(tr("Rounds", "Drag"), value: $rounds, range: 1...30)
                     stepperRow(tr("Work", "Arbeid"), value: $workSeconds,
-                               range: 10...300, suffix: " sek", step: 5)
+                               range: 10...300, suffix: ATHLTHLocalization.choose(english: " sec", norwegian: " sek"), step: 5)
                     stepperRow(tr("Rest", "Pause"), value: $restSeconds,
-                               range: 5...180, suffix: " sek", step: 5)
+                               range: 5...180, suffix: ATHLTHLocalization.choose(english: " sec", norwegian: " sek"), step: 5)
                 case .emom, .amrap:
                     stepperRow(tr("Duration", "Varighet"), value: $durationMinutes,
                                range: 5...60, suffix: " min", step: 5)

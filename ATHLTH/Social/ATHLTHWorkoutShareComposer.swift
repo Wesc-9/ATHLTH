@@ -114,7 +114,7 @@ struct ATHLTHWorkoutSharePayload: Equatable {
             values[.speed] = ATHLTHWorkoutSummaryEngine.speedText(distance / duration * 3.6)
         }
         if let elevation = ATHLTHWorkoutSummaryEngine.positive(elevationGain), workout.isIndoor != true {
-            values[.elevation] = elevation.formatted(.number.precision(.fractionLength(0))) + " hm"
+            values[.elevation] = elevation.formatted(.number.precision(.fractionLength(0))) + ATHLTHLocalization.choose(english: " m", norwegian: " hm")
         }
         if let best = ATHLTHWorkoutSummaryEngine.positive(bestKilometer) { values[.bestKilometer] = ATHLTHWorkoutSummaryEngine.paceText(best) }
         if let peak = ATHLTHWorkoutSummaryEngine.positive(maximumHeartRate) ?? ATHLTHWorkoutSummaryEngine.positive(workout.recordedMaximumHeartRate) { values[.peakPulse] = ATHLTHWorkoutSummaryEngine.pulseText(peak) }

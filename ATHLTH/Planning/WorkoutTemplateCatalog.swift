@@ -565,7 +565,7 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
         }
 
         if let setCount, setCount > 1, kind == .exercise {
-            parts.append("\(setCount) sett")
+            parts.append(ATHLTHLocalization.choose(english: "\(setCount) sets", norwegian: "\(setCount) sett"))
         }
         if let repetitions, repetitions > 0 {
             if let upper = targetRepetitionsMaximum, upper > repetitions {
@@ -657,7 +657,7 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
            treadmillInclinePercent.isFinite,
            (0...20).contains(treadmillInclinePercent),
            treadmillInclinePercent > 0 || ATHLTHRunningLibraryExerciseAdapter.supportsIncline(self) {
-            parts.append(String(format: "%.1f %% stigning", treadmillInclinePercent))
+            parts.append(String(format: ATHLTHLocalization.choose(english: "%.1f %% incline", norwegian: "%.1f %% stigning"), treadmillInclinePercent))
         }
 
         if let loadNote,
@@ -14084,7 +14084,7 @@ private struct ATHLTHIntervalGhostSettingsView: View {
                         }
                         if configuration.pauseBehavior == .customPace {
                             Stepper(
-                                "Pausetempo: \(Int(configuration.recoveryPaceSecondsPerKilometer ?? 420) / 60):\(String(format: "%02d", Int(configuration.recoveryPaceSecondsPerKilometer ?? 420) % 60)) min/km",
+                                ATHLTHLocalization.choose(english: "Recovery pace: ", norwegian: "Pausetempo: ") + "\(Int(configuration.recoveryPaceSecondsPerKilometer ?? 420) / 60):\(String(format: "%02d", Int(configuration.recoveryPaceSecondsPerKilometer ?? 420) % 60)) min/km",
                                 value: Binding(
                                     get: { Int(configuration.recoveryPaceSecondsPerKilometer ?? 420) },
                                     set: { configuration.recoveryPaceSecondsPerKilometer = Double($0) }
@@ -14128,7 +14128,7 @@ private struct ATHLTHIntervalGhostSettingsView: View {
                                        $0.id == stableID && $0.enabled
                                    }) {
                                     Stepper(
-                                        "Tempo \(Int(configuration.segments.first(where: { $0.id == stableID })?.paceSecondsPerKilometer ?? configuration.defaultPaceSecondsPerKilometer) / 60) min/km",
+                                        ATHLTHLocalization.choose(english: "Pace", norwegian: "Tempo") + " \(Int(configuration.segments.first(where: { $0.id == stableID })?.paceSecondsPerKilometer ?? configuration.defaultPaceSecondsPerKilometer) / 60) min/km",
                                         value: Binding(
                                             get: { Int(configuration.segments.first(where: { $0.id == stableID })?.paceSecondsPerKilometer ?? configuration.defaultPaceSecondsPerKilometer) },
                                             set: { newPace in
@@ -14338,11 +14338,11 @@ private struct ATHLTHStudioQuickStepSheet: View {
                     }
                     Picker("Pulssone", selection: Binding(get: { draft.targetHeartRateZone ?? 0 }, set: { draft.targetHeartRateZone = $0 == 0 ? nil : $0 })) {
                         Text("Ingen").tag(0)
-                        ForEach(1...5, id: \.self) { Text("Sone \($0)").tag($0) }
+                        ForEach(1...5, id: \.self) { Text(ATHLTHLocalization.choose(english: "Zone \($0)", norwegian: "Sone \($0)")).tag($0) }
                     }
                     if ATHLTHRunningLibraryExerciseAdapter.supportsIncline(draft) {
                         Stepper(value: Binding(get: { draft.treadmillInclinePercent ?? 0 }, set: { draft.treadmillInclinePercent = $0; draft.isIndoor = true }), in: 0...20, step: 0.5) {
-                            Text("Stigning: " + (draft.treadmillInclinePercent ?? 0).formatted(.number.precision(.fractionLength(0...1))) + " %")
+                            Text(ATHLTHLocalization.choose(english: "Incline: ", norwegian: "Stigning: ") + (draft.treadmillInclinePercent ?? 0).formatted(.number.precision(.fractionLength(0...1))) + " %")
                         }
                     }
                     if draft.targetPaceMaxSecondsPerKilometer == nil {
@@ -14353,7 +14353,7 @@ private struct ATHLTHStudioQuickStepSheet: View {
                     }
                 } else if draft.kind == .exercise {
                     if draft.individualSetTargets?.isEmpty != false && draft.compoundExerciseID == nil && draft.sourceLoadAlternativesKilograms?.isEmpty != false {
-                        Stepper("\(draft.setCount ?? 1) sett", value: Binding(get: { draft.setCount ?? 1 }, set: { draft.setCount = $0 }), in: 1...20)
+                        Stepper(ATHLTHLocalization.choose(english: "\(draft.setCount ?? 1) sets", norwegian: "\(draft.setCount ?? 1) sett"), value: Binding(get: { draft.setCount ?? 1 }, set: { draft.setCount = $0 }), in: 1...20)
                         if draft.durationSeconds != nil { ATHLTHPlannedDurationEditor(durationSeconds: $draft.durationSeconds) }
                         else if draft.targetRepetitionsMaximum == nil {
                             Stepper("\(draft.repetitions ?? 10) reps", value: Binding(get: { draft.repetitions ?? 10 }, set: { draft.repetitions = $0 }), in: 1...100)
@@ -14454,17 +14454,17 @@ struct StudioTimeBudget {
                     count -= 1
                     estimate = next
                 }
-                if count < sets { changes.append("\(step.title) fra \(sets) til \(count) sett") }
+                if count < sets { changes.append(ATHLTHLocalization.choose(english: "\(step.title) from \(sets) to \(count) sets", norwegian: "\(step.title) fra \(sets) til \(count) sett")) }
             }
         }
         let summary = changes.joined(separator: " · ")
         if estimate > limit {
             let gap = ATHLTHWorkoutDurationEstimator.conciseDuration(ceil(estimate - limit))
             let minimum = ATHLTHWorkoutDurationEstimator.conciseDuration(estimate)
-            return (title: "Mangler \(gap)", reason: [summary, "Med disse valgene blir estimatet \(minimum). Øk tiden eller juster økten manuelt."].filter { !$0.isEmpty }.joined(separator: ". "), revised: nil)
+            return (title: ATHLTHLocalization.choose(english: "\(gap) over", norwegian: "Mangler \(gap)"), reason: [summary, ATHLTHLocalization.choose(english: "With these choices the estimate is \(minimum). Add more time or adjust the workout manually.", norwegian: "Med disse valgene blir estimatet \(minimum). Øk tiden eller juster økten manuelt.")].filter { !$0.isEmpty }.joined(separator: ". "), revised: nil)
         }
-        return (title: "Tilpass til \(timeLimit) min",
-                        reason: changes.isEmpty ? "Økten er allerede innenfor tidsgrensen." : summary,
+        return (title: ATHLTHLocalization.choose(english: "Fit to \(timeLimit) min", norwegian: "Tilpass til \(timeLimit) min"),
+                        reason: changes.isEmpty ? ATHLTHLocalization.choose(english: "The workout is already within the time limit.", norwegian: "Økten er allerede innenfor tidsgrensen.") : summary,
                         revised: changes.isEmpty ? nil : revised)
     }
 }
@@ -14494,7 +14494,7 @@ private enum ATHLTHWorkoutPersonalReferences {
                 let km = String(format: "%.2f", estimate.distanceMeters / 1_000)
                 cardioLines.append(block.title + ": " + paceText + " min/km · " +
                     ATHLTHWorkoutDurationEstimator.conciseDuration(estimate.durationSeconds) +
-                    " · " + km + " km (" + String(estimate.comparableSessions) + " økter)")
+                    " · " + km + " km (" + String(estimate.comparableSessions) + ATHLTHLocalization.choose(english: " workouts)", norwegian: " økter)"))
             }
             if strengthLines.count < 4, StudioTimeBudget.ordinaryStrength(block),
                block.targetWeightKilograms == nil, block.individualSetTargets?.isEmpty != false,
@@ -14506,7 +14506,7 @@ private enum ATHLTHWorkoutPersonalReferences {
                 sets: block.setCount ?? 1, reps: reps, allowAdditionalRep: false
                ) {
                 strengthLines.append(block.title + ": " +
-                    String(format: "%g", evidence.weightKg) + " kg ved " + String(reps) + " reps")
+                    String(format: "%g", evidence.weightKg) + ATHLTHLocalization.choose(english: " kg at ", norwegian: " kg ved ") + String(reps) + " reps")
             }
         }
         return Result(cardio: cardioLines, strength: strengthLines)

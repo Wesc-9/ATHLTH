@@ -311,6 +311,9 @@ enum ATHLTHCompetitionAutoReporting {
     }
     private static var syncingUsers: Set<UUID> = []
     private static var lastErrors: [UUID: String] = [:]
+    private static var awaitingResendMessage: String {
+        ATHLTHLocalization.choose(english: "The result is waiting to be sent again.", norwegian: "Resultatet venter på ny innsending.")
+    }
     private static func pending(userID: UUID) -> [PendingMeasurement] {
         AccountLocalStorage.read([PendingMeasurement].self, name: queueName, userID: userID, defaults: .standard) ?? []
     }
@@ -346,11 +349,11 @@ enum ATHLTHCompetitionAutoReporting {
                     started: item.started, ended: item.ended)
                 savePending(pending(userID: userID).filter { $0.id != item.id }, userID: userID)
             } catch {
-                lastErrors[userID] = ATHLTHLocalization.choose(english: "The result is waiting to be sent again.", norwegian: "Resultatet venter på ny innsending.")
+                lastErrors[userID] = awaitingResendMessage
                 break
             }
         }
-        if pending(userID: userID).isEmpty && lastErrors[userID] == "Resultatet venter på ny innsending." {
+        if pending(userID: userID).isEmpty && lastErrors[userID] == awaitingResendMessage {
             lastErrors[userID] = nil
         }
     }

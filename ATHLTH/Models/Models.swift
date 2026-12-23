@@ -455,7 +455,7 @@ struct HealthPersonalRecord: Identifiable, Equatable {
             return String(format: "%d:%02d /km", seconds / 60, seconds % 60)
 
         case .mostRunningElevationGain:
-            return "\(Int(value.rounded())) hm"
+            return ATHLTHLocalization.choose(english: "\(Int(value.rounded())) m", norwegian: "\(Int(value.rounded())) hm")
 
         case .fastest400M,
              .fastest800M,

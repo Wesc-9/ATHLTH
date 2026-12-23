@@ -787,7 +787,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                                 Text(candidate.sourceTrail?.name ?? alternativeTitle(candidate, index: index))
                                     .font(.subheadline.weight(.semibold))
                                 Text(candidate.shape.title + String(format: " · %.0f min", candidate.predictedRunMinutes) +
-                                     (knownAscent(candidate).map { String(format: " · ≈%.0f hm", $0) } ?? ""))
+                                     (knownAscent(candidate).map { String(format: ATHLTHLocalization.choose(english: " · ≈%.0f m", norwegian: " · ≈%.0f hm"), $0) } ?? ""))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 8)
@@ -1210,7 +1210,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 }
                 if let gain = summary.ascentMeters {
                     let perKm = gain / max(0.1, item.distanceMeters / 1000)
-                    Text(tr("Estimated climbing", "Estimert stigning") + String(format: ": ≈%.0f hm · %.1f hm/km", gain, perKm))
+                    Text(tr("Estimated climbing", "Estimert stigning") + String(format: ATHLTHLocalization.choose(english: ": ≈%.0f m · %.1f m/km", norwegian: ": ≈%.0f hm · %.1f hm/km"), gain, perKm))
                         .font(.caption.weight(.medium))
                     if brief.preferLessClimbing && perKm > 10 {
                         Label(tr("More climbing than a flat route. Consider another suggestion.", "Mer stigning enn en flat rute. Vurder et annet forslag."), systemImage: "mountain.2")

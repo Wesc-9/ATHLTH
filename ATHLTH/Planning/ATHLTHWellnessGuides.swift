@@ -22,7 +22,7 @@ struct ATHLTHWellnessGuide: Identifiable, Hashable {
         ATHLTHLocalization.choose(english: detailEN, norwegian: detailNO)
     }
     var durationText: String {
-        "\(seconds / 60) min" + (seconds % 60 == 0 ? "" : " \(seconds % 60) sek")
+        "\(seconds / 60) min" + (seconds % 60 == 0 ? "" : ATHLTHLocalization.choose(english: " \(seconds % 60) sec", norwegian: " \(seconds % 60) sek"))
     }
 
     /// Stable muscle-group keys used by the offline recovery library.

@@ -230,7 +230,7 @@ struct TargetGhostRoutePickerView: View {
                                     .foregroundStyle(.secondary)
                                     if let elevation = route.elevationGainMeters {
                                         Label(
-                                            String(format: "%.0f hm", elevation),
+                                            String(format: ATHLTHLocalization.choose(english: "%.0f m", norwegian: "%.0f hm"), elevation),
                                             systemImage: "mountain.2"
                                         )
                                         .font(.caption)
@@ -1164,7 +1164,7 @@ struct TargetGhostSetupView: View {
                             systemImage: "figure.run"
                         )
                         if let elevation = route.elevationGainMeters {
-                            Label(String(format: "%.0f hm", elevation),
+                            Label(String(format: ATHLTHLocalization.choose(english: "%.0f m", norwegian: "%.0f hm"), elevation),
                                   systemImage: "mountain.2")
                         }
                         if let duration = targetDuration {

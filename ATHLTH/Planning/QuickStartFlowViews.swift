@@ -4917,7 +4917,7 @@ struct WalkQuickStartSheet: View {
     }
 
     private func makeWalkingRecipe(_ blocks: [WorkoutTemplateBlock]) -> PlannedSession {
-        var workout = PlannedSession(id: UUID(), title: blocks.first?.title ?? "Gåing", kind: .walking,
+        var workout = PlannedSession(id: UUID(), title: blocks.first?.title ?? ATHLTHLocalization.choose(english: "Walking", norwegian: "Gåing"), kind: .walking,
             scheduledStart: nil, durationMinutes: ATHLTHWorkoutDurationEstimator.minutes(for: blocks),
             targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: [], notes: nil)
         workout.workoutBlocks = blocks
