@@ -385,7 +385,14 @@ final class ExerciseLibraryStore: ObservableObject {
         case "cardio":
             norwegian = "Kondisjon"
         default:
-            return value
+            guard let name = Self.norwegianMuscleNames[
+                normalized
+                    .replacingOccurrences(of: "_", with: " ")
+                    .replacingOccurrences(of: "-", with: " ")
+            ] else {
+                return value
+            }
+            norwegian = name
         }
 
         return ATHLTHLocalization.choose(
@@ -393,6 +400,36 @@ final class ExerciseLibraryStore: ObservableObject {
             norwegian: norwegian
         )
     }
+
+    /// Anatomical muscle names used by the offline exercise catalog.
+    private static let norwegianMuscleNames: [String: String] = [
+        "abductors": "Utsiden av hoften",
+        "anterior deltoid": "Fremside skulder",
+        "biceps brachii": "Biceps",
+        "brachialis": "Biceps",
+        "brachioradialis": "Underarmer",
+        "forearm extensors": "Underarmer",
+        "forearm flexors": "Underarmer",
+        "gastrocnemius": "Legger",
+        "gluteus maximus": "Sete",
+        "gluteus medius": "Side av setet",
+        "infraspinatus teres minor": "Skulderrotatorer",
+        "lateral deltoid": "Side skulder",
+        "latissimus dorsi": "Brede ryggmuskler",
+        "obliques": "Skrå magemuskler",
+        "pectoralis major": "Bryst",
+        "posterior deltoid": "Bakside skulder",
+        "quadratus lumborum": "Nedre rygg",
+        "rectus abdominis": "Rette magemuskler",
+        "rhomboids": "Øvre rygg",
+        "serratus anterior": "Sagtannmuskel",
+        "soleus": "Legger",
+        "supraspinatus": "Skulderrotatorer",
+        "tibialis anterior": "Leggframside",
+        "transverse abdominis": "Dype magemuskler",
+        "trapezius": "Nakke og øvre rygg",
+        "triceps brachii": "Triceps"
+    ]
 
     // Preserve the 20 retired catalog identifiers to exclude only these
     // entries from NEW exercise selection. Keep the underlying records and

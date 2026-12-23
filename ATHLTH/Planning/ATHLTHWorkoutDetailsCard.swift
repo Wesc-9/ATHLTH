@@ -378,6 +378,78 @@ struct ATHLTHWorkoutContentCard<Artwork: View>: View {
     private var secondary: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.secondary : ATHLTHPlanDesign.secondaryInk }
     private var accent: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze }
 
+    /// Names and lists need a full row; short numbers share equal tiles.
+    private static var wideMetricIDs: Set<String> { ["muscle", "equipment", "surface"] }
+
+    private var metricsLayout: some View {
+        let tiles = metrics.filter { !Self.wideMetricIDs.contains($0.id) }
+        let rows = metrics.filter { Self.wideMetricIDs.contains($0.id) }
+        let columns = dynamicTypeSize.isAccessibilitySize ? 1 : min(3, max(1, tiles.count))
+        return VStack(alignment: .leading, spacing: 8) {
+            if !tiles.isEmpty {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: columns), spacing: 8) {
+                    ForEach(tiles) { metricTile($0) }
+                }
+            }
+            ForEach(rows) { metricRow($0) }
+        }
+    }
+
+    private func metricTile(_ metric: ATHLTHWorkoutContentMetric) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: metric.symbol)
+                .font(.subheadline)
+                .foregroundStyle(accent)
+                .frame(height: 20)
+                .accessibilityHidden(true)
+            Text(metric.label)
+                .font(.caption)
+                .foregroundStyle(secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Text(metric.value)
+                .font(.system(.title3, design: .serif).weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
+        .padding(.vertical, 12)
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity)
+        .modifier(ATHLTHWorkoutMetricSurface(accent: accent))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(metricIdentifier(metric))
+    }
+
+    private func metricRow(_ metric: ATHLTHWorkoutContentMetric) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: metric.symbol)
+                .font(.subheadline)
+                .foregroundStyle(accent)
+                .frame(width: 22)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(metric.label)
+                    .font(.caption)
+                    .foregroundStyle(secondary)
+                Text(metric.value)
+                    .font(.system(.body, design: .serif).weight(.semibold))
+                    .foregroundStyle(ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(12)
+        .modifier(ATHLTHWorkoutMetricSurface(accent: accent))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(metricIdentifier(metric))
+    }
+
+    private func metricIdentifier(_ metric: ATHLTHWorkoutContentMetric) -> String {
+        metric.id == "zone" ? "athlth-step-heart-rate-zone" : "athlth-step-metric-" + metric.id
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             let headerLayout = dynamicTypeSize.isAccessibilitySize
@@ -420,24 +492,7 @@ struct ATHLTHWorkoutContentCard<Artwork: View>: View {
             }
             if !metrics.isEmpty {
                 Divider()
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 220 : 100), spacing: 10, alignment: .leading)], alignment: .leading, spacing: 12) {
-                    ForEach(metrics) { metric in
-                        VStack(alignment: .leading, spacing: 5) {
-                            Label(metric.label, systemImage: metric.symbol)
-                                .font(.caption)
-                                .foregroundStyle(secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Text(metric.value)
-                                .font(.headline.weight(.semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(ink)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier(metric.id == "zone" ? "athlth-step-heart-rate-zone" : "athlth-step-metric-" + metric.id)
-                    }
-                }
+                metricsLayout
             }
             if let step, step.kind == .exercise, step.individualSetTargets?.isEmpty == false {
                 Divider()
@@ -448,6 +503,17 @@ struct ATHLTHWorkoutContentCard<Artwork: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .athlthTrainPaper()
         .accessibilityIdentifier("athlth-shared-workout-details")
+    }
+}
+
+private struct ATHLTHWorkoutMetricSurface: ViewModifier {
+    let accent: Color
+
+    func body(content: Content) -> some View {
+        content
+            .background(accent.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(accent.opacity(0.22), lineWidth: 0.75))
     }
 }
 

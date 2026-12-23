@@ -12379,7 +12379,9 @@ struct WorkoutTemplateBuilderView: View {
         let librarySummary = entry.flatMap { exerciseLibrary.localizedExerciseSummary($0) }
         let title = route?.title ?? localizedBlockTitle(block)
         let category = isRoute ? tr("Route", "Rute") : block.groupKind?.title ?? tr("Exercise", "Øvelse")
-        let primaryMuscles = entry?.exercise.primaryMuscles.map { exerciseLibrary.localizedBodyPartTitle($0) } ?? []
+        var seenMuscles = Set<String>()
+        let primaryMuscles = (entry?.exercise.primaryMuscles.map { exerciseLibrary.localizedBodyPartTitle($0) } ?? [])
+            .filter { seenMuscles.insert($0).inserted }
         let muscle = block.kind == .exercise
             ? (primaryMuscles.isEmpty ? (entry?.bodyPart).map { exerciseLibrary.localizedBodyPartTitle($0) } : primaryMuscles.joined(separator: " · "))
             : nil
@@ -12468,15 +12470,6 @@ struct WorkoutTemplateBuilderView: View {
                     showsSummaryIdentity: summaryHeader
                 )
             case .exercise:
-                Picker(tr("Setting", "Miljø"), selection: Binding(
-                    get: { blocks[index].isIndoor ?? (studioBasicRunEnvironment != .outdoor) },
-                    set: { value in
-                        blocks[index] = ATHLTHPlannedRunStepEditor.applyingIndoor(value, to: blocks[index])
-                    })) {
-                        Text(tr("Outdoor", "Ute")).tag(false)
-                        Text(tr("Indoor", "Inne")).tag(true)
-                }
-                .pickerStyle(.segmented)
                 Toggle(
                     tr("Timed exercise", "Tidsstyrt øvelse"),
                     isOn: Binding(
