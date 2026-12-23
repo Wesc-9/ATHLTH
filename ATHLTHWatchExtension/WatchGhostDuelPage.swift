@@ -32,7 +32,7 @@ struct WatchGhostDuelPage: View {
                 header(compact: compact)
                 gap(compact: compact)
                 if let you = duel.runnerProgress { course(you: you, ghost: duel.ghostProgress) }
-                runner(tr("ME", "MEG"), duel.elapsed, Self.gold, leads: duel.leader == .runner, compact: compact)
+                runner(tr("ME", "MEG"), duel.elapsed, nil, leads: duel.leader == .runner, compact: compact)
                 runner(duel.opponent.uppercased(), duel.ghostSecondsHere, Self.ice, leads: duel.leader == .ghost, compact: compact)
                 Spacer(minLength: 0)
                 if duel.finished || workout.isNearVerifiedRouteFinish {
@@ -116,17 +116,17 @@ struct WatchGhostDuelPage: View {
                 Capsule().fill(.white.opacity(0.22)).frame(height: 3)
                 Capsule().fill(Self.gold.opacity(0.7)).frame(width: width * you + 5, height: 3)
                 if let ghost { Circle().fill(Self.ice).frame(width: 10, height: 10).offset(x: width * ghost) }
-                Circle().fill(Self.gold).frame(width: 10, height: 10).offset(x: width * you)
+                WatchRunnerDot(size: 13).offset(x: width * you - 1.5)
             }
             .frame(maxHeight: .infinity)
         }
-        .frame(height: 10)
+        .frame(height: 13)
         .accessibilityHidden(true)
     }
 
-    private func runner(_ name: String, _ seconds: Double?, _ color: Color, leads: Bool, compact: Bool) -> some View {
+    private func runner(_ name: String, _ seconds: Double?, _ color: Color?, leads: Bool, compact: Bool) -> some View {
         HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 8, height: 8)
+            if let color { Circle().fill(color).frame(width: 10, height: 10) } else { WatchRunnerDot(size: 11) }
             Text(name).font(.system(size: compact ? 11 : 12, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
             Spacer(minLength: 4)
             Text(seconds.map(ATHLTHGhostDuelState.clock) ?? "—")

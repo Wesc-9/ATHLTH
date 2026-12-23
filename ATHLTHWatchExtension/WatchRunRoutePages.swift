@@ -17,12 +17,12 @@ struct WatchRunNavigationPage: View {
                     // The system clock stays readable in the top right corner.
                     .padding(.trailing, 58)
                     .padding(.leading, 12)
-                    .padding(.top, 10)
-                    .frame(height: 52)
+                    .padding(.top, 8)
+                    .frame(height: 58)
                 map(window)
                 WatchRouteStatusBar()
                     .padding(.horizontal, 14)
-                    .frame(height: 32)
+                    .frame(height: 36)
             }
             .frame(width: viewport.size.width, height: viewport.size.height)
         }
@@ -50,8 +50,11 @@ struct WatchRunNavigationPage: View {
             if let finish = window.finish {
                 Annotation("", coordinate: finish) { WatchRouteFinishMark() }
             }
+            if let ghost = workout.ghostMapCoordinate {
+                Annotation("", coordinate: ghost) { WatchGhostDot() }
+            }
             if let user = workout.routeNavigationCoordinate {
-                Annotation("", coordinate: user) { WatchRouteRunnerMark(showsDirection: true) }
+                Annotation("", coordinate: user) { WatchRunnerDot(size: 22) }
             }
         }
         .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
@@ -122,12 +125,13 @@ struct WatchRunRoutePage: View {
                         Text(String(format: "%.0f %%", progress)).foregroundStyle(WatchLiveTheme.accent)
                     }
                 }
-                .font(.system(size: 13, weight: .bold))
+                .font(.system(size: 20, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(WatchLiveTheme.textPrimary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .padding(.horizontal, 14)
-                .frame(height: 32)
+                .frame(height: 36)
             }
             .frame(width: viewport.size.width, height: viewport.size.height)
         }
@@ -157,7 +161,8 @@ struct WatchRunRoutePage: View {
             } else if track.count >= 2 {
                 WatchRouteLines(passed: [], ahead: track)
             }
-            if let runner = self.runner { Annotation("", coordinate: runner) { WatchRouteRunnerMark(showsDirection: false) } }
+            if let ghost = workout.ghostMapCoordinate { Annotation("", coordinate: ghost) { WatchGhostDot() } }
+            if let runner = self.runner { Annotation("", coordinate: runner) { WatchRunnerDot(size: 20) } }
         }
         .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -203,19 +208,25 @@ private struct WatchRouteLines: MapContent {
     }
 }
 
-private struct WatchRouteRunnerMark: View {
-    let showsDirection: Bool
+/// Me: a black dot with a white ring, on every map and in Ghost Race.
+struct WatchRunnerDot: View {
+    var size: CGFloat = 20
 
     var body: some View {
-        ZStack {
-            Circle().fill(.white).frame(width: 24, height: 24)
-            Circle().fill(Color(red: 0.05, green: 0.42, blue: 0.95)).frame(width: 19, height: 19)
-            if showsDirection {
-                Image(systemName: "location.north.fill").font(.system(size: 11, weight: .black)).foregroundStyle(.white)
-            }
-        }
-        .shadow(color: .black.opacity(0.6), radius: 2)
-        .accessibilityLabel(ATHLTHLocalization.choose(english: "You", norwegian: "Du"))
+        Circle().fill(.black)
+            .overlay { Circle().strokeBorder(.white, lineWidth: max(size * 0.2, 2)) }
+            .frame(width: size, height: size)
+            .shadow(color: .black.opacity(0.7), radius: size * 0.1)
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "You", norwegian: "Du"))
+    }
+}
+
+private struct WatchGhostDot: View {
+    var body: some View {
+        Circle().fill(WatchGhostDuelPage.ice)
+            .overlay { Circle().strokeBorder(.black.opacity(0.75), lineWidth: 2) }
+            .frame(width: 17, height: 17)
+            .accessibilityLabel("Ghost")
     }
 }
 
@@ -277,17 +288,17 @@ struct WatchRouteCueLabel: View {
         let tint = cue.warning ? WatchLiveTheme.warning : WatchLiveTheme.route
         HStack(spacing: large ? 8 : 6) {
             Image(systemName: cue.symbol)
-                .font(.system(size: large ? 24 : 14, weight: .bold))
+                .font(.system(size: large ? 28 : 15, weight: .bold))
                 .foregroundStyle(tint)
-                .frame(width: large ? 28 : 18)
+                .frame(width: large ? 32 : 18)
                 .accessibilityHidden(true)
             if large {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(cue.title).font(.system(size: 17, weight: .bold, design: .rounded)).monospacedDigit()
+                    Text(cue.title).font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit()
                     Text(cue.detail).font(.system(size: 12, weight: .semibold)).foregroundStyle(WatchLiveTheme.textSecondary)
                 }
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .minimumScaleFactor(0.5)
             } else {
                 Text(cue.title + " · " + cue.detail)
                     .font(.system(size: 13, weight: .bold))
@@ -312,6 +323,13 @@ private struct WatchRouteStatusBar: View {
         if workout.automaticPauseActive { return (tr("AUTO PAUSE", "AUTOPAUSE"), WatchLiveTheme.warning) }
         if workout.state == .paused { return (tr("PAUSED", "PAUSE"), WatchLiveTheme.warning) }
         if workout.isRouteNavigationStale { return (tr("Weak GPS", "Svak GPS"), WatchLiveTheme.warning) }
+        // In a Ghost Race the gap is the most important number on the map.
+        if !workout.isOffPlannedRoute, let gap = workout.ghostDuel?.gapSeconds, gap.isFinite {
+            let seconds = Int(abs(gap).rounded())
+            if seconds == 0 { return (tr("Level", "Likt"), WatchLiveTheme.textPrimary) }
+            return gap > 0 ? (tr("\(seconds) s ahead", "\(seconds) s foran"), WatchGhostDuelPage.gold)
+                : (tr("\(seconds) s behind", "\(seconds) s bak"), WatchGhostDuelPage.ice)
+        }
         guard let meters = workout.routeDeviationMeters, meters.isFinite else { return ("", WatchLiveTheme.textSecondary) }
         if workout.isOffPlannedRoute {
             return (tr("\(Int(meters.rounded())) m off", "\(Int(meters.rounded())) m utenfor"), WatchLiveTheme.warning)
@@ -321,12 +339,12 @@ private struct WatchRouteStatusBar: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(workout.routeRemainingMeters.map { String(format: tr("%.1f km left", "%.1f km igjen"), max($0, 0) / 1_000) } ?? "—")
+            Text(workout.routeRemainingMeters.map { String(format: "%.1f km", max($0, 0) / 1_000) } ?? "—")
                 .foregroundStyle(WatchLiveTheme.textPrimary)
             Spacer(minLength: 4)
             Text(status.text).foregroundStyle(status.color)
         }
-        .font(.system(size: 13, weight: .bold))
+        .font(.system(size: 18, weight: .bold, design: .rounded))
         .monospacedDigit()
         .lineLimit(1)
         .minimumScaleFactor(0.7)

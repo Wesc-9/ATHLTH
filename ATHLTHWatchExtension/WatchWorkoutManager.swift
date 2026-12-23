@@ -631,6 +631,13 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         return CLLocationCoordinate2DIsValid(point) ? point : nil
     }
 
+    /// The ghost's place on the route. Never an old position.
+    var ghostMapCoordinate: CLLocationCoordinate2D? {
+        guard ghostRaceTitle != nil, let ghostMapLatitude, let ghostMapLongitude, let updated = ghostMapUpdatedAt,
+              state != .running || abs(updated.timeIntervalSinceNow) <= 25 else { return nil }
+        return CLLocationCoordinate2D(latitude: ghostMapLatitude, longitude: ghostMapLongitude)
+    }
+
     var plannedRouteCoordinates: [CLLocationCoordinate2D] { plannedRouteLocations.map(\.coordinate) }
 
     var routeNavigationWindow: ATHLTHRouteWindow {

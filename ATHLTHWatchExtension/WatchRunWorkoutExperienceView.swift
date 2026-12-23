@@ -434,13 +434,10 @@ struct WatchRunWorkoutExperienceView: View {
                     }
                 }
 
-                if prefersDistanceFirst {
-                    // Walking: distance is more useful than running pace.
-                    distanceMetric(size: numberSize)
-                    paceMetric(size: numberSize * 0.88)
-                } else {
-                    paceMetric(size: numberSize)
-                    distanceMetric(size: numberSize * 0.88)
+                let rows = keyMetrics
+                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                    liveHeroMetric(title: row.title, value: row.value, unit: row.unit,
+                                   fontSize: index == 0 ? numberSize : numberSize * 0.78)
                 }
 
                 if showsRoute {
@@ -468,13 +465,38 @@ struct WatchRunWorkoutExperienceView: View {
     }
 
     private func metricSize(height: CGFloat, compact: Bool, actions: Int, showsRoute: Bool, showsTitle: Bool) -> CGFloat {
-        // Header, footer, margins and spacing.
-        var used: CGFloat = 96 + CGFloat(actions) * 42
+        // Header, footer, margins and spacing. The numbers get all the rest.
+        var used: CGFloat = 92 + CGFloat(actions) * 42
         if showsRoute { used += 32 }
         if showsTitle { used += 18 }
-        let perMetric: CGFloat = (height - used) / 2 - 12
-        let largest: CGFloat = compact ? 42 : 52
-        return min(largest, max(25, perMetric / 1.2))
+        // Two name lines, one full-size number and one at 78 percent.
+        let available: CGFloat = (height - used - 26) / (1.78 * 0.82)
+        let largest: CGFloat = compact ? 68 : 82
+        return min(largest, max(26, available))
+    }
+
+    /// The two numbers that matter most right now: what is left of the
+    /// interval, pace while running and distance while walking.
+    private var keyMetrics: [(title: String, value: String, unit: String)] {
+        let pace = paceMetric
+        let distance = (title: ATHLTHLocalization.choose(english: "DISTANCE", norwegian: "DISTANSE"),
+                        value: distanceKilometersText, unit: "km")
+        if let step = workoutManager.currentStructuredRunningStep, step.measure != .open, !workoutManager.awaitingMainStart {
+            let readout = ATHLTHRunIntervalReadout.resolve(
+                step: step, elapsedSeconds: workoutManager.currentStructuredStepElapsedTime,
+                distanceMeters: workoutManager.currentStructuredStepDistanceMeters)
+            if let remaining = readout.remaining {
+                let title = ATHLTHLocalization.choose(english: "LEFT", norwegian: "IGJEN")
+                if readout.unit == .seconds {
+                    let seconds = Int(remaining.rounded(.up))
+                    return [(title: title, value: String(format: "%d:%02d", seconds / 60, seconds % 60), unit: "min"), pace]
+                }
+                let long = remaining >= 1_000
+                return [(title: title, value: long ? String(format: "%.2f", remaining / 1_000) : "\(Int(remaining.rounded(.up)))",
+                         unit: long ? "km" : "m"), pace]
+            }
+        }
+        return prefersDistanceFirst ? [distance, pace] : [pace, distance]
     }
 
     /// Stays left of the system clock.
@@ -493,6 +515,12 @@ struct WatchRunWorkoutExperienceView: View {
                 .foregroundStyle(paused ? WatchLiveTheme.warning : WatchLiveTheme.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+            if let zone = workoutManager.currentStructuredRunningStep?.targetHeartRateZone ??
+                workoutManager.targetAlertConfiguration?.heartRateZone {
+                Text(ATHLTHLocalization.choose(english: "TARGET Z", norwegian: "MÅL S") + "\(zone)")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(WatchLiveTheme.accent)
+            }
             Spacer(minLength: 0)
         }
         .overlay(alignment: .bottom) {
@@ -503,7 +531,7 @@ struct WatchRunWorkoutExperienceView: View {
         }
     }
 
-    private func paceMetric(size: CGFloat) -> some View {
+    private var paceMetric: (title: String, value: String, unit: String) {
         let title: String
         if liveDisplayedPace == nil {
             title = ATHLTHLocalization.choose(english: "WORKOUT TIME", norwegian: "ØKTTID")
@@ -514,13 +542,8 @@ struct WatchRunWorkoutExperienceView: View {
         } else {
             title = ATHLTHLocalization.choose(english: "PACE", norwegian: "TEMPO")
         }
-        return liveHeroMetric(title: title, value: liveDisplayedPace.map { paceText($0) } ?? liveWorkoutElapsedLabel,
-                              unit: liveDisplayedPace == nil ? "" : "/km", fontSize: size)
-    }
-
-    private func distanceMetric(size: CGFloat) -> some View {
-        liveHeroMetric(title: ATHLTHLocalization.choose(english: "DISTANCE", norwegian: "DISTANSE"),
-                       value: distanceKilometersText, unit: "km", fontSize: size)
+        return (title: title, value: liveDisplayedPace.map { paceText($0) } ?? liveWorkoutElapsedLabel,
+                unit: liveDisplayedPace == nil ? "" : "/km")
     }
 
     @ViewBuilder
@@ -566,17 +589,11 @@ struct WatchRunWorkoutExperienceView: View {
                 .accessibilityValue(durationText(workoutManager.elapsedTime))
             Spacer(minLength: 2)
             HStack(spacing: 4) {
-                Image(systemName: "heart.fill").font(.system(size: 13))
+                Image(systemName: "heart.fill").font(.system(size: 16))
                 Text(heartRateText)
             }
             .foregroundStyle(WatchLiveTheme.liveHeart)
             .accessibilityElement(children: .combine)
-            if let zone = workoutManager.currentStructuredRunningStep?.targetHeartRateZone ??
-                workoutManager.targetAlertConfiguration?.heartRateZone {
-                Text(ATHLTHLocalization.choose(english: "TARGET Z", norwegian: "MÅL S") + "\(zone)")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(WatchLiveTheme.accent)
-            }
             Button { confirmingEnd = true } label: {
                 Image(systemName: "stop.fill")
                     .font(.system(size: 12, weight: .bold))
@@ -592,10 +609,10 @@ struct WatchRunWorkoutExperienceView: View {
                 english: "Requires confirmation before ending", norwegian: "Krever bekreftelse før avslutning"))
             .accessibilityIdentifier("athlth-watch-first-page-workout-controls")
         }
-        .font(.system(size: 17, weight: .bold, design: .rounded))
+        .font(.system(size: 25, weight: .bold, design: .rounded))
         .monospacedDigit()
         .lineLimit(1)
-        .minimumScaleFactor(0.75)
+        .minimumScaleFactor(0.6)
     }
 
     /// One scan-friendly line replaces the workout subtitle during a duel.
@@ -687,24 +704,26 @@ struct WatchRunWorkoutExperienceView: View {
         )
     }
 
+    /// Name and unit share one small line, so the number gets the full width.
+    /// Digits have no descenders: the row can be lower than the line height.
     private func liveHeroMetric(title: String, value: String, unit: String, fontSize: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: -2) {
-            Text(title)
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(WatchLiveTheme.accent)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(value)
-                    .font(.system(size: fontSize, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(WatchLiveTheme.textPrimary)
-                Text(unit)
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .foregroundStyle(WatchLiveTheme.textSecondary)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 4) {
+                Text(title).foregroundStyle(WatchLiveTheme.accent)
+                Text(unit).foregroundStyle(WatchLiveTheme.textSecondary)
             }
+            .font(.system(size: 12, weight: .bold))
             .lineLimit(1)
-            .minimumScaleFactor(0.65)
+            .frame(height: 13)
+            Text(value)
+                .font(.system(size: fontSize, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(WatchLiveTheme.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.55)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: fontSize * 0.82)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 
