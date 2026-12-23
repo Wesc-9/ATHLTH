@@ -111,10 +111,10 @@ struct ATHLTHAdminSupportReportsView: View {
     }
 
     private func kindTitle(_ kind: String) -> String {
-        switch kind { case "crash": "Krasj"; case "performance": "Ytelse"; default: "Tilbakemelding" }
+        switch kind { case "crash": ATHLTHLocalization.choose(english: "Crash", norwegian: "Krasj"); case "performance": ATHLTHLocalization.choose(english: "Performance", norwegian: "Ytelse"); default: ATHLTHLocalization.choose(english: "Feedback", norwegian: "Tilbakemelding") }
     }
     private func statusTitle(_ status: String) -> String {
-        switch status { case "reviewing": "Undersøkes"; case "resolved": "Løst"; default: "Ny" }
+        switch status { case "reviewing": ATHLTHLocalization.choose(english: "Under review", norwegian: "Undersøkes"); case "resolved": ATHLTHLocalization.choose(english: "Resolved", norwegian: "Løst"); default: ATHLTHLocalization.choose(english: "New", norwegian: "Ny") }
     }
     @MainActor private func load(reset: Bool) async {
         guard !loading, session.currentRole.canAccessControlCenter else { return }
@@ -127,7 +127,7 @@ struct ATHLTHAdminSupportReportsView: View {
             guard session.profile.userID == owner, session.currentRole.canAccessControlCenter else { reports = []; return }
             if reset { reports = result.reports } else { reports += result.reports.filter { item in !reports.contains { $0.id == item.id } } }
             hasMore = result.reports.count == 25
-        } catch { self.error = "Kunne ikke hente rapporter. Prøv igjen." }
+        } catch { self.error = ATHLTHLocalization.choose(english: "Couldn't load reports. Try again.", norwegian: "Kunne ikke hente rapporter. Prøv igjen.") }
     }
     @MainActor private func update(_ id: UUID, status: String) async {
         guard !loading, session.currentRole.canAccessControlCenter else { return }
@@ -135,9 +135,9 @@ struct ATHLTHAdminSupportReportsView: View {
         do {
             let receipt: Receipt = try await SupabaseEnvironment.client.functions.invoke("submit-support-report",
                 options: FunctionInvokeOptions(body: Request(action: "update", id: id, status: status)))
-            guard receipt.updated else { loading = false; error = "Kunne ikke oppdatere rapporten."; return }
+            guard receipt.updated else { loading = false; error = ATHLTHLocalization.choose(english: "Couldn't update the report.", norwegian: "Kunne ikke oppdatere rapporten."); return }
             loading = false
             await load(reset: true)
-        } catch { loading = false; self.error = "Kunne ikke oppdatere rapporten." }
+        } catch { loading = false; self.error = ATHLTHLocalization.choose(english: "Couldn't update the report.", norwegian: "Kunne ikke oppdatere rapporten.") }
     }
 }
