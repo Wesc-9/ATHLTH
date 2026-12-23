@@ -2,7 +2,7 @@ import XCTest
 @testable import ATHLTH
 
 @MainActor
-final class ATHLTHEditedRunningWatchTransferTests: XCTestCase {
+final class ATHLTHEditedRunningWatchTransferTests: ATHLTHNorwegianTextTestCase {
     private func planned(
         _ blocks: [WorkoutTemplateBlock], title: String = "Intervals"
     ) -> PlannedSession {
@@ -330,7 +330,7 @@ final class ATHLTHEditedRunningWatchTransferTests: XCTestCase {
         var workout = planned([], title: "Legacy")
         workout.runningWorkout = try XCTUnwrap(
             RunningWorkoutLibraryStore.builtInTemplates.first {
-                $0.title == "4 × 4 intervaller"
+                ["4 × 4 intervaller", "4 × 4 intervals"].contains($0.title)
             }
         )
         let transfer = PlannedWorkoutWatchBuilder.runningTransfer(

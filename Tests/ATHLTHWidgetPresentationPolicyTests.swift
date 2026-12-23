@@ -213,17 +213,17 @@ final class ATHLTHWidgetPresentationPolicyTests: XCTestCase {
         XCTAssertEqual(
             ATHLTHWidgetPresentationPolicy.intervalLabel(
                 ordinal: 1, total: 4, isRecovery: false
-            ), "1 av 4"
+            ), ATHLTHSurfaceLanguage.choose("1 of 4", "1 av 4")
         )
         XCTAssertEqual(
             ATHLTHWidgetPresentationPolicy.intervalLabel(
                 ordinal: 1, total: 4, isRecovery: true
-            ), "Neste 2 av 4"
+            ), ATHLTHSurfaceLanguage.choose("Next 2 of 4", "Neste 2 av 4")
         )
         XCTAssertEqual(
             ATHLTHWidgetPresentationPolicy.intervalLabel(
                 ordinal: 4, total: 4, isRecovery: true
-            ), "Neste 4 av 4"
+            ), ATHLTHSurfaceLanguage.choose("Next 4 of 4", "Neste 4 av 4")
         )
     }
 

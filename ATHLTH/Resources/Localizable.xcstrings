@@ -32564,6 +32564,5942 @@
           }
         }
       }
+    },
+    "%lld ruter. Trykk for å zoome inn.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld routes. Tap to zoom in."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ruter. Trykk for å zoome inn."
+          }
+        }
+      }
+    },
+    "Rutens mål": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Route finish"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutens mål"
+          }
+        }
+      }
+    },
+    "Kunne ikke hente hele ruten.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the full route."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kunne ikke hente hele ruten."
+          }
+        }
+      }
+    },
+    "Henter fullstendig rute…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading full route…"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henter fullstendig rute…"
+          }
+        }
+      }
+    },
+    "Utfordre egen tid med Ghost Race": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Challenge your own time with Ghost Race"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utfordre egen tid med Ghost Race"
+          }
+        }
+      }
+    },
+    "Utfordre venner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Challenge friends"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utfordre venner"
+          }
+        }
+      }
+    },
+    "Kart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Map"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kart"
+          }
+        }
+      }
+    },
+    "Vis på kartet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show on map"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vis på kartet"
+          }
+        }
+      }
+    },
+    "Kartlag": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Map layer"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kartlag"
+          }
+        }
+      }
+    },
+    "Treningssteder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Training places"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Treningssteder"
+          }
+        }
+      }
+    },
+    "Vis treningssteder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show training places"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vis treningssteder"
+          }
+        }
+      }
+    },
+    "Kun favoritter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorites only"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kun favoritter"
+          }
+        }
+      }
+    },
+    "Steder vises først når du zoomer inn på kartet.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Places appear when you zoom in on the map."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steder vises først når du zoomer inn på kartet."
+          }
+        }
+      }
+    },
+    "Utforsk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explore"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utforsk"
+          }
+        }
+      }
+    },
+    "Finn treningssteder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find training places"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finn treningssteder"
+          }
+        }
+      }
+    },
+    "Se eksisterende ruter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See existing routes"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se eksisterende ruter"
+          }
+        }
+      }
+    },
+    "Mitt private aktivitetskart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My private activity map"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitt private aktivitetskart"
+          }
+        }
+      }
+    },
+    "Offentlig popularitetskart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Public popularity map"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offentlig popularitetskart"
+          }
+        }
+      }
+    },
+    "Oppdag rute": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discover a route"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oppdag rute"
+          }
+        }
+      }
+    },
+    "Maks. %.0f km": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Max %.0f km"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maks. %.0f km"
+          }
+        }
+      }
+    },
+    "Ruter uten dokumentert underlag eller høyde vises ikke når slike filtre er aktive.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routes without documented surface or elevation are hidden while those filters are active."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruter uten dokumentert underlag eller høyde vises ikke når slike filtre er aktive."
+          }
+        }
+      }
+    },
+    "Synlighet og historikk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visibility and history"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synlighet og historikk"
+          }
+        }
+      }
+    },
+    "Kun mine og lagrede": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only mine and saved"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kun mine og lagrede"
+          }
+        }
+      }
+    },
+    "Historikkfilteret bruker ferdige ATHLTH-økter på iPhone med koblet rute-ID.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The history filter uses completed ATHLTH workouts on iPhone with a linked route ID."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historikkfilteret bruker ferdige ATHLTH-økter på iPhone med koblet rute-ID."
+          }
+        }
+      }
+    },
+    "Sorter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sorter"
+          }
+        }
+      }
+    },
+    "Nullstill filtre": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset filters"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nullstill filtre"
+          }
+        }
+      }
+    },
+    "Kartfiltre": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Map filters"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kartfiltre"
+          }
+        }
+      }
+    },
+    "Lag en ny rute med ATHLTH Coach": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a new route with ATHLTH Coach"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lag en ny rute med ATHLTH Coach"
+          }
+        }
+      }
+    },
+    "Lag egen rute": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create your own route"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lag egen rute"
+          }
+        }
+      }
+    },
+    "Ingen ruter i kartområdet med valgte filtre. Søk i et større område eller endre filtrene.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No routes in this map area match your filters. Search a larger area or change the filters."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen ruter i kartområdet med valgte filtre. Søk i et større område eller endre filtrene."
+          }
+        }
+      }
+    },
+    "Forslag til deg": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggested for you"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forslag til deg"
+          }
+        }
+      }
+    },
+    "Populært i kartområdet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Popular in this map area"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Populært i kartområdet"
+          }
+        }
+      }
+    },
+    "Popularitet kunne ikke lastes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load popularity."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Popularitet kunne ikke lastes."
+          }
+        }
+      }
+    },
+    "Ikke nok kvalifiserte forsøk fra forskjellige utøvere ennå.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough qualified attempts from different athletes yet."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ikke nok kvalifiserte forsøk fra forskjellige utøvere ennå."
+          }
+        }
+      }
+    },
+    "Populært siste 7 dager": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Popular in the last 7 days"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Populært siste 7 dager"
+          }
+        }
+      }
+    },
+    "Ikke registrert på iPhone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not recorded on iPhone"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ikke registrert på iPhone"
+          }
+        }
+      }
+    },
+    "Nylig opprettet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recently created"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nylig opprettet"
+          }
+        }
+      }
+    },
+    "Ruter i kartområdet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routes in this map area"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruter i kartområdet"
+          }
+        }
+      }
+    },
+    "Hent informasjon ved behov. Vær bruker omtrentlige rutepunkter hos Open-Meteo. Stedssøk bruker rutens områder i Apple Kart.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load information when you need it. Weather uses approximate route points from Open-Meteo. Place search uses the route's areas in Apple Maps."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hent informasjon ved behov. Vær bruker omtrentlige rutepunkter hos Open-Meteo. Stedssøk bruker rutens områder i Apple Kart."
+          }
+        }
+      }
+    },
+    "Vær og dagslys": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weather and daylight"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vær og dagslys"
+          }
+        }
+      }
+    },
+    "Vær kunne ikke hentes. Prøv igjen.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the weather. Try again."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vær kunne ikke hentes. Prøv igjen."
+          }
+        }
+      }
+    },
+    "Open-Meteo · Modellberegnet vær ved utvalgte punkter nå, ikke en prognose for hele økten. Solnedgang er ikke en garanti for lysforhold langs terrenget.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open-Meteo · Modeled current weather at selected points, not a forecast for the whole workout. Sunset does not guarantee light conditions along the terrain."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open-Meteo · Modellberegnet vær ved utvalgte punkter nå, ikke en prognose for hele økten. Solnedgang er ikke en garanti for lysforhold langs terrenget."
+          }
+        }
+      }
+    },
+    "Fasiliteter nær ruten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Facilities near the route"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fasiliteter nær ruten"
+          }
+        }
+      }
+    },
+    "Stedssøket var helt eller delvis utilgjengelig.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Place search was fully or partly unavailable."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stedssøket var helt eller delvis utilgjengelig."
+          }
+        }
+      }
+    },
+    "Ingen treff ved de undersøkte rutepunktene.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No results at the route points checked."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen treff ved de undersøkte rutepunktene."
+          }
+        }
+      }
+    },
+    "Utvalgte områder nær ruten, ikke fullstendig dekning. Tilgang, åpningstid og drikkevannskvalitet er ikke bekreftet.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected areas near the route, not full coverage. Access, opening hours and drinking water quality are not verified."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utvalgte områder nær ruten, ikke fullstendig dekning. Tilgang, åpningstid og drikkevannskvalitet er ikke bekreftet."
+          }
+        }
+      }
+    },
+    "Forhold langs ruten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conditions along the route"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forhold langs ruten"
+          }
+        }
+      }
+    },
+    "Ca. %lld min til solnedgang": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About %lld min until sunset"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ca. %lld min til solnedgang"
+          }
+        }
+      }
+    },
+    "Solnedgang ikke tilgjengelig": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sunset not available"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solnedgang ikke tilgjengelig"
+          }
+        }
+      }
+    },
+    "Veibeskrivelse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Directions"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Veibeskrivelse"
+          }
+        }
+      }
+    },
+    "Vis veibeskrivelse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show directions"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vis veibeskrivelse"
+          }
+        }
+      }
+    },
+    "%lld økter registrert med dette stedet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld workouts recorded with this place"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld økter registrert med dette stedet"
+          }
+        }
+      }
+    },
+    "Privat økthistorikk. Registrert sted er ikke bekreftet fysisk oppmøte.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Private workout history. A recorded place is not verified attendance."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privat økthistorikk. Registrert sted er ikke bekreftet fysisk oppmøte."
+          }
+        }
+      }
+    },
+    "Nettside": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Website"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nettside"
+          }
+        }
+      }
+    },
+    "Treningsutstyr": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Equipment"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Treningsutstyr"
+          }
+        }
+      }
+    },
+    "Se utstyr og bidra med endringer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View equipment and contribute changes"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se utstyr og bidra med endringer"
+          }
+        }
+      }
+    },
+    "Dagens åpningstid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's hours"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dagens åpningstid"
+          }
+        }
+      }
+    },
+    "Helligdager": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Public holidays"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Helligdager"
+          }
+        }
+      }
+    },
+    "Ordinære åpningstider. Avvik kan forekomme.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regular opening hours. Exceptions may occur."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordinære åpningstider. Avvik kan forekomme."
+          }
+        }
+      }
+    },
+    "Åpningstider": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening hours"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Åpningstider"
+          }
+        }
+      }
+    },
+    "Åpningstider i Apple Kart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening hours in Apple Maps"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Åpningstider i Apple Kart"
+          }
+        }
+      }
+    },
+    "Nyere tilbakemeldinger avgjør automatisk hva som vises. Bidra bare med utstyr du selv har sjekket.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent reports automatically decide what is shown. Only contribute equipment you have checked yourself."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nyere tilbakemeldinger avgjør automatisk hva som vises. Bidra bare med utstyr du selv har sjekket."
+          }
+        }
+      }
+    },
+    "Vis kun tilgjengelig": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show available only"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vis kun tilgjengelig"
+          }
+        }
+      }
+    },
+    "Henter treningsutstyr": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading equipment"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henter treningsutstyr"
+          }
+        }
+      }
+    },
+    "Ingen treff": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No results"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen treff"
+          }
+        }
+      }
+    },
+    "Ingen opplysninger": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No information"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen opplysninger"
+          }
+        }
+      }
+    },
+    "Treningssted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Training place"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Treningssted"
+          }
+        }
+      }
+    },
+    "Søker i kartområdet…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searching this map area…"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Søker i kartområdet…"
+          }
+        }
+      }
+    },
+    "Ingen treff i valgt kartområde.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No results in the selected map area."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen treff i valgt kartområde."
+          }
+        }
+      }
+    },
+    "%lld økter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld workouts"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld økter"
+          }
+        }
+      }
+    },
+    "Periode": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Period"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Periode"
+          }
+        }
+      }
+    },
+    "Siste 50 økter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 50 workouts"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siste 50 økter"
+          }
+        }
+      }
+    },
+    "Siste 30 dager": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 30 days"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siste 30 dager"
+          }
+        }
+      }
+    },
+    "Vis som personlig varmekart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show as personal heatmap"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vis som personlig varmekart"
+          }
+        }
+      }
+    },
+    "Ingen registrerte GPS-økter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No recorded GPS workouts"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen registrerte GPS-økter"
+          }
+        }
+      }
+    },
+    "Forbereder aktivitetskart…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing activity map…"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forbereder aktivitetskart…"
+          }
+        }
+      }
+    },
+    "Mitt aktivitetskart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My activity map"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitt aktivitetskart"
+          }
+        }
+      }
+    },
+    "Siste 7 dager": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 7 days"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siste 7 dager"
+          }
+        }
+      }
+    },
+    "Alle tider": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All time"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle tider"
+          }
+        }
+      }
+    },
+    "Henter popularitet…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading popularity…"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henter popularitet…"
+          }
+        }
+      }
+    },
+    "Kvalifiserte forsøk på offentlige ruter. Bare ruter med minst tre ulike utøvere i valgt periode vises. Individuelle GPS-spor og private ruter vises aldri.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualified attempts on public routes. Only routes with at least three different athletes in the selected period are shown. Individual GPS tracks and private routes are never shown."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kvalifiserte forsøk på offentlige ruter. Bare ruter med minst tre ulike utøvere i valgt periode vises. Individuelle GPS-spor og private ruter vises aldri."
+          }
+        }
+      }
+    },
+    "Kunne ikke laste. Prøv igjen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load. Try again"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kunne ikke laste. Prøv igjen"
+          }
+        }
+      }
+    },
+    "Ikke nok kvalifiserte forsøk i dette kartområdet ennå.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough qualified attempts in this map area yet."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ikke nok kvalifiserte forsøk i dette kartområdet ennå."
+          }
+        }
+      }
+    },
+    "Viser rutene i kartutsnittet du åpnet Heatmap fra. Gå tilbake til Utforsk for å søke i et annet område.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Showing routes in the map view you opened Heatmap from. Go back to Explore to search another area."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viser rutene i kartutsnittet du åpnet Heatmap fra. Gå tilbake til Utforsk for å søke i et annet område."
+          }
+        }
+      }
+    },
+    "Fortsett økt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue workout"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fortsett økt"
+          }
+        }
+      }
+    },
+    "Start økt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start workout"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start økt"
+          }
+        }
+      }
+    },
+    "Fullført · Resultat ikke tilgjengelig ennå": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completed · Result not available yet"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fullført · Resultat ikke tilgjengelig ennå"
+          }
+        }
+      }
+    },
+    "Velg rute": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose route"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velg rute"
+          }
+        }
+      }
+    },
+    "Velg en løype først, og konkurrer mot din beste tid, siste forsøk eller en digital fartsholder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a route first, then race your best time, latest attempt or a digital pacer."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velg en løype først, og konkurrer mot din beste tid, siste forsøk eller en digital fartsholder."
+          }
+        }
+      }
+    },
+    "Finn flere ruter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find more routes"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finn flere ruter"
+          }
+        }
+      }
+    },
+    "Slett rutemal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete route template"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slett rutemal"
+          }
+        }
+      }
+    },
+    "Slett mal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete template"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slett mal"
+          }
+        }
+      }
+    },
+    "Ingen tilgjengelige ruter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No routes available"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen tilgjengelige ruter"
+          }
+        }
+      }
+    },
+    "Velg en annen rute eller lag en ny.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose another route or create a new one."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velg en annen rute eller lag en ny."
+          }
+        }
+      }
+    },
+    "Se gjennom Ghost Race": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review Ghost Race"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se gjennom Ghost Race"
+          }
+        }
+      }
+    },
+    "Lagre Ghost Race-mal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Ghost Race template"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lagre Ghost Race-mal"
+          }
+        }
+      }
+    },
+    "Navn på mal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Template name"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navn på mal"
+          }
+        }
+      }
+    },
+    "Lagre distanse, målfart og eventuell varighet.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save the distance, target pace and optional duration."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lagre distanse, målfart og eventuell varighet."
+          }
+        }
+      }
+    },
+    "Velg distanse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose distance"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velg distanse"
+          }
+        }
+      }
+    },
+    "Egendefinert": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Egendefinert"
+          }
+        }
+      }
+    },
+    "Ghostens målfart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ghost target pace"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ghostens målfart"
+          }
+        }
+      }
+    },
+    "Digital fartsholder med konstant tempo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Digital pacer with a constant pace."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Digital fartsholder med konstant tempo."
+          }
+        }
+      }
+    },
+    "Velg en fart mellom 2:00 og 30:00 min/km.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a pace between 2:00 and 30:00 min/km."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velg en fart mellom 2:00 og 30:00 min/km."
+          }
+        }
+      }
+    },
+    "Bruk snittfart fra tidligere økt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use average pace from a previous workout"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bruk snittfart fra tidligere økt"
+          }
+        }
+      }
+    },
+    "Dette setter en digital fartsholder, ikke en GPS-replay.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This sets a digital pacer, not a GPS replay."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dette setter en digital fartsholder, ikke en GPS-replay."
+          }
+        }
+      }
+    },
+    "Varighet (valgfritt)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duration (optional)"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Varighet (valgfritt)"
+          }
+        }
+      }
+    },
+    "Varighet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duration"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Varighet"
+          }
+        }
+      }
+    },
+    "Ingen tidsgrense": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No time limit"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen tidsgrense"
+          }
+        }
+      }
+    },
+    "Målfart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Target pace"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Målfart"
+          }
+        }
+      }
+    },
+    "Under økten viser treningsmotoren avstanden foran eller bak ghosten. Pauser følger den aktive øktklokken.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "During the workout you see how far ahead of or behind the ghost you are. Pauses follow the active workout clock."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Under økten viser treningsmotoren avstanden foran eller bak ghosten. Pauser følger den aktive øktklokken."
+          }
+        }
+      }
+    },
+    "Tilbake": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tilbake"
+          }
+        }
+      }
+    },
+    "Kun godtatte, aktive GPS-invitasjoner fra venner. Du løper alene, uten fellesstart eller konkurransepoeng.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only accepted, active GPS invitations from friends. You run alone, without a shared start or competition points."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kun godtatte, aktive GPS-invitasjoner fra venner. Du løper alene, uten fellesstart eller konkurransepoeng."
+          }
+        }
+      }
+    },
+    "Registrer med": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record with"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registrer med"
+          }
+        }
+      }
+    },
+    "Ingen delte GPS-økter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No shared GPS workouts"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen delte GPS-økter"
+          }
+        }
+      }
+    },
+    "En venn må dele en GPS-økt med deg gjennom en Ghost-invitasjon først.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A friend must first share a GPS workout with you through a Ghost invitation."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En venn må dele en GPS-økt med deg gjennom en Ghost-invitasjon først."
+          }
+        }
+      }
+    },
+    "Start alene mot delt GPS-økt?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start solo against the shared GPS workout?"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start alene mot delt GPS-økt?"
+          }
+        }
+      }
+    },
+    "Lagre ruten i biblioteket før du kan opprette en rutemal.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save the route to your library before creating a route template."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lagre ruten i biblioteket før du kan opprette en rutemal."
+          }
+        }
+      }
+    },
+    "Lagre rutemal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save route template"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lagre rutemal"
+          }
+        }
+      }
+    },
+    "Lagrer rute, retning, sluttid og fartstrategi.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saves route, direction, finish time and pacing strategy."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lagrer rute, retning, sluttid og fartstrategi."
+          }
+        }
+      }
+    },
+    "PLANLAGT ØKT": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PLANNED WORKOUT"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PLANLAGT ØKT"
+          }
+        }
+      }
+    },
+    "Rediger økt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit workout"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rediger økt"
+          }
+        }
+      }
+    },
+    "Øktoversikt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workout overview"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Øktoversikt"
+          }
+        }
+      }
+    },
+    "DAGENS PLAN": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TODAY'S PLAN"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DAGENS PLAN"
+          }
+        }
+      }
+    },
+    "Legg til": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legg til"
+          }
+        }
+      }
+    },
+    "Hviledag · Planlegg en økt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rest day · Plan a workout"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hviledag · Planlegg en økt"
+          }
+        }
+      }
+    },
+    "Ukeoversikt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Week overview"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ukeoversikt"
+          }
+        }
+      }
+    },
+    "Velg en dag for økter, detaljer og redigering.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a day to see workouts, details and editing."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velg en dag for økter, detaljer og redigering."
+          }
+        }
+      }
+    },
+    "Tren sammen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Train together"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tren sammen"
+          }
+        }
+      }
+    },
+    "Avtal hvordan dere vil trene før dere setter sammen økten.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agree on how you want to train before you build the workout together."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avtal hvordan dere vil trene før dere setter sammen økten."
+          }
+        }
+      }
+    },
+    "Øktdetaljer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workout details"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Øktdetaljer"
+          }
+        }
+      }
+    },
+    "Navn på treningsøkten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workout name"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navn på treningsøkten"
+          }
+        }
+      }
+    },
+    "Dere godkjenner økten før trening. Vennen kan foreslå et annet tidspunkt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You both approve the workout before training. Your friend can suggest another time."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dere godkjenner økten før trening. Vennen kan foreslå et annet tidspunkt."
+          }
+        }
+      }
+    },
+    "Oppsett av økten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workout setup"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oppsett av økten"
+          }
+        }
+      }
+    },
+    "Gjennomføring": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How you train"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gjennomføring"
+          }
+        }
+      }
+    },
+    "Oppmøtebeskrivelse (valgfritt)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meeting point details (optional)"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oppmøtebeskrivelse (valgfritt)"
+          }
+        }
+      }
+    },
+    "Påminn meg": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remind me"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Påminn meg"
+          }
+        }
+      }
+    },
+    "15 min før": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "15 min before"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "15 min før"
+          }
+        }
+      }
+    },
+    "30 min før": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 min before"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 min før"
+          }
+        }
+      }
+    },
+    "1 time før": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 hour before"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 time før"
+          }
+        }
+      }
+    },
+    "2 timer før": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2 hours before"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2 timer før"
+          }
+        }
+      }
+    },
+    "Velg øktinnhold": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose workout content"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velg øktinnhold"
+          }
+        }
+      }
+    },
+    "Utendørs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outdoors"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utendørs"
+          }
+        }
+      }
+    },
+    "Innendørs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indoors"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Innendørs"
+          }
+        }
+      }
+    },
+    "sek": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sec"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sek"
+          }
+        }
+      }
+    },
+    "Ønsket turområde": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferred area"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ønsket turområde"
+          }
+        }
+      }
+    },
+    "Coach søker etter relevante turmål og gangbare ruter. Stiforhold og tilgang er ikke verifisert.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coach looks for relevant destinations and walkable routes. Trail conditions and access are not verified."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coach søker etter relevante turmål og gangbare ruter. Stiforhold og tilgang er ikke verifisert."
+          }
+        }
+      }
+    },
+    "Skriv for eksempel 5:30 eller 5,5 min/km.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For example, enter 5:30 or 5.5 min/km."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skriv for eksempel 5:30 eller 5,5 min/km."
+          }
+        }
+      }
+    },
+    "Coach bruker et estimert tempo for å beregne distanse fra ønsket tid.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coach uses an estimated pace to calculate distance from your preferred time."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coach bruker et estimert tempo for å beregne distanse fra ønsket tid."
+          }
+        }
+      }
+    },
+    "Adresse, turparkering eller holdeplass": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Address, trailhead parking or stop"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresse, turparkering eller holdeplass"
+          }
+        }
+      }
+    },
+    "Søk etter startsted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search for a starting point"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Søk etter startsted"
+          }
+        }
+      }
+    },
+    "Rutetype": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Route type"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutetype"
+          }
+        }
+      }
+    },
+    "Nullstill omgivelser": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset surroundings"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nullstill omgivelser"
+          }
+        }
+      }
+    },
+    "Miljø": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Surroundings"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Miljø"
+          }
+        }
+      }
+    },
+    "Prioriter ruter jeg ikke har gjennomført": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prioritize routes I haven't completed"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prioriter ruter jeg ikke har gjennomført"
+          }
+        }
+      }
+    },
+    "Vær ved startstedet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weather at the starting point"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vær ved startstedet"
+          }
+        }
+      }
+    },
+    "Henter prognose…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading forecast…"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henter prognose…"
+          }
+        }
+      }
+    },
+    "Mørkt ved prognosetidspunktet. Vurder lys og refleks.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dark at the forecast time. Consider lights and reflective gear."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mørkt ved prognosetidspunktet. Vurder lys og refleks."
+          }
+        }
+      }
+    },
+    "Mulig glatte forhold ved nedbør og lave temperaturer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Possibly slippery with precipitation and low temperatures."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mulig glatte forhold ved nedbør og lave temperaturer."
+          }
+        }
+      }
+    },
+    "Mye vind ved startstedet. Vurder eksponerte strekninger.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strong wind at the starting point. Consider exposed sections."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mye vind ved startstedet. Vurder eksponerte strekninger."
+          }
+        }
+      }
+    },
+    "Prognose fra Open-Meteo, ikke bekreftede forhold langs ruten. Vurder is, snø og dagslys før avreise.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forecast from Open-Meteo, not confirmed conditions along the route. Consider ice, snow and daylight before you leave."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prognose fra Open-Meteo, ikke bekreftede forhold langs ruten. Vurder is, snø og dagslys før avreise."
+          }
+        }
+      }
+    },
+    "Værprognosen er ikke tilgjengelig.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The weather forecast is not available."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Værprognosen er ikke tilgjengelig."
+          }
+        }
+      }
+    },
+    "Sjekk vær nå": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check weather now"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sjekk vær nå"
+          }
+        }
+      }
+    },
+    "Startstedets koordinater sendes til værtjenesten ved aktivt valg.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The starting point's coordinates are sent to the weather service only when you choose this."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startstedets koordinater sendes til værtjenesten ved aktivt valg."
+          }
+        }
+      }
+    },
+    "Beskriv ønsket endring": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Describe the change you want"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beskriv ønsket endring"
+          }
+        }
+      }
+    },
+    "Derfor foreslår Coach ruten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Why Coach suggests this route"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Derfor foreslår Coach ruten"
+          }
+        }
+      }
+    },
+    "Rutens lengde og form passer valgene dine": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The route's length and shape match your choices"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutens lengde og form passer valgene dine"
+          }
+        }
+      }
+    },
+    "Bygger på en kartlagt turrute": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Based on a mapped trail"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bygger på en kartlagt turrute"
+          }
+        }
+      }
+    },
+    "Ikke funnet i din koblede økthistorikk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not found in your linked workout history"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ikke funnet i din koblede økthistorikk"
+          }
+        }
+      }
+    },
+    "Trafikk, parkering, adgang og dagens stiforhold er ikke bekreftet.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traffic, parking, access and today's trail conditions are not verified."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trafikk, parkering, adgang og dagens stiforhold er ikke bekreftet."
+          }
+        }
+      }
+    },
+    "Vis hele ruten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show full route"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vis hele ruten"
+          }
+        }
+      }
+    },
+    "Trykk i kartet for å velge startpunkt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap the map to choose a starting point."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trykk i kartet for å velge startpunkt."
+          }
+        }
+      }
+    },
+    "Velg startpunkt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose starting point"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velg startpunkt"
+          }
+        }
+      }
+    },
+    "Velg": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velg"
+          }
+        }
+      }
+    },
+    "Velg motstander": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose opponent"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velg motstander"
+          }
+        }
+      }
+    },
+    "Digital motstander · sluttid eller tempo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Digital opponent · finish time or pace"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Digital motstander · sluttid eller tempo"
+          }
+        }
+      }
+    },
+    "Ingen kvalifiserte egne ruteforsøk tilgjengelig ennå.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No qualified attempts of your own on this route yet."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen kvalifiserte egne ruteforsøk tilgjengelig ennå."
+          }
+        }
+      }
+    },
+    "Synlige ruterekorder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visible route records"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synlige ruterekorder"
+          }
+        }
+      }
+    },
+    "Bruk en synlig sluttid som digital fartsholder. Ingen GPS-spor eller private helsedata deles.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use a visible finish time as a digital pacer. No GPS tracks or private health data are shared."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bruk en synlig sluttid som digital fartsholder. Ingen GPS-spor eller private helsedata deles."
+          }
+        }
+      }
+    },
+    "Venner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Friends"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Venner"
+          }
+        }
+      }
+    },
+    "Resultatliste": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leaderboard"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resultatliste"
+          }
+        }
+      }
+    },
+    "Ingen synlige, kvalifiserte rutetider ennå.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No visible, qualified route times yet."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen synlige, kvalifiserte rutetider ennå."
+          }
+        }
+      }
+    },
+    "Raskeste øvrige synlige tid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fastest other visible time"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raskeste øvrige synlige tid"
+          }
+        }
+      }
+    },
+    "Kart ikke tilgjengelig": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Map not available"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kart ikke tilgjengelig"
+          }
+        }
+      }
+    },
+    "Ruten mangler kartkoordinater.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The route has no map coordinates."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruten mangler kartkoordinater."
+          }
+        }
+      }
+    },
+    "Rediger fellesøkt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit shared workout"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rediger fellesøkt"
+          }
+        }
+      }
+    },
+    "KONKURRANSECHATT": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "COMPETITION CHAT"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KONKURRANSECHATT"
+          }
+        }
+      }
+    },
+    "Dette tar lengre tid enn vanlig. Sjekk nettforbindelsen eller prøv igjen.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is taking longer than usual. Check your connection or try again."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dette tar lengre tid enn vanlig. Sjekk nettforbindelsen eller prøv igjen."
+          }
+        }
+      }
+    },
+    "Synkronisering": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synkronisering"
+          }
+        }
+      }
+    },
+    "Lagret i ATHLTH": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved in ATHLTH"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lagret i ATHLTH"
+          }
+        }
+      }
+    },
+    "Lagret i Apple Helse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved in Apple Health"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lagret i Apple Helse"
+          }
+        }
+      }
+    },
+    "Mangler i Apple Helse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing from Apple Health"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mangler i Apple Helse"
+          }
+        }
+      }
+    },
+    "GPS-ruten venter på overføring": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPS route is waiting to transfer"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPS-ruten venter på overføring"
+          }
+        }
+      }
+    },
+    "GPS-rute overført": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPS route transferred"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPS-rute overført"
+          }
+        }
+      }
+    },
+    "Apple Watch · venter på import": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Watch · waiting for import"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Watch · venter på import"
+          }
+        }
+      }
+    },
+    "Godta invitasjon": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accept invitation"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Godta invitasjon"
+          }
+        }
+      }
+    },
+    "Fortsett til klar-lobby": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue to ready lobby"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fortsett til klar-lobby"
+          }
+        }
+      }
+    },
+    "Felles oppstart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start together"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Felles oppstart"
+          }
+        }
+      }
+    },
+    "Start på iPhone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start on iPhone"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start på iPhone"
+          }
+        }
+      }
+    },
+    "Start på Watch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start on Watch"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start på Watch"
+          }
+        }
+      }
+    },
+    "Start alene på iPhone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start solo on iPhone"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start alene på iPhone"
+          }
+        }
+      }
+    },
+    "Start alene på Watch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start solo on Watch"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start alene på Watch"
+          }
+        }
+      }
+    },
+    "Til godkjenning": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To approve"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Til godkjenning"
+          }
+        }
+      }
+    },
+    "Trene alene?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Train alone?"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trene alene?"
+          }
+        }
+      }
+    },
+    "Start alene": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start solo"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start alene"
+          }
+        }
+      }
+    },
+    "Behold fellesøkten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep shared workout"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Behold fellesøkten"
+          }
+        }
+      }
+    },
+    "Den andre får beskjed om at fellesøkten avlyses. Du beholder økten i kalenderen.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The other person will be told that the shared workout is cancelled. You keep the workout in your calendar."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den andre får beskjed om at fellesøkten avlyses. Du beholder økten i kalenderen."
+          }
+        }
+      }
+    },
+    "Åpne klar-lobby": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open ready lobby"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Åpne klar-lobby"
+          }
+        }
+      }
+    },
+    "Fellesøkt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared workout"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fellesøkt"
+          }
+        }
+      }
+    },
+    "Tidspunkt ikke avtalt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No time agreed yet"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidspunkt ikke avtalt"
+          }
+        }
+      }
+    },
+    "Nytt datoforslag": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New suggested date"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nytt datoforslag"
+          }
+        }
+      }
+    },
+    "Godta ny dato": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accept new date"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Godta ny dato"
+          }
+        }
+      }
+    },
+    "Ny dato": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New date"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ny dato"
+          }
+        }
+      }
+    },
+    "Økten er endret. Lukk og åpne datovalget på nytt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workout has changed. Close and reopen the date picker."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Økten er endret. Lukk og åpne datovalget på nytt."
+          }
+        }
+      }
+    },
+    "Utfordre en venn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Challenge a friend"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utfordre en venn"
+          }
+        }
+      }
+    },
+    "Største målte ledelse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Largest measured lead"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Største målte ledelse"
+          }
+        }
+      }
+    },
+    "Største målte etterslep": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Largest measured deficit"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Største målte etterslep"
+          }
+        }
+      }
+    },
+    "Observerte lederskifter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Observed lead changes"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Observerte lederskifter"
+          }
+        }
+      }
+    },
+    "Basert på registrerte minuttpunkter. Korte endringer mellom målingene kan mangle.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Based on recorded minute points. Short changes between measurements may be missing."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Basert på registrerte minuttpunkter. Korte endringer mellom målingene kan mangle."
+          }
+        }
+      }
+    },
+    "Oversett instruksjonene til norsk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate the instructions to Norwegian"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oversett instruksjonene til norsk"
+          }
+        }
+      }
+    },
+    "Laster ned språkressurser etter godkjenning.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloads language resources after you approve."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laster ned språkressurser etter godkjenning."
+          }
+        }
+      }
+    },
+    "Tilgjengelig utstyr": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available equipment"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tilgjengelig utstyr"
+          }
+        }
+      }
+    },
+    "Hvorfor vil du bytte?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Why do you want to swap?"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hvorfor vil du bytte?"
+          }
+        }
+      }
+    },
+    "Foreslå alternativer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggest alternatives"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foreslå alternativer"
+          }
+        }
+      }
+    },
+    "Samme bevegelsesmønster og minst én felles hovedmuskel. Sett og repetisjoner beholdes. Velg vekt på nytt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same movement pattern and at least one shared main muscle. Sets and reps are kept. Choose the weight again."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Samme bevegelsesmønster og minst én felles hovedmuskel. Sett og repetisjoner beholdes. Velg vekt på nytt."
+          }
+        }
+      }
+    },
+    "Økten eller utvalget har endret seg. Åpne øvelsen på nytt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workout or selection has changed. Open the exercise again."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Økten eller utvalget har endret seg. Åpne øvelsen på nytt."
+          }
+        }
+      }
+    },
+    "Coach foreslår": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coach suggests"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coach foreslår"
+          }
+        }
+      }
+    },
+    "Tilgjengelige øvelser": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available exercises"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tilgjengelige øvelser"
+          }
+        }
+      }
+    },
+    "Ingen treff. Prøv et annet utstyr eller søk.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No results. Try different equipment or another search."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen treff. Prøv et annet utstyr eller søk."
+          }
+        }
+      }
+    },
+    "Finn alternativ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find an alternative"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finn alternativ"
+          }
+        }
+      }
+    },
+    "Rediger og lagre alle øktdeler": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit and save all workout sections"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rediger og lagre alle øktdeler"
+          }
+        }
+      }
+    },
+    "Sang per drag eller pause": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Song for each interval or rest"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sang per drag eller pause"
+          }
+        }
+      }
+    },
+    "Nullstill mine innstillinger": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset my settings"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nullstill mine innstillinger"
+          }
+        }
+      }
+    },
+    "Rediger alle drag og pauser": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit all intervals and rests"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rediger alle drag og pauser"
+          }
+        }
+      }
+    },
+    "Audio og musikk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio and music"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio og musikk"
+          }
+        }
+      }
+    },
+    "Sang per drag og pause": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Song for each interval and rest"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sang per drag og pause"
+          }
+        }
+      }
+    },
+    "Start med disse innstillingene": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start with these settings"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start med disse innstillingene"
+          }
+        }
+      }
+    },
+    "Juster denne gangen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjust this time only"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Juster denne gangen"
+          }
+        }
+      }
+    },
+    "Bruk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bruk"
+          }
+        }
+      }
+    },
+    "Nullstille mine innstillinger?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset my settings?"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nullstille mine innstillinger?"
+          }
+        }
+      }
+    },
+    "Nullstill": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nullstill"
+          }
+        }
+      }
+    },
+    "Personlig fart, Audio Coach og Spotify fjernes. Originaløkten beholdes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your personal pace, Audio Coach and Spotify settings are removed. The original workout is kept."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personlig fart, Audio Coach og Spotify fjernes. Originaløkten beholdes."
+          }
+        }
+      }
+    },
+    "km/t": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "km/h"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "km/t"
+          }
+        }
+      }
+    },
+    "Bli verifisert personlig trener i ATHLTH": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Become a verified personal trainer in ATHLTH"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bli verifisert personlig trener i ATHLTH"
+          }
+        }
+      }
+    },
+    "Vi kontrollerer identitet og kvalifikasjoner direkte hos utsteder eller et uavhengig register. Et sertifikat alene er ikke nok. Søknaden er kun synlig for deg og autoriserte administratorer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We verify identity and qualifications directly with the issuer or an independent register. A certificate alone is not enough. Your application is visible only to you and authorized administrators."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vi kontrollerer identitet og kvalifikasjoner direkte hos utsteder eller et uavhengig register. Et sertifikat alene er ikke nok. Søknaden er kun synlig for deg og autoriserte administratorer."
+          }
+        }
+      }
+    },
+    "Din søknad": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your application"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Din søknad"
+          }
+        }
+      }
+    },
+    "Gyldig til": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Valid until"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gyldig til"
+          }
+        }
+      }
+    },
+    "Kvalifikasjon": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualification"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kvalifikasjon"
+          }
+        }
+      }
+    },
+    "Fullt navn slik det står hos utsteder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full name as registered with the issuer"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fullt navn slik det står hos utsteder"
+          }
+        }
+      }
+    },
+    "Utdanningssted / sertifiseringsorgan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "School / certification body"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utdanningssted / sertifiseringsorgan"
+          }
+        }
+      }
+    },
+    "Utdanning og nivå": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Education and level"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utdanning og nivå"
+          }
+        }
+      }
+    },
+    "Utstederland": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issuing country"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utstederland"
+          }
+        }
+      }
+    },
+    "Verifiseringsreferanse eller registerlenke": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verification reference or register link"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifiseringsreferanse eller registerlenke"
+          }
+        }
+      }
+    },
+    "Fullført / utstedt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completed / issued"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fullført / utstedt"
+          }
+        }
+      }
+    },
+    "Ikke oppgi fødselsnummer, passnummer eller last opp legitimasjon i vanlige meldinger.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Never share your national ID or passport number, or upload identification, in regular messages."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ikke oppgi fødselsnummer, passnummer eller last opp legitimasjon i vanlige meldinger."
+          }
+        }
+      }
+    },
+    "Bekreftelser": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmations"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bekreftelser"
+          }
+        }
+      }
+    },
+    "Jeg er minst 18 år": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I am at least 18 years old"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeg er minst 18 år"
+          }
+        }
+      }
+    },
+    "Jeg bekrefter at opplysningene er korrekte og vil følge ATHLTHs etiske og sikkerhetsmessige regler": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I confirm that the information is correct and will follow ATHLTH's ethical and safety rules"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeg bekrefter at opplysningene er korrekte og vil følge ATHLTHs etiske og sikkerhetsmessige regler"
+          }
+        }
+      }
+    },
+    "Send søknad": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send application"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send søknad"
+          }
+        }
+      }
+    },
+    "Søk om PT-status": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply for PT status"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Søk om PT-status"
+          }
+        }
+      }
+    },
+    "Verifisert personlig trener": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verified personal trainer"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifisert personlig trener"
+          }
+        }
+      }
+    },
+    "Vurder personlig trener": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rate personal trainer"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vurder personlig trener"
+          }
+        }
+      }
+    },
+    "Lagre vurdering": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save rating"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lagre vurdering"
+          }
+        }
+      }
+    },
+    "Personlig trener": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personal trainer"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personlig trener"
+          }
+        }
+      }
+    },
+    "Søk om PT-status eller se søknaden din": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply for PT status or see your application"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Søk om PT-status eller se søknaden din"
+          }
+        }
+      }
+    },
+    "KLUBB · AKTUELT": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CLUB · UPCOMING"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KLUBB · AKTUELT"
+          }
+        }
+      }
+    },
+    "Kunne ikke hente klubboppgaver · Prøv igjen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load club tasks · Try again"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kunne ikke hente klubboppgaver · Prøv igjen"
+          }
+        }
+      }
+    },
+    "Noen målinger er ikke tilgjengelige.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some measurements are not available."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noen målinger er ikke tilgjengelige."
+          }
+        }
+      }
+    },
+    "Dagens Garmin-data må oppdateres.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's Garmin data needs to be refreshed."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dagens Garmin-data må oppdateres."
+          }
+        }
+      }
+    },
+    "Mulig duplikat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Possible duplicate"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mulig duplikat"
+          }
+        }
+      }
+    },
+    "Økta i tall": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workout in numbers"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Økta i tall"
+          }
+        }
+      }
+    },
+    "Dato": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dato"
+          }
+        }
+      }
+    },
+    "Tid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tid"
+          }
+        }
+      }
+    },
+    "Gjennomsnittspuls": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Average heart rate"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gjennomsnittspuls"
+          }
+        }
+      }
+    },
+    "Kilde": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kilde"
+          }
+        }
+      }
+    },
+    "Økten er ikke tilgjengelig.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workout is not available."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Økten er ikke tilgjengelig."
+          }
+        }
+      }
+    },
+    "Ghost Race · resultat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ghost Race · result"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ghost Race · resultat"
+          }
+        }
+      }
+    },
+    "Neste sang": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next song"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neste sang"
+          }
+        }
+      }
+    },
+    "Hvilke deler skal måles?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Which parts should be measured?"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hvilke deler skal måles?"
+          }
+        }
+      }
+    },
+    "Inkluder pauser / aktiv hvile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include rests / active recovery"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inkluder pauser / aktiv hvile"
+          }
+        }
+      }
+    },
+    "Velg deløkter som skal inngå": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose sections to include"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velg deløkter som skal inngå"
+          }
+        }
+      }
+    },
+    "Beregningsmetode for VO₂-maks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculation method for VO₂ max"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beregningsmetode for VO₂-maks"
+          }
+        }
+      }
+    },
+    "Måleområdet brukes for registrerte resultater. Oppvarming og nedtrapping er bare med hvis du velger dem. En fysiologisk beregning krever i tillegg en gyldig testprotokoll.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The measurement area is used for recorded results. Warm-up and cool-down are included only if you choose them. A physiological estimate also requires a valid test protocol."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Måleområdet brukes for registrerte resultater. Oppvarming og nedtrapping er bare med hvis du velger dem. En fysiologisk beregning krever i tillegg en gyldig testprotokoll."
+          }
+        }
+      }
+    },
+    "Ekstramåling": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra measurement"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ekstramåling"
+          }
+        }
+      }
+    },
+    "Ingen ekstra måling": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No extra measurement"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen ekstra måling"
+          }
+        }
+      }
+    },
+    "Velg måleområde i øktbyggeren: én deløkt, hoveddel, valgte deløkter eller hele økten. Du bestemmer om pauser skal være med.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the measurement area in the workout builder: one section, the main part, selected sections or the whole workout. You decide whether rests are included."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velg måleområde i øktbyggeren: én deløkt, hoveddel, valgte deløkter eller hele økten. Du bestemmer om pauser skal være med."
+          }
+        }
+      }
+    },
+    "Ekstramålinger": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra measurements"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ekstramålinger"
+          }
+        }
+      }
+    },
+    "Hurtigjustering": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick adjust"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hurtigjustering"
+          }
+        }
+      }
+    },
+    "Om øvelsen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About the exercise"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Om øvelsen"
+          }
+        }
+      }
+    },
+    "ØKTINNHOLD": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WORKOUT CONTENT"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ØKTINNHOLD"
+          }
+        }
+      }
+    },
+    "Ute": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outdoors"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ute"
+          }
+        }
+      }
+    },
+    "Ingenting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingenting"
+          }
+        }
+      }
+    },
+    "Tredemølle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Treadmill"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tredemølle"
+          }
+        }
+      }
+    },
+    "Uten mål": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No target"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uten mål"
+          }
+        }
+      }
+    },
+    "Følg måltempo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow target pace"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Følg måltempo"
+          }
+        }
+      }
+    },
+    "Bruk øvelse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use exercise"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bruk øvelse"
+          }
+        }
+      }
+    },
+    "Gåøvelser": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walking exercises"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gåøvelser"
+          }
+        }
+      }
+    },
+    "Innholdet er ikke tilgjengelig": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This content is not available"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Innholdet er ikke tilgjengelig"
+          }
+        }
+      }
+    },
+    "Dupliser": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicate"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dupliser"
+          }
+        }
+      }
+    },
+    "Flytt til øktdel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to section"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flytt til øktdel"
+          }
+        }
+      }
+    },
+    "Fjern": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fjern"
+          }
+        }
+      }
+    },
+    "Virtuell Ghost for intervaller": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Virtual Ghost for intervals"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Virtuell Ghost for intervaller"
+          }
+        }
+      }
+    },
+    "Gjelder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies to"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gjelder"
+          }
+        }
+      }
+    },
+    "Hele økten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whole workout"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hele økten"
+          }
+        }
+      }
+    },
+    "Kun hoveddel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Main part only"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kun hoveddel"
+          }
+        }
+      }
+    },
+    "Valgte deler": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected parts"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Valgte deler"
+          }
+        }
+      }
+    },
+    "Avanserte Ghost-innstillinger": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Advanced Ghost settings"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avanserte Ghost-innstillinger"
+          }
+        }
+      }
+    },
+    "Aktiv pause": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active recovery"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktiv pause"
+          }
+        }
+      }
+    },
+    "Stopp Ghost": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Ghost"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopp Ghost"
+          }
+        }
+      }
+    },
+    "Følg min distanse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow my distance"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Følg min distanse"
+          }
+        }
+      }
+    },
+    "Eget tempo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom pace"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eget tempo"
+          }
+        }
+      }
+    },
+    "Delmål": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step goal"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delmål"
+          }
+        }
+      }
+    },
+    "Uten delmål": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No step goal"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uten delmål"
+          }
+        }
+      }
+    },
+    "Pulssone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heart rate zone"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pulssone"
+          }
+        }
+      }
+    },
+    "Ingen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen"
+          }
+        }
+      }
+    },
+    "Vektmål": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weight target"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vektmål"
+          }
+        }
+      }
+    },
+    "Individuelle sett og sammensatte øvelser redigeres i full detaljvisning.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Individual sets and compound exercises are edited in the full detail view."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Individuelle sett og sammensatte øvelser redigeres i full detaljvisning."
+          }
+        }
+      }
+    },
+    "%lld hm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld m"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld hm"
+          }
+        }
+      }
+    },
+    "Bekreft tilgjengelig utstyr hvis du kjenner det. Coach kjenner ikke automatisk utstyrslisten på senteret.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm the available equipment if you know it. Coach doesn't automatically know the gym's equipment list."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bekreft tilgjengelig utstyr hvis du kjenner det. Coach kjenner ikke automatisk utstyrslisten på senteret."
+          }
+        }
+      }
+    },
+    "Coach tilpasser intensiteten til erfaring, historikk og dagsform.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coach adapts the intensity to your experience, history and daily form."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coach tilpasser intensiteten til erfaring, historikk og dagsform."
+          }
+        }
+      }
+    },
+    "Bruk eksisterende restitusjonsdata": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use existing recovery data"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bruk eksisterende restitusjonsdata"
+          }
+        }
+      }
+    },
+    "Ekstra rom for restitusjon": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra room for recovery"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ekstra rom for restitusjon"
+          }
+        }
+      }
+    },
+    "Favoritter og treningshistorikk påvirker rangering, men ikke krav om egnet utstyr og mål.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorites and training history affect ranking, but not the requirements for suitable equipment and goals."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favoritter og treningshistorikk påvirker rangering, men ikke krav om egnet utstyr og mål."
+          }
+        }
+      }
+    },
+    "Progresjon og variasjon baseres på tilgjengelig treningshistorikk.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Progression and variation are based on your available training history."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Progresjon og variasjon baseres på tilgjengelig treningshistorikk."
+          }
+        }
+      }
+    },
+    "Vis": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vis"
+          }
+        }
+      }
+    },
+    "Alle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle"
+          }
+        }
+      }
+    },
+    "Krasj": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crash"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Krasj"
+          }
+        }
+      }
+    },
+    "Ytelse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Performance"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ytelse"
+          }
+        }
+      }
+    },
+    "Tilbakemeldinger": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feedback"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tilbakemeldinger"
+          }
+        }
+      }
+    },
+    "Ingen rapporter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No reports"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen rapporter"
+          }
+        }
+      }
+    },
+    "Last flere": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load more"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last flere"
+          }
+        }
+      }
+    },
+    "Begrenset tilgang": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restricted access"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Begrenset tilgang"
+          }
+        }
+      }
+    },
+    "Rapporter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reports"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rapporter"
+          }
+        }
+      }
+    },
+    "Rapport": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rapport"
+          }
+        }
+      }
+    },
+    "Mottatt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Received"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mottatt"
+          }
+        }
+      }
+    },
+    "Referanse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reference"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Referanse"
+          }
+        }
+      }
+    },
+    "Bruker": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "User"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bruker"
+          }
+        }
+      }
+    },
+    "Svaradresse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply address"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Svaradresse"
+          }
+        }
+      }
+    },
+    "Teknisk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Technical"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teknisk"
+          }
+        }
+      }
+    },
+    "Logg mottatt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log received"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logg mottatt"
+          }
+        }
+      }
+    },
+    "Eksporter teknisk logg": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export technical log"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eksporter teknisk logg"
+          }
+        }
+      }
+    },
+    "Ingen teknisk stack vedlagt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No technical stack attached"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen teknisk stack vedlagt"
+          }
+        }
+      }
+    },
+    "Oppfølging": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow-up"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oppfølging"
+          }
+        }
+      }
+    },
+    "E-postvarsel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Email notification"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-postvarsel"
+          }
+        }
+      }
+    },
+    "Ingen publiseringer til kontroll": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No publications to review"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen publiseringer til kontroll"
+          }
+        }
+      }
+    },
+    "Publiseringskontroll": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publication review"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publiseringskontroll"
+          }
+        }
+      }
+    },
+    "Kontroller hele innholdet. Usikkert innhold skal ikke godkjennes. Ikke godkjenn egen publisering.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review all of the content. Don't approve content you are unsure about. Never approve your own publication."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontroller hele innholdet. Usikkert innhold skal ikke godkjennes. Ikke godkjenn egen publisering."
+          }
+        }
+      }
+    },
+    "Vis hele publiseringsinnholdet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the full publication"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vis hele publiseringsinnholdet"
+          }
+        }
+      }
+    },
+    "Kontrollpunkter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checks"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontrollpunkter"
+          }
+        }
+      }
+    },
+    "Språk, seksualisering og trakassering kontrollert": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Language, sexualization and harassment checked"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Språk, seksualisering og trakassering kontrollert"
+          }
+        }
+      }
+    },
+    "Treningssikkerhet og relevant innhold kontrollert": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Training safety and relevance checked"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Treningssikkerhet og relevant innhold kontrollert"
+          }
+        }
+      }
+    },
+    "Personvern og rettigheter kontrollert": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy and rights checked"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personvern og rettigheter kontrollert"
+          }
+        }
+      }
+    },
+    "Gjennomgå innhold": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review content"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gjennomgå innhold"
+          }
+        }
+      }
+    },
+    "Ingen PT-søknader": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No PT applications"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen PT-søknader"
+          }
+        }
+      }
+    },
+    "PT-søknader": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PT applications"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PT-søknader"
+          }
+        }
+      }
+    },
+    "Søknad": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Application"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Søknad"
+          }
+        }
+      }
+    },
+    "Navn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navn"
+          }
+        }
+      }
+    },
+    "Utsteder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issuer"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utsteder"
+          }
+        }
+      }
+    },
+    "Land": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Country"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Land"
+          }
+        }
+      }
+    },
+    "Utstedt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issued"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utstedt"
+          }
+        }
+      }
+    },
+    "Uavhengig verifisering": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Independent verification"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uavhengig verifisering"
+          }
+        }
+      }
+    },
+    "Søk selv opp utstederens offisielle kontaktinformasjon. Et skjermbilde, dokument eller en lenke fra søkeren er ikke i seg selv bevis.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look up the issuer's official contact details yourself. A screenshot, document or link from the applicant is not proof on its own."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Søk selv opp utstederens offisielle kontaktinformasjon. Et skjermbilde, dokument eller en lenke fra søkeren er ikke i seg selv bevis."
+          }
+        }
+      }
+    },
+    "Identitet samsvarer med kvalifikasjonen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identity matches the qualification"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identitet samsvarer med kvalifikasjonen"
+          }
+        }
+      }
+    },
+    "Utsteder eller register har bekreftet ekthet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The issuer or register has confirmed authenticity"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utsteder eller register har bekreftet ekthet"
+          }
+        }
+      }
+    },
+    "Nivå, gyldighet og kvalifikasjon er kontrollert": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Level, validity and qualification have been checked"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nivå, gyldighet og kvalifikasjon er kontrollert"
+          }
+        }
+      }
+    },
+    "Kontrollmetode og resultat (ikke ID-numre)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verification method and result (no ID numbers)"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontrollmetode og resultat (ikke ID-numre)"
+          }
+        }
+      }
+    },
+    "Verifisert frem til": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verified until"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifisert frem til"
+          }
+        }
+      }
+    },
+    "Godkjenn som PT": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approve as PT"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Godkjenn som PT"
+          }
+        }
+      }
+    },
+    "Be om mer informasjon": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Request more information"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Be om mer informasjon"
+          }
+        }
+      }
+    },
+    "Avslå søknad": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decline application"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avslå søknad"
+          }
+        }
+      }
+    },
+    "Trekk tilbake PT-status": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revoke PT status"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trekk tilbake PT-status"
+          }
+        }
+      }
+    },
+    "Vurder PT-søknad": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review PT application"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vurder PT-søknad"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

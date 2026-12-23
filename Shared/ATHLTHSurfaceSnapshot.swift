@@ -201,7 +201,7 @@ enum ATHLTHSurfaceLanguage {
     static func save(_ code: String) -> Bool {
         guard let defaults = UserDefaults(
             suiteName: ATHLTHSurfaceSharedStore.appGroupIdentifier
-        ), defaults.string(forKey: key) != code else { return false }
+        ), (defaults.string(forKey: key) ?? "") != code else { return false }
         defaults.set(code, forKey: key)
         return true
     }

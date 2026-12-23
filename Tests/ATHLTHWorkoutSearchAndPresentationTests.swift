@@ -55,7 +55,7 @@ final class ATHLTHWorkoutSearchAndPresentationTests: XCTestCase {
 
     func testFourByFourHasConcreteWarmupAndIntervalLabels() throws {
         let workout = try XCTUnwrap(
-            RunningWorkoutLibraryStore.builtInTemplates.first { $0.title == workoutTitle }
+            RunningWorkoutLibraryStore.builtInTemplates.first { [workoutTitle, "4 × 4 intervals"].contains($0.title) }
         )
         let steps = workout.recipePreviewBlocks
         XCTAssertEqual(ATHLTHWorkoutStepCopy.title(
@@ -82,7 +82,7 @@ final class ATHLTHWorkoutSearchAndPresentationTests: XCTestCase {
 
     func testSuggestedZonesAreHintsAndDoNotChangeWorkoutPrescription() throws {
         let workout = try XCTUnwrap(
-            RunningWorkoutLibraryStore.builtInTemplates.first { $0.title == workoutTitle }
+            RunningWorkoutLibraryStore.builtInTemplates.first { [workoutTitle, "4 × 4 intervals"].contains($0.title) }
         )
         let steps = workout.recipePreviewBlocks
         XCTAssertEqual(ATHLTHWorkoutStepCopy.suggestedZone(
@@ -110,7 +110,7 @@ final class ATHLTHWorkoutSearchAndPresentationTests: XCTestCase {
 
     func testFourByFourTimelineFactsPreserveActualEffortsAndRecovery() throws {
         let workout = try XCTUnwrap(
-            RunningWorkoutLibraryStore.builtInTemplates.first { $0.title == workoutTitle }
+            RunningWorkoutLibraryStore.builtInTemplates.first { [workoutTitle, "4 × 4 intervals"].contains($0.title) }
         )
         let steps = workout.recipePreviewBlocks
         XCTAssertEqual(steps.count, 9)
@@ -145,7 +145,7 @@ final class ATHLTHWorkoutSearchAndPresentationTests: XCTestCase {
     func testFractionalRunningRPEIsNotRoundedInStepDetails() throws {
         let workout = try XCTUnwrap(
             RunningWorkoutLibraryStore.builtInTemplates.first {
-                $0.title == "5 × 1 km terskel"
+                ["5 × 1 km terskel", "5 × 1 km threshold"].contains($0.title)
             }
         )
         let work = try XCTUnwrap(workout.recipePreviewBlocks.first {

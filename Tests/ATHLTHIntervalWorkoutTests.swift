@@ -2,10 +2,10 @@ import XCTest
 @testable import ATHLTH
 
 @MainActor
-final class ATHLTHIntervalWorkoutTests: XCTestCase {
+final class ATHLTHIntervalWorkoutTests: ATHLTHNorwegianTextTestCase {
     func testManualMainStartIsDefaultButAthleteCanOptIntoAutomatic() throws {
         var template = try XCTUnwrap(RunningWorkoutLibraryStore.builtInTemplates.first {
-            $0.title == "4 × 4 intervaller"
+            ["4 × 4 intervaller", "4 × 4 intervals"].contains($0.title)
         })
         let defaultTransfer = PlannedWorkoutWatchBuilder.runningTransfer(
             from: template, routeAlerts: .standard
@@ -40,7 +40,7 @@ final class ATHLTHIntervalWorkoutTests: XCTestCase {
 
     func testFourByFourHasOnlyThreeRecoveries() {
         let template = try! XCTUnwrap(RunningWorkoutLibraryStore.builtInTemplates.first {
-            $0.title == "4 × 4 intervaller"
+            ["4 × 4 intervaller", "4 × 4 intervals"].contains($0.title)
         })
         let transfer = PlannedWorkoutWatchBuilder.runningTransfer(
             from: template,
@@ -56,7 +56,7 @@ final class ATHLTHIntervalWorkoutTests: XCTestCase {
 
     func testGhostIgnoresEveryRecoveryAndRestartsEachRep() {
         var template = try! XCTUnwrap(RunningWorkoutLibraryStore.builtInTemplates.first {
-            $0.title == "4 × 4 intervaller"
+            ["4 × 4 intervaller", "4 × 4 intervals"].contains($0.title)
         })
         template.intervalGhostPaceSecondsPerKilometer = 300
         template.coachBrief = "Motiver meg og følg med på pulssone"
@@ -87,7 +87,7 @@ final class ATHLTHIntervalWorkoutTests: XCTestCase {
 
     func testPlannedPhaseZonesAndPacesReachWatchWithoutChangingTheIntervals() throws {
         var template = try XCTUnwrap(RunningWorkoutLibraryStore.builtInTemplates.first {
-            $0.title == "4 × 4 intervaller"
+            ["4 × 4 intervaller", "4 × 4 intervals"].contains($0.title)
         })
         template.blocks[0].work.intensity.kind = .pace
         template.blocks[0].work.intensity.paceMinSecondsPerKilometer = 420

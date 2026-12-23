@@ -16,7 +16,7 @@ final class HybridStrengthRunningSessionTests: XCTestCase {
     @MainActor
     private func intervalPlan() -> PlannedSession {
         let template = RunningWorkoutLibraryStore.builtInTemplates.first {
-            $0.title == "4 × 4 intervaller"
+            ["4 × 4 intervaller", "4 × 4 intervals"].contains($0.title)
         }!
         return PlannedSession(
             id: UUID(), title: template.title, kind: .running,

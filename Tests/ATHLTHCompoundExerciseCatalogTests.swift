@@ -290,7 +290,7 @@ final class ATHLTHCompoundExerciseCatalogTests: XCTestCase {
             workoutCatalog: [], saved: []
         )
         let source = try XCTUnwrap(RunningWorkoutLibraryStore.builtInTemplates.first {
-            $0.title == "4 × 4 intervaller"
+            ["4 × 4 intervaller", "4 × 4 intervals"].contains($0.title)
         })
         let twoMinute = try XCTUnwrap(entries.first {
             $0.sourceIDs.contains(source.id)
@@ -313,7 +313,7 @@ final class ATHLTHCompoundExerciseCatalogTests: XCTestCase {
         )
         let original = try XCTUnwrap(
             RunningWorkoutLibraryStore.builtInTemplates.first {
-                $0.title == "4 × 4 intervaller"
+                ["4 × 4 intervaller", "4 × 4 intervals"].contains($0.title)
             }
         )
         let compound = try XCTUnwrap(entries.first {

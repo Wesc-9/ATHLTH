@@ -6,7 +6,7 @@ import XCTest
 final class ATHLTHRunningWorkoutCopyPolicyTests: XCTestCase {
     private func source() throws -> RunningWorkoutTemplate {
         try XCTUnwrap(RunningWorkoutLibraryStore.builtInTemplates.first {
-            $0.title == "4 × 4 intervaller"
+            ["4 × 4 intervaller", "4 × 4 intervals"].contains($0.title)
         })
     }
 

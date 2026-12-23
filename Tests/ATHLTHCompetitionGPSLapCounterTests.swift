@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import ATHLTH
 
-final class ATHLTHCompetitionGPSLapCounterTests: XCTestCase {
+final class ATHLTHCompetitionGPSLapCounterTests: ATHLTHNorwegianTextTestCase {
     func testCompetitionPrefillNeverInventsSplitsOrMixesSports() {
         XCTAssertEqual(ATHLTHCompetitionLocalResult.cardioValue(activity: "running", metric: "distance", target: 5000,
             workoutActivity: .running, distance: 5010, duration: 1234), 1234)

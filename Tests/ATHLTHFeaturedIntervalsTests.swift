@@ -3,7 +3,7 @@ import XCTest
 @testable import ATHLTH
 
 @MainActor
-final class ATHLTHFeaturedIntervalsTests: XCTestCase {
+final class ATHLTHFeaturedIntervalsTests: ATHLTHNorwegianTextTestCase {
     func testFeaturedListUsesUniqueBuiltInWorkouts() {
         let templates = RunningWorkoutLibraryStore.builtInTemplates
         let ids = RunningWorkoutLibraryStore.featuredIntervalNumbers.compactMap {
@@ -15,26 +15,21 @@ final class ATHLTHFeaturedIntervalsTests: XCTestCase {
         let found = ids.compactMap { id in templates.first { $0.id == id } }
         XCTAssertEqual(found.count, 6)
         XCTAssertTrue(found.allSatisfy(\.isBuiltIn))
-        XCTAssertEqual(found.map(\.title), [
-            "4 × 4 intervaller",
-            "30/30 – 20 drag",
-            "45/15 – 15 drag",
-            "5 × 1 km terskel",
-            "6 × 400 m",
-            "5 × 3 minutter"
-        ])
+        // Titles follow the language the library was first opened in.
+        XCTAssertEqual(found.map { String($0.title.prefix(5)) },
+                       ["4 × 4", "30/30", "45/15", "5 × 1", "6 × 4", "5 × 3"])
     }
 
     func testNewIntervalPresetsHaveCorrectWorkRecoveryAndCooldown() throws {
         let cases: [(String, Int, Int, TimeInterval)] = [
-            ("30/30 – 20 drag", 20, 19, 2_490),
-            ("45/15 – 15 drag", 15, 14, 2_205),
-            ("5 × 3 minutter", 5, 4, 2_580)
+            ("30/30", 20, 19, 2_490),
+            ("45/15", 15, 14, 2_205),
+            ("5 × 3", 5, 4, 2_580)
         ]
         for (name, reps, recoveries, seconds) in cases {
             let workout = try XCTUnwrap(
                 RunningWorkoutLibraryStore.builtInTemplates.first {
-                    $0.title == name
+                    $0.title.hasPrefix(name)
                 }, "Missing preset: \(name)"
             )
             XCTAssertEqual(workout.blocks.first?.kind, .warmup)

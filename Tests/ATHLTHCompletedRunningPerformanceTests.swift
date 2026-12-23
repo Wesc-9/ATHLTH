@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import ATHLTH
 
-final class ATHLTHCompletedRunningPerformanceTests: XCTestCase {
+final class ATHLTHCompletedRunningPerformanceTests: ATHLTHNorwegianTextTestCase {
     func testEffortComparisonRequiresRecordedSpeedAndTarget() {
         var step = ATHLTHRecordedRunningStep(index: 1, title: "Drag", phase: "main",
             activeSeconds: 300, distanceMeters: 1000)

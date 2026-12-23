@@ -36,7 +36,7 @@ final class ATHLTHPlannedHybridLaunchTests: XCTestCase {
     private func plannedHybrid() throws -> PlannedSession {
         let template = try XCTUnwrap(
             RunningWorkoutLibraryStore.builtInTemplates.first {
-                $0.title == "4 × 4 intervaller"
+                ["4 × 4 intervaller", "4 × 4 intervals"].contains($0.title)
             }
         )
         var session = PlannedSession(

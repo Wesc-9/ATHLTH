@@ -126,7 +126,7 @@ final class ATHLTHSimpleWorkoutOutlineTests: XCTestCase {
             recipe[index].treadmillInclinePercent = 0
         }
         let treadmill = ATHLTHSimpleWorkoutOutline.stages(for: recipe, includePace: true)
-        XCTAssertTrue(treadmill[1].items.first?.detail.contains("14.0 km/t") == true)
+        XCTAssertTrue(treadmill[1].items.first?.detail.contains("14.0 km/") == true)
     }
 
     func testPersonalTargetsMustNotBeHiddenByGroupingDistinctRepeats() {

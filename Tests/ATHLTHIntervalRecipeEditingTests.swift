@@ -58,7 +58,7 @@ final class ATHLTHIntervalRecipeEditingTests: XCTestCase {
 
     @MainActor
     func testBuiltInThirtyThirtyUsesActiveRecoveryAndSpecificGuidance() throws {
-        let template = try XCTUnwrap(RunningWorkoutLibraryStore.builtInTemplates.first { $0.title == "30/30 – 20 drag" })
+        let template = try XCTUnwrap(RunningWorkoutLibraryStore.builtInTemplates.first { ["30/30 – 20 drag", "30/30 – 20 reps"].contains($0.title) })
         let blocks = ATHLTHUnifiedWorkout.editorBlocks(from: template.plannedSession())
         XCTAssertEqual(blocks.filter(\.isActiveRecovery).count, 19)
         let main = blocks.filter { $0.resolvedPhase == .main || $0.isRestOrActiveRecovery }

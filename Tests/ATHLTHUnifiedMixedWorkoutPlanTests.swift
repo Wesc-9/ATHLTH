@@ -49,7 +49,7 @@ final class ATHLTHUnifiedMixedWorkoutPlanTests: XCTestCase {
             notes: nil
         )
         workout.runningWorkout = RunningWorkoutLibraryStore.builtInTemplates
-            .first { $0.title == "4 × 4 intervaller" }
+            .first { ["4 × 4 intervaller", "4 × 4 intervals"].contains($0.title) }
         XCTAssertNotNil(workout.runningWorkout)
         return workout
     }

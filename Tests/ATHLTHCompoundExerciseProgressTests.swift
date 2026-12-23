@@ -3,11 +3,11 @@ import XCTest
 @testable import ATHLTH
 
 @MainActor
-final class ATHLTHCompoundExerciseProgressTests: XCTestCase {
+final class ATHLTHCompoundExerciseProgressTests: ATHLTHNorwegianTextTestCase {
     private func exercise() throws -> ATHLTHCompoundExercise {
         let original = try XCTUnwrap(
             RunningWorkoutLibraryStore.builtInTemplates.first {
-                $0.title == "4 × 4 intervaller"
+                ["4 × 4 intervaller", "4 × 4 intervals"].contains($0.title)
             }
         )
         // The catalog is sorted by category and title and always includes

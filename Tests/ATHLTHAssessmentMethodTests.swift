@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import ATHLTH
 
-final class ATHLTHAssessmentMethodTests: XCTestCase {
+final class ATHLTHAssessmentMethodTests: ATHLTHNorwegianTextTestCase {
     private func step(
         phase: WorkoutPhaseKind, kind: WorkoutTemplateBlockKind = .run
     ) -> WorkoutTemplateBlock {

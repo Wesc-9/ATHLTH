@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import ATHLTH
 
-final class ATHLTHTrainLiveCardMetricsTests: XCTestCase {
+final class ATHLTHTrainLiveCardMetricsTests: ATHLTHNorwegianTextTestCase {
     func testUnknownDistanceOrNonFiniteReadingIsNotDisplayed() {
         XCTAssertNil(ATHLTHTrainLiveCardMetrics.distanceLabel(
             meters: 0, estimated: false

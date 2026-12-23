@@ -2,25 +2,7 @@ import Foundation
 import XCTest
 @testable import ATHLTH
 
-final class ATHLTHTournamentLobbyTests: XCTestCase {
-    private var savedLanguage: String?
-
-    /// These tests assert Norwegian wording, so pin the app language.
-    override func setUp() {
-        super.setUp()
-        savedLanguage = UserDefaults.standard.string(forKey: "settings.language")
-        UserDefaults.standard.set("nb", forKey: "settings.language")
-    }
-
-    override func tearDown() {
-        if let savedLanguage {
-            UserDefaults.standard.set(savedLanguage, forKey: "settings.language")
-        } else {
-            UserDefaults.standard.removeObject(forKey: "settings.language")
-        }
-        super.tearDown()
-    }
-
+final class ATHLTHTournamentLobbyTests: ATHLTHNorwegianTextTestCase {
     private func sampleDraft(
         exerciseMode: ATHLTHTournamentExerciseMode = .vote
     ) -> ATHLTHTournamentDraft {

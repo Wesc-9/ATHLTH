@@ -166,7 +166,7 @@ final class ATHLTHWorkoutDraftRecoveryPolicyTests: XCTestCase {
     func testLegacyIntervalRecipeRoundTripsAsDraftWithoutLosingPauses() throws {
         let source = try XCTUnwrap(
             RunningWorkoutLibraryStore.builtInTemplates.first {
-                $0.title == "30/30 – 20 drag"
+                ["30/30 – 20 drag", "30/30 – 20 reps"].contains($0.title)
             }
         )
         let original = source.plannedSession()

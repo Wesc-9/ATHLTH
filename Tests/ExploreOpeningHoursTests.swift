@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import ATHLTH
 
-final class ExploreOpeningHoursTests: XCTestCase {
+final class ExploreOpeningHoursTests: ATHLTHNorwegianTextTestCase {
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Europe/Oslo")!
