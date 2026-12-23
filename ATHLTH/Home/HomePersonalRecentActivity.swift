@@ -1210,8 +1210,46 @@ private struct HomeFriendQuickActionsPopover: View {
     let onTrainTogether: () -> Void
     let onShare: (ATHLTHFriendQuickShareKind) -> Void
 
-    @State private var performance: SocialPerformanceStats?
-    @State private var followOverview: SocialFollowOverview?
+    private struct FriendNumbers {
+        var workouts: Int?
+        var followers: Int?
+        var following: Int?
+    }
+
+    /// Last numbers shown, per signed-in account and friend, for this launch.
+    @MainActor private static var remembered: [String: FriendNumbers] = [:]
+
+    @State private var numbers = FriendNumbers()
+    @State private var loadingWorkouts = true
+    @State private var loadingFollows = true
+
+    private var rememberedKey: String {
+        "\(social.currentUserID?.uuidString ?? "")-\(friend.userID.uuidString)"
+    }
+
+    private func loadWorkouts(key: String) async {
+        let result = await social.loadFriendProfileResult(friend.userID)
+        guard !Task.isCancelled else { return }
+        switch result {
+        case let .loaded(profile): numbers.workouts = profile.performance?.totalWorkoutCount
+        case .unavailable: numbers.workouts = nil
+        case .retry: break
+        }
+        loadingWorkouts = false
+        Self.remembered[key] = numbers
+    }
+
+    private func loadFollows(key: String) async {
+        let overview = await social.loadFollowOverview(for: friend.userID)
+        guard !Task.isCancelled else { return }
+        // A friend always has a follower; an empty result is a failed load.
+        if overview != .empty {
+            numbers.followers = overview.followerCount
+            numbers.following = overview.followingCount
+        }
+        loadingFollows = false
+        Self.remembered[key] = numbers
+    }
 
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
@@ -1271,25 +1309,18 @@ private struct HomeFriendQuickActionsPopover: View {
                 tr("Open profile for", "Åpne profilen til") + " " + friend.resolvedName
             )
 
-            if performance != nil || followOverview != nil {
-                HStack(spacing: 0) {
-                    stat(
-                        performance?.totalWorkoutCount.map { $0.formatted() } ?? "—",
-                        title: tr("Workouts", "Økter")
-                    )
-                    statDivider
-                    stat(
-                        followOverview.map { $0.followerCount.formatted() } ?? "—",
-                        title: tr("Followers", "Følgere")
-                    )
-                    statDivider
-                    stat(
-                        followOverview.map { $0.followingCount.formatted() } ?? "—",
-                        title: tr("Following", "Følger")
-                    )
-                }
-                .padding(.vertical, 3)
+            // Always in place, so the card keeps its size while numbers load.
+            HStack(spacing: 0) {
+                stat(numbers.workouts, isLoading: loadingWorkouts,
+                     title: tr("Workouts", "Økter"))
+                statDivider
+                stat(numbers.followers, isLoading: loadingFollows,
+                     title: tr("Followers", "Følgere"))
+                statDivider
+                stat(numbers.following, isLoading: loadingFollows,
+                     title: tr("Following", "Følger"))
             }
+            .padding(.vertical, 3)
 
             Rectangle()
                 .fill(ATHLTHPlanDesign.accentInk.opacity(0.12))
@@ -1331,13 +1362,14 @@ private struct HomeFriendQuickActionsPopover: View {
         )
         .presentationBackground(.clear)
         .task(id: friend.userID) {
-            async let loadedProfile = social.loadFriendProfile(friend.userID)
-            async let loadedFollows = social.loadFollowOverview(for: friend.userID)
-            let loaded = await loadedProfile
-            let follows = await loadedFollows
-            guard !Task.isCancelled else { return }
-            performance = loaded?.performance
-            followOverview = follows
+            let key = rememberedKey
+            numbers = Self.remembered[key] ?? FriendNumbers()
+            loadingWorkouts = true
+            loadingFollows = true
+            // Each number appears as soon as it is ready.
+            async let workouts: Void = loadWorkouts(key: key)
+            async let follows: Void = loadFollows(key: key)
+            _ = await (workouts, follows)
         }
     }
 
@@ -1347,12 +1379,17 @@ private struct HomeFriendQuickActionsPopover: View {
             .frame(width: 0.5, height: 28)
     }
 
-    private func stat(_ value: String, title: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value)
+    private func stat(_ value: Int?, isLoading: Bool, title: String) -> some View {
+        let waiting = value == nil && isLoading
+        return VStack(spacing: 2) {
+            Text(waiting ? "00" : value.map { $0.formatted() } ?? "—")
                 .font(.system(size: 14, weight: .semibold, design: .rounded))
                 .foregroundStyle(ATHLTHPlanDesign.ink)
                 .lineLimit(1)
+                .redacted(reason: waiting ? .placeholder : [])
+                .accessibilityLabel(waiting
+                    ? tr("Loading", "Laster")
+                    : value.map { $0.formatted() } ?? tr("Not available", "Ikke tilgjengelig"))
             Text(title)
                 .font(.system(size: 10))
                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
