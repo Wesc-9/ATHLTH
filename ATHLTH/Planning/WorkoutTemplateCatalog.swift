@@ -9248,8 +9248,13 @@ struct WorkoutTemplateBuilderView: View {
                                         }
                                         Spacer()
                                         Image(systemName: "chevron.right")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(studioInk.opacity(0.45))
                                     }
                                     .frame(minHeight: 44)
+                                    .padding(.vertical, 8)
+                                    .padding(.horizontal, 16)
+                                    .athlthPlanCard(radius: 18)
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
@@ -12470,64 +12475,8 @@ struct WorkoutTemplateBuilderView: View {
                     showsSummaryIdentity: summaryHeader
                 )
             case .exercise:
-                Toggle(
-                    tr("Timed exercise", "Tidsstyrt øvelse"),
-                    isOn: Binding(
-                        get: { blocks[index].durationSeconds != nil },
-                        set: { active in
-                            let suggested = ATHLTHPlankDefaults.duration(
-                                name: blocks[index].title, slug: blocks[index].exerciseSlug
-                            ) ?? 60
-                            blocks[index].durationSeconds = active ? Double(suggested) : nil
-                            blocks[index].repetitions = active ? nil : (blocks[index].repetitions ?? 10)
-                            if var targets = blocks[index].individualSetTargets {
-                                for i in targets.indices {
-                                    targets[i].repetitions = active ? nil : (targets[i].repetitions ?? 10)
-                                }
-                                blocks[index].individualSetTargets = targets
-                            }
-                        }
-                    )
-                )
-                .tint(studioAccent)
-                if blocks[index].durationSeconds != nil {
-                    durationEntryEditor(index)
-                }
-                if (block.exerciseSnapshot ?? ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises)?.exercise.snapshot)?.defaultStrengthLoadKind == .resistanceLevel {
-                    Stepper(value: Binding(
-                        get: { blocks[index].targetResistanceLevel ?? 5 },
-                        set: { blocks[index].targetResistanceLevel = $0; blocks[index].targetWeightKilograms = nil }
-                    ), in: 1...10) {
-                        Text(tr("Resistance", "Motstand") + " · \(blocks[index].targetResistanceLevel ?? 5)/10")
-                    }
-                }
-                if block.groupID == nil {
-                    Stepper(value: Binding(
-                        get: { blocks[index].setCount ?? 1 },
-                        set: { count in
-                            blocks[index].setCount = count
-                            if blocks[index].individualSetTargets != nil {
-                                blocks[index].individualSetTargets =
-                                    ATHLTHWorkoutSetExpansion.targets(for: blocks[index])
-                            }
-                        }
-                    ), in: 1...20) {
-                        Text("\(blocks[index].setCount ?? 1) " + tr("sets", "sett"))
-                            .font(.subheadline.weight(.semibold))
-                    }
-
-                    if (blocks[index].setCount ?? 1) > 1 {
-                        Stepper(value: Binding(
-                            get: { blocks[index].restBetweenSetsSeconds ?? 90 },
-                            set: { blocks[index].restBetweenSetsSeconds = $0 }
-                        ), in: 0...600, step: 15) {
-                            Text(tr("Rest between sets", "Pause mellom sett") +
-                                 " · \(Int(blocks[index].restBetweenSetsSeconds ?? 90)) " +
-                                 tr("sec", "sek"))
-                                .font(.caption)
-                        }
-                    }
-                }
+                // Sets, reps, load, rest and timing share one targets panel below.
+                EmptyView()
             case .rest:
                 durationEntryEditor(index)
 
@@ -12547,7 +12496,14 @@ struct WorkoutTemplateBuilderView: View {
             }
 
             if block.kind != .rest && block.kind != .run {
-                ATHLTHPlannedIntensityEditor(block: $blocks[index])
+                let snapshot = block.kind == .exercise
+                    ? (block.exerciseSnapshot ?? ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises)?.exercise.snapshot)
+                    : nil
+                ATHLTHPlannedIntensityEditor(
+                    block: $blocks[index], showsStructure: block.kind == .exercise,
+                    usesResistanceLevel: snapshot?.defaultStrengthLoadKind == .resistanceLevel,
+                    isBodyweight: snapshot.map { ExerciseLibraryStore.usesOnlyBodyweight($0.equipment) } ?? false
+                )
             }
             if !ATHLTHAssessmentMethod.available(for: block).isEmpty {
                 ATHLTHAssessmentMethodPicker(

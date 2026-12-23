@@ -26,6 +26,11 @@ final class NorwegianExerciseLocalizationTests: XCTestCase {
         XCTAssertEqual(library.localizedDifficultyTitle("Beginner"), "Nybegynner")
         XCTAssertEqual(library.localizedDifficultyTitle("Intermediate"), "Viderekommen")
         XCTAssertEqual(library.localizedBodyPartTitle("Upper Legs"), "Lår")
+        XCTAssertEqual(library.localizedBodyPartTitle("Pectoralis Major"), "Bryst")
+        XCTAssertEqual(library.localizedBodyPartTitle("triceps_brachii"), "Triceps")
+        XCTAssertTrue(ExerciseLibraryStore.usesOnlyBodyweight(["Bodyweight"]))
+        XCTAssertFalse(ExerciseLibraryStore.usesOnlyBodyweight(["Bodyweight", "Dumbbell"]))
+        XCTAssertFalse(ExerciseLibraryStore.usesOnlyBodyweight([]))
         // Canonical equipment is not rewritten: filters and stored workouts
         // must continue to use RepDB's original English equipment IDs.
         XCTAssertEqual("Ab Wheel", "Ab Wheel")

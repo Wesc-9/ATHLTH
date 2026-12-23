@@ -261,7 +261,7 @@ struct ATHLTHWorkoutContentMetric: Identifiable {
             }
             if let resistance = block.targetResistanceLevel {
                 add("resistance", tr("Resistance", "Motstand"), "\(resistance)/10", "dial.medium")
-            } else if let weight = block.targetWeightKilograms, weight.isFinite, weight >= 0, !individual {
+            } else if let weight = block.targetWeightKilograms, weight.isFinite, weight > 0, !individual {
                 add("weight", tr("Weight", "Vekt"), weight.formatted(.number.precision(.fractionLength(0...2))) + " kg", "dumbbell")
             }
             if let muscle, !muscle.isEmpty { add("muscle", tr("Muscle group", "Muskelgruppe"), muscle, "figure.strengthtraining.traditional") }
@@ -378,70 +378,88 @@ struct ATHLTHWorkoutContentCard<Artwork: View>: View {
     private var secondary: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.secondary : ATHLTHPlanDesign.secondaryInk }
     private var accent: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze }
 
-    /// Names and lists need a full row; short numbers share equal tiles.
-    private static var wideMetricIDs: Set<String> { ["muscle", "equipment", "surface"] }
+    /// Who and what belongs with the name; the numbers share one row.
+    private static var headerMetricIDs: Set<String> { ["muscle", "equipment"] }
+    private static var detailMetricIDs: Set<String> { ["surface", "volume"] }
+    private static var maximumStripMetrics: Int { 4 }
 
-    private var metricsLayout: some View {
-        let tiles = metrics.filter { !Self.wideMetricIDs.contains($0.id) }
-        let rows = metrics.filter { Self.wideMetricIDs.contains($0.id) }
-        let columns = dynamicTypeSize.isAccessibilitySize ? 1 : min(3, max(1, tiles.count))
-        return VStack(alignment: .leading, spacing: 8) {
-            if !tiles.isEmpty {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: columns), spacing: 8) {
-                    ForEach(tiles) { metricTile($0) }
+    private var headerMetrics: [ATHLTHWorkoutContentMetric] {
+        metrics.filter { Self.headerMetricIDs.contains($0.id) }
+    }
+
+    private var stripMetrics: [ATHLTHWorkoutContentMetric] {
+        // Rest is a core strength number and must not be pushed out of the row.
+        let numbers = metrics.filter {
+            !Self.headerMetricIDs.contains($0.id) && !Self.detailMetricIDs.contains($0.id)
+        }
+        let core: Set<String> = ["sets", "reps", "duration", "weight", "resistance", "rest"]
+        let ordered = step?.kind == .exercise
+            ? numbers.filter { core.contains($0.id) } + numbers.filter { !core.contains($0.id) }
+            : numbers
+        return Array(ordered.prefix(Self.maximumStripMetrics))
+    }
+
+    private var detailMetrics: [ATHLTHWorkoutContentMetric] {
+        let shown = Set(stripMetrics.map(\.id)).union(Self.headerMetricIDs)
+        return metrics.filter { !shown.contains($0.id) }
+    }
+
+    @ViewBuilder private var metricsStrip: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(stripMetrics) { metricLine($0) }
+            }
+        } else {
+            HStack(spacing: 0) {
+                ForEach(stripMetrics) { metric in
+                    if metric.id != stripMetrics.first?.id {
+                        Rectangle().fill(accent.opacity(0.22)).frame(width: 0.75, height: 32)
+                    }
+                    metricColumn(metric)
                 }
             }
-            ForEach(rows) { metricRow($0) }
+            .padding(.vertical, 12)
+            .background(accent.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
         }
     }
 
-    private func metricTile(_ metric: ATHLTHWorkoutContentMetric) -> some View {
-        VStack(spacing: 6) {
-            Image(systemName: metric.symbol)
-                .font(.subheadline)
-                .foregroundStyle(accent)
-                .frame(height: 20)
-                .accessibilityHidden(true)
-            Text(metric.label)
-                .font(.caption)
-                .foregroundStyle(secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+    private func metricColumn(_ metric: ATHLTHWorkoutContentMetric) -> some View {
+        VStack(spacing: 3) {
             Text(metric.value)
                 .font(.system(.title3, design: .serif).weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
+            Text(metric.label)
+                .font(.caption)
+                .foregroundStyle(secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
-        .padding(.vertical, 12)
         .padding(.horizontal, 6)
         .frame(maxWidth: .infinity)
-        .modifier(ATHLTHWorkoutMetricSurface(accent: accent))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(metric.label)
+        .accessibilityValue(metric.value)
         .accessibilityIdentifier(metricIdentifier(metric))
     }
 
-    private func metricRow(_ metric: ATHLTHWorkoutContentMetric) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: metric.symbol)
-                .font(.subheadline)
-                .foregroundStyle(accent)
-                .frame(width: 22)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(metric.label)
-                    .font(.caption)
-                    .foregroundStyle(secondary)
-                Text(metric.value)
-                    .font(.system(.body, design: .serif).weight(.semibold))
-                    .foregroundStyle(ink)
-                    .fixedSize(horizontal: false, vertical: true)
+    private func metricLine(_ metric: ATHLTHWorkoutContentMetric) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(metric.label).foregroundStyle(secondary)
+                Spacer(minLength: 0)
+                Text(metric.value).foregroundStyle(ink)
+            }
+            .lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(metric.label).foregroundStyle(secondary)
+                Text(metric.value).foregroundStyle(ink)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(12)
-        .modifier(ATHLTHWorkoutMetricSurface(accent: accent))
+        .font(.subheadline)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(metricIdentifier(metric))
     }
@@ -474,6 +492,14 @@ struct ATHLTHWorkoutContentCard<Artwork: View>: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("athlth-step-interval-position")
                     }
+                    ForEach(headerMetrics) { metric in
+                        Text(metric.value)
+                            .font(metric.id == "muscle" ? .subheadline.weight(.medium) : .caption)
+                            .foregroundStyle(metric.id == "muscle" ? ink : secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityLabel(metric.label + ": " + metric.value)
+                            .accessibilityIdentifier(metricIdentifier(metric))
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -490,10 +516,8 @@ struct ATHLTHWorkoutContentCard<Artwork: View>: View {
             if !formatMembers.isEmpty {
                 ATHLTHWorkoutFormatTimeline(members: formatMembers)
             }
-            if !metrics.isEmpty {
-                Divider()
-                metricsLayout
-            }
+            if !stripMetrics.isEmpty { metricsStrip }
+            ForEach(detailMetrics) { metricLine($0) }
             if let step, step.kind == .exercise, step.individualSetTargets?.isEmpty == false {
                 Divider()
                 ATHLTHWorkoutIndividualSetSummary(block: step)
@@ -505,18 +529,6 @@ struct ATHLTHWorkoutContentCard<Artwork: View>: View {
         .accessibilityIdentifier("athlth-shared-workout-details")
     }
 }
-
-private struct ATHLTHWorkoutMetricSurface: ViewModifier {
-    let accent: Color
-
-    func body(content: Content) -> some View {
-        content
-            .background(accent.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(accent.opacity(0.22), lineWidth: 0.75))
-    }
-}
-
 
 /// Shape classification runs only while displaying this selected route, not
 /// for every target-field edit or scrolling workout row.

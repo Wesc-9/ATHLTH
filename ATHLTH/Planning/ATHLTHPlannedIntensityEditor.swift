@@ -5,6 +5,9 @@ import SwiftUI
 struct ATHLTHPlannedIntensityEditor: View {
     @Binding var block: WorkoutTemplateBlock
     var embedded = false
+    var showsStructure = false
+    var usesResistanceLevel = false
+    var isBodyweight = false
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -33,157 +36,23 @@ struct ATHLTHPlannedIntensityEditor: View {
         )
     }
 
-    private var weight: Binding<Double> {
-        Binding(
-            get: { block.targetWeightKilograms ?? 0 },
-            set: { value in
-                block.targetWeightKilograms = value
-                if var targets = block.individualSetTargets {
-                    for index in targets.indices { targets[index].weightKilograms = value }
-                    block.individualSetTargets = targets
-                }
-            }
-        )
-    }
-
-    private var repetitions: Binding<Int> {
-        Binding(
-            get: { block.repetitions ?? 10 },
-            set: { value in
-                block.repetitions = value
-                if var targets = block.individualSetTargets {
-                    for index in targets.indices { targets[index].repetitions = value }
-                    block.individualSetTargets = targets
-                }
-            }
-        )
-    }
-
-    private func weight(for set: Int) -> Binding<Double> {
-        Binding(
-            get: {
-                guard let values = block.individualSetTargets,
-                      values.indices.contains(set) else {
-                    return block.targetWeightKilograms ?? 0
-                }
-                return values[set].weightKilograms ?? block.targetWeightKilograms ?? 0
-            },
-            set: { value in
-                guard var values = block.individualSetTargets,
-                      values.indices.contains(set) else { return }
-                values[set].weightKilograms = value
-                block.individualSetTargets = values
-            }
-        )
-    }
-
-    private func reps(for set: Int) -> Binding<Int> {
-        Binding(
-            get: {
-                guard let values = block.individualSetTargets,
-                      values.indices.contains(set) else { return block.repetitions ?? 10 }
-                return values[set].repetitions ?? block.repetitions ?? 10
-            },
-            set: { value in
-                guard var values = block.individualSetTargets,
-                      values.indices.contains(set) else { return }
-                values[set].repetitions = value
-                block.individualSetTargets = values
-            }
-        )
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
             if !embedded {
-                Text(tr("PLANNED INTENSITY", "PLANLAGT INTENSITET"))
+                Text(block.kind == .exercise
+                     ? tr("YOUR TARGETS", "DINE MÅL")
+                     : tr("PLANNED INTENSITY", "PLANLAGT INTENSITET"))
                     .font(.caption.weight(.bold))
                     .tracking(1.1)
                     .foregroundStyle(ATHLTHTrainDesign.bronze)
             }
 
             if block.kind == .exercise {
-                HStack(alignment: .top, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(tr("Weight", "Vekt"))
-                            .font(.subheadline.weight(.semibold))
-                        Stepper(value: weight, in: 0...500, step: 2.5) {
-                            Text(String(format: "%.1f kg", block.targetWeightKilograms ?? 0))
-                                .font(.caption.weight(.medium))
-                        }
-                        .accessibilityLabel(tr("Weight for all sets", "Vekt for alle sett"))
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    if block.durationSeconds == nil {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(tr("Repetitions", "Repetisjoner"))
-                            .font(.subheadline.weight(.semibold))
-                        Stepper(value: repetitions, in: 1...300) {
-                            Text("\(block.repetitions ?? 10) reps")
-                                .font(.caption.weight(.medium))
-                        }
-                        .accessibilityLabel(tr("Repetitions for all sets", "Reps for alle sett"))
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-
-                if (block.setCount ?? 1) > 1 && block.groupID == nil {
-                    Button {
-                        if block.individualSetTargets == nil {
-                            block.individualSetTargets = ATHLTHWorkoutSetExpansion.targets(for: block)
-                        } else {
-                            block.individualSetTargets = nil
-                        }
-                    } label: {
-                        Label(
-                            block.individualSetTargets == nil
-                                ? tr("Customize each set", "Tilpass hvert sett")
-                                : tr("Use same targets for all sets", "Bruk samme mål for alle sett"),
-                            systemImage: "slider.horizontal.3"
-                        )
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(ATHLTHTrainDesign.bronze)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .frame(minHeight: 40)
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if let targets = block.individualSetTargets, !targets.isEmpty {
-                    VStack(alignment: .leading, spacing: 9) {
-                        Text(tr("INDIVIDUAL SETS", "INDIVIDUELLE SETT"))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        ForEach(targets.indices, id: \.self) { index in
-                            VStack(alignment: .leading, spacing: 9) {
-                                Text(tr("Set", "Sett") + " \(index + 1)")
-                                    .font(.subheadline.weight(.semibold))
-                                HStack(spacing: 10) {
-                                    Stepper(value: weight(for: index),
-                                            in: 0...500, step: 2.5) {
-                                        Text(String(format: "%.1f kg",
-                                            weight(for: index).wrappedValue))
-                                            .font(.caption)
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                    if block.durationSeconds == nil {
-                                        Stepper(value: reps(for: index), in: 1...300) {
-                                            Text("\(reps(for: index).wrappedValue) reps")
-                                                .font(.caption)
-                                        }
-                                        .frame(maxWidth: .infinity)
-                                    }
-                                }
-                            }
-                            .padding(11)
-                            .background(.white.opacity(0.76),
-                                        in: RoundedRectangle(cornerRadius: 12))
-                        }
-                    }
-                }
-
-                Divider().padding(.top, 5)
+                ATHLTHStrengthTargetsEditor(
+                    block: $block, showsStructure: showsStructure,
+                    usesResistanceLevel: usesResistanceLevel, isBodyweight: isBodyweight
+                )
+                Divider()
             }
 
             HStack(spacing: 10) {
@@ -223,9 +92,14 @@ struct ATHLTHPlannedIntensityEditor: View {
                 .foregroundStyle(.secondary)
             }
         }
-        .padding(embedded ? 0 : 14)
+        .padding(embedded ? 0 : (block.kind == .exercise ? 16 : 14))
         .background {
-            if !embedded {
+            if !embedded && block.kind == .exercise {
+                RoundedRectangle(cornerRadius: 18)
+                    .fill(ATHLTHPlanDesign.surface)
+                    .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8)
+                    .shadow(color: ATHLTHTheme.accentDeep.opacity(0.055), radius: 13, y: 6)
+            } else if !embedded {
                 RoundedRectangle(cornerRadius: 16)
                     .fill(ATHLTHPlanDesign.selectedSurface.opacity(0.55))
             }
