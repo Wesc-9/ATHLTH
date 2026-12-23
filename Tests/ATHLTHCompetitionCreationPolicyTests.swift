@@ -463,4 +463,23 @@ final class ATHLTHCompetitionCreationPolicyTests: ATHLTHNorwegianTextTestCase {
                        ["Sprint 100 m", "Løp 3 km", "Løp 10 km"])
         XCTAssertTrue(ATHLTHCompetitionCardioPicker.sorted(items, metric: "duration").isEmpty)
     }
+
+    @MainActor
+    func testFriendListShowsRecentRivalsFirstAndKeepsChosenVisible() {
+        func friend(_ name: String) -> SocialProfileCard {
+            SocialProfileCard(userID: UUID(), username: nil, displayName: name, bio: nil, avatarURL: nil,
+                              profileVisibility: "public", createdAt: nil, updatedAt: nil)
+        }
+        let anna = friend("Anna"), berit = friend("Berit"), carl = friend("Carl")
+        typealias Picker = ATHLTHCompetitionFriendPicker
+        let ordered = Picker.ordered([berit, anna, carl], recentRivals: [carl.userID])
+        XCTAssertEqual(ordered.map(\.resolvedName), ["Carl", "Anna", "Berit"])
+        func names(_ chosen: Set<UUID>, _ query: String, _ all: Bool) -> [String] {
+            Picker.visible(ordered, chosen: chosen, query: query, showsAll: all, collapsedCount: 1).map(\.resolvedName)
+        }
+        XCTAssertEqual(names([], "", false), ["Carl"])
+        XCTAssertEqual(names([berit.userID], "", false), ["Carl", "Berit"])
+        XCTAssertEqual(names([], "ann", false), ["Anna"])
+        XCTAssertEqual(names([], "", true).count, 3)
+    }
 }

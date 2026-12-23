@@ -628,6 +628,41 @@ struct ATHLTHTournamentCloudService {
         return rows.first
     }
 
+    private struct RecentTournamentID: Decodable { let id: UUID }
+    private struct RecentRival: Decodable {
+        let tournament_id: UUID
+        let user_id: UUID
+        let response: String
+    }
+
+    /// People from the athlete's newest competitions, most recent first.
+    /// Only used to order a list, so a failure simply gives no order.
+    func recentRivals(userID: UUID) async -> [UUID] {
+        do {
+            let recent: [RecentTournamentID] = try await client
+                .from("athlth_tournaments").select("id")
+                .order("created_at", ascending: false).limit(30).execute().value
+            guard !recent.isEmpty else { return [] }
+            let rows: [RecentRival] = try await client
+                .from("athlth_tournament_entries").select("tournament_id,user_id,response")
+                .in("tournament_id", values: recent.map(\.id))
+                .neq("response", value: "declined")
+                .limit(500).execute().value
+            let groups = Dictionary(grouping: rows, by: \.tournament_id)
+            var result: [UUID] = []
+            for tournament in recent {
+                let people = groups[tournament.id] ?? []
+                guard people.contains(where: { $0.user_id == userID }) else { continue }
+                for person in people where person.user_id != userID && !result.contains(person.user_id) {
+                    result.append(person.user_id)
+                }
+            }
+            return result
+        } catch {
+            return []
+        }
+    }
+
     func visibleTournaments() async throws -> [ATHLTHTournamentRemote] {
         var list: [ATHLTHTournamentRemote] = []
         let pageSize = 200

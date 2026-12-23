@@ -14,8 +14,7 @@ struct ATHLTHTournamentRuleConfigurationSection: View {
     enum Part { case all, activities, authority }
     var part: Part = .all
 
-    private let columns = [GridItem(.flexible(), spacing: 9),
-                           GridItem(.flexible(), spacing: 9)]
+    private let columns = Array(repeating: GridItem(.flexible(minimum: 0), spacing: 9), count: 3)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -30,7 +29,7 @@ struct ATHLTHTournamentRuleConfigurationSection: View {
                 .foregroundStyle(ATHLTHArenaV3Style.secondary)
 
             LazyVGrid(columns: columns, spacing: 9) {
-                ForEach(ATHLTHTournamentActivity.allCases) { activity in
+                ForEach(ATHLTHTournamentActivity.allCases.filter { $0.isAvailableForCreation || activities.contains($0) }) { activity in
                     let available = activity.isAvailableForCreation
                     Button {
                         guard available || activities.contains(activity) else { return }
@@ -40,25 +39,25 @@ struct ATHLTHTournamentRuleConfigurationSection: View {
                             activities.insert(activity)
                         }
                     } label: {
-                        HStack(spacing: 10) {
+                        VStack(spacing: 7) {
                             Image(systemName: activity.symbol)
-                                .font(.system(size: 17, weight: .light))
+                                .font(.system(size: 20, weight: .medium))
                                 .foregroundStyle(ATHLTHArenaV3Style.gold)
-                                .frame(width: 24)
+                                .frame(height: 26)
                             Text(activity.title)
-                                .font(.subheadline.weight(.medium))
+                                .font(.subheadline.weight(.semibold))
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                                 .foregroundStyle(ATHLTHArenaV3Style.ink)
-                            Spacer(minLength: 1)
-                            Image(systemName: !available ? "lock" : activities.contains(activity)
-                                  ? "checkmark.circle.fill" : "circle")
+                            Image(systemName: activities.contains(activity) ? "checkmark.circle.fill" : "circle")
                                 .font(.caption)
                                 .foregroundStyle(activities.contains(activity)
                                                  ? ATHLTHArenaV3Style.gold
                                                  : ATHLTHArenaV3Style.secondary)
                         }
-                        .padding(.horizontal, 11)
-                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity, minHeight: 88)
                         .background(ATHLTHArenaV3Style.panel())
                     }
                     .buttonStyle(.plain)
@@ -69,10 +68,6 @@ struct ATHLTHTournamentRuleConfigurationSection: View {
                     )
                 }
             }
-
-            Text("Sykling, svømming og tur kommer senere.")
-                .font(.caption)
-                .foregroundStyle(ATHLTHArenaV3Style.secondary)
 
             if !activities.isEmpty {
                 Label(ATHLTHLocalization.choose(english: "Selected discipline: ", norwegian: "Valgt gren: ") + ATHLTHTournamentActivity.allCases
