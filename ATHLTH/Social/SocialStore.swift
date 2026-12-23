@@ -204,10 +204,16 @@ final class SocialStore: ObservableObject {
             defaults.set(now, forKey: key)
             activationDate = now
         }
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive { applyStoreDemo() }
+        #endif
     }
 
     var currentUserID: UUID? {
-        service.currentUserID
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive { return ATHLTHStoreDemo.ownerID }
+        #endif
+        return service.currentUserID
     }
 
     /// An invitation alone is not a workout. Restore a live social link
@@ -808,6 +814,9 @@ final class SocialStore: ObservableObject {
     }
 
     func refreshHomeFriendFeed(loadMore: Bool = false, force: Bool = false) async {
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive { return }
+        #endif
         guard let owner = currentUserID else { return }
         let excluded = mutedUserIDs.union(socialBlockedIDs)
         let friends = followingIDs.intersection(followerIDs).subtracting(excluded).subtracting([owner])
@@ -4313,6 +4322,9 @@ final class SocialStore: ObservableObject {
     }
 
     private func reset() {
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive { return }
+        #endif
         invalidateSocialReads()
         fullRefreshOwner = nil
         pendingInviteResponses.removeAll()
@@ -4487,3 +4499,18 @@ enum SocialRelationshipState: Hashable {
     case mutualFollow
     case blocked
 }
+
+#if targetEnvironment(simulator)
+extension SocialStore {
+    /// App Store pictures only. No request reaches the server.
+    private func applyStoreDemo() {
+        followerIDs = ATHLTHStoreDemo.friendIDs
+        followingIDs = ATHLTHStoreDemo.friendIDs
+        visibleProfiles = ATHLTHStoreDemo.profiles
+        homeFriendFeedOwner = ATHLTHStoreDemo.ownerID
+        homeFriendFeedScope = ATHLTHStoreDemo.friendIDs
+        homeFriendFeed = ATHLTHStoreDemo.feed
+        homeFriendFeedHasMore = false
+    }
+}
+#endif

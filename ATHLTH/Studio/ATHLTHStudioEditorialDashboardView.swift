@@ -241,6 +241,9 @@ struct ATHLTHStudioEditorialDashboardView: View {
     }
 
     private var planSyncHint: String? {
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive { return nil }
+        #endif
         guard let plan = program else { return nil }
         if !studioPlanSync.enabled {
             return tr("Saved on this device · account sync is off",

@@ -306,6 +306,9 @@ final class AppSessionStore: ObservableObject {
         if signedIn {
             _ = restoreOfflineAccount(persistedAuthUserID: nil)
         }
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive { applyStoreDemo() }
+        #endif
     }
 
     /// Recover local training content only for the account previously
@@ -6432,3 +6435,22 @@ final class AppSessionStore: ObservableObject {
         )
     }
 }
+
+#if targetEnvironment(simulator)
+extension AppSessionStore {
+    /// App Store pictures only. Nothing is written to storage.
+    private func applyStoreDemo() {
+        loadingAccountContent = true
+        profile = ATHLTHStoreDemo.ownProfile
+        signedIn = true
+        onboardingCompleted = true
+        subscriptionAccess = SubscriptionAccess(state: .paid, source: .serverVerified)
+        activePlan = ATHLTHStoreDemo.plan
+        for item in ATHLTHStoreDemo.completedSessions {
+            let key = Self.manualCompletionKey(planID: ATHLTHStoreDemo.planID, sessionID: item.session)
+            manuallyCompletedPlanSessions.insert(key)
+            linkedHealthWorkoutsByPlanSession[key] = item.workout
+        }
+    }
+}
+#endif

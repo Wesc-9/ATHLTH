@@ -114,6 +114,12 @@ final class WatchRouteStore: NSObject, ObservableObject {
 
     override init() {
         super.init()
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("--athlth-store-demo") {
+            applyStoreDemo()
+            return
+        }
+        #endif
         restoreCompanionAccountIdentity()
         restoreConfirmedTodayLaunches()
         loadRoutes()
@@ -1620,3 +1626,24 @@ extension WatchRouteStore:
         }
     }
 }
+
+#if targetEnvironment(simulator)
+extension WatchRouteStore {
+    /// Invented content for the App Store pictures, only in the simulator.
+    private func applyStoreDemo() {
+        let owner = UUID(), now = Date(), calendar = Calendar.current
+        let evening = calendar.date(bySettingHour: 18, minute: 0, second: 0, of: now) ?? now
+        companionAccountID = owner
+        companionLinked = true
+        homeDashboard = WatchHomeDashboardTransfer(
+            ownerID: owner, favorites: [], favoriteRouteIDs: [], updatedAt: now,
+            dailyForm: WatchDailyFormTransfer(score: 86, measuredScore: 86, state: "ready", sleepSeconds: 27_720,
+                                              hrvMilliseconds: 68, restingHeartRate: 49, trainingLoadRatio: 1.06,
+                                              baselineDays: 28, updatedAt: now))
+        todayWorkouts = [WatchTodayWorkoutTransfer(
+            planID: UUID(), workoutID: UUID(),
+            title: ATHLTHLocalization.choose(english: "4 × 4 min intervals", norwegian: "4 × 4 min intervaller"),
+            summary: "", kind: .running, scheduledStart: evening, durationMinutes: 40, updatedAt: now)]
+    }
+}
+#endif

@@ -926,7 +926,14 @@ private struct ATHLTHCompatibilityPreviewRootView: View {
     var body: some View {
         // Exercise the actual iPad Studio shell in iPad smoke tests instead
         // of displaying five enlarged legacy iPhone tabs.
-        if athlthCoachRenderingSmoke {
+        if ATHLTHStoreDemoGate.isActive {
+            if ATHLTHDeviceRole.isIPad {
+                ATHLTHiPadStudioRootView()
+                    .environmentObject(ipadLiveScene)
+            } else {
+                ProductRootTabView()
+            }
+        } else if athlthCoachRenderingSmoke {
             AIProgramBuilderView(
                 mode: .generate,
                 singleWorkoutDate: ProcessInfo.processInfo.arguments.contains("--athlth-coach-plan")

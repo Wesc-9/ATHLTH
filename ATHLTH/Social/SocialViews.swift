@@ -3214,6 +3214,22 @@ struct SocialAvatar: View {
 
     var body: some View {
         Group {
+            #if targetEnvironment(simulator)
+            if let demo = ATHLTHStoreDemo.avatar(for: profile.userID) {
+                Image(uiImage: demo).resizable().scaledToFill()
+            } else {
+                photo
+            }
+            #else
+            photo
+            #endif
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+    }
+
+    private var photo: some View {
+        Group {
             if let avatarURL = profile.avatarURL,
                let url = URL(string: avatarURL) {
                 ATHLTHStorageImage(
@@ -3233,8 +3249,6 @@ struct SocialAvatar: View {
                 fallback
             }
         }
-        .frame(width: size, height: size)
-        .clipShape(Circle())
     }
 
     private var fallback: some View {

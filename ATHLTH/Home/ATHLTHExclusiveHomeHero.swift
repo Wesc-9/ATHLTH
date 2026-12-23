@@ -392,6 +392,9 @@ struct ATHLTHHomeScrollingLayout<Hero: View, Content: View>: View {
             .background { ATHLTHHomeBounceControl().frame(width: 0, height: 0) }
         }
         .scrollIndicators(.hidden)
+        #if targetEnvironment(simulator)
+        .defaultScrollAnchor(ATHLTHStoreDemo.startsAtFeed ? .bottom : nil)
+        #endif
         .scrollDismissesKeyboard(.interactively)
         .athlthScrollPhaseProbe(.home)
         .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())

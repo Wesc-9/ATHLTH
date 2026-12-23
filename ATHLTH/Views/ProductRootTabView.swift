@@ -2154,6 +2154,12 @@ struct ATHLTHHomeView: View {
             .athlthStablePresentationBoundary()
             .onAppear {
                 syncHomeTodayWorkoutToWatch()
+                #if targetEnvironment(simulator)
+                if ATHLTHStoreDemo.isActive {
+                    homeRecoveryTrendSnapshot = ATHLTHStoreDemo.recoveryTrend
+                    homeStreakDays = ATHLTHStoreDemo.activeDays
+                }
+                #endif
 
                 guard !session.previewModeEnabled else {
                     return

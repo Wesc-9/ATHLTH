@@ -511,9 +511,15 @@ final class HealthKitManager: ObservableObject {
             currentSafeRefreshVersion,
             forKey: safeRefreshVersionKey
         )
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive { applyStoreDemo() }
+        #endif
     }
 
     var hasRequestedAuthorization: Bool {
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive { return true }
+        #endif
         let defaults = UserDefaults.standard
         return Self.hasPersistedAuthorizationMarker(
             legacyRequested:
@@ -1288,6 +1294,9 @@ final class HealthKitManager: ObservableObject {
     }
 
     private func refreshHealthSignals(recordBackgroundSync: Bool) async {
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive { return }
+        #endif
         guard integrationEnabled,
               healthDataAvailable,
               hasRequestedAuthorization,
@@ -1408,6 +1417,9 @@ final class HealthKitManager: ObservableObject {
     }
 
     private func performFullRefresh(recordBackgroundSync: Bool) async {
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive { return }
+        #endif
         guard integrationEnabled else { return }
         let performanceID =
             ATHLTHPerformance.begin("HealthRefresh")
@@ -2474,6 +2486,9 @@ final class HealthKitManager: ObservableObject {
         for metric: ATHLTHInsightHealthMetric,
         days: Int
     ) async -> [ATHLTHInsightHealthDay] {
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive { return metric == .steps ? ATHLTHStoreDemo.steps : [] }
+        #endif
         guard integrationEnabled, healthDataAvailable else { return [] }
         let count = min(max(days, 7), 180)
         let calendar = Calendar.current
@@ -8571,3 +8586,19 @@ final class HealthKitManager: ObservableObject {
     }
 
 }
+
+#if targetEnvironment(simulator)
+extension HealthKitManager {
+    /// App Store pictures only. Apple Health is neither read nor written.
+    private func applyStoreDemo() {
+        workouts = ATHLTHStoreDemo.workouts
+        sleep = ATHLTHStoreDemo.sleep
+        heart = ATHLTHStoreDemo.heart
+        training = ATHLTHStoreDemo.training
+        recovery = ATHLTHStoreDemo.recovery
+        lastSuccessfulRefreshAt = Date()
+        authorizationStatusChecked = true
+        hasCompletedHealthReadThisLaunch = true
+    }
+}
+#endif

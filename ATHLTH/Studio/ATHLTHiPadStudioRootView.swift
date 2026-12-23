@@ -1286,7 +1286,19 @@ struct ATHLTHiPadStudioRootView: View {
         .accessibilityIdentifier("athlth-ipad-profile-footer")
     }
 
-    private var profileFallback: some View {
+    @ViewBuilder private var profileFallback: some View {
+        #if targetEnvironment(simulator)
+        if let demo = ATHLTHStoreDemo.avatar(for: session.profile.userID) {
+            Image(uiImage: demo).resizable().scaledToFill()
+        } else {
+            profileSymbol
+        }
+        #else
+        profileSymbol
+        #endif
+    }
+
+    private var profileSymbol: some View {
         Circle()
             .fill(ATHLTHStudioStyle.paper)
             .overlay {

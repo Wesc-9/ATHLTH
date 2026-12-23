@@ -1,0 +1,109 @@
+name: ATHLTH App Store pictures
+
+# Runs only on its own branch. It never signs, uploads or releases the app.
+on:
+  push:
+    branches:
+      - store-screenshots
+
+concurrency:
+  group: athlth-store-screenshots
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  pictures:
+    name: Photograph the app with example content
+    runs-on: xcode-27
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 27
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.0.app/Contents/Developer
+          xcodebuild -version
+
+      - name: Install tools
+        run: brew install xcodegen
+
+      - name: Optimize hero assets
+        run: bash scripts/optimize_hero_assets.sh
+
+      - name: Embed RepDB offline exercise assets
+        continue-on-error: true
+        run: python3 scripts/prepare_repdb_offline.py
+
+      - name: Cache public SwiftPM repository objects
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ATHLTHSourcePackages/repositories
+          key: swiftpm-repos-xcode27-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('project.yml', '**/Package.resolved') }}
+          restore-keys: |
+            swiftpm-repos-xcode27-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build the iPhone and iPad app for the simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib
+          text = pathlib.Path("project.yml").read_text()
+          pathlib.Path("project-store.yml").write_text(
+              text.replace("      - target: ATHLTHWatchApp\n        embed: true\n", ""))
+          PY
+          xcodegen generate --spec project-store.yml
+          LOG="$RUNNER_TEMP/ios.log"
+          if ! xcodebuild -project ATHLTH.xcodeproj -scheme ATHLTH \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/ATHLTHSourcePackages" \
+            -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" \
+            build > "$LOG" 2>&1; then
+            grep -nE '(^|[[:space:]])(fatal )?error:' "$LOG" | sort -u | head -60 || tail -60 "$LOG"
+            exit 1
+          fi
+
+      - name: Photograph iPhone and iPad
+        shell: bash
+        run: |
+          bash scripts/capture_store_screenshots.sh ios \
+            "$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/ATHLTH.app" \
+            "$GITHUB_WORKSPACE/store-screenshots"
+
+      - name: Save the iPhone and iPad pictures on this branch
+        if: always()
+        shell: bash
+        run: bash scripts/save_store_screenshots.sh "iPhone and iPad"
+
+      - name: Build the Watch app for the simulator
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodegen generate --spec project.yml
+          LOG="$RUNNER_TEMP/watch.log"
+          if ! xcodebuild -project ATHLTH.xcodeproj -target ATHLTHWatchApp \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/ATHLTHSourcePackages" \
+            -configuration Debug -sdk watchsimulator SYMROOT="$RUNNER_TEMP/WatchBuild" \
+            CODE_SIGNING_ALLOWED=NO build > "$LOG" 2>&1; then
+            grep -nE '(^|[[:space:]])(fatal )?error:' "$LOG" | sort -u | head -60 || tail -60 "$LOG"
+            exit 1
+          fi
+
+      - name: Photograph Apple Watch
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP=$(find "$RUNNER_TEMP/WatchBuild/Debug-watchsimulator" -maxdepth 1 -name '*.app' | head -1)
+          test -n "$APP"
+          bash scripts/capture_store_screenshots.sh watch "$APP" "$GITHUB_WORKSPACE/store-screenshots"
+
+      - name: Save the Watch pictures on this branch
+        if: always()
+        shell: bash
+        run: bash scripts/save_store_screenshots.sh "Apple Watch"

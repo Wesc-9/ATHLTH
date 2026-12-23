@@ -488,6 +488,9 @@ final class ATHLTHRealtimeSocialStore: ObservableObject {
 
     // Never reuse another account's freshness or publish its pending read.
     private func synchronizeReadAccount() -> UUID? {
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive { return nil }
+        #endif
         let owner = currentUserID
         if owner != readAccountID {
             readAccountID = owner
@@ -521,6 +524,12 @@ final class ATHLTHRealtimeSocialStore: ObservableObject {
         client: SupabaseClient = SupabaseEnvironment.client
     ) {
         self.client = client
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive {
+            onlineUserIDs = ATHLTHStoreDemo.onlineIDs
+            trainingNowUserIDs = ATHLTHStoreDemo.trainingNowIDs
+        }
+        #endif
     }
 
     var currentUserID: UUID? {
