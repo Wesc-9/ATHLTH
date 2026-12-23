@@ -1,5 +1,12 @@
-# ACTIVE ATHLTH DEVELOPMENT (2026-12-22 — 3.3.7)
-- Current active development: `release/v3.3.7`, marketing version 3.3.7, build 174. All new code, fixes, tests and release workflow changes belong exclusively here.
+# ACTIVE ATHLTH DEVELOPMENT (2026-12-23 — 3.3.8)
+- Current active development: `release/v3.3.8`, marketing version 3.3.8, build 175. All new code, fixes, tests and release workflow changes belong exclusively here.
+- 3.3.7 build 174 was uploaded to Apple (internal-only, TestFlight run 51411583993). Build and unit tests, backend, hybrid and all iPhone smoke tests were green; the last iPad test (11-inch Release smoke) was skipped at the owner's request. It is frozen at `3a1189c37ab9faa9a0937019fb5f0a53a58006a3` in `release/v3.3.7`, `locked/v3.3.7` and `backup/v3.3.7-locked`. Never move or modify these refs.
+- No inherited TestFlight exceptions. Do not upload 3.3.8 without new explicit user authorization and the ordinary release gates.
+
+---
+
+# FROZEN: ATHLTH 3.3.7 (2026-12-22)
+- Development of 3.3.7 took place in `release/v3.3.7`, marketing version 3.3.7, build 174. Frozen; no further changes here.
 - 3.3.6 build 173 was uploaded to Apple (internal-only, TestFlight run 51174306827) with a user-authorized one-time exception without the full acceptance suite. It is frozen at `9f429c56e31fca4e0e79e4f31cebf2aa1b216fe8` in `release/v3.3.6`, `locked/v3.3.6` and `backup/v3.3.6-locked`. Never move or modify these refs.
 - No inherited TestFlight exceptions. Do not upload 3.3.7 without new explicit user authorization and the ordinary release gates.
 - 2026-12-23: The owner asked for 3.3.7 build 174 on TestFlight for his own testing (internal-only export), and then chose the full release gate instead of a test exception. Upload only after all required exact-commit workflows are green. Earlier attempts uploaded nothing (runs 51329581777, 51332913234, 51337047277). No external testers and no App Store release. All later uploads need new authorization.

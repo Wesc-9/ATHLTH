@@ -118,6 +118,7 @@ on:
       - release/v3.3.5
       - release/v3.3.6
       - release/v3.3.7
+      - release/v3.3.8
       - fix/v1.4.2-swift6-release
   pull_request:
     branches:
@@ -170,7 +171,7 @@ concurrency:
   # workflow otherwise holds this concurrency group indefinitely, leaving
   # the new independent iPad matrix queued even after its code has changed.
   # Other explicitly protected historical releases stay unchanged.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/release/v1.8.8' && github.ref != 'refs/heads/release/v1.8.9' && github.ref != 'refs/heads/release/v2.0.2' && github.ref != 'refs/heads/release/v3.3.6' && github.ref != 'refs/heads/release/v3.3.7' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/release/v1.8.8' && github.ref != 'refs/heads/release/v1.8.9' && github.ref != 'refs/heads/release/v2.0.2' && github.ref != 'refs/heads/release/v3.3.6' && github.ref != 'refs/heads/release/v3.3.7' && github.ref != 'refs/heads/release/v3.3.8' }}
 
 jobs:
   build:
