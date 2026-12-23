@@ -255,7 +255,7 @@ struct ATHLTHWorkoutContentsPreview: View {
 
     private func rowHeader(_ row: ATHLTHWorkoutSelectionOverview.Row) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            ATHLTHWorkoutPreviewArtwork(block: row.first, size: 48)
+            ATHLTHWorkoutPreviewArtwork(block: row.first, size: ATHLTHWorkoutCompactRowMetrics.artworkSize)
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 5) {

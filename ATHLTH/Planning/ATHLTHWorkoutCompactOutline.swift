@@ -169,6 +169,13 @@ enum ATHLTHBasicFormatProjection {
         // authored step rather than the position in the array.
         let stableID: UUID
         let previewLines: [String]
+
+        /// The single subtitle of a format row. Strength formats also name
+        /// their exercises; interval efforts are shown when it is opened.
+        func formatSubtitle(_ kind: WorkoutBlockGroupKind) -> String {
+            (kind.isStrengthGroup ? [detail] + previewLines : [detail])
+                .filter { !$0.isEmpty }.joined(separator: " · ")
+        }
     }
 
     struct CacheKey: Equatable {
@@ -416,6 +423,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
     @State private var expandedFormats: Set<UUID> = []
     @State private var expandedStrengthItems: Set<Int> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var outlineMemo = ATHLTHProjectionMemo<ATHLTHBasicFormatProjection.CacheKey, [ATHLTHBasicFormatProjection.Item]>()
 
     private var ink: Color { ATHLTHPlanDesign.ink }
@@ -534,7 +542,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
             } label: {
                 HStack(alignment: .center, spacing: 9) {
                     if let kind = members.first?.groupKind {
-                        ATHLTHWorkoutFormatArtwork(kind: kind)
+                        ATHLTHWorkoutFormatArtwork(kind: kind, size: ATHLTHWorkoutCompactRowMetrics.artworkSize)
                     } else if showsExerciseArtwork, !strengthFormat,
                        let first = members.first, !first.isRestOrActiveRecovery {
                         ATHLTHCompactOutlineArtwork(block: first, routes: previewRoutes)
@@ -543,8 +551,9 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                         Image(systemName: item.symbol)
                             .font(.system(size: 17, weight: .medium))
                             .foregroundStyle(tint)
-                            .frame(width: 38, height: 38)
-                            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 11))
+                            .frame(width: ATHLTHWorkoutCompactRowMetrics.artworkSize,
+                                   height: ATHLTHWorkoutCompactRowMetrics.artworkSize)
+                            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 9))
                     }
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 4) {
@@ -572,12 +581,18 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                                 .font(.caption)
                                 .foregroundStyle(muted)
                                 .fixedSize(horizontal: false, vertical: true)
-                        } else if !item.detail.isEmpty {
-                            Text(coachDetail(item.detail, first: members.first))
-                                .italic(changed)
-                                .font(.caption)
-                                .foregroundStyle(muted)
-                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            let kind = members.first?.groupKind
+                            let subtitle = kind.map { item.formatSubtitle($0) }
+                                ?? rowDetail(item, members: members)
+                            if !subtitle.isEmpty {
+                                Text(subtitle)
+                                    .italic(changed)
+                                    .font(.caption)
+                                    .foregroundStyle(muted)
+                                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : (kind == nil ? 2 : 1))
+                                    .minimumScaleFactor(0.85)
+                            }
                         }
                     }
                     Spacer(minLength: 4)
@@ -592,6 +607,7 @@ struct ATHLTHWorkoutCompactOutlineView: View {
             if expandsSets && expanded {
                 readOnlyStrengthTimeline(members, item: item)
             } else if members.first?.groupKind != nil {
+                // Closed formats have one subtitle, like every other row.
                 if expanded {
                     Divider()
                     ForEach(ATHLTHWorkoutSelectionOverview.rows(for: members)) { row in
@@ -611,14 +627,12 @@ struct ATHLTHWorkoutCompactOutlineView: View {
                             exerciseRow(row)
                         }
                     }
-                } else {
-                    ATHLTHBasicFormatNames(lines: item.previewLines)
-                        .padding(.leading, 4)
                 }
             }
         }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, minHeight: ATHLTHWorkoutCompactRowMetrics.height, alignment: .leading)
             .background(ATHLTHPlanDesign.selectedSurface.opacity(0.35),
                         in: RoundedRectangle(cornerRadius: 14))
             .contentShape(Rectangle())
@@ -717,6 +731,18 @@ struct ATHLTHWorkoutCompactOutlineView: View {
             facts.append(weight.formatted(.number.precision(.fractionLength(0...1))) + " kg")
         }
         return facts.isEmpty ? (block.targetText ?? "–") : facts.joined(separator: " · ")
+    }
+
+    /// Same facts as the row in the workout overview, estimated time included.
+    private func rowDetail(_ item: ATHLTHBasicFormatProjection.Item,
+                           members: [WorkoutTemplateBlock]) -> String {
+        let detail = coachDetail(item.detail, first: members.first)
+        guard members.count == 1, let first = members.first, first.kind == .exercise,
+              !first.isRestOrActiveRecovery, first.durationSeconds == nil, !detail.contains("~"),
+              let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: members), seconds > 0
+        else { return detail }
+        let time = "~" + ATHLTHWorkoutDurationEstimator.conciseDuration(seconds)
+        return detail.isEmpty ? time : detail + " · " + time
     }
 
     private func coachDetail(_ detail: String, first: WorkoutTemplateBlock?) -> String {
@@ -899,21 +925,25 @@ private struct ATHLTHCompactOutlineArtwork: View {
     @EnvironmentObject private var library: ExerciseLibraryStore
     let block: WorkoutTemplateBlock
     let routes: [TrainingRoute]
+    private let size = ATHLTHWorkoutCompactRowMetrics.artworkSize
+
+    init(block: WorkoutTemplateBlock, routes: [TrainingRoute]) {
+        self.block = block
+        self.routes = routes
+    }
 
     var body: some View {
         Group {
             if let id = block.routeID, let route = routes.first(where: { $0.id == id || $0.sharedSourceRouteID == id }) {
-                RouteMapSnapshotThumbnail(route: route, height: 54)
-                    .frame(width: 65, height: 54)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                ATHLTHWorkoutRouteThumbnail(route: route, size: size)
             } else if let id = block.exerciseID, let entry = library.entry(withID: id) {
-                ExerciseArtwork(entry: entry, size: 54).equatable()
+                ExerciseArtwork(entry: entry, size: size).equatable()
             } else {
                 Image(systemName: block.routeID != nil ? "map" : block.kind.systemImage)
-                    .font(.system(size: 20, weight: .medium))
+                    .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    .frame(width: 54, height: 54)
-                    .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 10))
+                    .frame(width: size, height: size)
+                    .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 9))
             }
         }
     }

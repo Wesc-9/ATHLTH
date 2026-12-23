@@ -9787,9 +9787,7 @@ struct WorkoutTemplateBuilderView: View {
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(ATHLTHPlanDesign.ink)
                                 .lineLimit(studioDynamicType.isAccessibilitySize ? 2 : 1)
-                            Text(kind.isStrengthGroup
-                                ? ([item.detail] + item.previewLines).filter { !$0.isEmpty }.joined(separator: " · ")
-                                : item.detail)
+                            Text(item.formatSubtitle(kind))
                                 .font(.caption2.weight(.medium))
                                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                                 .lineLimit(studioDynamicType.isAccessibilitySize ? nil : 1)
