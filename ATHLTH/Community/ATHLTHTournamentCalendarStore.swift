@@ -38,7 +38,6 @@ struct ATHLTHTournamentCalendarItem: Identifiable, Hashable {
             relevantDate(on: day, calendar: calendar) == nil
     }
 
-    var readableTitle: String { "\(exerciseTitle) · \(tournamentTitle)" }
 }
 
 @MainActor

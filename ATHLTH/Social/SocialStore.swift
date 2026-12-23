@@ -208,46 +208,6 @@ final class SocialStore: ObservableObject {
         service.currentUserID
     }
 
-    /// One visible feed tile per shared workout session, while keeping the
-    /// underlying athlete posts available for individual stats and consent.
-    /// This does not merge private journals or rewrite reactions in the DB.
-    var collapsedWorkoutFeed: [SocialFeedItem] {
-        let ordered = feed.sorted {
-            $0.activity.createdAt > $1.activity.createdAt
-        }
-        // Home can recompute this property while scrolling. Index creators
-        // once instead of searching the full feed for every shared session
-        // (O(sessions + feed) rather than O(sessions * feed)).
-        var creators: [UUID: UUID] = [:]
-        creators.reserveCapacity(workoutSessions.count)
-        for session in workoutSessions {
-            creators[session.id] = session.creatorID
-        }
-        let creatorPosts = Set(ordered.compactMap { item -> UUID? in
-            guard item.activity.kind == "workout",
-                  let sessionID = item.activity.workoutSessionID,
-                  item.activity.actorID == creators[sessionID] else {
-                return nil
-            }
-            return sessionID
-        })
-        var seenSessions = Set<UUID>()
-        return ordered.filter { item in
-            guard item.activity.kind == "workout",
-                  let sessionID = item.activity.workoutSessionID
-            else { return true }
-            if creatorPosts.contains(sessionID),
-               item.activity.actorID != creators[sessionID] {
-                return false
-            }
-            return seenSessions.insert(sessionID).inserted
-        }
-    }
-
-    var pendingRequestCount: Int {
-        incomingRequests.count + workoutInvites.count
-    }
-
     /// An invitation alone is not a workout. Restore a live social link
     /// after relaunch only when this athlete actually started that session.
     var recordingWorkoutSessionID: UUID? {
@@ -373,14 +333,6 @@ final class SocialStore: ObservableObject {
         } catch {
             return []
         }
-    }
-
-    /// Prepare the chosen mutual friends for exactly one Quick Train launch.
-    func prepareQuickTrainFriendsForLaunch() {
-        let eligible = Set(trainingPartners.map(\.userID))
-        preparedQuickTrainFriendIDs = Set(
-            quickTrainFriendIDs.intersection(eligible).prefix(5)
-        )
     }
 
     /// The start sheet consumes this once; other workout entry points get nil.
@@ -840,48 +792,6 @@ final class SocialStore: ObservableObject {
         }
     }
 
-    /// Lightweight Home refresh. The full social refresh fans out across
-    /// relationships, privacy, inbox, challenges and workout sessions; Home
-    /// only needs the activity feed for its Activity Center.
-    func refreshHomeFeed(force: Bool = false) async {
-        guard let currentUserID = service.currentUserID else {
-            feed = []
-            return
-        }
-
-        prepareSocialAccount(currentUserID)
-        if !force,
-           lastHomeFeedAccountID == currentUserID,
-           let lastHomeFeedRefreshAt,
-           Date().timeIntervalSince(lastHomeFeedRefreshAt) < 120 {
-            return
-        }
-
-        guard !isHomeFeedRefreshing else { return }
-
-        let revision = socialRevision
-        isHomeFeedRefreshing = true
-        defer { if socialRevision == revision { isHomeFeedRefreshing = false } }
-
-        do {
-            if lastHomeFriendsAccountID != currentUserID && lastHomeContextAccountID != currentUserID {
-                await refreshHomeFriends()
-            }
-            guard !Task.isCancelled, revision == socialRevision, service.currentUserID == currentUserID else { return }
-            let loadedFeed = try await service.loadFeed(limit: 18)
-            guard !Task.isCancelled, revision == socialRevision, service.currentUserID == currentUserID else { return }
-            let refreshedFeed = scopedFeed(loadedFeed)
-            if feed != refreshedFeed {
-                feed = refreshedFeed
-            }
-            lastHomeFeedRefreshAt = Date()
-            lastHomeFeedAccountID = currentUserID
-        } catch {
-            // A lightweight Home refresh must not overwrite a more important
-            // social error state or clear already cached activity.
-        }
-    }
-
     /// A separate, bounded Home timeline. General inbox/feed refreshes
     /// cannot truncate older pages or overwrite the Home pagination cursor.
     func homeFriendFeedSnapshot(for viewer: UUID?) -> [SocialFeedItem] {
@@ -1091,11 +1001,6 @@ final class SocialStore: ObservableObject {
             guard request == challengeSearchID, scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return }
             challengeSearchResults = []
         }
-    }
-
-    func clearChallengeSearch() {
-        challengeSearchID = UUID()
-        challengeSearchResults = []
     }
 
     func follow(_ profile: SocialProfileCard) async {
@@ -1587,16 +1492,6 @@ final class SocialStore: ObservableObject {
         privacy.profileVisibility = rawVisibility
         privacy.shareTrainingPresence = shareTrainingPresence
         await updatePrivacy(privacy)
-    }
-
-    func syncOwnTrainingFocus(_ focus: TrainingFocus) async {
-        errorMessage = nil
-
-        do {
-            try await service.syncTrainingFocus(focus)
-        } catch {
-            errorMessage = error.localizedDescription
-        }
     }
 
     func syncOwnProfileTrainingFocuses(
@@ -3218,12 +3113,6 @@ final class SocialStore: ObservableObject {
         }
     }
 
-    func isWorkoutPublished(_ workoutID: UUID) async -> Bool {
-        (try? await service.isActivityPublished(
-            eventKey: "workout-\(workoutID.uuidString)"
-        )) ?? false
-    }
-
     func deleteWorkoutActivities(
         matching workoutIDs: Set<UUID>
     ) async {
@@ -3506,139 +3395,6 @@ final class SocialStore: ObservableObject {
         }
     }
 
-    func publishStrengthWorkout(
-        _ workout: StrengthWorkoutLog,
-        visibility: ProfileVisibility = .friends
-    ) async {
-        guard let endedAt = workout.endedAt,
-              endedAt >= activationDate,
-              let userID = currentUserID,
-              FriendFeedSharingPreference.isEnabled(userID: userID),
-              privacy?.shareRecentActivity == true,
-              let configuredVisibility = privacy.flatMap({
-                  ProfileVisibility(rawValue: $0.recentActivityVisibility)
-              }),
-              configuredVisibility != .privateOnly
-        else {
-            return
-        }
-
-        let volume = workout.totalVolumeKilograms > 0
-            ? String(format: "%.0f kg volume", workout.totalVolumeKilograms)
-            : "\(workout.totalCompletedSets) sets"
-
-        let performedExercises =
-            workout.exercises.filter {
-                $0.isCompleted ||
-                $0.sets.contains(
-                    where: {
-                        $0.isCompleted
-                    }
-                )
-            }
-
-        var muscleGroups: [String] = []
-        for raw in performedExercises.flatMap({
-            $0.exercise.primaryMuscles +
-            ($0.exercise.secondaryMuscles ?? [])
-        }) {
-            let value =
-                raw.trimmingCharacters(
-                    in: .whitespacesAndNewlines
-                )
-
-            guard !value.isEmpty,
-                  !muscleGroups.contains(
-                    where: {
-                        $0.caseInsensitiveCompare(
-                            value
-                        ) == .orderedSame
-                    }
-                  )
-            else {
-                continue
-            }
-
-            muscleGroups.append(value)
-        }
-
-        if muscleGroups.isEmpty {
-            for exercise in performedExercises {
-                for region in
-                    StrengthMuscleResolver
-                        .fallbackRegions(
-                            forExerciseName:
-                                exercise
-                                    .exercise
-                                    .name
-                        ) {
-                    let value =
-                        region.title
-
-                    if !muscleGroups
-                        .contains(
-                            where: {
-                                $0.caseInsensitiveCompare(
-                                    value
-                                ) ==
-                                    .orderedSame
-                            }
-                        ) {
-                        muscleGroups.append(
-                            value
-                        )
-                    }
-                }
-            }
-        }
-
-        var metadata: [String: String] = [
-            "workout_id": workout.id.uuidString,
-            "kind": "strength",
-            "duration_seconds": String(
-                max(
-                    endedAt.timeIntervalSince(
-                        workout.startedAt
-                    ),
-                    0
-                )
-            ),
-            "exercise_count":
-                String(
-                    performedExercises.count
-                )
-        ]
-
-        if workout.totalVolumeKilograms > 0 {
-            metadata["volume_kg"] =
-                String(
-                    workout.totalVolumeKilograms
-                )
-        }
-
-        if !muscleGroups.isEmpty {
-            metadata["muscle_groups"] =
-                muscleGroups
-                    .prefix(8)
-                    .joined(
-                        separator: "|"
-                    )
-        }
-
-        do {
-            try await service.publishActivity(
-                eventKey: "strength-workout-\(workout.id.uuidString)",
-                kind: "workout",
-                title: workout.title,
-                subtitle: volume,
-                metadata: metadata,
-                visibility: .friends
-            )
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
     func publishWorkout(
         result: WatchWorkoutResult,
         visibility: ProfileVisibility = .friends
@@ -3869,15 +3625,6 @@ final class SocialStore: ObservableObject {
         }
     }
 
-    // Creating or accepting a challenge must never publish a feed item.
-    // Explicit publication is available only for completed results.
-    func publishChallenges(
-        _ challenges: [ATHLTHChallenge],
-        visibility: ProfileVisibility = .friends
-    ) async {
-        // Deliberately no-op; retained to avoid changing existing callers.
-    }
-
     /// Only a user-confirmed, completed attempt may enter the activity log.
     /// Creating, accepting or negotiating a challenge never invokes this.
     @discardableResult
@@ -3921,53 +3668,6 @@ final class SocialStore: ObservableObject {
             if let loaded = try? await service.loadFeed() {
                 feed = scopedFeed(loaded)
             }
-            return true
-        } catch {
-            errorMessage = error.localizedDescription
-            return false
-        }
-    }
-
-    @discardableResult
-    func shareChallengeToCommunity(
-        _ challenge: ATHLTHChallenge
-    ) async -> Bool {
-        do {
-            var metadata: [String: String] = [
-                "challenge_id": challenge.id.uuidString,
-                "sport": challenge.sport.rawValue,
-                "starts_at": ISO8601DateFormatter()
-                    .string(from: challenge.rules.startsAt)
-            ]
-
-            if let summary = challenge.rules.summary,
-               !summary.isEmpty {
-                metadata["summary"] = summary
-            }
-
-            if let artwork = challenge.rules.coverArtworkName,
-               !artwork.isEmpty {
-                metadata["cover_artwork"] = artwork
-            }
-
-            if let imageURL = challenge.rules.coverImageURL,
-               !imageURL.isEmpty {
-                metadata["cover_image_url"] = imageURL
-            }
-
-            try await service.publishActivity(
-                eventKey: "challenge-\(challenge.id.uuidString)-created",
-                kind: "challenge",
-                title: "Shared a challenge",
-                subtitle: challenge.title,
-                metadata: metadata,
-                visibility: challenge.visibility
-            )
-
-            if let refreshed = try? await service.loadFeed() {
-                feed = scopedFeed(refreshed)
-            }
-
             return true
         } catch {
             errorMessage = error.localizedDescription

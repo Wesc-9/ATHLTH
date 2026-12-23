@@ -277,11 +277,6 @@ enum ATHLTHIntervalGhostPacer {
         return observedPaceSecondsPerKilometer >= workPace / (1 - slowdown)
     }
 
-    static func isGhostEnabled(_ step: WatchRunningWorkoutStep) -> Bool {
-        (step.phase == "work" ||
-         (step.phase == "recovery" && step.ghostFollowsRecovery == true)) &&
-            (step.ghostPaceSecondsPerKilometer ?? 0) > 0
-    }
 }
 
 

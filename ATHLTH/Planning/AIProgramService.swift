@@ -4856,28 +4856,6 @@ final class AIProgramService {
         return draft
     }
 
-    static func userFacingError(status: Int, data: Data) -> AIProgramError {
-        let code = (try? JSONDecoder().decode(CoachServerError.self, from: data))?.code
-        switch status {
-        case 401: return .sessionExpired
-        case 403: return .premiumRequired
-        case 422 where code == "AI_COACH_INJURY_CONFLICT": return .unsafeProgram
-        case 429:
-            let delay = min(3600, max(1, (
-                try? JSONDecoder().decode(CoachServerError.self, from: data)
-            )?.retryAfterSeconds ?? 60))
-            return .rateLimited(retryAfterSeconds: delay)
-        case 502 where code == "AI_INVALID_PROGRAM": return .invalidProgram
-        case 502, 503, 504: return .unavailable
-        case 400: return .invalidRequest
-        default: return .unavailable
-        }
-    }
-
-    private struct CoachServerError: Decodable {
-        let code: String?
-        let retryAfterSeconds: Int?
-    }
 }
 
 enum AIProgramError: LocalizedError, Equatable {

@@ -44,10 +44,6 @@ final class SubscriptionStore: ObservableObject {
     var transactionInProgress: Bool { purchaseInProgress || restoreInProgress }
     private var entitlementRefreshID = UUID()
 
-    var hasActiveSubscription: Bool {
-        activeEntitlement != nil
-    }
-
     func start() async {
         guard !started else {
             await refreshEntitlements()

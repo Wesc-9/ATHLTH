@@ -1897,14 +1897,6 @@ final class ATHLTHCrossDeviceWorkoutStore: ObservableObject {
         }
     }
 
-    /// Revocation and end-of-workout remove the only live authorization.
-    func revokeLiveSharing() {
-        approvedSourceSessionID = nil
-        controlGrantID = nil
-        shareNextWorkout = false
-        nextWorkoutSharingExpiresAt = nil
-    }
-
     private func pollOutgoingRequest(accountID: UUID) async {
         expireOutgoingRequestIfNeeded()
         guard ATHLTHDeviceRole.isIPad,

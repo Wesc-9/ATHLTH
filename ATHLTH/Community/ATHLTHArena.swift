@@ -355,17 +355,6 @@ enum ATHLTHArenaDraftStorage {
 
 // MARK: - Community entry point
 
-private enum ATHLTHArenaCreationMode: String, Identifiable {
-    case challenge
-    case route
-    case distance
-    case strength
-    case series
-    case teamRelay
-
-    var id: String { rawValue }
-}
-
 /// A team competition needs at least two athletes on each side and an
 /// even total roster, including the organizer. It is still only a draft
 /// until the invited athletes consent and the organizer configures teams.
@@ -403,27 +392,6 @@ struct ATHLTHArenaAllCompetitionsView: View {
     }
 }
 
-
-/// Dedicated destination so a seasons quick tile really opens standings,
-/// rather than expanding an offscreen disclosure group.
-struct ATHLTHArenaSeasonsDestination: View {
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                ATHLTHArenaSeasonsSection()
-            }
-            .padding(17)
-            .frame(maxWidth: 760)
-            .frame(maxWidth: .infinity)
-        }
-        .background(ATHLTHArenaLightStyle.canvasBackground)
-        .environment(\.colorScheme, .light)
-        .navigationTitle(ATHLTHLocalization.choose(
-            english: "Seasons", norwegian: "Sesonger"
-        ))
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
 
 // MARK: - Creating a series
 

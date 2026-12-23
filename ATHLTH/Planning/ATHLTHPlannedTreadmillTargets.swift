@@ -1,20 +1,5 @@
 import Foundation
 
-/// Presentation-only choices. All three modes persist the same seconds/km.
-enum ATHLTHTreadmillInputMode: String, CaseIterable, Identifiable {
-    case treadmill, speed, pace
-    var id: String { rawValue }
-    func title(measurement: MeasurementPreference) -> String {
-        switch self {
-        case .treadmill:
-            return ATHLTHLocalization.choose(
-                english: "Treadmill tempo", norwegian: "Mølletempo")
-        case .speed: return measurement.runningSpeedUnit
-        case .pace: return measurement.runningPaceUnit
-        }
-    }
-}
-
 /// Conversion is shared by speed and pace inputs: both persist as seconds/km.
 enum ATHLTHPlannedTreadmillTargets {
     static let kilometersPerMile = 1.609344

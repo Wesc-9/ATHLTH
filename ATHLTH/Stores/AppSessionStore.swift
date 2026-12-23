@@ -380,10 +380,6 @@ final class AppSessionStore: ObservableObject {
         hasPermanentOwnerAccess || subscriptionAccess.hasPaidAccess
     }
 
-    var effectiveSubscriptionTier: SubscriptionTier {
-        hasPaidAccess ? .paid : .free
-    }
-
     func canAccess(_ feature: ATHLTHFeature) -> Bool {
         !feature.requiresATHLTHPlus || hasPaidAccess
     }
@@ -492,22 +488,6 @@ final class AppSessionStore: ObservableObject {
         cacheVerifiedProfile()
     }
 
-    func startNewUserPaidTrialIfNeeded() {
-        guard backendSubscriptionAccess.lifecycleState == .free else { return }
-
-        let start = Date()
-        let end = Calendar.current.date(byAdding: .day, value: 7, to: start)
-            ?? start.addingTimeInterval(7 * 24 * 60 * 60)
-
-        backendSubscriptionAccess = SubscriptionAccess(
-            state: .trial,
-            trialStartedAt: start,
-            trialEndsAt: end,
-            source: .athlthTrial
-        )
-        recomputeSubscriptionAccess()
-    }
-
     func applyStoreKitEntitlement(_ entitlement: StoreSubscriptionEntitlement?) {
         storeEntitlement = entitlement
         recomputeSubscriptionAccess()
@@ -549,18 +529,6 @@ final class AppSessionStore: ObservableObject {
         }
     }
 
-    func applyAuthenticatedRole(_ role: AccountRole) {
-        currentRole = role
-        defaults.set(role.rawValue, forKey: "session.accountRole")
-        recomputeSubscriptionAccess()
-    }
-
-    func resetRoleToUser() {
-        currentRole = .user
-        defaults.set(AccountRole.user.rawValue, forKey: "session.accountRole")
-        recomputeSubscriptionAccess()
-    }
-
     func setUsernameSeed(_ value: String) {
         let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
@@ -574,20 +542,6 @@ final class AppSessionStore: ObservableObject {
             .lowercased()
 
         profile.username = cleaned
-    }
-
-    func applyProfileEdits(
-        displayName: String,
-        username: String,
-        bio: String,
-        avatarURL: URL?
-    ) {
-        profile.displayName = displayName
-        profile.username = username
-        profile.bio = bio
-        profile.avatarURL = avatarURL
-        setUsernameSeed(displayName)
-        cacheVerifiedProfile()
     }
 
     func saveOnboardingProfile(_ data: OnboardingProfileData) {
@@ -1084,22 +1038,6 @@ final class AppSessionStore: ObservableObject {
         // A link does not remain a valid completion when the planned workout
         // has since been changed to an incompatible activity.
         return Self.healthWorkout(matchingWorkout, matches: planned)
-    }
-
-    func togglePlanSessionManualCompletion(
-        planID: UUID,
-        sessionID: UUID
-    ) {
-        let completed = isPlanSessionManuallyCompleted(
-            planID: planID,
-            sessionID: sessionID
-        )
-
-        setPlanSessionManuallyCompleted(
-            planID: planID,
-            sessionID: sessionID,
-            completed: !completed
-        )
     }
 
     func beginTrainingStatus(for session: PlannedSession) {
@@ -2752,15 +2690,6 @@ final class AppSessionStore: ObservableObject {
         persistScheduledPlans()
     }
 
-    func createStarterPlan() {
-        createTrainingPlan(
-            title: "My Training Plan",
-            summary: "Flexible training plan",
-            weekCount: 1,
-            startDate: Calendar.current.startOfDay(for: Date())
-        )
-    }
-
     @discardableResult
     func createTrainingPlan(
         title: String,
@@ -2792,136 +2721,6 @@ final class AppSessionStore: ObservableObject {
             visibility: visibility,
             version: 1,
             weeks: (1...resolvedWeekCount).map(makeEmptyWeek),
-            tags: [],
-            createdAt: Date(),
-            updatedAt: Date(),
-            startDate: resolvedStart,
-            endDate: resolvedEnd
-        )
-
-        guard addTrainingPlan(plan) else {
-            return nil
-        }
-
-        return plan
-    }
-
-    @discardableResult
-    func createSimpleTrainingPlan(
-        title: String,
-        summary: String,
-        weekCount: Int,
-        startDate: Date?,
-        visibility: ProfileVisibility = .privateOnly,
-        sessionsPerWeek: Int,
-        workoutPattern: [WorkoutKind]
-    ) -> TrainingPlan? {
-        let resolvedWeekCount = min(max(weekCount, 1), 52)
-        let resolvedSessionsPerWeek = min(max(sessionsPerWeek, 2), 6)
-        let pattern = workoutPattern.isEmpty
-            ? [WorkoutKind.strength, .running]
-            : workoutPattern
-
-        let targetDayIndexes: [Int]
-        switch resolvedSessionsPerWeek {
-        case 2:
-            targetDayIndexes = [1, 4]
-        case 3:
-            targetDayIndexes = [1, 3, 5]
-        case 4:
-            targetDayIndexes = [1, 2, 4, 6]
-        case 5:
-            targetDayIndexes = [1, 2, 3, 5, 6]
-        default:
-            targetDayIndexes = [1, 2, 3, 4, 5, 6]
-        }
-
-        func makeSession(for kind: WorkoutKind) -> PlannedSession {
-            let title: String
-            let duration: Int
-            let distance: Double?
-
-            switch kind {
-            case .running:
-                title = "Run"
-                duration = 40
-                distance = 5
-            case .walking:
-                title = "Walk"
-                duration = 45
-                distance = 4
-            case .strength:
-                title = "Strength"
-                duration = 50
-                distance = nil
-            case .mobility:
-                title = "Mobility"
-                duration = 25
-                distance = nil
-            case .recovery:
-                title = "Recovery"
-                duration = 30
-                distance = nil
-            case .custom:
-                title = "Workout"
-                duration = 45
-                distance = nil
-            }
-
-            return PlannedSession(
-                id: UUID(),
-                title: title,
-                kind: kind,
-                scheduledStart: nil,
-                durationMinutes: duration,
-                targetDistanceKilometers: distance,
-                targetPaceSecondsPerKilometer: nil,
-                routeID: nil,
-                exercises: [],
-                notes: nil,
-                runningWorkout: nil
-            )
-        }
-
-        var weeks = (1...resolvedWeekCount).map(makeEmptyWeek)
-
-        for weekIndex in weeks.indices {
-            for (slot, dayIndex) in targetDayIndexes.enumerated() {
-                guard let actualDayIndex = weeks[weekIndex].days.firstIndex(
-                    where: { $0.dayIndex == dayIndex }
-                ) else {
-                    continue
-                }
-
-                let patternIndex =
-                    (weekIndex * resolvedSessionsPerWeek + slot) %
-                    pattern.count
-
-                weeks[weekIndex].days[actualDayIndex].sessions = [
-                    makeSession(for: pattern[patternIndex])
-                ]
-            }
-        }
-
-        let resolvedStart = Calendar.current.startOfDay(
-            for: startDate ?? Date()
-        )
-        let resolvedEnd = Calendar.current.date(
-            byAdding: .day,
-            value: max(resolvedWeekCount * 7 - 1, 0),
-            to: resolvedStart
-        )
-
-        let plan = TrainingPlan(
-            id: UUID(),
-            ownerID: profile.userID,
-            title: title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? "My Training Plan"
-                : title.trimmingCharacters(in: .whitespacesAndNewlines),
-            summary: summary.trimmingCharacters(in: .whitespacesAndNewlines),
-            visibility: visibility,
-            version: 1,
-            weeks: weeks,
             tags: [],
             createdAt: Date(),
             updatedAt: Date(),
@@ -3453,27 +3252,6 @@ final class AppSessionStore: ObservableObject {
         return true
     }
 
-    func replaceActivePlan(with plan: TrainingPlan) {
-        var replacement = plan
-
-        if let current = activePlan {
-            replacement.startDate =
-                current.startDate ??
-                Calendar.current.startOfDay(for: Date())
-            replacement.endDate =
-                current.endDate ??
-                trainingPlanEndDate(current)
-        } else if replacement.startDate == nil {
-            replacement.startDate =
-                Calendar.current.startOfDay(for: Date())
-        }
-
-        replacement = normalizedTrainingPlan(replacement)
-        activePlan = replacement
-        scheduledPlans.removeAll { $0.id == replacement.id }
-        persistScheduledPlans()
-    }
-
     @discardableResult
     func fillEmptyDaysFromGeneratedProgram(
         _ generated: TrainingPlan,
@@ -3813,26 +3591,6 @@ final class AppSessionStore: ObservableObject {
         }
         persistAccountContent()
         return true
-    }
-
-    func setActivePlanWeekCount(_ weekCount: Int) {
-        guard let planID = activePlan?.id else {
-            return
-        }
-
-        _ = setTrainingPlanWeekCount(
-            planID: planID,
-            weekCount: weekCount
-        )
-    }
-
-    func addWeekToActivePlan() {
-        guard let planID = activePlan?.id else {
-            createStarterPlan()
-            return
-        }
-
-        addWeekToTrainingPlan(planID: planID)
     }
 
     func addWeekToTrainingPlan(
@@ -4213,17 +3971,6 @@ final class AppSessionStore: ObservableObject {
         updated.updatedAt = Date()
         replaceTrainingPlan(updated)
         return result.summary
-    }
-
-    func removeWeekFromActivePlan(_ weekID: UUID) {
-        guard let planID = activePlan?.id else {
-            return
-        }
-
-        removeWeekFromTrainingPlan(
-            planID: planID,
-            weekID: weekID
-        )
     }
 
     func removeWeekFromTrainingPlan(
@@ -5408,14 +5155,6 @@ final class AppSessionStore: ObservableObject {
         }
     }
 
-    func duplicateActivePlan() {
-        guard let planID = activePlan?.id else {
-            return
-        }
-
-        _ = duplicateTrainingPlan(planID)
-    }
-
     @discardableResult
     func setTrainingPlanSpotify(
         planID: UUID,
@@ -5432,55 +5171,6 @@ final class AppSessionStore: ObservableObject {
         plan.version += 1
         replaceTrainingPlan(plan)
         return true
-    }
-
-    func setActivePlanSpotifyPlaylist(_ playlist: SpotifyPlaylistReference?) {
-        guard let planID = activePlan?.id else { return }
-        _ = setTrainingPlanSpotify(
-            planID: planID,
-            playlist: playlist,
-            autoplay:
-                activePlan?.spotifyAutoplayOnWorkoutStart
-                ?? true
-        )
-    }
-
-    func setActivePlanSpotifyAutoplay(_ enabled: Bool) {
-        guard let activePlan else { return }
-        _ = setTrainingPlanSpotify(
-            planID: activePlan.id,
-            playlist: activePlan.spotifyPlaylist,
-            autoplay: enabled
-        )
-    }
-
-    func setPlanVisibility(_ visibility: ProfileVisibility) {
-        guard var plan = activePlan else { return }
-        plan.visibility = visibility
-        plan.updatedAt = Date()
-        plan.version += 1
-        activePlan = plan
-    }
-
-    func updateActivePlanMetadata(
-        title: String,
-        summary: String,
-        visibility: ProfileVisibility,
-        tags: [String],
-        startDate: Date?
-    ) {
-        guard let planID = activePlan?.id else {
-            return
-        }
-
-        _ = updateTrainingPlanMetadata(
-            planID: planID,
-            title: title,
-            summary: summary,
-            visibility: visibility,
-            tags: tags,
-            startDate: startDate ?? Date()
-        )
     }
 
     /// Stable source tag prevents duplicate library copies after retries.
@@ -5725,31 +5415,6 @@ final class AppSessionStore: ObservableObject {
         if planTemplates.contains(where: { $0.id == id }) {
             deletePlanTemplate(id, recordSyncDeletion: false)
         } else { deleteTrainingPlan(id, recordSyncDeletion: false) }
-    }
-
-    func saveActivePlanAsTemplate() {
-        guard let source = activePlan else { return }
-
-        let template = TrainingPlan(
-            id: UUID(),
-            ownerID: profile.userID,
-            title: source.title,
-            summary: source.summary,
-            visibility: .privateOnly,
-            version: 1,
-            weeks: source.weeks,
-            tags: source.tags,
-            spotifyPlaylist: source.spotifyPlaylist,
-            spotifyAutoplayOnWorkoutStart: source.spotifyAutoplayOnWorkoutStart,
-            createdAt: Date(),
-            updatedAt: Date(),
-            startDate: nil,
-            builderProfile: source.builderProfile,
-            trainingBlocks: source.trainingBlocks
-        )
-
-        planTemplates.insert(template, at: 0)
-        persistPlanTemplates()
     }
 
     @discardableResult

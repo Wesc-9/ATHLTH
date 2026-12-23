@@ -2,10 +2,6 @@ import CryptoKit
 import Foundation
 import Supabase
 
-private struct WorkoutAIInsightRequest: Encodable {
-    let context: WorkoutAIInsightContext
-}
-
 private struct WorkoutAIInsightCacheEntry: Codable {
     let signature: String
     let insight: WorkoutAIInsight

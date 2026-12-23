@@ -69,10 +69,6 @@ enum ATHLTHExerciseMuscleFilterPresentation {
             .contains(part)
     }
 
-    static func emphasizedMuscles(for part: String) -> [String] {
-        part == "Legs" ? ["Quads", "Hamstrings", "Calves"] : [part]
-    }
-
     /// All muscle surfaces use the same central icon map. No separate
     /// icon overrides in menus, chips or saved exercise previews.
     static func icon(for part: String) -> String {
@@ -3430,50 +3426,6 @@ struct ExerciseDetailView: View {
         .athlthTrainPaper()
     }
 
-}
-
-// AI only drafts editable exercise metadata. It never publishes the exercise or
-// pretends that a demonstration video was generated.
-private struct ATHLTHAIExerciseDraft: Decodable {
-    let name: String
-    let primaryMuscles: [String]
-    let secondaryMuscles: [String]
-    let equipment: [String]
-    let instructions: [String]
-    let videoBrief: String
-}
-
-private struct ATHLTHAIExerciseRequest: Encodable {
-    let description: String
-    let language: String
-}
-
-@MainActor
-private final class ATHLTHAIExerciseDraftService {
-    private let client = SupabaseEnvironment.client
-
-    func generate(description: String) async throws -> ATHLTHAIExerciseDraft {
-        try await client.functions.invoke(
-            "generate-exercise-draft",
-            options: FunctionInvokeOptions(
-                body: ATHLTHAIExerciseRequest(
-                    description: description,
-                    language: ATHLTHLocalization.isNorwegian ? "no" : "en"
-                )
-            )
-        )
-    }
-}
-
-private enum ATHLTHAIDraftValidationError: LocalizedError {
-    case incompleteDraft
-
-    var errorDescription: String? {
-        ATHLTHLocalization.choose(
-            english: "The exercise suggestion was incomplete.",
-            norwegian: "Øvelsesforslaget var ufullstendig."
-        )
-    }
 }
 
 struct CustomExerciseEditorView: View {

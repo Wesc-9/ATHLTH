@@ -5880,22 +5880,6 @@ struct ChallengeCreationView: View {
     }
 
 
-    private var distanceToleranceDescription: String {
-        let target = targetDistanceKm
-        let tolerance =
-            target * distanceTolerancePercent / 100
-        let lower = max(target - tolerance, 0)
-        let upper = target + tolerance
-
-        return String(
-            format:
-                ATHLTHLocalization.choose(english: "A %.1f km challenge accepts approximately %.2f–%.2f km.", norwegian: "En utfordring på %.1f km godtar omtrent %.2f–%.2f km."),
-            target,
-            lower,
-            upper
-        )
-    }
-
     private func resetRunningAdvancedRules() {
         timeBasis = .elapsed
         distanceTolerancePercent = 2
@@ -6476,102 +6460,6 @@ struct MeetupLocationPicker: View {
         .frame(
             maxWidth: .infinity
         )
-    }
-}
-
-private struct ChallengeReviewCard: View {
-    let title: String
-    let summary: String?
-    let sport: ATHLTHChallengeSport
-    let scoring: ATHLTHChallengeScoring
-    let verification: ChallengeVerificationPolicy
-    let coverArtworkName: String?
-    let customImageData: Data?
-    let startsAt: Date
-    let endsAt: Date?
-    let participantCount: Int
-
-    var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            Group {
-                if let customImageData,
-                   let image = UIImage(data: customImageData) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    ChallengeCoverArtworkView(
-                        sport: sport,
-                        artworkName: coverArtworkName,
-                        remoteURL: nil
-                    )
-                }
-            }
-            .athlthBoundedFill()
-            .frame(maxWidth: .infinity)
-            .clipped()
-
-            LinearGradient(
-                colors: [.clear, .clear, .black.opacity(0.48)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-
-            VStack(alignment: .leading, spacing: 6) {
-                Label("ATHLTH CHALLENGE", systemImage: sport.systemImage)
-                    .font(.caption2.bold())
-                    .tracking(1.2)
-
-                Text(title)
-                    .font(.title2.bold())
-                    .lineLimit(2)
-
-                if let summary, !summary.isEmpty {
-                    Text(summary)
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.86))
-                        .lineLimit(2)
-                }
-
-                Text("\(scoring.title) · \(verification.title)")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.76))
-
-                HStack(spacing: 12) {
-                    Label(
-                        startsAt.formatted(
-                            date: .abbreviated,
-                            time: .omitted
-                        ),
-                        systemImage: "calendar"
-                    )
-
-                    if let endsAt {
-                        Text("–")
-                        Text(
-                            endsAt.formatted(
-                                date: .abbreviated,
-                                time: .omitted
-                            )
-                        )
-                    }
-
-                    Spacer()
-
-                    Label(
-                        "\(participantCount)",
-                        systemImage: "person.2.fill"
-                    )
-                }
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.84))
-            }
-            .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.24), radius: 4, y: 2)
-            .padding()
-        }
-        .frame(height: 205)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 }
 
@@ -9521,24 +9409,7 @@ private extension View {
             .shadow(color: .black.opacity(0.035), radius: 9, y: 4)
     }
 
-    func challengeHint() -> some View {
-        self
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                ATHLTHTheme.accent.opacity(0.06),
-                in: RoundedRectangle(cornerRadius: 14)
-            )
-    }
 }
 
 private extension Double {
-    var cleanChallengeNumber: String {
-        if abs(self - rounded()) < 0.001 {
-            return String(Int(rounded()))
-        }
-        return String(format: "%.1f", self)
-    }
 }

@@ -31,25 +31,6 @@ struct CoachPlanAdaptationRequest: Encodable {
     let userNotes: String
 }
 
-private struct CoachPlanAdaptationDraft: Decodable {
-    let headline: String
-    let rationale: String
-    let changes: [CoachPlanAdaptationDraftChange]
-}
-
-private struct CoachPlanAdaptationDraftChange: Decodable {
-    let kind: String
-    let sessionID: UUID?
-    let sourceDate: String?
-    let targetDate: String?
-    let title: String
-    let summary: String
-    let reason: String
-    let replacementTitle: String?
-    let durationMinutes: Int?
-    let intensityNote: String?
-}
-
 /// Shared deterministic adaptation policy. A missing recording is not proof
 /// of a missed session. Never add an unrequested catch-up workout.
 enum ATHLTHCoachAdaptationPolicy {
@@ -425,16 +406,3 @@ final class CoachPlanAdaptationService {
     }
 }
 
-enum CoachPlanAdaptationError: LocalizedError {
-    case noActivePlan
-    case noChanges
-
-    var errorDescription: String? {
-        switch self {
-        case .noActivePlan:
-            return "You need an active training plan before Coach can adapt it."
-        case .noChanges:
-            return "Coach did not find a useful plan change right now."
-        }
-    }
-}

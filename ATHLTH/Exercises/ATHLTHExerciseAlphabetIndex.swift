@@ -16,17 +16,6 @@ enum ATHLTHExerciseAlphabet {
         return letters.contains(character) ? character : "#"
     }
 
-    static func firstIDs(
-        for entries: [ExerciseLibraryEntry],
-        name: (ExerciseLibraryEntry) -> String
-    ) -> [String: UUID] {
-        var first: [String: UUID] = [:]
-        for entry in entries {
-            let letter = letter(for: name(entry))
-            if first[letter] == nil { first[letter] = entry.id }
-        }
-        return first
-    }
 }
 
 /// Jump directly to any matching letter without mounting all earlier pages.

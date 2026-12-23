@@ -88,15 +88,6 @@ enum ATHLTHIntervalRecipeEditing {
         )
     }
 
-    static func explicitGroupID(
-        for step: WorkoutTemplateBlock, in blocks: [WorkoutTemplateBlock]
-    ) -> UUID? {
-        guard let id = step.groupID, summary(for: id, in: blocks) != nil else {
-            return nil
-        }
-        return id
-    }
-
     /// Changing the repeat count keeps every existing customized interval.
     /// Only newly added efforts/recoveries copy the first pair as a template.
     static func changing(

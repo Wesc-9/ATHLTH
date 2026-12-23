@@ -160,28 +160,6 @@ enum CommunityGroupEventSystemActions {
         try await center.add(request)
     }
 
-    static func cancelReminders(
-        eventID: UUID
-    ) async {
-        let center =
-            UNUserNotificationCenter.current()
-        let pending =
-            await center.pendingNotificationRequests()
-        let prefix =
-            "athlth-group-event-" +
-            eventID.uuidString +
-            "-"
-
-        let ids = pending
-            .map(\.identifier)
-            .filter {
-                $0.hasPrefix(prefix)
-            }
-
-        center.removePendingNotificationRequests(
-            withIdentifiers: ids
-        )
-    }
 }
 
 enum CommunityGroupSystemActionError:

@@ -5862,23 +5862,6 @@ enum HomeCompletedWorkoutPresentation {
         return "\(label) \(endDate.formatted(date: .omitted, time: .shortened))"
     }
 
-    static func timeAndLocation(
-        for workout: WorkoutSummary,
-        strengthLog: StrengthWorkoutLog? = nil,
-        norwegian: Bool = ATHLTHLocalization.isNorwegian
-    ) -> String {
-        let startDate = strengthLog?.startedAt ?? workout.startDate
-        let endDate = strengthLog?.endedAt ?? workout.endDate
-        let finish = finishTimeLabel(
-            startDate: startDate, endDate: endDate, norwegian: norwegian
-        ) ?? (norwegian ? "Sluttid ukjent" : "Finish time unavailable")
-
-        let location = locationLabel(
-            for: workout, strengthLog: strengthLog, norwegian: norwegian
-        )
-        return [finish, location].compactMap { $0 }.joined(separator: " · ")
-    }
-
     static func locationLabel(
         for workout: WorkoutSummary,
         strengthLog: StrengthWorkoutLog? = nil,

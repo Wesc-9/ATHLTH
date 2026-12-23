@@ -1785,14 +1785,6 @@ struct HomeActivityStrengthDetailView: View {
         return compactStrengthDuration(seconds)
     }
 
-    private var restSummaryText: String {
-        totalRestSeconds > 0
-            ? compactStrengthDuration(
-                totalRestSeconds
-            )
-            : "—"
-    }
-
     private func compactStrengthDuration(
         _ seconds: TimeInterval
     ) -> String {
@@ -2260,53 +2252,6 @@ struct HomeActivityStrengthDetailView: View {
                     )
         } catch {
             // Keep the detail page fully useful when Coach is unavailable.
-        }
-    }
-
-    private func muscleRoleRow(
-        title: String,
-        muscles: [String],
-        isPrimary: Bool
-    ) -> some View {
-        HStack(
-            alignment: .top,
-            spacing: 8
-        ) {
-            Text(title)
-                .font(.caption2)
-                .foregroundStyle(
-                    ATHLTHTheme.mutedText
-                )
-                .frame(
-                    width: 60,
-                    alignment: .leading
-                )
-
-            Text(
-                muscles
-                    .map(displayMuscleName)
-                    .joined(
-                        separator: " · "
-                    )
-            )
-            .font(
-                .caption.weight(
-                    isPrimary
-                        ? .semibold
-                        : .regular
-                )
-            )
-            .foregroundStyle(
-                isPrimary
-                    ? ATHLTHTheme
-                        .primaryText
-                    : ATHLTHTheme
-                        .mutedText
-            )
-            .fixedSize(
-                horizontal: false,
-                vertical: true
-            )
         }
     }
 

@@ -2601,18 +2601,6 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
         )
     }
 
-    func sendWorkoutCancelled() async {
-        guard isConnected,
-              shareWorkoutState
-        else {
-            return
-        }
-
-        try? await send(
-            event: "workout_cancelled"
-        )
-    }
-
     func sendCompletedWorkout(
         name: String,
         type: String,
@@ -3241,82 +3229,6 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
                     )
             }
         }
-    }
-
-    func sendRecovery(score: Int?) async {
-        guard isConnected,
-              shareRecovery,
-              let score
-        else {
-            return
-        }
-
-        try? await send(
-            event: "recovery_updated",
-            payload: [
-                "score": .int(
-                    min(max(score, 0), 100)
-                )
-            ]
-        )
-    }
-
-    func sendTrainingLoad(ratio: Double?) async {
-        guard isConnected,
-              shareTrainingLoad,
-              let ratio,
-              ratio.isFinite
-        else {
-            return
-        }
-
-        try? await send(
-            event: "training_load_updated",
-            payload: [
-                "load": .double(
-                    min(max(ratio, 0), 10)
-                )
-            ]
-        )
-    }
-
-    func sendWeeklyProgress(percent: Double?) async {
-        guard isConnected,
-              shareWeeklyProgress,
-              let percent,
-              percent.isFinite
-        else {
-            return
-        }
-
-        try? await send(
-            event: "weekly_progress_updated",
-            payload: [
-                "percent": .double(
-                    min(max(percent, 0), 100)
-                )
-            ]
-        )
-    }
-
-    func sendNextWorkout(
-        name: String?
-    ) async {
-        guard isConnected,
-              shareNextWorkout
-        else {
-            return
-        }
-
-        try? await send(
-            event: "next_workout_updated",
-            payload: [
-                "name":
-                    Self.sanitizedText(name)
-                        .map(HomeAssistantJSONValue.string)
-                    ?? .null
-            ]
-        )
     }
 
     /// Ephemeral presence must NEVER be queued and replayed hours later.

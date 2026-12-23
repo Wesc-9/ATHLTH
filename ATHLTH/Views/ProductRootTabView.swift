@@ -2555,46 +2555,6 @@ struct ATHLTHHomeView: View {
             .filter { $0.status == .active }
     }
 
-    @MainActor
-    private func refreshHomeDashboard() async {
-        async let communityRefresh: Void = community.refresh()
-        async let groupRefresh: Void =
-            refreshHomeGroupCalendar()
-        async let activityRefresh: Void = social.refreshHomeFriendsAndFeed(force: true)
-        async let socialStatusRefresh: Void =
-            social.refreshHomeSocialStatus(challengeStore: challenges, force: true)
-
-        if !health.shouldDeferAutomaticHealthWork {
-            _ = await health.refreshWorkoutImportInbox()
-            await health.refreshAll()
-            homeRecoveryTrendSnapshot =
-                await health.recoveryTrendSnapshot(
-                    days: 14
-                )
-
-            async let streakRefresh: Void = loadHomeStreak()
-            async let goalsRefresh: Void =
-                goalStore.refreshAutomaticMilestones(
-                    health: health,
-                    strength: strengthWorkout
-                )
-
-            _ = await (
-                streakRefresh,
-                goalsRefresh
-            )
-        } else {
-            await loadHomeStreak()
-        }
-
-        _ = await (
-            communityRefresh,
-            groupRefresh,
-            activityRefresh,
-            socialStatusRefresh
-        )
-    }
-
     /// At most one slim status row, so Recent Activity remains the focal feed.
     private var homeSocialStatusStrip: some View {
         let invitations = homeChallengeInvitationCount + homeWorkoutInvitationCount
@@ -4909,14 +4869,6 @@ private struct PlannedWorkoutSelection: Identifiable {
     let planID: UUID
     let workout: PlannedSession
     let isHealthCompleted: Bool
-
-    var id: UUID { workout.id }
-}
-
-private struct ATHLTHTrainUpcomingWorkout: Identifiable {
-    let planID: UUID
-    let date: Date
-    let workout: PlannedSession
 
     var id: UUID { workout.id }
 }
@@ -8484,18 +8436,6 @@ struct ATHLTHTrainView: View {
 // Dagsform details now open in ATHLTHReadinessExplanationSheet.
 
 extension View {
-    func progressReferenceCard() -> some View {
-        self
-            .background(
-                Color.white.opacity(0.97),
-                in: RoundedRectangle(cornerRadius: 24, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .stroke(Color.black.opacity(0.045), lineWidth: 1)
-            }
-            .shadow(color: .black.opacity(0.035), radius: 14, x: 0, y: 7)
-    }
 }
 
 struct ATHLTHSwipeBackEnabler: UIViewControllerRepresentable {
@@ -10128,208 +10068,9 @@ struct ATHLTHProfileView: View {
         )
     }
 
-    private func highlightTile(
-        _ highlight: ProfileWorkoutHighlight
-    ) -> some View {
-        VStack(
-            alignment: .leading,
-            spacing: 7
-        ) {
-            Image(
-                systemName:
-                    highlight.icon
-            )
-            .font(
-                .system(
-                    size: 18,
-                    weight: .semibold
-                )
-            )
-            .foregroundStyle(
-                highlight.tint
-            )
-
-            Spacer()
-
-            Text(highlight.value)
-                .font(
-                    .system(
-                        size: 18,
-                        weight: .bold,
-                        design: .rounded
-                    )
-                )
-                .foregroundStyle(
-                    ATHLTHTheme.primaryText
-                )
-                .lineLimit(1)
-
-            Text(highlight.title)
-                .font(
-                    .caption2.weight(
-                        .semibold
-                    )
-                )
-                .foregroundStyle(
-                    ATHLTHTheme.mutedText
-                )
-                .lineLimit(1)
-
-            Text(
-                highlight.date.formatted(
-                    date: .abbreviated,
-                    time: .omitted
-                )
-            )
-            .font(
-                .system(
-                    size: 8.5,
-                    weight: .medium
-                )
-            )
-            .foregroundStyle(
-                ATHLTHTheme.mutedText
-                    .opacity(0.82)
-            )
-        }
-        .padding(12)
-        .frame(
-            width: 132,
-            height: 118,
-            alignment: .leading
-        )
-        .background(
-            LinearGradient(
-                colors: [
-                    highlight.tint
-                        .opacity(0.11),
-                    Color.white.opacity(0.80)
-                ],
-                startPoint:
-                    .topLeading,
-                endPoint:
-                    .bottomTrailing
-            ),
-            in: RoundedRectangle(
-                cornerRadius: 18,
-                style: .continuous
-            )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: 18,
-                style: .continuous
-            )
-            .stroke(
-                highlight.tint
-                    .opacity(0.10),
-                lineWidth: 0.8
-            )
-        }
-    }
-
     private var featuredGear:
         [ProfileGearItem] {
         ATHLTHProfileGearVisibilityPolicy.visibleItems(gear.items, limit: 3)
-    }
-
-    private var favoriteMomentTokens:
-        Set<String> {
-        ProfileMomentFavorites.decode(
-            favoriteMomentSelectionRaw
-        )
-    }
-
-    private var profileMedia:
-        [WorkoutMediaRecord] {
-        let favorites = favoriteMomentTokens
-        return Array(
-            social.workoutMedia
-                .filter { media in
-                    favorites
-                        .contains(
-                            ProfileMomentFavorites
-                                .mediaToken(
-                                    media.id
-                                )
-                        )
-                }
-                .sorted {
-                    $0.createdAt >
-                        $1.createdAt
-                }
-                .prefix(8)
-        )
-    }
-
-    private var recentWorkoutHighlights:
-        [ProfileWorkoutHighlight] {
-        let favorites =
-            favoriteMomentTokens
-
-        return health.workouts
-            .filter { workout in
-                favorites.contains(
-                    ProfileMomentFavorites
-                        .highlightToken(
-                            workout.id
-                        )
-                )
-            }
-            .sorted {
-                $0.startDate >
-                    $1.startDate
-            }
-            .prefix(8)
-            .map { workout in
-                let value: String
-                let title: String
-                let icon: String
-                let tint: Color
-
-                if let meters =
-                    workout.distanceMeters,
-                   meters > 0 {
-                    value = String(
-                        format: "%.1f km",
-                        meters / 1_000
-                    )
-                    title =
-                        workout.activity.rawValue
-                    icon =
-                        workout.activity.icon
-                    tint =
-                        workout.activity ==
-                            .running
-                            ? ATHLTHTheme
-                                .vitality
-                            : .blue
-                } else {
-                    value =
-                        profileDurationText(
-                            workout.duration
-                        )
-                    title =
-                        workout.activity.rawValue
-                    icon =
-                        workout.activity.icon
-                    tint =
-                        workout.activity ==
-                            .strength
-                            ? .indigo
-                            : ATHLTHTheme
-                                .accentDeep
-                }
-
-                return ProfileWorkoutHighlight(
-                    id: workout.id,
-                    title: title,
-                    value: value,
-                    date: workout.startDate,
-                    icon: icon,
-                    tint: tint
-                )
-            }
     }
 
     private var profileWorkoutCount: Int {
@@ -10379,27 +10120,6 @@ struct ATHLTHProfileView: View {
         }
 
         return workout.activity.rawValue
-    }
-
-    private func profileDurationText(
-        _ duration: TimeInterval
-    ) -> String {
-        let totalMinutes =
-            max(
-                Int(
-                    (duration / 60)
-                        .rounded()
-                ),
-                0
-            )
-
-        if totalMinutes >= 60 {
-            return
-                "\(totalMinutes / 60)\(ATHLTHMetricText.hourUnit) " +
-                "\(totalMinutes % 60)m"
-        }
-
-        return "\(totalMinutes) min"
     }
 
     @ViewBuilder
@@ -11540,16 +11260,6 @@ private struct ATHLTHProfileHeaderPickerView:
             }
         }
     }
-}
-
-private struct ProfileWorkoutHighlight:
-    Identifiable {
-    let id: UUID
-    let title: String
-    let value: String
-    let date: Date
-    let icon: String
-    let tint: Color
 }
 
 /// Non-sensitive, per-process simulator-only evidence. No production

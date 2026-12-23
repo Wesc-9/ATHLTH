@@ -67,16 +67,6 @@ final class AthleteToolsStore: ObservableObject {
         try folder.setResourceValues(attributes)
         return folder.appendingPathComponent(id.uuidString + ".json")
     }
-    func replaceCycleEntries(_ entries: [AthleteCycleEntry]) {
-        guard let userID, cycleReady else { error = ATHLTHLocalization.choose(english: "Unlock the device and reopen the diary before saving. Existing entries have been preserved.", norwegian: "Lås opp enheten og åpne dagboken på nytt før du lagrer. Tidligere notater er beholdt."); return }
-        guard entries.allSatisfy({ (1...5).contains($0.energy) && $0.symptoms.count <= 2000 && $0.notes.count <= 2000 }) else { return }
-        do {
-            let file = try cycleFile(for: userID)
-            try JSONEncoder().encode(entries).write(to: file, options: [.atomic, .completeFileProtection])
-            cycleEntries = entries.sorted { $0.date > $1.date }
-        } catch { self.error = ATHLTHLocalization.choose(english: "The private diary could not be saved. Try again after unlocking the device.", norwegian: "Dagboken kunne ikke lagres. Prøv igjen etter at enheten er låst opp.") }
-    }
-
     func requestNotifications() async -> Bool {
         guard let id = userID else { return false }
         do {
@@ -95,12 +85,6 @@ final class AthleteToolsStore: ObservableObject {
         center.removePendingNotificationRequests(withIdentifiers: requests.filter { $0.identifier.hasPrefix(prefix) }.map(\.identifier))
         let delivered = await center.deliveredNotifications()
         center.removeDeliveredNotifications(withIdentifiers: delivered.filter { $0.request.identifier.hasPrefix(prefix) }.map { $0.request.identifier })
-    }
-    func stopFuelReminders() async {
-        guard let id = userID else { return }
-        fuelEndsAt = nil
-        data.fuelEndsAt = nil
-        await cancelNotifications(for: id, category: "fuel.")
     }
     func checkLoad(_ assessment: AthleteLoadAssessment) async {
         guard !checkingLoad else { return }

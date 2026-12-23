@@ -1818,18 +1818,6 @@ private struct CommunityGroupWorkoutActivityParams: Encodable {
     }
 }
 
-private struct CommunityGroupMemberInsert: Encodable {
-    let groupID: UUID
-    let userID: UUID
-    let role: String
-
-    enum CodingKeys: String, CodingKey {
-        case groupID = "group_id"
-        case userID = "user_id"
-        case role
-    }
-}
-
 private struct CommunityGroupMessageInsert: Encodable {
     let id: UUID
     let groupID: UUID
@@ -1845,112 +1833,6 @@ private struct CommunityGroupMessageInsert: Encodable {
         case senderName = "sender_name"
         case body
         case imageURL = "image_url"
-    }
-}
-
-private struct CommunityGroupEventInsert: Encodable {
-    let id: UUID
-    let groupID: UUID
-    let creatorID: UUID
-    let title: String
-    let summary: String
-    let activityType: String
-    let startsAt: Date
-    let endsAt: Date?
-    let meetingName: String
-    let imageURL: String?
-
-    enum CodingKeys: String, CodingKey {
-        case id
-        case groupID = "group_id"
-        case creatorID = "creator_id"
-        case title
-        case summary
-        case activityType = "activity_type"
-        case startsAt = "starts_at"
-        case endsAt = "ends_at"
-        case meetingName = "meeting_name"
-        case imageURL = "image_url"
-    }
-}
-
-private struct CommunityGroupChallengeInsert: Encodable {
-    let id: UUID
-    let groupID: UUID
-    let creatorID: UUID
-    let title: String
-    let summary: String
-    let metric: CommunityGroupChallengeMetric
-    let targetValue: Double
-    let startsAt: Date
-    let endsAt: Date
-    let imageURL: String?
-
-    enum CodingKeys: String, CodingKey {
-        case id
-        case groupID = "group_id"
-        case creatorID = "creator_id"
-        case title
-        case summary
-        case metric
-        case targetValue = "target_value"
-        case startsAt = "starts_at"
-        case endsAt = "ends_at"
-        case imageURL = "image_url"
-    }
-}
-
-private struct CommunityGroupEventCreateParams: Encodable {
-    let id: UUID
-    let groupID: UUID
-    let title: String
-    let summary: String
-    let activityType: String
-    let startsAt: Date
-    let meetingName: String
-    let imageURL: String?
-    let activityConfiguration:
-        CommunityGroupActivityConfiguration?
-
-    enum CodingKeys: String, CodingKey {
-        case id = "p_id"
-        case groupID = "p_group_id"
-        case title = "p_title"
-        case summary = "p_summary"
-        case activityType = "p_activity_type"
-        case startsAt = "p_starts_at"
-        case meetingName = "p_meeting_name"
-        case imageURL = "p_image_url"
-        case activityConfiguration =
-            "p_activity_config"
-    }
-}
-
-private struct CommunityGroupChallengeCreateParams: Encodable {
-    let id: UUID
-    let groupID: UUID
-    let title: String
-    let summary: String
-    let metric: String
-    let targetValue: Double
-    let startsAt: Date
-    let endsAt: Date
-    let imageURL: String?
-    let activityConfiguration:
-        CommunityGroupActivityConfiguration?
-
-    enum CodingKeys: String, CodingKey {
-        case id = "p_id"
-        case groupID = "p_group_id"
-        case title = "p_title"
-        case summary = "p_summary"
-        case metric = "p_metric"
-        case targetValue = "p_target_value"
-        case startsAt = "p_starts_at"
-        case endsAt = "p_ends_at"
-        case imageURL = "p_image_url"
-        case activityConfiguration =
-            "p_activity_config"
     }
 }
 
@@ -2316,19 +2198,6 @@ final class CommunityGroupStore: ObservableObject {
                 $0.contentID == announcementID
             }
             .sorted { $0.createdAt < $1.createdAt }
-    }
-
-    func announcementCommentCount(
-        _ announcementID: UUID,
-        in groupID: UUID
-    ) -> Int {
-        // Counting must not allocate and sort the complete comment list.
-        (announcementCommentsByGroup[groupID] ?? []).reduce(into: 0) { count, comment in
-            if comment.contentType == "announcement" &&
-                comment.contentID == announcementID {
-                count += 1
-            }
-        }
     }
 
     func clubPlanningSummary(_ group: CommunityGroupRecord) async -> ATHLTHClubPlanningSummary? {
@@ -5540,16 +5409,6 @@ enum CommunityGroupsTab: String, CaseIterable, Identifiable {
                 norwegian: "Informasjon"
             )
         }
-    }
-}
-
-/// Compatibility entry for older club deep links. There is one club hub.
-struct CommunityGroupsView: View {
-    var initialQuery: String = ""
-    var body: some View {
-        ATHLTHClubsHubView(showsNavigationBack: true,
-                           startInDiscovery: !initialQuery.isEmpty,
-                           initialQuery: initialQuery)
     }
 }
 
@@ -12608,47 +12467,6 @@ struct CommunityGroupSettingsView: View {
         }
     }
 
-    nonisolated private func compactActionChip(
-        title: String,
-        icon: String
-    ) -> some View {
-        let forest =
-            Color(
-                red: 0.025,
-                green: 0.30,
-                blue: 0.21
-            )
-        let mint =
-            Color(
-                red: 0.90,
-                green: 0.96,
-                blue: 0.92
-            )
-
-        return Label(
-            title,
-            systemImage: icon
-        )
-        .font(
-            .caption
-                .weight(
-                    .semibold
-                )
-        )
-        .foregroundStyle(
-            forest
-        )
-        .padding(
-            .horizontal,
-            10
-        )
-        .frame(height: 34)
-        .background(
-            mint,
-            in: Capsule()
-        )
-    }
-
     private func compactTextFieldRow(
         title: String,
         text: Binding<String>,
@@ -12740,17 +12558,6 @@ struct CommunityGroupSettingsView: View {
 
                 return lhs.startsAt < rhs.startsAt
             }
-    }
-
-    private var joinModeDescription: String {
-        switch joinMode {
-        case "open":
-            return "Anyone can join immediately."
-        case "approval":
-            return ATHLTHLocalization.choose(english: "New members request access. Owner or Admin can approve them.", norwegian: "Nye medlemmer ber om tilgang. Eier eller administrator godkjenner.")
-        default:
-            return ATHLTHLocalization.choose(english: "Only people invited by Owner or Admin can join.", norwegian: "Bare de som er invitert av eier eller administrator, kan bli med.")
-        }
     }
 
     private func saveChanges() async {

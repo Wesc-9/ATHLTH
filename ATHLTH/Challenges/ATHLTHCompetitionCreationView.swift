@@ -40,24 +40,6 @@ enum ATHLTHCompetitionFormat: String, CaseIterable, Identifiable {
     }
 }
 
-enum ATHLTHRunningCompetitionBranch: String, CaseIterable, Identifiable {
-    case running, sprint
-    var id: String { rawValue }
-    var title: String { self == .sprint ? "Sprint" : ATHLTHLocalization.choose(english: "Regular run", norwegian: "Vanlig løping") }
-}
-
-enum ATHLTHSprintGoal: String, CaseIterable, Identifiable {
-    case distance, time, route
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .distance: ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse")
-        case .time: ATHLTHLocalization.choose(english: "Time", norwegian: "Tid")
-        case .route: ATHLTHLocalization.choose(english: "Route", norwegian: "Rute")
-        }
-    }
-}
-
 /// Pure entry policy. A tournament or duel cannot be published with
 /// nonexistent rivals, duplicated participants or invalid measures.
 enum ATHLTHCompetitionCreationPolicy {
@@ -104,16 +86,6 @@ enum ATHLTHCompetitionCreationPolicy {
         case .strength: .strength
         }
     }
-    static func defaultScoring(
-        for activity: ATHLTHQuickStartActivity
-    ) -> ATHLTHChallengeScoring {
-        switch activity {
-        case .running: .fastestDistance
-        case .walking: .mostDistance
-        case .strength: .workoutVolume
-        }
-    }
-
     static func minOpponents(_ format: ATHLTHCompetitionFormat) -> Int {
         switch format {
         case .duel: 1
@@ -131,12 +103,6 @@ enum ATHLTHCompetitionCreationPolicy {
         return (3...80).contains(length) && !opponents.contains(ownerID) &&
             opponents.count >= minOpponents(format) &&
             opponents.count <= (format == .duel ? 1 : 20)
-    }
-
-    // Compatibility for callers still using the original policy name.
-    static func canContinueToRules(name: String, ownerID: UUID, opponents: Set<UUID>,
-                                   format: ATHLTHCompetitionFormat) -> Bool {
-        canCompleteSetup(name: name, ownerID: ownerID, opponents: opponents, format: format)
     }
 
     static func setupIssue(name: String, ownerID: UUID, opponents: Set<UUID>,

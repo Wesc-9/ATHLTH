@@ -40,63 +40,6 @@ struct WatchRunHeartRateDetailPage: View {
         )
     }
 
-    private var fiveZoneGuide: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack {
-                Text(ATHLTHLocalization.choose(
-                    english: "YOUR ZONE", norwegian: "DIN SONE"
-                ))
-                .font(.system(size: 10, weight: .bold))
-                Spacer()
-                Text(liveZone.map { "Z\($0)" } ?? "—")
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-            }
-            HStack(spacing: 3) {
-                ForEach(ATHLTHLiveZonePolicy.zoneNumbers(workout.effectiveAppleLiveHeartRateZones), id: \.self) { zone in
-                    VStack(spacing: 4) {
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(highlightedZones.contains(zone)
-                                  ? WatchTheme.premiumGold
-                                  : WatchTheme.planSelected)
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 3)
-                                    .stroke(liveZone == zone
-                                            ? WatchTheme.textPrimary : .clear,
-                                            lineWidth: 2)
-                            }
-                            .frame(height: 12)
-                        Text("Z\(zone)")
-                            .font(.system(size: 9,
-                                          weight: liveZone == zone ? .heavy : .medium))
-                            .foregroundStyle(liveZone == zone
-                                             ? WatchTheme.textPrimary
-                                             : WatchTheme.textSecondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-            }
-            if workout.effectiveAppleLiveHeartRateZones != nil {
-                Text(ATHLTHLocalization.choose(english: "Apple Health", norwegian: "Apple Helse")).font(.system(size: 10)).foregroundStyle(WatchTheme.textSecondary)
-            } else if let max = workout.liveZoneMaximumHeartRateBPM {
-                Text(ATHLTHLocalization.choose(
-                    english: "Based on HRmax", norwegian: "Fra makspuls"
-                ) + " \(Int(max.rounded())) bpm")
-                    .font(.system(size: 10))
-                    .foregroundStyle(WatchTheme.textSecondary)
-            } else {
-                Text(ATHLTHLocalization.choose(
-                    english: "Set HRmax in your profile for the Z1–Z5 pointer.",
-                    norwegian: "Sett makspuls i profilen for Z1–Z5-markøren."
-                ))
-                    .font(.system(size: 10))
-                    .foregroundStyle(WatchTheme.textSecondary)
-            }
-        }
-        .padding(10)
-        .watchSurface(radius: 17)
-        .accessibilityIdentifier("athlth-watch-five-zone-live-pulse")
-    }
-
     /// One Watch screen; never intercept the pager's vertical swipe.
     var body: some View {
         GeometryReader { viewport in
@@ -217,37 +160,6 @@ struct WatchRunHeartRateDetailPage: View {
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .watchSurface(radius: 16)
-    }
-
-    private func guidanceText(_ status: ATHLTHRunPulseTargetStatus)
-        -> String {
-        switch status {
-        case .unavailable:
-            return ATHLTHLocalization.choose(
-                english: "Target not configured",
-                norwegian: "Pulsmål ikke konfigurert"
-            )
-        case .waiting:
-            return ATHLTHLocalization.choose(
-                english: "Waiting for heart rate",
-                norwegian: "Venter på puls"
-            )
-        case .below:
-            return ATHLTHLocalization.choose(
-                english: "Below target zone",
-                norwegian: "Under målsonen"
-            )
-        case .within:
-            return ATHLTHLocalization.choose(
-                english: "Within target zone",
-                norwegian: "Innenfor målsonen"
-            )
-        case .above:
-            return ATHLTHLocalization.choose(
-                english: "Above target zone",
-                norwegian: "Over målsonen"
-            )
-        }
     }
 
     private func bpm(_ value: Double?) -> String {

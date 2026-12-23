@@ -67,37 +67,6 @@ enum CommunityInterest: String, CaseIterable, Identifiable {
         return terms.contains { text.contains($0) }
     }
 
-    func matchesPublicEvent(_ event: CommunityEventRecord) -> Bool {
-        guard self != .all else { return true }
-        let text = [event.activityType.rawValue, event.title, event.summary]
-            .joined(separator: " ").lowercased()
-        let terms: [String]
-        switch self {
-        case .all: return true
-        case .running: terms = ["running", "løp", "jogg", "run"]
-        case .strength: terms = ["strength", "styrke", "gym"]
-        case .yoga: terms = ["yoga", "pilates"]
-        case .outdoors: terms = ["hiking", "walking", "tur", "fjell", "outdoor", "friluft"]
-        case .social: terms = ["social", "sosial", "meetup", "samling"]
-        }
-        return terms.contains { text.contains($0) }
-    }
-
-    func matchesEvent(_ event: CommunityGroupEventRecord) -> Bool {
-        guard self != .all else { return true }
-        let text = [event.activityType, event.title, event.summary]
-            .joined(separator: " ").lowercased()
-        let terms: [String]
-        switch self {
-        case .all: return true
-        case .running: terms = ["running", "løp", "jogg", "run"]
-        case .strength: terms = ["strength", "styrke", "gym"]
-        case .yoga: terms = ["yoga", "pilates"]
-        case .outdoors: terms = ["hiking", "walking", "tur", "fjell", "outdoor", "friluft"]
-        case .social: terms = ["social", "sosial", "meetup", "samling"]
-        }
-        return terms.contains { text.contains($0) }
-    }
 }
 
 

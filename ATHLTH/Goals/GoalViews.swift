@@ -6063,17 +6063,6 @@ private extension View {
             )
     }
 
-    func goalHint() -> some View {
-        self
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                ATHLTHTheme.accent.opacity(0.07),
-                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-            )
-    }
 }
 
 private extension Double {

@@ -253,54 +253,12 @@ struct ATHLTHTrainProgressReferenceView<Header: View>: View {
             $0.kind.rawValue.hasPrefix("fastest")
         }
     }
-    private var timeDescription: String {
-        period.title
-    }
     private var totalCalories: Double {
         rangeWorkouts.compactMap(\.activeEnergyKilocalories).reduce(0, +)
     }
     private var strengthExerciseCount: Int {
         Set(lifts.flatMap { $0.exercises.map { $0.exercise.name.lowercased() } }).count
     }
-    private var heroValue: String {
-        if isHistoryLoading && area != .strength { return "—" }
-        switch area {
-        case .general: return String(generalCount)
-        case .running: return String(format: "%.1f", runningDistance)
-        case .walking: return String(format: "%.1f", walkingDistance)
-        case .strength:
-            return strengthVolume >= 1_000
-                ? String(format: "%.1f", strengthVolume / 1_000)
-                : String(Int(strengthVolume.rounded()))
-        }
-    }
-    private var heroUnit: String {
-        switch area {
-        case .general: return ATHLTHLocalization.choose(english: "RECORDED SESSIONS", norwegian: "REGISTRERTE ØKTER")
-        case .running, .walking: return ATHLTHLocalization.choose(english: "DISTANCE · KM", norwegian: "DISTANSE · KM")
-        case .strength:
-            return strengthVolume >= 1_000
-                ? ATHLTHLocalization.choose(english: "TRAINING VOLUME · TONNES", norwegian: "TRENING—VOLUM · TONN")
-                : ATHLTHLocalization.choose(english: "TRAINING VOLUME · KG", norwegian: "TRENING—VOLUM · KG")
-        }
-    }
-    private var heroSubline: String {
-        if isHistoryLoading && area != .strength {
-            return tr("Loading recorded history", "Henter registrert historikk")
-        }
-        switch area {
-        case .general:
-            return ATHLTHLocalization.choose(english: "Completed in selected period", norwegian: "Gjennomført i valgt periode")
-        case .running:
-            return ATHLTHLocalization.choose(english: "\(runs.count) runs in Apple Health", norwegian: "\(runs.count) løpeøkter i Apple Health")
-        case .walking:
-            return tr("\(walks.count + localWalks.count) completed walks", "\(walks.count + localWalks.count) fullførte gåøkter")
-        case .strength:
-            return ATHLTHLocalization.choose(english: "\(lifts.count) completed strength sessions", norwegian: "\(lifts.count) fullførte styrkeøkter")
-        }
-    }
-
-
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: ATHLTHTrainDesign.cardSpacing) {
@@ -1313,20 +1271,6 @@ struct ATHLTHTrainProgressReferenceView<Header: View>: View {
                 Stat(label: tr("Exercises", "Øvelser"), value: "\(strengthExerciseCount)", icon: "figure.strengthtraining.traditional", change: nil)
             ]
         }
-    }
-
-    private var pacePoints: [ATHLTHTrainProgressPaceChartView.Sample] {
-        runs.compactMap { workout in
-            guard let km = workout.distanceKilometers, km >= 0.5,
-                  workout.duration > 0 else { return nil }
-            let seconds = workout.duration / km
-            guard (120.0...1_200.0).contains(seconds) else { return nil }
-            return ATHLTHTrainProgressPaceChartView.Sample(
-                id: workout.id, date: workout.startDate,
-                minutesPerKilometer: seconds / 60
-            )
-        }
-        .sorted { $0.date < $1.date }
     }
 
     private var liftPoints: [LiftPoint] {

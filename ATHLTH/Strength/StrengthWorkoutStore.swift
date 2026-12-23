@@ -5021,62 +5021,6 @@ final class StrengthWorkoutStore: ObservableObject {
         persistCheckpointNow()
     }
 
-    func updateActiveSetDistance(
-        exerciseID: UUID,
-        setID: UUID,
-        distanceMeters: Double
-    ) {
-        guard let workout = activeWorkout,
-              let exercise =
-                workout.exercises.first(
-                    where: { $0.id == exerciseID }
-                ),
-              let set =
-                exercise.sets.first(
-                    where: { $0.id == setID }
-                )
-        else {
-            return
-        }
-
-        var segments =
-            set.effortSegments ?? []
-
-        if segments.isEmpty {
-            segments = [
-                StrengthSetEffortSegment(
-                    reps:
-                        set.completedReps,
-                    weightKilograms:
-                        set.completedWeightKilograms,
-                    durationSeconds:
-                        set.completedDurationSeconds,
-                    resistanceLevel:
-                        set.completedResistanceLevel
-                )
-            ]
-        }
-
-        if segments.indices.contains(
-            segments.count - 1
-        ) {
-            segments[
-                segments.count - 1
-            ].distanceMeters =
-                max(distanceMeters, 0)
-        }
-
-        updateActiveSetResult(
-            exerciseID: exerciseID,
-            setID: setID,
-            segments: segments,
-            distanceMeters:
-                max(distanceMeters, 0),
-            resistanceLevel:
-                set.completedResistanceLevel
-        )
-    }
-
     func updateCompletedSetResult(
         workoutID: UUID,
         exerciseID: UUID,
@@ -5814,23 +5758,6 @@ final class StrengthWorkoutStore: ObservableObject {
         advanced.audioCoach = coach
         workout.advancedConfiguration = advanced
         activeWorkout = workout
-    }
-
-    func enableAdvancedTracking() {
-        guard var workout = activeWorkout else {
-            return
-        }
-
-        workout.trackingMode = .advanced
-
-        if workout.advancedConfiguration == nil {
-            workout.advancedConfiguration =
-                StrengthAdvancedConfiguration
-                    .savedDefaults()
-        }
-
-        activeWorkout = workout
-        reloadDraftFromCurrentSet()
     }
 
     func completeCurrentSetWithoutDetails(
@@ -6845,20 +6772,6 @@ final class StrengthWorkoutStore: ObservableObject {
         return true
     }
 
-    func attachHealthMetrics(_ metrics: LinkedHealthWorkoutMetrics) {
-        if var activeWorkout {
-            activeWorkout.healthMetrics = metrics
-            self.activeWorkout = activeWorkout
-            return
-        }
-
-        if var completedWorkout {
-            completedWorkout.healthMetrics = metrics
-            self.completedWorkout = completedWorkout
-            upsertWorkoutHistory(completedWorkout)
-        }
-    }
-
     /// Apply verified owner-scoped cloud deletion IDs without touching Apple Health.
     @discardableResult
     func applyAccountHistoryDeletions(_ ids: Set<UUID>, for owner: UUID) throws -> Int {
@@ -6936,18 +6849,6 @@ final class StrengthWorkoutStore: ObservableObject {
             self.completedWorkout = nil
         }
 
-        persistWorkoutHistory()
-    }
-
-    private func upsertWorkoutHistory(_ workout: StrengthWorkoutLog) {
-        if let accountID, Self.deletedHistoryIDs(for: accountID).contains(workout.id) { return }
-        if let index = workoutHistory.firstIndex(where: { $0.id == workout.id }) {
-            workoutHistory[index] = workout
-        } else {
-            workoutHistory.append(workout)
-        }
-
-        workoutHistory.sort { $0.startedAt > $1.startedAt }
         persistWorkoutHistory()
     }
 

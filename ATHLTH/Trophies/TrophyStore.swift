@@ -53,10 +53,6 @@ final class TrophyStore: ObservableObject {
         activationDate = Self.loadOrCreateActivationDate()
     }
 
-    var unlockedCount: Int {
-        trophies.filter(\.isUnlocked).count
-    }
-
     var unlockedAchievementCount: Int {
         trophies.filter {
             $0.isUnlocked &&
@@ -75,10 +71,6 @@ final class TrophyStore: ObservableObject {
         trophies.filter(\.isPrestigeTrophy)
     }
 
-    var unlockedPrestigeTrophies: [TrophyProgressItem] {
-        prestigeTrophies.filter(\.isUnlocked)
-    }
-
     var showcaseTrophies: [TrophyProgressItem] {
         showcaseIDs.compactMap { id in
             trophies.first {
@@ -86,50 +78,6 @@ final class TrophyStore: ObservableObject {
                 $0.isUnlocked && !$0.isPrivateGoalAward
             }
         }
-    }
-
-    var unlockedCabinetCandidates: [TrophyProgressItem] {
-        trophies
-            .filter { $0.isUnlocked && !$0.isPrivateGoalAward }
-            .sorted {
-                // The shelf picker is intentionally one combined collection:
-                // Signature → Epic → Rare → Core, regardless of award class.
-                if $0.displayRarity != $1.displayRarity {
-                    return $0.displayRarity > $1.displayRarity
-                }
-
-                if $0.isPrestigeTrophy != $1.isPrestigeTrophy {
-                    return $0.isPrestigeTrophy
-                }
-
-                return ($0.unlockedAt ?? .distantPast) >
-                    ($1.unlockedAt ?? .distantPast)
-            }
-    }
-
-    var nextTrophies: [TrophyProgressItem] {
-        trophies
-            .filter { !$0.isComplete }
-            .sorted {
-                if $0.progress == $1.progress {
-                    return $0.displayRarity > $1.displayRarity
-                }
-                return $0.progress > $1.progress
-            }
-    }
-
-    var nextAchievements: [TrophyProgressItem] {
-        trophies
-            .filter {
-                !$0.isPrestigeTrophy &&
-                !$0.isComplete
-            }
-            .sorted {
-                if $0.progress == $1.progress {
-                    return $0.displayRarity > $1.displayRarity
-                }
-                return $0.progress > $1.progress
-            }
     }
 
     func refresh(
@@ -1327,12 +1275,6 @@ final class TrophyStore: ObservableObject {
         revealQueue = [record]
         pendingReveal = record
         return true
-    }
-
-    func unlockRecordsSince(_ date: Date) -> [TrophyUnlockRecord] {
-        unlocks
-            .filter { $0.unlockedAt >= date }
-            .sorted { $0.unlockedAt > $1.unlockedAt }
     }
 
     private func resolveSeries(

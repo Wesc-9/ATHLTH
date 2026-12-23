@@ -19,21 +19,6 @@ struct ATHLTHCommunityAgendaEntry: Identifiable {
     let isOngoing: Bool
     let destination: Destination
 
-    @ViewBuilder
-    var destinationView: some View {
-        switch destination {
-        case .event(let eventID):
-            CommunityEventDetailView(eventID: eventID)
-        case .clubEvent(let group, let event):
-            CommunityGroupEventDetailView(group: group, event: event)
-        case .clubChallenge(let group, let challenge):
-            CommunityGroupChallengeDetailView(group: group, challenge: challenge)
-        case .challenge(let challengeID):
-            ChallengeDetailView(challengeID: challengeID)
-        case .trainTogether(let postID):
-            TrainTogetherPostDetailView(postID: postID)
-        }
-    }
 }
 
 enum ATHLTHCommunityAgendaPolicy {

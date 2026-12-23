@@ -16,11 +16,6 @@ extension EnvironmentValues {
     }
 }
 
-struct ATHLTHImageRequestID: Hashable {
-    let url: URL
-    let accountID: UUID?
-}
-
 private struct ATHLTHSizedImageRequestID: Hashable {
     let url: URL
     let accountID: UUID?

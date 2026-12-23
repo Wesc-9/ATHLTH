@@ -17,10 +17,6 @@ enum ATHLTHDeviceRole {
         isIPhone
     }
 
-    static var workoutDeviceTitle: String {
-        isIPad ? "iPad" : "iPhone"
-    }
-
     static var relaySourceValue: String {
         isIPad ? "ipad" : "iphone"
     }

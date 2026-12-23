@@ -31,20 +31,8 @@ enum ATHLTHLegalIdentity {
     /// Shared address for in-app help, terms and privacy inquiries.
     static let supportContactEmail = "contact@athlth.com"
 
-    static var supportContactMailURL: URL {
-        // A known, fixed RFC 6068 mailto destination.
-        URL(string: "mailto:contact@athlth.com?subject=ATHLTH%20Support")!
-    }
-
     static var privacyContactEmail: String? {
         infoString("ATHLTHPrivacyContactEmail") ?? supportContactEmail
-    }
-
-    static var supportURL: URL? {
-        guard let raw = infoString("ATHLTHSupportURL") else {
-            return nil
-        }
-        return URL(string: raw)
     }
 
     static var isFullyConfigured: Bool {

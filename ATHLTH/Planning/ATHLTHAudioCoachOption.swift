@@ -93,23 +93,6 @@ enum ATHLTHAudioCoachOption: String, CaseIterable, Identifiable {
         }
     }
 
-    var requiresConfiguration: Bool {
-        switch self {
-        case .distanceUpdates, .timedUpdates, .currentZone, .targetZoneCoach,
-             .adaptiveMotivation, .motivation, .randomEncouragement,
-             .customAnnouncements, .customPhrases, .intervalRecoveryCountdown,
-             .scopedCountdowns,
-             .landmarks:
-            return true
-        default:
-            return false
-        }
-    }
-
-    var isContentList: Bool {
-        self == .customAnnouncements || self == .customPhrases || self == .landmarks
-    }
-
     func isVisible(route: Bool, structured: Bool) -> Bool {
         switch self {
         case .routeRemaining, .routeETA: return route

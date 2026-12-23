@@ -7021,112 +7021,6 @@ struct SessionEditorView: View {
             applyDefaultRunningShoeIfNeeded()
     }
 
-    @ViewBuilder
-    private var spotifyAdvancedOptions:
-        some View {
-        Section("Spotify") {
-            Toggle(
-                ATHLTHLocalization.choose(english: "Start Spotify with workout", norwegian: "Start Spotify med økten"),
-                isOn: spotifyWorkoutEnabled
-            )
-            .disabled(
-                !spotify.isConfigured ||
-                (
-                    !spotify.isConnected &&
-                    effectiveSpotifyPlaylist == nil
-                )
-            )
-
-            if spotify.isConnected {
-                Button {
-                    showingSpotifyPlaylistPicker = true
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(
-                            systemName:
-                                "music.note.list"
-                        )
-                        .foregroundStyle(
-                            ATHLTHTheme.accent
-                        )
-                        .frame(width: 28)
-
-                        VStack(
-                            alignment: .leading,
-                            spacing: 2
-                        ) {
-                            Text(ATHLTHLocalization.choose(english: "Playlist", norwegian: "Spilleliste"))
-                                .foregroundStyle(
-                                    ATHLTHTheme
-                                        .primaryText
-                                )
-
-                            Text(
-                                spotifyWorkoutPlaylistLabel
-                            )
-                            .font(.caption)
-                            .foregroundStyle(
-                                .secondary
-                            )
-                            .lineLimit(1)
-                        }
-
-                        Spacer()
-
-                        Image(
-                            systemName:
-                                "chevron.right"
-                        )
-                        .font(.caption.bold())
-                        .foregroundStyle(
-                            .tertiary
-                        )
-                    }
-                }
-                .buttonStyle(.plain)
-            } else if spotify.isConfigured {
-                Button {
-                    spotify.connect()
-                } label: {
-                    Label(
-                        "Connect Spotify",
-                        systemImage: "link"
-                    )
-                }
-            } else {
-                Text(
-                    ATHLTHLocalization.choose(english: "Spotify is not configured in this build.", norwegian: "Spotify er ikke satt opp i denne versjonen.")
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-
-            Text(
-                effectiveSpotifyPlaylist == nil
-                    ? ATHLTHLocalization.choose(english: "No music will be started automatically for this workout.", norwegian: "Ingen musikk starter automatisk for denne økten.")
-                    : ATHLTHLocalization.choose(english: "The selected playlist starts when this workout begins on iPhone. Spotify never blocks the workout from starting.", norwegian: "Spillelisten starter når økten begynner på iPhone. Spotify hindrer aldri økten i å starte.")
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-        }
-        .listRowBackground(
-            ATHLTHTheme.card
-        )
-        .listRowSeparatorTint(
-            ATHLTHTheme.border
-        )
-
-    }
-
-    private var hasLiveTargetAlerts: Bool {
-        heartRateTargetEnabled ||
-        (
-            kind == .running &&
-            targetPaceEnabled &&
-            paceAlertsEnabled
-        )
-    }
-
     private var resolvedMaximumHeartRate: Double? {
         if let known =
                 session
@@ -7331,23 +7225,6 @@ struct SessionEditorView: View {
         )
     }
 
-    private var additionalGearItems: [ProfileGearItem] {
-        gear.items.filter {
-            gear.isActive($0) &&
-            $0.category != .shoes
-        }
-        .sorted {
-            if $0.category != $1.category {
-                return $0.category.rawValue <
-                    $1.category.rawValue
-            }
-
-            return $0.name.localizedCaseInsensitiveCompare(
-                $1.name
-            ) == .orderedAscending
-        }
-    }
-
     private var plannedGearIDsForSave: [UUID]? {
         let allowed = selectedGearIDs.filter { id in
             guard let item = gear.items.first(
@@ -7368,16 +7245,6 @@ struct SessionEditorView: View {
 
         return allowed.sorted {
             $0.uuidString < $1.uuidString
-        }
-    }
-
-    private func toggleGear(_ id: UUID) {
-        gearSelectionTouched = true
-
-        if selectedGearIDs.contains(id) {
-            selectedGearIDs.remove(id)
-        } else {
-            selectedGearIDs.insert(id)
         }
     }
 
@@ -8609,49 +8476,6 @@ struct SessionEditorView: View {
         return plan.spotifyPlaylist
     }
 
-    private var effectiveSpotifyPlaylist:
-        SpotifyPlaylistReference? {
-        if let explicit =
-                spotifyAutoplayOnStart {
-            guard explicit else {
-                return nil
-            }
-
-            return selectedSpotifyPlaylist
-        }
-
-        return inheritedSpotifyPlaylist
-    }
-
-    private var spotifyWorkoutEnabled:
-        Binding<Bool> {
-        Binding(
-            get: {
-                effectiveSpotifyPlaylist != nil
-            },
-            set: { enabled in
-                if enabled {
-                    if selectedSpotifyPlaylist != nil {
-                        spotifyAutoplayOnStart = true
-                    } else if let inherited =
-                                inheritedSpotifyPlaylist {
-                        selectedSpotifyPlaylist =
-                            inherited
-                        spotifyAutoplayOnStart =
-                            true
-                    } else {
-                        spotifyAutoplayOnStart =
-                            true
-                        showingSpotifyPlaylistPicker =
-                            true
-                    }
-                } else {
-                    spotifyAutoplayOnStart = false
-                }
-            }
-        )
-    }
-
     private var spotifyWorkoutPlaylistSelection:
         Binding<SpotifyPlaylistReference?> {
         Binding(
@@ -8672,24 +8496,6 @@ struct SessionEditorView: View {
                         : true
             }
         )
-    }
-
-    private var spotifyWorkoutPlaylistLabel:
-        String {
-        if spotifyAutoplayOnStart == false {
-            return ATHLTHLocalization.choose(english: "Off", norwegian: "Av")
-        }
-
-        if let selectedSpotifyPlaylist {
-            return selectedSpotifyPlaylist.name
-        }
-
-        if spotifyAutoplayOnStart == nil,
-           let inheritedSpotifyPlaylist {
-            return ATHLTHLocalization.choose(english: "Program default · \(inheritedSpotifyPlaylist.name)", norwegian: "Standard for programmet · \(inheritedSpotifyPlaylist.name)")
-        }
-
-        return ATHLTHLocalization.choose(english: "No linked playlist", norwegian: "Ingen koblet spilleliste")
     }
 
     private func applySavedWorkout(

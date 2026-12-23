@@ -2600,12 +2600,7 @@ struct PostWorkoutReviewView: View {
         )
     }
 
-    private var completionDistanceText: String { completionMetrics.distanceText }
-    private var completionPaceText: String { completionMetrics.paceText }
-    private func bpmText(_ value: Double?) -> String { ATHLTHWorkoutSummaryEngine.pulseText(value) }
     private var calorieText: String { completionMetrics.calorieText }
-    private var averageSpeedText: String { completionMetrics.speedText }
-
     private var elevationOrInclineText: String {
         if workout.isIndoor == true {
             guard let recorded = phoneWorkout.history.first(where: {

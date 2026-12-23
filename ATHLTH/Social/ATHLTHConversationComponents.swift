@@ -399,38 +399,6 @@ extension View {
             }
     }
 
-    func athlthConversationPanelChrome()
-        -> some View {
-        self
-            .background(Color.white)
-            .clipShape(
-                UnevenRoundedRectangle(
-                    topLeadingRadius: 32,
-                    bottomLeadingRadius: 0,
-                    bottomTrailingRadius: 0,
-                    topTrailingRadius: 32,
-                    style: .continuous
-                )
-            )
-            .overlay(
-                alignment: .top
-            ) {
-                UnevenRoundedRectangle(
-                    topLeadingRadius: 32,
-                    bottomLeadingRadius: 0,
-                    bottomTrailingRadius: 0,
-                    topTrailingRadius: 32,
-                    style: .continuous
-                )
-                .stroke(
-                    Color.white
-                        .opacity(0.92),
-                    lineWidth: 1
-                )
-            }
-
-    }
-
     func athlthConversationComposerChrome()
         -> some View {
         self

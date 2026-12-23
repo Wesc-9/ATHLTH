@@ -145,10 +145,6 @@ struct SubscriptionAccess: Codable, Hashable {
         lifecycleState == .trial || lifecycleState == .active
     }
 
-    var effectiveTier: SubscriptionTier {
-        hasPaidAccess ? .paid : .free
-    }
-
     var displayTitle: String {
         lifecycleState.title
     }
@@ -164,15 +160,6 @@ struct SubscriptionAccess: Codable, Hashable {
         }
     }
 
-    var trialDaysRemaining: Int? {
-        guard trialIsActive, let trialEndsAt else { return nil }
-        let remaining = Calendar.current.dateComponents(
-            [.day],
-            from: Date(),
-            to: trialEndsAt
-        ).day ?? 0
-        return max(1, remaining + 1)
-    }
 }
 
 enum AccountRole: String, Codable, Hashable, CaseIterable {
@@ -962,12 +949,6 @@ struct PlannedExercise: Identifiable, Codable, Hashable {
                     .defaultStrengthTargetDurationSeconds,
             15
         )
-    }
-
-    var resolvedTargetReps: Int? {
-        resolvedTargetKind == .reps
-            ? reps
-            : nil
     }
 
     var compactLoadSummary: String? {
@@ -1795,38 +1776,6 @@ struct TrainingRoute: Identifiable, Codable, Hashable {
     // Never publish these home markers as route metadata.
     var hideSharedStartNearHome: Bool? = nil
     var hideSharedEndNearHome: Bool? = nil
-}
-
-struct ActivityRecord: Identifiable, Codable, Hashable {
-    let id: UUID
-    var userID: UUID
-    var workoutKind: WorkoutKind
-    var title: String
-    var startedAt: Date
-    var duration: TimeInterval
-    var distanceKilometers: Double?
-    var activeCalories: Double?
-    var averageHeartRate: Double?
-    var maxHeartRate: Double?
-    var routeID: UUID?
-    var visibility: ProfileVisibility
-}
-
-struct ActivityComment: Identifiable, Codable, Hashable {
-    let id: UUID
-    var activityID: UUID
-    var authorID: UUID
-    var body: String
-    var createdAt: Date
-}
-
-struct DirectMessage: Identifiable, Codable, Hashable {
-    let id: UUID
-    var senderID: UUID
-    var recipientID: UUID
-    var body: String
-    var createdAt: Date
-    var readAt: Date?
 }
 
 struct HealthSnapshot: Equatable, Hashable {

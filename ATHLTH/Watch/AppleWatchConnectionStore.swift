@@ -511,15 +511,6 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         )
     }
 
-    /// A cached active workout must not be cleared just because the Watch is
-    /// temporarily unreachable. Show a specific recovery message instead.
-    var blockedWatchWorkoutLaunchError: AppleWatchWorkoutLaunchError {
-        AppleWatchActivityStartPolicy.blockingError(
-            hasActiveWatchWorkout: hasActiveWatchWorkout,
-            isWatchReachable: reachable
-        )
-    }
-
     var hasActiveWatchWorkout: Bool {
         watchWorkoutActivityState?
             .isActive == true
@@ -1205,12 +1196,6 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         }
     }
 
-    func sendTodayWorkout(
-        _ workout: WatchTodayWorkoutTransfer?
-    ) {
-        sendTodayWorkouts(workout.map { [$0] } ?? [])
-    }
-
     /// Send the full day in one atomic snapshot. The legacy single-workout
     /// field remains populated for older Watch app versions.
     func sendTodayWorkouts(_ workouts: [WatchTodayWorkoutTransfer], dashboard: WatchHomeDashboardTransfer? = nil) {
@@ -1334,18 +1319,6 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         }
     }
 
-    func clearStrengthCommand() {
-        guard let command =
-                lastStrengthCommand
-        else {
-            return
-        }
-
-        consumeStrengthCommand(
-            command.id
-        )
-    }
-
     func consumeStrengthCommand(
         _ id: UUID
     ) {
@@ -1459,16 +1432,6 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         persistWorkoutResultState()
         lastCompletedWorkout = pendingWorkoutResults.first
         return true
-    }
-
-    func clearCompletedWorkout() {
-        guard let id =
-                lastCompletedWorkout?.id
-        else {
-            return
-        }
-
-        consumeCompletedWorkout(id)
     }
 
     /// Reconciliation reads proof independently of normal history import:
@@ -1784,59 +1747,6 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
                 probeID: probeID,
                 on: session
             )
-        }
-    }
-
-    func runDiagnostic(_ action: ATHLTHWatchDiagnosticTransport.Action) {
-        guard !diagnosticInProgress, state == .ready,
-              let session, session.activationState == .activated, session.isReachable else { return }
-        var payload: [String: Any] = [
-            WatchTransferMetadataKey.kind: ATHLTHWatchDiagnosticTransport.kind,
-            ATHLTHWatchDiagnosticTransport.action: action.rawValue,
-            WatchTransferMetadataKey.sentAt: Date().timeIntervalSince1970
-        ]
-        if action == .workoutPackage {
-            let workout = WatchPreparedWorkoutTransfer(
-                id: UUID(), title: "ATHLTH diagnostic", summary: "Decode only",
-                kind: .running, routeID: nil, runningWorkout: nil, audioCoach: nil,
-                updatedAt: Date()
-            )
-            guard let data = try? JSONEncoder().encode(workout) else { return }
-            payload[WatchTransferMetadataKey.payload] = data
-        }
-        diagnosticInProgress = true
-        diagnosticMessage = nil
-        session.sendMessage(payload,
-            replyHandler: Self.diagnosticReply(store: self, action: action),
-            errorHandler: Self.diagnosticFailure(store: self))
-    }
-
-    nonisolated private static func diagnosticReply(
-        store: AppleWatchConnectionStore, action: ATHLTHWatchDiagnosticTransport.Action
-    ) -> ([String: Any]) -> Void {
-        { [weak store] reply in
-            let ok = reply[WatchTransferMetadataKey.kind] as? String == ATHLTHWatchDiagnosticTransport.acknowledgement &&
-                reply[ATHLTHWatchDiagnosticTransport.result] as? Bool == true
-            Task { @MainActor [weak store] in
-                store?.diagnosticInProgress = false
-                store?.diagnosticMessage = ok
-                    ? (action == .workoutPackage
-                       ? ATHLTHLocalization.choose(english: "The watch confirmed that it received and decoded the test package.", norwegian: "Klokken bekreftet mottak og dekoding av testpakken.")
-                       : action == .coachPipeline
-                           ? ATHLTHLocalization.choose(english: "Audio Coach accepted the test. Confirm that you hear the selected voice on the watch.", norwegian: "Audio Coach godtok testen. Bekreft at du hører valgt stemme på klokken.")
-                           : ATHLTHLocalization.choose(english: "The watch confirmed the test command. Check for yourself that you noticed the sound or vibration.", norwegian: "Klokken bekreftet testkommandoen. Bekreft selv at lyd eller vibrasjon ble registrert."))
-                    : ATHLTHLocalization.choose(english: "The test was not confirmed. Check that the watch is up to date and not in a workout.", norwegian: "Testen ble ikke bekreftet. Kontroller at klokken er oppdatert og ikke i en økt.")
-            }
-        }
-    }
-
-    nonisolated private static func diagnosticFailure(store: AppleWatchConnectionStore) -> (Error) -> Void {
-        { [weak store] error in
-            let message = error.localizedDescription
-            Task { @MainActor [weak store] in
-                store?.diagnosticInProgress = false
-                store?.diagnosticMessage = message
-            }
         }
     }
 

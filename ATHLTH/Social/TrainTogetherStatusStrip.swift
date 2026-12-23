@@ -2164,10 +2164,6 @@ struct SharedWorkoutDetailConsent: Codable, Equatable {
 
 @MainActor
 enum SharedWorkoutDetailConsentStore {
-    private struct SessionSource: Decodable {
-        let sourceID: UUID?
-        enum CodingKeys: String, CodingKey { case sourceID = "source_id" }
-    }
     private struct SourceParameters: Encodable { let p_session_id: UUID }
 
     static func canSharePulse(sessionID: UUID, userID: UUID) async -> Bool {

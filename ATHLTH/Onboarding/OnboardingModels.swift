@@ -76,41 +76,6 @@ enum TrainingFocus: String, CaseIterable, Identifiable, Codable, Hashable {
 
     var id: String { rawValue }
 
-    // Profile editing exposes running and strength as two independent choices.
-    // The existing hybrid value remains the persisted/backend representation
-    // when both are selected, so this improvement does not require a schema
-    // migration and older clients keep understanding the value.
-    static var profileSelectionCases: [TrainingFocus] {
-        allCases.filter { $0 != .hybrid }
-    }
-
-    static func profileSelections(
-        from persistedFocus: TrainingFocus?
-    ) -> Set<TrainingFocus> {
-        guard let persistedFocus else {
-            return []
-        }
-
-        if persistedFocus == .hybrid {
-            return [.running, .strength]
-        }
-
-        return [persistedFocus]
-    }
-
-    static func persistedProfileFocus(
-        from selections: Set<TrainingFocus>
-    ) -> TrainingFocus? {
-        if selections.contains(.running) &&
-            selections.contains(.strength) {
-            return .hybrid
-        }
-
-        return profileSelectionCases.first {
-            selections.contains($0)
-        }
-    }
-
     var title: String {
         switch self {
         case .running:

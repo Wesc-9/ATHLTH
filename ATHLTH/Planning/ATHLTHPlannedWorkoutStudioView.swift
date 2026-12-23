@@ -441,7 +441,6 @@ struct ATHLTHPlannedWorkoutStudioView: View {
     private var paper: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHPlanDesign.surface }
     private var workoutGold: Color { ATHLTHTheme.premiumGold }
     private var workoutGoldInk: Color { ATHLTHTheme.planGoldInk }
-    private var groupGoldSurface: Color { ATHLTHAdvancedWorkoutPalette.groupSurface }
     private var groupGoldIcon: Color { ATHLTHTheme.planPaleGold }
 
     private var phaseIndex: ATHLTHStudioPhaseRenderRows.PhaseIndex {

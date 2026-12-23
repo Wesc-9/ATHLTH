@@ -13,31 +13,6 @@ private func recoveryText(
     )
 }
 
-private func recoveryMuscleName(
-    _ value: String
-) -> String {
-    guard ATHLTHLocalization.isNorwegian else {
-        return value
-    }
-
-    switch value {
-    case "Chest": return "Bryst"
-    case "Back": return "Rygg"
-    case "Shoulders": return "Skuldre"
-    case "Arms": return "Armer"
-    case "Core": return "Kjerne"
-    case "Glutes": return "Setemuskler"
-    case "Quads": return "Forside lår"
-    case "Hamstrings": return "Bakside lår"
-    case "Calves": return "Legger"
-    case "Lower Back": return "Nedre rygg"
-    case "Adductors": return "Innsiden av lårene"
-    case "Hip Flexors": return "Hoftebøyere"
-    case "Shins": return "Leggframside"
-    default: return value
-    }
-}
-
 struct RecoveryTrendDay: Identifiable, Equatable {
     var id: Date { date }
 
@@ -114,10 +89,6 @@ struct RecoveryTrainingLoadSummary: Equatable, Hashable, Sendable {
 
     var movementMinutes: Double {
         runningMinutes + walkingMinutes
-    }
-
-    var hasStrengthRunOrWalk: Bool {
-        strengthMinutes > 0 || runningMinutes > 0 || walkingMinutes > 0
     }
 
     var title: String {
@@ -305,12 +276,6 @@ final class RecoverySorenessStore: ObservableObject {
         !todayRatings.isEmpty
     }
 
-    var highestTodayLevel: RecoverySorenessLevel {
-        todayRatings.values.max {
-            $0.rawValue < $1.rawValue
-        } ?? .none
-    }
-
     func level(for muscleGroup: String) -> RecoverySorenessLevel {
         todayRatings[muscleGroup] ?? .none
     }
@@ -352,13 +317,6 @@ final class RecoverySorenessStore: ObservableObject {
     func setStress(_ value: Int) {
         updateTodayEntry {
             $0.stress = Self.normalizedCheckInValue(value)
-        }
-    }
-
-    func setOverallSoreness(_ value: Int) {
-        updateTodayEntry {
-            $0.overallSoreness =
-                Self.normalizedCheckInValue(value)
         }
     }
 
@@ -1337,12 +1295,6 @@ enum MuscleRecoveryEngine {
         })).sorted()
     }
 
-}
-
-struct RecoveryToolStep: Identifiable, Hashable {
-    let id = UUID()
-    let title: String
-    let seconds: Int
 }
 
 /// A true partial entry: all fields start nil, even if an earlier check-in

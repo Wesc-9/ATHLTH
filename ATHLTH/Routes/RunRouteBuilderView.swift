@@ -1662,17 +1662,6 @@ struct RunRouteBuilderView: View {
         )
     }
 
-    private var routeDeviceStatus: String {
-        switch settings.trainingDeviceProvider {
-        case .appleWatch:
-            return watchConnection.isReady ? ATHLTHLocalization.choose(english: "Route-ready", norwegian: "Klar for ruter") : ATHLTHLocalization.choose(english: "Setup required", norwegian: "Må settes opp")
-        case .garmin:
-            return "Sync planned"
-        case .none:
-            return "iPhone route"
-        }
-    }
-
 }
 
 private struct RunRouteSearchField: View {

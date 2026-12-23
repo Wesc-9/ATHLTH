@@ -471,39 +471,6 @@ struct ATHLTHProfileCompactClubsCard: View {
     }
 }
 
-enum ATHLTHProfileSharedHistory {
-    /// Time only counts where both participants had verified recordings
-    /// running simultaneously. Remote independent starts are not guessed.
-    static func overlapSeconds(sessions: [SocialWorkoutSessionRecord], participants: [SocialWorkoutParticipantRecord], owner: UUID, friend: UUID) -> TimeInterval {
-        let ids = Set(sessions.map(\.id))
-        let rows = Dictionary(grouping: participants.filter { ids.contains($0.sessionID) &&
-            ($0.state == .accepted || $0.state == .creator) }, by: \.sessionID)
-        return sessions.reduce(0) { sum, session in
-            guard let mine = rows[session.id]?.first(where: { $0.userID == owner }),
-                  let theirs = rows[session.id]?.first(where: { $0.userID == friend }),
-                  let mineStart = mine.workoutStartedAt, let mineEnd = mine.workoutFinishedAt,
-                  let theirStart = theirs.workoutStartedAt, let theirEnd = theirs.workoutFinishedAt,
-                  mineEnd >= mineStart, theirEnd >= theirStart else { return sum }
-            let seconds = min(mineEnd, theirEnd).timeIntervalSince(max(mineStart, theirStart))
-            return seconds.isFinite ? sum + max(0, seconds) : sum
-        }
-    }
-
-    static func completedTogether(sessions: [SocialWorkoutSessionRecord], participants: [SocialWorkoutParticipantRecord], owner: UUID, friend: UUID) -> [SocialWorkoutSessionRecord] {
-        guard owner != friend else { return [] }
-        let completed = participants.filter {
-            ($0.userID == owner || $0.userID == friend) &&
-            ($0.state == .accepted || $0.state == .creator) &&
-            $0.workoutFinishedAt != nil
-        }
-        let bySession = Dictionary(grouping: completed, by: \.sessionID)
-        return sessions.filter { session in
-            session.status == .completed &&
-            Set((bySession[session.id] ?? []).map(\.userID)).isSuperset(of: [owner, friend])
-        }.sorted { $0.startedAt > $1.startedAt }
-    }
-}
-
 /// Fetch fresh consent-filtered data when explicitly opening comparison.
 struct ATHLTHProfileComparisonView: View {
     @EnvironmentObject private var social: SocialStore

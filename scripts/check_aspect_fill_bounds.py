@@ -63,9 +63,6 @@ REQUIRED = {
     "ATHLTH/Goals/GoalViews.swift": (
         r"private struct GoalPreviewCard.*?\.athlthBoundedFill\(\)",
     ),
-    "ATHLTH/Challenges/ChallengeViews.swift": (
-        r"private struct ChallengeReviewCard.*?\.athlthBoundedFill\(\)",
-    ),
 }
 
 def main() -> int:

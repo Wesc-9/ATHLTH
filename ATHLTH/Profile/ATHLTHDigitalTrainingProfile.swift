@@ -28,16 +28,6 @@ enum ATHLTHDigitalTrainingProfile {
             case .balance: return tr("Variety", "Balanse")
             }
         }
-        var methodology: String {
-            switch self {
-            case .endurance: return tr("Recorded aerobic training minutes, last 28 days versus the preceding 28 days. A volume index, not measured aerobic capacity.", "Registrerte kondisjonsminutter siste 28 dager mot foregående 28 dager. Måler treningsmengde, ikke kondisjonskapasitet.")
-            case .speed: return tr("Median average running speed in comparable distance and indoor/outdoor groups; at least three runs per period in each group. Terrain and effort can differ.", "Median av gjennomsnittsfart for sammenlignbare distansegrupper og inne/ute. Minst tre løp per periode i hver gruppe. Terreng og innsats kan variere.")
-            case .strength: return tr("Median change in estimated 1RM from completed weighted sets of the same exercise name, with 1–10 reps and at least two distinct sessions per period.", "Median endring i estimert 1RM fra fullførte sett med vekt, samme øvelsesnavn og 1–10 repetisjoner. Minst to ulike økter per periode.")
-            case .recovery: return tr("Existing Daily Form assessment, combining available recovery data and daily check-in.", "Eksisterende Dagens form, med tilgjengelige restitusjonsdata og egenrapportert dagsform.")
-            case .continuity: return tr("Percentage of the last four seven-day periods with at least one recorded workout. This is a regularity indicator, not a training target.", "Andel av de siste fire sjudagersperiodene med minst én registrert økt. Dette er et mål på regelmessighet, ikke et treningsmål.")
-            case .balance: return tr("Diversity of recorded endurance, strength and other sport sessions. A higher value means more even distribution, not necessarily better training.", "Variasjon mellom registrert kondisjon, styrke og annen idrett. Høyere verdi betyr jevnere fordeling, ikke nødvendigvis bedre trening.")
-            }
-        }
     }
 
     struct Metric: Identifiable, Equatable {

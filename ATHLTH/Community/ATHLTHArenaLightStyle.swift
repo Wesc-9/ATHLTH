@@ -53,32 +53,4 @@ enum ATHLTHArenaLightStyle {
             )
     }
 
-    /// A consistent premium accent surface for Arena entry points and
-    /// competition headers. Decorations are clipped and noninteractive.
-    static func heroSurface(_ cornerRadius: CGFloat = 26) -> some View {
-        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            .fill(
-                LinearGradient(
-                    colors: [forest, action, evergreen],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            )
-            .overlay(alignment: .topTrailing) {
-                Circle()
-                    .stroke(Color.white.opacity(0.12), lineWidth: 1)
-                    .frame(width: 190, height: 190)
-                    .offset(x: 65, y: -85)
-                    .accessibilityHidden(true)
-            }
-            .overlay(alignment: .bottomTrailing) {
-                Circle()
-                    .fill(Color.white.opacity(0.045))
-                    .frame(width: 132, height: 132)
-                    .offset(x: 37, y: 49)
-                    .accessibilityHidden(true)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .shadow(color: forest.opacity(0.13), radius: 18, y: 9)
-    }
 }

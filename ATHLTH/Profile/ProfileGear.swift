@@ -718,32 +718,6 @@ final class ProfileGearStore: ObservableObject {
         )
     }
 
-    func savePreparedGearUsage(
-        for workout: SocialPublishableWorkout
-    ) async {
-        let selected: Set<UUID>
-        let preparedIsCurrent =
-            hasPreparedWorkoutGearSelection &&
-            preparedWorkoutGearAt.map {
-                abs(Date().timeIntervalSince($0)) <=
-                    Self.preparedGearMaxAge
-            } == true
-
-        if preparedIsCurrent {
-            selected = preparedWorkoutGearIDs
-        } else if workout.activity == .running,
-                  let defaultRunningShoe {
-            selected = [defaultRunningShoe.id]
-        } else {
-            selected = []
-        }
-
-        if stageGearUsage(for: workout, gearIDs: selected) {
-            clearPreparedWorkoutGear()
-            await refresh()
-        }
-    }
-
     // Completion handlers call this synchronously before any network side
     // effects. A duplicate completion cannot consume a new prepared choice
     // or replace an existing workout's gear with a default.
