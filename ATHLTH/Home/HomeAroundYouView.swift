@@ -1213,6 +1213,7 @@ struct AroundYouExploreView: View {
         .task(id: "route-repair-\(isActive)-\(session.profile.userID)-\(session.signedIn)") {
             guard isActive, session.signedIn, !session.previewModeEnabled,
                   ATHLTHNetworkAvailability.permitsNetworkAttempt else { return }
+            _ = await routeDiscovery.restoreOwnedRoutes(into: session)
             await routeDiscovery.reconcileMissingPublications(session.savedRoutes, ownerID: session.profile.userID)
         }
         .task(id: "\(isActive)-\(publicWorkoutLookupKey)") {

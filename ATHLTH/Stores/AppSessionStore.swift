@@ -729,7 +729,7 @@ final class AppSessionStore: ObservableObject {
             let healthSyncConsentKey = AccountLocalStorage.key("healthProfileSyncConsent.v1", userID: deletedID)
             defaults.removeObject(forKey: healthSyncConsentKey)
             UserDefaults.standard.removeObject(forKey: healthSyncConsentKey)
-            for name in ["arenaDrafts", "goals", "goalAccountSyncAcknowledgement", "personalTrainingProfile", "profileRecordDisplayCache", "featuredProfileRecords", "featuredProfileRecordsPending", "strengthHistory", "strengthHistoryBeforeTimedFixV1", "strengthBarDefaultMassV1", "strengthBarExerciseMassV1", "strengthActive", "phoneHistory", "phoneActive", "manualTimedActiveV1", "customQuickManualWorkoutHistory", "workoutCompletionImpacts", "coachHistoryConsent", "aiHealthDataConsent", "cloudBackupConsent", "cloudBackupConsentChangedAt", "spotifyMusicPresets"] {
+            for name in ["arenaDrafts", "goals", "goalAccountSyncAcknowledgement", "personalTrainingProfile", "profileRecordDisplayCache", "featuredProfileRecords", "featuredProfileRecordsPending", "strengthHistory", "strengthHistoryBeforeTimedFixV1", "strengthBarDefaultMassV1", "strengthBarExerciseMassV1", "strengthActive", "phoneHistory", "phoneActive", "manualTimedActiveV1", "customQuickManualWorkoutHistory", "workoutCompletionImpacts", "coachHistoryConsent", "aiHealthDataConsent", "cloudBackupConsent", "cloudBackupConsentChangedAt", "spotifyMusicPresets", "removedRouteIDs.v1"] {
                 defaults.removeObject(forKey: AccountLocalStorage.key(name, userID: deletedID))
             }
             AccountLocalStorage.write([RunningWorkoutTemplate](), name: "runningLibrary", userID: deletedID, defaults: defaults)
@@ -1312,7 +1312,51 @@ final class AppSessionStore: ObservableObject {
         savedRoutes[index] = updated
     }
 
+    /// Routes the athlete removed on this device must not come back when the
+    /// account copy is read again.
+    private static let removedRoutesName = "removedRouteIDs.v1"
+
+    private func removedRouteIDs(for userID: UUID) -> Set<UUID> {
+        AccountLocalStorage.read(
+            Set<UUID>.self, name: Self.removedRoutesName,
+            userID: userID, defaults: defaults
+        ) ?? []
+    }
+
+    /// Which of the account's own routes are missing on this device.
+    func missingOwnedRouteIDs(among accountIDs: [UUID]) -> [UUID] {
+        let known = Set(savedRoutes.flatMap {
+            [$0.id, $0.sharedSourceRouteID].compactMap { $0 }
+        }).union(removedRouteIDs(for: profile.userID))
+        return accountIDs.filter { !known.contains($0) }
+    }
+
+    /// Adds routes back after a new installation or on a second device.
+    /// Existing local routes are never replaced.
+    func restoreOwnedRoutes(_ routes: [TrainingRoute], ownerID: UUID) {
+        guard signedIn, ownerID == profile.userID,
+              !trainingStorageRequiresRecovery else { return }
+        let own = routes.filter {
+            $0.ownerID == ownerID && $0.coordinates.count >= 2
+        }
+        let missing = Set(missingOwnedRouteIDs(among: own.map(\.id)))
+        let restored = own.filter { missing.contains($0.id) }
+        guard !restored.isEmpty else { return }
+        savedRoutes = (savedRoutes + restored)
+            .sorted { $0.createdAt > $1.createdAt }
+    }
+
     func deleteSavedRoute(_ routeID: UUID) {
+        if savedRoutes.contains(where: {
+            $0.id == routeID && $0.ownerID == profile.userID &&
+                $0.sharedSourceRouteID == nil
+        }) {
+            AccountLocalStorage.write(
+                removedRouteIDs(for: profile.userID).union([routeID]),
+                name: Self.removedRoutesName,
+                userID: profile.userID, defaults: defaults
+            )
+        }
         savedRoutes.removeAll { $0.id == routeID }
 
         if var plan = activePlan {

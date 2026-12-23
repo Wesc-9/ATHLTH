@@ -479,6 +479,20 @@ final class SupabaseRouteDiscoveryService {
         }
     }
 
+    func ownedRouteIDs(ownerID: UUID) async throws -> [UUID] {
+        let rows: [ExistingPublicationID] = try await client.from("community_routes")
+            .select("id").eq("owner_id", value: ownerID)
+            .order("created_at", ascending: false).limit(500).execute().value
+        return rows.map(\.id)
+    }
+
+    func loadOwnedRoutes(ids: [UUID], ownerID: UUID) async throws -> [CommunityRouteRecord] {
+        try await client.from("community_routes")
+            .select().eq("owner_id", value: ownerID)
+            .in("id", values: ids.map { $0.uuidString.lowercased() })
+            .execute().value
+    }
+
     func remove(routeID: UUID) async throws {
         try await client
             .from("community_routes")
@@ -701,6 +715,29 @@ final class RouteDiscoveryStore: ObservableObject {
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Saved routes live on the device. Bring the account's own copies back
+    /// after a new installation or on another device.
+    /// Returns false when the account could not be read.
+    func restoreOwnedRoutes(into session: AppSessionStore) async -> Bool {
+        let ownerID = session.profile.userID
+        guard session.signedIn, !session.previewModeEnabled else { return true }
+        do {
+            let accountIDs = try await service.ownedRouteIDs(ownerID: ownerID)
+            guard session.profile.userID == ownerID else { return true }
+            let missing = session.missingOwnedRouteIDs(among: accountIDs)
+            for start in stride(from: 0, to: missing.count, by: 20) {
+                try Task.checkCancellation()
+                let batch = Array(missing[start..<min(start + 20, missing.count)])
+                let rows = try await service.loadOwnedRoutes(ids: batch, ownerID: ownerID)
+                guard session.profile.userID == ownerID else { return true }
+                session.restoreOwnedRoutes(rows.map(\.trainingRoute), ownerID: ownerID)
+            }
+            return true
+        } catch {
+            return Task.isCancelled || error is CancellationError
         }
     }
 

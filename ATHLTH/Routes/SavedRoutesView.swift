@@ -319,6 +319,9 @@ struct SavedRoutesView: View {
     @EnvironmentObject private var recents: LibraryRecentsStore
     @EnvironmentObject private var health: HealthKitManager
     @StateObject private var locationStore = HomeLocationStore()
+    @StateObject private var ownedRouteLoader = RouteDiscoveryStore()
+    @State private var loadingOwnRoutes = true
+    @State private var ownRoutesFailed = false
 
     let selectionTitle: String?
     let onSelect: ((TrainingRoute) -> Void)?
@@ -448,6 +451,17 @@ struct SavedRoutesView: View {
         guard !Task.isCancelled, session.profile.userID == account else { return }
         remoteFavorites = resolved
         remoteFavoriteMetadata = metadata
+    }
+
+    @MainActor
+    private func restoreOwnRoutes() async {
+        guard !favoritesOnly else { return }
+        let account = session.profile.userID
+        loadingOwnRoutes = true
+        let loaded = await ownedRouteLoader.restoreOwnedRoutes(into: session)
+        guard !Task.isCancelled, session.profile.userID == account else { return }
+        ownRoutesFailed = !loaded
+        loadingOwnRoutes = false
     }
 
     private func favoriteItemID(_ route: TrainingRoute) -> String {
@@ -593,6 +607,11 @@ struct SavedRoutesView: View {
                 if loadingRemoteFavorites && source.isEmpty {
                     ProgressView(tr("Loading routes…", "Henter ruter …"))
                         .frame(maxWidth: .infinity, minHeight: 120)
+                } else if source.isEmpty && !favoritesOnly && loadingOwnRoutes {
+                    ProgressView(tr("Loading routes…", "Henter ruter …"))
+                        .frame(maxWidth: .infinity, minHeight: 120)
+                } else if source.isEmpty && !favoritesOnly && ownRoutesFailed {
+                    ownRoutesErrorState
                 } else if source.isEmpty && !favoritesOnly {
                     emptyState
                 } else if routes.isEmpty {
@@ -719,6 +738,9 @@ struct SavedRoutesView: View {
         .task {
             await favorites.refresh()
             if sort == .nearest { locationStore.start() }
+        }
+        .task(id: session.profile.userID) {
+            await restoreOwnRoutes()
         }
         .task(id: session.profile.userID.uuidString + "|" + favoriteIDs.map(\.uuidString).sorted().joined(separator: ",")) {
             await refreshRemoteFavorites()
@@ -1120,6 +1142,27 @@ struct SavedRoutesView: View {
                 visibilityPreference = SavedRouteFilter.all.rawValue
                 lengthPreference = 0
                 criteria = ATHLTHRouteBrowseCriteria()
+            }
+            .font(.subheadline.weight(.semibold))
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 30)
+        .athlthPlanCard()
+    }
+
+    private var ownRoutesErrorState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "wifi.exclamationmark")
+                .font(.system(size: 28))
+                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+            Text(tr("Could not load your routes", "Kunne ikke hente rutene dine"))
+                .font(.headline)
+            Text(tr("Check your connection and try again.", "Sjekk nettforbindelsen og prøv igjen."))
+                .font(.subheadline)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .multilineTextAlignment(.center)
+            Button(tr("Try again", "Prøv igjen")) {
+                Task { await restoreOwnRoutes() }
             }
             .font(.subheadline.weight(.semibold))
         }
