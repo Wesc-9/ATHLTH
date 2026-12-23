@@ -70,6 +70,20 @@ enum ATHLTHWorkoutRecordingArbiter {
             watchConnection?.workoutLaunchInProgress == true
     }
 
+    /// Restoring a backup replaces the workout journals, so nothing may be
+    /// recording or about to start on any device.
+    static var allowsTrainingRestore: Bool {
+        pendingLaunchID == nil &&
+            !ATHLTHManualTimedCapture.hasActiveCapture &&
+            !ATHLTHStructuredCaptureAdmission.hasActiveCapture &&
+            TrainingBackupRestoreSafetyPolicy.allowsRestore(
+                phoneActive: phone?.active != nil,
+                strengthActive: strength?.activeWorkout != nil,
+                mirroredWatchActive: mirroredRecordingActive,
+                watchReportedActive: unmirroredWatchRecordingActive
+            )
+    }
+
     private static var mirroredRecordingActive: Bool {
         ATHLTHWatchWorkoutRuntime.isMirroredWorkoutActive ||
             mirror?.hasActiveMirroredWorkout == true

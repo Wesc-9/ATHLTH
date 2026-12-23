@@ -124,12 +124,19 @@ struct TrainingBackupRow: Codable, Identifiable {
     var id: UUID { device_id }
 }
 
+/// The list never needs the training data itself, which can be many megabytes.
+struct TrainingBackupSummary: Decodable, Identifiable, Equatable {
+    let device_id: UUID
+    let updated_at: Date
+    var id: UUID { device_id }
+}
+
 @MainActor
 final class TrainingBackupStore: ObservableObject {
     @Published private(set) var status = ATHLTHLocalization.choose(english: "Cloud backup is off until you choose to enable it.", norwegian: "Sikkerhetskopiering er av til du slår den på.")
     @Published private(set) var enabled = false
     @Published private(set) var isBusy = false
-    @Published private(set) var available: [TrainingBackupRow] = []
+    @Published private(set) var available: [TrainingBackupSummary] = []
     private var lastPayload: TrainingBackupPayload?
     private var accountID: UUID?
     private var changes = TrainingBackupChangeTracker()
@@ -138,7 +145,7 @@ final class TrainingBackupStore: ObservableObject {
         set { changes.isDirty = newValue }
     }
     private var scheduledBackupTask: Task<Void, Never>?
-    private var lastSuccessfulBackupAt: Date?
+    @Published private(set) var lastSuccessfulBackupAt: Date?
     private let automaticBackupDelay: Duration = .seconds(20)
     private let client = SupabaseEnvironment.client
     let deviceID: UUID
@@ -370,7 +377,7 @@ final class TrainingBackupStore: ObservableObject {
                 userID: userID
             )
             status =
-                "Backed up \(completedAt.formatted(date: .abbreviated, time: .shortened))."
+                ATHLTHLocalization.choose(english: "Backed up.", norwegian: "Sikkerhetskopiert.")
         } catch {
             if accountID == userID {
                 status =
@@ -405,7 +412,7 @@ final class TrainingBackupStore: ObservableObject {
         defer { isBusy = false }
         do {
             try checkAccount(userID)
-            let rows: [TrainingBackupRow] = try await client.from("account_training_backups").select().eq("user_id", value: userID).order("updated_at", ascending: false).limit(20).execute().value
+            let rows: [TrainingBackupSummary] = try await client.from("account_training_backups").select("device_id,updated_at").eq("user_id", value: userID).order("updated_at", ascending: false).limit(20).execute().value
             try checkAccount(userID)
             available = rows
             if rows.isEmpty { status = ATHLTHLocalization.choose(english: "No cloud backups yet. Use Back up now to create one.", norwegian: "Ingen sikkerhetskopier ennå. Trykk Sikkerhetskopier nå for å lage en.") }
@@ -413,7 +420,7 @@ final class TrainingBackupStore: ObservableObject {
     }
 
     func restore(
-        _ row: TrainingBackupRow,
+        _ backup: TrainingBackupSummary,
         userID: UUID,
         canApply: @MainActor () -> Bool
     ) async -> Bool {
@@ -422,7 +429,10 @@ final class TrainingBackupStore: ObservableObject {
         defer { isBusy = false }
         do {
             try checkAccount(userID)
-            guard row.user_id == userID else { throw BackupError.invalidBackup }
+            let rows: [TrainingBackupRow] = try await client.from("account_training_backups").select()
+                .eq("user_id", value: userID).eq("device_id", value: backup.device_id).limit(1).execute().value
+            try checkAccount(userID)
+            guard let row = rows.first, row.user_id == userID else { throw BackupError.invalidBackup }
             let revision = changes.revision
             let incoming = row.payload
             let recovery = try await Task.detached(priority: .utility) {

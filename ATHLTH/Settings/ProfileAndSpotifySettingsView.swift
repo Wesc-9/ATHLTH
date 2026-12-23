@@ -4132,6 +4132,15 @@ struct ATHLTHAccountSecurityView: View {
                         .buttonStyle(.plain)
                         SettingsDivider()
                         NavigationLink {
+                            ATHLTHCloudBackupView()
+                        } label: {
+                            accountLinkRow(icon: "externaldrive.badge.icloud", title: tr("Cloud backup", "Sikkerhetskopiering"),
+                                           subtitle: tr("Back up and restore training data", "Sikkerhetskopier og gjenopprett treningsdata"))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("athlth-settings-cloud-backup")
+                        SettingsDivider()
+                        NavigationLink {
                             ATHLTHDataExportView()
                         } label: {
                             accountLinkRow(icon: "square.and.arrow.up", title: tr("Export ATHLTH data", "Eksporter ATHLTH-data"),
