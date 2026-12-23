@@ -165,8 +165,6 @@ struct ATHLTHSideMenuView: View {
                 )
                 .padding(.horizontal, 11)
                 .padding(.bottom, 8)
-                // Suggestions float above the rows instead of pushing them.
-                .zIndex(1)
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 4) {
@@ -203,7 +201,9 @@ struct ATHLTHSideMenuView: View {
                     for: geometry.size.width,
                     accessibilitySize: dynamicTypeSize.isAccessibilitySize
                 ),
-                height: geometry.size.height
+                height: geometry.size.height,
+                // The logo and search field stay put when results appear.
+                alignment: .top
             )
             .background(menuSurface.ignoresSafeArea(edges: .vertical))
             .shadow(color: .black.opacity(0.09), radius: 18, x: 5, y: 0)
@@ -227,7 +227,7 @@ struct ATHLTHSideMenuView: View {
             .accessibilityIdentifier("athlth-side-menu-drawer")
         }
         // Includes the keyboard: the drawer keeps its full height while typing,
-        // so the logo, search field and rows never move.
+        // so the logo and search field never move.
         .ignoresSafeArea(.all, edges: .vertical)
     }
 

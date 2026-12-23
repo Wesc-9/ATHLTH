@@ -469,15 +469,16 @@ struct ATHLTHGlobalSearchView: View {
     }
 
     private var quickSearch: some View {
-        premiumSearchField
-            // A floating list: typing never changes the layout of the drawer.
-            .overlay(alignment: .bottom) {
-                if !cleanQuery.isEmpty {
-                    quickSuggestions
-                        .alignmentGuide(.bottom) { $0[.top] - 6 }
-                }
+        // Results are ordinary rows in the drawer, directly below the field.
+        // The field keeps its place; only the menu rows below make room.
+        VStack(alignment: .leading, spacing: 4) {
+            premiumSearchField
+            if !cleanQuery.isEmpty {
+                quickSuggestions
+                Divider().padding(.horizontal, 7)
             }
-            .foregroundStyle(ATHLTHTheme.mutedText)
+        }
+        .foregroundStyle(ATHLTHTheme.mutedText)
     }
 
     private var quickSuggestions: some View {
@@ -486,7 +487,8 @@ struct ATHLTHGlobalSearchView: View {
                 if normalizedQuery.count < 2 {
                     Text(tr("At least two characters", "Minst to tegn"))
                         .font(.caption)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, 8)
+                        .frame(minHeight: 44)
                 } else {
                     let hits = quickHits
                     ForEach(hits) { hit in
@@ -511,32 +513,33 @@ struct ATHLTHGlobalSearchView: View {
                                 Spacer(minLength: 0)
                                 Image(systemName: "chevron.right").font(.caption2).accessibilityHidden(true)
                             }
-                            .padding(.horizontal, 4)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .padding(.horizontal, 8)
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                             .contentShape(Rectangle())
                         }.buttonStyle(.plain).foregroundStyle(searchGraphite)
                     }
                     if isSearchingRemote { ProgressView().controlSize(.small).frame(maxWidth: .infinity) }
-                    else if hits.isEmpty { Text(tr("No people or clubs found", "Ingen brukere eller klubber funnet")).font(.caption) }
+                    else if hits.isEmpty { Text(tr("No people or clubs found", "Ingen brukere eller klubber funnet")).font(.caption).padding(.horizontal, 8).padding(.vertical, 6) }
                     Button(action: expandSearch) {
-                        Label(tr("Full search", "Utvidet søk"), systemImage: "arrow.up.right")
-                            .font(.caption.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        HStack(spacing: 8) {
+                            // Same icon column as the results above.
+                            Image(systemName: "arrow.up.right").frame(width: 32).accessibilityHidden(true)
+                            Text(tr("Full search", "Utvidet søk"))
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 8)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                     }.buttonStyle(.plain).foregroundStyle(ATHLTHTheme.accentDeep)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { suggestionsHeight = $0 }
         }
-        .frame(height: min(max(suggestionsHeight, 44), 190))
+        // Ends above the keyboard also on small phones; longer lists scroll.
+        .frame(height: min(max(suggestionsHeight, 44), 210))
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
-        .background(ATHLTHTheme.card, in: RoundedRectangle(cornerRadius: 16))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(ATHLTHSidebarPalette.gold.opacity(0.18), lineWidth: 1) }
-        .shadow(color: .black.opacity(0.10), radius: 14, y: 6)
     }
 
     @ViewBuilder
