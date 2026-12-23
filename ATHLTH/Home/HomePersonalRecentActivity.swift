@@ -5366,6 +5366,7 @@ struct HomeFollowingWorkoutDetailView: View {
     @State private var healthDistance = false
     @State private var publishedRoute: [CLLocationCoordinate2D] = []
     @State private var privateRoute: [CLLocationCoordinate2D] = []
+    @State private var privateShareRoute: ATHLTHShareRoute?
     @State private var loadingPrivate = false
 
     private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
@@ -5423,7 +5424,7 @@ struct HomeFollowingWorkoutDetailView: View {
         if let privateWorkout {
             return .init(workout: privateWorkout, averageHeartRate: averagePulse,
                 completedSets: strengthProjection?.rows.reduce(0) { $0 + $1.sets },
-                route: routeCoordinates, elevationGain: elevation.count >= 5 ? zip(elevation, elevation.dropFirst()).reduce(0.0) { $0 + max(0, $1.1.altitudeMeters - $1.0.altitudeMeters) } : nil,
+                route: routeCoordinates, shareRoute: privateRoute.count >= 2 ? privateShareRoute : nil, elevationGain: elevation.count >= 5 ? zip(elevation, elevation.dropFirst()).reduce(0.0) { $0 + max(0, $1.1.altitudeMeters - $1.0.altitudeMeters) } : nil,
                 bestKilometer: splits.map(\.durationSeconds).min(), partners: social.acceptedTrainingPartnerNames(for: workoutID), maximumHeartRate: maximumPulse)
         }
         var metrics: [ATHLTHWorkoutSharePayload.Field: String] = [:]
@@ -5625,7 +5626,7 @@ struct HomeFollowingWorkoutDetailView: View {
         }
         ownWorkout = nil; loadedOwner = nil; loadedWorkoutID = nil
         pulseProjection = .init(samples: [], maximumBPM: nil)
-        strengthProjection = nil; privateRoute = []; splits = []; elevation = []; healthDistance = false
+        strengthProjection = nil; privateRoute = []; privateShareRoute = nil; splits = []; elevation = []; healthDistance = false
         guard let owner, let id = workoutID else { loadingPrivate = false; return }
         loadingPrivate = true
         defer { if self.owner == owner { loadingPrivate = false } }
@@ -5664,6 +5665,7 @@ struct HomeFollowingWorkoutDetailView: View {
                 ($0.horizontalAccuracy < 0 || $0.horizontalAccuracy <= 65) }
                 .sorted { $0.timestamp < $1.timestamp }
             privateRoute = WorkoutRouteSharing.preview(valid, hideStartAndEnd: false).map(\.coordinate)
+            privateShareRoute = privateRoute.count >= 2 ? ATHLTHShareRoute(valid) : nil
             if foot {
                 elevation = ATHLTHRunningResultInsights.elevationProfile(from: valid)
                 splits = ATHLTHRunningResultInsights.kilometerSplits(from: valid, reportedDistanceMeters: local.distanceMeters)

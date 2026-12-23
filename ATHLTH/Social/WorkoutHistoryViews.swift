@@ -291,6 +291,7 @@ struct WorkoutHistoryDetailView: View {
     @State private var activity: SocialActivityRecord?
     @State private var healthDetail = WorkoutDetail()
     @State private var summaryRoute: [CLLocationCoordinate2D] = []
+    @State private var shareRoute: ATHLTHShareRoute?
     @State private var healthDetailLoaded = false
     @State private var replayContext: WorkoutAIInsightContext?
     @State private var recordsExpanded = false
@@ -469,7 +470,7 @@ struct WorkoutHistoryDetailView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 ATHLTHWorkoutShareButton(payload: .init(workout: workout,
                     averageHeartRate: healthDetail.averageHeartRate, completedSets: expandedStrengthLog?.totalCompletedSets,
-                    route: summaryRoute, bestKilometer: kilometerSplits.map(\.durationSeconds).min(),
+                    route: summaryRoute, shareRoute: shareRoute, bestKilometer: kilometerSplits.map(\.durationSeconds).min(),
                     partners: social.acceptedTrainingPartnerNames(for: workout.id), maximumHeartRate: healthDetail.maxHeartRate))
             }
         }
@@ -494,6 +495,7 @@ struct WorkoutHistoryDetailView: View {
             guard !Task.isCancelled else { return }
             healthDetail = detail
             summaryRoute = workout.isIndoor == true ? [] : WorkoutRouteSharing.preview(detail.route, hideStartAndEnd: false).map(\.coordinate)
+            shareRoute = workout.isIndoor == true ? nil : ATHLTHShareRoute(detail.route)
             healthDetailLoaded = true
             if workout.activity == .strength, let log = strengthWorkoutStore.workoutHistory.first(where: { $0.isFinished && ($0.id == workout.id || $0.healthMetrics.healthKitWorkoutUUID == workout.id) }) {
                 expandedStrengthLog = log
@@ -1340,6 +1342,7 @@ struct PostWorkoutReviewView: View {
     @State private var replayContext: WorkoutAIInsightContext?
     @State private var completionWaitingSeconds: TimeInterval?
     @State private var completionRoute: [CLLocation] = []
+    @State private var completionShareRoute: ATHLTHShareRoute?
     @State private var completionHealthDistanceSplits: [ATHLTHRunningResultInsights.KilometerSplit] = []
     @State private var completionMeasuredPulse: [ATHLTHRunningHeartRatePoint] = []
     @State private var isAdvancedReview = false
@@ -1360,7 +1363,7 @@ struct PostWorkoutReviewView: View {
                         workout: reviewName.map { workout.renamed($0) } ?? workout,
                         averageHeartRate: replayContext?.averageHeartRateBPM,
                         completedSets: completedStrengthLog?.totalCompletedSets,
-                        route: completionRoute.map(\.coordinate), elevationGain: replayContext?.elevationGainMeters,
+                        shareRoute: completionShareRoute, elevationGain: replayContext?.elevationGainMeters,
                         bestKilometer: completionHealthDistanceSplits.map(\.durationSeconds).min(),
                         partners: social.acceptedTrainingPartnerNames(for: workout.id)),
                         prominent: true)
@@ -4724,6 +4727,7 @@ struct PostWorkoutReviewView: View {
                 workout.activity == .walking
         else {
             completionRoute = []
+            completionShareRoute = nil
             completionWaitingSeconds = nil
             return
         }
@@ -4744,6 +4748,7 @@ struct PostWorkoutReviewView: View {
         completionRoute = locations
             .filter { $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy <= 65 }
             .sorted { $0.timestamp < $1.timestamp }
+        completionShareRoute = ATHLTHShareRoute(completionRoute)
 
         completionWaitingSeconds = workout.isIndoor == true
             ? nil

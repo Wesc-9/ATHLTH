@@ -17,7 +17,7 @@ struct ATHLTHRunningResultShareSheet: View {
         ATHLTHWorkoutShareComposer(payload: .init(
             workout: workout,
             averageHeartRate: averageHeartRateBPM,
-            route: rawRoute.map(\.coordinate),
+            shareRoute: ATHLTHShareRoute(rawRoute),
             elevationGain: elevationGainMeters,
             bestKilometer: ATHLTHRunningResultInsights.bestKilometer(highlights)?.durationSeconds,
             phase: intervalPerformance.map { $0.title + " · " + String($0.workSteps.count) + " " + ATHLTHLocalization.choose(english: "efforts", norwegian: "drag") },

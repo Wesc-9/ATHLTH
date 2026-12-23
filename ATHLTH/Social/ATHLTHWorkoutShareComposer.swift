@@ -2,7 +2,6 @@ import SwiftUI
 import CoreLocation
 import UIKit
 import PhotosUI
-import ImageIO
 
 /// A read-only, deliberately small export model. Never include GPS coordinates,
 /// account identifiers, health samples or private descriptions in a story.
@@ -40,6 +39,9 @@ struct ATHLTHWorkoutSharePayload: Equatable {
     let artwork: String
     let metrics: [Field: String]
     let muscleGroups: [String]
+    /// Positions are used on the phone to draw the image. They are never
+    /// written to the image, the message or its metadata.
+    let route: ATHLTHShareRoute
     // Relative path only: no coordinates or location names are exported.
     let routeTrace: [CGPoint]
     let fullRouteTrace: [CGPoint]
@@ -70,17 +72,19 @@ struct ATHLTHWorkoutSharePayload: Equatable {
         self.artwork = artwork
         self.metrics = metrics.filter { !$0.key.isOptionalHealthData }
         muscleGroups = []
-        routeTrace = Self.trace(publishedRoute)
+        route = ATHLTHShareRoute(published: publishedRoute)
+        routeTrace = Self.trace(route.safe)
         fullRouteTrace = []
     }
 
     init(workout: SocialPublishableWorkout, averageHeartRate: Double? = nil, completedSets: Int? = nil,
-         route: [CLLocationCoordinate2D] = [], elevationGain: Double? = nil,
+         route: [CLLocationCoordinate2D] = [], shareRoute: ATHLTHShareRoute? = nil, elevationGain: Double? = nil,
          bestKilometer: Double? = nil, phase: String? = nil, partners: [String] = [], maximumHeartRate: Double? = nil) {
         workoutID = workout.id
-        let safe = workout.isIndoor == true ? [] : WorkoutRouteSharing.preview(route.filter(CLLocationCoordinate2DIsValid).map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) }, hideStartAndEnd: true).map(\.coordinate)
-        routeTrace = Self.trace(safe)
-        fullRouteTrace = workout.isIndoor == true ? [] : Self.trace(route)
+        self.route = workout.isIndoor == true ? ATHLTHShareRoute([])
+            : shareRoute ?? ATHLTHShareRoute(route.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) })
+        routeTrace = Self.trace(self.route.safe)
+        fullRouteTrace = Self.trace(self.route.full)
         muscleGroups = workout.activity == .strength && !workout.isSports ? (workout.strengthMuscleGroups ?? []) : []
         let tr = ATHLTHLocalization.choose
         if workout.isSports {
@@ -143,14 +147,14 @@ struct ATHLTHWorkoutSharePayload: Equatable {
         metrics = values
     }
 
-    private static func trace(_ coordinates: [CLLocationCoordinate2D]) -> [CGPoint] {
-        let valid = coordinates.filter(CLLocationCoordinate2DIsValid)
-        guard valid.count >= 2 else { return [] }
-        let step = max(1, Int(ceil(Double(valid.count) / 299)))
-        var bounded = stride(from: 0, to: valid.count, by: step).map { valid[$0] }
-        if let last = valid.last { bounded.append(last) }
-        return ATHLTHOfflineLiveRouteProjection.project(planned: [], recorded: bounded,
-            position: nil, size: CGSize(width: 290, height: 82), follow: false).recorded
+    private static func trace(_ points: [ATHLTHShareRoutePoint]) -> [CGPoint] {
+        guard points.count >= 2 else { return [] }
+        return ATHLTHOfflineLiveRouteProjection.project(planned: [], recorded: points.map(\.coordinate),
+            position: nil, size: ATHLTHShareRouteStyle.line.size, follow: false).recorded
+    }
+
+    func points(full: Bool) -> [ATHLTHShareRoutePoint] {
+        full && route.full.count >= 2 ? route.full : route.safe
     }
 }
 
@@ -220,18 +224,19 @@ enum ATHLTHWorkoutShareInk: String, CaseIterable, Identifiable {
         switch background {
         case .ivory: return self == .midnight
         case .midnight: return self == .light
-        case .transparent, .photo: return true
+        case .transparent, .photo, .map: return true
         }
     }
 }
 
 enum ATHLTHWorkoutShareBackground: String, CaseIterable, Identifiable {
-    case transparent, photo, midnight, ivory
+    case transparent, photo, map, midnight, ivory
     var id: String { rawValue }
     var title: String {
         switch self {
         case .transparent: return ATHLTHLocalization.choose(english: "Transparent", norwegian: "Gjennomsiktig")
         case .photo: return ATHLTHLocalization.choose(english: "Your photo", norwegian: "Eget bilde")
+        case .map: return ATHLTHLocalization.choose(english: "Map", norwegian: "Kart")
         case .midnight: return "Midnight"
         case .ivory: return ATHLTHLocalization.choose(english: "Ivory", norwegian: "Krem")
         }
@@ -352,26 +357,32 @@ private struct ATHLTHWorkoutShareStatistics: View, Equatable {
     let fields: [ATHLTHWorkoutSharePayload.Field]
     let contextFields: [ATHLTHWorkoutSharePayload.Field]
     let ink: ATHLTHWorkoutShareInk
-    let route: [CGPoint]
+    let route: [ATHLTHShareRoutePoint]
+    let routeStyle: ATHLTHShareRouteStyle
+    let map: UIImage?
     let muscleImage: UIImage?
     let shadowed: Bool
 
     static let columns = 3
 
-    static func height(fieldCount: Int, muscle: Bool, route: Bool, contextCount: Int) -> CGFloat {
+    static func height(fieldCount: Int, muscle: Bool, route: CGFloat, contextCount: Int) -> CGFloat {
         let rows = (max(0, fieldCount - 1) + columns - 1) / columns
         return 60 + (fieldCount > 0 ? 80 : 0) + CGFloat(rows) * 54 + (muscle ? 94 : 0) +
-            (route ? 90 : 0) + CGFloat(contextCount) * 42
+            (route > 0 ? route + 8 : 0) + CGFloat(contextCount) * 42
     }
 
     var height: CGFloat {
         Self.height(fieldCount: fields.count, muscle: muscleImage != nil,
-                    route: route.count >= 2, contextCount: contextFields.count)
+                    route: showsRoute ? routeStyle.size.height : 0, contextCount: contextFields.count)
     }
+
+    private var showsRoute: Bool { routeStyle != .none && route.count >= 2 }
+    private var showsPace: Bool { showsRoute && [.pace, .relief].contains(routeStyle) && route.contains { $0.effort != nil } }
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.payload == rhs.payload && lhs.fields == rhs.fields && lhs.contextFields == rhs.contextFields &&
-            lhs.ink == rhs.ink && lhs.route == rhs.route && lhs.muscleImage === rhs.muscleImage &&
+            lhs.ink == rhs.ink && lhs.route == rhs.route && lhs.routeStyle == rhs.routeStyle &&
+            lhs.map === rhs.map && lhs.muscleImage === rhs.muscleImage &&
             lhs.shadowed == rhs.shadowed
     }
 
@@ -379,17 +390,21 @@ private struct ATHLTHWorkoutShareStatistics: View, Equatable {
         let rest = Array(fields.dropFirst())
         VStack(alignment: .leading, spacing: 8) {
             ATHLTHShareOfficialBrand(ink: ink.color).frame(height: 36, alignment: .leading)
-            Text(payload.title.uppercased())
-                .font(.system(size: 12, weight: .semibold)).tracking(2)
-                .lineLimit(1).minimumScaleFactor(0.65)
-                .frame(height: 16, alignment: .leading)
-            if route.count >= 2 {
-                Path { path in
-                    path.addLines(route)
+            HStack(spacing: 6) {
+                Text(payload.title.uppercased())
+                    .font(.system(size: 12, weight: .semibold)).tracking(2)
+                    .lineLimit(1).minimumScaleFactor(0.65)
+                Spacer(minLength: 4)
+                if showsPace {
+                    Text(ATHLTHLocalization.choose(english: "Easy", norwegian: "Rolig"))
+                    Capsule().fill(ATHLTHShareEffortColor.gradient).frame(width: 46, height: 4)
+                    Text(ATHLTHLocalization.choose(english: "Fast", norwegian: "Rask"))
                 }
-                .stroke(ink.color, style: StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round))
-                .frame(width: 290, height: 82)
-                .accessibilityHidden(true)
+            }
+            .font(.system(size: 9, weight: .semibold))
+            .frame(height: 16)
+            if showsRoute {
+                ATHLTHShareRouteArt(points: route, style: routeStyle, ink: ink, map: map).equatable()
             }
             if let lead = fields.first {
                 VStack(alignment: .leading, spacing: 0) {
@@ -446,10 +461,13 @@ private struct ATHLTHWorkoutShareBackdrop: View, Equatable {
     let background: ATHLTHWorkoutShareBackground
     let ink: ATHLTHWorkoutShareInk
     let photo: UIImage?
+    let map: UIImage?
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.background == rhs.background && lhs.ink == rhs.ink && lhs.photo === rhs.photo
+        lhs.background == rhs.background && lhs.ink == rhs.ink && lhs.photo === rhs.photo && lhs.map === rhs.map
     }
+
+    private var tone: Color { ink == .light ? .black : .white }
 
     var body: some View {
         switch background {
@@ -457,12 +475,23 @@ private struct ATHLTHWorkoutShareBackdrop: View, Equatable {
             Color.clear
         case .midnight, .ivory:
             background.gradient
+        case .map:
+            ZStack {
+                ATHLTHWorkoutShareBackground.midnight.gradient
+                if let map {
+                    Image(uiImage: map).resizable().scaledToFill()
+                    // Clear over the route, so the map keeps its own colors.
+                    LinearGradient(stops: [.init(color: tone.opacity(0.10), location: 0), .init(color: tone.opacity(0), location: 0.12),
+                                           .init(color: tone.opacity(0), location: 0.48), .init(color: tone.opacity(0.66), location: 0.74),
+                                           .init(color: tone.opacity(0.80), location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+            }
         case .photo:
             ZStack {
                 ATHLTHWorkoutShareBackground.midnight.color
                 if let photo { Image(uiImage: photo).resizable().scaledToFill() }
                 // Keeps the text readable without a box around it.
-                let tone: Color = ink == .light ? .black : .white
                 LinearGradient(colors: [tone.opacity(0.30), tone.opacity(0.12), tone.opacity(0.48)],
                                startPoint: .top, endPoint: .bottom)
             }
@@ -479,8 +508,10 @@ private struct ATHLTHWorkoutShareCanvas: View {
     var placement = ATHLTHWorkoutSharePlacement()
     var muscleImage: UIImage? = nil
     var background: ATHLTHWorkoutShareBackground = .transparent
-    var includeRoute = true
+    var routeStyle: ATHLTHShareRouteStyle = .line
     var showFullRoute = false
+    /// The card in the text, or the whole background.
+    var map: UIImage? = nil
 
     var statistics: ATHLTHWorkoutShareStatistics {
         let available = selected.filter { payload.metrics[$0] != nil }
@@ -489,9 +520,12 @@ private struct ATHLTHWorkoutShareCanvas: View {
             fields: ATHLTHWorkoutSharePayload.ordered(available),
             contextFields: ATHLTHWorkoutSharePayload.Field.allCases.filter { $0.isContext && available.contains($0) },
             ink: ink.isReadable(on: background) ? ink : (ink == .light ? .midnight : .light),
-            route: includeRoute ? (showFullRoute && !payload.fullRouteTrace.isEmpty ? payload.fullRouteTrace : payload.routeTrace) : [],
+            // The map background already has the route on it.
+            route: background == .map || routeStyle == .none ? [] : payload.points(full: showFullRoute),
+            routeStyle: background == .map ? .none : routeStyle,
+            map: routeStyle == .map && background != .map ? map : nil,
             muscleImage: muscleImage,
-            shadowed: background == .photo
+            shadowed: background == .photo || background == .map
         )
     }
 
@@ -501,7 +535,8 @@ private struct ATHLTHWorkoutShareCanvas: View {
         let content = statistics.height + 16
         ZStack {
             if format != .sticker {
-                ATHLTHWorkoutShareBackdrop(background: background, ink: statistics.ink, photo: photo)
+                ATHLTHWorkoutShareBackdrop(background: background, ink: statistics.ink, photo: photo,
+                                          map: background == .map ? map : nil)
                     .equatable()
                     .frame(width: 360, height: height)
                     .clipped()
@@ -568,11 +603,12 @@ enum ATHLTHWorkoutShareRenderer {
                       photo: UIImage? = nil, placement: ATHLTHWorkoutSharePlacement = .init(),
                       muscleImage: UIImage? = nil,
                       background: ATHLTHWorkoutShareBackground = .transparent,
-                      includeRoute: Bool = true, showFullRoute: Bool = false) -> UIImage? {
+                      routeStyle: ATHLTHShareRouteStyle = .line, showFullRoute: Bool = false,
+                      map: UIImage? = nil) -> UIImage? {
         let renderer = ImageRenderer(content:
             ATHLTHWorkoutShareCanvas(payload: payload, selected: selected, format: format, ink: ink, photo: photo,
                 placement: placement, muscleImage: muscleImage, background: background,
-                includeRoute: includeRoute, showFullRoute: showFullRoute)
+                routeStyle: routeStyle, showFullRoute: showFullRoute, map: map)
                 .environment(\.dynamicTypeSize, .large)
                 .environment(\.colorScheme, .light))
         renderer.scale = format.scale
@@ -736,35 +772,70 @@ struct ATHLTHWorkoutShareComposer: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var session: AppSessionStore
 
-    /// The full photo is only needed in the finished image.
-    private struct Photo: Sendable {
-        let full: UIImage
-        let preview: UIImage
+    private enum Panel: String, CaseIterable, Identifiable {
+        case background, route, text
+        var id: String { rawValue }
     }
 
+    @State private var panel: Panel = .background
     @State private var ink: ATHLTHWorkoutShareInk = .light
     @State private var background: ATHLTHWorkoutShareBackground = .transparent
+    @State private var routeStyle: ATHLTHShareRouteStyle = .line
     @State private var selected: Set<ATHLTHWorkoutSharePayload.Field> = []
     @State private var initialized = false
     @State private var showingPhotoPicker = false
     @State private var photoSelection: PhotosPickerItem?
-    @State private var photo: Photo?
+    @State private var photo: ATHLTHSharePhoto?
     @State private var photoLoading = false
+    @State private var maps: [String: UIImage] = [:]
     @State private var muscleImage: UIImage?
-    @State private var includeRoute = true
     @State private var showFullRoute = false
     @State private var placement = Self.startPlacement
     @State private var exported: ATHLTHWorkoutShareImage?
     @State private var notice: String?
-    /// "other" or a platform, while its image is being made.
     @State private var working: String?
     @AppStorage("athlth.share.ink") private var savedInk = ATHLTHWorkoutShareInk.light.rawValue
+    @AppStorage("athlth.share.routeStyle") private var savedRouteStyle = ATHLTHShareRouteStyle.line.rawValue
+    @AppStorage("athlth.share.satellite") private var satellite = false
 
     private static let startPlacement = ATHLTHWorkoutSharePlacement(x: 0.5, y: 0.78, scale: 0.94)
+    private static let mapPlacement = ATHLTHWorkoutSharePlacement(x: 0.5, y: 1, scale: 0.94)
     private static let maximumFields = 8
 
     private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
-    private var busy: Bool { working != nil || photoLoading || exported != nil || !initialized }
+    private var busy: Bool { working != nil || photoLoading || mapLoading || exported != nil || !initialized }
+
+    private var routePoints: [ATHLTHShareRoutePoint] { payload.points(full: showFullRoute) }
+    private var hasRoute: Bool { payload.route.safe.count >= 2 || payload.route.full.count >= 2 }
+    private var home: ATHLTHWorkoutSharePlacement { background == .map ? Self.mapPlacement : Self.startPlacement }
+
+    // MARK: Map
+
+    private var mapKind: ATHLTHShareMapRenderer.Kind? {
+        guard routePoints.count >= 2 else { return nil }
+        if background == .map { return .story }
+        return routeStyle == .map ? .card : nil
+    }
+    private var mapKey: String? {
+        mapKind.map { $0.rawValue + (satellite ? "-satellite" : "-standard") + (showFullRoute ? "-full" : "-safe") }
+    }
+    private var map: UIImage? { mapKey.flatMap { maps[$0] } }
+    private var mapLoading: Bool { mapKey != nil && map == nil }
+
+    @MainActor private func loadMap() async {
+        guard let key = mapKey, let kind = mapKind, maps[key] == nil else { return }
+        let image = await ATHLTHShareMapRenderer.image(points: routePoints, kind: kind, satellite: satellite,
+            showsEnds: showFullRoute && payload.route.full.count >= 2)
+        guard !Task.isCancelled, mapKey == key else { return }
+        if let image {
+            maps[key] = image
+        } else {
+            // Without a map the page must still be usable.
+            if background == .map { choose(.transparent) } else { routeStyle = .line }
+            notice = tr("Could not load the map. Check your connection and try again.",
+                        "Kunne ikke hente kartet. Sjekk nettet og prøv igjen.")
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -792,176 +863,123 @@ struct ATHLTHWorkoutShareComposer: View {
             .frame(maxWidth: 540)
             .frame(maxWidth: .infinity)
             .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
-            .safeAreaInset(edge: .bottom, spacing: 0) { destinations }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                ATHLTHShareDestinationBar(working: working, disabled: busy,
+                                          onPlatform: shareDirectly, onMore: shareElsewhere)
+            }
             .navigationTitle(tr("Share workout", "Del økt"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Done", "Ferdig")) { dismiss() } } }
-            .onAppear {
-                guard !initialized else { return }
-                selected = payload.defaultFields
-                ink = ATHLTHWorkoutShareInk(rawValue: savedInk) ?? .light
-                initialized = true
-            }
+            .onAppear(perform: initialize)
             .photosPicker(isPresented: $showingPhotoPicker, selection: $photoSelection, matching: .images)
             .task(id: photoSelection) { await loadPhoto() }
+            .task(id: mapKey) { await loadMap() }
+            .sensoryFeedback(.selection, trigger: [background.rawValue, routeStyle.rawValue, ink.rawValue, panel.rawValue]) { _, _ in initialized }
             .sheet(item: $exported) { export in
                 ATHLTHWorkoutPNGActivitySheet(image: export.image)
             }
             .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
                 Button("OK", role: .cancel) { notice = nil }
             }
-            .onChange(of: session.profile.userID) { _, _ in exported = nil; photo = nil; dismiss() }
-            .onChange(of: session.signedIn) { _, signedIn in
-                if !signedIn { exported = nil; photo = nil; dismiss() }
-            }
+            .onChange(of: session.profile.userID) { _, _ in clearAndClose() }
+            .onChange(of: session.signedIn) { _, signedIn in if !signedIn { clearAndClose() } }
         }
         .presentationDetents([.large])
         // Dragging the text down must not close the page.
         .interactiveDismissDisabled()
     }
 
+    private func initialize() {
+        guard !initialized else { return }
+        selected = payload.defaultFields
+        ink = ATHLTHWorkoutShareInk(rawValue: savedInk) ?? .light
+        let available = ATHLTHShareRouteStyle.available(for: routePoints)
+        let saved = ATHLTHShareRouteStyle(rawValue: savedRouteStyle) ?? .line
+        routeStyle = available.contains(saved) ? saved : .line
+        initialized = true
+    }
+
+    private func clearAndClose() {
+        exported = nil
+        photo = nil
+        maps = [:]
+        dismiss()
+    }
+
     // MARK: Preview
 
-    private func canvas(_ format: ATHLTHWorkoutShareFormat = .story) -> ATHLTHWorkoutShareCanvas {
-        ATHLTHWorkoutShareCanvas(payload: payload, selected: selected, format: format, ink: ink,
+    private var canvas: ATHLTHWorkoutShareCanvas {
+        ATHLTHWorkoutShareCanvas(payload: payload, selected: selected, format: .story, ink: ink,
             photo: photo?.preview, placement: placement, muscleImage: muscleImage, background: background,
-            includeRoute: includeRoute, showFullRoute: showFullRoute)
+            routeStyle: routeStyle, showFullRoute: showFullRoute, map: map)
     }
 
     private var preview: some View {
-        ATHLTHWorkoutSharePreview(canvas: canvas(), start: Self.startPlacement, loading: photoLoading, placement: $placement)
+        ATHLTHWorkoutSharePreview(canvas: canvas, start: home, loading: photoLoading || mapLoading,
+                                  satellite: mapKind == nil ? nil : $satellite, placement: $placement)
     }
 
     // MARK: Choices
 
+    private var panels: [Panel] { hasRoute ? Panel.allCases : [.background, .text] }
+
+    private func title(_ panel: Panel) -> String {
+        switch panel {
+        case .background: return tr("Background", "Bakgrunn")
+        case .route: return tr("Route", "Rute")
+        case .text: return tr("Text and numbers", "Tekst og tall")
+        }
+    }
+
     private var optionsCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                rowTitle(tr("Text color", "Skriftfarge"))
-                Spacer(minLength: 4)
-                ForEach(ATHLTHWorkoutShareInk.allCases) { inkButton($0) }
-            }
-            .padding(.vertical, 10)
-            separator
-            VStack(alignment: .leading, spacing: 10) {
-                rowTitle(tr("Background", "Bakgrunn"))
-                HStack(alignment: .top, spacing: 10) {
-                    ForEach([ATHLTHWorkoutShareBackground.transparent, .midnight, .ivory, .photo]) { backgroundTile($0) }
+        VStack(spacing: 12) {
+            HStack(spacing: 4) {
+                ForEach(panels) { item in
+                    let active = panel == item
+                    Button { withAnimation(.easeInOut(duration: 0.18)) { panel = item } } label: {
+                        Text(title(item))
+                            .font(.subheadline.weight(active ? .semibold : .medium))
+                            .foregroundStyle(active ? ATHLTHPlanDesign.ink : ATHLTHPlanDesign.secondaryInk)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .frame(maxWidth: .infinity, minHeight: 38)
+                            .background {
+                                if active {
+                                    Capsule().fill(ATHLTHPlanDesign.surface)
+                                        .shadow(color: .black.opacity(0.07), radius: 5, y: 2)
+                                }
+                            }
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(active ? [.isSelected] : [])
+                    .accessibilityIdentifier("athlth-share-panel-" + item.rawValue)
                 }
             }
-            .padding(.vertical, 12)
-            separator
-            statisticsMenu
+            .padding(3)
+            .background(ATHLTHPlanDesign.selectedSurface, in: Capsule())
+            Group {
+                switch panel {
+                case .background: backgroundPanel
+                case .route: routePanel
+                case .text: textPanel
+                }
+            }
+            // The same height for every tab keeps the preview still.
+            .frame(maxWidth: .infinity, minHeight: 104, alignment: .center)
         }
-        .padding(.horizontal, 16)
-        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(14)
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8).allowsHitTesting(false)
         }
     }
 
-    private var separator: some View {
-        Rectangle().fill(ATHLTHPlanDesign.outline.opacity(0.7)).frame(height: 0.7)
-    }
-
-    private func rowTitle(_ text: String) -> some View {
-        Text(text)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(ATHLTHPlanDesign.ink)
-            .lineLimit(1)
-    }
-
-    private func inkButton(_ option: ATHLTHWorkoutShareInk) -> some View {
-        let available = option.isReadable(on: background)
-        let active = ink == option
-        return Button {
-            ink = option
-            savedInk = option.rawValue
-        } label: {
-            HStack(spacing: 6) {
-                Circle().fill(option.color)
-                    .overlay { Circle().strokeBorder(ATHLTHPlanDesign.ink.opacity(0.22), lineWidth: 0.8) }
-                    .frame(width: 18, height: 18)
-                Text(option.title)
-                    .font(.footnote.weight(active ? .semibold : .medium))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .padding(.horizontal, 11)
-            .frame(minHeight: 36)
-            .background(active ? ATHLTHPlanDesign.selectedSurface : .clear, in: Capsule())
-            .overlay {
-                Capsule().strokeBorder(active ? ATHLTHPlanDesign.accentInk : ATHLTHPlanDesign.outline,
-                                       lineWidth: active ? 1.4 : 0.8)
-            }
-            .frame(minHeight: 44)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .disabled(!available)
-        .opacity(available ? 1 : 0.35)
-        .accessibilityAddTraits(active ? [.isSelected] : [])
-    }
-
-    private func backgroundTile(_ option: ATHLTHWorkoutShareBackground) -> some View {
-        let active = background == option
-        return Button { choose(option) } label: {
-            VStack(spacing: 6) {
-                ZStack {
-                    switch option {
-                    case .transparent:
-                        ATHLTHWorkoutSharePreviewMat(lightInk: true, side: 9).equatable()
-                    case .midnight, .ivory:
-                        option.gradient
-                    case .photo:
-                        if let photo {
-                            Color.clear.overlay { Image(uiImage: photo.preview).resizable().scaledToFill() }
-                        } else {
-                            ATHLTHPlanDesign.selectedSurface
-                        }
-                        if photoLoading {
-                            ProgressView()
-                        } else if photo == nil {
-                            Image(systemName: "photo.badge.plus")
-                                .font(.system(size: 21, weight: .medium))
-                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        } else if active {
-                            // Tapping the chosen photo picks another one.
-                            Image(systemName: "arrow.triangle.2.circlepath")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .frame(width: 28, height: 28)
-                                .background(.black.opacity(0.45), in: Circle())
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 62)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8)
-                }
-                .padding(3)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 17, style: .continuous)
-                        .strokeBorder(active ? ATHLTHPlanDesign.accentInk : .clear, lineWidth: 2)
-                }
-                Text(option.title)
-                    .font(.caption.weight(active ? .semibold : .medium))
-                    .foregroundStyle(active ? ATHLTHPlanDesign.ink : ATHLTHPlanDesign.secondaryInk)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(option == .photo && photoLoading)
-        .accessibilityLabel(option == .photo ? tr("Choose your photo", "Velg eget bilde") : option.title)
-        .accessibilityAddTraits(active ? [.isSelected] : [])
-        .accessibilityIdentifier("athlth-share-background-" + option.rawValue)
+    private var backgroundPanel: some View {
+        ATHLTHShareBackgroundTiles(
+            options: ATHLTHWorkoutShareBackground.allCases.filter { $0 != .map || routePoints.count >= 2 },
+            selection: background, photo: photo?.preview, photoLoading: photoLoading, onChoose: choose)
     }
 
     private func choose(_ option: ATHLTHWorkoutShareBackground) {
@@ -969,8 +987,66 @@ struct ATHLTHWorkoutShareComposer: View {
             showingPhotoPicker = true
             return
         }
+        // Follow the background only until the text has been moved by hand.
+        let untouched = placement == home
         background = option
+        if untouched { placement = home }
         if !ink.isReadable(on: option) { ink = ink == .light ? .midnight : .light }
+        if option == .map { ink = .light }
+        if option == .photo, let photo { ink = photo.suggestedInk }
+    }
+
+    @ViewBuilder
+    private var routePanel: some View {
+        if background == .map {
+            Label(tr("The route is drawn on the map.", "Ruten er tegnet på kartet."), systemImage: "map")
+                .font(.subheadline)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+        } else if routePoints.count < 2 {
+            Text(tr("The route is too short once the start and finish are hidden. You can include them under Text and numbers.",
+                    "Ruten er for kort når start og mål er skjult. Du kan ta dem med under Tekst og tall."))
+                .font(.footnote)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            HStack(alignment: .top, spacing: 8) {
+                ForEach(ATHLTHShareRouteStyle.available(for: routePoints)) { style in
+                    ATHLTHShareTile(title: style.title, active: routeStyle == style, action: {
+                        routeStyle = style
+                        savedRouteStyle = style.rawValue
+                    }) {
+                        routeSample(style)
+                    }
+                    .accessibilityIdentifier("athlth-share-route-" + style.rawValue)
+                }
+            }
+        }
+    }
+
+    private func routeSample(_ style: ATHLTHShareRouteStyle) -> some View {
+        ZStack {
+            ATHLTHWorkoutShareBackground.midnight.gradient
+            switch style {
+            case .none:
+                Image(systemName: "nosign").font(.system(size: 20, weight: .medium)).foregroundStyle(.white.opacity(0.7))
+            case .map:
+                Image(systemName: "map.fill").font(.system(size: 21, weight: .medium)).foregroundStyle(.white)
+            case .line, .pace, .relief:
+                // The athlete's own route, not a symbol.
+                ATHLTHShareRouteArt(points: routePoints, style: style, ink: .light, weight: 3)
+                    .equatable()
+                    .scaleEffect(0.21)
+                    .frame(width: 60, height: 34)
+            }
+        }
+    }
+
+    private var textPanel: some View {
+        VStack(spacing: 4) {
+            ATHLTHShareInkButtons(ink: Binding(get: { ink }, set: { ink = $0; savedInk = $0.rawValue }), background: background)
+            Rectangle().fill(ATHLTHPlanDesign.outline.opacity(0.7)).frame(height: 0.7)
+            statisticsMenu
+        }
     }
 
     // MARK: Numbers
@@ -1003,23 +1079,18 @@ struct ATHLTHWorkoutShareComposer: View {
             if !personal.isEmpty {
                 Section(tr("Personal, only if you want", "Personlig, bare hvis du vil")) { fieldToggles(personal) }
             }
-            if !payload.routeTrace.isEmpty || !payload.fullRouteTrace.isEmpty || !payload.muscleGroups.isEmpty {
-                Section(tr("Drawings", "Tegninger")) {
-                    if !payload.routeTrace.isEmpty || !payload.fullRouteTrace.isEmpty {
-                        Toggle(tr("Route line", "Rutestrek"), isOn: $includeRoute)
-                    }
-                    if includeRoute && !payload.fullRouteTrace.isEmpty {
-                        Toggle(isOn: $showFullRoute) {
-                            Text(tr("Include start and finish", "Ta med start og mål"))
-                            Text(tr("Can reveal where you live", "Kan røpe hvor du bor"))
-                        }
-                    }
-                    if !payload.muscleGroups.isEmpty {
-                        Toggle(tr("Muscle groups", "Muskelgrupper"), isOn: Binding(
-                            get: { muscleImage != nil },
-                            set: { muscleImage = $0 ? ATHLTHShareMusclePreview.image(groups: payload.muscleGroups) : nil }))
+            if !payload.route.full.isEmpty {
+                Section(tr("Route", "Rute")) {
+                    Toggle(isOn: $showFullRoute) {
+                        Text(tr("Include start and finish", "Ta med start og mål"))
+                        Text(tr("Can reveal where you live", "Kan røpe hvor du bor"))
                     }
                 }
+            }
+            if !payload.muscleGroups.isEmpty {
+                Toggle(tr("Muscle groups", "Muskelgrupper"), isOn: Binding(
+                    get: { muscleImage != nil },
+                    set: { muscleImage = $0 ? ATHLTHShareMusclePreview.image(groups: payload.muscleGroups) : nil }))
             }
             if selected != payload.defaultFields {
                 Button(tr("Use standard selection", "Bruk standardvalg"), systemImage: "arrow.counterclockwise") {
@@ -1028,7 +1099,10 @@ struct ATHLTHWorkoutShareComposer: View {
             }
         } label: {
             HStack(spacing: 8) {
-                rowTitle(tr("Statistics and numbers", "Statistikk og nøkkeltall"))
+                Text(tr("Statistics and numbers", "Statistikk og nøkkeltall"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .lineLimit(1)
                 Spacer(minLength: 6)
                 Text(tr("\(selected.count) chosen", "\(selected.count) valgt"))
                     .font(.footnote.weight(.medium).monospacedDigit())
@@ -1037,7 +1111,7 @@ struct ATHLTHWorkoutShareComposer: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
             }
-            .frame(minHeight: 50)
+            .frame(minHeight: 46)
             .contentShape(Rectangle())
         }
         .menuActionDismissBehavior(.disabled)
@@ -1045,72 +1119,12 @@ struct ATHLTHWorkoutShareComposer: View {
         .accessibilityIdentifier("athlth-share-statistics")
     }
 
-    // MARK: Destinations
-
-    private var destinations: some View {
-        HStack(alignment: .top, spacing: 8) {
-            destinationButton("Instagram", id: ATHLTHStoryPlatform.instagram.rawValue,
-                              fill: Color(red: 0.84, green: 0.16, blue: 0.46)) {
-                Image("ShareInstagram").resizable().scaledToFit().frame(width: 25, height: 25).foregroundStyle(.white)
-            } action: { shareDirectly(to: .instagram) }
-            destinationButton("Snapchat", id: ATHLTHStoryPlatform.snapchat.rawValue,
-                              fill: Color(red: 1, green: 0.99, blue: 0)) {
-                Image("ShareSnapchat").resizable().scaledToFit().frame(width: 29, height: 29).foregroundStyle(.black)
-            } action: { shareDirectly(to: .snapchat) }
-            destinationButton("Facebook", id: ATHLTHStoryPlatform.facebook.rawValue,
-                              fill: Color(red: 0.03, green: 0.40, blue: 1)) {
-                Image("ShareFacebook").resizable().scaledToFit().frame(width: 29, height: 29).foregroundStyle(.white)
-            } action: { shareDirectly(to: .facebook) }
-            destinationButton(tr("More", "Mer"), id: "other", fill: ATHLTHWorkoutShareInk.midnight.color) {
-                Image(systemName: "square.and.arrow.up").font(.system(size: 20, weight: .semibold)).foregroundStyle(.white)
-            } action: { shareElsewhere() }
-            .accessibilityHint(tr("Save the image, copy it or choose another app", "Lagre bildet, kopier det eller velg en annen app"))
-        }
-        .disabled(busy)
-        .padding(.horizontal, 16)
-        .padding(.top, 12)
-        .padding(.bottom, 6)
-        .frame(maxWidth: 540)
-        .frame(maxWidth: .infinity)
-        .background(ATHLTHPlanDesign.surface.ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) { separator }
-    }
-
-    private func destinationButton<Mark: View>(_ title: String, id: String, fill: Color,
-                                               @ViewBuilder mark: () -> Mark,
-                                               action: @escaping () -> Void) -> some View {
-        let icon = mark()
-        return Button(action: action) {
-            VStack(spacing: 6) {
-                ZStack {
-                    Circle().fill(fill)
-                    if working == id { ProgressView().tint(id == ATHLTHStoryPlatform.snapchat.rawValue ? .black : .white) }
-                    else { icon.accessibilityHidden(true) }
-                }
-                .frame(width: 52, height: 52)
-                Text(title)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("athlth-share-to-" + id)
-    }
-
     // MARK: Export
 
     private func renderedImage() -> UIImage? {
         ATHLTHWorkoutShareRenderer.image(payload: payload, selected: selected, format: .story, ink: ink,
             photo: photo?.full, placement: placement, muscleImage: muscleImage, background: background,
-            includeRoute: includeRoute, showFullRoute: showFullRoute)
-    }
-
-    private func encoded(_ image: UIImage) async -> Data? {
-        await Task.detached(priority: .userInitiated) { image.pngData() }.value
+            routeStyle: routeStyle, showFullRoute: showFullRoute, map: map)
     }
 
     private func start(_ id: String, _ work: @escaping @MainActor () async -> Void) {
@@ -1125,12 +1139,13 @@ struct ATHLTHWorkoutShareComposer: View {
     }
 
     private func shareElsewhere() {
-        start("other") { await presentShareSheet() }
+        start(ATHLTHShareDestinationBar.other) { await presentShareSheet() }
     }
 
     @MainActor private func presentShareSheet() async {
         let owner = session.profile.userID
-        guard let rendered = renderedImage(), let data = await encoded(rendered), let image = UIImage(data: data) else {
+        guard let rendered = renderedImage(), let data = await ATHLTHStoryLauncher.encoded(rendered),
+              let image = UIImage(data: data) else {
             notice = tr("Could not create image.", "Kunne ikke lage bildet.")
             return
         }
@@ -1138,65 +1153,31 @@ struct ATHLTHWorkoutShareComposer: View {
         exported = .init(image: image)
     }
 
-    /// Launch the platform's editor, not a posting API. Only the platform
-    /// can confirm import and the athlete explicitly publishes in its UI.
     private func shareDirectly(to platform: ATHLTHStoryPlatform) {
         start(platform.rawValue) { await openStory(in: platform) }
     }
 
     @MainActor private func openStory(in platform: ATHLTHStoryPlatform) async {
         guard let id = platform.configuredID else { await presentShareSheet(); return }
+        guard let rendered = renderedImage() else {
+            notice = tr("Could not create image.", "Kunne ikke lage bildet.")
+            return
+        }
         let owner = session.profile.userID
-        let format: ATHLTHWorkoutShareFormat = background == .transparent ? .sticker : .story
-        let failure = tr("Could not create image.", "Kunne ikke lage bildet.")
-        guard let rendered = renderedImage() else { notice = failure; return }
         // Social editors position overlays themselves. Trim transparent canvas around the
         // already rotated content, while the normal PNG retains exact canvas placement.
-        guard var data = await encoded(format == .sticker ? croppedOverlay(rendered) ?? rendered : rendered) else {
-            notice = failure
-            return
-        }
-        var width = 200, height = 120
-        if platform == .snapchat && format == .sticker {
-            guard let smaller = ATHLTHStoryTransfer.snapStickerPNG(data), let image = UIImage(data: smaller) else {
-                notice = tr("The image is too large for Snapchat. Choose More instead.", "Bildet er for stort for Snapchat. Velg Mer i stedet.")
-                return
-            }
-            data = smaller
-            let longest = max(image.size.width, image.size.height)
-            width = max(1, Int((image.size.width / longest * 240).rounded()))
-            height = max(1, Int((image.size.height / longest * 240).rounded()))
-        }
-
-        let transfer = ATHLTHStoryTransfer(platform: platform, clientID: id, format: format,
-            png: data, stickerWidth: width, stickerHeight: height, ink: ink)
-        let unavailable = tr("Could not open \(platform.appName). Check that the app is installed, or choose More.",
-                             "Kunne ikke åpne \(platform.appName). Sjekk at appen er installert, eller velg Mer.")
-        guard let initialURL = transfer.destinationURL(), UIApplication.shared.canOpenURL(initialURL) else {
-            notice = unavailable
-            return
-        }
-        guard !Task.isCancelled, session.signedIn, session.profile.userID == owner else { return }
-        let pasteboard = UIPasteboard.general
-        pasteboard.setItems([transfer.pasteboardItem], options: [.localOnly: true,
-            .expirationDate: Date().addingTimeInterval(5 * 60)])
-        let changeCount = pasteboard.changeCount
-        var opened = false
-        if let url = transfer.destinationURL(changeCount: changeCount) {
-            opened = await UIApplication.shared.open(url)
-        }
-        if !opened {
-            // Don't erase something copied by the user or another app while
-            // the OS was resolving the share destination.
-            if pasteboard.changeCount == changeCount { pasteboard.setItems([], options: [:]) }
-            if session.signedIn, session.profile.userID == owner { notice = unavailable }
-        }
+        let sticker = background == .transparent
+        let outcome = await ATHLTHStoryLauncher.open(platform, clientID: id,
+            image: sticker ? croppedOverlay(rendered) ?? rendered : rendered,
+            format: sticker ? .sticker : .story, ink: ink,
+            allowed: { session.signedIn && session.profile.userID == owner })
+        notice = ATHLTHStoryLauncher.notice(outcome, platform: platform)
     }
 
     private func croppedOverlay(_ rendered: UIImage) -> UIImage? {
         guard let image = rendered.cgImage else { return nil }
         let canvasHeight = ATHLTHWorkoutShareFormat.story.height
-        let height = canvas().statistics.height + 16
+        let height = canvas.statistics.height + 16
         let fitted = placement.fitted(canvasHeight: canvasHeight, contentHeight: height, story: true)
         let center = placement.center(canvasHeight: canvasHeight, contentHeight: height, story: true)
         let bounds = placement.rotatedBounds(contentHeight: height, degrees: fitted.rotation)
@@ -1212,38 +1193,21 @@ struct ATHLTHWorkoutShareComposer: View {
 
     // MARK: Photo
 
-    private nonisolated static func decode(_ data: Data) -> Photo? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        func image(_ pixels: Int) -> UIImage? {
-            CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceShouldCacheImmediately: true,
-                kCGImageSourceThumbnailMaxPixelSize: pixels
-            ] as CFDictionary).map { UIImage(cgImage: $0) }
-        }
-        guard let full = image(1920), let preview = image(1100) else { return nil }
-        return Photo(full: full, preview: preview)
-    }
-
     @MainActor private func loadPhoto() async {
         guard let item = photoSelection else { photoLoading = false; return }
         photoLoading = true
         defer { if photoSelection == item { photoLoading = false } }
-        let data = try? await item.loadTransferable(type: Data.self)
+        let loaded = await ATHLTHSharePhoto.load(item)
         guard !Task.isCancelled, photoSelection == item else { return }
-        // Large camera photos take a moment to decode; never on the main thread.
-        var decoded: Photo?
-        if let data {
-            decoded = await Task.detached(priority: .userInitiated) { Self.decode(data) }.value
-        }
-        guard !Task.isCancelled, photoSelection == item else { return }
-        guard let decoded else {
+        guard let loaded else {
             notice = tr("Could not load photo.", "Kunne ikke hente bildet.")
             return
         }
-        photo = decoded
+        let untouched = placement == home
+        photo = loaded
         background = .photo
+        ink = loaded.suggestedInk
+        if untouched { placement = home }
     }
 }
 
@@ -1253,6 +1217,8 @@ private struct ATHLTHWorkoutSharePreview: View {
     let canvas: ATHLTHWorkoutShareCanvas
     let start: ATHLTHWorkoutSharePlacement
     let loading: Bool
+    /// Nil when no map is shown.
+    let satellite: Binding<Bool>?
     @Binding var placement: ATHLTHWorkoutSharePlacement
     @GestureState private var drag: CGSize = .zero
     @GestureState private var magnification: CGFloat = 1
@@ -1278,6 +1244,7 @@ private struct ATHLTHWorkoutSharePreview: View {
                 .background { shape.fill(ATHLTHPlanDesign.surface).shadow(color: .black.opacity(0.14), radius: 16, y: 8) }
                 .overlay { if loading { ProgressView().controlSize(.large).tint(.white) } }
                 .overlay(alignment: .top) { hint }
+                .overlay(alignment: .topTrailing) { mapSwitch }
                 .contentShape(shape)
                 .gesture(DragGesture(minimumDistance: 4)
                     .updating($drag) { value, state, _ in state = value.translation }
@@ -1291,7 +1258,7 @@ private struct ATHLTHWorkoutSharePreview: View {
                 .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
         }
         .frame(minHeight: 200)
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(tr("Image preview", "Forhåndsvisning av bildet"))
         .accessibilityAction(named: tr("Text at the top", "Tekst øverst")) { placement.y = 0 }
         .accessibilityAction(named: tr("Text in the middle", "Tekst i midten")) { placement.y = 0.5 }
@@ -1310,6 +1277,24 @@ private struct ATHLTHWorkoutSharePreview: View {
                     ATHLTHWorkoutSharePreviewMat(lightInk: canvas.ink == .light).equatable()
                 }
             }
+    }
+
+    @ViewBuilder private var mapSwitch: some View {
+        if let satellite {
+            Button { satellite.wrappedValue.toggle() } label: {
+                Image(systemName: satellite.wrappedValue ? "map.fill" : "globe.europe.africa.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 32, height: 32)
+                    .background(Color.black.opacity(0.46), in: Circle())
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 34)
+            .disabled(loading)
+            .accessibilityLabel(satellite.wrappedValue ? tr("Show standard map", "Vis vanlig kart") : tr("Show satellite image", "Vis satellittbilde"))
+        }
     }
 
     /// Explains the gesture until it has been used, then offers a way back.
@@ -1331,28 +1316,5 @@ private struct ATHLTHWorkoutSharePreview: View {
         .buttonStyle(.plain)
         .allowsHitTesting(used)
         .opacity(drag == .zero && magnification == 1 ? 1 : 0)
-    }
-}
-
-private struct ATHLTHWorkoutSharePreviewMat: View, Equatable {
-    let lightInk: Bool
-    var side: CGFloat = 12
-
-    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.lightInk == rhs.lightInk && lhs.side == rhs.side
-    }
-
-    var body: some View {
-        Canvas { context, size in
-            let base = lightInk ? Color(red: 0.24, green: 0.29, blue: 0.35) : Color(red: 0.93, green: 0.92, blue: 0.90)
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(base))
-            var squares = Path()
-            for row in 0..<Int(ceil(size.height / side)) {
-                for column in 0..<Int(ceil(size.width / side)) where (row + column).isMultiple(of: 2) {
-                    squares.addRect(CGRect(x: CGFloat(column) * side, y: CGFloat(row) * side, width: side, height: side))
-                }
-            }
-            context.fill(squares, with: .color(lightInk ? .white.opacity(0.06) : .black.opacity(0.045)))
-        }.accessibilityHidden(true)
     }
 }

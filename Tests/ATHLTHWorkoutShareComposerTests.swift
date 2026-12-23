@@ -1,5 +1,6 @@
 import XCTest
 import CoreLocation
+import MapKit
 import UIKit
 @testable import ATHLTH
 
@@ -252,9 +253,103 @@ extension ATHLTHWorkoutShareComposerTests {
             metrics: [.duration: "25:00", .partners: "Friend", .peakPulse: "160 bpm"],
             publishedRoute: route)
         XCTAssertGreaterThanOrEqual(payload.routeTrace.count, 2)
-        XCTAssertTrue(payload.routeTrace.allSatisfy { (0...290).contains($0.x) && (0...82).contains($0.y) })
+        XCTAssertTrue(payload.routeTrace.allSatisfy { (0...290).contains($0.x) && (0...150).contains($0.y) })
         XCTAssertTrue(payload.fullRouteTrace.isEmpty)
         XCTAssertFalse(payload.defaultFields.contains(.partners))
         XCTAssertNil(payload.metrics[.peakPulse])
+    }
+}
+
+extension ATHLTHWorkoutShareComposerTests {
+    /// Four kilometers north, the second half twice as fast and uphill.
+    private func recording() -> [CLLocation] {
+        let start = Date(timeIntervalSince1970: 1_780_000_000)
+        var seconds = 0.0
+        return (0...400).map { index in
+            if index > 0 { seconds += index <= 200 ? 4 : 2 }
+            return CLLocation(coordinate: .init(latitude: 59 + Double(index) * 0.00009, longitude: 9),
+                altitude: index <= 200 ? 10 : 10 + Double(index - 200) * 0.2,
+                horizontalAccuracy: 5, verticalAccuracy: 5, timestamp: start.addingTimeInterval(seconds))
+        }
+    }
+
+    func testRecordedRouteKeepsPaceHeightAndPrivateEnds() throws {
+        let points = recording()
+        let route = ATHLTHShareRoute(points)
+        XCTAssertLessThanOrEqual(route.full.count, ATHLTHShareRoute.maximumPoints)
+        XCTAssertEqual(route.full.first?.latitude, points.first?.coordinate.latitude)
+        XCTAssertLessThan(try XCTUnwrap(route.full[10].effort), 0.1)
+        XCTAssertGreaterThan(try XCTUnwrap(route.full[route.full.count - 10].effort), 0.9)
+        XCTAssertGreaterThanOrEqual(route.safe.count, 2)
+        XCTAssertNotNil(route.safe.first?.effort)
+        for point in route.safe {
+            let location = CLLocation(latitude: point.latitude, longitude: point.longitude)
+            XCTAssertGreaterThanOrEqual(location.distance(from: points[0]), 249)
+            XCTAssertGreaterThanOrEqual(location.distance(from: points[points.count - 1]), 249)
+        }
+        XCTAssertTrue(ATHLTHShareRouteStyle.available(for: route.safe).contains(.pace))
+    }
+
+    func testRouteWithoutTimesHasNoPaceStyle() {
+        let route = ATHLTHShareRoute(published: recording().map(\.coordinate))
+        XCTAssertFalse(ATHLTHShareRouteStyle.available(for: route.safe).contains(.pace))
+        XCTAssertTrue(ATHLTHShareRouteStyle.available(for: route.safe).contains(.relief))
+        XCTAssertTrue(ATHLTHShareRouteStyle.available(for: []).isEmpty)
+    }
+
+    func testMapKeepsTheRouteInsideItsAreaAndMarksKilometers() throws {
+        let points = ATHLTHShareRoute(recording()).full
+        for kind in [ATHLTHShareMapRenderer.Kind.card, .story] {
+            let rect = try XCTUnwrap(ATHLTHShareMapRenderer.mapRect(for: points.map(\.coordinate), kind: kind))
+            XCTAssertEqual(rect.width / rect.height, Double(kind.size.width / kind.size.height), accuracy: 0.001)
+            let unit = rect.width / Double(kind.size.width)
+            for point in points {
+                let position = MKMapPoint(point.coordinate)
+                let y = (position.y - rect.minY) / unit
+                XCTAssertGreaterThanOrEqual(y, Double(kind.routeArea.minY) - 0.01)
+                XCTAssertLessThanOrEqual(y, Double(kind.routeArea.maxY) + 0.01)
+            }
+        }
+        XCTAssertEqual(ATHLTHShareMapRenderer.kilometerMarks(points).map(\.kilometer), [1, 2, 3, 4])
+    }
+
+    @MainActor func testReliefStaysInsideItsPicture() throws {
+        let points = ATHLTHShareRoute(recording()).full
+        let size = ATHLTHShareRouteStyle.relief.size
+        let relief = try XCTUnwrap(ATHLTHShareRouteArt.relief(points, size: size))
+        for point in relief.base + relief.top {
+            XCTAssertTrue((0...size.width).contains(point.x) && (0...size.height).contains(point.y))
+        }
+    }
+
+    func testMapEdgesFadeToNothing() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 310, height: 180), format: format).image {
+            UIColor.red.setFill()
+            $0.fill(CGRect(x: 0, y: 0, width: 310, height: 180))
+        }
+        let image = try XCTUnwrap(ATHLTHShareMapRenderer.feathered(source)?.cgImage)
+        var pixels = [UInt8](repeating: 9, count: 310 * 180 * 4)
+        pixels.withUnsafeMutableBytes { bytes in
+            let context = CGContext(data: bytes.baseAddress, width: 310, height: 180, bitsPerComponent: 8,
+                bytesPerRow: 310 * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            context?.setBlendMode(.copy)
+            context?.draw(image, in: CGRect(x: 0, y: 0, width: 310, height: 180))
+        }
+        XCTAssertEqual(pixels[3], 0)
+        XCTAssertEqual(pixels[(90 * 310 + 155) * 4 + 3], 255)
+    }
+
+    func testBrightPhotoSuggestsDarkText() throws {
+        func photo(_ color: UIColor) throws -> ATHLTHSharePhoto {
+            let image = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 60)).image {
+                color.setFill()
+                $0.fill(CGRect(x: 0, y: 0, width: 40, height: 60))
+            }
+            return try XCTUnwrap(ATHLTHSharePhoto.decode(try XCTUnwrap(image.pngData())))
+        }
+        XCTAssertEqual(try photo(.white).suggestedInk, .midnight)
+        XCTAssertEqual(try photo(.black).suggestedInk, .light)
     }
 }
