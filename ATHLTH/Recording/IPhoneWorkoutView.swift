@@ -1550,7 +1550,11 @@ struct IPhoneWorkoutView: View {
                                    let comparison = ATHLTHSoloGhostComparison.result(
                                        elapsed: race.activeSeconds, meters: race.distanceMeters, pace: pace,
                                        targetMeters: step.distanceMeters, targetSeconds: step.durationSeconds,
-                                       plan: step.ghostPacePlan) {
+                                       samples: workout.recordedRunningMinutes ?? [],
+                                       plan: step.ghostPacePlan, stepIndex: raceIndex) {
+                                    if let report = comparison.report {
+                                        ATHLTHGhostRaceReportView(report: report)
+                                    } else {
                                     VStack(alignment: .leading, spacing: 5) {
                                         Text("Ghost Race · resultat").font(.subheadline.weight(.semibold))
                                         Text(soloGhostOutcome(comparison.outcome))
@@ -1569,7 +1573,8 @@ struct IPhoneWorkoutView: View {
                                             .font(.caption).foregroundStyle(.secondary)
                                         Text(ATHLTHLocalization.choose(english: "Run segment: ", norwegian: "Løpsdel: ") + ATHLTHRunStepCountdown.display(race.activeSeconds))
                                             .font(.caption).foregroundStyle(.secondary)
-                                        ATHLTHGhostShareButton(result: comparison)
+                                        ATHLTHGhostShareButton(result: ATHLTHGhostFeedResult(comparison))
+                                    }
                                     }
                                 }
                                 if result.pausedSeconds > 0.5 {

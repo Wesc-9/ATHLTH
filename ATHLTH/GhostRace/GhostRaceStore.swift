@@ -225,6 +225,7 @@ struct GhostRaceResult: Equatable {
     var maximumLeadMeters: Double = 0
     var maximumDeficitMeters: Double = 0
     var leadChangeCount: Int = 0
+    var report: ATHLTHGhostRaceReport? = nil
 
     var beatGhost: Bool? {
         guard completedRoute,
@@ -279,6 +280,9 @@ final class GhostRaceStore: ObservableObject {
     private var maximumDeficitMeters: Double = 0
     private var leadChangeCount = 0
     private var leadTracker = ATHLTHGhostLeadTracker()
+    // Verified course positions, thinned to stay small on long races.
+    private var raceTrack: [ATHLTHGhostRaceReport.Sample] = []
+    private var raceTrackInterval: TimeInterval = 5
 
     var isLive: Bool {
         reference != nil && result == nil
@@ -810,6 +814,7 @@ final class GhostRaceStore: ObservableObject {
             )
 
         comparison = nextComparison
+        recordRaceTrack(elapsed: snapshot.elapsedTime, meters: matchedMeters)
         recordRaceDynamics(
             signedDistanceMeters: nextComparison.signedDistanceMeters,
             elapsedSeconds: snapshot.elapsedTime
@@ -993,11 +998,48 @@ final class GhostRaceStore: ObservableObject {
             finishedAt: Date(),
             maximumLeadMeters: maximumLeadMeters,
             maximumDeficitMeters: maximumDeficitMeters,
-            leadChangeCount: leadChangeCount
+            leadChangeCount: leadChangeCount,
+            report: raceReport(reference: reference, elapsed: duration, finished: verifiedFinish != nil)
         )
     }
 
+    private func recordRaceTrack(elapsed: TimeInterval, meters: Double) {
+        guard elapsed.isFinite, meters.isFinite,
+              elapsed >= (raceTrack.last?.elapsed ?? -raceTrackInterval) + raceTrackInterval,
+              meters >= (raceTrack.last?.meters ?? 0) else { return }
+        raceTrack.append(.init(elapsed: elapsed, meters: meters))
+        if raceTrack.count > 1_200 {
+            raceTrack = raceTrack.enumerated().compactMap { $0.offset.isMultiple(of: 2) ? $0.element : nil }
+            raceTrackInterval *= 2
+        }
+    }
+
+    private func raceReport(reference: GhostRaceReference, elapsed: TimeInterval, finished: Bool) -> ATHLTHGhostRaceReport? {
+        let total = reference.routeDistanceMeters
+        let points = reference.points
+        func ghostElapsed(_ meters: Double) -> Double {
+            ATHLTHGhostTimeline.interpolate(
+                at: meters, count: points.count,
+                position: { points[$0].cumulativeMeters },
+                value: { points[$0].elapsedTime }) ?? 0
+        }
+        guard let last = raceTrack.last else { return nil }
+        // An unfinished race ends at the last verified position.
+        let meters = finished ? total : last.meters
+        let runnerSeconds = finished ? elapsed : last.elapsed
+        let ghostSeconds = finished ? reference.durationSeconds : ghostElapsed(meters)
+        let gap = ghostSeconds - runnerSeconds
+        let ghostMeters = min(total, ghostPoint(at: runnerSeconds, in: reference).cumulativeMeters)
+        return ATHLTHGhostRaceReport.build(
+            samples: raceTrack, elapsed: runnerSeconds, meters: meters, targetMeters: total,
+            outcome: !finished ? .incomplete : abs(gap) < 0.5 ? .tied : gap > 0 ? .ahead : .behind,
+            leadMeters: meters - ghostMeters, ghostSeconds: ghostSeconds,
+            leadChanges: leadChangeCount, usesMinuteSamples: false, ghostElapsed: ghostElapsed)
+    }
+
     private func resetRaceDynamics() {
+        raceTrack.removeAll(keepingCapacity: false)
+        raceTrackInterval = 5
         routeMainStartElapsedSeconds = nil
         observedDeferredWarmup = false
         finishCrossingElapsed = nil

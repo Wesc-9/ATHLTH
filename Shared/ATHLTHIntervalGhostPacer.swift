@@ -294,6 +294,7 @@ enum ATHLTHSoloGhostComparison {
         let timeGapSeconds: Double
         let outcome: Outcome
         var sampledStats: SampledStats? = nil
+        var report: ATHLTHGhostRaceReport? = nil
     }
 
     /// The existing measured minute checkpoints are intentionally used
@@ -358,9 +359,23 @@ enum ATHLTHSoloGhostComparison {
         guard finishGap.isFinite else { return nil }
         let outcome: Outcome = incomplete ? .incomplete
             : abs(finishGap) < 0.5 ? .tied : finishGap > 0 ? .ahead : .behind
-        return Result(leadMeters: lead, timeGapSeconds: finishGap, outcome: outcome,
-                      sampledStats: sampledStats(samples: samples, pace: pace, finishElapsed: elapsed, timeline: timeline,
-                                                 stepIndex: stepIndex))
+        var answer = Result(leadMeters: lead, timeGapSeconds: finishGap, outcome: outcome,
+                            sampledStats: sampledStats(samples: samples, pace: pace, finishElapsed: elapsed,
+                                                       timeline: timeline, stepIndex: stepIndex))
+        var covered = 0.0
+        let track = samples.filter { $0.stepIndex == stepIndex && $0.recordedDistanceMeters.isFinite && $0.recordedDistanceMeters >= 0 }
+            .sorted { $0.stepElapsedAtEndSeconds < $1.stepElapsedAtEndSeconds }
+            .map { minute -> ATHLTHGhostRaceReport.Sample in
+                covered += minute.recordedDistanceMeters
+                return .init(elapsed: minute.stepElapsedAtEndSeconds, meters: covered)
+            }
+        let compared = targetMeters.map { min($0, meters) } ?? meters
+        answer.report = ATHLTHGhostRaceReport.build(
+            samples: track, elapsed: elapsed, meters: compared, targetMeters: targetMeters,
+            outcome: outcome, leadMeters: compared - min(timeline.meters(atElapsed: elapsed), targetMeters ?? .greatestFiniteMagnitude),
+            ghostSeconds: timeline.elapsed(atMeters: compared), usesMinuteSamples: true,
+            ghostElapsed: { timeline.elapsed(atMeters: $0) })
+        return answer
     }
 
     static func coachPhrase(leadMeters: Double, pace: Double, norwegian: Bool) -> String? {

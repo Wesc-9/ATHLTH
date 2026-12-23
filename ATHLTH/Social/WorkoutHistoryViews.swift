@@ -287,6 +287,7 @@ struct WorkoutHistoryDetailView: View {
     let workout: SocialPublishableWorkout
 
     @State private var cachedSoloGhostResult: ATHLTHSoloGhostComparison.Result?
+    @State private var cachedGhostReport: ATHLTHGhostRaceReport?
     @State private var activity: SocialActivityRecord?
     @State private var healthDetail = WorkoutDetail()
     @State private var summaryRoute: [CLLocationCoordinate2D] = []
@@ -375,6 +376,9 @@ struct WorkoutHistoryDetailView: View {
                 }
 
                 if workout.activity == .running {
+                    if cachedSoloGhostResult == nil, let report = cachedGhostReport {
+                        ATHLTHGhostRaceReportView(report: report)
+                    }
                     if let result = cachedSoloGhostResult {
                         ATHLTHSoloGhostHistoryCard(result: result)
                         NavigationLink {
@@ -476,6 +480,7 @@ struct WorkoutHistoryDetailView: View {
         }
         .task(id: workout.id) {
             cachedSoloGhostResult = nil
+            cachedGhostReport = nil
             healthDetailLoaded = false
             let shouldRefreshGear = gear.items.isEmpty
             async let gearRefresh: Void = {
@@ -510,6 +515,8 @@ struct WorkoutHistoryDetailView: View {
             if workout.activity == .running {
                 cachedSoloGhostResult = ATHLTHRunningPerformanceHistory.soloGhostResult(
                     userID: session.profile.userID, workoutID: workout.id)
+                cachedGhostReport = ATHLTHGhostRaceReportStore.report(
+                    workoutID: workout.id, userID: session.profile.userID)
             }
             activity = await activityResult
             await gearRefresh
@@ -1392,11 +1399,21 @@ struct PostWorkoutReviewView: View {
                             relevantGhostResult,
                        let reference =
                             ghostRace.reference {
-                        ghostRaceReviewCard(
-                            result: result,
-                            reference: reference
-                        )
+                        Group {
+                            if let report = result.report {
+                                ATHLTHGhostRaceReportView(report: report)
+                            } else {
+                                ghostRaceReviewCard(
+                                    result: result,
+                                    reference: reference
+                                )
+                            }
+                        }
                         .task(id: workout.id) {
+                            if let report = result.report {
+                                ATHLTHGhostRaceReportStore.save(
+                                    report, workoutID: workout.id, userID: session.profile.userID)
+                            }
                             ATHLTHGhostFeedResultStore.save(
                                 ATHLTHGhostFeedResult(result), workoutID: workout.id,
                                 userID: session.profile.userID)
@@ -5090,7 +5107,16 @@ private struct ATHLTHSoloGhostHistoryCard: View {
         case .incomplete: return ATHLTHLocalization.choose(english: "Goal not completed", norwegian: "Målet ble ikke fullført")
         }
     }
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if let report = result.report {
+            ATHLTHGhostRaceReportView(report: report)
+        } else {
+            // Races saved before the full report existed.
+            shortCard
+        }
+    }
+
+    private var shortCard: some View {
         ATHLTHUnifiedCard {
             VStack(alignment: .leading, spacing: 8) {
                 Label("Ghost Race", systemImage: "flag.checkered")
@@ -5110,7 +5136,7 @@ private struct ATHLTHSoloGhostHistoryCard: View {
                     Text("Basert på registrerte minuttpunkter. Korte endringer mellom målingene kan mangle.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                ATHLTHGhostShareButton(result: result)
+                ATHLTHGhostShareButton(result: ATHLTHGhostFeedResult(result))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

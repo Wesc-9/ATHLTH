@@ -86,6 +86,31 @@ enum ATHLTHGhostFeedResultStore {
     }
 }
 
+/// Full reports for route and GPS races. Digital pacers keep theirs with the run.
+enum ATHLTHGhostRaceReportStore {
+    private struct Entry: Codable {
+        let workoutID: UUID
+        let savedAt: Date
+        let report: ATHLTHGhostRaceReport
+    }
+    private static let name = "ghostRouteReports"
+
+    static func save(_ report: ATHLTHGhostRaceReport, workoutID: UUID, userID: UUID,
+                     defaults: UserDefaults = .standard) {
+        var entries = AccountLocalStorage.read([Entry].self, name: name, userID: userID, defaults: defaults) ?? []
+        guard entries.first(where: { $0.workoutID == workoutID })?.report != report else { return }
+        entries.removeAll { $0.workoutID == workoutID }
+        entries.insert(Entry(workoutID: workoutID, savedAt: Date(), report: report), at: 0)
+        AccountLocalStorage.write(Array(entries.prefix(100)), name: name, userID: userID, defaults: defaults)
+    }
+
+    static func report(workoutID: UUID, userID: UUID, defaults: UserDefaults = .standard) -> ATHLTHGhostRaceReport? {
+        AccountLocalStorage.read([Entry].self, name: name, userID: userID, defaults: defaults)?
+            .first { $0.workoutID == workoutID }?.report
+            ?? ATHLTHRunningPerformanceHistory.soloGhostResult(userID: userID, workoutID: workoutID)?.report
+    }
+}
+
 /// Feed artwork. Top aligned so both runners stay visible in a wide card.
 struct ATHLTHGhostFeedPhoto: View {
     let height: CGFloat

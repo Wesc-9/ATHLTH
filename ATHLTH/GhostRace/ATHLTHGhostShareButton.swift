@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Shares a finished result as an image or as a message to a friend.
 struct ATHLTHGhostShareButton: View {
-    let result: ATHLTHSoloGhostComparison.Result
+    let result: ATHLTHGhostFeedResult
     var compact = false
     @EnvironmentObject private var session: AppSessionStore
     @State private var payload: ATHLTHAwardSharePayload?

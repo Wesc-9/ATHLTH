@@ -256,7 +256,53 @@ final class ATHLTHSoloGhostTimelineTests: XCTestCase {
             targetMeters: 5_000, targetSeconds: nil))
         let stopped = try XCTUnwrap(ATHLTHSoloGhostComparison.result(elapsed: 600, meters: 2_000, pace: 330,
             targetMeters: 5_000, targetSeconds: nil))
-        XCTAssertTrue(ATHLTHAwardSharePayload.ghostRace(owner: UUID(), result: finished).isShareable)
-        XCTAssertFalse(ATHLTHAwardSharePayload.ghostRace(owner: UUID(), result: stopped).isShareable)
+        XCTAssertTrue(ATHLTHAwardSharePayload.ghostRace(owner: UUID(), result: .init(finished)).isShareable)
+        XCTAssertFalse(ATHLTHAwardSharePayload.ghostRace(owner: UUID(), result: .init(stopped)).isShareable)
+    }
+}
+
+final class ATHLTHGhostRaceReportTests: XCTestCase {
+    private func minutes(_ meters: [Double], stepIndex: Int = 0) -> [ATHLTHRecordedRunningMinute] {
+        meters.enumerated().map { index, value in
+            .init(stepIndex: stepIndex, stepElapsedAtEndSeconds: Double(index + 1) * 60, activeSeconds: 60,
+                  recordedDistanceMeters: value, watchHeartRateBPM: nil, targetPaceSecondsPerKilometer: nil,
+                  targetTreadmillInclinePercent: nil, manuallyEnteredTreadmillInclinePercent: nil)
+        }
+    }
+
+    func testSlowStartAndFastFinishIsShownKilometerByKilometer() throws {
+        // 10 minutes at 6:00 /km, then 5:00 /km, against an even 5:30 ghost.
+        let samples = minutes(Array(repeating: 1_000.0 / 6, count: 10) + Array(repeating: 200, count: 17))
+        let elapsed = 600 + (5_000 - 10_000.0 / 6) / 200 * 60
+        let result = try XCTUnwrap(ATHLTHSoloGhostComparison.result(elapsed: elapsed, meters: 5_000, pace: 330,
+            targetMeters: 5_000, targetSeconds: nil, samples: samples))
+        let report = try XCTUnwrap(result.report)
+        XCTAssertEqual(report.outcome, .ahead)
+        XCTAssertEqual(report.splits.count, 5)
+        XCTAssertEqual(report.splits[0].gainSeconds, -30, accuracy: 0.5)
+        XCTAssertEqual(report.splits[4].gainSeconds, 30, accuracy: 0.5)
+        XCTAssertEqual(try XCTUnwrap(report.splits.last).gapAfterSeconds, result.timeGapSeconds, accuracy: 0.001)
+        XCTAssertEqual(report.splits.map(\.gainSeconds).reduce(0, +), report.gapSeconds, accuracy: 0.001)
+        XCTAssertEqual(report.leadChanges, 1)
+        XCTAssertLessThan(try XCTUnwrap(report.largestDeficit).gapSeconds, -30)
+        XCTAssertFalse(ATHLTHGhostRaceInsights.sentences(report).isEmpty)
+    }
+
+    func testSparseRecordingNeverInventsSplits() throws {
+        let result = try XCTUnwrap(ATHLTHSoloGhostComparison.result(elapsed: 1_600, meters: 5_000, pace: 330,
+            targetMeters: 5_000, targetSeconds: nil))
+        let report = try XCTUnwrap(result.report)
+        XCTAssertTrue(report.splits.isEmpty)
+        XCTAssertTrue(report.points.isEmpty)
+        XCTAssertEqual(report.gapSeconds, 50, accuracy: 0.001)
+    }
+
+    func testWarmupMinutesAreIgnored() throws {
+        let samples = minutes(Array(repeating: 100, count: 10)) + minutes(Array(repeating: 200, count: 9), stepIndex: 1)
+        let report = try XCTUnwrap(ATHLTHSoloGhostComparison.result(elapsed: 600, meters: 2_000, pace: 330,
+            targetMeters: 2_000, targetSeconds: nil, samples: samples, stepIndex: 1)?.report)
+        XCTAssertEqual(report.runnerPace, 300, accuracy: 0.001)
+        XCTAssertEqual(report.splits.count, 4)
+        XCTAssertEqual(report.splitsWon, 4)
     }
 }

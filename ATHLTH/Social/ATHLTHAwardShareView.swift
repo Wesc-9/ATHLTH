@@ -29,8 +29,8 @@ struct ATHLTHAwardSharePayload: Identifiable {
     }
 
     /// Only the outcome and the gap are shared, never route or health data.
-    static func ghostRace(owner: UUID, result: ATHLTHSoloGhostComparison.Result) -> Self {
-        let seconds = Int(abs(result.timeGapSeconds).rounded())
+    static func ghostRace(owner: UUID, result: ATHLTHGhostFeedResult) -> Self {
+        let seconds = result.gapSeconds
         let title: String
         let value: String
         switch result.outcome {

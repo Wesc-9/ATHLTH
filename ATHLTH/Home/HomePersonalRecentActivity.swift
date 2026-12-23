@@ -5244,6 +5244,7 @@ struct HomeFollowingWorkoutDetailView: View {
     @EnvironmentObject private var strength: StrengthWorkoutStore
     @EnvironmentObject private var phone: IPhoneWorkoutStore
 
+    @State private var ghostReport: ATHLTHGhostRaceReport?
     @State private var ownWorkout: SocialPublishableWorkout?
     @State private var loadedOwner: UUID?
     @State private var loadedWorkoutID: UUID?
@@ -5347,6 +5348,8 @@ struct HomeFollowingWorkoutDetailView: View {
                     icon: activity.icon, coordinates: routeCoordinates,
                     routeIdentity: item.activity.id.uuidString + "|" + (hasPrivateData ? owner?.uuidString ?? "" : "published"))
                 ATHLTHSummaryMetricsCard(metrics: overviewMetrics)
+                // Detailed comparisons stay on the athlete's own device.
+                if owner != nil, let ghostReport { ATHLTHGhostRaceReportView(report: ghostReport) }
                 if owner != nil {
                     if hasPrivateData {
                         ATHLTHSummaryPulseCard(projection: pulseProjection, average: averagePulse, maximum: maximumPulse)
@@ -5475,6 +5478,10 @@ struct HomeFollowingWorkoutDetailView: View {
     }
 
     @MainActor private func loadOwnWorkout() async {
+        ghostReport = nil
+        if let owner, let workoutID, ghostResult != nil {
+            ghostReport = ATHLTHGhostRaceReportStore.report(workoutID: workoutID, userID: owner)
+        }
         ownWorkout = nil; loadedOwner = nil; loadedWorkoutID = nil
         pulseProjection = .init(samples: [], maximumBPM: nil)
         strengthProjection = nil; privateRoute = []; splits = []; elevation = []; healthDistance = false
