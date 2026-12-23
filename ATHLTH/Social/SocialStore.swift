@@ -2994,6 +2994,10 @@ final class SocialStore: ObservableObject {
                 workout: workout,
                 includeHealthData: false
             )
+            if !workout.isSports, workout.activity == .running, let ownerID = self.currentUserID,
+               let ghost = ATHLTHGhostFeedResultStore.result(workoutID: workout.id, userID: ownerID) {
+                metadata["activity_subtype"] = ghost.metadataValue
+            }
             metadata["share_health_data"] = "false"
 
             let cleanDescription = description
@@ -3073,6 +3077,10 @@ final class SocialStore: ObservableObject {
                 workout: workout,
                 includeHealthData: false
             )
+            if !workout.isSports, workout.activity == .running, let ownerID = self.currentUserID,
+               let ghost = ATHLTHGhostFeedResultStore.result(workoutID: workout.id, userID: ownerID) {
+                metadata["activity_subtype"] = ghost.metadataValue
+            }
             metadata["share_health_data"] = "false"
             metadata["hide_route_start_end"] = String(hideRouteStartAndEnd)
             if let preview = WorkoutRouteSharing.encode(routePreview) {

@@ -112,6 +112,18 @@ final class ATHLTHProfilePublishedFeedPolicyTests: XCTestCase {
         XCTAssertEqual(safe["custom_workout_title"], "Cageball")
         XCTAssertNil(safe["average_heart_rate_bpm"])
     }
+
+    func testGhostRaceIsPostedAsARunWithItsResult() {
+        let ghost = ATHLTHGhostFeedResult(outcome: .ahead, gapSeconds: 12)
+        let safe = WorkoutFeedSafety.sanitizedMetadata(["kind": "Running", "activity_subtype": ghost.metadataValue])
+        XCTAssertEqual(ATHLTHGhostFeedResult(metadata: safe), ghost)
+        XCTAssertFalse(ATHLTHSportCategory.isSport(metadata: safe))
+        XCTAssertEqual(ATHLTHFeedWorkoutNaming.title("Ghost Race", metadata: safe), ghost.title)
+        XCTAssertEqual(ATHLTHFeedWorkoutNaming.title("Julaften 5 km", metadata: safe), "Julaften 5 km")
+        // A run corrected to a walk is no longer a race.
+        XCTAssertNil(ATHLTHGhostFeedResult(metadata: ["kind": "walking", "activity_subtype": ghost.metadataValue]))
+        XCTAssertNil(ATHLTHGhostFeedResult(metadata: ["kind": "running", "activity_subtype": "sports"]))
+    }
 }
 
 

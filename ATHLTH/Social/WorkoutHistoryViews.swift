@@ -1396,6 +1396,11 @@ struct PostWorkoutReviewView: View {
                             result: result,
                             reference: reference
                         )
+                        .task(id: workout.id) {
+                            ATHLTHGhostFeedResultStore.save(
+                                ATHLTHGhostFeedResult(result), workoutID: workout.id,
+                                userID: session.profile.userID)
+                        }
                     }
 
                     if let solo = ATHLTHRunningPerformanceHistory.soloGhostResult(
@@ -4817,6 +4822,11 @@ struct PostWorkoutReviewView: View {
         let categorized = selectedSportCategory.map { workout.categorizedSport($0) } ?? workout
         var reviewWorkout = reviewName.map { categorized.renamed($0) } ?? categorized
         if reviewName == nil { reviewWorkout.title = completionWorkoutTitle }
+        if let ghost = relevantGhostResult {
+            // Route races only exist in memory until the review is saved.
+            ATHLTHGhostFeedResultStore.save(ATHLTHGhostFeedResult(ghost), workoutID: workout.id,
+                                            userID: session.profile.userID)
+        }
         let reviewSaved = await social.saveWorkoutReview(
             reviewWorkout,
             visibility: visibility,

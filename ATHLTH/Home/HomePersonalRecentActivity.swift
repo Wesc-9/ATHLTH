@@ -2797,6 +2797,10 @@ enum ATHLTHFeedWorkoutNaming {
 
     /// Replaces automatic titles; custom names are kept.
     static func title(_ title: String, metadata: [String: String]?) -> String {
+        if let ghost = ATHLTHGhostFeedResult(metadata: metadata),
+           automaticTitle(title, kind: "running") != nil || title.lowercased().hasPrefix("ghost race") {
+            return ghost.title
+        }
         if !ATHLTHSportCategory.isSport(metadata: metadata),
            let localized = automaticTitle(title, kind: metadata?["kind"]) {
             return localized
@@ -2989,6 +2993,7 @@ private struct ATHLTHProfilePublishedWorkoutCard: View {
         if ATHLTHSportCategory.isSport(metadata: item.activity.metadata) {
             return ATHLTHSportCategory.title(from: item.activity.metadata)
         }
+        if ATHLTHGhostFeedResult(metadata: item.activity.metadata) != nil { return "Ghost Race" }
         return HomeRecentCardFormat.activity(activity)
     }
 
@@ -3058,8 +3063,10 @@ private struct HomeFollowingWorkoutArtwork:
         lhs.item.activity.metadata == rhs.item.activity.metadata
     }
 
+    private var ghostResult: ATHLTHGhostFeedResult? { ATHLTHGhostFeedResult(metadata: item.activity.metadata) }
+
     private var usesTreadmillPhoto: Bool {
-        !ATHLTHSportCategory.isSport(metadata: item.activity.metadata) &&
+        !ATHLTHSportCategory.isSport(metadata: item.activity.metadata) && ghostResult == nil &&
         HomeTreadmillRecentArtwork.usesTreadmillPhoto(
             for: activity, isIndoor: resolvedIndoor ?? (item.activity.metadata?["is_indoor"] == "true"))
     }
@@ -3068,6 +3075,7 @@ private struct HomeFollowingWorkoutArtwork:
         if ATHLTHSportCategory.isSport(metadata: item.activity.metadata) {
             return ATHLTHSportCategory.title(from: item.activity.metadata)
         }
+        if ghostResult != nil { return "Ghost Race" }
         return usesTreadmillPhoto ? HomeTreadmillRecentArtwork.artworkTitle
             : ATHLTHFeedWorkoutNaming.label(for: activity, metadata: item.activity.metadata)
     }
@@ -3140,7 +3148,7 @@ private struct HomeFollowingWorkoutArtwork:
     @ViewBuilder private var standardArtwork: some View {
             if embeddedInFeedCard {
                 ATHLTHFeedArtworkOverlay(
-                    title: artworkTitle, icon: ATHLTHSportCategory.isSport(metadata: item.activity.metadata) ? "sportscourt.fill" : activity.icon, height: height,
+                    title: artworkTitle, icon: ATHLTHSportCategory.isSport(metadata: item.activity.metadata) ? "sportscourt.fill" : ghostResult != nil ? "flag.checkered" : activity.icon, height: height,
                     metrics: .init(
                         duration: HomeRecentCardFormat.number(item, key: "duration_seconds"),
                         distanceMeters: HomeRecentCardFormat.number(item, key: "distance_meters"),
@@ -3148,7 +3156,8 @@ private struct HomeFollowingWorkoutArtwork:
                         volumeKilograms: HomeRecentCardFormat.number(item, key: "volume_kg"),
                         strength: activity == .strength,
                         showsPace: activity == .running || activity == .walking || activity == .hiking
-                    )
+                    ),
+                    badge: ghostResult?.gapText
                 ) { backgroundArtwork }
             } else {
                 backgroundArtwork
@@ -3158,6 +3167,8 @@ private struct HomeFollowingWorkoutArtwork:
     @ViewBuilder private var backgroundArtwork: some View {
         if ATHLTHSportCategory.isSport(metadata: item.activity.metadata) {
             ATHLTHHomeSportsFeedPhoto(height: height)
+        } else if ghostResult != nil {
+            ATHLTHGhostFeedPhoto(height: height)
         } else if activity == .strength && summaryOnly {
             HomeFeedStrengthSummaryArtwork(height: height)
                 .overlay(alignment: .trailing) {
@@ -4729,6 +4740,8 @@ private struct HomePersonalWorkoutVisual:
 
     @State private var hasLoadedRoute = false
     @State private var routePreviewImage: UIImage?
+    @State private var ghostResult: ATHLTHGhostFeedResult?
+    @EnvironmentObject private var session: AppSessionStore
 
     private var hasLocalRoute:
         Bool {
@@ -4788,13 +4801,13 @@ private struct HomePersonalWorkoutVisual:
     var body: some View {
         Group {
             if (recentActivityStrip || embeddedInFeedCard) &&
-                !(workout.activity == .running && workout.isIndoor == true) {
+                (ghostResult != nil || !(workout.activity == .running && workout.isIndoor == true)) {
                 ATHLTHFeedArtworkOverlay(
-                    title: workout.isSports ? workout.sportsActivityTitle : ATHLTHFeedWorkoutNaming.label(
+                    title: ghostResult != nil ? "Ghost Race" : workout.isSports ? workout.sportsActivityTitle : ATHLTHFeedWorkoutNaming.label(
                         for: workout.activity,
                         exerciseCount: workout.strengthExerciseCount ?? strengthWorkout?.exercises.count,
                         hasRunning: strengthWorkout.map(ATHLTHFeedWorkoutNaming.isStrengthAndRunning) ?? false),
-                    icon: workout.presentationIcon, height: height,
+                    icon: ghostResult != nil ? "flag.checkered" : workout.presentationIcon, height: height,
                     metrics: .init(
                         duration: workout.duration, distanceMeters: workout.distanceMeters,
                         exerciseCount: workout.strengthExerciseCount ?? strengthWorkout?.exercises.count,
@@ -4802,7 +4815,8 @@ private struct HomePersonalWorkoutVisual:
                         strength: workout.activity == .strength,
                         showsPace: workout.activity == .running || workout.activity == .walking || workout.activity == .hiking
                     ),
-                    averageHeartRate: workout.isSports ? workout.recordedAverageHeartRate : workout.strengthWorkoutAverageHeartRateBPM
+                    averageHeartRate: workout.isSports ? workout.recordedAverageHeartRate : workout.strengthWorkoutAverageHeartRateBPM,
+                    badge: ghostResult?.gapText
                 ) { background }
             } else {
                 background
@@ -4811,6 +4825,8 @@ private struct HomePersonalWorkoutVisual:
             .frame(height: height)
             .clipped()
             .task(id: workout.id) {
+                ghostResult = workout.activity == .running && !workout.isSports && session.signedIn
+                    ? ATHLTHGhostFeedResultStore.result(workoutID: workout.id, userID: session.profile.userID) : nil
                 guard !summaryOnly else { return }
                 await loadRoutePreviewIfNeeded()
             }
@@ -4821,6 +4837,8 @@ private struct HomePersonalWorkoutVisual:
         some View {
         if workout.isSports {
             ATHLTHHomeSportsFeedPhoto(height: height)
+        } else if ghostResult != nil {
+            ATHLTHGhostFeedPhoto(height: height)
         } else if workout.activity == .running,
            workout.isIndoor == true {
             HomeTreadmillRecentArtwork(
@@ -5305,6 +5323,7 @@ struct HomeFollowingWorkoutDetailView: View {
         if let partnerNames = item.activity.metadata?["with_names"], !partnerNames.isEmpty { metrics[.partners] = String(partnerNames.prefix(100)) }
         let artwork: String
         switch activity {
+        case .running where ghostResult != nil: artwork = "GhostRaceHero"
         case .running: artwork = item.activity.metadata?["is_indoor"] == "true" ? "StrengthFeedGym" : "GoalRunning"
         case .walking, .hiking: artwork = "GoalWalking"
         case .strength: artwork = "StrengthQuickHero"
@@ -5323,7 +5342,8 @@ struct HomeFollowingWorkoutDetailView: View {
                     subtitle: item.actor.resolvedName + " · " +
                         (privateWorkout?.startDate ?? item.activity.createdAt).formatted(date: .abbreviated, time: .shortened),
                     category: ATHLTHSportCategory.isSport(metadata: item.activity.metadata)
-                        ? ATHLTHSportCategory.title(from: item.activity.metadata) : HomeRecentCardFormat.activity(activity),
+                        ? ATHLTHSportCategory.title(from: item.activity.metadata)
+                        : ghostResult != nil ? "Ghost Race" : HomeRecentCardFormat.activity(activity),
                     icon: activity.icon, coordinates: routeCoordinates,
                     routeIdentity: item.activity.id.uuidString + "|" + (hasPrivateData ? owner?.uuidString ?? "" : "published"))
                 ATHLTHSummaryMetricsCard(metrics: overviewMetrics)
@@ -5376,11 +5396,16 @@ struct HomeFollowingWorkoutDetailView: View {
         .task(id: (owner?.uuidString ?? "public") + "|" + (workoutID?.uuidString ?? item.activity.id.uuidString)) { await loadOwnWorkout() }
     }
 
+    private var ghostResult: ATHLTHGhostFeedResult? { ATHLTHGhostFeedResult(metadata: item.activity.metadata) }
+
     private var overviewMetrics: [ATHLTHWorkoutDisplayMetric] {
         var metrics = [ATHLTHWorkoutDisplayMetric(icon: "clock", label: tr("Duration", "Varighet"),
                                                 value: ATHLTHWorkoutSummaryEngine.durationText(duration))]
         if let distance {
             metrics.append(.init(icon: "ruler", label: tr("Distance", "Distanse"), value: ATHLTHWorkoutSummaryEngine.distanceText(distance)))
+        }
+        if let gap = ghostResult?.gapText {
+            metrics.append(.init(icon: "flag.checkered", label: tr("Against the ghost", "Mot ghosten"), value: gap))
         }
         if let pace, [.running, .walking, .hiking].contains(activity) {
             metrics.append(.init(icon: "speedometer", label: tr("Average pace", "Snittempo"), value: ATHLTHWorkoutSummaryEngine.paceText(pace)))

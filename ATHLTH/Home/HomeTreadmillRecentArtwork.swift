@@ -132,6 +132,8 @@ struct ATHLTHFeedArtworkOverlay<Artwork: View>: View {
     let height: CGFloat
     let metrics: ATHLTHFeedArtworkMetrics
     var averageHeartRate: Double? = nil
+    /// A short result, such as the gap in a Ghost Race.
+    var badge: String? = nil
     @ViewBuilder let artwork: Artwork
 
     var body: some View {
@@ -151,6 +153,14 @@ struct ATHLTHFeedArtworkOverlay<Artwork: View>: View {
                         .padding(.horizontal, 10).frame(height: 26)
                         .background(.black.opacity(0.42), in: Capsule())
                     Spacer(minLength: 0)
+                    if let badge {
+                        Text(badge)
+                            .font(.system(size: 11, weight: .bold)).monospacedDigit()
+                            .foregroundStyle(Color(red: 0.05, green: 0.09, blue: 0.16))
+                            .lineLimit(1)
+                            .padding(.horizontal, 10).frame(height: 26)
+                            .background(Color(red: 0.80, green: 0.91, blue: 1.0), in: Capsule())
+                    }
                 }
                 Spacer(minLength: 0)
                 HStack(alignment: .bottom, spacing: 6) {
