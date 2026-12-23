@@ -1920,7 +1920,7 @@ struct PostWorkoutReviewView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(ATHLTHPlanDesign.ink)
                         if let speed = step.actualSpeedKilometersPerHour {
-                            Text(String(format: "%.1f km/t", speed))
+                            Text(String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), speed))
                                 .font(.caption2)
                                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         }

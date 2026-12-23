@@ -101,7 +101,7 @@ enum ATHLTHPlanWorkoutCardPresentation {
            pace.isFinite, pace > 0 {
             let seconds = Int(pace.rounded())
             if block.isIndoor == true && block.treadmillInclinePercent != nil {
-                facts.append(ATHLTHLocalization.choose(english: "Speed ", norwegian: "Fart ") + String(format: "%.1f km/t", 3600 / pace))
+                facts.append(ATHLTHLocalization.choose(english: "Speed ", norwegian: "Fart ") + String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), 3600 / pace))
             } else {
                 facts.append(ATHLTHLocalization.choose(
                     english: "Pace ", norwegian: "Tempo "

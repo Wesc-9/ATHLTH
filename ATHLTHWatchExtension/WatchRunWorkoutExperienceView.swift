@@ -905,7 +905,7 @@ struct WatchRunWorkoutExperienceView: View {
                 ), icon: "speedometer")
 
                 Text(workoutManager.beltSpeedKilometersPerHour.map {
-                    String(format: "%.1f km/t", $0)
+                    String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), $0)
                 } ?? ATHLTHLocalization.choose(
                     english: "No speed set", norwegian: "Ingen fart valgt"
                 ))

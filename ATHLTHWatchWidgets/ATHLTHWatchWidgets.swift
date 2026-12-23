@@ -23,14 +23,14 @@ private enum ATHLTHWatchShortcut: String {
 
     var title: String {
         switch self {
-        case .home: return "Åpne app"
-        case .run: return "Løping"
-        case .strength: return "Styrke"
-        case .walk: return "Gåtur"
+        case .home: return String(localized: "Open app")
+        case .run: return String(localized: "Running")
+        case .strength: return String(localized: "Strength")
+        case .walk: return String(localized: "Walk")
         case .ghost: return "Ghost Race"
-        case .today: return "Dagens økt"
-        case .routes: return "Ruter"
-        case .sent: return "Sendt til klokken"
+        case .today: return String(localized: "Today's workout")
+        case .routes: return String(localized: "Routes")
+        case .sent: return String(localized: "Sent to Watch")
         }
     }
 
@@ -38,27 +38,27 @@ private enum ATHLTHWatchShortcut: String {
 
     var caption: String {
         switch self {
-        case .home: return "Åpne ATHLTH"
-        case .run: return "Start løpetur"
-        case .strength: return "Start styrkeøkt"
-        case .walk: return "Start gåtur"
-        case .ghost: return "Konkurrer med Ghost"
-        case .today: return "Dagens trening"
-        case .routes: return "Velg en rute"
-        case .sent: return "Klargjorte økter"
+        case .home: return String(localized: "Open ATHLTH")
+        case .run: return String(localized: "Start a run")
+        case .strength: return String(localized: "Start strength workout")
+        case .walk: return String(localized: "Start a walk")
+        case .ghost: return String(localized: "Race your Ghost")
+        case .today: return String(localized: "Today's training")
+        case .routes: return String(localized: "Choose a route")
+        case .sent: return String(localized: "Prepared workouts")
         }
     }
 
     var description: String {
         switch self {
-        case .home: return "Åpne ATHLTHs startskjerm direkte fra urskiven. Starter ingen økt."
-        case .run: return "Start løping direkte fra urskiven."
-        case .strength: return "Start styrketrening direkte fra urskiven."
-        case .walk: return "Start en gåtur direkte fra urskiven."
-        case .ghost: return "Åpne Ghost Race på klokken. Start bare en Ghost-økt som er klargjort fra iPhone."
-        case .today: return "Start dagens planlagte treningsøkt når den er tilgjengelig."
-        case .routes: return "Åpne lagrede ATHLTH-ruter på klokken."
-        case .sent: return "Åpne økter sendt til Apple Watch. Starter ingen økt automatisk."
+        case .home: return String(localized: "Open the ATHLTH home screen from the watch face. Doesn't start a workout.")
+        case .run: return String(localized: "Start a run from the watch face.")
+        case .strength: return String(localized: "Start strength training from the watch face.")
+        case .walk: return String(localized: "Start a walk from the watch face.")
+        case .ghost: return String(localized: "Open Ghost Race on the watch. Only starts a Ghost workout prepared on iPhone.")
+        case .today: return String(localized: "Start today's planned workout when it is available.")
+        case .routes: return String(localized: "Open saved ATHLTH routes on the watch.")
+        case .sent: return String(localized: "Open workouts sent to Apple Watch. Never starts one automatically.")
         }
     }
 
@@ -318,8 +318,8 @@ private struct ATHLTHDailyFormComplicationView: View {
                 HStack(spacing: 6) {
                     ring.frame(width: 40, height: 40)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Dagens form").font(.headline).lineLimit(1).minimumScaleFactor(0.7)
-                        Text(entry.score == nil ? "Ikke tilgjengelig" : "\(scoreText) / 100")
+                        Text("Daily form").font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(entry.score == nil ? "Not available" : "\(scoreText) / 100")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
@@ -327,8 +327,8 @@ private struct ATHLTHDailyFormComplicationView: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("ATHLTH · Dagens form")
-        .accessibilityValue(entry.score.map { "\($0) av 100" } ?? "Ikke tilgjengelig")
+        .accessibilityLabel("ATHLTH · Daily form")
+        .accessibilityValue(entry.score.map { String(localized: "\($0) of 100") } ?? String(localized: "Not available"))
         .privacySensitive()
         .widgetURL(URL(string: "athlth-watch://daily-form"))
         .containerBackground(.clear, for: .widget)
@@ -341,8 +341,8 @@ private struct ATHLTHDailyFormWatchWidget: Widget {
                             provider: ATHLTHDailyFormProvider()) { entry in
             ATHLTHDailyFormComplicationView(entry: entry)
         }
-        .configurationDisplayName("ATHLTH · Dagens form")
-        .description("Vis dagens synkroniserte formscore. Trykk for å se detaljer.")
+        .configurationDisplayName("ATHLTH · Daily form")
+        .description("Show today's synced form score. Tap for details.")
         .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }
@@ -352,11 +352,11 @@ private struct ATHLTHWatchTodayControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "com.wesc9.athlth.watch.control.today") {
             ControlWidgetButton(action: ATHLTHWatchNavigationIntent(target: .today)) {
-                Label("Dagens økt", systemImage: "calendar.badge.clock")
+                Label("Today's workout", systemImage: "calendar.badge.clock")
             }
         }
-        .displayName("ATHLTH · Dagens økt")
-        .description("Åpne valgt visning i ATHLTH.")
+        .displayName("ATHLTH · Today's workout")
+        .description("Open the selected view in ATHLTH.")
     }
 }
 
@@ -365,11 +365,11 @@ private struct ATHLTHWatchFormControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "com.wesc9.athlth.watch.control.dailyForm") {
             ControlWidgetButton(action: ATHLTHWatchNavigationIntent(target: .dailyForm)) {
-                Label("Dagens form", systemImage: "heart.text.square")
+                Label("Daily form", systemImage: "heart.text.square")
             }
         }
-        .displayName("ATHLTH · Dagens form")
-        .description("Åpne valgt visning i ATHLTH.")
+        .displayName("ATHLTH · Daily form")
+        .description("Open the selected view in ATHLTH.")
     }
 }
 
@@ -378,11 +378,11 @@ private struct ATHLTHWatchSentControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "com.wesc9.athlth.watch.control.sent") {
             ControlWidgetButton(action: ATHLTHWatchNavigationIntent(target: .sent)) {
-                Label("Sendt til klokken", systemImage: "applewatch.and.arrow.forward")
+                Label("Sent to Watch", systemImage: "applewatch.and.arrow.forward")
             }
         }
-        .displayName("ATHLTH · Sendt til klokken")
-        .description("Åpne valgt visning i ATHLTH.")
+        .displayName("ATHLTH · Sent to Watch")
+        .description("Open the selected view in ATHLTH.")
     }
 }
 
@@ -395,7 +395,7 @@ private struct ATHLTHWatchGhostControl: ControlWidget {
             }
         }
         .displayName("ATHLTH · Ghost Race")
-        .description("Åpne valgt visning i ATHLTH.")
+        .description("Open the selected view in ATHLTH.")
     }
 }
 
@@ -404,11 +404,11 @@ private struct ATHLTHWatchFavoritesControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "com.wesc9.athlth.watch.control.favorites") {
             ControlWidgetButton(action: ATHLTHWatchNavigationIntent(target: .favorites)) {
-                Label("Favorittøkter", systemImage: "star")
+                Label("Favorite workouts", systemImage: "star")
             }
         }
-        .displayName("ATHLTH · Favorittøkter")
-        .description("Åpne valgt visning i ATHLTH.")
+        .displayName("ATHLTH · Favorite workouts")
+        .description("Open the selected view in ATHLTH.")
     }
 }
 

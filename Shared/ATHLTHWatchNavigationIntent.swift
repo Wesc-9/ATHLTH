@@ -8,18 +8,19 @@ enum ATHLTHWatchNavigationTarget: String, AppEnum {
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation { "ATHLTH" }
     static var caseDisplayRepresentations: [Self: DisplayRepresentation] {
-        [.today: "Dagens økt", .dailyForm: "Dagens form", .sent: "Sendt til klokken",
-         .ghost: "Ghost Race", .favorites: "Favorittøkter"]
+        [.today: "Today's workout", .dailyForm: "Daily form", .sent: "Sent to Watch",
+         .ghost: "Ghost Race", .favorites: "Favorite workouts"]
     }
 }
 
 /// Included in the Watch app and widget target. Navigation is handled by
 /// the foreground SwiftUI root, never by the widget extension recorder.
+/// English keys; Norwegian lives in both targets' string catalogs.
 @available(watchOS 26.0, *)
 struct ATHLTHWatchNavigationIntent: AppIntent {
-    static var title: LocalizedStringResource { "Åpne ATHLTH" }
+    static var title: LocalizedStringResource { "Open ATHLTH" }
     static var openAppWhenRun: Bool { true }
-    @Parameter(title: "Visning") var target: ATHLTHWatchNavigationTarget
+    @Parameter(title: "View") var target: ATHLTHWatchNavigationTarget
 
     @MainActor
     func perform() async throws -> some IntentResult {

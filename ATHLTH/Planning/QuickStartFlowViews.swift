@@ -1549,7 +1549,7 @@ private struct ATHLTHRunQuickStartPlanPreview: View {
         var details = [block.repetitions > 1
                        ? "\(block.repetitions) × \(length)" : length]
         if let pace = step.intensity.paceMinSecondsPerKilometer, pace > 0 {
-            details.append(String(format: "%.1f km/t", 3_600 / pace))
+            details.append(String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), 3_600 / pace))
         }
         if let zone = step.intensity.heartRateZone {
             details.append(tr("HR zone", "Pulssone") + " \(zone)")

@@ -77,7 +77,7 @@ struct ATHLTHIntervalResultSummaryCard: View {
 
     private func speed(_ value: Double?) -> String {
         guard let value, value.isFinite, value > 0 else { return "—" }
-        return String(format: "%.1f km/t", value)
+        return String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), value)
     }
 
     private func measuredPhasePulse(_ index: Int) -> [ATHLTHRunningHeartRatePoint] {
@@ -203,16 +203,16 @@ struct ATHLTHIntervalResultSummaryCard: View {
             : tr("recorded distance", "registrert distanse")
         guard let best = earlier.first else {
             return tr("Your first comparable 4 × 4 result", "Ditt første sammenlignbare 4 × 4-resultat") +
-                " · " + String(format: "%.1f km/t", record.averageSpeedKmh) +
+                " · " + String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), record.averageSpeedKmh) +
                 " (" + source + ")" + variant
         }
         if record.averageSpeedKmh > best.averageSpeedKmh + 0.05 {
             return tr("New personal best for 4 × 4", "Ny personlig rekord på 4 × 4") +
-                " · " + String(format: "%.1f km/t", record.averageSpeedKmh) +
+                " · " + String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), record.averageSpeedKmh) +
                 " (" + source + ")" + variant
         }
         return tr("Comparable 4 × 4 result", "Sammenlignbart 4 × 4-resultat") +
-            " · " + String(format: "%.1f km/t", record.averageSpeedKmh) +
+            " · " + String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), record.averageSpeedKmh) +
             " (" + source + ")" + variant
     }
 
@@ -282,7 +282,7 @@ struct ATHLTHIntervalResultSummaryCard: View {
                             if let kmh = effort.actualSpeedKilometersPerHour {
                                 BarMark(
                                     x: .value(ATHLTHLocalization.choose(english: "Interval", norwegian: "Drag"), offset + 1),
-                                    y: .value("km/t", kmh)
+                                    y: .value(ATHLTHLocalization.choose(english: "km/h", norwegian: "km/t"), kmh)
                                 )
                                 .foregroundStyle(ATHLTHPlanDesign.accentInk)
                                 .cornerRadius(4)

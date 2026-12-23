@@ -106,7 +106,7 @@ struct ATHLTHIntervalRepetitionEditorView: View {
                         .pickerStyle(.segmented)
                         if paceAsSpeed {
                             Stepper(
-                                String(format: "%.1f km/t", targetSpeedKmh),
+                                String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), targetSpeedKmh),
                                 value: $targetSpeedKmh, in: 1...40, step: 0.1
                             )
                         } else {
@@ -159,7 +159,7 @@ struct ATHLTHIntervalRepetitionEditorView: View {
                             if recoverySpeedEnabled {
                                 if environment == .treadmill {
                                     Stepper(
-                                        String(format: "%.1f km/t", recoverySpeedKmh),
+                                        String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), recoverySpeedKmh),
                                         value: $recoverySpeedKmh, in: 2...20, step: 0.1
                                     )
                                 } else {

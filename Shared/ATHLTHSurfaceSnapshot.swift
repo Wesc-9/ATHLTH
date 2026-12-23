@@ -178,6 +178,48 @@ enum ATHLTHSurfaceWorkoutOrdering {
     }
 }
 
+/// The language chosen inside ATHLTH, shared with the widget extension, which
+/// cannot read the app's own settings. Falls back to the system language.
+enum ATHLTHSurfaceLanguage {
+    static let key = "athlth.surface.language.v1"
+
+    private static let norwegianCodes: Set<String> = ["nb", "nn", "no"]
+
+    private static var systemCode: String {
+        Locale.current.language.languageCode?.identifier ?? "en"
+    }
+
+    private static var code: String {
+        guard let stored = UserDefaults(
+            suiteName: ATHLTHSurfaceSharedStore.appGroupIdentifier
+        )?.string(forKey: key), !stored.isEmpty else { return systemCode }
+        return stored
+    }
+
+    /// Returns true when the shared value changed.
+    @discardableResult
+    static func save(_ code: String) -> Bool {
+        guard let defaults = UserDefaults(
+            suiteName: ATHLTHSurfaceSharedStore.appGroupIdentifier
+        ), defaults.string(forKey: key) != code else { return false }
+        defaults.set(code, forKey: key)
+        return true
+    }
+
+    static var isNorwegian: Bool { norwegianCodes.contains(code) }
+
+    static func choose(_ english: String, _ norwegian: String) -> String {
+        isNorwegian ? norwegian : english
+    }
+
+    /// Keeps the phone's regional formats unless the chosen language differs.
+    static var locale: Locale {
+        isNorwegian == norwegianCodes.contains(systemCode)
+            ? .autoupdatingCurrent
+            : Locale(identifier: code)
+    }
+}
+
 enum ATHLTHSurfaceSharedStore {
     static let appGroupIdentifier = "group.com.wesc9.athlth"
     static let snapshotKey = "athlth.surface.snapshot.v1"

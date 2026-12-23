@@ -3461,7 +3461,7 @@ struct ActiveStrengthWorkoutView: View {
                                     english: "Manual speed", norwegian: "Manuell fart"
                                 ),
                                 value: treadmillSpeedBinding,
-                                suffix: "km/t"
+                                suffix: ATHLTHLocalization.choose(english: "km/h", norwegian: "km/t")
                             )
                             focusedNumberField(
                                 title: ATHLTHLocalization.choose(

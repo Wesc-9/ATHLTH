@@ -494,7 +494,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
                         ))
                         .font(.headline)
                         if let best = fourByFourResults.first {
-                            Text(String(format: "%.1f km/t", best.averageSpeedKmh))
+                            Text(String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), best.averageSpeedKmh))
                                 .font(.title2.weight(.semibold))
                             Text(ATHLTHLocalization.choose(
                                 english: "Best comparable work-effort speed · \(fourByFourResults.count) completed",
@@ -524,7 +524,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
                         if let best = ATHLTHCompoundExerciseProgress.bestMeasured(
                             measuredIntervalResults
                         ) {
-                            Text(String(format: "%.1f km/t", best.averageWorkSpeedKmh))
+                            Text(String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), best.averageWorkSpeedKmh))
                                 .font(.title2.weight(.semibold))
                             Text(ATHLTHLocalization.choose(
                                 english: "Best recorded effort speed",
@@ -540,7 +540,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
                                 english: "Reported treadmill result",
                                 norwegian: "Oppgitt mølleresultat"
                             ) + " · " + String(
-                                format: "%.1f km/t", reported.averageWorkSpeedKmh
+                                format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), reported.averageWorkSpeedKmh
                             ))
                             .font(.caption)
                         }
@@ -560,7 +560,7 @@ struct ATHLTHCompoundExerciseDetailView: View {
                                             .foregroundStyle(ATHLTHAdvancedWorkoutPalette.secondary)
                                     }
                                     Spacer()
-                                    Text(String(format: "%.1f km/t", result.averageWorkSpeedKmh))
+                                    Text(String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), result.averageWorkSpeedKmh))
                                         .font(.subheadline.monospacedDigit())
                                 }
                             }

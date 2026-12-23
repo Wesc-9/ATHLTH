@@ -980,6 +980,66 @@
           }
         }
       }
+    },
+    "Today's workout": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dagens økt"
+          }
+        }
+      }
+    },
+    "Daily form": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dagens form"
+          }
+        }
+      }
+    },
+    "Sent to Watch": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sendt til klokken"
+          }
+        }
+      }
+    },
+    "Favorite workouts": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorittøkter"
+          }
+        }
+      }
+    },
+    "Open ATHLTH": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Åpne ATHLTH"
+          }
+        }
+      }
+    },
+    "View": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visning"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

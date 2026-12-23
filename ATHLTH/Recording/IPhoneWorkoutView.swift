@@ -4386,7 +4386,7 @@ struct TreadmillSpeedEditorView: View {
                             Button {
                                 apply(item.element)
                             } label: {
-                                Text(String(format: "%.1f km/t", item.element))
+                                Text(String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), item.element))
                                     .font(.system(size: tight ? 15 : 19,
                                                   weight: .bold, design: .rounded))
                                     .monospacedDigit()
@@ -4510,7 +4510,7 @@ struct TreadmillQuickSpeedPresetSetupView: View {
                     ForEach(0..<ATHLTHTreadmillQuickSpeedPresets.count(presetCount),
                             id: \.self) { i in
                         Stepper(
-                            String(format: "%.1f km/t", speeds[i]),
+                            String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), speeds[i]),
                             value: Binding(
                                 get: { speeds[i] },
                                 set: { newValue in

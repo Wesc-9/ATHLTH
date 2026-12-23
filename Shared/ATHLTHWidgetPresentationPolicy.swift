@@ -14,9 +14,10 @@ enum ATHLTHWidgetPresentationPolicy {
         guard let ordinal, let total, total > 1,
               ordinal >= 1, ordinal <= total else { return nil }
         if isRecovery {
-            return "Neste \(min(ordinal + 1, total)) av \(total)"
+            let next = min(ordinal + 1, total)
+            return ATHLTHSurfaceLanguage.choose("Next \(next) of \(total)", "Neste \(next) av \(total)")
         }
-        return "\(ordinal) av \(total)"
+        return ATHLTHSurfaceLanguage.choose("\(ordinal) of \(total)", "\(ordinal) av \(total)")
     }
 
     static func remainingSeconds(_ seconds: TimeInterval?) -> TimeInterval? {

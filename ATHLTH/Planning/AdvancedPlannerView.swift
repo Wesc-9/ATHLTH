@@ -4057,7 +4057,7 @@ private struct ATHLTHPlannedRunningPhaseEditor: View {
                     if paceEnabled {
                         if environment == .treadmill {
                             Stepper(
-                                String(format: "%.1f km/t", speedBinding.wrappedValue),
+                                String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), speedBinding.wrappedValue),
                                 value: speedBinding,
                                 in: 3...24, step: 0.1
                             )
@@ -4067,7 +4067,7 @@ private struct ATHLTHPlannedRunningPhaseEditor: View {
                         } else {
                             Stepper(paceText, value: $paceSecondsPerKm,
                                     in: 150...1200, step: 5)
-                            Text(String(format: "%.1f km/t", 3600 / max(paceSecondsPerKm, 1)))
+                            Text(String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), 3600 / max(paceSecondsPerKm, 1)))
                                 .font(.caption)
                                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         }
@@ -10033,7 +10033,7 @@ struct PlannedExerciseEditorView: View {
                                     norwegian: "Fart"
                                 ))
                                 Spacer()
-                                Text(String(format: "%.1f km/t", targetSpeedKPH))
+                                Text(String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), targetSpeedKPH))
                                     .font(.subheadline.weight(.semibold))
                                     .monospacedDigit()
                                 Stepper(

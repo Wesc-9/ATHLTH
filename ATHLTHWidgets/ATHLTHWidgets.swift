@@ -132,6 +132,7 @@ struct ATHLTHHomeWidget: Widget {
             provider: ATHLTHSurfaceProvider()
         ) { entry in
             ATHLTHHomeWidgetView(entry: entry)
+                .environment(\.locale, ATHLTHSurfaceLanguage.locale)
                 .containerBackground(
                     for: .widget
                 ) {
@@ -188,7 +189,8 @@ private struct ATHLTHHomeWidgetView: View {
         if let strengthCount = workout.strengthSetCount,
            strengthCount > 0,
            let setIndex = workout.strengthSetIndex {
-            return "Sett \(min(max(setIndex, 1), strengthCount)) av \(strengthCount)"
+            let position = min(max(setIndex, 1), strengthCount)
+            return ATHLTHSurfaceLanguage.choose("Set \(position) of \(strengthCount)", "Sett \(position) av \(strengthCount)")
         }
         return ATHLTHWidgetPresentationPolicy.intervalLabel(
             ordinal: workout.runningIntervalOrdinal,
@@ -200,15 +202,15 @@ private struct ATHLTHHomeWidgetView: View {
     private func timerCaption(
         _ workout: ATHLTHSurfaceWorkoutSnapshot
     ) -> String {
-        if workout.state == "paused" { return "PAUSET" }
-        if workout.strengthRestEndsAt != nil { return "SETTPAUSE" }
-        if workout.runningInRecovery == true { return "PAUSE" }
+        if workout.state == "paused" { return ATHLTHSurfaceLanguage.choose("PAUSED", "PAUSET") }
+        if workout.strengthRestEndsAt != nil { return ATHLTHSurfaceLanguage.choose("SET REST", "SETTPAUSE") }
+        if workout.runningInRecovery == true { return ATHLTHSurfaceLanguage.choose("REST", "PAUSE") }
         if ATHLTHWidgetPresentationPolicy.remainingSeconds(
             workout.runningStepRemainingSeconds
         ) != nil {
-            return "TID IGJEN"
+            return ATHLTHSurfaceLanguage.choose("TIME LEFT", "TID IGJEN")
         }
-        return "ØKTTID"
+        return ATHLTHSurfaceLanguage.choose("WORKOUT TIME", "ØKTTID")
     }
 
     @ViewBuilder
@@ -237,7 +239,7 @@ private struct ATHLTHHomeWidgetView: View {
                     Text(timerInterval: workout.updatedAt...restEnd,
                          countsDown: true, showsHours: false)
                 } else {
-                    Text("KLAR")
+                    Text(ATHLTHSurfaceLanguage.choose("READY", "KLAR"))
                 }
             } else if let stepSeconds {
                 if stepSeconds > 0 {
@@ -272,7 +274,7 @@ private struct ATHLTHHomeWidgetView: View {
                 .tracking(1.4)
                 .foregroundStyle(ATHLTHWidgetPalette.ink)
             Spacer(minLength: 3)
-            Text(workout.state == "paused" ? "PAUSET" : "PÅGÅR")
+            Text(workout.state == "paused" ? ATHLTHSurfaceLanguage.choose("PAUSED", "PAUSET") : ATHLTHSurfaceLanguage.choose("ACTIVE", "PÅGÅR"))
                 .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(ATHLTHWidgetPalette.brandGold)
                 .lineLimit(1)
@@ -414,22 +416,22 @@ private struct ATHLTHHomeWidgetView: View {
 
             HStack(spacing: 10) {
                 if let interval = counterLabel(workout) {
-                    activeMetric("INTERVALL / SETT", interval)
+                    activeMetric(ATHLTHSurfaceLanguage.choose("INTERVAL / SET", "INTERVALL / SETT"), interval)
                 }
                 if let distance = ATHLTHWidgetPresentationPolicy.distanceLabel(
                     workout.distanceMeters
                 ) {
-                    activeMetric("DISTANSE", distance)
+                    activeMetric(ATHLTHSurfaceLanguage.choose("DISTANCE", "DISTANSE"), distance)
                 }
                 if let pulse = ATHLTHWidgetPresentationPolicy.heartRateLabel(
                     workout.heartRate
                 ) {
-                    activeMetric("PULS", pulse)
+                    activeMetric(ATHLTHSurfaceLanguage.choose("HEART RATE", "PULS"), pulse)
                 }
             }
 
             if let next = workout.nextStep, !next.isEmpty {
-                Label("Neste: \(next)", systemImage: "arrow.right.circle")
+                Label(ATHLTHSurfaceLanguage.choose("Next: \(next)", "Neste: \(next)"), systemImage: "arrow.right.circle")
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(ATHLTHWidgetPalette.muted)
                     .lineLimit(2)
@@ -514,7 +516,7 @@ private struct ATHLTHHomeWidgetView: View {
     private var mediumView: some View {
         HStack(alignment: .top, spacing: 13) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("RESTITUSJON")
+                Text(ATHLTHSurfaceLanguage.choose("RECOVERY", "RESTITUSJON"))
                     .font(.system(size: 10, weight: .semibold))
                     .tracking(0.6)
                     .foregroundStyle(ATHLTHWidgetPalette.muted)
@@ -538,11 +540,11 @@ private struct ATHLTHHomeWidgetView: View {
 
             VStack(alignment: .leading, spacing: 9) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("NESTE ØKT")
+                    Text(ATHLTHSurfaceLanguage.choose("NEXT WORKOUT", "NESTE ØKT"))
                         .font(.system(size: 10, weight: .bold))
                         .tracking(0.5)
                         .foregroundStyle(ATHLTHWidgetPalette.muted)
-                    Text(entry.snapshot.nextWorkoutTitle ?? "Ingen økt planlagt")
+                    Text(entry.snapshot.nextWorkoutTitle ?? ATHLTHSurfaceLanguage.choose("No workout planned", "Ingen økt planlagt"))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(ATHLTHWidgetPalette.ink)
                         .lineLimit(2)
@@ -563,7 +565,7 @@ private struct ATHLTHHomeWidgetView: View {
 
                     HStack(spacing: 9) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("HOVEDMÅL")
+                            Text(ATHLTHSurfaceLanguage.choose("MAIN GOAL", "HOVEDMÅL"))
                                 .font(.system(size: 9, weight: .semibold))
                                 .foregroundStyle(ATHLTHWidgetPalette.muted)
                             Text(goal)
@@ -600,14 +602,14 @@ private struct ATHLTHHomeWidgetView: View {
                     .tracking(1.5)
                     .foregroundStyle(ATHLTHWidgetPalette.ink)
                 Spacer()
-                Text("DIN DAG")
+                Text(ATHLTHSurfaceLanguage.choose("YOUR DAY", "DIN DAG"))
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(ATHLTHWidgetPalette.muted)
             }
 
             HStack(alignment: .top, spacing: 13) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("RESTITUSJON")
+                    Text(ATHLTHSurfaceLanguage.choose("RECOVERY", "RESTITUSJON"))
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(ATHLTHWidgetPalette.muted)
                     Text(entry.snapshot.recoveryScore.map(String.init) ?? "—")
@@ -621,10 +623,10 @@ private struct ATHLTHHomeWidgetView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 VStack(alignment: .leading, spacing: 7) {
-                    Label("NESTE ØKT", systemImage: "calendar")
+                    Label(ATHLTHSurfaceLanguage.choose("NEXT WORKOUT", "NESTE ØKT"), systemImage: "calendar")
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(ATHLTHWidgetPalette.brandGold)
-                    Text(entry.snapshot.nextWorkoutTitle ?? "Ingen økt planlagt")
+                    Text(entry.snapshot.nextWorkoutTitle ?? ATHLTHSurfaceLanguage.choose("No workout planned", "Ingen økt planlagt"))
                         .font(.headline.weight(.semibold))
                         .foregroundStyle(ATHLTHWidgetPalette.ink)
                         .lineLimit(3)
@@ -647,10 +649,10 @@ private struct ATHLTHHomeWidgetView: View {
                 .frame(height: 1)
 
             VStack(alignment: .leading, spacing: 9) {
-                Label("HOVEDMÅL", systemImage: "target")
+                Label(ATHLTHSurfaceLanguage.choose("MAIN GOAL", "HOVEDMÅL"), systemImage: "target")
                     .font(.caption2.weight(.bold))
                     .foregroundStyle(ATHLTHWidgetPalette.brandGold)
-                Text(entry.snapshot.primaryGoalTitle ?? "Opprett ditt første mål")
+                Text(entry.snapshot.primaryGoalTitle ?? ATHLTHSurfaceLanguage.choose("Create your first goal", "Opprett ditt første mål"))
                     .font(.headline.weight(.semibold))
                     .foregroundStyle(ATHLTHWidgetPalette.ink)
                     .lineLimit(2)
@@ -686,6 +688,7 @@ struct ATHLTHLockScreenWidget: Widget {
             ATHLTHLockScreenWidgetView(
                 entry: entry
             )
+            .environment(\.locale, ATHLTHSurfaceLanguage.locale)
             .containerBackground(
                 for: .widget
             ) {
@@ -834,7 +837,7 @@ private struct ATHLTHLockScreenWidgetView: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
                     } else {
-                        Text("KLAR")
+                        Text(ATHLTHSurfaceLanguage.choose("READY", "KLAR"))
                             .font(.system(size: 23, weight: .bold, design: .rounded))
                     }
                 } else if let remaining, remaining.isFinite, remaining >= 0 {
@@ -1109,6 +1112,7 @@ struct ATHLTHWorkoutLiveActivity: Widget {
                     .activityBackgroundTint(Color.white)
                     .activitySystemActionForegroundColor(ATHLTHWidgetPalette.ink)
             }
+            .environment(\.locale, ATHLTHSurfaceLanguage.locale)
                 // Each sport supplies its own interior insets once. ActivityKit
                 // owns the outer rounded card, not the content's safe margins.
         } dynamicIsland: { context in
@@ -2332,8 +2336,7 @@ struct ATHLTHWorkoutLiveActivity: Widget {
     }
 
     private func localized(_ en: String, _ no: String) -> String {
-        let code = Locale.current.language.languageCode?.identifier ?? "en"
-        return ["nb", "nn", "no"].contains(code) ? no : en
+        ATHLTHSurfaceLanguage.choose(en, no)
     }
 
     @ViewBuilder
@@ -2355,8 +2358,8 @@ struct ATHLTHWorkoutLiveActivity: Widget {
 
                         Text(
                             isOffRoute(context)
-                                ? "Return to route"
-                                : "Remaining"
+                                ? ATHLTHSurfaceLanguage.choose("Return to route", "Tilbake til ruten")
+                                : ATHLTHSurfaceLanguage.choose("Remaining", "Gjenstår")
                         )
                         .font(.caption2)
                         .foregroundStyle(.white.opacity(0.66))
@@ -2398,7 +2401,7 @@ struct ATHLTHWorkoutLiveActivity: Widget {
                                 context.state
                                     .runningNextStepTitle {
                                 (
-                                    Text("Next:") +
+                                    Text(ATHLTHSurfaceLanguage.choose("Next:", "Neste:")) +
                                     Text(" \(next)")
                                 )
                                 .font(.caption2)
@@ -2422,7 +2425,7 @@ struct ATHLTHWorkoutLiveActivity: Widget {
                     Text(
                         context.state.heartRate > 0
                             ? "\(Int(context.state.heartRate.rounded())) bpm"
-                            : "Heart rate"
+                            : ATHLTHSurfaceLanguage.choose("Heart rate", "Puls")
                     )
                     .font(.title3.weight(.bold))
                     .monospacedDigit()
@@ -2436,7 +2439,7 @@ struct ATHLTHWorkoutLiveActivity: Widget {
 
                 Text(
                     context.state.heartRateTargetStatus ??
-                    "Zone active"
+                    ATHLTHSurfaceLanguage.choose("Zone active", "Sone aktiv")
                 )
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(focusTint(context))
@@ -2455,7 +2458,7 @@ struct ATHLTHWorkoutLiveActivity: Widget {
                     .font(.title3.weight(.bold))
                     .lineLimit(1)
 
-                    Text("YOU vs GHOST")
+                    Text(ATHLTHSurfaceLanguage.choose("YOU vs GHOST", "DU mot GHOST"))
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(.white.opacity(0.66))
                 }
@@ -2519,7 +2522,7 @@ struct ATHLTHWorkoutLiveActivity: Widget {
 
                     Text(
                         share?.viewerSummary ??
-                        "Location sharing active"
+                        ATHLTHSurfaceLanguage.choose("Location sharing active", "Posisjonsdeling aktiv")
                     )
                     .font(.caption2)
                     .foregroundStyle(.white.opacity(0.66))
@@ -2557,7 +2560,7 @@ struct ATHLTHWorkoutLiveActivity: Widget {
                                 context.state
                                     .runningNextStepTitle {
                                 (
-                                    Text("Next:") +
+                                    Text(ATHLTHSurfaceLanguage.choose("Next:", "Neste:")) +
                                     Text(" \(next)")
                                 )
                                 .font(.caption2)
@@ -2623,7 +2626,7 @@ struct ATHLTHWorkoutLiveActivity: Widget {
                             setCount
                         )
                         Label(
-                            "\(setNumber) / \(setCount) sett",
+                            ATHLTHSurfaceLanguage.choose("\(setNumber) / \(setCount) sets", "\(setNumber) / \(setCount) sett"),
                             systemImage: "list.number"
                         )
                     }
@@ -2640,7 +2643,7 @@ struct ATHLTHWorkoutLiveActivity: Widget {
 
                 if let restEndsAt = context.state.strengthRestEndsAt {
                     HStack(spacing: 8) {
-                        Label("Pause", systemImage: "timer")
+                        Label(ATHLTHSurfaceLanguage.choose("Rest", "Pause"), systemImage: "timer")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.white.opacity(0.78))
 
@@ -2655,9 +2658,7 @@ struct ATHLTHWorkoutLiveActivity: Widget {
     }
 
     private func workoutPhaseLabel(_ phase: String) -> String {
-        let norwegian = ["nb", "nn", "no"].contains(
-            Locale.current.language.languageCode?.identifier ?? ""
-        )
+        let norwegian = ATHLTHSurfaceLanguage.isNorwegian
 
         switch phase {
         case "running": return norwegian ? "Pågår" : "Active"

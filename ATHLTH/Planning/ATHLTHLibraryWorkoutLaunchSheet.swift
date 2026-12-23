@@ -158,7 +158,7 @@ struct ATHLTHWorkoutWorkSpeedEditor: View {
                     .textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("athlth-personal-work-speed")
 
-                    Text(unit == .kilometersPerHour ? "km/t" : "min/km")
+                    Text(unit == .kilometersPerHour ? ATHLTHLocalization.choose(english: "km/h", norwegian: "km/t") : "min/km")
                         .font(.caption)
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     Spacer(minLength: 0)
@@ -177,7 +177,7 @@ struct ATHLTHWorkoutWorkSpeedEditor: View {
                     Text(
                         ATHLTHPersonalWorkoutSpeedPolicy.display(
                             kilometersPerHour: speed, unit: .kilometersPerHour
-                        ) + " km/t · " +
+                        ) + ATHLTHLocalization.choose(english: " km/h · ", norwegian: " km/t · ") +
                         ATHLTHPersonalWorkoutSpeedPolicy.display(
                             kilometersPerHour: speed, unit: .minutesPerKilometer
                         ) + " min/km"

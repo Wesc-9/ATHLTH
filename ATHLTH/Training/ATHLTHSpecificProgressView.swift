@@ -351,7 +351,7 @@ struct ATHLTHSpecificProgressView: View {
                 )
                 progressStat(
                     title: tr("Speed change", "Fartsendring"),
-                    value: change.map { String(format: "%+.1f km/t", $0) } ?? "–"
+                    value: change.map { String(format: ATHLTHLocalization.choose(english: "%+.1f km/h", norwegian: "%+.1f km/t"), $0) } ?? "–"
                 )
             }
 

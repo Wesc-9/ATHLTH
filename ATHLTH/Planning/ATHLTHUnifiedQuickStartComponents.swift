@@ -764,7 +764,7 @@ struct ATHLTHQuickCardioExerciseSheet: View {
                             Text("Følg måltempo").tag(true)
                         }.pickerStyle(.segmented)
                         if followsTarget {
-                            field("Fart", text: $speed, unit: "km/t")
+                            field("Fart", text: $speed, unit: ATHLTHLocalization.choose(english: "km/h", norwegian: "km/t"))
                         }
                         if ATHLTHRunningLibraryExerciseAdapter.supportsIncline(block) {
                             field("Stigning", text: $incline, unit: "%")

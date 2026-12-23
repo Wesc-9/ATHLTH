@@ -714,7 +714,7 @@ struct ATHLTHiPadLiveWorkoutView: View {
                         tr("Average speed", "Snittfart"),
                         value: ATHLTHiPadLiveMetrics.averageSpeed(snapshot),
                         symbol: "speedometer",
-                        detail: "km/t"
+                        detail: ATHLTHLocalization.choose(english: "km/h", norwegian: "km/t")
                     )
                 } else if ATHLTHWorkoutSportMode(category: snapshot.kind) == .rowing {
                     metric(

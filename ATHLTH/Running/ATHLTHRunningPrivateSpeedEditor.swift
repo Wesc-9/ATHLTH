@@ -59,8 +59,8 @@ struct ATHLTHRunningPrivateSpeedEditor: View {
                         .frame(width: 76)
                         .monospacedDigit()
                         .accessibilityIdentifier("athlth-running-private-speed")
-                        .accessibilityLabel(treadmill ? "km/t" : "min/km")
-                    Text(treadmill ? "km/t" : "min/km").font(.caption)
+                        .accessibilityLabel(treadmill ? ATHLTHLocalization.choose(english: "km/h", norwegian: "km/t") : "min/km")
+                    Text(treadmill ? ATHLTHLocalization.choose(english: "km/h", norwegian: "km/t") : "min/km").font(.caption)
                     Button(ATHLTHLocalization.choose(english: "Apply", norwegian: "Bruk")) {
                         guard let speed else { return }
                         onApply(speed)
