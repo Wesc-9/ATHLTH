@@ -337,5 +337,11 @@
   "Ingen": "None",
   "Vektmål": "Weight target",
   "Individuelle sett og sammensatte øvelser redigeres i full detaljvisning.": "Individual sets and compound exercises are edited in the full detail view.",
-  "%lld hm": "%lld m"
+  "%lld hm": "%lld m",
+  "Bekreft tilgjengelig utstyr hvis du kjenner det. Coach kjenner ikke automatisk utstyrslisten på senteret.": "Confirm the available equipment if you know it. Coach doesn't automatically know the gym's equipment list.",
+  "Coach tilpasser intensiteten til erfaring, historikk og dagsform.": "Coach adapts the intensity to your experience, history and daily form.",
+  "Bruk eksisterende restitusjonsdata": "Use existing recovery data",
+  "Ekstra rom for restitusjon": "Extra room for recovery",
+  "Favoritter og treningshistorikk påvirker rangering, men ikke krav om egnet utstyr og mål.": "Favorites and training history affect ranking, but not the requirements for suitable equipment and goals.",
+  "Progresjon og variasjon baseres på tilgjengelig treningshistorikk.": "Progression and variation are based on your available training history."
 }

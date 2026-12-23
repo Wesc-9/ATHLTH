@@ -604,7 +604,8 @@ struct WatchHomeView: View {
     private func sleepText(_ seconds: Double?) -> String {
         guard let seconds, seconds.isFinite, seconds > 0, seconds < 48 * 3600 else { return "–" }
         let minutes = Int(seconds / 60)
-        return "\(minutes / 60)t \(minutes % 60)m"
+        let hourUnit = ATHLTHLocalization.choose(english: "h", norwegian: "t")
+        return "\(minutes / 60)\(hourUnit) \(minutes % 60)m"
     }
 
     private var dailyFormPage: some View {

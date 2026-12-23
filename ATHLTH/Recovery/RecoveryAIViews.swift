@@ -3730,7 +3730,7 @@ struct RecoveryCoachView: View {
                 .rounded()
             )
 
-        return "\(minutes / 60)t \(minutes % 60)m"
+        return "\(minutes / 60)\(ATHLTHMetricText.hourUnit) \(minutes % 60)m"
     }
 
     private var hrvValue:

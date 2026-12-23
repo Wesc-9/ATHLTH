@@ -1321,7 +1321,7 @@ struct AIProgramBuilderView: View {
                     if !standaloneIntake.coachChoosesDuration && standaloneIntake.sessionDurationMinutes != nil {
                         Toggle(ATHLTHLocalization.choose(english: "Approximate duration", norwegian: "Omtrentlig varighet"), isOn: $singleFlexibleDuration)
                             .font(.subheadline)
-                        Text(singleFlexibleDuration ? "Coach kan bruke opptil 10 % ekstra (maks 5 min)." : "Valgt tid er en øvre grense, inkludert oppvarming og avslutning.")
+                        Text(singleFlexibleDuration ? ATHLTHLocalization.choose(english: "Coach can use up to 10% extra (max 5 min).", norwegian: "Coach kan bruke opptil 10 % ekstra (maks 5 min).") : ATHLTHLocalization.choose(english: "The selected time is an upper limit, including warm-up and cool-down.", norwegian: "Valgt tid er en øvre grense, inkludert oppvarming og avslutning."))
                             .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
                     }
                     Button {
@@ -1348,9 +1348,9 @@ struct AIProgramBuilderView: View {
                 }
                 if standaloneIntake.locations.contains(.gym) {
                     compactCoachRule
-                    compactCoachRow(.homeEquipment, icon: "dumbbell", title: "Treningssenter og utstyr", value: singleTrainingPlace?.name ?? "Valgfritt") {
+                    compactCoachRow(.homeEquipment, icon: "dumbbell", title: ATHLTHLocalization.choose(english: "Gym and equipment", norwegian: "Treningssenter og utstyr"), value: singleTrainingPlace?.name ?? ATHLTHLocalization.choose(english: "Optional", norwegian: "Valgfritt")) {
                         Button { showingSinglePlacePicker = true } label: {
-                            Label(singleTrainingPlace?.name ?? "Velg et konkret treningssenter", systemImage: "mappin.and.ellipse")
+                            Label(singleTrainingPlace?.name ?? ATHLTHLocalization.choose(english: "Choose a specific gym", norwegian: "Velg et konkret treningssenter"), systemImage: "mappin.and.ellipse")
                                 .font(.subheadline).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         }.buttonStyle(.plain)
                         Text("Bekreft tilgjengelig utstyr hvis du kjenner det. Coach kjenner ikke automatisk utstyrslisten på senteret.")
@@ -1455,7 +1455,7 @@ struct AIProgramBuilderView: View {
                     coachInjuryContent
                 }
                 compactCoachRule
-                compactCoachRow(.intensity, icon: "gauge.with.dots.needle.50percent", title: "Intensitet", value: singleIntensity.title) {
+                compactCoachRow(.intensity, icon: "gauge.with.dots.needle.50percent", title: ATHLTHLocalization.choose(english: "Intensity", norwegian: "Intensitet"), value: singleIntensity.title) {
                     coachChoiceGrid {
                         ForEach(ATHLTHUniversalCoachPolicy.SessionIntensity.allCases) { choice in
                             coachToggleOption(choice.title, selected: singleIntensity == choice) { singleIntensity = choice }
@@ -1464,7 +1464,7 @@ struct AIProgramBuilderView: View {
                     Text("Coach tilpasser intensiteten til erfaring, historikk og dagsform.").font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
                 }
                 compactCoachRule
-                compactCoachRow(.readiness, icon: "heart.text.square", title: "Dagsform", value: singleReadinessSummary) {
+                compactCoachRow(.readiness, icon: "heart.text.square", title: ATHLTHLocalization.choose(english: "Daily form", norwegian: "Dagsform"), value: singleReadinessSummary) {
                     Toggle("Bruk eksisterende restitusjonsdata", isOn: $planUsesReadiness).font(.subheadline)
                     Text(singleReadinessExplanation).font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
                     Toggle("Ekstra rom for restitusjon", isOn: $planExtraRecovery).font(.subheadline)
@@ -1482,7 +1482,7 @@ struct AIProgramBuilderView: View {
                             .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
                     }
                     compactCoachRule
-                    compactCoachRow(.exercisePreference, icon: "heart", title: "Øvelsespreferanser", value: singleExercisePreference.title) {
+                    compactCoachRow(.exercisePreference, icon: "heart", title: ATHLTHLocalization.choose(english: "Exercise preferences", norwegian: "Øvelsespreferanser"), value: singleExercisePreference.title) {
                         coachChoiceGrid {
                             ForEach(ATHLTHUniversalCoachPolicy.ExercisePreference.allCases) { choice in
                                 coachToggleOption(choice.title, selected: singleExercisePreference == choice) { singleExercisePreference = choice }
@@ -1491,7 +1491,7 @@ struct AIProgramBuilderView: View {
                         Text("Favoritter og treningshistorikk påvirker rangering, men ikke krav om egnet utstyr og mål.").font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
                     }
                     compactCoachRule
-                    compactCoachRow(.variation, icon: "repeat", title: "Variasjon", value: singleVariation.title) {
+                    compactCoachRow(.variation, icon: "repeat", title: ATHLTHLocalization.choose(english: "Variation", norwegian: "Variasjon"), value: singleVariation.title) {
                         coachChoiceGrid {
                             ForEach(ATHLTHUniversalCoachPolicy.SessionVariation.allCases) { choice in
                                 coachToggleOption(choice.title, selected: singleVariation == choice) { singleVariation = choice }
@@ -1529,18 +1529,18 @@ struct AIProgramBuilderView: View {
     }
 
     private var singleReadinessSummary: String {
-        guard planUsesReadiness else { return "Av" }
-        guard let date = singleWorkoutDate, Calendar.current.isDateInToday(date) else { return "Kun dagens økt" }
-        guard let readiness = planFreshReadiness else { return "Ikke nok ferske data" }
+        guard planUsesReadiness else { return ATHLTHLocalization.choose(english: "Off", norwegian: "Av") }
+        guard let date = singleWorkoutDate, Calendar.current.isDateInToday(date) else { return ATHLTHLocalization.choose(english: "Today's workout only", norwegian: "Kun dagens økt") }
+        guard let readiness = planFreshReadiness else { return ATHLTHLocalization.choose(english: "Not enough recent data", norwegian: "Ikke nok ferske data") }
         let score = readiness.score.map { "\($0)/100 · " } ?? ""
-        return score + (readiness.state == .recover || readiness.state == .takeItEasy ? "Ta det roligere" : "Data tilgjengelig")
+        return score + (readiness.state == .recover || readiness.state == .takeItEasy ? ATHLTHLocalization.choose(english: "Take it easier", norwegian: "Ta det roligere") : ATHLTHLocalization.choose(english: "Data available", norwegian: "Data tilgjengelig"))
     }
 
     private var singleReadinessExplanation: String {
-        guard planUsesReadiness else { return "Coach bruker ikke dagsformdata når dette er avslått." }
-        guard let date = singleWorkoutDate, Calendar.current.isDateInToday(date) else { return "Dagens målinger brukes ikke til å anslå fremtidig dagsform." }
-        guard planFreshReadiness != nil else { return "Ikke nok ferske målinger av søvn, HRV og hvilepuls. Coach gjetter ikke." }
-        return "Coach bruker eksisterende restitusjonsmålinger lokalt. Lav dagsform kan gi en roligere økt. Høy score gir ikke automatisk økt belastning."
+        guard planUsesReadiness else { return ATHLTHLocalization.choose(english: "Coach doesn't use daily form data when this is off.", norwegian: "Coach bruker ikke dagsformdata når dette er avslått.") }
+        guard let date = singleWorkoutDate, Calendar.current.isDateInToday(date) else { return ATHLTHLocalization.choose(english: "Today's measurements are not used to predict future form.", norwegian: "Dagens målinger brukes ikke til å anslå fremtidig dagsform.") }
+        guard planFreshReadiness != nil else { return ATHLTHLocalization.choose(english: "Not enough recent sleep, HRV and resting heart rate measurements. Coach doesn't guess.", norwegian: "Ikke nok ferske målinger av søvn, HRV og hvilepuls. Coach gjetter ikke.") }
+        return ATHLTHLocalization.choose(english: "Coach uses existing recovery measurements on this device. Low form can give an easier workout. A high score doesn't automatically increase the load.", norwegian: "Coach bruker eksisterende restitusjonsmålinger lokalt. Lav dagsform kan gi en roligere økt. Høy score gir ikke automatisk økt belastning.")
     }
 
     private var compactOptionCount: Int {
@@ -2190,7 +2190,7 @@ struct AIProgramBuilderView: View {
                             planExtraRecovery = false
                         }
                     coachEditorialRow(
-                        ATHLTHLocalization.choose(english: "Extra room for recovery", norwegian: "Ekstra rom for restitusjon"),
+                        ATHLTHLocalization.choose(english: "Extra room for recovery", norwegian: ATHLTHLocalization.choose(english: "Extra room for recovery", norwegian: "Ekstra rom for restitusjon")),
                         detail: ATHLTHLocalization.choose(english: "Lower load for a return to training or a busy period.", norwegian: "Lavere belastning ved oppstart etter opphold eller en travel periode."),
                         icon: "leaf", selected: planExtraRecovery) {
                             planExtraRecovery = true

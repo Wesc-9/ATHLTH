@@ -767,7 +767,7 @@ struct ProfileHighlightsManagerView: View {
 
         if minutes >= 60 {
             return
-                "\(minutes / 60)t " +
+                "\(minutes / 60)\(ATHLTHMetricText.hourUnit) " +
                 "\(minutes % 60)m"
         }
 
