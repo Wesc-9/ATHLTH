@@ -162,8 +162,8 @@ struct WatchWorkoutStartView: View {
 
                     Text(
                         kind.supportsDistanceMetric
-                            ? "Heart rate · GPS · distance"
-                            : "Heart rate · calories · duration"
+                            ? ATHLTHLocalization.choose(english: "Heart rate · GPS · distance", norwegian: "Puls · GPS · distanse")
+                            : ATHLTHLocalization.choose(english: "Heart rate · calories · duration", norwegian: "Puls · kalorier · varighet")
                     )
                     .font(.system(size: 9))
                     .foregroundStyle(WatchTheme.muted)
@@ -1338,7 +1338,7 @@ struct WatchActiveWorkoutView: View {
                     WatchTheme.accent
                 )
 
-                Text("CONTROLS")
+                Text(ATHLTHLocalization.choose(english: "CONTROLS", norwegian: "KONTROLLER"))
                     .font(
                         .system(
                             size: 9,
@@ -1362,7 +1362,7 @@ struct WatchActiveWorkoutView: View {
             } label: {
                 Label(
                     workoutManager.state == .paused
-                        ? "Resume"
+                        ? ATHLTHLocalization.choose(english: "Resume", norwegian: "Fortsett")
                         : "Pause",
                     systemImage:
                         workoutManager.state == .paused
@@ -1572,7 +1572,7 @@ struct WatchActiveWorkoutView: View {
             )
 
             Text(
-                "Swipe up for workout · Spotify · controls"
+                ATHLTHLocalization.choose(english: "Swipe up for workout · Spotify · controls", norwegian: "Sveip opp for økt · Spotify · kontroller")
             )
             .font(.system(size: 8))
             .foregroundStyle(
@@ -1710,7 +1710,7 @@ struct WatchActiveWorkoutView: View {
         _ seconds: Int
     ) -> String {
         if seconds == 0 {
-            return "None"
+            return ATHLTHLocalization.choose(english: "None", norwegian: "Ingen")
         }
 
         if seconds >= 60,
@@ -2108,8 +2108,8 @@ struct WatchActiveWorkoutView: View {
                             result
                                 .routeLeaderboardEligible ==
                                 true
-                                ? "Leaderboard eligible"
-                                : "Route match below leaderboard requirements",
+                                ? ATHLTHLocalization.choose(english: "Leaderboard eligible", norwegian: "Teller på resultatlisten")
+                                : ATHLTHLocalization.choose(english: "Route match below leaderboard requirements", norwegian: "For lavt rutetreff for resultatlisten"),
                             systemImage:
                                 result
                                     .routeLeaderboardEligible ==
@@ -2238,13 +2238,13 @@ struct WatchActiveWorkoutView: View {
 
     private var stateTitle: String {
         switch workoutManager.state {
-        case .preparing: return "Starting"
+        case .preparing: return ATHLTHLocalization.choose(english: "Starting", norwegian: "Starter")
         case .running: return "Live"
-        case .paused: return "Paused"
-        case .ending: return "Saving"
-        case .completed: return "Saved"
-        case .idle: return "Ready"
-        case .failed: return "Error"
+        case .paused: return ATHLTHLocalization.choose(english: "Paused", norwegian: "Pauset")
+        case .ending: return ATHLTHLocalization.choose(english: "Saving", norwegian: "Lagrer")
+        case .completed: return ATHLTHLocalization.choose(english: "Saved", norwegian: "Lagret")
+        case .idle: return ATHLTHLocalization.choose(english: "Ready", norwegian: "Klar")
+        case .failed: return ATHLTHLocalization.choose(english: "Error", norwegian: "Feil")
         }
     }
 
@@ -3321,8 +3321,8 @@ struct WatchAudioCoachLiveSettingsView: View {
 
                     Text(
                         configuration.shouldDuckOtherAudio
-                            ? "Spotify returns to normal volume after each cue."
-                            : "Coach mixes with music at full music volume."
+                            ? ATHLTHLocalization.choose(english: "Spotify returns to normal volume after each cue.", norwegian: "Spotify går tilbake til vanlig volum etter hver beskjed.")
+                            : ATHLTHLocalization.choose(english: "Coach mixes with music at full music volume.", norwegian: "Coach snakker over musikken på fullt volum.")
                     )
                     .font(.caption2)
                     .foregroundStyle(.secondary)

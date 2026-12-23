@@ -8,12 +8,17 @@ struct ATHLTHWatchApp: App {
     private var appDelegate
 
     @AppStorage("athlth.appearance.theme") private var appearanceTheme = "champagne"
+    /// Follows the language chosen on iPhone; "system" keeps the Watch's own.
+    @AppStorage("settings.language") private var appLanguage = "system"
     @StateObject private var routeStore = WatchRouteStore.shared
     @StateObject private var workoutManager = WatchWorkoutManager.shared
 
     var body: some Scene {
         WindowGroup {
             WatchHomeView()
+                .environment(\.locale, appLanguage == "system" || appLanguage.isEmpty
+                    ? .autoupdatingCurrent : Locale(identifier: appLanguage))
+                .id(appLanguage)
                 .tint(appearanceTheme == "midnightNavy" ? WatchTheme.accentDeep : WatchTheme.accent)
                 .environmentObject(routeStore)
                 .environmentObject(workoutManager)

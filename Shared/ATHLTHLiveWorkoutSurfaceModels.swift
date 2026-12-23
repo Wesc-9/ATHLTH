@@ -280,8 +280,9 @@ enum ATHLTHLiveWorkoutPriorityResolver {
                 return false
             }
 
-            return status.caseInsensitiveCompare("On target") != .orderedSame &&
-                status.caseInsensitiveCompare("In target") != .orderedSame
+            // The Watch sends the status in the language chosen in the app.
+            let text = status.lowercased()
+            return !["on target", "in target", "på mål"].contains(where: text.hasSuffix)
         }()
 
         let ghostAvailable =

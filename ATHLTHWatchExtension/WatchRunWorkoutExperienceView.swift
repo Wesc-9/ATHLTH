@@ -1061,7 +1061,7 @@ struct WatchRunWorkoutExperienceView: View {
     private var freeRunPage: some View {
         VStack(spacing: 9) {
             pageLabel(
-                "FREE RUN",
+                ATHLTHLocalization.choose(english: "FREE RUN", norwegian: "FRI LØPETUR"),
                 icon: "figure.run"
             )
 
@@ -1111,7 +1111,7 @@ struct WatchRunWorkoutExperienceView: View {
 
             HStack(spacing: 7) {
                 metricTile(
-                    title: "CALORIES",
+                    title: ATHLTHLocalization.choose(english: "CALORIES", norwegian: "KALORIER"),
                     value:
                         "\(Int(workoutManager.activeCalories.rounded()))",
                     suffix: "kcal",
@@ -1119,7 +1119,7 @@ struct WatchRunWorkoutExperienceView: View {
                 )
 
                 metricTile(
-                    title: "LAP",
+                    title: ATHLTHLocalization.choose(english: "LAP", norwegian: "RUNDE"),
                     value:
                         "\(workoutManager.lapCount + 1)",
                     suffix: "",
@@ -1128,7 +1128,7 @@ struct WatchRunWorkoutExperienceView: View {
             }
 
             Text(
-                "Swipe for route, Spotify and controls"
+                ATHLTHLocalization.choose(english: "Swipe for route, Spotify and controls", norwegian: "Sveip for rute, Spotify og kontroller")
             )
             .font(
                 .system(size: 8)
@@ -1156,7 +1156,7 @@ struct WatchRunWorkoutExperienceView: View {
                         MapPolyline(coordinates: navigationRouteCoordinates)
                             .stroke(WatchTheme.accent, lineWidth: 5)
                         if let point = navigationUserCoordinate {
-                            Annotation("You", coordinate: point) {
+                            Annotation(ATHLTHLocalization.choose(english: "You", norwegian: "Du"), coordinate: point) {
                                 Circle().fill(WatchTheme.premiumGold)
                                     .frame(width: 11, height: 11)
                             }

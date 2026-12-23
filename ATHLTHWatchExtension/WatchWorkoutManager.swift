@@ -1760,7 +1760,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 } catch {
                     await MainActor.run {
                         self.errorMessage =
-                            "Lap was recorded in ATHLTH, but Apple Health couldn't attach the lap event: \(error.localizedDescription)"
+                            ATHLTHLocalization.choose(english: "Lap was recorded in ATHLTH, but Apple Health couldn't attach the lap event: \(error.localizedDescription)", norwegian: "Runden er registrert i ATHLTH, men kunne ikke lagres i Apple Helse: \(error.localizedDescription)")
                     }
                 }
             }
@@ -9037,8 +9037,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         guard let violation else {
             publish {
                 self.liveTargetStatus = configuration.heartRateEnabled
-                    ? "Zone Z\(configuration.heartRateZone ?? 0) · on target"
-                    : "On target"
+                    ? ATHLTHLocalization.choose(english: "Zone Z\(configuration.heartRateZone ?? 0) · on target", norwegian: "Sone S\(configuration.heartRateZone ?? 0) · på mål")
+                    : ATHLTHLocalization.choose(english: "On target", norwegian: "På mål")
             }
             targetViolationStartedAt = nil
 
@@ -9875,7 +9875,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             // A rejected activation can leave a previously active route behind.
             deactivateAudioCoachAudioSession()
             errorMessage =
-                "Audio Coach: \(error.localizedDescription)"
+                ATHLTHLocalization.choose(english: "Audio Coach: \(error.localizedDescription)", norwegian: "Lydcoach: \(error.localizedDescription)")
             return false
         }
     }
@@ -10063,7 +10063,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
                 if let error {
                     self.errorMessage =
-                        "Workout saved, but the GPS route could not be attached: \(error.localizedDescription)"
+                        ATHLTHLocalization.choose(english: "Workout saved, but the GPS route could not be attached: \(error.localizedDescription)", norwegian: "Økten er lagret, men GPS-ruten kunne ikke legges ved: \(error.localizedDescription)")
                 }
 
                 self.complete(
@@ -11958,7 +11958,7 @@ extension WatchWorkoutManager:
         didFailWithError error: Error
     ) {
         let message =
-            "Location: \(error.localizedDescription)"
+            ATHLTHLocalization.choose(english: "Location: \(error.localizedDescription)", norwegian: "Posisjon: \(error.localizedDescription)")
 
         Task { @MainActor [weak self] in
             self?.errorMessage = message
@@ -12053,7 +12053,7 @@ private extension WatchWorkoutManager {
             }
 
             let message =
-                "GPS route update failed: \(error.localizedDescription)"
+                ATHLTHLocalization.choose(english: "GPS route update failed: \(error.localizedDescription)", norwegian: "GPS-ruten kunne ikke oppdateres: \(error.localizedDescription)")
 
             Task { @MainActor [weak self] in
                 self?.errorMessage = message
@@ -12256,7 +12256,7 @@ private extension WatchWorkoutManager {
             }
 
             let message =
-                "Workout location could not be saved: \(error.localizedDescription)"
+                ATHLTHLocalization.choose(english: "Workout location could not be saved: \(error.localizedDescription)", norwegian: "Stedet for økten kunne ikke lagres: \(error.localizedDescription)")
 
             Task { @MainActor [weak self] in
                 guard let self else {
@@ -12286,15 +12286,15 @@ enum WatchWorkoutError: LocalizedError {
                 english: "Open ATHLTH on your paired iPhone to finish account setup. Then you can train without your iPhone nearby.",
                 norwegian: "Åpne ATHLTH på den sammenkoblede iPhonen for å fullføre kontooppsettet. Deretter kan du trene uten iPhone i nærheten.")
         case .healthDataUnavailable:
-            return "HealthKit isn't available on this Apple Watch."
+            return ATHLTHLocalization.choose(english: "HealthKit isn't available on this Apple Watch.", norwegian: "Apple Helse er ikke tilgjengelig på denne klokken.")
         case .workoutAuthorizationDenied:
-            return "Allow ATHLTH to save workouts in Health on Apple Watch, then try again."
+            return ATHLTHLocalization.choose(english: "Allow ATHLTH to save workouts in Health on Apple Watch, then try again.", norwegian: "La ATHLTH lagre økter i Helse på Apple Watch, og prøv igjen.")
         case .collectionCouldNotStart:
-            return "ATHLTH couldn't start workout data collection."
+            return ATHLTHLocalization.choose(english: "ATHLTH couldn't start workout data collection.", norwegian: "ATHLTH kunne ikke starte registreringen av økten.")
         case .collectionCouldNotEnd:
-            return "ATHLTH couldn't finish workout data collection."
+            return ATHLTHLocalization.choose(english: "ATHLTH couldn't finish workout data collection.", norwegian: "ATHLTH kunne ikke avslutte registreringen av økten.")
         case .workoutCouldNotSave:
-            return "ATHLTH couldn't save the workout to Apple Health."
+            return ATHLTHLocalization.choose(english: "ATHLTH couldn't save the workout to Apple Health.", norwegian: "ATHLTH kunne ikke lagre økten i Apple Helse.")
         }
     }
 }

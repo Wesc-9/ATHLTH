@@ -70,7 +70,7 @@ final class WatchRouteStore: NSObject, ObservableObject {
     }
 
     @Published private(set) var routes: [WatchRouteTransfer] = []
-    @Published private(set) var connectionText = "Connecting to iPhone"
+    @Published private(set) var connectionText = ATHLTHLocalization.choose(english: "Connecting to iPhone", norwegian: "Kobler til iPhone")
     @Published private(set) var companionLinked = false
     @Published private(set) var todayWorkout: WatchTodayWorkoutTransfer?
     @Published private(set) var todayWorkouts: [WatchTodayWorkoutTransfer] = []
@@ -304,7 +304,7 @@ final class WatchRouteStore: NSObject, ObservableObject {
 
     private func activateConnectivity() {
         guard WCSession.isSupported() else {
-            connectionText = "WatchConnectivity unavailable"
+            connectionText = ATHLTHLocalization.choose(english: "WatchConnectivity unavailable", norwegian: "Kan ikke koble til iPhone")
             return
         }
 
@@ -378,7 +378,7 @@ final class WatchRouteStore: NSObject, ObservableObject {
 
     private func markCompanionConnected() {
         companionLinked = true
-        connectionText = "Connected to iPhone"
+        connectionText = ATHLTHLocalization.choose(english: "Connected to iPhone", norwegian: "Koblet til iPhone")
     }
 
     private func applyRouteSelection(
@@ -1078,7 +1078,7 @@ final class WatchRouteStore: NSObject, ObservableObject {
             )
         } catch {
             connectionText =
-                "Couldn't save route"
+                ATHLTHLocalization.choose(english: "Couldn't save route", norwegian: "Kunne ikke lagre ruten")
         }
     }
 
@@ -1105,8 +1105,8 @@ final class WatchRouteStore: NSObject, ObservableObject {
                 routes = updated
                 persistRoutes()
             }
-            if connectionText != "Route received" {
-                connectionText = "Route received"
+            if connectionText != ATHLTHLocalization.choose(english: "Route received", norwegian: "Rute mottatt") {
+                connectionText = ATHLTHLocalization.choose(english: "Route received", norwegian: "Rute mottatt")
             }
 
             // A duplicate transport delivery must not reset live navigation.
@@ -1117,7 +1117,7 @@ final class WatchRouteStore: NSObject, ObservableObject {
             }
         } catch {
             connectionText =
-                "Couldn't import route"
+                ATHLTHLocalization.choose(english: "Couldn't import route", norwegian: "Kunne ikke hente ruten")
         }
     }
 
@@ -1129,8 +1129,8 @@ final class WatchRouteStore: NSObject, ObservableObject {
             connectionText = errorDescription
         } else {
             connectionText = activated
-                ? "Ready for iPhone"
-                : "Connecting to iPhone"
+                ? ATHLTHLocalization.choose(english: "Ready for iPhone", norwegian: "Klar for iPhone")
+                : ATHLTHLocalization.choose(english: "Connecting to iPhone", norwegian: "Kobler til iPhone")
 
             if !activated {
                 companionLinked = false
@@ -1145,7 +1145,7 @@ final class WatchRouteStore: NSObject, ObservableObject {
         if reachable {
             companionLinked = true
             connectionText =
-                "Connected to iPhone"
+                ATHLTHLocalization.choose(english: "Connected to iPhone", norwegian: "Koblet til iPhone")
 
             if WatchWorkoutManager.shared.kind
                 == .strength,
@@ -1215,11 +1215,17 @@ final class WatchRouteStore: NSObject, ObservableObject {
             if let theme = payload["theme"] as? String,
                ["original", "champagne", "midnightNavy"].contains(theme),
                let sentAt = payload[WatchTransferMetadataKey.sentAt] as? Double {
+                let language = payload["language"] as? String
                 Task { @MainActor in
                     let defaults = UserDefaults.standard
                     guard sentAt >= defaults.double(forKey: "athlth.appearance.receivedAt") else { return }
                     defaults.set(sentAt, forKey: "athlth.appearance.receivedAt")
                     defaults.set(theme, forKey: "athlth.appearance.theme")
+                    // Older iPhone versions do not send a language.
+                    if let language,
+                       (defaults.string(forKey: "settings.language") ?? "system") != language {
+                        defaults.set(language, forKey: "settings.language")
+                    }
                 }
             }
             replyHandler?([:])
@@ -1601,7 +1607,7 @@ extension WatchRouteStore:
         else {
             Task { @MainActor [weak self] in
                 self?.connectionText =
-                    "Couldn't import route"
+                    ATHLTHLocalization.choose(english: "Couldn't import route", norwegian: "Kunne ikke hente ruten")
             }
             return
         }

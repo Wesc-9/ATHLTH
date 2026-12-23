@@ -44,13 +44,13 @@ struct WatchRouteDetailView: View {
                         metric(
                             icon: "mountain.2",
                             value: "\(Int(elevation.rounded())) m",
-                            label: "Elevation"
+                            label: ATHLTHLocalization.choose(english: "Elevation", norwegian: "Stigning")
                         )
                     } else {
                         metric(
                             icon: "mountain.2",
                             value: "—",
-                            label: "Elevation"
+                            label: ATHLTHLocalization.choose(english: "Elevation", norwegian: "Stigning")
                         )
                     }
                 }

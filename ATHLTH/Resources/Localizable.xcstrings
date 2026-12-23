@@ -38500,6 +38500,386 @@
           }
         }
       }
+    },
+    "Check ATHLTH recovery": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sjekk restitusjonen i ATHLTH"
+          }
+        }
+      }
+    },
+    "Hear your latest ATHLTH recovery status.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hør status for restitusjonen din i ATHLTH."
+          }
+        }
+      }
+    },
+    "Your ATHLTH recovery is %lld out of 100. %@.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restitusjonen din i ATHLTH er %1$lld av 100. %2$@."
+          }
+        }
+      }
+    },
+    "ATHLTH is still building your recovery baseline. Open ATHLTH after your latest Health data has synced.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ATHLTH lærer fortsatt hva som er normalt for deg. Åpne ATHLTH når de siste helsedataene er synkronisert."
+          }
+        }
+      }
+    },
+    "Check next ATHLTH workout": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sjekk neste økt i ATHLTH"
+          }
+        }
+      }
+    },
+    "Hear the next workout in your ATHLTH training plan.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hør neste økt i treningsplanen din i ATHLTH."
+          }
+        }
+      }
+    },
+    "You do not currently have an upcoming workout in ATHLTH.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du har ingen kommende økt i ATHLTH."
+          }
+        }
+      }
+    },
+    "Your next ATHLTH workout is %@, scheduled for %@.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neste økt i ATHLTH er %1$@, planlagt %2$@."
+          }
+        }
+      }
+    },
+    "Your next ATHLTH workout is %@.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neste økt i ATHLTH er %@."
+          }
+        }
+      }
+    },
+    "Check ATHLTH goal": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sjekk målet i ATHLTH"
+          }
+        }
+      }
+    },
+    "Hear progress toward your primary ATHLTH goal.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hør fremgangen mot hovedmålet ditt i ATHLTH."
+          }
+        }
+      }
+    },
+    "You do not currently have a primary goal in ATHLTH.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du har ikke noe hovedmål i ATHLTH."
+          }
+        }
+      }
+    },
+    "Your primary ATHLTH goal is %@. You are %lld percent complete.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hovedmålet ditt i ATHLTH er %1$@. Du er %2$lld prosent i mål."
+          }
+        }
+      }
+    },
+    "Your primary ATHLTH goal is %@.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hovedmålet ditt i ATHLTH er %@."
+          }
+        }
+      }
+    },
+    "Open ATHLTH Coach": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Åpne ATHLTH Coach"
+          }
+        }
+      }
+    },
+    "Open today's ATHLTH training": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Åpne dagens trening i ATHLTH"
+          }
+        }
+      }
+    },
+    "Open ATHLTH training plan": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Åpne treningsplanen i ATHLTH"
+          }
+        }
+      }
+    },
+    "Set up a run": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klargjør en løpetur"
+          }
+        }
+      }
+    },
+    "Set up a walk": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klargjør en gåtur"
+          }
+        }
+      }
+    },
+    "Set up strength training": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klargjør styrketrening"
+          }
+        }
+      }
+    },
+    "Open workout categories": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Åpne treningsformer"
+          }
+        }
+      }
+    },
+    "Pause ATHLTH phone run or walk": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sett løpe- eller gåturen i ATHLTH på pause"
+          }
+        }
+      }
+    },
+    "Resume ATHLTH phone run or walk": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fortsett løpe- eller gåturen i ATHLTH"
+          }
+        }
+      }
+    },
+    "No active phone run or walk in ATHLTH.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen aktiv løpe- eller gåtur på telefonen i ATHLTH."
+          }
+        }
+      }
+    },
+    "The workout could not be paused.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Økten kunne ikke settes på pause."
+          }
+        }
+      }
+    },
+    "Workout paused.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Økten er satt på pause."
+          }
+        }
+      }
+    },
+    "Open ATHLTH to restore or select your workout.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Åpne ATHLTH for å gjenopprette eller velge økten."
+          }
+        }
+      }
+    },
+    "The workout could not be resumed.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Økten kunne ikke fortsette."
+          }
+        }
+      }
+    },
+    "Workout resumed.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Økten fortsetter."
+          }
+        }
+      }
+    },
+    "Set up run": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klargjør løping"
+          }
+        }
+      }
+    },
+    "Set up walk": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klargjør gange"
+          }
+        }
+      }
+    },
+    "Set up strength": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klargjør styrke"
+          }
+        }
+      }
+    },
+    "Workout categories": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Treningsformer"
+          }
+        }
+      }
+    },
+    "Check recovery": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sjekk restitusjon"
+          }
+        }
+      }
+    },
+    "Next workout": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neste økt"
+          }
+        }
+      }
+    },
+    "Goal progress": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fremgang mot målet"
+          }
+        }
+      }
+    },
+    "Open Coach": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Åpne Coach"
+          }
+        }
+      }
+    },
+    "Today's training": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dagens trening"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -279,7 +279,8 @@ struct ATHLTHAppShortcuts: AppShortcutsProvider {
             intent: ATHLTHRecoveryIntent(),
             phrases: [
                 "Check my recovery in \(.applicationName)",
-                "What's my recovery in \(.applicationName)"
+                "What's my recovery in \(.applicationName)",
+                "Sjekk restitusjonen min i \(.applicationName)"
             ],
             shortTitle: "Check recovery",
             systemImageName: "heart.fill"
@@ -289,7 +290,8 @@ struct ATHLTHAppShortcuts: AppShortcutsProvider {
             intent: ATHLTHNextWorkoutIntent(),
             phrases: [
                 "What's my next workout in \(.applicationName)",
-                "Check my next workout in \(.applicationName)"
+                "Check my next workout in \(.applicationName)",
+                "Hva er neste økt i \(.applicationName)"
             ],
             shortTitle: "Next workout",
             systemImageName: "figure.run"
@@ -299,7 +301,8 @@ struct ATHLTHAppShortcuts: AppShortcutsProvider {
             intent: ATHLTHGoalIntent(),
             phrases: [
                 "Check my goal in \(.applicationName)",
-                "How is my goal going in \(.applicationName)"
+                "How is my goal going in \(.applicationName)",
+                "Hvordan ligger jeg an med målet i \(.applicationName)"
             ],
             shortTitle: "Goal progress",
             systemImageName: "target"

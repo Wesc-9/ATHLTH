@@ -2051,7 +2051,7 @@ struct TrophyUnlockRevealView: View {
             Spacer(minLength: compact ? 16 : 23)
 
             VStack(spacing: compact ? 8 : 11) {
-                Text(unlock.title)
+                Text(unlock.displayTitle)
                     .font(.system(size: compact ? 28 : 36, weight: .bold))
                     .tracking(-0.8)
                     .foregroundStyle(.white)

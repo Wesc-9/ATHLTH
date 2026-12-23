@@ -113,10 +113,13 @@ private struct ATHLTHSceneRootView: View {
     @State private var lastAppliedResourcePolicy: ATHLTHSystemResourcePolicy?
     @State private var profileRecordPublishTask: Task<Void, Never>?
 
+    @AppStorage("settings.language") private var appLanguage = "system"
+
     var body: some View {
         let _ = appearanceTheme
         return sceneConnectivity.tint(ATHLTHPlanDesign.accentInk)
             .onChange(of: appearanceTheme) { _, _ in watchConnection.sendAppearanceTheme() }
+            .onChange(of: appLanguage) { _, _ in watchConnection.sendAppearanceTheme() }
             .onChange(of: appSession.signedIn) { _, _ in watchConnection.sendAppearanceTheme() }
             .onChange(of: appSession.currentRole) { _, _ in watchConnection.sendAppearanceTheme() }
     }

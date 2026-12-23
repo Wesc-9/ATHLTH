@@ -1168,6 +1168,7 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         let payload: [String: Any] = [
             WatchTransferMetadataKey.kind: "appearanceTheme",
             "theme": ATHLTHAppearance.current.rawValue,
+            "language": UserDefaults.standard.string(forKey: "settings.language") ?? "system",
             WatchTransferMetadataKey.sentAt: Date().timeIntervalSince1970
         ]
         session.transferUserInfo(payload)

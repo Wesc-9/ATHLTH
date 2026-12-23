@@ -514,6 +514,12 @@ struct TrophyUnlockRecord: Identifiable, Codable, Hashable {
     let verificationSource: TrophyVerificationSource
     let unlockedAt: Date
 
+    /// Saved titles keep the language they were earned in; prefer the
+    /// current definition when there is one.
+    var displayTitle: String {
+        TrophyCatalog.allSeries.first { $0.id == trophyID }?.title ?? title
+    }
+
     var isPrivateGoalAward: Bool {
         category == .goals || verificationSource == .goal || trophyID.lowercased().hasPrefix("goal.")
     }
@@ -539,11 +545,11 @@ enum TrophyCatalog {
         verificationSource: .appleHealth,
         systemImage: "figure.run.circle.fill",
         stages: [
-            .init(id: "10", title: "Ignition", threshold: 10, displayTarget: "10 workouts", rarity: .core),
-            .init(id: "50", title: "Momentum", threshold: 50, displayTarget: "50 workouts", rarity: .rare),
-            .init(id: "100", title: "Committed", threshold: 100, displayTarget: "100 workouts", rarity: .epic),
-            .init(id: "500", title: "Relentless", threshold: 500, displayTarget: "500 workouts", rarity: .epic),
-            .init(id: "1000", title: "Lifetime Motion", threshold: 1_000, displayTarget: "1,000 workouts", rarity: .signature)
+            .init(id: "10", title: ATHLTHLocalization.choose(english: "Ignition", norwegian: "Første gnist"), threshold: 10, displayTarget: ATHLTHLocalization.choose(english: "10 workouts", norwegian: "10 økter"), rarity: .core),
+            .init(id: "50", title: ATHLTHLocalization.choose(english: "Momentum", norwegian: "I flyt"), threshold: 50, displayTarget: ATHLTHLocalization.choose(english: "50 workouts", norwegian: "50 økter"), rarity: .rare),
+            .init(id: "100", title: ATHLTHLocalization.choose(english: "Committed", norwegian: "Dedikert"), threshold: 100, displayTarget: ATHLTHLocalization.choose(english: "100 workouts", norwegian: "100 økter"), rarity: .epic),
+            .init(id: "500", title: ATHLTHLocalization.choose(english: "Relentless", norwegian: "Ustoppelig"), threshold: 500, displayTarget: ATHLTHLocalization.choose(english: "500 workouts", norwegian: "500 økter"), rarity: .epic),
+            .init(id: "1000", title: ATHLTHLocalization.choose(english: "Lifetime Motion", norwegian: "Livslang bevegelse"), threshold: 1_000, displayTarget: ATHLTHLocalization.choose(english: "1,000 workouts", norwegian: "1 000 økter"), rarity: .signature)
         ]
     )
 
@@ -555,10 +561,10 @@ enum TrophyCatalog {
         verificationSource: .appleHealth,
         systemImage: "figure.walk",
         stages: [
-            .init(id: "10", title: "First Paths", threshold: 10_000, displayTarget: "10 km", rarity: .core),
-            .init(id: "50", title: "Trail Maker", threshold: 50_000, displayTarget: "50 km", rarity: .rare),
-            .init(id: "250", title: "Pathfinder", threshold: 250_000, displayTarget: "250 km", rarity: .epic),
-            .init(id: "2500", title: "Long Way Home", threshold: 2_500_000, displayTarget: "2,500 km", rarity: .signature)
+            .init(id: "10", title: ATHLTHLocalization.choose(english: "First Paths", norwegian: "Første stier"), threshold: 10_000, displayTarget: "10 km", rarity: .core),
+            .init(id: "50", title: ATHLTHLocalization.choose(english: "Trail Maker", norwegian: "Stifinner"), threshold: 50_000, displayTarget: "50 km", rarity: .rare),
+            .init(id: "250", title: ATHLTHLocalization.choose(english: "Pathfinder", norwegian: "Veiviser"), threshold: 250_000, displayTarget: "250 km", rarity: .epic),
+            .init(id: "2500", title: ATHLTHLocalization.choose(english: "Long Way Home", norwegian: "Den lange veien hjem"), threshold: 2_500_000, displayTarget: ATHLTHLocalization.choose(english: "2,500 km", norwegian: "2 500 km"), rarity: .signature)
         ]
     )
 
@@ -570,10 +576,10 @@ enum TrophyCatalog {
         verificationSource: .appleHealth,
         systemImage: "shoeprints.fill",
         stages: [
-            .init(id: "10", title: "Out the Door", threshold: 10, displayTarget: "10 walks", rarity: .core),
-            .init(id: "50", title: "Regular", threshold: 50, displayTarget: "50 walks", rarity: .rare),
-            .init(id: "150", title: "Wayfarer", threshold: 150, displayTarget: "150 walks", rarity: .epic),
-            .init(id: "1000", title: "Keep Walking", threshold: 1_000, displayTarget: "1,000 walks", rarity: .signature)
+            .init(id: "10", title: ATHLTHLocalization.choose(english: "Out the Door", norwegian: "Ut døren"), threshold: 10, displayTarget: ATHLTHLocalization.choose(english: "10 walks", norwegian: "10 gåturer"), rarity: .core),
+            .init(id: "50", title: ATHLTHLocalization.choose(english: "Regular", norwegian: "Fast gjenger"), threshold: 50, displayTarget: ATHLTHLocalization.choose(english: "50 walks", norwegian: "50 gåturer"), rarity: .rare),
+            .init(id: "150", title: ATHLTHLocalization.choose(english: "Wayfarer", norwegian: "Vandrer"), threshold: 150, displayTarget: ATHLTHLocalization.choose(english: "150 walks", norwegian: "150 gåturer"), rarity: .epic),
+            .init(id: "1000", title: ATHLTHLocalization.choose(english: "Keep Walking", norwegian: "Fortsett å gå"), threshold: 1_000, displayTarget: ATHLTHLocalization.choose(english: "1,000 walks", norwegian: "1 000 gåturer"), rarity: .signature)
         ]
     )
 
@@ -585,10 +591,10 @@ enum TrophyCatalog {
         verificationSource: .appleHealth,
         systemImage: "figure.run",
         stages: [
-            .init(id: "25", title: "First Miles", threshold: 25_000, displayTarget: "25 km", rarity: .core),
-            .init(id: "100", title: "Road Built", threshold: 100_000, displayTarget: "100 km", rarity: .rare),
-            .init(id: "500", title: "Distance Engine", threshold: 500_000, displayTarget: "500 km", rarity: .epic),
-            .init(id: "2500", title: "Endurance Archive", threshold: 2_500_000, displayTarget: "2,500 km", rarity: .signature)
+            .init(id: "25", title: ATHLTHLocalization.choose(english: "First Miles", norwegian: "Første kilometer"), threshold: 25_000, displayTarget: "25 km", rarity: .core),
+            .init(id: "100", title: ATHLTHLocalization.choose(english: "Road Built", norwegian: "Veien er bygget"), threshold: 100_000, displayTarget: "100 km", rarity: .rare),
+            .init(id: "500", title: ATHLTHLocalization.choose(english: "Distance Engine", norwegian: "Distansemotor"), threshold: 500_000, displayTarget: "500 km", rarity: .epic),
+            .init(id: "2500", title: ATHLTHLocalization.choose(english: "Endurance Archive", norwegian: "Utholdenhetens mester"), threshold: 2_500_000, displayTarget: ATHLTHLocalization.choose(english: "2,500 km", norwegian: "2 500 km"), rarity: .signature)
         ]
     )
 
@@ -600,10 +606,10 @@ enum TrophyCatalog {
         verificationSource: .appleHealth,
         systemImage: "flame.fill",
         stages: [
-            .init(id: "3", title: "Spark", threshold: 3, displayTarget: "3 days", rarity: .core),
-            .init(id: "7", title: "Rhythm", threshold: 7, displayTarget: "7 days", rarity: .rare),
-            .init(id: "14", title: "Locked In", threshold: 14, displayTarget: "14 days", rarity: .epic),
-            .init(id: "90", title: "Unbroken", threshold: 90, displayTarget: "90 days", rarity: .signature)
+            .init(id: "3", title: ATHLTHLocalization.choose(english: "Spark", norwegian: "Gnist"), threshold: 3, displayTarget: ATHLTHLocalization.choose(english: "3 days", norwegian: "3 dager"), rarity: .core),
+            .init(id: "7", title: ATHLTHLocalization.choose(english: "Rhythm", norwegian: "Rytme"), threshold: 7, displayTarget: ATHLTHLocalization.choose(english: "7 days", norwegian: "7 dager"), rarity: .rare),
+            .init(id: "14", title: ATHLTHLocalization.choose(english: "Locked In", norwegian: "Fokusert"), threshold: 14, displayTarget: ATHLTHLocalization.choose(english: "14 days", norwegian: "14 dager"), rarity: .epic),
+            .init(id: "90", title: ATHLTHLocalization.choose(english: "Unbroken", norwegian: "Ubrutt"), threshold: 90, displayTarget: ATHLTHLocalization.choose(english: "90 days", norwegian: "90 dager"), rarity: .signature)
         ]
     )
 
@@ -671,9 +677,9 @@ enum TrophyCatalog {
         verificationSource: .appleHealth,
         systemImage: "calendar.badge.checkmark",
         stages: [
-            .init(id: "5", title: "Busy Week", threshold: 5, displayTarget: "5 workouts in one week", rarity: .rare),
-            .init(id: "7", title: "Seven Strong", threshold: 7, displayTarget: "7 workouts in one week", rarity: .epic),
-            .init(id: "10", title: "Packed Week", threshold: 10, displayTarget: "10 workouts in one week", rarity: .signature)
+            .init(id: "5", title: ATHLTHLocalization.choose(english: "Busy Week", norwegian: "Travel uke"), threshold: 5, displayTarget: ATHLTHLocalization.choose(english: "5 workouts in one week", norwegian: "5 økter på en uke"), rarity: .rare),
+            .init(id: "7", title: ATHLTHLocalization.choose(english: "Seven Strong", norwegian: "Sju sterke"), threshold: 7, displayTarget: ATHLTHLocalization.choose(english: "7 workouts in one week", norwegian: "7 økter på en uke"), rarity: .epic),
+            .init(id: "10", title: ATHLTHLocalization.choose(english: "Packed Week", norwegian: "Full uke"), threshold: 10, displayTarget: ATHLTHLocalization.choose(english: "10 workouts in one week", norwegian: "10 økter på en uke"), rarity: .signature)
         ]
     )
 
@@ -685,10 +691,10 @@ enum TrophyCatalog {
         verificationSource: .athlth,
         systemImage: "dumbbell.fill",
         stages: [
-            .init(id: "10", title: "Foundation", threshold: 10, displayTarget: "10 sessions", rarity: .core),
-            .init(id: "25", title: "Under Load", threshold: 25, displayTarget: "25 sessions", rarity: .rare),
-            .init(id: "50", title: "Forged", threshold: 50, displayTarget: "50 sessions", rarity: .epic),
-            .init(id: "250", title: "Iron Core", threshold: 250, displayTarget: "250 sessions", rarity: .signature)
+            .init(id: "10", title: ATHLTHLocalization.choose(english: "Foundation", norwegian: "Grunnmur"), threshold: 10, displayTarget: ATHLTHLocalization.choose(english: "10 sessions", norwegian: "10 økter"), rarity: .core),
+            .init(id: "25", title: ATHLTHLocalization.choose(english: "Under Load", norwegian: "Under vekt"), threshold: 25, displayTarget: ATHLTHLocalization.choose(english: "25 sessions", norwegian: "25 økter"), rarity: .rare),
+            .init(id: "50", title: ATHLTHLocalization.choose(english: "Forged", norwegian: "Smidd"), threshold: 50, displayTarget: ATHLTHLocalization.choose(english: "50 sessions", norwegian: "50 økter"), rarity: .epic),
+            .init(id: "250", title: ATHLTHLocalization.choose(english: "Iron Core", norwegian: "Jernkjerne"), threshold: 250, displayTarget: ATHLTHLocalization.choose(english: "250 sessions", norwegian: "250 økter"), rarity: .signature)
         ]
     )
 
@@ -700,10 +706,10 @@ enum TrophyCatalog {
         verificationSource: .athlth,
         systemImage: "scalemass.fill",
         stages: [
-            .init(id: "10000", title: "Loaded", threshold: 10_000, displayTarget: "10,000 kg", rarity: .core),
-            .init(id: "50000", title: "Heavy Work", threshold: 50_000, displayTarget: "50,000 kg", rarity: .rare),
-            .init(id: "250000", title: "Forged", threshold: 250_000, displayTarget: "250,000 kg", rarity: .epic),
-            .init(id: "2500000", title: "Heavy Legacy", threshold: 2_500_000, displayTarget: "2,500,000 kg", rarity: .signature)
+            .init(id: "10000", title: ATHLTHLocalization.choose(english: "Loaded", norwegian: "Lastet"), threshold: 10_000, displayTarget: ATHLTHLocalization.choose(english: "10,000 kg", norwegian: "10 000 kg"), rarity: .core),
+            .init(id: "50000", title: ATHLTHLocalization.choose(english: "Heavy Work", norwegian: "Tungt arbeid"), threshold: 50_000, displayTarget: ATHLTHLocalization.choose(english: "50,000 kg", norwegian: "50 000 kg"), rarity: .rare),
+            .init(id: "250000", title: ATHLTHLocalization.choose(english: "Forged", norwegian: "Smidd"), threshold: 250_000, displayTarget: ATHLTHLocalization.choose(english: "250,000 kg", norwegian: "250 000 kg"), rarity: .epic),
+            .init(id: "2500000", title: ATHLTHLocalization.choose(english: "Heavy Legacy", norwegian: "Tung arv"), threshold: 2_500_000, displayTarget: ATHLTHLocalization.choose(english: "2,500,000 kg", norwegian: "2 500 000 kg"), rarity: .signature)
         ]
     )
 
@@ -715,10 +721,10 @@ enum TrophyCatalog {
         verificationSource: .appleHealth,
         systemImage: "moon.stars.fill",
         stages: [
-            .init(id: "7", title: "Reset", threshold: 7, displayTarget: "7 nights", rarity: .core),
-            .init(id: "30", title: "Restored", threshold: 30, displayTarget: "30 nights", rarity: .rare),
-            .init(id: "100", title: "Deep Reserve", threshold: 100, displayTarget: "100 nights", rarity: .epic),
-            .init(id: "730", title: "Deep Recovery", threshold: 730, displayTarget: "730 nights", rarity: .signature)
+            .init(id: "7", title: ATHLTHLocalization.choose(english: "Reset", norwegian: "Ny start"), threshold: 7, displayTarget: ATHLTHLocalization.choose(english: "7 nights", norwegian: "7 netter"), rarity: .core),
+            .init(id: "30", title: ATHLTHLocalization.choose(english: "Restored", norwegian: "Uthvilt"), threshold: 30, displayTarget: ATHLTHLocalization.choose(english: "30 nights", norwegian: "30 netter"), rarity: .rare),
+            .init(id: "100", title: ATHLTHLocalization.choose(english: "Deep Reserve", norwegian: "Fulle lagre"), threshold: 100, displayTarget: ATHLTHLocalization.choose(english: "100 nights", norwegian: "100 netter"), rarity: .epic),
+            .init(id: "730", title: ATHLTHLocalization.choose(english: "Deep Recovery", norwegian: "Dyp restitusjon"), threshold: 730, displayTarget: ATHLTHLocalization.choose(english: "730 nights", norwegian: "730 netter"), rarity: .signature)
         ]
     )
 
@@ -730,10 +736,10 @@ enum TrophyCatalog {
         verificationSource: .goal,
         systemImage: "target",
         stages: [
-            .init(id: "1", title: "First Finish", threshold: 1, displayTarget: "1 goal", rarity: .core),
-            .init(id: "3", title: "Intentional", threshold: 3, displayTarget: "3 goals", rarity: .rare),
-            .init(id: "5", title: "Driven", threshold: 5, displayTarget: "5 goals", rarity: .epic),
-            .init(id: "25", title: "Purpose", threshold: 25, displayTarget: "25 goals", rarity: .signature)
+            .init(id: "1", title: ATHLTHLocalization.choose(english: "First Finish", norwegian: "Første mål nådd"), threshold: 1, displayTarget: ATHLTHLocalization.choose(english: "1 goal", norwegian: "1 mål"), rarity: .core),
+            .init(id: "3", title: ATHLTHLocalization.choose(english: "Intentional", norwegian: "Målbevisst"), threshold: 3, displayTarget: ATHLTHLocalization.choose(english: "3 goals", norwegian: "3 mål"), rarity: .rare),
+            .init(id: "5", title: ATHLTHLocalization.choose(english: "Driven", norwegian: "Drevet"), threshold: 5, displayTarget: ATHLTHLocalization.choose(english: "5 goals", norwegian: "5 mål"), rarity: .epic),
+            .init(id: "25", title: ATHLTHLocalization.choose(english: "Purpose", norwegian: "Meningsfull"), threshold: 25, displayTarget: ATHLTHLocalization.choose(english: "25 goals", norwegian: "25 mål"), rarity: .signature)
         ]
     )
 
@@ -745,10 +751,10 @@ enum TrophyCatalog {
         verificationSource: .challenge,
         systemImage: "person.2.fill",
         stages: [
-            .init(id: "1", title: "First Challenge", threshold: 1, displayTarget: "1 challenge", rarity: .core),
-            .init(id: "5", title: "Rival", threshold: 5, displayTarget: "5 challenges", rarity: .rare),
-            .init(id: "20", title: "Competitor", threshold: 20, displayTarget: "20 challenges", rarity: .epic),
-            .init(id: "100", title: "Head to Head", threshold: 100, displayTarget: "100 challenges", rarity: .signature)
+            .init(id: "1", title: ATHLTHLocalization.choose(english: "First Challenge", norwegian: "Første utfordring"), threshold: 1, displayTarget: ATHLTHLocalization.choose(english: "1 challenge", norwegian: "1 utfordring"), rarity: .core),
+            .init(id: "5", title: ATHLTHLocalization.choose(english: "Rival", norwegian: "Rival"), threshold: 5, displayTarget: ATHLTHLocalization.choose(english: "5 challenges", norwegian: "5 utfordringer"), rarity: .rare),
+            .init(id: "20", title: ATHLTHLocalization.choose(english: "Competitor", norwegian: "Konkurrent"), threshold: 20, displayTarget: ATHLTHLocalization.choose(english: "20 challenges", norwegian: "20 utfordringer"), rarity: .epic),
+            .init(id: "100", title: ATHLTHLocalization.choose(english: "Head to Head", norwegian: "Duellant"), threshold: 100, displayTarget: ATHLTHLocalization.choose(english: "100 challenges", norwegian: "100 utfordringer"), rarity: .signature)
         ]
     )
 
@@ -760,11 +766,11 @@ enum TrophyCatalog {
         verificationSource: .challenge,
         systemImage: "crown.fill",
         stages: [
-            .init(id: "1", title: "First Win", threshold: 1, displayTarget: "1 win", rarity: .rare),
-            .init(id: "5", title: "Winner", threshold: 5, displayTarget: "5 wins", rarity: .epic),
-            .init(id: "25", title: "On Top", threshold: 25, displayTarget: "25 wins", rarity: .signature),
-            .init(id: "50", title: "Dominant", threshold: 50, displayTarget: "50 wins", rarity: .signature),
-            .init(id: "100", title: "Untouchable", threshold: 100, displayTarget: "100 wins", rarity: .signature)
+            .init(id: "1", title: ATHLTHLocalization.choose(english: "First Win", norwegian: "Første seier"), threshold: 1, displayTarget: ATHLTHLocalization.choose(english: "1 win", norwegian: "1 seier"), rarity: .rare),
+            .init(id: "5", title: ATHLTHLocalization.choose(english: "Winner", norwegian: "Vinner"), threshold: 5, displayTarget: ATHLTHLocalization.choose(english: "5 wins", norwegian: "5 seire"), rarity: .epic),
+            .init(id: "25", title: ATHLTHLocalization.choose(english: "On Top", norwegian: "På topp"), threshold: 25, displayTarget: ATHLTHLocalization.choose(english: "25 wins", norwegian: "25 seire"), rarity: .signature),
+            .init(id: "50", title: ATHLTHLocalization.choose(english: "Dominant", norwegian: "Dominerende"), threshold: 50, displayTarget: ATHLTHLocalization.choose(english: "50 wins", norwegian: "50 seire"), rarity: .signature),
+            .init(id: "100", title: ATHLTHLocalization.choose(english: "Untouchable", norwegian: "Urørlig"), threshold: 100, displayTarget: ATHLTHLocalization.choose(english: "100 wins", norwegian: "100 seire"), rarity: .signature)
         ]
     )
 
@@ -776,11 +782,11 @@ enum TrophyCatalog {
         verificationSource: .challenge,
         systemImage: "person.badge.plus",
         stages: [
-            .init(id: "1", title: "Call Out", threshold: 1, displayTarget: "1 friend", rarity: .core),
-            .init(id: "5", title: "Crew", threshold: 5, displayTarget: "5 friends", rarity: .rare),
-            .init(id: "10", title: "Call Them Out", threshold: 10, displayTarget: "10 friends", rarity: .epic),
-            .init(id: "25", title: "Challenge Network", threshold: 25, displayTarget: "25 friends", rarity: .signature),
-            .init(id: "50", title: "Everyone Gets One", threshold: 50, displayTarget: "50 friends", rarity: .signature)
+            .init(id: "1", title: ATHLTHLocalization.choose(english: "Call Out", norwegian: "Første utfordrer"), threshold: 1, displayTarget: ATHLTHLocalization.choose(english: "1 friend", norwegian: "1 venn"), rarity: .core),
+            .init(id: "5", title: ATHLTHLocalization.choose(english: "Crew", norwegian: "Gjengen"), threshold: 5, displayTarget: ATHLTHLocalization.choose(english: "5 friends", norwegian: "5 venner"), rarity: .rare),
+            .init(id: "10", title: ATHLTHLocalization.choose(english: "Call Them Out", norwegian: "Utfordrer alle"), threshold: 10, displayTarget: ATHLTHLocalization.choose(english: "10 friends", norwegian: "10 venner"), rarity: .epic),
+            .init(id: "25", title: ATHLTHLocalization.choose(english: "Challenge Network", norwegian: "Utfordrernettverket"), threshold: 25, displayTarget: ATHLTHLocalization.choose(english: "25 friends", norwegian: "25 venner"), rarity: .signature),
+            .init(id: "50", title: ATHLTHLocalization.choose(english: "Everyone Gets One", norwegian: "Ingen slipper unna"), threshold: 50, displayTarget: ATHLTHLocalization.choose(english: "50 friends", norwegian: "50 venner"), rarity: .signature)
         ]
     )
 

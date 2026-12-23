@@ -495,8 +495,8 @@ final class TrophyStore: ObservableObject {
             resolved.append(
                 signature(
                     id: "signature.first-5k",
-                    title: "First 5K",
-                    subtitle: "Your first recorded running workout of at least 5 kilometres.",
+                    title: ATHLTHLocalization.choose(english: "First 5K", norwegian: "Første 5 km"),
+                    subtitle: ATHLTHLocalization.choose(english: "Your first recorded running workout of at least 5 kilometres.", norwegian: "Din første registrerte løpetur på minst 5 kilometer."),
                     icon: "5.circle.fill",
                     source: .appleHealth,
                     category: .endurance,
@@ -508,8 +508,8 @@ final class TrophyStore: ObservableObject {
             resolved.append(
                 signature(
                     id: "signature.first-10k",
-                    title: "First 10K",
-                    subtitle: "Your first recorded running workout of at least 10 kilometres.",
+                    title: ATHLTHLocalization.choose(english: "First 10K", norwegian: "Første 10 km"),
+                    subtitle: ATHLTHLocalization.choose(english: "Your first recorded running workout of at least 10 kilometres.", norwegian: "Din første registrerte løpetur på minst 10 kilometer."),
                     icon: "figure.run",
                     source: .appleHealth,
                     category: .endurance,
@@ -525,8 +525,8 @@ final class TrophyStore: ObservableObject {
                     id:
                         PrestigeTrophyCatalog
                             .halfMarathonID,
-                    title: "Half Marathon",
-                    subtitle: "A verified single run reaching 21.1 kilometres.",
+                    title: ATHLTHLocalization.choose(english: "Half Marathon", norwegian: "Halvmaraton"),
+                    subtitle: ATHLTHLocalization.choose(english: "A verified single run reaching 21.1 kilometres.", norwegian: "En bekreftet løpetur på 21,1 kilometer."),
                     icon: "figure.run",
                     source: .appleHealth,
                     rarity: .signature,
@@ -544,8 +544,8 @@ final class TrophyStore: ObservableObject {
                     id:
                         PrestigeTrophyCatalog
                             .longRun30KID,
-                    title: "Long Run 30K",
-                    subtitle: "A verified single running workout of at least 30 kilometres.",
+                    title: ATHLTHLocalization.choose(english: "Long Run 30K", norwegian: "Langtur 30 km"),
+                    subtitle: ATHLTHLocalization.choose(english: "A verified single running workout of at least 30 kilometres.", norwegian: "En bekreftet løpetur på minst 30 kilometer."),
                     icon: "road.lanes",
                     source: .appleHealth,
                     rarity: .signature,
@@ -563,8 +563,8 @@ final class TrophyStore: ObservableObject {
                     id:
                         PrestigeTrophyCatalog
                             .marathonID,
-                    title: "Marathon",
-                    subtitle: "A verified 42.195 kilometre run in one recorded workout.",
+                    title: ATHLTHLocalization.choose(english: "Marathon", norwegian: "Maraton"),
+                    subtitle: ATHLTHLocalization.choose(english: "A verified 42.195 kilometre run in one recorded workout.", norwegian: "En bekreftet løpetur på 42,195 kilometer i én økt."),
                     icon: "flag.checkered",
                     source: .appleHealth,
                     rarity: .signature,
@@ -582,8 +582,8 @@ final class TrophyStore: ObservableObject {
                     id:
                         PrestigeTrophyCatalog
                             .ultra50KID,
-                    title: "Ultra 50K",
-                    subtitle: "A verified single running workout of at least 50 kilometres.",
+                    title: ATHLTHLocalization.choose(english: "Ultra 50K", norwegian: "Ultra 50 km"),
+                    subtitle: ATHLTHLocalization.choose(english: "A verified single running workout of at least 50 kilometres.", norwegian: "En bekreftet løpetur på minst 50 kilometer."),
                     icon: "mountain.2.fill",
                     source: .appleHealth,
                     rarity: .signature,
@@ -601,8 +601,8 @@ final class TrophyStore: ObservableObject {
                     id:
                         PrestigeTrophyCatalog
                             .running250SessionsID,
-                    title: "Run Discipline 250",
-                    subtitle: "Complete 250 recorded running workouts.",
+                    title: ATHLTHLocalization.choose(english: "Run Discipline 250", norwegian: "250 løpeturer"),
+                    subtitle: ATHLTHLocalization.choose(english: "Complete 250 recorded running workouts.", norwegian: "Fullfør 250 registrerte løpeturer."),
                     icon: "figure.run.circle.fill",
                     source: .appleHealth,
                     category: .endurance,
@@ -620,8 +620,8 @@ final class TrophyStore: ObservableObject {
                     id:
                         PrestigeTrophyCatalog
                             .running500SessionsID,
-                    title: "Run Discipline 500",
-                    subtitle: "Complete 500 recorded running workouts.",
+                    title: ATHLTHLocalization.choose(english: "Run Discipline 500", norwegian: "500 løpeturer"),
+                    subtitle: ATHLTHLocalization.choose(english: "Complete 500 recorded running workouts.", norwegian: "Fullfør 500 registrerte løpeturer."),
                     icon: "figure.run.circle.fill",
                     source: .appleHealth,
                     category: .endurance,
@@ -639,8 +639,8 @@ final class TrophyStore: ObservableObject {
                     id:
                         PrestigeTrophyCatalog
                             .running1000KID,
-                    title: "Thousand Kilometre Club",
-                    subtitle: "Accumulate 1,000 kilometres of recorded running.",
+                    title: ATHLTHLocalization.choose(english: "Thousand Kilometre Club", norwegian: "Tusenkilometersklubben"),
+                    subtitle: ATHLTHLocalization.choose(english: "Accumulate 1,000 kilometres of recorded running.", norwegian: "Samle 1 000 kilometer løping."),
                     icon: "road.lanes",
                     source: .appleHealth,
                     category: .endurance,
@@ -658,8 +658,8 @@ final class TrophyStore: ObservableObject {
                     id:
                         PrestigeTrophyCatalog
                             .running5000KID,
-                    title: "Five Thousand",
-                    subtitle: "Accumulate 5,000 kilometres of recorded running.",
+                    title: ATHLTHLocalization.choose(english: "Five Thousand", norwegian: "Fem tusen"),
+                    subtitle: ATHLTHLocalization.choose(english: "Accumulate 5,000 kilometres of recorded running.", norwegian: "Samle 5 000 kilometer løping."),
                     icon: "map.fill",
                     source: .appleHealth,
                     category: .endurance,
@@ -677,8 +677,8 @@ final class TrophyStore: ObservableObject {
                     id:
                         PrestigeTrophyCatalog
                             .running10000KID,
-                    title: "Ten Thousand",
-                    subtitle: "Accumulate 10,000 kilometres of recorded running.",
+                    title: ATHLTHLocalization.choose(english: "Ten Thousand", norwegian: "Ti tusen"),
+                    subtitle: ATHLTHLocalization.choose(english: "Accumulate 10,000 kilometres of recorded running.", norwegian: "Samle 10 000 kilometer løping."),
                     icon: "globe.europe.africa.fill",
                     source: .appleHealth,
                     category: .endurance,
@@ -694,8 +694,8 @@ final class TrophyStore: ObservableObject {
             resolved.append(
                 signature(
                     id: "signature.walk-5k",
-                    title: "Five K on Foot",
-                    subtitle: "A single recorded walking workout reaching 5 kilometres.",
+                    title: ATHLTHLocalization.choose(english: "Five K on Foot", norwegian: "5 km til fots"),
+                    subtitle: ATHLTHLocalization.choose(english: "A single recorded walking workout reaching 5 kilometres.", norwegian: "Én registrert gåtur på 5 kilometer."),
                     icon: "figure.walk",
                     source: .appleHealth,
                     category: .walking,
@@ -709,8 +709,8 @@ final class TrophyStore: ObservableObject {
             resolved.append(
                 signature(
                     id: "signature.walk-10k",
-                    title: "Ten K Trek",
-                    subtitle: "A single recorded walking workout reaching 10 kilometres.",
+                    title: ATHLTHLocalization.choose(english: "Ten K Trek", norwegian: "10 km til fots"),
+                    subtitle: ATHLTHLocalization.choose(english: "A single recorded walking workout reaching 10 kilometres.", norwegian: "Én registrert gåtur på 10 kilometer."),
                     icon: "shoeprints.fill",
                     source: .appleHealth,
                     category: .walking,
@@ -725,8 +725,8 @@ final class TrophyStore: ObservableObject {
         resolved.append(
             signature(
                 id: "signature.first-strength-log",
-                title: "Strength Recorded",
-                subtitle: "Your first weighted set logged in ATHLTH.",
+                title: ATHLTHLocalization.choose(english: "Strength Recorded", norwegian: "Første styrkesett"),
+                subtitle: ATHLTHLocalization.choose(english: "Your first weighted set logged in ATHLTH.", norwegian: "Ditt første sett med vekt i ATHLTH."),
                 icon: "dumbbell.fill",
                 source: .athlth,
                 category: .strength,
@@ -740,8 +740,8 @@ final class TrophyStore: ObservableObject {
                 id:
                     PrestigeTrophyCatalog
                         .strength100SessionsID,
-                title: "Iron Century",
-                subtitle: "Complete 100 strength sessions recorded in ATHLTH.",
+                title: ATHLTHLocalization.choose(english: "Iron Century", norwegian: "100 styrkeøkter"),
+                subtitle: ATHLTHLocalization.choose(english: "Complete 100 strength sessions recorded in ATHLTH.", norwegian: "Fullfør 100 styrkeøkter i ATHLTH."),
                 icon: "dumbbell.fill",
                 source: .athlth,
                 category: .strength,
@@ -759,8 +759,8 @@ final class TrophyStore: ObservableObject {
                 id:
                     PrestigeTrophyCatalog
                         .strength250SessionsID,
-                title: "Quarter Thousand",
-                subtitle: "Complete 250 strength sessions recorded in ATHLTH.",
+                title: ATHLTHLocalization.choose(english: "Quarter Thousand", norwegian: "250 styrkeøkter"),
+                subtitle: ATHLTHLocalization.choose(english: "Complete 250 strength sessions recorded in ATHLTH.", norwegian: "Fullfør 250 styrkeøkter i ATHLTH."),
                 icon: "dumbbell.fill",
                 source: .athlth,
                 category: .strength,
@@ -778,8 +778,8 @@ final class TrophyStore: ObservableObject {
                 id:
                     PrestigeTrophyCatalog
                         .strength500SessionsID,
-                title: "Five Hundred Strong",
-                subtitle: "Complete 500 strength sessions recorded in ATHLTH.",
+                title: ATHLTHLocalization.choose(english: "Five Hundred Strong", norwegian: "500 styrkeøkter"),
+                subtitle: ATHLTHLocalization.choose(english: "Complete 500 strength sessions recorded in ATHLTH.", norwegian: "Fullfør 500 styrkeøkter i ATHLTH."),
                 icon: "figure.strengthtraining.traditional",
                 source: .athlth,
                 category: .strength,
@@ -797,8 +797,8 @@ final class TrophyStore: ObservableObject {
                 id:
                     PrestigeTrophyCatalog
                         .strength100KVolumeID,
-                title: "100K Under Load",
-                subtitle: "Accumulate 100,000 kg of completed working-set volume.",
+                title: ATHLTHLocalization.choose(english: "100K Under Load", norwegian: "100 000 kg løftet"),
+                subtitle: ATHLTHLocalization.choose(english: "Accumulate 100,000 kg of completed working-set volume.", norwegian: "Løft til sammen 100 000 kg i arbeidssett."),
                 icon: "scalemass.fill",
                 source: .athlth,
                 category: .strength,
@@ -816,8 +816,8 @@ final class TrophyStore: ObservableObject {
                 id:
                     PrestigeTrophyCatalog
                         .strength500KVolumeID,
-                title: "Half-Million Iron",
-                subtitle: "Accumulate 500,000 kg of completed working-set volume.",
+                title: ATHLTHLocalization.choose(english: "Half-Million Iron", norwegian: "En halv million kilo"),
+                subtitle: ATHLTHLocalization.choose(english: "Accumulate 500,000 kg of completed working-set volume.", norwegian: "Løft til sammen 500 000 kg i arbeidssett."),
                 icon: "scalemass.fill",
                 source: .athlth,
                 category: .strength,
@@ -835,8 +835,8 @@ final class TrophyStore: ObservableObject {
                 id:
                     PrestigeTrophyCatalog
                         .strengthMillionVolumeID,
-                title: "Million Kilogram Club",
-                subtitle: "Accumulate 1,000,000 kg of completed working-set volume.",
+                title: ATHLTHLocalization.choose(english: "Million Kilogram Club", norwegian: "Millionklubben"),
+                subtitle: ATHLTHLocalization.choose(english: "Accumulate 1,000,000 kg of completed working-set volume.", norwegian: "Løft til sammen 1 000 000 kg i arbeidssett."),
                 icon: "crown.fill",
                 source: .athlth,
                 category: .strength,
@@ -854,8 +854,8 @@ final class TrophyStore: ObservableObject {
                 id:
                     PrestigeTrophyCatalog
                         .strength10KSessionVolumeID,
-                title: "Ten-Tonne Session",
-                subtitle: "Move at least 10,000 kg of working-set volume in one strength session.",
+                title: ATHLTHLocalization.choose(english: "Ten-Tonne Session", norwegian: "Titonnsøkten"),
+                subtitle: ATHLTHLocalization.choose(english: "Move at least 10,000 kg of working-set volume in one strength session.", norwegian: "Løft minst 10 000 kg i én styrkeøkt."),
                 icon: "bolt.fill",
                 source: .athlth,
                 category: .strength,
@@ -873,8 +873,8 @@ final class TrophyStore: ObservableObject {
                 id:
                     PrestigeTrophyCatalog
                         .strength20KSessionVolumeID,
-                title: "Twenty-Tonne Session",
-                subtitle: "Move at least 20,000 kg of working-set volume in one strength session.",
+                title: ATHLTHLocalization.choose(english: "Twenty-Tonne Session", norwegian: "Tjuetonnsøkten"),
+                subtitle: ATHLTHLocalization.choose(english: "Move at least 20,000 kg of working-set volume in one strength session.", norwegian: "Løft minst 20 000 kg i én styrkeøkt."),
                 icon: "bolt.circle.fill",
                 source: .athlth,
                 category: .strength,
@@ -892,8 +892,8 @@ final class TrophyStore: ObservableObject {
                 id:
                     PrestigeTrophyCatalog
                         .strength1000SetsID,
-                title: "Thousand Working Sets",
-                subtitle: "Complete 1,000 working sets in ATHLTH strength sessions.",
+                title: ATHLTHLocalization.choose(english: "Thousand Working Sets", norwegian: "Tusen arbeidssett"),
+                subtitle: ATHLTHLocalization.choose(english: "Complete 1,000 working sets in ATHLTH strength sessions.", norwegian: "Fullfør 1 000 arbeidssett i styrkeøkter."),
                 icon: "list.number",
                 source: .athlth,
                 category: .strength,
@@ -911,8 +911,8 @@ final class TrophyStore: ObservableObject {
                 id:
                     PrestigeTrophyCatalog
                         .strength25000RepsID,
-                title: "Twenty-Five Thousand",
-                subtitle: "Complete 25,000 working repetitions across ATHLTH strength sessions.",
+                title: ATHLTHLocalization.choose(english: "Twenty-Five Thousand", norwegian: "25 000 repetisjoner"),
+                subtitle: ATHLTHLocalization.choose(english: "Complete 25,000 working repetitions across ATHLTH strength sessions.", norwegian: "Fullfør 25 000 repetisjoner i styrkeøkter."),
                 icon: "repeat",
                 source: .athlth,
                 category: .strength,
@@ -928,8 +928,8 @@ final class TrophyStore: ObservableObject {
         resolved.append(
             signature(
                 id: "signature.route-rival",
-                title: "Route Rival",
-                subtitle: "Win an ATHLTH Challenge on a specific verified route.",
+                title: ATHLTHLocalization.choose(english: "Route Rival", norwegian: "Rutevinner"),
+                subtitle: ATHLTHLocalization.choose(english: "Win an ATHLTH Challenge on a specific verified route.", norwegian: "Vinn en utfordring på en bestemt, bekreftet rute."),
                 icon: "point.topleft.down.to.point.bottomright.curvepath",
                 source: .challenge,
                 category: .challenges,
@@ -941,8 +941,8 @@ final class TrophyStore: ObservableObject {
         resolved.append(
             signature(
                 id: "signature.strength-rival",
-                title: "Strength Rival",
-                subtitle: "Win a strength challenge against your competition.",
+                title: ATHLTHLocalization.choose(english: "Strength Rival", norwegian: "Styrkevinner"),
+                subtitle: ATHLTHLocalization.choose(english: "Win a strength challenge against your competition.", norwegian: "Vinn en styrkeutfordring mot andre."),
                 icon: "dumbbell.fill",
                 source: .challenge,
                 category: .challenges,
@@ -978,7 +978,7 @@ final class TrophyStore: ObservableObject {
                     trophyID:
                         goalAwardID,
                     stageTitle:
-                        "Goal Complete",
+                        ATHLTHLocalization.choose(english: "Goal Complete", norwegian: "Mål fullført"),
                     title:
                         goal.title,
                     rarity:
@@ -1025,7 +1025,7 @@ final class TrophyStore: ObservableObject {
                             title:
                                 historical?
                                     .stageTitle ??
-                                "Goal Complete",
+                                ATHLTHLocalization.choose(english: "Goal Complete", norwegian: "Mål fullført"),
                             threshold:
                                 targetValue,
                             displayTarget:

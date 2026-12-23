@@ -1040,6 +1040,126 @@
           }
         }
       }
+    },
+    "Running": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Løping"
+          }
+        }
+      }
+    },
+    "Outdoor run": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Løping ute"
+          }
+        }
+      }
+    },
+    "Walking": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gange"
+          }
+        }
+      }
+    },
+    "Outdoor walk": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gange ute"
+          }
+        }
+      }
+    },
+    "Free strength": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fri styrke"
+          }
+        }
+      }
+    },
+    "Start ATHLTH Workout": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start ATHLTH-økt"
+          }
+        }
+      }
+    },
+    "Next interval or lap": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neste intervall eller runde"
+          }
+        }
+      }
+    },
+    "Pause ATHLTH Workout": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sett ATHLTH-økten på pause"
+          }
+        }
+      }
+    },
+    "Resume ATHLTH Workout": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fortsett ATHLTH-økten"
+          }
+        }
+      }
+    },
+    "Start run": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start løpetur"
+          }
+        }
+      }
+    },
+    "Start walk": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start gåtur"
+          }
+        }
+      }
+    },
+    "Start strength": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start styrke"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

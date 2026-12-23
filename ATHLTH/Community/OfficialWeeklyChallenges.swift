@@ -1312,6 +1312,16 @@ private enum OfficialWeeklyNorwegianCopy {
         case "Active 210": return "210 aktive minutter"
         case "Weekly Spark": return "Ukens aktivitetsrekke"
         case "Community 32": return "Fellesskapets 32 km"
+        case "Winter Miles": return "Vinterkilometer"
+        case "Easter Hunt": return "Påskejakten"
+        case "Spring Reset": return "Vårstart"
+        case "Midnight Sun": return "Midnattssol"
+        case "Summer Streak": return "Sommerrekken"
+        case "Back to Routine": return "Tilbake til rutinen"
+        case "Autumn 40": return "40 km i høst"
+        case "Black Week 50": return "50 km i Black Week"
+        case "Advent Streak": return "Adventsrekken"
+        case "Romjul Reset": return "Ny start i romjulen"
         case "New Year Kickoff": return "Nyttårsstart"
         case "Heart Run": return "Hjerteuka"
         case "17. mai Miles": return "17. mai-utfordringen"
@@ -1456,6 +1466,28 @@ private enum OfficialWeeklyNorwegianCopy {
             return ATHLTHLocalization.choose(english: "Move through Christmas week at your own pace.", norwegian: "Gå eller løp gjennom juleuken i ditt eget tempo.")
         case "Close the year with one final push.":
             return ATHLTHLocalization.choose(english: "Close the year with one final push.", norwegian: "Avslutt året med kilometer fra løping eller gåing.")
+        case "Keep moving through the coldest week.":
+            return ATHLTHLocalization.choose(english: "Keep moving through the coldest week.", norwegian: "Hold deg i bevegelse gjennom den kaldeste uken.")
+        case "Find your kilometres across the Easter week.":
+            return ATHLTHLocalization.choose(english: "Find your kilometres across the Easter week.", norwegian: "Finn kilometerne dine i påskeuken.")
+        case "A fresh-air challenge for brighter days.":
+            return ATHLTHLocalization.choose(english: "A fresh-air challenge for brighter days.", norwegian: "En utfordring i frisk luft for lysere dager.")
+        case "Make the most of the long Nordic summer days.":
+            return ATHLTHLocalization.choose(english: "Make the most of the long Nordic summer days.", norwegian: "Bruk de lange, lyse sommerdagene.")
+        case "Build consistency through a bright summer week.":
+            return ATHLTHLocalization.choose(english: "Build consistency through a bright summer week.", norwegian: "Hold jevn aktivitet gjennom en sommeruke.")
+        case "Reset your rhythm after summer.":
+            return ATHLTHLocalization.choose(english: "Reset your rhythm after summer.", norwegian: "Finn tilbake til rytmen etter sommeren.")
+        case "Collect 40 km as the season changes.":
+            return ATHLTHLocalization.choose(english: "Collect 40 km as the season changes.", norwegian: "Samle 40 km mens årstiden skifter.")
+        case "A spooky week of running before the final bell.":
+            return ATHLTHLocalization.choose(english: "A spooky week of running before the final bell.", norwegian: "En skummel uke med løping.")
+        case "Skip the queue. Collect kilometres instead.":
+            return ATHLTHLocalization.choose(english: "Skip the queue. Collect kilometres instead.", norwegian: "Dropp køen. Samle kilometer i stedet.")
+        case "Keep the routine alive through a busy December week.":
+            return ATHLTHLocalization.choose(english: "Keep the routine alive through a busy December week.", norwegian: "Hold rutinen i gang i en travel desemberuke.")
+        case "Fresh air and easy kilometres between Christmas and New Year.":
+            return ATHLTHLocalization.choose(english: "Fresh air and easy kilometres between Christmas and New Year.", norwegian: "Frisk luft og rolige kilometer i romjulen.")
         default: return subtitle
         }
     }
