@@ -2889,6 +2889,23 @@ final class SocialStore: ObservableObject {
         }
     }
 
+    /// The athlete confirmed that an own run was a walk.
+    func changeOwnRunToWalk(activityID: UUID) async -> Bool {
+        guard let owner = currentUserID else { return false }
+        errorMessage = nil
+        do {
+            let updated = try await service.changeOwnRunToWalk(activityID: activityID)
+            guard currentUserID == owner else { return false }
+            feed = feed.map { $0.id == activityID ? $0.replacingActivity(updated) : $0 }
+            ownPublishedWorkouts = ownPublishedWorkouts.map { $0.id == activityID ? $0.replacingActivity(updated) : $0 }
+            homeFriendFeed = homeFriendFeed.map { $0.id == activityID ? $0.replacingActivity(updated) : $0 }
+            return true
+        } catch {
+            if currentUserID == owner { errorMessage = error.localizedDescription }
+            return false
+        }
+    }
+
     func workoutActivity(for workoutID: UUID) async -> SocialActivityRecord? {
         try? await service.workoutActivity(for: workoutID)
     }

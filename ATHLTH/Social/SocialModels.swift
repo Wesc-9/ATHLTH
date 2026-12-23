@@ -505,6 +505,11 @@ struct SocialFeedItem: Identifiable, Hashable {
     /// Identical reaction behavior for every social post category.
     /// Keep a local pending state while the same user+activity unique row
     /// is persisted via Supabase, then reconcile from the refreshed feed.
+    func replacingActivity(_ activity: SocialActivityRecord) -> Self {
+        Self(activity: activity, actor: actor, reactions: reactions,
+             comments: comments, trainingPartners: trainingPartners)
+    }
+
     func replacingReaction(
         from userID: UUID,
         with reaction: SocialActivityReaction?

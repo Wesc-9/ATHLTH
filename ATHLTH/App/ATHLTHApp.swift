@@ -1013,6 +1013,7 @@ private struct ATHLTHCompatibilityPreviewRootView: View {
                 onSelectTab: { _ in },
                 onOpenTrain: { _ in }
             )
+            .modifier(ATHLTHHomeLiveStoresModifier())
             }
         }
     }

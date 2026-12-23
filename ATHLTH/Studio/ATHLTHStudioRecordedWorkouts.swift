@@ -172,15 +172,19 @@ final class ATHLTHRecordedWorkoutProjection {
         let health: [WorkoutSummary]
         let strength: [StrengthWorkoutLog]
         let endurance: [WorkoutSummary]
+        let walks: Set<UUID>
     }
     private let memo = ATHLTHProjectionMemo<Key, [WorkoutSummary]>()
 
     func recordings(account: UUID, health: [WorkoutSummary], strength: [StrengthWorkoutLog],
                     endurance: [WorkoutSummary] = []) -> [WorkoutSummary] {
-        memo.value(for: Key(account: account, health: health, strength: strength, endurance: endurance)) {
+        // Runs the athlete has confirmed were walks. Originals stay unchanged.
+        let walks = ATHLTHActivityCorrectionStore.walks(for: account)
+        return memo.value(for: Key(account: account, health: health, strength: strength, endurance: endurance, walks: walks)) {
             let signpost = ATHLTHPerformance.begin("RecordedWorkoutProjection")
             defer { ATHLTHPerformance.end("RecordedWorkoutProjection", id: signpost) }
-            return ATHLTHStudioRecordedWorkouts.merged(health: health, localStrength: strength, localEndurance: endurance)
+            return ATHLTHActivityCorrectionStore.apply(walks, to: ATHLTHStudioRecordedWorkouts.merged(
+                health: health, localStrength: strength, localEndurance: endurance))
         }
     }
 }

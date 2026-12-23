@@ -253,6 +253,10 @@ struct ATHLTHSideMenuView: View {
             .accessibilityIdentifier("athlth-side-menu-official-brand")
 
             Spacer(minLength: 0)
+            if let accountID {
+                ATHLTHSideMenuDailyForm(accountID: accountID)
+                Spacer(minLength: 0)
+            }
 
             Button(action: onDismiss) {
                 Image(systemName: "xmark")

@@ -491,6 +491,36 @@ extension SupabaseSocialService {
         return rows.first { $0.visibility == "private" } ?? rows.first
     }
 
+    /// Changes only the activity type and automatic title of an own post.
+    func changeOwnRunToWalk(activityID: UUID) async throws -> SocialActivityRecord {
+        guard let currentUserID else {
+            throw SocialServiceError.notAuthenticated
+        }
+        let current: SocialActivityRecord = try await client
+            .from("social_activities")
+            .select()
+            .eq("id", value: activityID)
+            .eq("actor_id", value: currentUserID)
+            .single()
+            .execute()
+            .value
+        var metadata = current.metadata ?? [:]
+        // Keep the notation the post already uses ("Running" or "running").
+        metadata["kind"] = WorkoutActivity(rawValue: metadata["kind"] ?? "") != nil
+            ? WorkoutActivity.walking.rawValue : "walking"
+        let safe = WorkoutFeedSafety.sanitizedMetadata(metadata)
+        return try await client
+            .from("social_activities")
+            .update(WorkoutActivityKindUpdate(
+                title: ATHLTHFeedWorkoutNaming.title(current.title, metadata: safe), metadata: safe))
+            .eq("id", value: activityID)
+            .eq("actor_id", value: currentUserID)
+            .select()
+            .single()
+            .execute()
+            .value
+    }
+
     func isActivityPublished(eventKey: String) async throws -> Bool {
         guard let currentUserID else {
             throw SocialServiceError.notAuthenticated
@@ -747,6 +777,11 @@ private struct WorkoutActivityUpdate: Encodable {
         case visibility
         case workoutSessionID = "workout_session_id"
     }
+}
+
+private struct WorkoutActivityKindUpdate: Encodable {
+    let title: String
+    let metadata: [String: String]
 }
 
 private struct WorkoutActivityInsert: Encodable {

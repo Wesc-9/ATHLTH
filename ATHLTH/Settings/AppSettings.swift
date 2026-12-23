@@ -1358,12 +1358,23 @@ final class AppSettingsStore: ObservableObject {
             forKey: "settings.audioCoach.lastLocalEdit.v1"
         ) as? Date ?? .distantPast
         isInitializing = false
+        Self.applySystemLanguage(language, defaults: defaults)
+    }
+
+    /// Month names, weekdays and system texts follow the language of the app
+    /// process, not our own setting. Align them; iOS applies it on next launch.
+    private static func applySystemLanguage(_ language: AppLanguage, defaults: UserDefaults) {
+        guard defaults === UserDefaults.standard, language != .system,
+              defaults.stringArray(forKey: "AppleLanguages")?.first?
+                .hasPrefix(language.rawValue) != true else { return }
+        defaults.set([language.rawValue], forKey: "AppleLanguages")
     }
 
     private func persist() {
         guard !isInitializing else { return }
 
         defaults.set(language.rawValue, forKey: "settings.language")
+        Self.applySystemLanguage(language, defaults: defaults)
         defaults.set(measurementPreference.rawValue, forKey: "settings.measurement")
         defaults.set(timeFormatPreference.rawValue, forKey: "settings.timeFormat")
         defaults.set(appearance.rawValue, forKey: "settings.appearance")

@@ -82,12 +82,12 @@ struct ATHLTHFeedArtworkMetrics {
     var durationText: String? {
         guard let duration, duration.isFinite, duration > 0, duration < 10_000_000 else { return nil }
         let minutes = max(1, Int((duration / 60).rounded()))
-        return minutes >= 60 ? "\(minutes / 60)t \(minutes % 60)m" : "\(minutes) min"
+        return ATHLTHMetricText.compactDuration(minutes: minutes)
     }
 
     var distanceText: String? {
         guard let distanceMeters, distanceMeters.isFinite, distanceMeters > 0 else { return nil }
-        return String(format: "%.2f km", distanceMeters / 1000)
+        return ATHLTHMetricText.kilometers(distanceMeters / 1000, digits: 2)
     }
 
     var paceText: String? {

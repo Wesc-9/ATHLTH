@@ -345,6 +345,7 @@ struct ProductRootTabView: View {
                 sideMenuUnreadCount: visibleAppBadgeCount,
                 isActive: selectedTab == 0
             )
+                .modifier(ATHLTHHomeLiveStoresModifier())
                 .onAppear {
                     if selectedTab == 0 {
                         ATHLTHTrainSmokeTrace.record("native-home-appeared")
@@ -1449,7 +1450,7 @@ struct ATHLTHHomeView: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var settings: AppSettingsStore
     @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
-    @EnvironmentObject private var workoutMirroring: WorkoutMirroringStore
+    @Environment(\.homeLiveStores) private var homeLiveStores
     @Environment(\.dynamicTypeSize) private var homeDynamicTypeSize
     @Environment(\.scenePhase) private var homeScenePhase
     @EnvironmentObject private var goalStore: GoalStore
@@ -1461,9 +1462,6 @@ struct ATHLTHHomeView: View {
     @EnvironmentObject private var challenges: ChallengeStore
     @EnvironmentObject private var tournamentCalendar: ATHLTHTournamentCalendarStore
     @EnvironmentObject private var gear: ProfileGearStore
-    @EnvironmentObject private var spotifyPlayback: SpotifyPlaybackStore
-    @EnvironmentObject private var phoneWorkout: IPhoneWorkoutStore
-    @EnvironmentObject private var ghostRace: GhostRaceStore
     @EnvironmentObject private var watchHomeFavorites: LibraryFavoritesStore
     @EnvironmentObject private var watchHomeRunningLibrary: RunningWorkoutLibraryStore
     @EnvironmentObject private var watchHomePets: ATHLTHPetStore
@@ -1516,6 +1514,19 @@ struct ATHLTHHomeView: View {
         RecoveryTrendSnapshot.empty
     @AppStorage("hasEditedATHLTHProfile")
     private var hasEditedATHLTHProfile = false
+
+    // Music and live recordings publish constantly. Home reads them through
+    // one summary that changes only when something visible on Home changes.
+    private var live: ATHLTHHomeLiveStores {
+        guard let homeLiveStores else {
+            preconditionFailure("ATHLTHHomeView requires ATHLTHHomeLiveStoresModifier")
+        }
+        return homeLiveStores
+    }
+    private var phoneWorkout: IPhoneWorkoutStore { live.phone }
+    private var workoutMirroring: WorkoutMirroringStore { live.mirroring }
+    private var spotifyPlayback: SpotifyPlaybackStore { live.spotify }
+    private var ghostRace: GhostRaceStore { live.ghostRace }
 
     // Home and Train must consult the same authoritative capture gate.
     // A live Watch session, structured/manual timer or pending HealthKit
@@ -1680,6 +1691,7 @@ struct ATHLTHHomeView: View {
                         plan: session.activePlan,
                         workouts: homeRecordedWorkouts,
                         events: homeWeeklyCommunityEvents,
+                        streakWeeks: HomeTrainingStreakPolicy.weeks(activeDays: homeStreakDays ?? []),
                         canStartWithWatch: watchConnection.isReady,
                         onStartStandaloneWorkout: { workout, device in
                             startHomeStandaloneWorkout(workout, device: device)
@@ -2359,9 +2371,9 @@ struct ATHLTHHomeView: View {
         let today = calendar.startOfDay(for: now)
         let start = calendar.date(
             byAdding: .day,
-            value: -90,
+            value: -371,
             to: today
-        ) ?? now.addingTimeInterval(-7_776_000)
+        ) ?? now.addingTimeInterval(-32_054_400)
 
         // Native ATHLTH sessions count even when the user has chosen not to
         // grant Health write/read access. This keeps streak an ATHLTH training
@@ -2489,13 +2501,13 @@ struct ATHLTHHomeView: View {
         if personal.recommendation == .lighter { return ATHLTHLocalization.choose(english: "Consider lighter training", norwegian: "Vurder rolig trening") }
         switch health.recovery.state {
         case .ready:
-            return "God form"
+            return ATHLTHLocalization.choose(english: "Good form", norwegian: "God form")
         case .balanced:
-            return "Balansert"
+            return ATHLTHLocalization.choose(english: "Balanced", norwegian: "Balansert")
         case .takeItEasy:
-            return "Rolig"
+            return ATHLTHLocalization.choose(english: "Easy day", norwegian: "Rolig")
         case .recover:
-            return "Restitusjon"
+            return ATHLTHLocalization.choose(english: "Recovery", norwegian: "Restitusjon")
         case .buildingBaseline:
             return nil
         }
@@ -2966,13 +2978,13 @@ struct ATHLTHHomeView: View {
                 NavigationLink {
                     ATHLTHTournamentLiveDetailView(tournament: tournament)
                 } label: {
-                    let title = item.isDeadline(on: entry.day) ? "Frist · \(item.exerciseTitle)" :
-                        item.isOngoing(on: entry.day) ? "Pågår · \(item.exerciseTitle)" : item.exerciseTitle
+                    let title = item.isDeadline(on: entry.day) ? ATHLTHLocalization.choose(english: "Deadline · \(item.exerciseTitle)", norwegian: "Frist · \(item.exerciseTitle)") :
+                        item.isOngoing(on: entry.day) ? ATHLTHLocalization.choose(english: "Ongoing · \(item.exerciseTitle)", norwegian: "Pågår · \(item.exerciseTitle)") : item.exerciseTitle
                     if compact {
                         homeCompactCalendarRow(time: entry.time, title: title, icon: "trophy")
                     } else {
                         homeCalendarEventRow(time: entry.time, title: title, systemImage: "trophy",
-                            detail: "\(item.tournamentTitle) · Frist " +
+                            detail: ATHLTHLocalization.choose(english: "\(item.tournamentTitle) · Deadline ", norwegian: "\(item.tournamentTitle) · Frist ") +
                                 item.deadlineAt.formatted(date: .abbreviated, time: .shortened))
                     }
                 }
@@ -4061,7 +4073,7 @@ struct ATHLTHHomeView: View {
 
         if let distance = workout.targetDistanceKilometers {
             parts.append(
-                String(format: "%.1f km", distance)
+                ATHLTHMetricText.kilometers(distance)
             )
         }
 
@@ -4398,7 +4410,7 @@ struct ATHLTHHomeView: View {
                     .markCurrentJoinedWorkoutLaunchFailed()
             }
             homeWatchTransferError =
-                "Apple Watch is not ready for this workout."
+                ATHLTHLocalization.choose(english: "Apple Watch is not ready for this workout.", norwegian: "Apple Watch er ikke klar for denne økten.")
             return
         }
 
@@ -4423,7 +4435,7 @@ struct ATHLTHHomeView: View {
                 _ = await social
                     .confirmCurrentJoinedWorkoutStarted()
                 homeWatchTransferMessage =
-                    "\(watchKind.title) started on Apple Watch."
+                    ATHLTHLocalization.choose(english: "\(watchKind.title) started on Apple Watch.", norwegian: "\(watchKind.title) er startet på Apple Watch.")
             } catch {
                 await social.markCurrentJoinedWorkoutLaunchFailed()
                 homeWatchTransferError = error.localizedDescription
@@ -4444,7 +4456,7 @@ struct ATHLTHHomeView: View {
               watchConnection.isReady
         else {
             homeWatchTransferError =
-                "Apple Watch is not ready for this workout."
+                ATHLTHLocalization.choose(english: "Apple Watch is not ready for this workout.", norwegian: "Apple Watch er ikke klar for denne økten.")
             return
         }
 
@@ -6510,10 +6522,10 @@ struct ATHLTHTrainView: View {
                 title: workout.title,
                 source: "iPhone",
                 symbol: workout.walking ? "figure.walk" : "figure.run",
-                activityLabel: workout.walking ? "Gåing" : "Løping",
+                activityLabel: workout.walking ? ATHLTHLocalization.choose(english: "Walking", norwegian: "Gåing") : ATHLTHLocalization.choose(english: "Running", norwegian: "Løping"),
                 detail: ATHLTHTrainLiveCardMetrics.phoneDetail(workout),
                 elapsed: { workout.elapsed(at: $0) },
-                elapsedCaption: "Aktiv tid"
+                elapsedCaption: ATHLTHLocalization.choose(english: "Active time", norwegian: "Aktiv tid")
             ) {
                 phoneWorkout.presentWorkout()
             })
@@ -6522,7 +6534,7 @@ struct ATHLTHTrainView: View {
                 title: workout.title,
                 source: workout.captureDevice.title,
                 symbol: "dumbbell",
-                activityLabel: "Styrke",
+                activityLabel: ATHLTHLocalization.choose(english: "Strength", norwegian: "Styrke"),
                 detail: ATHLTHTrainLiveCardMetrics.strengthDetail(
                     workout,
                     exerciseIndex: strengthWorkout.currentExerciseIndex,
@@ -6530,7 +6542,7 @@ struct ATHLTHTrainView: View {
                     restEndsAt: strengthWorkout.restEndsAt
                 ),
                 elapsed: { max(0, $0.timeIntervalSince(workout.startedAt)) },
-                elapsedCaption: "Siden start",
+                elapsedCaption: ATHLTHLocalization.choose(english: "Since start", norwegian: "Siden start"),
                 restEndsAt: strengthWorkout.restEndsAt
             ) {
                 strengthWorkout.acknowledgeRecoveredWorkout()
@@ -6581,7 +6593,7 @@ struct ATHLTHTrainView: View {
                     ATHLTHUniversalActiveCapture.manual(timed, at: $0)?
                         .elapsedSeconds ?? timed.elapsed(at: $0)
                 },
-                elapsedCaption: "Målt tid",
+                elapsedCaption: ATHLTHLocalization.choose(english: "Timed", norwegian: "Målt tid"),
                 livePhase: { now in
                     guard let active = ATHLTHUniversalActiveCapture.manual(
                         timed, at: now
@@ -8263,7 +8275,7 @@ struct ATHLTHTrainView: View {
                     _ = await social.confirmCurrentJoinedWorkoutStarted()
                 }
                 watchTransferMessage =
-                    "\(configuration.title) started on Apple Watch · \(configuration.detail)."
+                    ATHLTHLocalization.choose(english: "\(configuration.title) started on Apple Watch · \(configuration.detail).", norwegian: "\(configuration.title) er startet på Apple Watch · \(configuration.detail).")
             } catch {
                 if !configuration.selectedFriendIDs.isEmpty {
                     await social.markCurrentJoinedWorkoutLaunchFailed()
@@ -10337,7 +10349,7 @@ struct ATHLTHProfileView: View {
             return String(format: "%.1fk t", hours / 1_000)
         }
         if hours >= 1 {
-            return "\(Int(hours.rounded())) t"
+            return "\(Int(hours.rounded())) \(ATHLTHMetricText.hourUnit)"
         }
         if seconds > 0 {
             return "\(max(1, Int((seconds / 60).rounded()))) min"
@@ -10383,7 +10395,7 @@ struct ATHLTHProfileView: View {
 
         if totalMinutes >= 60 {
             return
-                "\(totalMinutes / 60)t " +
+                "\(totalMinutes / 60)\(ATHLTHMetricText.hourUnit) " +
                 "\(totalMinutes % 60)m"
         }
 

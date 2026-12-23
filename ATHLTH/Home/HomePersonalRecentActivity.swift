@@ -1640,11 +1640,70 @@ struct HomePersonalRecentActivitySection: View {
         @State private var likeInFlight = false
         @State private var heartPulse = 0
         @State private var showingHeart = false
+        @State private var askingAboutWalk = false
+        @State private var answeredWalkQuestion = false
+        @State private var savingWalk = false
         nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
             lhs.item == rhs.item && lhs.viewerID == rhs.viewerID && lhs.isIndoor == rhs.isIndoor
         }
         private var isWorkout: Bool { item.activity.kind == "workout" }
         private var activity: WorkoutActivity { HomeFollowingWorkoutPresentation.activity(for: item) }
+        /// Only the athlete's own runs at walking pace, and only until answered.
+        private var asksAboutWalk: Bool {
+            guard let viewerID, isWorkout, !answeredWalkQuestion,
+                  item.actor.userID == viewerID, activity == .running,
+                  !ATHLTHSportCategory.isSport(metadata: item.activity.metadata),
+                  ATHLTHWalkingPaceQuestion.isWalkingPace(
+                    duration: HomeRecentCardFormat.number(item, key: "duration_seconds"),
+                    distanceMeters: HomeRecentCardFormat.number(item, key: "distance_meters"))
+            else { return false }
+            return !ATHLTHActivityCorrectionStore.isConfirmedRun(item.id, for: viewerID)
+        }
+
+        private func changeToWalk() {
+            guard let viewerID, !savingWalk else { return }
+            savingWalk = true
+            Task { @MainActor in
+                if await social.changeOwnRunToWalk(activityID: item.id), social.currentUserID == viewerID {
+                    ATHLTHActivityCorrectionStore.markWalk(
+                        ATHLTHActivityCorrectionStore.workoutIDs(in: item.activity), for: viewerID)
+                    answeredWalkQuestion = true
+                }
+                savingWalk = false
+            }
+        }
+
+        private var walkQuestionButton: some View {
+            Button { askingAboutWalk = true } label: {
+                Text(ATHLTHLocalization.choose(english: "Was this a walk?", norwegian: "Var dette en gåtur?"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ATHLTHTheme.accentDeep)
+                    .lineLimit(1)
+                    .contentShape(Rectangle().inset(by: -12))
+            }
+            .buttonStyle(.plain)
+            .disabled(savingWalk)
+            .accessibilityIdentifier("athlth-home-feed-walk-question")
+            .confirmationDialog(
+                ATHLTHLocalization.choose(english: "Was this a walk?", norwegian: "Var dette en gåtur?"),
+                isPresented: $askingAboutWalk, titleVisibility: .visible
+            ) {
+                Button(ATHLTHLocalization.choose(english: "Change to walk", norwegian: "Endre til gåtur")) {
+                    changeToWalk()
+                }
+                Button(ATHLTHLocalization.choose(english: "It was a run", norwegian: "Det var løping")) {
+                    guard let viewerID else { return }
+                    ATHLTHActivityCorrectionStore.confirmRun(item.id, for: viewerID)
+                    answeredWalkQuestion = true
+                }
+                Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt"), role: .cancel) {}
+            } message: {
+                Text(ATHLTHLocalization.choose(
+                    english: "The pace matches walking. The change applies in ATHLTH, also for friends who can see the post. Apple Health is not changed.",
+                    norwegian: "Farten tilsvarer gange. Endringen gjelder i ATHLTH, også for venner som kan se innlegget. Apple Health endres ikke."))
+            }
+        }
+
         private var caption: String? {
             guard let value = item.activity.metadata?["caption"] ?? item.activity.metadata?["note"],
                   !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
@@ -1737,13 +1796,16 @@ struct HomePersonalRecentActivitySection: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     if isWorkout {
-                        Text(ATHLTHFeedWorkoutNaming.title(item.activity.title, metadata: item.activity.metadata))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(ATHLTHTheme.primaryText)
-                            .lineLimit(2)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                            .onTapGesture(count: 2) { likeIfNeeded() }
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(ATHLTHFeedWorkoutNaming.title(item.activity.title, metadata: item.activity.metadata))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(ATHLTHTheme.primaryText)
+                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                                .onTapGesture(count: 2) { likeIfNeeded() }
+                            if asksAboutWalk { walkQuestionButton }
+                        }
                         if let caption {
                             Text(caption).font(.subheadline).lineLimit(3)
                                 .foregroundStyle(ATHLTHTheme.primaryText)
@@ -1775,6 +1837,7 @@ struct HomePersonalRecentActivitySection: View {
                     .allowsHitTesting(false)
             }
             .accessibilityIdentifier("athlth-home-recent-following-card")
+            .sensoryFeedback(.impact(weight: .light), trigger: heartPulse)
         }
     }
 
@@ -2018,8 +2081,10 @@ private struct HomeCompactActivityEngagementRow:
                                 : "heart"
                     )
 
-                    Text("\(displayedLikeCount)")
-                        .monospacedDigit()
+                    if displayedLikeCount > 0 {
+                        Text("\(displayedLikeCount)")
+                            .monospacedDigit()
+                    }
                 }
                 .foregroundStyle(
                     displayedLiked
@@ -2035,6 +2100,11 @@ private struct HomeCompactActivityEngagementRow:
             )
             .contentShape(Rectangle())
             .disabled(current == nil || isSendingLike)
+            .sensoryFeedback(.impact(weight: .light), trigger: pendingLiked) { _, new in new == true }
+            .accessibilityLabel(displayedLiked
+                ? ATHLTHLocalization.choose(english: "Remove like", norwegian: "Fjern liker")
+                : ATHLTHLocalization.choose(english: "Like", norwegian: "Lik"))
+            .accessibilityValue("\(displayedLikeCount)")
 
             Button {
                 guard currentItem != nil else {
@@ -2049,8 +2119,10 @@ private struct HomeCompactActivityEngagementRow:
                             "bubble.left"
                     )
 
-                    Text("\(commentCount)")
-                        .monospacedDigit()
+                    if commentCount > 0 {
+                        Text("\(commentCount)")
+                            .monospacedDigit()
+                    }
                 }
                 .foregroundStyle(
                     ATHLTHTheme.mutedText
@@ -2063,6 +2135,8 @@ private struct HomeCompactActivityEngagementRow:
             )
             .contentShape(Rectangle())
             .disabled(current == nil)
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "Comments", norwegian: "Kommentarer"))
+            .accessibilityValue("\(commentCount)")
 
             Spacer(minLength: 0)
             if snapshotOnly, let current {
@@ -2420,13 +2494,13 @@ private enum HomeRecentCardFormat {
         guard let seconds, seconds.isFinite, seconds > 0 else { return "—" }
         let total = max(1, Int((seconds / 60).rounded()))
         return total >= 60
-            ? "\(total / 60)t \(total % 60)m"
+            ? ATHLTHMetricText.compactDuration(minutes: total)
             : "\(total) min"
     }
 
     static func distance(_ meters: Double?) -> String {
         guard let meters, meters.isFinite, meters > 0 else { return "—" }
-        return String(format: "%.1f km", meters / 1_000)
+        return ATHLTHMetricText.kilometers(meters / 1_000)
     }
 
     static func pace(seconds: TimeInterval?, meters: Double?) -> String {
@@ -2443,7 +2517,7 @@ private enum HomeRecentCardFormat {
     static func volume(_ kilograms: Double?) -> String {
         guard let kilograms, kilograms.isFinite, kilograms > 0 else { return "—" }
         return kilograms >= 1_000
-            ? String(format: "%.1f t", kilograms / 1_000)
+            ? ATHLTHMetricText.decimal(kilograms / 1_000, digits: 1) + " t"
             : String(format: "%.0f kg", kilograms)
     }
 
@@ -2464,7 +2538,7 @@ private enum HomeRecentCardFormat {
         } else if Calendar.current.isDateInYesterday(date) {
             prefix = ATHLTHLocalization.choose(english: "Yesterday", norwegian: "I går")
         } else {
-            prefix = date.formatted(.dateTime.day().month(.abbreviated))
+            prefix = date.formatted(.dateTime.day().month(.abbreviated).locale(ATHLTHMetricText.locale))
         }
         return prefix + " · " + date.formatted(date: .omitted, time: .shortened)
     }
@@ -2560,10 +2634,7 @@ private enum HomeFollowingWorkoutPresentation {
             return nil
         }
 
-        return String(
-            format: "%.2f km",
-            meters / 1_000
-        )
+        return ATHLTHMetricText.kilometers(meters / 1_000, digits: 2)
     }
 
     static func durationText(
@@ -2590,7 +2661,7 @@ private enum HomeFollowingWorkoutPresentation {
             )
 
         if minutes >= 60 {
-            return "\(minutes / 60)h \(minutes % 60)m"
+            return ATHLTHMetricText.compactDuration(minutes: minutes)
         }
 
         return "\(minutes) min"
@@ -2697,10 +2768,7 @@ private enum HomeFollowingWorkoutPresentation {
         }
 
         if value >= 1_000 {
-            return String(
-                format: "%.1f t",
-                value / 1_000
-            )
+            return ATHLTHMetricText.decimal(value / 1_000, digits: 1) + " t"
         }
 
         return String(
@@ -2717,6 +2785,17 @@ enum ATHLTHHomeFeedFallbackPolicy {
     static func imageName(for activity: WorkoutActivity) -> String? {
         guard activity == .running else { return nil }
         return ATHLTHPlanWorkoutArtwork.asset(for: .easyRun)
+    }
+
+    /// A calm bundled photo for activities without their own artwork.
+    @MainActor
+    static func otherImageName(for activity: WorkoutActivity) -> String {
+        switch activity {
+        case .other, .strength, .coreTraining, .hiit:
+            return ATHLTHStrengthCompletedHeroCard.feedBackgroundAssetName
+        default:
+            return "TrainHero"
+        }
     }
 }
 
@@ -2763,12 +2842,37 @@ enum ATHLTHFeedWorkoutNaming {
             }
     }
 
-    /// Replaces automatic mixed-language titles; custom names are kept.
+    /// Automatic titles were saved in the author's language. Show them in the
+    /// reader's language, and follow a run that was corrected to a walk.
+    private static func automaticTitle(_ title: String, kind: String?) -> String? {
+        var base = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if base != "workout" {
+            guard let suffix = [" completed", " fullført"].first(where: { base.hasSuffix($0) }) else { return nil }
+            base.removeLast(suffix.count)
+        }
+        func tr(_ en: String, _ no: String) -> String {
+            ATHLTHLocalization.choose(english: en, norwegian: no)
+        }
+        let isWalk = ["walk", "walking"].contains(kind?.lowercased() ?? "")
+        switch base {
+        case "run", "running", "løp", "løping", "løpeøkt":
+            return isWalk ? tr("Walk completed", "Gåtur fullført") : tr("Run completed", "Løpeøkt fullført")
+        case "walk", "walking", "gå", "gåing", "gåtur", "gåøkt":
+            return tr("Walk completed", "Gåtur fullført")
+        case "strength", "strength workout", "strength training", "styrke", "styrkeøkt", "styrketrening":
+            return tr("Strength workout completed", "Styrkeøkt fullført")
+        case "workout", "økt", "treningsøkt", "other":
+            return tr("Workout completed", "Treningsøkt fullført")
+        default:
+            return nil
+        }
+    }
+
+    /// Replaces automatic titles; custom names are kept.
     static func title(_ title: String, metadata: [String: String]?) -> String {
-        let automatic = ["økt completed", "workout completed", "workout"]
         if !ATHLTHSportCategory.isSport(metadata: metadata),
-           automatic.contains(title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) {
-            return ATHLTHLocalization.choose(english: "Workout completed", norwegian: "Treningsøkt fullført")
+           let localized = automaticTitle(title, kind: metadata?["kind"]) {
+            return localized
         }
         return ATHLTHSportCategory.feedTitle(title, metadata: metadata)
     }
@@ -3153,6 +3257,8 @@ private struct HomeFollowingWorkoutArtwork:
             Image(uiImage: sharedRouteImage).resizable().scaledToFill().athlthBoundedFill()
         } else if ATHLTHHomeFeedFallbackPolicy.imageName(for: activity) != nil {
             ATHLTHHomeRunningFeedPhoto(height: height)
+        } else if summaryOnly {
+            HomeFeedBundledPhoto(name: ATHLTHHomeFeedFallbackPolicy.otherImageName(for: activity), height: height)
         } else {
             genericArtwork
         }
@@ -4139,7 +4245,7 @@ private struct HomePersonalHistoryCard:
             )
 
         if minutes >= 60 {
-            return "\(minutes / 60)h \(minutes % 60)m"
+            return ATHLTHMetricText.compactDuration(minutes: minutes)
         }
 
         return "\(minutes) min"
@@ -4154,10 +4260,7 @@ private struct HomePersonalHistoryCard:
             return "—"
         }
 
-        return String(
-            format: "%.2f km",
-            meters / 1_000
-        )
+        return ATHLTHMetricText.kilometers(meters / 1_000, digits: 2)
     }
 
     private var tertiaryMetricText:
@@ -5266,7 +5369,7 @@ struct HomeFollowingWorkoutDetailView: View {
         }
         var metrics: [ATHLTHWorkoutSharePayload.Field: String] = [:]
         if let duration { metrics[.duration] = ATHLTHWorkoutSummaryEngine.durationText(duration) }
-        if let distance { metrics[.distance] = String(format: "%.2f km", distance / 1000) }
+        if let distance { metrics[.distance] = ATHLTHMetricText.kilometers(distance / 1000, digits: 2) }
         if let pace, [.running, .walking, .hiking].contains(activity) {
             metrics[.pace] = ATHLTHWorkoutSummaryEngine.paceText(pace)
         }
@@ -5281,7 +5384,7 @@ struct HomeFollowingWorkoutDetailView: View {
         default: artwork = "TrainHero"
         }
         return .init(publishedWorkoutID: workoutID,
-                     title: ATHLTHSportCategory.feedTitle(item.activity.title, metadata: item.activity.metadata),
+                     title: ATHLTHFeedWorkoutNaming.title(item.activity.title, metadata: item.activity.metadata),
                      artwork: artwork, metrics: metrics, publishedRoute: routeCoordinates)
     }
 
@@ -5289,7 +5392,7 @@ struct HomeFollowingWorkoutDetailView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
                 ATHLTHWorkoutSummaryHero(
-                    title: ATHLTHSportCategory.feedTitle(item.activity.title, metadata: item.activity.metadata),
+                    title: ATHLTHFeedWorkoutNaming.title(item.activity.title, metadata: item.activity.metadata),
                     subtitle: item.actor.resolvedName + " · " +
                         (privateWorkout?.startDate ?? item.activity.createdAt).formatted(date: .abbreviated, time: .shortened),
                     category: ATHLTHSportCategory.isSport(metadata: item.activity.metadata)

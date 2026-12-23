@@ -20,6 +20,13 @@ struct ATHLTHHomeDashboardHero: View {
         workout == nil && activeActionTitle == nil ? 218 : 248
     }
 
+    @State private var startTaps = 0
+
+    private func start() {
+        startTaps += 1
+        onStart()
+    }
+
     var body: some View {
         GeometryReader { proxy in
             ZStack {
@@ -59,7 +66,7 @@ struct ATHLTHHomeDashboardHero: View {
                     Spacer(minLength: 0)
 
                     if let activeActionTitle {
-                        Button(action: onStart) {
+                        Button(action: start) {
                             HStack(spacing: 8) {
                                 ATHLTHMarkShape()
                                     .fill(ATHLTHTheme.primaryText)
@@ -93,6 +100,7 @@ struct ATHLTHHomeDashboardHero: View {
         }
         .frame(height: resolvedHeight)
         .clipped()
+        .sensoryFeedback(.impact(weight: .medium), trigger: startTaps)
     }
 
     private func plannedWorkoutContent(
@@ -102,7 +110,7 @@ struct ATHLTHHomeDashboardHero: View {
             alignment: .leading,
             spacing: 6
         ) {
-            Text("NESTE ØKT")
+            Text(ATHLTHLocalization.choose(english: "NEXT WORKOUT", norwegian: "NESTE ØKT"))
                 .font(
                     .system(
                         size: 10.5,
@@ -169,7 +177,7 @@ struct ATHLTHHomeDashboardHero: View {
             }
 
             HStack(spacing: 8) {
-                Button(action: onStart) {
+                Button(action: start) {
                     HStack(spacing: 7) {
                         if isStarting {
                             ProgressView()
@@ -195,8 +203,8 @@ struct ATHLTHHomeDashboardHero: View {
 
                         Text(
                             isStarting
-                                ? "Starter…"
-                                : "Start økt"
+                                ? ATHLTHLocalization.choose(english: "Starting…", norwegian: "Starter…")
+                                : ATHLTHLocalization.choose(english: "Start workout", norwegian: "Start økt")
                         )
                         .font(
                             .system(
@@ -236,7 +244,7 @@ struct ATHLTHHomeDashboardHero: View {
                             )
                         )
 
-                        Text("Plan")
+                        Text(verbatim: "Plan")
                             .font(
                                 .system(
                                     size: 11.5,
@@ -308,11 +316,7 @@ struct ATHLTHHomeDashboardHero: View {
                 "\(Int(kilometers)) km"
         }
 
-        return String(
-            format: "%.1f km",
-            locale: Locale.current,
-            kilometers
-        )
+        return ATHLTHMetricText.kilometers(kilometers)
     }
 
     private func formatPace(
@@ -345,11 +349,11 @@ struct ATHLTHHomeDashboardHero: View {
             minutes % 60
 
         if remainder == 0 {
-            return "\(hours) t"
+            return "\(hours) \(ATHLTHMetricText.hourUnit)"
         }
 
         return
-            "\(hours)t \(remainder)m"
+            "\(hours)\(ATHLTHMetricText.hourUnit) \(remainder)m"
     }
 }
 

@@ -407,7 +407,7 @@ private enum HomeHealthMetricRange:
     }
 
     var title: String {
-        "\(rawValue) DAGER"
+        ATHLTHLocalization.choose(english: "\(rawValue) DAYS", norwegian: "\(rawValue) DAGER")
     }
 }
 
@@ -663,7 +663,7 @@ struct HomeHealthMetricStrip: View {
                             )
                             .lineLimit(1)
                     } else {
-                        Text("7 dager")
+                        Text(ATHLTHLocalization.choose(english: "7 days", norwegian: "7 dager"))
                             .font(
                                 .system(
                                     size: 8.5,
@@ -1011,7 +1011,7 @@ struct HomeHealthMetricDetailView:
                                     )
                             )
 
-                        Text(garminReading.map { $0.source + " · tilgjengelig historikk" } ?? detailSubtitle)
+                        Text(garminReading.map { $0.source + ATHLTHLocalization.choose(english: " · available history", norwegian: " · tilgjengelig historikk") } ?? detailSubtitle)
                         .font(.caption)
                         .foregroundStyle(
                             ATHLTHTheme
@@ -1121,7 +1121,7 @@ struct HomeHealthMetricDetailView:
                     }
 
                     Picker(
-                        "Periode",
+                        ATHLTHLocalization.choose(english: "Period", norwegian: "Periode"),
                         selection:
                             $selectedRange
                     ) {
@@ -1140,7 +1140,7 @@ struct HomeHealthMetricDetailView:
 
                     if isLoadingRange {
                         ProgressView(
-                            "Henter \(selectedRange.rawValue) dager…"
+                            ATHLTHLocalization.choose(english: "Loading \(selectedRange.rawValue) days…", norwegian: "Henter \(selectedRange.rawValue) dager…")
                         )
                         .font(.caption)
                         .foregroundStyle(
@@ -1261,11 +1261,11 @@ struct HomeHealthMetricDetailView:
                 if kind == .load {
                     BarMark(
                         x: .value(
-                            "Dag",
+                            ATHLTHLocalization.choose(english: "Day", norwegian: "Dag"),
                             point.date
                         ),
                         y: .value(
-                            "Verdi",
+                            ATHLTHLocalization.choose(english: "Value", norwegian: "Verdi"),
                             value
                         )
                     )
@@ -1276,11 +1276,11 @@ struct HomeHealthMetricDetailView:
                 } else {
                     LineMark(
                         x: .value(
-                            "Dag",
+                            ATHLTHLocalization.choose(english: "Day", norwegian: "Dag"),
                             point.date
                         ),
                         y: .value(
-                            "Verdi",
+                            ATHLTHLocalization.choose(english: "Value", norwegian: "Verdi"),
                             value
                         )
                     )
@@ -1301,11 +1301,11 @@ struct HomeHealthMetricDetailView:
 
                     PointMark(
                         x: .value(
-                            "Dag",
+                            ATHLTHLocalization.choose(english: "Day", norwegian: "Dag"),
                             point.date
                         ),
                         y: .value(
-                            "Verdi",
+                            ATHLTHLocalization.choose(english: "Value", norwegian: "Verdi"),
                             value
                         )
                     )
@@ -1517,7 +1517,7 @@ struct HomeHealthMetricDetailView:
                         .rounded(.down)
                 )
             return
-                "\(totalMinutes / 60) t \(totalMinutes % 60) min"
+                "\(totalMinutes / 60) \(ATHLTHMetricText.hourUnit) \(totalMinutes % 60) min"
         case .steps:
             return Int(value.rounded()).formatted()
         case .respiratoryRate:
@@ -1941,6 +1941,7 @@ struct HomeWeeklyProgressStrip:
     let workouts: [WorkoutSummary]
     let events:
         [HomeScheduledCommunityEvent]
+    var streakWeeks = 0
     var canStartWithWatch = false
     var onStartStandaloneWorkout:
         ((PlannedSession, WorkoutCaptureDevice) -> Void)? = nil
@@ -1985,7 +1986,7 @@ struct HomeWeeklyProgressStrip:
         // Never cache completion decisions across store updates.
         let days = visibleWeekDates.map { makeDaySelection(for: $0) }
         let counts = progressCounts(days: days)
-        let progressText = "\(counts.completed) av \(counts.total)"
+        let progressText = ATHLTHLocalization.choose(english: "\(counts.completed) of \(counts.total)", norwegian: "\(counts.completed) av \(counts.total)")
         let progress = counts.total > 0
             ? min(Double(counts.completed) / Double(counts.total), 1) : 0
         VStack(
@@ -1993,6 +1994,14 @@ struct HomeWeeklyProgressStrip:
             spacing: 6
         ) {
             ViewThatFits(in: .horizontal) {
+                if showsStreak {
+                    HStack(spacing: 7) {
+                        weeklyProgressHeading(progressText: progressText)
+                        streakLabel
+                        Spacer(minLength: 3)
+                        weekPicker
+                    }
+                }
                 HStack(spacing: 7) {
                     weeklyProgressHeading(progressText: progressText)
                     Spacer(minLength: 3)
@@ -2503,9 +2512,29 @@ struct HomeWeeklyProgressStrip:
         )
     }
 
+    private var showsStreak: Bool { weekOffset == 0 && streakWeeks >= 2 }
+
+    private var streakLabel: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "flame.fill")
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .accessibilityHidden(true)
+            Text("\(streakWeeks) " + ATHLTHLocalization.choose(english: "wks", norwegian: "uker"))
+                .monospacedDigit()
+                .foregroundStyle(ATHLTHTheme.mutedText)
+        }
+        .font(.system(size: 11, weight: .semibold))
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(ATHLTHLocalization.choose(
+            english: "Trained \(streakWeeks) weeks in a row",
+            norwegian: "Trent \(streakWeeks) uker på rad"))
+        .accessibilityIdentifier("athlth-home-weekly-streak")
+    }
+
     private func weeklyProgressHeading(progressText: String) -> some View {
         HStack(spacing: 7) {
-            Text("Ukens fremdrift")
+            Text(ATHLTHLocalization.choose(english: "This week", norwegian: "Ukens fremdrift"))
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(ATHLTHTheme.primaryText)
             Text(progressText)
@@ -2524,7 +2553,7 @@ struct HomeWeeklyProgressStrip:
             Button {
                 withAnimation(.snappy(duration: 0.22)) { weekOffset = 0 }
             } label: {
-                Text("Uke \(calendar.component(.weekOfYear, from: visibleWeekInterval.start))")
+                Text(ATHLTHLocalization.choose(english: "Week", norwegian: "Uke") + " \(calendar.component(.weekOfYear, from: visibleWeekInterval.start))")
                     .font(.system(size: 10, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(weekOffset == 0 ? ATHLTHTheme.mutedText : ATHLTHTheme.accentDeep)
@@ -2704,12 +2733,7 @@ struct HomeWeeklyProgressStrip:
                 value:
                     visibleWeekRunningDistanceKilometers >
                         0
-                        ? String(
-                            format: "%.1f km",
-                            locale:
-                                Locale.current,
-                            visibleWeekRunningDistanceKilometers
-                        )
+                        ? ATHLTHMetricText.kilometers(visibleWeekRunningDistanceKilometers)
                         : "—",
                 accessibilityTitle:
                     ATHLTHLocalization.choose(
@@ -2956,8 +2980,8 @@ struct HomeWeeklyProgressStrip:
 
         return
             minutes == 0
-                ? "\(hours)t"
-                : "\(hours)t \(minutes)m"
+                ? "\(hours)\(ATHLTHMetricText.hourUnit)"
+                : "\(hours)\(ATHLTHMetricText.hourUnit) \(minutes)m"
     }
 
     // Weekly progress is activity based: every completed workout counts,
@@ -3198,19 +3222,19 @@ struct HomeWeeklyProgressStrip:
                 from: date
             ) {
         case 2:
-            return "Man"
+            return ATHLTHLocalization.choose(english: "Mon", norwegian: "Man")
         case 3:
-            return "Tir"
+            return ATHLTHLocalization.choose(english: "Tue", norwegian: "Tir")
         case 4:
-            return "Ons"
+            return ATHLTHLocalization.choose(english: "Wed", norwegian: "Ons")
         case 5:
-            return "Tor"
+            return ATHLTHLocalization.choose(english: "Thu", norwegian: "Tor")
         case 6:
-            return "Fre"
+            return ATHLTHLocalization.choose(english: "Fri", norwegian: "Fre")
         case 7:
-            return "Lør"
+            return ATHLTHLocalization.choose(english: "Sat", norwegian: "Lør")
         default:
-            return "Søn"
+            return ATHLTHLocalization.choose(english: "Sun", norwegian: "Søn")
         }
     }
 }
@@ -5624,7 +5648,7 @@ private struct HomeWeeklyProgressDaySheet: View {
 
         if let distance = workout.targetDistanceKilometers {
             parts.append(
-                String(format: "%.1f km", distance)
+                ATHLTHMetricText.kilometers(distance)
             )
         }
 
@@ -5956,7 +5980,7 @@ enum HomeCompletedWorkoutPresentation {
                         items.append(.init(
                             id: "speed",
                             icon: "speedometer",
-                            text: "\(speed) km/t"
+                            text: "\(speed) " + (norwegian ? "km/t" : "km/h")
                         ))
                     }
                 default:
