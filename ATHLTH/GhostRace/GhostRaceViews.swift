@@ -191,6 +191,7 @@ struct GhostRaceHubView: View {
         WorkoutCaptureDevice = .iPhone
     @State private var shareWithOwnIPad = false
     @State private var warmup = ATHLTHRouteWarmupConfiguration.disabled
+    @StateObject private var countdown = ATHLTHGhostCountdownController()
     @State private var remoteOwnGhostStatus: ATHLTHPrivateGhostSpectatorSnapshot?
 
     private var canStartRace: Bool {
@@ -224,6 +225,7 @@ struct GhostRaceHubView: View {
                 } else {
                     workoutDeviceCard
                     ATHLTHRouteWarmupCard(configuration: $warmup, startsRace: true)
+                    ATHLTHGhostCountdownCard(warmupEnabled: warmup.enabled)
                     ATHLTHGhostAudioCoachCard()
                 }
 
@@ -263,6 +265,7 @@ struct GhostRaceHubView: View {
             )
             .ignoresSafeArea()
         )
+        .athlthGhostCountdown(countdown)
         .sheet(isPresented: $showingRunningDuel) {
             ATHLTHCompetitionEntryView(initialFormat: .duel, locksRunningActivity: true)
         }
@@ -2033,6 +2036,7 @@ struct GhostRaceHubView: View {
 
         guard !Task.isCancelled, session.signedIn, session.profile.userID == account, canStartRace else { return }
         do {
+            guard await countdown.run(skipping: replayOnly && warmup.enabled), canStartRace else { return }
             realtime.selectLiveGhost(nil)
 
             try await GhostRaceStartService.start(
@@ -4334,6 +4338,7 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
     @State private var finishTime = "27:30"
     @State private var pacePlan = ATHLTHGhostPacePlan()
     @State private var warmup = ATHLTHRouteWarmupConfiguration.disabled
+    @StateObject private var countdown = ATHLTHGhostCountdownController()
 
     private var meters: Double? {
         guard fixedDistance else { return nil }
@@ -4382,6 +4387,7 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
                 ATHLTHGhostPacingCard(plan: $pacePlan, averagePace: paceSeconds,
                                       targetMeters: meters, targetSeconds: duration)
                 ATHLTHRouteWarmupCard(configuration: $warmup, startsRace: true)
+                ATHLTHGhostCountdownCard(warmupEnabled: warmup.enabled)
                 ATHLTHGhostAudioCoachCard()
                 QuickStartWorkoutDeviceCard(
                     selection: $device,
@@ -4673,6 +4679,7 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Tilbake") { reviewing = false }.disabled(starting) } }
         }
         .interactiveDismissDisabled(starting)
+        .athlthGhostCountdown(countdown)
     }
 
     @MainActor private func start() async {
@@ -4680,6 +4687,7 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
         starting = true
         defer { starting = false }
         do {
+            guard await countdown.run(skipping: warmup.enabled) else { return }
             try await GhostRaceStartService.startSoloPace(
                 paceSeconds: paceSeconds, distanceMeters: meters, durationSeconds: duration,
                 pacePlan: pacePlan, warmup: warmup,
@@ -4718,6 +4726,7 @@ private struct ATHLTHSharedSoloGhostView: View {
     @State private var device: WorkoutCaptureDevice = .iPhone
     @State private var selected: GhostFriendRaceChallengeRecord?
     @State private var warmup = ATHLTHRouteWarmupConfiguration.disabled
+    @StateObject private var countdown = ATHLTHGhostCountdownController()
     @State private var starting = false
     @State private var error: String?
 
@@ -4752,6 +4761,7 @@ private struct ATHLTHSharedSoloGhostView: View {
                 }
                 if !available.isEmpty {
                     ATHLTHRouteWarmupCard(configuration: $warmup, startsRace: true)
+                    ATHLTHGhostCountdownCard(warmupEnabled: warmup.enabled)
                     ATHLTHGhostAudioCoachCard()
                 }
                 ForEach(available) { item in
@@ -4781,6 +4791,7 @@ private struct ATHLTHSharedSoloGhostView: View {
             await shares.refresh()
         }
         .refreshable { await social.refresh(); await shares.refresh() }
+        .athlthGhostCountdown(countdown)
         .confirmationDialog("Start alene mot delt GPS-økt?",
             isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } }),
             titleVisibility: .visible, presenting: selected) { item in
@@ -4812,6 +4823,7 @@ private struct ATHLTHSharedSoloGhostView: View {
             return
         }
         do {
+            guard await countdown.run(skipping: warmup.enabled) else { return }
             realtime.selectLiveGhost(nil)
             try await GhostRaceStartService.start(reference: fresh.reference(),
                 ownerID: account,

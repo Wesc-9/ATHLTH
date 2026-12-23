@@ -305,4 +305,29 @@ final class ATHLTHGhostRaceReportTests: XCTestCase {
         XCTAssertEqual(report.splits.count, 4)
         XCTAssertEqual(report.splitsWon, 4)
     }
+
+    func testFineSamplesReplaceMinutesAndStaySmallOnLongRaces() throws {
+        var track: [ATHLTHGhostRaceReport.Sample] = []
+        for second in 1...14_400 {
+            ATHLTHGhostRaceReport.Sample.append(elapsed: Double(second), meters: Double(second) * 2.93, to: &track)
+        }
+        XCTAssertLessThan(track.count, 2_000)
+        XCTAssertEqual(track[1].elapsed - track[0].elapsed, 5, accuracy: 0.001)
+
+        let race = (1...330).map { ATHLTHGhostRaceReport.Sample(elapsed: Double($0) * 5, meters: Double($0) * 5 / 0.32) }
+        let report = try XCTUnwrap(ATHLTHSoloGhostComparison.result(elapsed: 1_600, meters: 5_000, pace: 330,
+            targetMeters: 5_000, targetSeconds: nil, samples: minutes(Array(repeating: 187.5, count: 26)), track: race)?.report)
+        XCTAssertFalse(report.usesMinuteSamples)
+        XCTAssertEqual(report.splits.count, 5)
+        XCTAssertTrue(report.splits.allSatisfy { abs($0.runnerPace - 320) < 1 })
+    }
+
+    func testFinishPhraseNamesTheWinner() throws {
+        let won = try XCTUnwrap(ATHLTHSoloGhostComparison.result(elapsed: 1_640, meters: 5_000, pace: 330,
+            targetMeters: 5_000, targetSeconds: nil))
+        XCTAssertEqual(ATHLTHSoloGhostComparison.finishPhrase(won, norwegian: true), "I mål! Du slo ghosten med 10 sekunder.")
+        let stopped = try XCTUnwrap(ATHLTHSoloGhostComparison.result(elapsed: 640, meters: 2_000, pace: 330,
+            targetMeters: 5_000, targetSeconds: nil))
+        XCTAssertNil(ATHLTHSoloGhostComparison.finishPhrase(stopped, norwegian: true))
+    }
 }

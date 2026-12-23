@@ -51,6 +51,7 @@ struct TrainingBackupPayload: Codable, Equatable {
                 var logs = try WorkoutHistoryDatabase.load(PhoneWorkout.self, name, userID)
                 for index in logs.indices {
                     logs[index].points = []
+                    logs[index].ghostTrack = nil
                     logs[index].plannedRouteCoordinates = nil
                     logs[index].measuredActiveCalories = nil
                     logs[index].measuredAverageHeartRate = nil

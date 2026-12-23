@@ -351,6 +351,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     private var latestRunningCoachReport: ATHLTHRunningCoachReport?
     private var recordedStructuredRunSteps: [ATHLTHRecordedRunningStep] = []
     private var recordedStructuredRunMinutes: [ATHLTHRecordedRunningMinute] = []
+    /// Solo Ghost Race position every few seconds. Minutes cover a restart.
+    private var soloGhostTrack: [ATHLTHGhostRaceReport.Sample] = []
     private var lastIntervalProgressCueKey: String?
     private var lastIntervalWarningCueKey: String?
     // One haptic per EMOM boundary, scoped to the group's start.
@@ -956,6 +958,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         structuredWorkoutComplete = false
         recordedStructuredRunSteps = []
         recordedStructuredRunMinutes = []
+        soloGhostTrack = []
         lastIntervalProgressCueKey = nil
         lastIntervalWarningCueKey = nil
         offRouteStartedAt = nil
@@ -5310,6 +5313,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         structuredWorkoutComplete = false
         recordedStructuredRunSteps = []
         recordedStructuredRunMinutes = []
+        soloGhostTrack = []
         plannedRouteLocations = []
         plannedRouteCumulativeMeters = []
         plannedRouteGeometryMeters = 0
@@ -5511,6 +5515,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         structuredWorkoutComplete = false
         recordedStructuredRunSteps = []
         recordedStructuredRunMinutes = []
+        soloGhostTrack = []
         lastLapElapsedTime = 0
         lastLapDistanceMeters = 0
         lapSummaries = []
@@ -6717,6 +6722,9 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                announcesLeadChanges: audioCoachConfiguration.ghostAnnouncesLeadChanges != false,
                announcesFinalStretch: audioCoachConfiguration.ghostAnnouncesFinalStretch != false,
                announcesStart: structuredStepIndex > 0) {
+            if let tookLead = cue.tookLead {
+                WKInterfaceDevice.current().play(tookLead ? .directionUp : .directionDown)
+            }
             speak(cue.text, priority: .routineCoach,
                   event: ATHLTHCoachEvent(kind: .ghostUpdate, key: cue.key, priority: .routineCoach, validFor: 10))
         }
@@ -6827,6 +6835,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
         let step = currentStructuredRunningStep
         let index = step == nil ? -1 : structuredStepIndex
+        if !structuredWorkoutComplete, structuredRunningWorkout?.soloGhostStepIndex == index {
+            ATHLTHGhostRaceReport.Sample.append(
+                elapsed: currentStructuredStepElapsedTime, meters: currentStructuredStepDistanceMeters,
+                to: &soloGhostTrack, force: force)
+        }
         let history = recordedStructuredRunMinutes.filter { $0.stepIndex == index }
         let previousEnd = history.last?.stepElapsedAtEndSeconds ?? 0
         let currentEnd = step == nil ? elapsedTime : currentStructuredStepElapsedTime
@@ -7067,6 +7080,20 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             structuredWorkoutComplete = true
             persistWorkoutRecoveryState()
             WKInterfaceDevice.current().play(.success)
+            if workout.soloGhostStepIndex == finishedIndex, let finishedStep,
+               let pace = finishedStep.ghostPaceSecondsPerKilometer,
+               let finished = recordedStructuredRunSteps.first(where: { $0.index == finishedIndex }),
+               let result = ATHLTHSoloGhostComparison.result(
+                   elapsed: finished.activeSeconds, meters: finished.distanceMeters, pace: pace,
+                   targetMeters: finishedStep.distanceMeters, targetSeconds: finishedStep.durationSeconds,
+                   plan: finishedStep.ghostPacePlan) {
+                if audioCoachConfiguration.enabled, audioCoachConfiguration.ghostUpdatesEnabled != false,
+                   let phrase = ATHLTHSoloGhostComparison.finishPhrase(
+                       result, norwegian: coachPhrase(english: "en", norwegian: "no") == "no") {
+                    speak(phrase, priority: .structuredStep)
+                }
+                return
+            }
             let scoped = ATHLTHCoachBoundaryCountdown.forRunningStep(
                 workout.steps, at: finishedIndex, configuration: audioCoachConfiguration
             )
@@ -10183,7 +10210,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 elapsed: phase?.activeSeconds ?? max(0, elapsedTime - structuredStepStartElapsedTime),
                 meters: phase?.distanceMeters ?? max(0, distanceMeters - structuredStepStartDistanceMeters),
                 pace: pace, targetMeters: step.distanceMeters, targetSeconds: step.durationSeconds,
-                samples: recordedStructuredRunMinutes, plan: step.ghostPacePlan, stepIndex: raceIndex)
+                samples: recordedStructuredRunMinutes, plan: step.ghostPacePlan, stepIndex: raceIndex,
+                track: soloGhostTrack)
         }
 
         if let structured = structuredRunningWorkout {

@@ -362,6 +362,7 @@ struct TargetGhostSetupView: View {
     @State private var goalType: GhostTargetGoalType = .finishTime
     @State private var pacingStrategy: GhostTargetPacingStrategy = .even
     @State private var warmup = ATHLTHRouteWarmupConfiguration.disabled
+    @StateObject private var countdown = ATHLTHGhostCountdownController()
     @AppStorage("athlth.ghostRace.target.advancedMode")
     private var advancedMode = false
     @State private var confirmingStart = false
@@ -682,6 +683,7 @@ struct TargetGhostSetupView: View {
                     ghostStrategyCard
                     splitPreviewCard
                     ATHLTHRouteWarmupCard(configuration: $warmup, startsRace: true)
+                    ATHLTHGhostCountdownCard(warmupEnabled: warmup.enabled)
                     ATHLTHGhostAudioCoachCard()
 
                     if personalBest != nil ||
@@ -695,6 +697,7 @@ struct TargetGhostSetupView: View {
                     basicTargetCard
                     ghostStrategyCard
                     ATHLTHRouteWarmupCard(configuration: $warmup, startsRace: true)
+                    ATHLTHGhostCountdownCard(warmupEnabled: warmup.enabled)
                     ATHLTHGhostAudioCoachCard()
                     workoutDeviceCard
                 }
@@ -751,6 +754,7 @@ struct TargetGhostSetupView: View {
                 pacingStrategy = preferredStrategy
             }
         }
+        .athlthGhostCountdown(countdown)
         .alert("Lagre rutemal", isPresented: $namingRouteTemplate) {
             TextField("Navn på mal", text: $templateName)
             Button("Lagre") { saveRouteTemplate() }
@@ -2005,6 +2009,7 @@ struct TargetGhostSetupView: View {
         }
 
         do {
+            guard await countdown.run(skipping: warmup.enabled) else { return }
             realtime.selectLiveGhost(nil)
 
             try await GhostRaceStartService

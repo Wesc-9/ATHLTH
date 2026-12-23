@@ -1551,7 +1551,8 @@ struct IPhoneWorkoutView: View {
                                        elapsed: race.activeSeconds, meters: race.distanceMeters, pace: pace,
                                        targetMeters: step.distanceMeters, targetSeconds: step.durationSeconds,
                                        samples: workout.recordedRunningMinutes ?? [],
-                                       plan: step.ghostPacePlan, stepIndex: raceIndex) {
+                                       plan: step.ghostPacePlan, stepIndex: raceIndex,
+                                       track: workout.ghostTrack ?? []) {
                                     if let report = comparison.report {
                                         ATHLTHGhostRaceReportView(report: report)
                                     } else {

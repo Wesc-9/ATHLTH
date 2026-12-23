@@ -65,7 +65,8 @@ struct ATHLTHCompletedRunningPerformance: Identifiable, Codable, Hashable {
             return ATHLTHSoloGhostComparison.result(
                 elapsed: phase.activeSeconds, meters: phase.distanceMeters, pace: pace,
                 targetMeters: step.distanceMeters, targetSeconds: step.durationSeconds,
-                samples: phone.recordedRunningMinutes ?? [], plan: step.ghostPacePlan, stepIndex: raceIndex)
+                samples: phone.recordedRunningMinutes ?? [], plan: step.ghostPacePlan, stepIndex: raceIndex,
+                track: phone.ghostTrack ?? [])
         }()
         guard full || solo != nil else { return nil }
         id = phone.id
@@ -211,6 +212,11 @@ enum ATHLTHRunningPerformanceHistory {
         var result = incoming
         if let previous = existing.first(where: { $0.id == incoming.id }) {
             if result.soloGhostResult == nil { result.soloGhostResult = previous.soloGhostResult }
+            // A restored recording may only have minutes; keep the finer report.
+            if let saved = previous.soloGhostResult?.report, !saved.usesMinuteSamples,
+               result.soloGhostResult?.report?.usesMinuteSamples != false {
+                result.soloGhostResult?.report = saved
+            }
         }
         if let previous = existing.first(where: { $0.id == incoming.id }),
            let saved = previous.healthWorkoutUUID {

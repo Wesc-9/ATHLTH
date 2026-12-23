@@ -65,9 +65,20 @@ struct ATHLTHGhostRaceReport: Codable, Hashable {
         return points.min { abs($0.meters - meters / 2) < abs($1.meters - meters / 2) }?.gapSeconds
     }
 
-    struct Sample {
+    struct Sample: Codable, Hashable {
         let elapsed: Double
         let meters: Double
+
+        /// Every five seconds at first, slightly wider on very long races so
+        /// a marathon stays a small recording.
+        static func append(elapsed: Double, meters: Double, to track: inout [Sample], force: Bool = false) {
+            guard elapsed.isFinite, meters.isFinite, elapsed > 0, meters >= 0 else { return }
+            if let last = track.last {
+                guard elapsed > last.elapsed, meters >= last.meters,
+                      force || elapsed - last.elapsed >= max(5, elapsed / 720) else { return }
+            }
+            track.append(Sample(elapsed: elapsed, meters: meters))
+        }
     }
 
     /// Returns nil for unusable input. Sparse recordings still give the
@@ -119,7 +130,7 @@ struct ATHLTHGhostRaceReport: Codable, Hashable {
                                     gapAfterSeconds: ghostEnd - runnerEnd))
                 start = end
             }
-            let count = 60
+            let count = 100
             var sign = 0
             for step in 0...count {
                 let distance = meters * Double(step) / Double(count)

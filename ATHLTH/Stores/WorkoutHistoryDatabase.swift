@@ -215,6 +215,7 @@ enum WorkoutHistoryDatabase {
                     guard let saved = byID[phone[index].id], saved.start == phone[index].start else { continue }
                     // Cloud snapshots deliberately omit device-only recording evidence.
                     phone[index].points = saved.points
+                    phone[index].ghostTrack = saved.ghostTrack
                     phone[index].plannedRouteCoordinates = saved.plannedRouteCoordinates
                     phone[index].measuredActiveCalories = saved.measuredActiveCalories
                     phone[index].measuredAverageHeartRate = saved.measuredAverageHeartRate

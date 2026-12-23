@@ -339,7 +339,8 @@ enum ATHLTHSoloGhostComparison {
                        targetMeters: Double?, targetSeconds: Double?,
                        samples: [ATHLTHRecordedRunningMinute] = [],
                        plan: ATHLTHGhostPacePlan? = nil,
-                       stepIndex: Int = 0) -> Result? {
+                       stepIndex: Int = 0,
+                       track: [ATHLTHGhostRaceReport.Sample] = []) -> Result? {
         guard let timeline = ATHLTHSoloGhostTimeline(averagePace: pace, targetMeters: targetMeters,
                                                      targetSeconds: targetSeconds, plan: plan),
               let lead = timeline.lead(elapsed: elapsed, meters: meters),
@@ -363,7 +364,7 @@ enum ATHLTHSoloGhostComparison {
                             sampledStats: sampledStats(samples: samples, pace: pace, finishElapsed: elapsed,
                                                        timeline: timeline, stepIndex: stepIndex))
         var covered = 0.0
-        let track = samples.filter { $0.stepIndex == stepIndex && $0.recordedDistanceMeters.isFinite && $0.recordedDistanceMeters >= 0 }
+        let minutes = samples.filter { $0.stepIndex == stepIndex && $0.recordedDistanceMeters.isFinite && $0.recordedDistanceMeters >= 0 }
             .sorted { $0.stepElapsedAtEndSeconds < $1.stepElapsedAtEndSeconds }
             .map { minute -> ATHLTHGhostRaceReport.Sample in
                 covered += minute.recordedDistanceMeters
@@ -371,9 +372,12 @@ enum ATHLTHSoloGhostComparison {
             }
         let compared = targetMeters.map { min($0, meters) } ?? meters
         answer.report = ATHLTHGhostRaceReport.build(
-            samples: track, elapsed: elapsed, meters: compared, targetMeters: targetMeters,
+            // Minutes fill any hole in the finer recording, for example
+            // after the app was restarted during the race.
+            samples: (minutes + track).sorted { $0.elapsed < $1.elapsed },
+            elapsed: elapsed, meters: compared, targetMeters: targetMeters,
             outcome: outcome, leadMeters: compared - min(timeline.meters(atElapsed: elapsed), targetMeters ?? .greatestFiniteMagnitude),
-            ghostSeconds: timeline.elapsed(atMeters: compared), usesMinuteSamples: true,
+            ghostSeconds: timeline.elapsed(atMeters: compared), usesMinuteSamples: track.count <= minutes.count,
             ghostElapsed: { timeline.elapsed(atMeters: $0) })
         return answer
     }
@@ -391,6 +395,18 @@ enum ATHLTHSoloGhostComparison {
             return gap > 0 ? "Du ligger \(seconds) sekunder foran ghosten." : "Du ligger \(seconds) sekunder bak ghosten."
         }
         return gap > 0 ? "You are \(seconds) seconds ahead of the ghost." : "You are \(seconds) seconds behind the ghost."
+    }
+
+    /// Said at the finish line, before any advice about continuing.
+    static func finishPhrase(_ result: Result, norwegian: Bool) -> String? {
+        let seconds = Int(abs(result.timeGapSeconds).rounded())
+        let unit = norwegian ? (seconds == 1 ? "sekund" : "sekunder") : (seconds == 1 ? "second" : "seconds")
+        switch result.outcome {
+        case .ahead: return norwegian ? "I mål! Du slo ghosten med \(seconds) \(unit)." : "Finished! You beat the ghost by \(seconds) \(unit)."
+        case .behind: return norwegian ? "I mål! Ghosten vant med \(seconds) \(unit)." : "Finished! The ghost won by \(seconds) \(unit)."
+        case .tied: return norwegian ? "I mål! Du og ghosten kom likt." : "Finished! You and the ghost tied."
+        case .incomplete: return nil
+        }
     }
 
     static func timeGap(leadMeters: Double, pace: Double) -> Double? {
@@ -414,6 +430,8 @@ struct ATHLTHSoloGhostCueTracker {
     struct Cue {
         let key: String
         let text: String
+        /// Set for a lead change: true when the runner took the lead.
+        var tookLead: Bool? = nil
     }
     private var stepID: UUID?
     private var tracker = ATHLTHGhostLeadTracker()
@@ -486,7 +504,8 @@ struct ATHLTHSoloGhostCueTracker {
         return Cue(key: stepID.uuidString + "-lead-" + String(serial),
                    text: pending > 0
                     ? (norwegian ? "Du har tatt ledelsen." : "You have taken the lead.")
-                    : (norwegian ? "Ghosten har tatt ledelsen." : "The ghost has taken the lead."))
+                    : (norwegian ? "Ghosten har tatt ledelsen." : "The ghost has taken the lead."),
+                   tookLead: pending > 0)
     }
 
     mutating func invalidatePending() {

@@ -243,6 +243,8 @@ struct PhoneWorkout: Codable, Identifiable {
     var recordedRunningSteps: [ATHLTHRecordedRunningStep]? = nil
     /// Per-minute step evidence, including partial final slices.
     var recordedRunningMinutes: [ATHLTHRecordedRunningMinute]? = nil
+    /// Solo Ghost Race only: position every few seconds, kept on this device.
+    var ghostTrack: [ATHLTHGhostRaceReport.Sample]? = nil
 
     var audioCoachConfiguration:
         WatchAudioCoachConfiguration? = nil
@@ -3324,8 +3326,25 @@ final class IPhoneWorkoutStore:
         let gapSeconds: Double
         let ghostPace: Double
         let averagePace: Double
+        let elapsed: Double
+        let targetMeters: Double?
+        let ghostFinishSeconds: Double?
 
         var title: String { "Ghost" }
+
+        /// Based on the average so far; too uncertain in the first 200 metres.
+        var projectedFinishSeconds: Double? {
+            guard let targetMeters, meters >= 200, elapsed > 0 else { return nil }
+            return meters >= targetMeters ? elapsed : elapsed * targetMeters / meters
+        }
+
+        /// Average pace needed for the rest of the race. Nil when the ghost
+        /// is already in, or when the needed pace is not realistic.
+        var paceToWin: Double? {
+            guard let targetMeters, let ghostFinishSeconds, targetMeters - meters >= 50 else { return nil }
+            let pace = (ghostFinishSeconds - elapsed) * 1_000 / (targetMeters - meters)
+            return (120...1_800).contains(pace) ? pace : nil
+        }
     }
 
     /// Live position against a digital pacer, from the workout's own clock.
@@ -3351,7 +3370,9 @@ final class IPhoneWorkoutStore:
         guard let lead = timeline.lead(elapsed: elapsed, meters: meters),
               let gap = timeline.timeGap(elapsed: elapsed, meters: meters) else { return nil }
         return .init(meters: meters, leadMeters: lead, gapSeconds: gap,
-                     ghostPace: timeline.pace(atElapsed: elapsed), averagePace: timeline.averagePace)
+                     ghostPace: timeline.pace(atElapsed: elapsed), averagePace: timeline.averagePace,
+                     elapsed: elapsed, targetMeters: plan.steps[raceIndex].distanceMeters,
+                     ghostFinishSeconds: plan.steps[raceIndex].distanceMeters.map { timeline.elapsed(atMeters: $0) })
     }
 
     /// Uses the original iPhone workout clock and recorded steps, so Ghost
@@ -4931,6 +4952,15 @@ final class IPhoneWorkoutStore:
               let index = workout.structuredStepIndex,
               plan.steps.indices.contains(index) else { return }
 
+        if plan.soloGhostStepIndex == index {
+            var track = workout.ghostTrack ?? []
+            ATHLTHGhostRaceReport.Sample.append(
+                elapsed: workout.elapsed(at: now) - (workout.structuredStepStartElapsedTime ?? 0),
+                meters: workout.distanceMeters - (workout.structuredStepStartDistanceMeters ?? 0),
+                to: &track, force: force)
+            workout.ghostTrack = track
+        }
+
         let existing = (workout.recordedRunningMinutes ?? [])
             .filter { $0.stepIndex == index }
         let lastEnd = existing.last?.stepElapsedAtEndSeconds ?? 0
@@ -5163,6 +5193,20 @@ final class IPhoneWorkoutStore:
             workout.structuredWorkoutComplete = true
             UINotificationFeedbackGenerator()
                 .notificationOccurred(.success)
+            if plan.soloGhostStepIndex == finishedIndex, let pace = step.ghostPaceSecondsPerKilometer,
+               let finished = workout.recordedRunningSteps?.first(where: { $0.index == finishedIndex }),
+               let result = ATHLTHSoloGhostComparison.result(
+                   elapsed: finished.activeSeconds, meters: finished.distanceMeters, pace: pace,
+                   targetMeters: step.distanceMeters, targetSeconds: step.durationSeconds, plan: step.ghostPacePlan) {
+                let norwegian = localizedCoachPhrase(
+                    english: "en", norwegian: "no", configuration: workout.audioCoachConfiguration) == "no"
+                if workout.audioCoachConfiguration?.enabled == true,
+                   workout.audioCoachConfiguration?.ghostUpdatesEnabled != false,
+                   let phrase = ATHLTHSoloGhostComparison.finishPhrase(result, norwegian: norwegian) {
+                    speak(phrase, configuration: workout.audioCoachConfiguration, priority: .structuredStep)
+                }
+                return
+            }
             let scoped = step.measure == .time
                 ? ATHLTHCoachBoundaryCountdown.forRunningStep(
                     plan.steps, at: finishedIndex,
@@ -5527,6 +5571,9 @@ final class IPhoneWorkoutStore:
                announcesLeadChanges: configuration.ghostAnnouncesLeadChanges != false,
                announcesFinalStretch: configuration.ghostAnnouncesFinalStretch != false,
                announcesStart: raceIndex > 0) {
+            if let tookLead = cue.tookLead {
+                UINotificationFeedbackGenerator().notificationOccurred(tookLead ? .success : .warning)
+            }
             speak(cue.text, configuration: configuration, priority: .routineCoach,
                   event: ATHLTHCoachEvent(kind: .ghostUpdate, key: cue.key, priority: .routineCoach, validFor: 10))
         } else if workout.resumedAt == nil {

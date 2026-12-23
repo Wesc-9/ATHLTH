@@ -138,7 +138,7 @@ struct ATHLTHGhostRaceReportView: View {
                 title(tr("Part by part", "Del for del"),
                       report.usesMinuteSamples
                         ? tr("Calculated from a measurement every minute.", "Beregnet fra én måling i minuttet.")
-                        : tr("Calculated from GPS along the route.", "Beregnet fra GPS langs ruten."))
+                        : tr("Calculated from measurements every few seconds.", "Beregnet fra målinger noen sekunders mellomrom."))
                 splitRow(name: "", you: tr("You", "Du"), ghost: "Ghost", difference: tr("Diff", "Diff"), total: tr("Total", "Totalt"), gain: nil, gap: nil, header: true)
                 ForEach(report.splits) { split in
                     Divider()
