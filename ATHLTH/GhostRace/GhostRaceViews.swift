@@ -4091,7 +4091,7 @@ struct ATHLTHSoloGhostSetupView: View {
                                                        GhostTargetTimeFormatter.string(template.durationSeconds), icon: "map.fill")
                                             }.buttonStyle(.plain)
                                         } else {
-                                            choice(template.name, detail: "Ruten er ikke lenger i biblioteket.", icon: "map")
+                                            choice(template.name, detail: ATHLTHLocalization.choose(english: "The route is no longer in your library.", norwegian: "Ruten er ikke lenger i biblioteket."), icon: "map")
                                                 .opacity(0.6)
                                         }
                                         Button(role: .destructive) {
@@ -4220,24 +4220,24 @@ private struct ATHLTHSoloGhostRoutePicker: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                ATHLTHTrainPageTitle(title: "Velg rute")
+                ATHLTHTrainPageTitle(title: ATHLTHLocalization.choose(english: "Choose route", norwegian: "Velg rute"))
                 NavigationLink {
                     ATHLTHSoloGhostSavedRoutesView(ownOnly: false)
                 } label: {
-                    row("Lagrede ruter", "Alle brukbare ruter i ditt bibliotek.", "bookmark")
+                    row(ATHLTHLocalization.choose(english: "Saved routes", norwegian: "Lagrede ruter"), ATHLTHLocalization.choose(english: "All usable routes in your library.", norwegian: "Alle brukbare ruter i ditt bibliotek."), "bookmark")
                 }.buttonStyle(.plain)
                 NavigationLink {
                     ATHLTHSoloGhostSavedRoutesView(ownOnly: true)
                 } label: {
-                    row("Mine ruter", "Ruter du selv har opprettet.", "person.crop.circle")
+                    row(ATHLTHLocalization.choose(english: "My routes", norwegian: "Mine ruter"), ATHLTHLocalization.choose(english: "Routes you have created yourself.", norwegian: "Ruter du selv har opprettet."), "person.crop.circle")
                 }.buttonStyle(.plain)
                 NavigationLink {
                     RouteLibraryListView(source: .database, ghostCompetitionSetup: true)
                 } label: {
-                    row("Utforsk ruter", "Finn en offentlig rute.", "globe.europe.africa")
+                    row(ATHLTHLocalization.choose(english: "Explore routes", norwegian: "Utforsk ruter"), ATHLTHLocalization.choose(english: "Find a public route.", norwegian: "Finn en offentlig rute."), "globe.europe.africa")
                 }.buttonStyle(.plain)
                 Button(action: onCreate) {
-                    row("Lag ny rute", "Tegn og lagre en løype før du velger ghost.", "plus")
+                    row(ATHLTHLocalization.choose(english: "Create new route", norwegian: "Lag ny rute"), ATHLTHLocalization.choose(english: "Draw and save a route before choosing a ghost.", norwegian: "Tegn og lagre en løype før du velger ghost."), "plus")
                 }.buttonStyle(.plain)
             }.padding(18).frame(maxWidth: 760).frame(maxWidth: .infinity)
         }
@@ -4302,8 +4302,8 @@ private struct ATHLTHSoloGhostSavedRoutesView: View {
                 }
             }.padding(16).frame(maxWidth: 760).frame(maxWidth: .infinity)
         }
-        .searchable(text: $query, prompt: "Søk etter rute")
-        .navigationTitle(ownOnly ? "Mine ruter" : "Lagrede ruter")
+        .searchable(text: $query, prompt: ATHLTHLocalization.choose(english: "Search routes", norwegian: "Søk etter rute"))
+        .navigationTitle(ownOnly ? ATHLTHLocalization.choose(english: "My routes", norwegian: "Mine ruter") : ATHLTHLocalization.choose(english: "Saved routes", norwegian: "Lagrede ruter"))
         .navigationBarTitleDisplayMode(.inline)
         .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
     }
@@ -4347,7 +4347,7 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
         return seconds
     }
     private var valid: Bool { paceSeconds != nil && (!fixedDistance || meters != nil) }
-    private var title: String { fixedDistance ? "Fast distanse" : "Fri løping" }
+    private var title: String { fixedDistance ? ATHLTHLocalization.choose(english: "Fixed distance", norwegian: "Fast distanse") : ATHLTHLocalization.choose(english: "Free run", norwegian: "Fri løping") }
     private var duration: Double? { !fixedDistance && durationMinutes > 0 ? Double(durationMinutes * 60) : nil }
 
     var body: some View {
@@ -4376,7 +4376,7 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
                         templateName = title + " · " + pace + "/km"
                         namingTemplate = true
                     } label: {
-                        Label(savedTemplate ? "Mal lagret" : "Lagre som mal", systemImage: savedTemplate ? "checkmark" : "bookmark")
+                        Label(savedTemplate ? ATHLTHLocalization.choose(english: "Template saved", norwegian: "Mal lagret") : ATHLTHLocalization.choose(english: "Save as template", norwegian: "Lagre som mal"), systemImage: savedTemplate ? "checkmark" : "bookmark")
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }.buttonStyle(.bordered).disabled(!valid || starting)
@@ -4507,7 +4507,7 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
                     }
                 }
                 if let meters, let paceSeconds {
-                    Text("Ghostens sluttid: " + formatDuration(meters / 1_000 * paceSeconds))
+                    Text(ATHLTHLocalization.choose(english: "Ghost finish time: ", norwegian: "Ghostens sluttid: ") + formatDuration(meters / 1_000 * paceSeconds))
                         .font(.subheadline.weight(.semibold))
                 }
             }
@@ -4530,15 +4530,15 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    ATHLTHTrainPageTitle(title: "Se gjennom Ghost Race")
+                    ATHLTHTrainPageTitle(title: ATHLTHLocalization.choose(english: "Review Ghost Race", norwegian: "Se gjennom Ghost Race"))
                     ATHLTHUnifiedCard {
                         VStack(alignment: .leading, spacing: 12) {
                             LabeledContent("Type", value: title)
-                            LabeledContent("Motstander", value: "Digital fartsholder")
+                            LabeledContent("Motstander", value: ATHLTHLocalization.choose(english: "Digital pacer", norwegian: "Digital fartsholder"))
                             LabeledContent("Målfart", value: (paceSeconds.map { GhostTargetPaceFormatter.text(secondsPerKilometer: $0) } ?? "—") + " /km")
                             if let meters { LabeledContent("Distanse", value: String(format: "%.3g km", meters / 1_000)) }
-                            else { LabeledContent("Varighet", value: durationMinutes == 0 ? "Fri økt" : "\(durationMinutes) min") }
-                            LabeledContent("Enhet", value: device == .iPhone ? "iPhone" : "Apple Watch")
+                            else { LabeledContent("Varighet", value: durationMinutes == 0 ? ATHLTHLocalization.choose(english: "Open workout", norwegian: "Fri økt") : "\(durationMinutes) min") }
+                            LabeledContent(ATHLTHLocalization.choose(english: "Device", norwegian: "Enhet"), value: device == .iPhone ? "iPhone" : "Apple Watch")
                         }
                     }
                     Text("Under økten viser treningsmotoren avstanden foran eller bak ghosten. Pauser følger den aktive øktklokken.")
@@ -4546,7 +4546,7 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
                     Button {
                         Task { await start() }
                     } label: {
-                        Text(starting ? "Starter …" : "Start Ghost Race").font(.headline)
+                        Text(starting ? ATHLTHLocalization.choose(english: "Starting…", norwegian: "Starter …") : "Start Ghost Race").font(.headline)
                             .frame(maxWidth: .infinity, minHeight: 48)
                     }.buttonStyle(.borderedProminent).tint(ATHLTHTrainDesign.ink)
                         .disabled(starting || !valid || (device == .appleWatch && !watchConnection.isReady))
@@ -4613,7 +4613,7 @@ private struct ATHLTHSharedSoloGhostView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                ATHLTHTrainPageTitle(title: "Delte GPS-økter")
+                ATHLTHTrainPageTitle(title: ATHLTHLocalization.choose(english: "Shared GPS workouts", norwegian: "Delte GPS-økter"))
                 Text("Kun godtatte, aktive GPS-invitasjoner fra venner. Du løper alene, uten fellesstart eller konkurransepoeng.")
                     .font(.subheadline).foregroundStyle(ATHLTHTheme.mutedText)
                 Picker("Registrer med", selection: $device) {
@@ -4633,7 +4633,7 @@ private struct ATHLTHSharedSoloGhostView: View {
                         ATHLTHUnifiedCard {
                             HStack {
                                 VStack(alignment: .leading, spacing: 5) {
-                                    Text(social.mutualFollows.first(where: { $0.userID == item.senderID })?.resolvedName ?? "Venn")
+                                    Text(social.mutualFollows.first(where: { $0.userID == item.senderID })?.resolvedName ?? ATHLTHLocalization.choose(english: "Friend", norwegian: "Venn"))
                                         .font(.headline)
                                     Text(String(format: "%.2f km", item.distanceMeters / 1_000) +
                                         " · " + GhostTargetTimeFormatter.string(item.referenceDurationSeconds))
@@ -4676,13 +4676,13 @@ private struct ATHLTHSharedSoloGhostView: View {
         await shares.refresh()
         guard !Task.isCancelled, account == session.profile.userID, !shares.isLoading,
               let fresh = available.first(where: { $0.id == item.id }) else {
-            error = "GPS-økten er ikke lenger tilgjengelig."
+            error = ATHLTHLocalization.choose(english: "The GPS workout is no longer available.", norwegian: "GPS-økten er ikke lenger tilgjengelig.")
             return
         }
         guard phoneWorkout.active == nil, !phoneWorkout.hasPendingLaunch,
               !watchConnection.workoutLaunchInProgress,
               device != .appleWatch || watchConnection.isReady else {
-            error = "Avslutt aktiv økt eller koble til Apple Watch før start."
+            error = ATHLTHLocalization.choose(english: "End the active workout or connect Apple Watch before starting.", norwegian: "Avslutt aktiv økt eller koble til Apple Watch før start.")
             return
         }
         do {

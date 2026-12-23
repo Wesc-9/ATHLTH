@@ -2111,7 +2111,7 @@ struct DirectMessageThreadView: View {
             }
             guard ownsThread() else { return }
             guard conversationID != nil else {
-                loadError = messaging.errorMessage ?? "Kunne ikke laste meldingene. Prøv igjen."
+                loadError = messaging.errorMessage ?? ATHLTHLocalization.choose(english: "Couldn't load messages. Try again.", norwegian: "Kunne ikke laste meldingene. Prøv igjen.")
                 return
             }
             session.syncApprovedSharedWorkouts(from: messaging.messages(in: id))

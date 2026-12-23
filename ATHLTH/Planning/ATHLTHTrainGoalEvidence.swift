@@ -50,7 +50,7 @@ enum ATHLTHTrainGoalEvidence {
                 observed: value,
                 baseline: target.baselineValue ?? 0,
                 target: target.targetValue,
-                unit: "økter",
+                unit: ATHLTHLocalization.choose(english: "workouts", norwegian: "økter"),
                 completionFraction: ratio(
                     current: value,
                     baseline: target.baselineValue ?? 0,

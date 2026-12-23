@@ -3992,8 +3992,8 @@ struct CustomExerciseEditorView: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel((role == .primary ? "Hovedmuskel" : "Sekundær") +
-            ", " + muscleSelectionSummary(selection, empty: "Velg"))
+        .accessibilityLabel((role == .primary ? ATHLTHLocalization.choose(english: "Primary muscle", norwegian: "Hovedmuskel") : ATHLTHLocalization.choose(english: "Secondary", norwegian: "Sekundær")) +
+            ", " + muscleSelectionSummary(selection, empty: ATHLTHLocalization.choose(english: "Choose", norwegian: "Velg")))
     }
 
     private func muscleSelectionSheet(_ role: MuscleSelectionRole) -> some View {

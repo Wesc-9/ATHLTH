@@ -1549,7 +1549,7 @@ private struct ATHLTHRunQuickStartPlanPreview: View {
         var details = [block.repetitions > 1
                        ? "\(block.repetitions) × \(length)" : length]
         if let pace = step.intensity.paceMinSecondsPerKilometer, pace > 0 {
-            details.append(String(format: "%.1f km/t", 3_600 / pace))
+            details.append(String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), 3_600 / pace))
         }
         if let zone = step.intensity.heartRateZone {
             details.append(tr("HR zone", "Pulssone") + " \(zone)")
@@ -4917,7 +4917,7 @@ struct WalkQuickStartSheet: View {
     }
 
     private func makeWalkingRecipe(_ blocks: [WorkoutTemplateBlock]) -> PlannedSession {
-        var workout = PlannedSession(id: UUID(), title: blocks.first?.title ?? "Gåing", kind: .walking,
+        var workout = PlannedSession(id: UUID(), title: blocks.first?.title ?? ATHLTHLocalization.choose(english: "Walking", norwegian: "Gåing"), kind: .walking,
             scheduledStart: nil, durationMinutes: ATHLTHWorkoutDurationEstimator.minutes(for: blocks),
             targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: [], notes: nil)
         workout.workoutBlocks = blocks

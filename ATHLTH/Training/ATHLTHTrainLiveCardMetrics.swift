@@ -9,7 +9,7 @@ enum ATHLTHTrainLiveCardMetrics {
         estimated: Bool
     ) -> String? {
         guard meters.isFinite, meters > 0 else { return nil }
-        let source = estimated ? "estimert" : "GPS"
+        let source = estimated ? ATHLTHLocalization.choose(english: "estimated", norwegian: "estimert") : "GPS"
         return String(format: "%.2f km (%@)", meters / 1000, source)
     }
 
@@ -25,7 +25,7 @@ enum ATHLTHTrainLiveCardMetrics {
         guard secondsPerKilometer.isFinite,
               (100...2400).contains(secondsPerKilometer) else { return nil }
         let rounded = Int(secondsPerKilometer.rounded())
-        return String(format: "Snitt %d:%02d/km", rounded / 60, rounded % 60)
+        return String(format: ATHLTHLocalization.choose(english: "Avg %d:%02d/km", norwegian: "Snitt %d:%02d/km"), rounded / 60, rounded % 60)
     }
 
     static func phoneDetail(
@@ -36,7 +36,7 @@ enum ATHLTHTrainLiveCardMetrics {
         let activeSeconds = workout.elapsed(at: now)
 
         if workout.runEnvironment == .treadmill {
-            details.append("Tredemølle")
+            details.append(ATHLTHLocalization.choose(english: "Treadmill", norwegian: "Tredemølle"))
             // Integrated belt speed is an estimate, never a GPS observation.
             if let entries = workout.treadmillSpeedHistory,
                !entries.isEmpty,
@@ -59,7 +59,7 @@ enum ATHLTHTrainLiveCardMetrics {
         }
 
         if workout.awaitingMainStart == true {
-            details.append("Venter på hoveddel")
+            details.append(ATHLTHLocalization.choose(english: "Waiting for main part", norwegian: "Venter på hoveddel"))
         } else if let stepIndex = workout.structuredStepIndex,
                   let steps = workout.structuredRunningWorkout?.steps,
                   steps.indices.contains(stepIndex),
@@ -67,7 +67,7 @@ enum ATHLTHTrainLiveCardMetrics {
             details.append(steps[stepIndex].title)
         }
         if workout.resumedAt == nil {
-            details.append("Pauset")
+            details.append(ATHLTHLocalization.choose(english: "Paused", norwegian: "Pauset"))
         }
         return details.isEmpty ? nil : details.joined(separator: " · ")
     }
@@ -94,7 +94,7 @@ enum ATHLTHTrainLiveCardMetrics {
                 if index <= setIndex { currentPosition += 1 }
             }
             if total > 0 {
-                details.append("\(finished)/\(total) sett fullført")
+                details.append(ATHLTHLocalization.choose(english: "\(finished)/\(total) sets completed", norwegian: "\(finished)/\(total) sett fullført"))
                 // Use the actual recorder index; planned reps are a *target*,
                 // never evidence of performed repetitions.
                 if exercise.sets.indices.contains(setIndex) {
@@ -103,21 +103,21 @@ enum ATHLTHTrainLiveCardMetrics {
                         let position = currentPosition
                         let reps = current.plannedReps.flatMap { $0 > 0 ? $0 : nil }
                         let label = reps.map {
-                            "Sett \(position) · mål \($0) reps"
-                        } ?? "Sett \(position)"
+                            ATHLTHLocalization.choose(english: "Set \(position) · target \($0) reps", norwegian: "Sett \(position) · mål \($0) reps")
+                        } ?? ATHLTHLocalization.choose(english: "Set \(position)", norwegian: "Sett \(position)")
                         details.append(label)
                     }
                 }
             } else {
                 // A free strength session may have no sets yet.
-                details.append("\(workout.totalCompletedSets) sett fullført")
+                details.append(ATHLTHLocalization.choose(english: "\(workout.totalCompletedSets) sets completed", norwegian: "\(workout.totalCompletedSets) sett fullført"))
             }
         } else {
-            details.append("\(workout.totalCompletedSets) sett fullført")
+            details.append(ATHLTHLocalization.choose(english: "\(workout.totalCompletedSets) sets completed", norwegian: "\(workout.totalCompletedSets) sett fullført"))
         }
 
         if let restEndsAt, restEndsAt > now {
-            details.append("Pause pågår")
+            details.append(ATHLTHLocalization.choose(english: "Resting", norwegian: "Pause pågår"))
         }
         return details.isEmpty ? nil : details.joined(separator: " · ")
     }

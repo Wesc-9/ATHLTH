@@ -728,7 +728,7 @@ struct RunningWorkoutDetailView: View {
                                     .lineLimit(1)
                                 Spacer(minLength: 8)
                                 Text(privateOptions.stepSongs[index]?.title ??
-                                     "Velg sang")
+                                     ATHLTHLocalization.choose(english: "Choose song", norwegian: "Velg sang"))
                                     .font(.caption)
                                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                                     .lineLimit(1)
@@ -823,7 +823,7 @@ struct RunningWorkoutDetailView: View {
                                                     .lineLimit(1)
                                                 Spacer(minLength: 8)
                                                 Text(oneTimeOptions.stepSongs[index]?.title ??
-                                                     "Velg sang")
+                                                     ATHLTHLocalization.choose(english: "Choose song", norwegian: "Velg sang"))
                                                     .font(.caption)
                                                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                                                     .lineLimit(1)

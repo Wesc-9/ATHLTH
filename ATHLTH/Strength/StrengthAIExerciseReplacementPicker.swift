@@ -163,7 +163,7 @@ struct StudioAlternativePicker: View {
                     Text(library.localizedExerciseName(entry)).foregroundStyle(.primary)
                     Text(equipment(entry.exercise.equipment)).font(.caption).foregroundStyle(.secondary)
                     if let muscle = sharedMuscles(entry).first {
-                        Text("Felles hovedmuskel · " + library.localizedBodyPartTitle(muscle))
+                        Text(ATHLTHLocalization.choose(english: "Shared main muscle · ", norwegian: "Felles hovedmuskel · ") + library.localizedBodyPartTitle(muscle))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -198,7 +198,7 @@ struct StudioAlternativePicker: View {
             }
             .navigationTitle("Finn alternativ")
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $search, prompt: "Søk etter øvelse")
+            .searchable(text: $search, prompt: ATHLTHLocalization.choose(english: "Search exercises", norwegian: "Søk etter øvelse"))
             .onChange(of: gear) { _, _ in invalidate() }
             .onChange(of: reason) { _, text in
                 invalidate()

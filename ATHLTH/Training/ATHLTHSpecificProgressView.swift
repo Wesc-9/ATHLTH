@@ -271,12 +271,12 @@ struct ATHLTHSpecificProgressView: View {
                 Chart(weightPoints) { point in
                     if let kg = point.peakWeightKilograms {
                         LineMark(
-                            x: .value("Dato", point.date),
+                            x: .value(ATHLTHLocalization.choose(english: "Date", norwegian: "Dato"), point.date),
                             y: .value("Kg", kg)
                         )
                         .foregroundStyle(gold)
                         PointMark(
-                            x: .value("Dato", point.date),
+                            x: .value(ATHLTHLocalization.choose(english: "Date", norwegian: "Dato"), point.date),
                             y: .value("Kg", kg)
                         )
                         .foregroundStyle(gold)
@@ -291,7 +291,7 @@ struct ATHLTHSpecificProgressView: View {
             } else {
                 Chart(weightPoints) { point in
                     BarMark(
-                        x: .value("Dato", point.date),
+                        x: .value(ATHLTHLocalization.choose(english: "Date", norwegian: "Dato"), point.date),
                         y: .value("Reps", point.completedRepetitions)
                     )
                     .foregroundStyle(gold)
@@ -351,19 +351,19 @@ struct ATHLTHSpecificProgressView: View {
                 )
                 progressStat(
                     title: tr("Speed change", "Fartsendring"),
-                    value: change.map { String(format: "%+.1f km/t", $0) } ?? "–"
+                    value: change.map { String(format: ATHLTHLocalization.choose(english: "%+.1f km/h", norwegian: "%+.1f km/t"), $0) } ?? "–"
                 )
             }
 
             Chart(selectedRuns) { run in
                 if let speed = run.averageWorkSpeed {
                     LineMark(
-                        x: .value("Dato", run.completedAt),
+                        x: .value(ATHLTHLocalization.choose(english: "Date", norwegian: "Dato"), run.completedAt),
                         y: .value("Km/t", speed)
                     )
                     .foregroundStyle(gold)
                     PointMark(
-                        x: .value("Dato", run.completedAt),
+                        x: .value(ATHLTHLocalization.choose(english: "Date", norwegian: "Dato"), run.completedAt),
                         y: .value("Km/t", speed)
                     )
                     .foregroundStyle(gold)
@@ -441,14 +441,14 @@ struct ATHLTHSpecificProgressView: View {
                 if longestDistance != nil {
                     if let meters = workout.distanceMeters, meters > 0 {
                         BarMark(
-                            x: .value("Dato", workout.endDate),
+                            x: .value(ATHLTHLocalization.choose(english: "Date", norwegian: "Dato"), workout.endDate),
                             y: .value("Km", meters / 1_000)
                         )
                         .foregroundStyle(gold)
                     }
                 } else {
                     BarMark(
-                        x: .value("Dato", workout.endDate),
+                        x: .value(ATHLTHLocalization.choose(english: "Date", norwegian: "Dato"), workout.endDate),
                         y: .value("Min", workout.duration / 60)
                     )
                     .foregroundStyle(gold)

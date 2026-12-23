@@ -292,7 +292,7 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                             .contentShape(Rectangle())
                                     }.buttonStyle(.plain)
-                                        .accessibilityLabel("Hurtigjustering: " + durationSummary)
+                                        .accessibilityLabel(ATHLTHLocalization.choose(english: "Quick adjust: ", norwegian: "Hurtigjustering: ") + durationSummary)
                                 }.frame(maxWidth: .infinity, alignment: .leading)
                             } else {
                                 Button(action: onEdit) {
@@ -323,7 +323,7 @@ struct ATHLTHPlannedWorkoutStepRow: View {
                                         }
                                     }.frame(minHeight: 44).contentShape(Rectangle())
                                 }.buttonStyle(.plain)
-                                    .accessibilityLabel("Hurtigjustering: " + durationSummary)
+                                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Quick adjust: ", norwegian: "Hurtigjustering: ") + durationSummary)
                             }
                         }.padding(.leading, 9).padding(.trailing, 4)
                             .frame(maxWidth: .infinity, minHeight: rowHeight)

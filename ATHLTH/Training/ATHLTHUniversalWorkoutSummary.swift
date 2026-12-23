@@ -401,7 +401,7 @@ struct ATHLTHSummaryRunCard: View {
             Label(tr("Elevation profile", "Høydeprofil"), systemImage: "mountain.2")
                 .font(.title3.weight(.semibold))
             HStack {
-                Label("≈ " + gain.formatted(.number.precision(.fractionLength(0))) + " hm", systemImage: "arrow.up.right")
+                Label("≈ " + gain.formatted(.number.precision(.fractionLength(0))) + ATHLTHLocalization.choose(english: " m", norwegian: " hm"), systemImage: "arrow.up.right")
                 Spacer()
                 Text("\(Int(low.rounded()))–\(Int(high.rounded())) m")
             }.font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)

@@ -33,7 +33,7 @@ struct ATHLTHPlanInlineGroupComposer: View {
                     .frame(width: 38, height: 38)
                     .background(ATHLTHTrainDesign.paleGold, in: RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(isSuperset ? "Supersett" : tr("Intervals", "Intervall"))
+                    Text(isSuperset ? ATHLTHLocalization.choose(english: "Superset", norwegian: "Supersett") : tr("Intervals", "Intervall"))
                         .font(.headline)
                         .foregroundStyle(ink)
                     Text(isSuperset

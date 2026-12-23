@@ -74,7 +74,7 @@ struct ATHLTHStrengthCompletedHeroCard: View {
         guard duration.isFinite, duration > 0 else { return "—" }
         let minutes = max(1, Int((duration / 60).rounded()))
         return minutes >= 60
-            ? "\(minutes / 60)t \(minutes % 60)m"
+            ? "\(minutes / 60)\(ATHLTHMetricText.hourUnit) \(minutes % 60)m"
             : "\(minutes) min"
     }
 

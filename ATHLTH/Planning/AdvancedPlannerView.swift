@@ -1674,7 +1674,7 @@ struct AdvancedPlannerView: View {
                         ForEach(Array(ordered.enumerated()), id: \.element.id) { index, workout in
                             HStack(alignment: .top, spacing: 10) {
                                 VStack(spacing: 5) {
-                                    Text(workout.scheduledStart?.formatted(date: .omitted, time: .shortened) ?? "ØKT")
+                                    Text(workout.scheduledStart?.formatted(date: .omitted, time: .shortened) ?? ATHLTHLocalization.choose(english: "SESSION", norwegian: "ØKT"))
                                         .font(.system(size: 10, weight: .semibold))
                                         .foregroundStyle(ATHLTHTheme.mutedText)
                                         .frame(width: 48, alignment: .leading)
@@ -1764,7 +1764,7 @@ struct AdvancedPlannerView: View {
                                 ) {
                                     Text(
                                         day.sessions.isEmpty
-                                            ? "Hviledag"
+                                            ? ATHLTHLocalization.choose(english: "Rest day", norwegian: "Hviledag")
                                             : day.sessions
                                                 .map(\.title)
                                                 .joined(
@@ -4057,7 +4057,7 @@ private struct ATHLTHPlannedRunningPhaseEditor: View {
                     if paceEnabled {
                         if environment == .treadmill {
                             Stepper(
-                                String(format: "%.1f km/t", speedBinding.wrappedValue),
+                                String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), speedBinding.wrappedValue),
                                 value: speedBinding,
                                 in: 3...24, step: 0.1
                             )
@@ -4067,7 +4067,7 @@ private struct ATHLTHPlannedRunningPhaseEditor: View {
                         } else {
                             Stepper(paceText, value: $paceSecondsPerKm,
                                     in: 150...1200, step: 5)
-                            Text(String(format: "%.1f km/t", 3600 / max(paceSecondsPerKm, 1)))
+                            Text(String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), 3600 / max(paceSecondsPerKm, 1)))
                                 .font(.caption)
                                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         }
@@ -5826,11 +5826,11 @@ struct SessionEditorView: View {
             ATHLTHPlanSurface {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Oppsett av økten").font(.headline)
-                    choiceRow("Send ferdig økt", subtitle: "Du setter opp. Vennen godkjenner.",
+                    choiceRow(ATHLTHLocalization.choose(english: "Send a finished workout", norwegian: "Send ferdig økt"), subtitle: ATHLTHLocalization.choose(english: "You set it up. Your friend approves.", norwegian: "Du setter opp. Vennen godkjenner."),
                               icon: "doc.text", selected: !allowInviteeExercises) {
                         allowInviteeExercises = false
                     }
-                    choiceRow("Lag en sammen", subtitle: "Begge kan legge til og endre øvelser.",
+                    choiceRow(ATHLTHLocalization.choose(english: "Build one together", norwegian: "Lag en sammen"), subtitle: ATHLTHLocalization.choose(english: "You can both add and change exercises.", norwegian: "Begge kan legge til og endre øvelser."),
                               icon: "person.2", selected: allowInviteeExercises) {
                         allowInviteeExercises = true
                     }
@@ -5843,11 +5843,11 @@ struct SessionEditorView: View {
             ATHLTHPlanSurface {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Gjennomføring").font(.headline)
-                    choiceRow("Fysisk sammen", subtitle: "Dere møtes på samme sted.",
+                    choiceRow(ATHLTHLocalization.choose(english: "In person", norwegian: "Fysisk sammen"), subtitle: ATHLTHLocalization.choose(english: "You meet at the same place.", norwegian: "Dere møtes på samme sted."),
                               icon: "person.2.fill", selected: physicalMeetup) {
                         physicalMeetup = true
                     }
-                    choiceRow("Hver for dere", subtitle: "Samme økt, hvert deres sted.",
+                    choiceRow(ATHLTHLocalization.choose(english: "Separately", norwegian: "Hver for dere"), subtitle: ATHLTHLocalization.choose(english: "Same workout, different places.", norwegian: "Samme økt, hvert deres sted."),
                               icon: "network", selected: !physicalMeetup) {
                         physicalMeetup = false
                     }
@@ -6004,10 +6004,10 @@ struct SessionEditorView: View {
         }
 
         @ViewBuilder private var environmentChoices: some View {
-            environmentTile("Utendørs", icon: "sun.max", selected: !directSetupIndoor) {
+            environmentTile(ATHLTHLocalization.choose(english: "Outdoors", norwegian: "Utendørs"), icon: "sun.max", selected: !directSetupIndoor) {
                 directSetupIndoor = false
             }
-            environmentTile("Innendørs", icon: "building.2", selected: directSetupIndoor) {
+            environmentTile(ATHLTHLocalization.choose(english: "Indoors", norwegian: "Innendørs"), icon: "building.2", selected: directSetupIndoor) {
                 directSetupIndoor = true
             }
         }
@@ -10033,7 +10033,7 @@ struct PlannedExerciseEditorView: View {
                                     norwegian: "Fart"
                                 ))
                                 Spacer()
-                                Text(String(format: "%.1f km/t", targetSpeedKPH))
+                                Text(String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), targetSpeedKPH))
                                     .font(.subheadline.weight(.semibold))
                                     .monospacedDigit()
                                 Stepper(
@@ -10065,7 +10065,7 @@ struct PlannedExerciseEditorView: View {
                                 english: "No target", norwegian: "Ingen mål"
                             )).tag(nil as Int?)
                             ForEach(1...5, id: \.self) { zone in
-                                Text("Sone \(zone)").tag(Optional(zone))
+                                Text(ATHLTHLocalization.choose(english: "Zone \(zone)", norwegian: "Sone \(zone)")).tag(Optional(zone))
                             }
                         }
                         .tint(ATHLTHPlanDesign.accentInk)
@@ -12561,7 +12561,7 @@ private struct ATHLTHReleasePlanTimeline: View {
                                 .foregroundStyle(ATHLTHTheme.primaryText)
                             let description = [
                                 block.kind == .rest
-                                    ? block.durationSeconds.map { "\(Int($0.rounded())) sek pause" }
+                                    ? block.durationSeconds.map { ATHLTHLocalization.choose(english: "\(Int($0.rounded())) sec rest", norwegian: "\(Int($0.rounded())) sek pause") }
                                     : block.targetText,
                                 block.notes
                             ].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")

@@ -132,7 +132,7 @@ struct ATHLTHClubActionInboxSection: View {
                    round.registrationCloses > now,
                    let club = clubs.first(where: { $0.id == round.opponentClubID && groups.canManage($0) }),
                    proposalsSeen.insert(round.seriesID ?? round.id).inserted {
-                    next.append(Action(id: "proposal-\(round.seriesID ?? round.id)", title: "Nytt klubboppgjør",
+                    next.append(Action(id: "proposal-\(round.seriesID ?? round.id)", title: ATHLTHLocalization.choose(english: "New club match", norwegian: "Nytt klubboppgjør"),
                         detail: round.seriesTitle ?? round.title, date: round.registrationCloses,
                         icon: "envelope.badge", round: nil, event: nil, club: club))
                     continue
@@ -140,19 +140,19 @@ struct ATHLTHClubActionInboxSection: View {
                 guard round.status == "accepted" else { continue }
                 let localClubs = clubs.filter { $0.id == round.challengerClubID || $0.id == round.opponentClubID }
                 if own?.response == "invited", round.lineupCloses > now {
-                    next.append(Action(id: "roster-\(round.id)", title: "Du er tatt ut til laget",
-                        detail: round.title + " · Svar på lagplassen", date: round.lineupCloses,
+                    next.append(Action(id: "roster-\(round.id)", title: ATHLTHLocalization.choose(english: "You have been picked for the team", norwegian: "Du er tatt ut til laget"),
+                        detail: round.title + ATHLTHLocalization.choose(english: " · Respond to your spot", norwegian: " · Svar på lagplassen"), date: round.lineupCloses,
                         icon: "person.badge.plus", round: round,event:nil,club:nil))
                 } else if own?.response == "accepted", round.startsAt >= now, round.startsAt <= cutoff {
-                    next.append(Action(id: "start-\(round.id)", title: "Bekreftet klubbkonkurranse",
+                    next.append(Action(id: "start-\(round.id)", title: ATHLTHLocalization.choose(english: "Confirmed club competition", norwegian: "Bekreftet klubbkonkurranse"),
                         detail: round.title, date: round.startsAt, icon: "flag.checkered",round:round,event:nil,club:nil))
                 } else if localClubs.contains(where: { groups.canManage($0) }),
                           round.lineupCloses > now, round.lineupCloses <= cutoff {
-                    next.append(Action(id: "lineup-\(round.id)",title:"Lagfrist",detail:round.title,
+                    next.append(Action(id: "lineup-\(round.id)",title:ATHLTHLocalization.choose(english: "Lineup deadline", norwegian: "Lagfrist"),detail:round.title,
                         date:round.lineupCloses,icon:"person.3",round:round,event:nil,club:nil))
                 } else if own == nil, round.registrationCloses > now, round.registrationCloses <= cutoff {
-                    next.append(Action(id:"registration-\(round.id)",title:"Påmeldingsfrist",
-                        detail:round.title + " · Meld deg tilgjengelig",date:round.registrationCloses,
+                    next.append(Action(id:"registration-\(round.id)",title:ATHLTHLocalization.choose(english: "Registration deadline", norwegian: "Påmeldingsfrist"),
+                        detail:round.title + ATHLTHLocalization.choose(english: " · Mark yourself available", norwegian: " · Meld deg tilgjengelig"),date:round.registrationCloses,
                         icon:"calendar.badge.clock",round:round,event:nil,club:nil))
                 }
             }
@@ -161,7 +161,7 @@ struct ATHLTHClubActionInboxSection: View {
                 let rsvp = myResponses.first(where: { $0.eventID == event.id })?.status
                 guard rsvp == nil || rsvp == "maybe" || rsvp == "going" || event.creatorID == user else { continue }
                 let confirmed = rsvp == "going" || event.creatorID == user
-                next.append(Action(id:"club-event-\(event.id)",title:confirmed ? "Kommende fellesøkt" : "Fellesøkt · svar på deltakelse",
+                next.append(Action(id:"club-event-\(event.id)",title:confirmed ? ATHLTHLocalization.choose(english: "Upcoming shared workout", norwegian: "Kommende fellesøkt") : ATHLTHLocalization.choose(english: "Shared workout · respond to attend", norwegian: "Fellesøkt · svar på deltakelse"),
                     detail:club.name + " · " + event.title,date:event.startsAt,icon:"calendar",round:nil,event:event,club:club))
             }
             rows = Array(next.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date }.prefix(12))

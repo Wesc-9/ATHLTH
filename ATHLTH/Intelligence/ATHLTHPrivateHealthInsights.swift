@@ -26,7 +26,7 @@ enum ATHLTHPrivateHealthInsights {
         if let sleep = context.sleepSeconds, sleep.isFinite, sleep > 0, sleep < 172800 {
             let minutes = Int(sleep / 60)
             factors.append(RecoveryAIFactor(title: tr(norwegian, "Sleep", "Søvn"),
-                detail: "\(minutes / 60)t \(minutes % 60)m", impact: "neutral"))
+                detail: "\(minutes / 60)\(norwegian ? "t" : "h") \(minutes % 60)m", impact: "neutral"))
         }
         if let hrv = context.hrvMilliseconds, hrv.isFinite, hrv > 0, hrv < 1000 {
             factors.append(RecoveryAIFactor(title: "HRV", detail: String(format: "%.0f ms", hrv), impact: "neutral"))

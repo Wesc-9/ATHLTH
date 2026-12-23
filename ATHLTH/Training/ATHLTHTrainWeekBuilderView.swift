@@ -1247,7 +1247,7 @@ struct ATHLTHTrainWorkoutBuilderView: View {
                             let detail = [
                                 block.resolvedPhase.title,
                                 block.kind == .rest
-                                    ? block.durationSeconds.map { "\(Int($0.rounded())) sek pause" }
+                                    ? block.durationSeconds.map { ATHLTHLocalization.choose(english: "\(Int($0.rounded())) sec rest", norwegian: "\(Int($0.rounded())) sek pause") }
                                     : block.targetText,
                                 block.notes
                             ].compactMap { $0 }.filter { !$0.isEmpty }

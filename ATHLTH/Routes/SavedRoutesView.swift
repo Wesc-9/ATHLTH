@@ -17,7 +17,7 @@ private enum SavedRouteSort: String, CaseIterable, Identifiable {
         case .longest: return ATHLTHLocalization.choose(english: "Longest", norwegian: "Lengste")
         case .leastClimbing: return ATHLTHLocalization.choose(english: "Least climbing", norwegian: "Minst stigning")
         case .mostClimbing: return ATHLTHLocalization.choose(english: "Most climbing", norwegian: "Mest stigning")
-        case .name: return "A–Å"
+        case .name: return ATHLTHLocalization.choose(english: "A–Z", norwegian: "A–Å")
         }
     }
 }
@@ -1248,7 +1248,7 @@ struct SavedRouteFullscreenMap: View {
                             }
                         }
                         if let last = points.last {
-                            Annotation("Mål", coordinate: last) {
+                            Annotation(ATHLTHLocalization.choose(english: "Finish", norwegian: "Mål"), coordinate: last) {
                                 Image(systemName: "flag.checkered.circle.fill")
                                     .font(.title2)
                                     .foregroundStyle(ATHLTHTheme.vitality)

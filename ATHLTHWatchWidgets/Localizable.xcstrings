@@ -1,0 +1,346 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Open app": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Åpne app"
+          }
+        }
+      }
+    },
+    "Running": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Løping"
+          }
+        }
+      }
+    },
+    "Strength": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Styrke"
+          }
+        }
+      }
+    },
+    "Walk": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gåtur"
+          }
+        }
+      }
+    },
+    "Today's workout": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dagens økt"
+          }
+        }
+      }
+    },
+    "Routes": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruter"
+          }
+        }
+      }
+    },
+    "Sent to Watch": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sendt til klokken"
+          }
+        }
+      }
+    },
+    "Open ATHLTH": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Åpne ATHLTH"
+          }
+        }
+      }
+    },
+    "Start a run": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start løpetur"
+          }
+        }
+      }
+    },
+    "Start strength workout": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start styrkeøkt"
+          }
+        }
+      }
+    },
+    "Start a walk": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start gåtur"
+          }
+        }
+      }
+    },
+    "Race your Ghost": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konkurrer med Ghost"
+          }
+        }
+      }
+    },
+    "Today's training": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dagens trening"
+          }
+        }
+      }
+    },
+    "Choose a route": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velg en rute"
+          }
+        }
+      }
+    },
+    "Prepared workouts": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klargjorte økter"
+          }
+        }
+      }
+    },
+    "Open the ATHLTH home screen from the watch face. Doesn't start a workout.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Åpne ATHLTHs startskjerm direkte fra urskiven. Starter ingen økt."
+          }
+        }
+      }
+    },
+    "Start a run from the watch face.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start løping direkte fra urskiven."
+          }
+        }
+      }
+    },
+    "Start strength training from the watch face.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start styrketrening direkte fra urskiven."
+          }
+        }
+      }
+    },
+    "Start a walk from the watch face.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start en gåtur direkte fra urskiven."
+          }
+        }
+      }
+    },
+    "Open Ghost Race on the watch. Only starts a Ghost workout prepared on iPhone.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Åpne Ghost Race på klokken. Start bare en Ghost-økt som er klargjort fra iPhone."
+          }
+        }
+      }
+    },
+    "Start today's planned workout when it is available.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start dagens planlagte treningsøkt når den er tilgjengelig."
+          }
+        }
+      }
+    },
+    "Open saved ATHLTH routes on the watch.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Åpne lagrede ATHLTH-ruter på klokken."
+          }
+        }
+      }
+    },
+    "Open workouts sent to Apple Watch. Never starts one automatically.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Åpne økter sendt til Apple Watch. Starter ingen økt automatisk."
+          }
+        }
+      }
+    },
+    "Not available": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ikke tilgjengelig"
+          }
+        }
+      }
+    },
+    "%lld of 100": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld av 100"
+          }
+        }
+      }
+    },
+    "ATHLTH · Daily form": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ATHLTH · Dagens form"
+          }
+        }
+      }
+    },
+    "Daily form": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dagens form"
+          }
+        }
+      }
+    },
+    "Show today's synced form score. Tap for details.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vis dagens synkroniserte formscore. Trykk for å se detaljer."
+          }
+        }
+      }
+    },
+    "ATHLTH · Today's workout": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ATHLTH · Dagens økt"
+          }
+        }
+      }
+    },
+    "Open the selected view in ATHLTH.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Åpne valgt visning i ATHLTH."
+          }
+        }
+      }
+    },
+    "ATHLTH · Sent to Watch": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ATHLTH · Sendt til klokken"
+          }
+        }
+      }
+    },
+    "Favorite workouts": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorittøkter"
+          }
+        }
+      }
+    },
+    "ATHLTH · Favorite workouts": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ATHLTH · Favorittøkter"
+          }
+        }
+      }
+    },
+    "View": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visning"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

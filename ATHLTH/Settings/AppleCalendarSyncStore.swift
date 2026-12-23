@@ -1025,7 +1025,7 @@ final class AppleCalendarSyncStore: ObservableObject {
         event.alarms = nil
         event.calendar = calendar
         if isDeadline {
-            event.title = "Frist · \(item.exerciseTitle)"
+            event.title = ATHLTHLocalization.choose(english: "Deadline · \(item.exerciseTitle)", norwegian: "Frist · \(item.exerciseTitle)")
             event.startDate = item.deadlineAt.addingTimeInterval(-900)
             event.endDate = item.deadlineAt
             event.availability = .free
@@ -1041,11 +1041,11 @@ final class AppleCalendarSyncStore: ObservableObject {
         event.isAllDay = false
         event.notes = [
             "ATHLTH · Arena",
-            "Turnering: \(item.tournamentTitle)",
-            "Øvelse \(item.exerciseNumber)",
-            "Åpner: \(item.opensAt.formatted(date: .abbreviated, time: .shortened))",
-            "Siste frist: \(item.deadlineAt.formatted(date: .abbreviated, time: .shortened))",
-            "Åpne ATHLTH → Arena for å registrere gjennomføring.",
+            ATHLTHLocalization.choose(english: "Tournament: \(item.tournamentTitle)", norwegian: "Turnering: \(item.tournamentTitle)"),
+            ATHLTHLocalization.choose(english: "Exercise \(item.exerciseNumber)", norwegian: "Øvelse \(item.exerciseNumber)"),
+            ATHLTHLocalization.choose(english: "Opens: \(item.opensAt.formatted(date: .abbreviated, time: .shortened))", norwegian: "Åpner: \(item.opensAt.formatted(date: .abbreviated, time: .shortened))"),
+            ATHLTHLocalization.choose(english: "Deadline: \(item.deadlineAt.formatted(date: .abbreviated, time: .shortened))", norwegian: "Siste frist: \(item.deadlineAt.formatted(date: .abbreviated, time: .shortened))"),
+            ATHLTHLocalization.choose(english: "Open ATHLTH → Arena to record your result.", norwegian: "Åpne ATHLTH → Arena for å registrere gjennomføring."),
             "",
             "Synced from ATHLTH",
             managedMarker(

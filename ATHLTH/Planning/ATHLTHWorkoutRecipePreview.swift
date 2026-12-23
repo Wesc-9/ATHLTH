@@ -347,7 +347,7 @@ enum ATHLTHSimpleWorkoutOutline {
             guard includePace, let pace = block.targetPaceSecondsPerKilometer,
                   pace.isFinite, (1...3600).contains(pace) else { return "" }
             if block.isIndoor == true && block.treadmillInclinePercent != nil {
-                return " · " + String(format: "%.1f km/t", 3600 / pace)
+                return " · " + String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), 3600 / pace)
             }
             let seconds = Int(pace.rounded())
             return " · " + String(format: "%d:%02d/km", seconds / 60, seconds % 60)
@@ -1297,7 +1297,7 @@ struct ATHLTHWorkoutRecipePreview: View {
             let treadmill = block.isIndoor == true && block.treadmillInclinePercent != nil
             let seconds = Int(pace.rounded())
             result.append(treadmill
-                ? tr("Target speed: ", "Målfart: ") + String(format: "%.1f km/t", 3600 / pace)
+                ? tr("Target speed: ", "Målfart: ") + String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), 3600 / pace)
                 : tr("Target pace: ", "Måltempo: ") + String(format: "%d:%02d min/km", seconds / 60, seconds % 60))
         }
         if let group = block.groupKind {

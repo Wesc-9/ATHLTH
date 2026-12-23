@@ -16,7 +16,7 @@ struct ATHLTHTrainProgressPaceChartView: View {
     var body: some View {
         Chart(samples) { sample in
             LineMark(
-                x: .value("Dato", sample.date),
+                x: .value(ATHLTHLocalization.choose(english: "Date", norwegian: "Dato"), sample.date),
                 y: .value("min/km", sample.minutesPerKilometer)
             )
             .interpolationMethod(.linear)
@@ -24,7 +24,7 @@ struct ATHLTHTrainProgressPaceChartView: View {
             .lineStyle(StrokeStyle(lineWidth: 2.3, lineCap: .round))
 
             PointMark(
-                x: .value("Dato", sample.date),
+                x: .value(ATHLTHLocalization.choose(english: "Date", norwegian: "Dato"), sample.date),
                 y: .value("min/km", sample.minutesPerKilometer)
             )
             .foregroundStyle(ATHLTHTrainDesign.bronze)

@@ -56,9 +56,9 @@ struct ATHLTHTournamentInboxSection: View {
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(ATHLTHTheme.primaryText)
                             Text(pendingIDs.contains(tournament.id)
-                                 ? "Invitasjon · " + tournament.selectedBranchesLabel
+                                 ? ATHLTHLocalization.choose(english: "Invitation · ", norwegian: "Invitasjon · ") + tournament.selectedBranchesLabel
                                  : recentText[tournament.id] ??
-                                   "Konkurransechat · \(tournament.displayFormatTitle)")
+                                   ATHLTHLocalization.choose(english: "Competition chat · \(tournament.displayFormatTitle)", norwegian: "Konkurransechat · \(tournament.displayFormatTitle)"))
                                 .font(.caption)
                                 .foregroundStyle(ATHLTHTheme.mutedText)
                         }

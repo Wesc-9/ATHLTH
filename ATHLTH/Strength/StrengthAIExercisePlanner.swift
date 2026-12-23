@@ -827,7 +827,7 @@ struct StrengthAIExercisePlannerView: View {
                             systemImage: "dumbbell"
                         )
                         Text("·")
-                        Label("Ca. \(plan.estimatedMinutes) min", systemImage: "clock")
+                        Label(ATHLTHLocalization.choose(english: "Approx. \(plan.estimatedMinutes) min", norwegian: "Ca. \(plan.estimatedMinutes) min"), systemImage: "clock")
                     }
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
@@ -1028,7 +1028,7 @@ struct StrengthAIExercisePlannerView: View {
                             .font(.headline)
                             .foregroundStyle(ATHLTHPlanDesign.ink)
                             .lineLimit(2)
-                        Text("\(suggestion.sets) sett · \(suggestion.reps) reps · \(suggestion.restSeconds)s pause")
+                        Text(ATHLTHLocalization.choose(english: "\(suggestion.sets) sets · \(suggestion.reps) reps · \(suggestion.restSeconds)s rest", norwegian: "\(suggestion.sets) sett · \(suggestion.reps) reps · \(suggestion.restSeconds)s pause"))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(ATHLTHPlanDesign.accentInk)
                         if let group = entry.bodyPart, !group.isEmpty {

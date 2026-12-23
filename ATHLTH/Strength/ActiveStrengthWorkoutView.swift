@@ -3461,7 +3461,7 @@ struct ActiveStrengthWorkoutView: View {
                                     english: "Manual speed", norwegian: "Manuell fart"
                                 ),
                                 value: treadmillSpeedBinding,
-                                suffix: "km/t"
+                                suffix: ATHLTHLocalization.choose(english: "km/h", norwegian: "km/t")
                             )
                             focusedNumberField(
                                 title: ATHLTHLocalization.choose(
@@ -3617,11 +3617,11 @@ struct ActiveStrengthWorkoutView: View {
                     }
                     if let speed = upcoming.targetSpeedKilometersPerHour,
                        speed > 0 {
-                        Text(String(format: "Målfart %.1f km/t", speed))
+                        Text(String(format: ATHLTHLocalization.choose(english: "Target speed %.1f km/h", norwegian: "Målfart %.1f km/t"), speed))
                             .font(.caption.weight(.semibold))
                     }
                     if let zone = upcoming.targetHeartRateZone {
-                        Text("Målpuls: sone \(zone)")
+                        Text(ATHLTHLocalization.choose(english: "Target heart rate: zone \(zone)", norwegian: "Målpuls: sone \(zone)"))
                             .font(.caption.weight(.semibold))
                     }
                 }
@@ -5567,7 +5567,7 @@ struct ActiveStrengthWorkoutView: View {
                 HStack(spacing: 8) {
                     if let speed = exercise.targetSpeedKilometersPerHour {
                         Label(
-                            String(format: "Målfart %.1f km/t", speed),
+                            String(format: ATHLTHLocalization.choose(english: "Target speed %.1f km/h", norwegian: "Målfart %.1f km/t"), speed),
                             systemImage: "speedometer"
                         )
                     }
@@ -12220,17 +12220,17 @@ private struct StrengthActiveExerciseQueueView: View {
                                                 } else if let speed =
                                                     first.completedTreadmillSpeedKilometersPerHour,
                                                     speed > 0 {
-                                                    Text(String(format: "· %.1f km/t", speed))
+                                                    Text(String(format: ATHLTHLocalization.choose(english: "· %.1f km/h", norwegian: "· %.1f km/t"), speed))
                                                 } else if let tempo = first.plannedTempo,
                                                           !tempo.isEmpty {
                                                     Text("· \(tempo)")
                                                 }
                                                 if let speed = exercise.targetSpeedKilometersPerHour,
                                                    speed > 0 {
-                                                    Text(String(format: "· %.1f km/t", speed))
+                                                    Text(String(format: ATHLTHLocalization.choose(english: "· %.1f km/h", norwegian: "· %.1f km/t"), speed))
                                                 }
                                                 if let zone = exercise.targetHeartRateZone {
-                                                    Text("· Sone \(zone)")
+                                                    Text(ATHLTHLocalization.choose(english: "· Zone \(zone)", norwegian: "· Sone \(zone)"))
                                                 }
                                             }
                                             .font(.caption2.weight(.medium))
@@ -12426,7 +12426,7 @@ private struct StrengthActiveExerciseQueueView: View {
                                                     .foregroundStyle(set.isCompleted
                                                         ? ATHLTHPlanDesign.accentInk
                                                         : ATHLTHPlanDesign.secondaryInk)
-                                                Text("Sett \(set.setNumber)")
+                                                Text(ATHLTHLocalization.choose(english: "Set \(set.setNumber)", norwegian: "Sett \(set.setNumber)"))
                                                     .fontWeight(.semibold)
                                                 Spacer()
                                                 Text(
@@ -12436,7 +12436,7 @@ private struct StrengthActiveExerciseQueueView: View {
                                                 )
                                                 .monospacedDigit()
                                                 if let weight = set.plannedWeightKilograms {
-                                                    Text(String(format: "· Mål %.1f kg", weight))
+                                                    Text(String(format: ATHLTHLocalization.choose(english: "· Target %.1f kg", norwegian: "· Mål %.1f kg"), weight))
                                                 }
                                                 if set.isCompleted &&
                                                    set.resolvedLoadKind == .weightKilograms {

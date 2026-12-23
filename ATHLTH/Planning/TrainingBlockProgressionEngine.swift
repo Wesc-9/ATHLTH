@@ -300,7 +300,7 @@ enum TrainingBlockProgressionEngine {
             return blocks.filter { $0.kind == .exercise && $0.resolvedPhase == .main }.map { block in
                 let count = block.groupRounds ?? block.setCount ?? 1
                 let prefix = "\(block.title): \(count) " +
-                    (block.groupID == nil ? "sett" : "runder")
+                    (block.groupID == nil ? ATHLTHLocalization.choose(english: "sets", norwegian: "sett") : ATHLTHLocalization.choose(english: "rounds", norwegian: "runder"))
                 let reps = block.repetitions.map { "\($0) reps" }
                 let weight = block.targetWeightKilograms.map { "\($0.formatted()) kg" }
                 return prefix + [reps, weight].compactMap { $0 }.map { " · " + $0 }.joined()
@@ -313,7 +313,7 @@ enum TrainingBlockProgressionEngine {
                     let reps = target.reps.map { "\($0) reps" }
                     let load = target.weightKilograms.map { "\($0.formatted()) kg" }
                     let warmup = target.isWarmUp == true || target.setType == .warmUp
-                        ? " (oppv.)" : ""
+                        ? ATHLTHLocalization.choose(english: " (warm-up)", norwegian: " (oppv.)") : ""
                     return [reps, load].compactMap { $0 }.joined(separator: " × ")
                         + warmup
                 }
@@ -321,7 +321,7 @@ enum TrainingBlockProgressionEngine {
             }
             let load = exercise.targetWeightKilograms.map { "\($0.formatted()) kg" }
             let reps = exercise.reps.map { "\($0) reps" }
-            return prefix + "\(exercise.sets) sett"
+            return prefix + ATHLTHLocalization.choose(english: "\(exercise.sets) sets", norwegian: "\(exercise.sets) sett")
                 + [reps, load].compactMap { $0 }.map { " · " + $0 }.joined()
         }.joined(separator: " | ")
     }

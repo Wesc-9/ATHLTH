@@ -124,12 +124,12 @@ struct ATHLTHPTApplicationRecord: Decodable, Identifiable {
     let valid_until: String?
     var statusTitle: String {
         switch status {
-        case "pending": return "Til vurdering"
-        case "needs_information": return "Mer informasjon kreves"
-        case "approved": return "Godkjent"
-        case "rejected": return "Avslått"
-        case "revoked": return "Trukket tilbake"
-        default: return "Ukjent status"
+        case "pending": return ATHLTHLocalization.choose(english: "Under review", norwegian: "Til vurdering")
+        case "needs_information": return ATHLTHLocalization.choose(english: "More information needed", norwegian: "Mer informasjon kreves")
+        case "approved": return ATHLTHLocalization.choose(english: "Approved", norwegian: "Godkjent")
+        case "rejected": return ATHLTHLocalization.choose(english: "Declined", norwegian: "Avslått")
+        case "revoked": return ATHLTHLocalization.choose(english: "Revoked", norwegian: "Trukket tilbake")
+        default: return ATHLTHLocalization.choose(english: "Unknown status", norwegian: "Ukjent status")
         }
     }
 }
@@ -277,7 +277,7 @@ private struct ATHLTHPTProfileBadgeView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!eligible)
-                    .accessibilityLabel(badge.rating_count == 0 ? "Ingen PT-vurderinger ennå" : "\(badge.rating_count) PT-vurderinger")
+                    .accessibilityLabel(badge.rating_count == 0 ? ATHLTHLocalization.choose(english: "No PT ratings yet", norwegian: "Ingen PT-vurderinger ennå") : ATHLTHLocalization.choose(english: "\(badge.rating_count) PT ratings", norwegian: "\(badge.rating_count) PT-vurderinger"))
                 }
                 .fixedSize()
                 .accessibilityLabel("Verifisert personlig trener")
@@ -340,6 +340,6 @@ private struct ATHLTHPTProfileBadgeView: View {
             guard owner == session.profile.userID, trainer == target else { return }
             showingRating = false
             await load()
-        } catch { ratingError = "Kunne ikke lagre vurderingen." }
+        } catch { ratingError = ATHLTHLocalization.choose(english: "Couldn't save the rating.", norwegian: "Kunne ikke lagre vurderingen.") }
     }
 }

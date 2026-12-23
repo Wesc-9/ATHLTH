@@ -681,7 +681,7 @@ struct ATHLTHQuickCardioEnvironmentRow: View {
 
     var body: some View {
         HStack {
-            Label(walking ? "Treningsmiljø" : "Løpemiljø", systemImage: walking ? "figure.walk" : "figure.run")
+            Label(walking ? ATHLTHLocalization.choose(english: "Environment", norwegian: "Treningsmiljø") : ATHLTHLocalization.choose(english: "Run environment", norwegian: "Løpemiljø"), systemImage: walking ? "figure.walk" : "figure.run")
                 .font(.subheadline.weight(.medium))
             Spacer()
             Menu {
@@ -696,7 +696,7 @@ struct ATHLTHQuickCardioEnvironmentRow: View {
                     Label("Innendørs", systemImage: environment != .outdoor ? "checkmark" : "building.2")
                 }
             } label: {
-                Label(environment == .outdoor ? "Ute" : "Innendørs", systemImage: environment == .outdoor ? "figure.walk" : "building.2")
+                Label(environment == .outdoor ? ATHLTHLocalization.choose(english: "Outdoors", norwegian: "Ute") : ATHLTHLocalization.choose(english: "Indoors", norwegian: "Innendørs"), systemImage: environment == .outdoor ? "figure.walk" : "building.2")
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.caption2).foregroundStyle(ATHLTHPlanDesign.accentInk)
@@ -748,14 +748,14 @@ struct ATHLTHQuickCardioExerciseSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Mål") {
-                    Picker("Mål", selection: $goal) {
+                Section(ATHLTHLocalization.choose(english: "Goal", norwegian: "Mål")) {
+                    Picker(ATHLTHLocalization.choose(english: "Goal", norwegian: "Mål"), selection: $goal) {
                         Text("Ingenting").tag("open")
                         Text("Tid").tag("time")
                         Text("Distanse").tag("distance")
                     }.pickerStyle(.segmented)
-                    if goal == "time" { field("Varighet", text: $minutes, unit: "min") }
-                    if goal == "distance" { field("Distanse", text: $distance, unit: "km") }
+                    if goal == "time" { field(ATHLTHLocalization.choose(english: "Duration", norwegian: "Varighet"), text: $minutes, unit: "min") }
+                    if goal == "distance" { field(ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse"), text: $distance, unit: "km") }
                 }
                 if treadmill {
                     Section("Tredemølle") {
@@ -764,10 +764,10 @@ struct ATHLTHQuickCardioExerciseSheet: View {
                             Text("Følg måltempo").tag(true)
                         }.pickerStyle(.segmented)
                         if followsTarget {
-                            field("Fart", text: $speed, unit: "km/t")
+                            field(ATHLTHLocalization.choose(english: "Speed", norwegian: "Fart"), text: $speed, unit: ATHLTHLocalization.choose(english: "km/h", norwegian: "km/t"))
                         }
                         if ATHLTHRunningLibraryExerciseAdapter.supportsIncline(block) {
-                            field("Stigning", text: $incline, unit: "%")
+                            field(ATHLTHLocalization.choose(english: "Incline", norwegian: "Stigning"), text: $incline, unit: "%")
                         }
                     }
                 }
@@ -822,7 +822,7 @@ struct ATHLTHQuickCardioChoice: View {
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
                     .frame(width: 29, height: 29)
                     .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 8))
-                Text(walking ? "Gå" : "Løping").font(.subheadline.weight(.semibold))
+                Text(walking ? ATHLTHLocalization.choose(english: "Walk", norwegian: "Gå") : ATHLTHLocalization.choose(english: "Running", norwegian: "Løping")).font(.subheadline.weight(.semibold))
                 Spacer()
                 Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             }

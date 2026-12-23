@@ -65,13 +65,13 @@ struct ATHLTHRunningSpeedProgressCard: View {
                         ForEach(selectedResults) { record in
                             if let speed = record.averageWorkSpeed {
                                 LineMark(
-                                    x: .value("Dato", record.completedAt),
-                                    y: .value("km/t", speed)
+                                    x: .value(ATHLTHLocalization.choose(english: "Date", norwegian: "Dato"), record.completedAt),
+                                    y: .value(ATHLTHLocalization.choose(english: "km/h", norwegian: "km/t"), speed)
                                 )
                                 .foregroundStyle(ATHLTHPlanDesign.accentInk)
                                 PointMark(
-                                    x: .value("Dato", record.completedAt),
-                                    y: .value("km/t", speed)
+                                    x: .value(ATHLTHLocalization.choose(english: "Date", norwegian: "Dato"), record.completedAt),
+                                    y: .value(ATHLTHLocalization.choose(english: "km/h", norwegian: "km/t"), speed)
                                 )
                                 .foregroundStyle(ATHLTHPlanDesign.accentInk)
                             }
@@ -89,7 +89,7 @@ struct ATHLTHRunningSpeedProgressCard: View {
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     Spacer()
                     if let average = latest.averageWorkSpeed {
-                        Text(String(format: "%.1f km/t", average))
+                        Text(String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), average))
                             .font(.headline.monospacedDigit())
                             .foregroundStyle(ATHLTHPlanDesign.ink)
                     }
@@ -102,11 +102,11 @@ struct ATHLTHRunningSpeedProgressCard: View {
                             Text(tr("Effort", "Drag") + " \(number + 1)")
                                 .font(.subheadline.weight(.medium))
                             Spacer(minLength: 2)
-                            Text(String(format: "%.1f km/t", actual))
+                            Text(String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), actual))
                                 .font(.subheadline.monospacedDigit().weight(.semibold))
                             if let target = step.targetPaceSecondsPerKilometer,
                                target > 0 {
-                                Text(String(format: "mål %.1f", 3_600 / target))
+                                Text(String(format: ATHLTHLocalization.choose(english: "target %.1f", norwegian: "mål %.1f"), 3_600 / target))
                                     .font(.caption2)
                                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                             }
@@ -127,7 +127,7 @@ struct ATHLTHRunningSpeedProgressCard: View {
                                         .font(.caption)
                                     Spacer(minLength: 3)
                                     if minute.activeSeconds > 0 {
-                                        Text(String(format: "%.1f km/t",
+                                        Text(String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"),
                                             minute.recordedDistanceMeters * 3.6 /
                                             minute.activeSeconds))
                                             .font(.caption.weight(.semibold))
@@ -139,7 +139,7 @@ struct ATHLTHRunningSpeedProgressCard: View {
                                     }
                                 }
                                 if let incline = minute.manuallyEnteredTreadmillInclinePercent {
-                                    Text(String(format: "Oppgitt stigning %.1f %%", incline))
+                                    Text(String(format: ATHLTHLocalization.choose(english: "Entered incline %.1f %%", norwegian: "Oppgitt stigning %.1f %%"), incline))
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
                                 }

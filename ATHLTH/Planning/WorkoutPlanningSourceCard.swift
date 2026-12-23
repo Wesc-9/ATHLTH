@@ -1049,7 +1049,7 @@ struct ATHLTHRecoveryRestPlanningSheet: View {
 
     private func durationLabel(_ seconds: Int) -> String {
         let minutes = seconds / 60, remainder = seconds % 60
-        return remainder == 0 ? "\(minutes) min" : "\(minutes) min \(remainder) sek"
+        return remainder == 0 ? "\(minutes) min" : ATHLTHLocalization.choose(english: "\(minutes) min \(remainder) sec", norwegian: "\(minutes) min \(remainder) sek")
     }
 
     private func setDuration(_ id: UUID, seconds: Int) {

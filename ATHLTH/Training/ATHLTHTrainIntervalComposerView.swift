@@ -691,7 +691,7 @@ struct ATHLTHTrainIntervalComposerView: View {
                 }
                 .pickerStyle(.segmented)
                 if speedInputEnabled {
-                    Stepper(String(format: "%.1f km/t", speedKilometersPerHour),
+                    Stepper(String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), speedKilometersPerHour),
                             value: $speedKilometersPerHour, in: 1...40, step: 0.1)
                 } else {
                     Stepper(paceLabel(paceSeconds), value: $paceSeconds,
@@ -1002,7 +1002,7 @@ struct ATHLTHTrainIntervalComposerView: View {
         }
         var parts = [length]
         if let pace = step.intensity.paceMinSecondsPerKilometer, pace > 0 {
-            parts.append(String(format: "%.1f km/t", 3_600 / pace))
+            parts.append(String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), 3_600 / pace))
         }
         if let incline = step.treadmillInclinePercent {
             parts.append(String(format: "%.1f %%", incline))

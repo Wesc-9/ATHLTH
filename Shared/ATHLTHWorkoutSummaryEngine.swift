@@ -94,7 +94,7 @@ struct ATHLTHWorkoutSummaryEngine: Equatable {
 
     static func speedText(_ speed: Double?) -> String {
         guard let speed = positive(speed) else { return "—" }
-        return String(format: "%.1f km/t", speed)
+        return String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), speed)
     }
 
     static func pulseText(_ bpm: Double?) -> String {

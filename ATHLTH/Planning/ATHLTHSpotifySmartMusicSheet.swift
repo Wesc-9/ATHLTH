@@ -9,7 +9,7 @@ struct ATHLTHSpotifySmartMusicSheet: View {
 
     @State private var saved: [ATHLTHSpotifyMusicProfile] = []
     @State private var draft = ATHLTHSpotifyMusicProfile(
-        name: "Mine intervaller", favorites: []
+        name: ATHLTHLocalization.choose(english: "My intervals", norwegian: "Mine intervaller"), favorites: []
     )
     @State private var nextIntensity: ATHLTHSpotifyMusicIntensity = .hard
     @State private var pickedTrack: ATHLTHSpotifyIntervalTrack?

@@ -66,7 +66,7 @@ struct ATHLTHCalendarWorkoutStatus: Equatable {
 
     func calendarTitle(_ original: String) -> String {
         if completed { return "✔️ " + original }
-        if cancelled { return "Avlyst · " + original }
+        if cancelled { return ATHLTHLocalization.choose(english: "Cancelled · ", norwegian: "Avlyst · ") + original }
         return original
     }
 }

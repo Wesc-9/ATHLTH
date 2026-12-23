@@ -2365,11 +2365,11 @@ private struct RecordingSyncStatus: View {
                     }
                     if let planID = entry.plannedSessionID {
                         let done = session.recordedTimes(for: planID)?.endedAt != nil
-                        Label(done ? "Økttid registrert i planen" : "Mangler sluttid i planen",
+                        Label(done ? ATHLTHLocalization.choose(english: "Workout time recorded in the plan", norwegian: "Økttid registrert i planen") : ATHLTHLocalization.choose(english: "End time missing from the plan", norwegian: "Mangler sluttid i planen"),
                               systemImage: done ? "checkmark.circle" : "clock")
                     }
                     if entry.healthID == nil || entry.healthRoutePending == true || entry.canCheckLegacyRoute {
-                        Button(entry.canCheckLegacyRoute ? "Kontroller og synkroniser GPS-rute" : "Prøv synkronisering på nytt") {
+                        Button(entry.canCheckLegacyRoute ? ATHLTHLocalization.choose(english: "Check and sync GPS route", norwegian: "Kontroller og synkroniser GPS-rute") : ATHLTHLocalization.choose(english: "Try syncing again", norwegian: "Prøv synkronisering på nytt")) {
                             Task { await phone.retryHealthSave(entry) }
                         }.disabled(phone.saving)
                         if let message = phone.message, !phone.saving { Text(message).font(.caption) }

@@ -786,7 +786,12 @@ struct ATHLTHAudioCoachRule: Codable, Hashable, Identifiable {
                 : (count == 1 ? "1 exercise remaining" : "\(count) exercises remaining")
         case .nextExercise:
             guard let name = context.nextExerciseName, !name.isEmpty else { return nil }
-            let detail = context.nextExerciseDetails.map { ". " + $0 } ?? ""
+            // Details are composed with Norwegian unit words; follow the coach language.
+            let detail = context.nextExerciseDetails.map {
+                ". " + (norwegian ? $0 : $0
+                    .replacingOccurrences(of: "× sett", with: "× sets")
+                    .replacingOccurrences(of: "kg mål", with: "kg target"))
+            } ?? ""
             return norwegian ? "Neste øvelse: \(name)\(detail)" : "Next exercise: \(name)\(detail)"
         case .previousExerciseSummary:
             guard let name = context.previousExerciseName else { return nil }

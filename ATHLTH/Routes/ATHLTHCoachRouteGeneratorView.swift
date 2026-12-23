@@ -29,11 +29,11 @@ struct ATHLTHCoachRouteGeneratorView: View {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .current: "Der jeg er"
-            case .nearby: "I nærområdet"
-            case .city: "Innenfor byen"
-            case .map: "Valgt kartutsnitt"
-            case .custom: "Valgt adresse eller sted"
+            case .current: ATHLTHLocalization.choose(english: "Where I am", norwegian: "Der jeg er")
+            case .nearby: ATHLTHLocalization.choose(english: "Nearby", norwegian: "I nærområdet")
+            case .city: ATHLTHLocalization.choose(english: "Within the city", norwegian: "Innenfor byen")
+            case .map: ATHLTHLocalization.choose(english: "Selected map area", norwegian: "Valgt kartutsnitt")
+            case .custom: ATHLTHLocalization.choose(english: "Selected address or place", norwegian: "Valgt adresse eller sted")
             }
         }
     }
@@ -558,7 +558,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                         if startSearching { ProgressView().font(.caption) }
                         if let startSearchMessage { Text(startSearchMessage).font(.caption).foregroundStyle(.secondary) }
                         if let customStart {
-                            Label(customStart.name ?? "Valgt startsted", systemImage: "checkmark.circle.fill").font(.caption.weight(.semibold))
+                            Label(customStart.name ?? ATHLTHLocalization.choose(english: "Selected starting point", norwegian: "Valgt startsted"), systemImage: "checkmark.circle.fill").font(.caption.weight(.semibold))
                         }
                         ForEach(Array(startResults.enumerated()), id: \.offset) { entry in
                             Button {
@@ -568,7 +568,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                                 previousResult = nil; resultBrief = nil
                             } label: {
                                 VStack(alignment: .leading) {
-                                    Text(entry.element.name ?? "Startsted")
+                                    Text(entry.element.name ?? ATHLTHLocalization.choose(english: "Starting point", norwegian: "Startsted"))
                                     if let address = entry.element.placemark.title { Text(address).font(.caption2).foregroundStyle(.secondary) }
                                 }
                             }.buttonStyle(.borderless)
@@ -636,7 +636,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                         HStack {
                             Text("Miljø")
                             Spacer()
-                            Text(brief.surroundings.isEmpty ? "Alle" : ATHLTHCoachRouteBrief.Surrounding.allCases.filter { brief.surroundings.contains($0) }.map(\.title).joined(separator: ", "))
+                            Text(brief.surroundings.isEmpty ? ATHLTHLocalization.choose(english: "All", norwegian: "Alle") : ATHLTHCoachRouteBrief.Surrounding.allCases.filter { brief.surroundings.contains($0) }.map(\.title).joined(separator: ", "))
                                 .lineLimit(2).foregroundStyle(.secondary)
                         }
                     }
@@ -727,9 +727,9 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 HStack(alignment: .top, spacing: 12) {
                     resultMetric("point.topleft.down.to.point.bottomright.curvepath",
                                  String(format: "%.1f km", item.distanceMeters / 1000), tr("Distance", "Distanse"))
-                    resultMetric("clock", String(format: "ca. %.0f min", item.predictedRunMinutes), tr("Duration", "Varighet"))
+                    resultMetric("clock", String(format: ATHLTHLocalization.choose(english: "approx. %.0f min", norwegian: "ca. %.0f min"), item.predictedRunMinutes), tr("Duration", "Varighet"))
                     resultMetric("mountain.2", (terrainResults[item.id]?.ascentMeters ?? item.sourceTrail?.elevationGainMeters)
-                        .map { String(format: "≈%.0f hm", $0) } ?? "–", tr("Elevation gain", "Stigning"))
+                        .map { String(format: ATHLTHLocalization.choose(english: "≈%.0f m", norwegian: "≈%.0f hm"), $0) } ?? "–", tr("Elevation gain", "Stigning"))
                 }
                 Divider()
                 Label(surfaceLabels[item.id] ?? tr("Surface unknown", "Underlag ukjent"), systemImage: "road.lanes")
@@ -739,7 +739,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     .font(.caption.weight(.medium))
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 if let trail = item.sourceTrail {
-                    Text(trail.source == "kartverket_turrutebasen" ? "Kartverket · Turrutebasen" : "Kartlagt turløype · OpenStreetMap")
+                    Text(trail.source == "kartverket_turrutebasen" ? "Kartverket · Turrutebasen" : ATHLTHLocalization.choose(english: "Mapped trail · OpenStreetMap", norwegian: "Kartlagt turløype · OpenStreetMap"))
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 if isGenerating {
@@ -787,7 +787,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                                 Text(candidate.sourceTrail?.name ?? alternativeTitle(candidate, index: index))
                                     .font(.subheadline.weight(.semibold))
                                 Text(candidate.shape.title + String(format: " · %.0f min", candidate.predictedRunMinutes) +
-                                     (knownAscent(candidate).map { String(format: " · ≈%.0f hm", $0) } ?? ""))
+                                     (knownAscent(candidate).map { String(format: ATHLTHLocalization.choose(english: " · ≈%.0f m", norwegian: " · ≈%.0f hm"), $0) } ?? ""))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 8)
@@ -962,8 +962,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 if routeWeatherLoading { ProgressView("Henter prognose…").font(.caption) }
                 else if let weather = routeWeatherSnapshot {
                     Label(String(format: "%.0f °C", weather.temperatureCelsius), systemImage: weather.symbolName).font(.caption.weight(.semibold))
-                    if let wind = weather.windSpeedKilometersPerHour { Text(String(format: "Vind: %.0f km/t", wind)).font(.caption) }
-                    if let rain = weather.precipitationProbabilityPercent { Text("Sannsynlighet for nedbør: \(rain) %").font(.caption) }
+                    if let wind = weather.windSpeedKilometersPerHour { Text(String(format: ATHLTHLocalization.choose(english: "Wind: %.0f km/h", norwegian: "Vind: %.0f km/t"), wind)).font(.caption) }
+                    if let rain = weather.precipitationProbabilityPercent { Text(ATHLTHLocalization.choose(english: "Chance of precipitation: \(rain)%", norwegian: "Sannsynlighet for nedbør: \(rain) %")).font(.caption) }
                     Text(weather.forecastAt.formatted(date: .abbreviated, time: .shortened)).font(.caption2)
                     if weather.isDaylight == false {
                         Label("Mørkt ved prognosetidspunktet. Vurder lys og refleks.", systemImage: "moon.stars")
@@ -989,12 +989,12 @@ struct ATHLTHCoachRouteGeneratorView: View {
     private var refinementControls: some View {
         VStack(alignment: .leading, spacing: 10) {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 8)], spacing: 8) {
-                refinementChip("Lengre", "plus") { refineDistance(by: 1) }
-                refinementChip("Kortere", "minus") { refineDistance(by: -1) }
-                refinementChip("Flatere", "mountain.2") { refine { $0.elevation = .flat } }
-                refinementChip("Mer natur", "leaf") { refine { $0.setting = .quietNature } }
-                refinementChip("Mindre asfalt", "figure.walk") { refine { $0.surface = .path } }
-                refinementChip("Ny retning", "arrow.clockwise") { seedRotation += 1; generate() }
+                refinementChip(ATHLTHLocalization.choose(english: "Longer", norwegian: "Lengre"), "plus") { refineDistance(by: 1) }
+                refinementChip(ATHLTHLocalization.choose(english: "Shorter", norwegian: "Kortere"), "minus") { refineDistance(by: -1) }
+                refinementChip(ATHLTHLocalization.choose(english: "Flatter", norwegian: "Flatere"), "mountain.2") { refine { $0.elevation = .flat } }
+                refinementChip(ATHLTHLocalization.choose(english: "More nature", norwegian: "Mer natur"), "leaf") { refine { $0.setting = .quietNature } }
+                refinementChip(ATHLTHLocalization.choose(english: "Less asphalt", norwegian: "Mindre asfalt"), "figure.walk") { refine { $0.surface = .path } }
+                refinementChip(ATHLTHLocalization.choose(english: "New direction", norwegian: "Ny retning"), "arrow.clockwise") { seedRotation += 1; generate() }
             }
             HStack {
                 TextField("Beskriv ønsket endring", text: $routeRequest)
@@ -1127,7 +1127,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 }
             }
             if let distance = distanceToStart(item) {
-                Text(String(format: "%.1f km i luftlinje til startstedet", distance / 1000)).font(.caption)
+                Text(String(format: ATHLTHLocalization.choose(english: "%.1f km to the starting point as the crow flies", norwegian: "%.1f km i luftlinje til startstedet"), distance / 1000)).font(.caption)
             }
             Text("Trafikk, parkering, adgang og dagens stiforhold er ikke bekreftet.").font(.caption2).foregroundStyle(.secondary)
         }.padding(.vertical, 5)
@@ -1144,10 +1144,10 @@ struct ATHLTHCoachRouteGeneratorView: View {
 
     private func routeShapeName(_ shape: ATHLTHCoachRouteBrief.RouteShape) -> String {
         switch shape {
-        case .automatic: "Automatisk"
-        case .oneWay: "Én vei · A–B"
-        case .outAndBack: "Tur-retur"
-        case .loop: "Rundløype"
+        case .automatic: ATHLTHLocalization.choose(english: "Automatic", norwegian: "Automatisk")
+        case .oneWay: ATHLTHLocalization.choose(english: "One way · A–B", norwegian: "Én vei · A–B")
+        case .outAndBack: ATHLTHLocalization.choose(english: "Out and back", norwegian: "Tur-retur")
+        case .loop: ATHLTHLocalization.choose(english: "Loop", norwegian: "Rundløype")
         }
     }
 
@@ -1210,7 +1210,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 }
                 if let gain = summary.ascentMeters {
                     let perKm = gain / max(0.1, item.distanceMeters / 1000)
-                    Text(tr("Estimated climbing", "Estimert stigning") + String(format: ": ≈%.0f hm · %.1f hm/km", gain, perKm))
+                    Text(tr("Estimated climbing", "Estimert stigning") + String(format: ATHLTHLocalization.choose(english: ": ≈%.0f m · %.1f m/km", norwegian: ": ≈%.0f hm · %.1f hm/km"), gain, perKm))
                         .font(.caption.weight(.medium))
                     if brief.preferLessClimbing && perKm > 10 {
                         Label(tr("More climbing than a flat route. Consider another suggestion.", "Mer stigning enn en flat rute. Vurder et annet forslag."), systemImage: "mountain.2")
@@ -1380,10 +1380,10 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 let response = try await MKLocalSearch(request: request).start()
                 guard !Task.isCancelled, startScope == .custom, startQuery.trimmingCharacters(in: .whitespacesAndNewlines) == query else { return }
                 startResults = Array(response.mapItems.prefix(8))
-                if startResults.isEmpty { startSearchMessage = "Fant ingen steder som passer søket." }
+                if startResults.isEmpty { startSearchMessage = ATHLTHLocalization.choose(english: "No places match your search.", norwegian: "Fant ingen steder som passer søket.") }
             } catch {
                 guard !Task.isCancelled else { return }
-                startSearchMessage = "Kunne ikke søke etter startsted. Prøv igjen."
+                startSearchMessage = ATHLTHLocalization.choose(english: "Couldn't search for a starting point. Try again.", norwegian: "Kunne ikke søke etter startsted. Prøv igjen.")
             }
         }
     }
@@ -1391,7 +1391,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
     private func generate() {
         guard !isGenerating, !personalizing, !isInterpreting, !hasUninterpretedRequest,
               brief.validationMessage == nil, validPace else { return }
-        if startScope == .custom && customStart == nil { failureMessage = "Velg et startsted fra søkeresultatene først."; return }
+        if startScope == .custom && customStart == nil { failureMessage = ATHLTHLocalization.choose(english: "Choose a starting point from the search results first.", norwegian: "Velg et startsted fra søkeresultatene først."); return }
         let anchor = startScope == .custom ? customStart.map { CLLocation(latitude: $0.placemark.coordinate.latitude, longitude: $0.placemark.coordinate.longitude) } : (useMapCenter ? initialSearchCenter.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) } : locationStore.location)
         guard let location = anchor else {
             failureMessage = tr(
@@ -1647,7 +1647,7 @@ private struct ATHLTHCoachSelectedRouteMap: View, Equatable {
             MapPolyline(coordinates: item.coordinates)
                 .stroke(ATHLTHPlanDesign.accentInk, lineWidth: 4)
             ForEach(cues) { cue in
-                Annotation("Retning", coordinate: cue.coordinate, anchor: .center) {
+                Annotation(ATHLTHLocalization.choose(english: "Direction", norwegian: "Retning"), coordinate: cue.coordinate, anchor: .center) {
                     Image(systemName: "chevron.up")
                         .font(.system(size: 9, weight: .heavy))
                         .foregroundStyle(.white)
@@ -1659,7 +1659,7 @@ private struct ATHLTHCoachSelectedRouteMap: View, Equatable {
                 .annotationTitles(.hidden)
             }
             if let profileCoordinate {
-                Annotation("Høydeprofil", coordinate: profileCoordinate, anchor: .center) {
+                Annotation(ATHLTHLocalization.choose(english: "Elevation profile", norwegian: "Høydeprofil"), coordinate: profileCoordinate, anchor: .center) {
                     Image(systemName: "circle.inset.filled")
                         .font(.title2).foregroundStyle(ATHLTHPlanDesign.accentInk)
                         .background(.white, in: Circle())
@@ -1671,7 +1671,7 @@ private struct ATHLTHCoachSelectedRouteMap: View, Equatable {
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
             }
             if item.shape == .oneWay, let finish = item.coordinates.last {
-                Annotation("Mål", coordinate: finish) {
+                Annotation(ATHLTHLocalization.choose(english: "Finish", norwegian: "Mål"), coordinate: finish) {
                     Image(systemName: "flag.checkered.circle.fill")
                         .font(.title2)
                         .foregroundStyle(ATHLTHPlanDesign.accentInk)

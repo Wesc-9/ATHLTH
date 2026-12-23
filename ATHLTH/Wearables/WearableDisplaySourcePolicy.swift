@@ -5,10 +5,10 @@ enum WearableDisplayMetric: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .sleep: return "Søvn"
-        case .steps: return "Skritt"
+        case .sleep: return ATHLTHLocalization.choose(english: "Sleep", norwegian: "Søvn")
+        case .steps: return ATHLTHLocalization.choose(english: "Steps", norwegian: "Skritt")
         case .hrv: return "HRV"
-        case .restingHeartRate: return "Hvilepuls"
+        case .restingHeartRate: return ATHLTHLocalization.choose(english: "Resting heart rate", norwegian: "Hvilepuls")
         }
     }
 }
@@ -18,9 +18,9 @@ enum WearableDisplayPreference: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .automatic: return "Automatisk"
-        case .appleHealth: return "Apple Helse først"
-        case .garmin: return "Garmin først"
+        case .automatic: return ATHLTHLocalization.choose(english: "Automatic", norwegian: "Automatisk")
+        case .appleHealth: return ATHLTHLocalization.choose(english: "Apple Health first", norwegian: "Apple Helse først")
+        case .garmin: return ATHLTHLocalization.choose(english: "Garmin first", norwegian: "Garmin først")
         }
     }
 }
@@ -29,12 +29,12 @@ struct GarminDisplayReading: Equatable {
     let metric: WearableDisplayMetric
     let value: Double
 
-    var sourceLabel: String { metric == .hrv ? "Garmin natt" : "Garmin" }
+    var sourceLabel: String { metric == .hrv ? ATHLTHLocalization.choose(english: "Garmin overnight", norwegian: "Garmin natt") : "Garmin" }
     var formattedValue: String {
         switch metric {
         case .sleep:
             let minutes = Int((value / 60).rounded())
-            return "\(minutes / 60)t \(minutes % 60)m"
+            return "\(minutes / 60)\(ATHLTHMetricText.hourUnit) \(minutes % 60)m"
         case .steps: return Int(value.rounded(.down)).formatted()
         case .hrv: return "\(Int(value.rounded())) ms"
         case .restingHeartRate: return "\(Int(value.rounded())) bpm"

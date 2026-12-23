@@ -20,7 +20,7 @@ enum RouteCardPresentation {
 
     static func climb(_ meters: Double?) -> String? {
         guard let meters, meters.isFinite, meters >= 0 else { return nil }
-        return meters.formatted(.number.precision(.fractionLength(0))) + " hm"
+        return meters.formatted(.number.precision(.fractionLength(0))) + ATHLTHLocalization.choose(english: " m", norwegian: " hm")
     }
 
     static func duration(_ km: Double, pace: Double) -> String {

@@ -6,14 +6,14 @@ struct GarminPersonalMetricsView: View {
     let expanded: Bool
     var body: some View {
         if Calendar.current.isDateInToday(snapshot.measurementDay) {
-            metric("Skritt", snapshot.steps.map(Double.init), unit: "")
-            metric("Søvn", snapshot.sleepSeconds.map { $0 / 3600 }, unit: "t")
-            metric("Hvilepuls", snapshot.restingHeartRate, unit: "bpm")
-            metric("Garmin natt-HRV", snapshot.overnightHRV, unit: "ms")
+            metric(ATHLTHLocalization.choose(english: "Steps", norwegian: "Skritt"), snapshot.steps.map(Double.init), unit: "")
+            metric(ATHLTHLocalization.choose(english: "Sleep", norwegian: "Søvn"), snapshot.sleepSeconds.map { $0 / 3600 }, unit: ATHLTHMetricText.hourUnit)
+            metric(ATHLTHLocalization.choose(english: "Resting heart rate", norwegian: "Hvilepuls"), snapshot.restingHeartRate, unit: "bpm")
+            metric(ATHLTHLocalization.choose(english: "Garmin overnight HRV", norwegian: "Garmin natt-HRV"), snapshot.overnightHRV, unit: "ms")
             if expanded {
-                metric("Gjennomsnittlig stress", snapshot.averageStress, unit: "")
-                metric("Body Battery · høyeste", snapshot.bodyBatteryHigh, unit: "")
-                metric("Body Battery · laveste", snapshot.bodyBatteryLow, unit: "")
+                metric(ATHLTHLocalization.choose(english: "Average stress", norwegian: "Gjennomsnittlig stress"), snapshot.averageStress, unit: "")
+                metric(ATHLTHLocalization.choose(english: "Body Battery · highest", norwegian: "Body Battery · høyeste"), snapshot.bodyBatteryHigh, unit: "")
+                metric(ATHLTHLocalization.choose(english: "Body Battery · lowest", norwegian: "Body Battery · laveste"), snapshot.bodyBatteryLow, unit: "")
             }
             if snapshot.unavailableSections > 0 {
                 Text("Noen målinger er ikke tilgjengelige.")

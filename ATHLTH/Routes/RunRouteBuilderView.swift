@@ -668,7 +668,7 @@ struct RunRouteBuilderView: View {
                         }
                     }
                     if let endItem {
-                        Annotation("Mål", coordinate: endItem.placemark.coordinate) {
+                        Annotation(ATHLTHLocalization.choose(english: "Finish", norwegian: "Mål"), coordinate: endItem.placemark.coordinate) {
                             Image(systemName: "flag.checkered")
                                 .font(.caption.bold())
                                 .foregroundStyle(.white)

@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import WidgetKit
 
 enum ATHLTHCoachStandardActivity: String, CaseIterable, Identifiable {
     case running, walking, strength, hybrid
@@ -1364,8 +1365,11 @@ final class AppSettingsStore: ObservableObject {
     /// Month names, weekdays and system texts follow the language of the app
     /// process, not our own setting. Align them; iOS applies it on next launch.
     private static func applySystemLanguage(_ language: AppLanguage, defaults: UserDefaults) {
-        guard defaults === UserDefaults.standard, language != .system,
-              defaults.stringArray(forKey: "AppleLanguages")?.first?
+        guard defaults === UserDefaults.standard, language != .system else { return }
+        if ATHLTHSurfaceLanguage.save(language.rawValue) {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        guard defaults.stringArray(forKey: "AppleLanguages")?.first?
                 .hasPrefix(language.rawValue) != true else { return }
         defaults.set([language.rawValue], forKey: "AppleLanguages")
     }

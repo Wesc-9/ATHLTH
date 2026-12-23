@@ -17,32 +17,32 @@ enum ATHLTHAssessmentMethod: String, Codable, Hashable, CaseIterable, Identifiab
 
     var title: String {
         switch self {
-        case .threeMinuteAllOut: return "3MT · CS og D′"
-        case .cooperTwelveMinute, .estimatedVO2Max: return "Estimert VO₂-maks"
-        case .sixMinuteRun: return "6 minutter · distanse og snittfart"
-        case .distanceTimeTrial: return "Testløp · tid, tempo og rekord"
-        case .conconiStep: return "Conconi · puls og fart per trinn"
-        case .lactateStep: return "Laktattest · laktat, puls og fart"
-        case .estimatedOneRepMax: return "Styrke · estimert 1RM"
+        case .threeMinuteAllOut: return ATHLTHLocalization.choose(english: "3MT · CS and D′", norwegian: "3MT · CS og D′")
+        case .cooperTwelveMinute, .estimatedVO2Max: return ATHLTHLocalization.choose(english: "Estimated VO₂ max", norwegian: "Estimert VO₂-maks")
+        case .sixMinuteRun: return ATHLTHLocalization.choose(english: "6 minutes · distance and average speed", norwegian: "6 minutter · distanse og snittfart")
+        case .distanceTimeTrial: return ATHLTHLocalization.choose(english: "Time trial · time, pace and record", norwegian: "Testløp · tid, tempo og rekord")
+        case .conconiStep: return ATHLTHLocalization.choose(english: "Conconi · heart rate and speed per stage", norwegian: "Conconi · puls og fart per trinn")
+        case .lactateStep: return ATHLTHLocalization.choose(english: "Lactate test · lactate, heart rate and speed", norwegian: "Laktattest · laktat, puls og fart")
+        case .estimatedOneRepMax: return ATHLTHLocalization.choose(english: "Strength · estimated 1RM", norwegian: "Styrke · estimert 1RM")
         }
     }
 
     var explanatoryText: String {
         switch self {
         case .threeMinuteAllOut:
-            return "Mål distansen i testdraget på 180 sekunder og separat de siste 30 sekundene. CS og D′ beregnes fra disse målingene."
+            return ATHLTHLocalization.choose(english: "Measure the distance of the 180-second effort and, separately, the last 30 seconds. CS and D′ are calculated from these measurements.", norwegian: "Mål distansen i testdraget på 180 sekunder og separat de siste 30 sekundene. CS og D′ beregnes fra disse målingene.")
         case .cooperTwelveMinute, .estimatedVO2Max:
-            return "Estimert VO₂-maks er en måling, ikke en bestemt øvelse. Velg hvilke deløkter som inngår, og hvilken validert testprotokoll som skal brukes."
+            return ATHLTHLocalization.choose(english: "Estimated VO₂ max is a measurement, not a specific exercise. Choose which sections to include and which validated test protocol to use.", norwegian: "Estimert VO₂-maks er en måling, ikke en bestemt øvelse. Velg hvilke deløkter som inngår, og hvilken validert testprotokoll som skal brukes.")
         case .sixMinuteRun:
-            return "Registrer kun distanse fra de 6 testminuttene og beregn gjennomsnittsfart. Ikke beregn VO₂-maks uten en validert modell."
+            return ATHLTHLocalization.choose(english: "Record only the distance from the 6 test minutes and calculate average speed. Don't calculate VO₂ max without a validated model.", norwegian: "Registrer kun distanse fra de 6 testminuttene og beregn gjennomsnittsfart. Ikke beregn VO₂-maks uten en validert modell.")
         case .distanceTimeTrial:
-            return "Mål tid og distanse fra selve testløpet. Vis snittempo og sammenlign med tidligere forsøk på samme distanse."
+            return ATHLTHLocalization.choose(english: "Measure time and distance from the time trial itself. Shows average pace and compares with earlier attempts at the same distance.", norwegian: "Mål tid og distanse fra selve testløpet. Vis snittempo og sammenlign med tidligere forsøk på samme distanse.")
         case .conconiStep:
-            return "Registrer faktisk fart og puls for hvert trinn. En terskel vurderes først når hele kurven er tilgjengelig."
+            return ATHLTHLocalization.choose(english: "Record actual speed and heart rate for each stage. A threshold is assessed only when the full curve is available.", norwegian: "Registrer faktisk fart og puls for hvert trinn. En terskel vurderes først når hele kurven er tilgjengelig.")
         case .lactateStep:
-            return "Legg inn målte laktatverdier samt puls og fart for hvert trinn. Ingen automatisk terskel uten måleserien."
+            return ATHLTHLocalization.choose(english: "Enter measured lactate values with heart rate and speed for each stage. No automatic threshold without the full series.", norwegian: "Legg inn målte laktatverdier samt puls og fart for hvert trinn. Ingen automatisk terskel uten måleserien.")
         case .estimatedOneRepMax:
-            return "Beregn et anslag på 1RM fra faktisk løftet vekt og antall repetisjoner. Mer usikkert ved mange repetisjoner."
+            return ATHLTHLocalization.choose(english: "Estimate 1RM from the weight actually lifted and the number of reps. Less certain at high reps.", norwegian: "Beregn et anslag på 1RM fra faktisk løftet vekt og antall repetisjoner. Mer usikkert ved mange repetisjoner.")
         }
     }
 
@@ -171,10 +171,10 @@ enum ATHLTHAssessmentArea: String, Codable, Hashable, CaseIterable, Identifiable
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .currentStep: return "Bare denne deløkten"
-        case .mainSection: return "Hele hoveddelen"
-        case .chosenSteps: return "Velg deløkter"
-        case .entireWorkout: return "Hele treningsøkten"
+        case .currentStep: return ATHLTHLocalization.choose(english: "This section only", norwegian: "Bare denne deløkten")
+        case .mainSection: return ATHLTHLocalization.choose(english: "The whole main part", norwegian: "Hele hoveddelen")
+        case .chosenSteps: return ATHLTHLocalization.choose(english: "Choose sections", norwegian: "Velg deløkter")
+        case .entireWorkout: return ATHLTHLocalization.choose(english: "The entire workout", norwegian: "Hele treningsøkten")
         }
     }
 }
@@ -187,8 +187,8 @@ enum ATHLTHVO2Protocol: String, Codable, Hashable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .unspecified: return "Ingen beregningsmetode valgt"
-        case .cooperTwelveMinutes: return "Cooper · 12 minutter"
+        case .unspecified: return ATHLTHLocalization.choose(english: "No calculation method selected", norwegian: "Ingen beregningsmetode valgt")
+        case .cooperTwelveMinutes: return ATHLTHLocalization.choose(english: "Cooper · 12 minutes", norwegian: "Cooper · 12 minutter")
         }
     }
 }
@@ -268,48 +268,48 @@ struct ATHLTHAssessmentScope: Codable, Hashable {
         anchorIndex: Int
     ) -> ATHLTHAssessmentValidation {
         guard blocks.indices.contains(anchorIndex) else {
-            return .invalid("Målingen er ikke knyttet til en gyldig deløkt.")
+            return .invalid(ATHLTHLocalization.choose(english: "The measurement is not linked to a valid section.", norwegian: "Målingen er ikke knyttet til en gyldig deløkt."))
         }
         let selected = includedIndices(in: blocks, anchorIndex: anchorIndex)
         guard !selected.isEmpty else {
-            return .invalid("Velg minst én deløkt som skal inngå i målingen.")
+            return .invalid(ATHLTHLocalization.choose(english: "Choose at least one section to include in the measurement.", norwegian: "Velg minst én deløkt som skal inngå i målingen."))
         }
 
         if method.isEstimatedVO2 {
             guard vo2Protocol == .cooperTwelveMinutes else {
                 return .needsConfiguration(
-                    "Velg en gyldig beregningsmetode for estimert VO₂-maks. " +
-                    "Å velge et måleområde alene gir ikke et VO₂-maks-resultat."
+                    ATHLTHLocalization.choose(english: "Choose a valid calculation method for estimated VO₂ max. ", norwegian: "Velg en gyldig beregningsmetode for estimert VO₂-maks. ") +
+                    ATHLTHLocalization.choose(english: "Choosing a measurement area alone does not give a VO₂ max result.", norwegian: "Å velge et måleområde alene gir ikke et VO₂-maks-resultat.")
                 )
             }
             return singleContinuousEffort(
                 in: blocks, selected: selected, requiredSeconds: 720,
-                testName: "Cooper-testen"
+                testName: ATHLTHLocalization.choose(english: "The Cooper test", norwegian: "Cooper-testen")
             )
         }
         switch method {
         case .threeMinuteAllOut:
             let status = singleContinuousEffort(
                 in: blocks, selected: selected, requiredSeconds: 180,
-                testName: "3MT-testen"
+                testName: ATHLTHLocalization.choose(english: "The 3MT test", norwegian: "3MT-testen")
             )
             if status.isValid {
                 return .needsMeasurements(
-                    "3MT krever målt totaldistanse fra 180 sekunder og " +
-                    "målt distanse fra 2:30 til 3:00. Planlagte verdier brukes ikke."
+                    ATHLTHLocalization.choose(english: "3MT requires the measured total distance over 180 seconds and ", norwegian: "3MT krever målt totaldistanse fra 180 sekunder og ") +
+                    ATHLTHLocalization.choose(english: "the measured distance from 2:30 to 3:00. Planned values are not used.", norwegian: "målt distanse fra 2:30 til 3:00. Planlagte verdier brukes ikke.")
                 )
             }
             return status
         case .sixMinuteRun:
             return singleContinuousEffort(
                 in: blocks, selected: selected, requiredSeconds: 360,
-                testName: "6-minutterstesten"
+                testName: ATHLTHLocalization.choose(english: "The 6-minute test", norwegian: "6-minutterstesten")
             )
         case .distanceTimeTrial:
             guard !includePauses else {
                 return .invalid(
-                    "Et testløp kan ikke bruke pauser som del av løpstiden. " +
-                    "Slå av «Inkluder pauser»."
+                    ATHLTHLocalization.choose(english: "A time trial can't count rests as part of the running time. ", norwegian: "Et testløp kan ikke bruke pauser som del av løpstiden. ") +
+                    ATHLTHLocalization.choose(english: "Turn off “Include rests”.", norwegian: "Slå av «Inkluder pauser».")
                 )
             }
             guard selected.count == 1,
@@ -318,8 +318,8 @@ struct ATHLTHAssessmentScope: Codable, Hashable {
                   !blocks[selected[0]].isRestOrActiveRecovery,
                   (blocks[selected[0]].groupRounds ?? 1) <= 1 else {
                 return .invalid(
-                    "Testløp krever én sammenhengende løpedel. " +
-                    "Bruk en generell tempomåling for flere deløkter."
+                    ATHLTHLocalization.choose(english: "A time trial requires one continuous run section. ", norwegian: "Testløp krever én sammenhengende løpedel. ") +
+                    ATHLTHLocalization.choose(english: "Use a general pace measurement for several sections.", norwegian: "Bruk en generell tempomåling for flere deløkter.")
                 )
             }
             return .valid
@@ -327,13 +327,13 @@ struct ATHLTHAssessmentScope: Codable, Hashable {
             guard !includePauses && selected.count == 1 &&
                   blocks[selected[0]].kind == .exercise else {
                 return .invalid(
-                    "Estimert 1RM skal beregnes fra ett styrkesett, " +
-                    "uten pauser eller andre øvelser."
+                    ATHLTHLocalization.choose(english: "Estimated 1RM must be calculated from one strength set, ", norwegian: "Estimert 1RM skal beregnes fra ett styrkesett, ") +
+                    ATHLTHLocalization.choose(english: "without rests or other exercises.", norwegian: "uten pauser eller andre øvelser.")
                 )
             }
             return .needsMeasurements(
-                "Registrer faktisk løftet vekt og antall repetisjoner " +
-                "(maksimalt 10) for et 1RM-estimat."
+                ATHLTHLocalization.choose(english: "Record the weight actually lifted and the number of reps ", norwegian: "Registrer faktisk løftet vekt og antall repetisjoner ") +
+                ATHLTHLocalization.choose(english: "(10 at most) for a 1RM estimate.", norwegian: "(maksimalt 10) for et 1RM-estimat.")
             )
         case .conconiStep, .lactateStep:
             guard selected.contains(where: {
@@ -342,17 +342,17 @@ struct ATHLTHAssessmentScope: Codable, Hashable {
                 !blocks[$0].isRestOrActiveRecovery
             }) else {
                 return .invalid(
-                    "Velg minst ett faktisk testtrinn i hoveddelen. " +
-                    "Kun pauser, oppvarming eller nedtrapping er ikke gyldig."
+                    ATHLTHLocalization.choose(english: "Choose at least one actual test stage in the main part. ", norwegian: "Velg minst ett faktisk testtrinn i hoveddelen. ") +
+                    ATHLTHLocalization.choose(english: "Rests, warm-up or cool-down alone are not valid.", norwegian: "Kun pauser, oppvarming eller nedtrapping er ikke gyldig.")
                 )
             }
             return .needsMeasurements(
-                "Denne testen krever egne målte verdier for hvert trinn. " +
-                "Ingen terskel beregnes fra en planlagt økt alene."
+                ATHLTHLocalization.choose(english: "This test requires separate measured values for each stage. ", norwegian: "Denne testen krever egne målte verdier for hvert trinn. ") +
+                ATHLTHLocalization.choose(english: "No threshold is calculated from a planned workout alone.", norwegian: "Ingen terskel beregnes fra en planlagt økt alene.")
             )
         case .cooperTwelveMinute, .estimatedVO2Max:
             // Handled by isEstimatedVO2 above.
-            return .invalid("Ukjent VO₂-maks-protokoll.")
+            return .invalid(ATHLTHLocalization.choose(english: "Unknown VO₂ max protocol.", norwegian: "Ukjent VO₂-maks-protokoll."))
         }
     }
 
@@ -364,8 +364,8 @@ struct ATHLTHAssessmentScope: Codable, Hashable {
     ) -> ATHLTHAssessmentValidation {
         if includePauses {
             return .invalid(
-                "\(testName) tillater ikke pauser i målingen. " +
-                "Slå av «Inkluder pauser»."
+                ATHLTHLocalization.choose(english: "\(testName) doesn't allow rests in the measurement. ", norwegian: "\(testName) tillater ikke pauser i målingen. ") +
+                ATHLTHLocalization.choose(english: "Turn off “Include rests”.", norwegian: "Slå av «Inkluder pauser».")
             )
         }
         if selected.contains(where: {
@@ -373,14 +373,14 @@ struct ATHLTHAssessmentScope: Codable, Hashable {
             return phase == .warmup || phase == .cooldown
         }) {
             return .invalid(
-                "\(testName) kan ikke inkludere oppvarming eller nedtrapping. " +
-                "Velg bare testdraget."
+                ATHLTHLocalization.choose(english: "\(testName) can't include warm-up or cool-down. ", norwegian: "\(testName) kan ikke inkludere oppvarming eller nedtrapping. ") +
+                ATHLTHLocalization.choose(english: "Choose only the test effort.", norwegian: "Velg bare testdraget.")
             )
         }
         guard selected.count == 1 else {
             return .invalid(
-                "\(testName) krever ett sammenhengende testdrag. " +
-                "Du har valgt \(selected.count) deløkter."
+                ATHLTHLocalization.choose(english: "\(testName) requires one continuous test effort. ", norwegian: "\(testName) krever ett sammenhengende testdrag. ") +
+                ATHLTHLocalization.choose(english: "You have chosen \(selected.count) sections.", norwegian: "Du har valgt \(selected.count) deløkter.")
             )
         }
         let effort = blocks[selected[0]]
@@ -393,19 +393,19 @@ struct ATHLTHAssessmentScope: Codable, Hashable {
               (effort.restBetweenSetsSeconds ?? 0) <= 0,
               effort.groupKind == nil else {
             return .invalid(
-                "\(testName) krever ett sammenhengende løpsdrag " +
-                "i hoveddelen, uten intervallpauser."
+                ATHLTHLocalization.choose(english: "\(testName) requires one continuous run effort ", norwegian: "\(testName) krever ett sammenhengende løpsdrag ") +
+                ATHLTHLocalization.choose(english: "in the main part, without interval rests.", norwegian: "i hoveddelen, uten intervallpauser.")
             )
         }
         guard effort.durationSeconds == requiredSeconds else {
             let current = effort.durationSeconds.map {
                 ATHLTHWorkoutDurationEstimator.conciseDuration($0)
-            } ?? "ukjent"
+            } ?? ATHLTHLocalization.choose(english: "unknown", norwegian: "ukjent")
             return .invalid(
-                "\(testName) krever nøyaktig " +
+                ATHLTHLocalization.choose(english: "\(testName) requires exactly ", norwegian: "\(testName) krever nøyaktig ") +
                 ATHLTHWorkoutDurationEstimator.conciseDuration(requiredSeconds) +
-                ". Valgt deløkt er \(current). Endre varigheten eller " +
-                "velg en annen måling."
+                ATHLTHLocalization.choose(english: ". The selected section is \(current). Change the duration or ", norwegian: ". Valgt deløkt er \(current). Endre varigheten eller ") +
+                ATHLTHLocalization.choose(english: "choose another measurement.", norwegian: "velg en annen måling.")
             )
         }
         return .valid
@@ -573,8 +573,8 @@ struct ATHLTHAssessmentScopeEditor: View {
                         )
                     } else {
                         Label(
-                            "Testoppsettet oppfyller protokollkravene. " +
-                            "Resultatet krever fortsatt faktisk målte verdier.",
+                            ATHLTHLocalization.choose(english: "The test setup meets the protocol requirements. ", norwegian: "Testoppsettet oppfyller protokollkravene. ") +
+                            ATHLTHLocalization.choose(english: "The result still requires actual measured values.", norwegian: "Resultatet krever fortsatt faktisk målte verdier."),
                             systemImage: "checkmark.circle"
                         )
                         .font(.caption)

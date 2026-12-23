@@ -257,7 +257,7 @@ struct ATHLTHStudioWorkoutComparisonLabView: View {
             Chart(intervalPoints) { point in
                 BarMark(
                     x: .value(tr("Effort", "Drag"), String(point.index)),
-                    y: .value("km/t", point.speed)
+                    y: .value(ATHLTHLocalization.choose(english: "km/h", norwegian: "km/t"), point.speed)
                 )
                 .position(by: .value("Session", point.run))
                 .foregroundStyle(point.run == 0 ? ATHLTHTrainDesign.gold : ATHLTHTrainDesign.ink)
@@ -270,7 +270,7 @@ struct ATHLTHStudioWorkoutComparisonLabView: View {
                     Text(record.completedAt.formatted(date: .abbreviated, time: .shortened))
                     Spacer()
                     if let speed = record.averageWorkSpeed {
-                        Text(String(format: "%.1f km/t", speed)).monospacedDigit()
+                        Text(String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), speed)).monospacedDigit()
                     }
                 }
                 .font(.caption)

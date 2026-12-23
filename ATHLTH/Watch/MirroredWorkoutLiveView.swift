@@ -1796,7 +1796,7 @@ struct MirroredWorkoutLiveView: View {
                                     String(format: "%.1f", $0)
                                 } ?? ATHLTHLocalization.choose(
                                     english: "Choose", norwegian: "Velg"),
-                                unit: "km/t"
+                                unit: ATHLTHLocalization.choose(english: "km/h", norwegian: "km/t")
                             )
                         }
                         .buttonStyle(.plain)

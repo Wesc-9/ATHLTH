@@ -230,7 +230,7 @@ struct TargetGhostRoutePickerView: View {
                                     .foregroundStyle(.secondary)
                                     if let elevation = route.elevationGainMeters {
                                         Label(
-                                            String(format: "%.0f hm", elevation),
+                                            String(format: ATHLTHLocalization.choose(english: "%.0f m", norwegian: "%.0f hm"), elevation),
                                             systemImage: "mountain.2"
                                         )
                                         .font(.caption)
@@ -691,7 +691,7 @@ struct TargetGhostSetupView: View {
                         templateName = route.title
                         namingRouteTemplate = true
                     } label: {
-                        Label(routeTemplateSaved ? "Mal lagret" : "Lagre som rutemal",
+                        Label(routeTemplateSaved ? ATHLTHLocalization.choose(english: "Template saved", norwegian: "Mal lagret") : ATHLTHLocalization.choose(english: "Save as route template", norwegian: "Lagre som rutemal"),
                               systemImage: routeTemplateSaved ? "checkmark" : "bookmark")
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
@@ -1164,7 +1164,7 @@ struct TargetGhostSetupView: View {
                             systemImage: "figure.run"
                         )
                         if let elevation = route.elevationGainMeters {
-                            Label(String(format: "%.0f hm", elevation),
+                            Label(String(format: ATHLTHLocalization.choose(english: "%.0f m", norwegian: "%.0f hm"), elevation),
                                   systemImage: "mountain.2")
                         }
                         if let duration = targetDuration {
@@ -1429,7 +1429,7 @@ struct TargetGhostSetupView: View {
                 .background(ATHLTHTheme.surfaceStone, in: Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(step < 0 ? "Reduser tempo" : "Øk tempo")
+        .accessibilityLabel(step < 0 ? ATHLTHLocalization.choose(english: "Slower pace", norwegian: "Reduser tempo") : ATHLTHLocalization.choose(english: "Faster pace", norwegian: "Øk tempo"))
     }
 
     private var ghostStrategyCard: some View {

@@ -716,7 +716,7 @@ enum ProfileFeaturedRecordKind:
         case .strengthBestExerciseVolume:
             return ATHLTHLocalization.choose(english: "Exercise volume", norwegian: "Øvelsesvolum")
         case .strengthMostRepsInSet:
-            return "Reps/sett"
+            return ATHLTHLocalization.choose(english: "Reps/set", norwegian: "Reps/sett")
         case .strengthLongestTimedSet:
             return ATHLTHLocalization.choose(english: "Timed set", norwegian: "Tidssett")
         case .strengthMostWorkoutsInWeek:
@@ -4141,7 +4141,7 @@ struct PerformanceStatsView: View {
                 id:
                     "month-\(index)",
                 label:
-                    "U\(index + 1)",
+                    ATHLTHLocalization.choose(english: "W\(index + 1)", norwegian: "U\(index + 1)"),
                 value: value
             )
         }

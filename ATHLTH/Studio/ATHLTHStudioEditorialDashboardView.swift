@@ -1622,7 +1622,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
                     .accessibilityLabel(tr(
                         "Readiness score", "Dagsform"
                     ))
-                    .accessibilityValue("\(score) av 100")
+                    .accessibilityValue(ATHLTHLocalization.choose(english: "\(score) of 100", norwegian: "\(score) av 100"))
 
                     VStack(alignment: .leading, spacing: 7) {
                         Text(readinessTitle)

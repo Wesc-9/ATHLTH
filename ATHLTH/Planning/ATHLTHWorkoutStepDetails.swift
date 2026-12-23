@@ -440,7 +440,7 @@ struct ATHLTHWorkoutStepDetails: View {
                     let treadmill = block.isIndoor == true && block.treadmillInclinePercent != nil
                     targetTile(
                         treadmill ? tr("Target speed", "Målfart") : tr("Target pace", "Måltempo"),
-                        treadmill ? String(format: "%.1f km/t", 3600 / pace) : String(format: "%d:%02d /km", seconds / 60, seconds % 60),
+                        treadmill ? String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), 3600 / pace) : String(format: "%d:%02d /km", seconds / 60, seconds % 60),
                         symbol: "speedometer"
                     )
                 }

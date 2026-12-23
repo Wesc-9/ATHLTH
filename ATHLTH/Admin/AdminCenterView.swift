@@ -496,14 +496,14 @@ struct AdminCenterView: View {
                     NavigationLink {
                         ATHLTHMarketplaceReviewQueueView()
                     } label: {
-                        adminNavigationRow(title: "Publiseringskontroll", subtitle: "Nye og endrede publiseringer", icon: "checklist")
+                        adminNavigationRow(title: ATHLTHLocalization.choose(english: "Publication review", norwegian: "Publiseringskontroll"), subtitle: ATHLTHLocalization.choose(english: "New and changed publications", norwegian: "Nye og endrede publiseringer"), icon: "checklist")
                     }
                     .buttonStyle(.plain)
                     Divider()
                     NavigationLink {
                         ATHLTHPTAdminReviewView()
                     } label: {
-                        adminNavigationRow(title: "PT-søknader", subtitle: "Kontroller identitet og kvalifikasjon", icon: "person.badge.shield.checkmark")
+                        adminNavigationRow(title: ATHLTHLocalization.choose(english: "PT applications", norwegian: "PT-søknader"), subtitle: ATHLTHLocalization.choose(english: "Verify identity and qualification", norwegian: "Kontroller identitet og kvalifikasjon"), icon: "person.badge.shield.checkmark")
                     }
                     .buttonStyle(.plain)
                     Divider()
@@ -552,12 +552,12 @@ struct AdminCenterView: View {
                     .buttonStyle(.plain)
                 }
 
-                AdminSectionCard(title: "Rapporter", icon: "exclamationmark.bubble") {
+                AdminSectionCard(title: ATHLTHLocalization.choose(english: "Reports", norwegian: "Rapporter"), icon: "exclamationmark.bubble") {
                     NavigationLink {
                         ATHLTHAdminSupportReportsView()
                     } label: {
-                        adminNavigationRow(title: "Feilrapporter og tilbakemeldinger",
-                                           subtitle: "Krasj, ytelse og rapportstatus", icon: "ladybug")
+                        adminNavigationRow(title: ATHLTHLocalization.choose(english: "Error reports and feedback", norwegian: "Feilrapporter og tilbakemeldinger"),
+                                           subtitle: ATHLTHLocalization.choose(english: "Crashes, performance and report status", norwegian: "Krasj, ytelse og rapportstatus"), icon: "ladybug")
                     }
                     .buttonStyle(.plain)
                 }
@@ -1303,7 +1303,7 @@ private struct ATHLTHMarketplaceReviewRevisionView: View {
     }
     var body: some View {
         Form {
-            Section("Versjon \(revision)") {
+            Section(ATHLTHLocalization.choose(english: "Version \(revision)", norwegian: "Versjon \(revision)")) {
                 Text(title).font(.headline)
                 Text("Kontroller hele innholdet. Usikkert innhold skal ikke godkjennes. Ikke godkjenn egen publisering.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -1318,9 +1318,9 @@ private struct ATHLTHMarketplaceReviewRevisionView: View {
             }
             if let error { Text(error).foregroundStyle(.secondary) }
             Section {
-                Button("Godkjenn v\(revision)") { Task { await decide("approved") } }
+                Button(ATHLTHLocalization.choose(english: "Approve v\(revision)", norwegian: "Godkjenn v\(revision)")) { Task { await decide("approved") } }
                     .disabled(!textReviewed || !safetyReviewed || !rightsReviewed)
-                Button("Avvis v\(revision)", role: .destructive) { Task { await decide("rejected") } }
+                Button(ATHLTHLocalization.choose(english: "Reject v\(revision)", norwegian: "Avvis v\(revision)"), role: .destructive) { Task { await decide("rejected") } }
             }
             .disabled(busy || ownerID == session.profile.userID)
         }
