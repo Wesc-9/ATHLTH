@@ -374,36 +374,167 @@ struct ProfileGearCategoryIcon: View {
     }
 }
 
+/// The gear tile from the profile. Workouts reuse it as a selectable choice.
+struct ProfileGearTile: View {
+    let item: ProfileGearItem
+    /// Nil on the profile, where a tile is not a choice.
+    var isSelected: Bool? = nil
+
+    private var selected: Bool { isSelected == true }
+
+    var body: some View {
+        HStack(spacing: 5) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.black.opacity(0.025))
+                if let imageURL = item.imageURL, let url = URL(string: imageURL) {
+                    ATHLTHStorageImage(url: url) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image.resizable().scaledToFit().padding(5)
+                        default:
+                            ProfileGearCategoryIcon(category: item.category, size: 18)
+                        }
+                    }
+                } else {
+                    ProfileGearCategoryIcon(category: item.category, size: 18)
+                }
+            }
+            .frame(width: 30, height: 32)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.name)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(ATHLTHTheme.primaryText)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.90)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
+                Text(item.category.shortTitle)
+                    .font(.system(size: 8.5, weight: .medium))
+                    .foregroundStyle(ATHLTHTheme.mutedText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.92)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+        .background(
+            selected ? ATHLTHPlanDesign.selectedSurface : Color.white.opacity(0.72),
+            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(
+                    selected ? ATHLTHPlanDesign.accentInk : Color.black.opacity(isSelected == nil ? 0.04 : 0.09),
+                    lineWidth: selected ? 1.5 : 0.7
+                )
+        }
+        .overlay(alignment: .topTrailing) {
+            if selected {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(Color.white, ATHLTHPlanDesign.accentInk)
+                    .padding(4)
+                    .accessibilityHidden(true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(item.name), \(item.category.shortTitle)")
+    }
+}
+
+/// One horizontal line of the athlete's gear. Tap a tile to use it in this
+/// workout and tap it again to remove it.
 struct WorkoutGearSelectionCard: View {
     @EnvironmentObject private var gear: ProfileGearStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Binding var selectedGearIDs: Set<UUID>
     let activity: WorkoutActivity
-    var compactInline = false
-    @State private var isExpanded = false
 
+    private static let categoryOrder: [ProfileGearCategory] = [.shoes, .headphones, .watch, .other]
+
+    /// Stable order: a tile never moves when it is selected.
     private var eligibleItems: [ProfileGearItem] {
-        gear.activeItems(for: activity)
+        let active = gear.activeItems(for: activity)
+        return Self.categoryOrder.flatMap { category in active.filter { $0.category == category } }
     }
 
-    private var selectedItems: [ProfileGearItem] {
-        let ids = ATHLTHWorkoutGearSelectionPolicy.normalized(selectedGearIDs, items: gear.items)
-        return eligibleItems.filter { ids.contains($0.id) }
+    private func tr(_ english: String, _ norwegian: String) -> String {
+        ATHLTHLocalization.choose(english: english, norwegian: norwegian)
     }
 
-    private var selectionSummary: String {
-        let chosen = selectedItems
-        guard !chosen.isEmpty else {
-            return tr("Optional · choose equipment", "Valgfritt · velg utstyr")
-        }
-        let names = chosen.prefix(2).map(\.name).joined(separator: " · ")
-        return chosen.count > 2 ? names + " · +" + String(chosen.count - 2) : names
+    private func normalizeSelection() {
+        let normalized = ATHLTHWorkoutGearSelectionPolicy.normalized(selectedGearIDs, items: gear.items)
+        if normalized != selectedGearIDs { selectedGearIDs = normalized }
+    }
+
+    private func toggle(_ item: ProfileGearItem) {
+        // One pair of shoes, one watch and one headset at a time: a new
+        // choice replaces the earlier one in the same category.
+        let updated = selectedGearIDs.contains(item.id)
+            ? selectedGearIDs.subtracting([item.id])
+            : ATHLTHWorkoutGearSelectionPolicy.selecting(item, in: selectedGearIDs, items: gear.items)
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { selectedGearIDs = updated }
     }
 
     var body: some View {
-        Group {
-            if compactInline { inlineCard }
-            else { standardCard }
+        let options = eligibleItems
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "shoeprints.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .accessibilityHidden(true)
+                Text(tr("Workout gear", "Utstyr for økten"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 4)
+                NavigationLink {
+                    ProfileGearManagerView()
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(tr("Manage", "Administrer"))
+                        Image(systemName: "chevron.right")
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(minHeight: 32)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            if options.isEmpty {
+                Text(gear.isLoading ? tr("Loading equipment…", "Laster utstyr…") :
+                    tr("No equipment registered yet.", "Du har ikke registrert utstyr ennå."))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            } else if options.count <= 3 {
+                // Exactly the profile line: equal tiles across the card.
+                HStack(spacing: 8) {
+                    ForEach(options) { choice($0) }
+                }
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(options) { item in
+                            choice(item).frame(width: 118)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(10)
+        .background(ATHLTHPlanDesign.selectedSurface.opacity(0.45), in: RoundedRectangle(cornerRadius: 18))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18)
+                .strokeBorder(ATHLTHPlanDesign.warmDivider, lineWidth: 0.8)
+                .allowsHitTesting(false)
         }
         .task {
             if gear.items.isEmpty && !gear.isLoading { await gear.refresh() }
@@ -413,374 +544,18 @@ struct WorkoutGearSelectionCard: View {
         .onChange(of: selectedGearIDs) { _, _ in normalizeSelection() }
     }
 
-    private func normalizeSelection() {
-        let normalized = ATHLTHWorkoutGearSelectionPolicy.normalized(selectedGearIDs, items: gear.items)
-        if normalized != selectedGearIDs { selectedGearIDs = normalized }
-    }
-
-    private var standardCard: some View {
-        ATHLTHPlanSurface(ghost: false, density: .compact) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.20)) {
-                    isExpanded.toggle()
-                }
-            } label: {
-                HStack(spacing: 11) {
-                    Image(systemName: "shoeprints.fill")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .frame(width: 40, height: 40)
-                        .background(
-                            ATHLTHPlanDesign.selectedSurface,
-                            in: RoundedRectangle(cornerRadius: 12)
-                        )
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(ATHLTHLocalization.choose(
-                            english: "Equipment", norwegian: "Utstyr"
-                        ))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-
-                        Text(selectionSummary)
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                    Spacer(minLength: 5)
-                    Text(isExpanded
-                        ? ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")
-                        : ATHLTHLocalization.choose(english: "Change", norwegian: "Endre")
-                    )
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                }
-                .frame(minHeight: 48)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(ATHLTHLocalization.choose(
-                english: "Expand or collapse equipment for this workout",
-                norwegian: "Vis eller skjul utstyr for denne økten"
-            ))
-
-            if isExpanded {
-                Divider()
-                    .overlay(ATHLTHPlanDesign.warmDivider)
-
-                HStack {
-                    Text(ATHLTHLocalization.choose(
-                        english: "For this workout",
-                        norwegian: "For denne økten"
-                    ))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    Spacer()
-                    NavigationLink {
-                        ProfileGearManagerView()
-                    } label: {
-                        Label(
-                            ATHLTHLocalization.choose(
-                                english: "Manage", norwegian: "Administrer"
-                            ),
-                            systemImage: "slider.horizontal.3"
-                        )
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    }
-                }
-
-                groupedGearChoices
-                if !selectedGearIDs.isEmpty {
-                    Button(tr("Clear selection", "Fjern alle")) { selectedGearIDs.removeAll() }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        .buttonStyle(.plain)
-                }
-            }
-        }
-    }
-
-    private func tr(_ english: String, _ norwegian: String) -> String {
-        ATHLTHLocalization.choose(english: english, norwegian: norwegian)
-    }
-
-    private var inlineCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.20)) { isExpanded.toggle() }
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "shoeprints.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .frame(width: 34, height: 34)
-                        .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 10))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(tr("Workout gear", "Utstyr for økten"))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(ATHLTHPlanDesign.ink)
-                        Text(selectionSummary)
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.down")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        .rotationEffect(.degrees(isExpanded ? 180 : 0))
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .frame(minHeight: 48)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityValue(isExpanded ? tr("Expanded", "Utvidet") : tr("Collapsed", "Lukket"))
-            .accessibilityIdentifier("athlth-inline-workout-gear-toggle")
-
-            if isExpanded {
-                Divider().overlay(ATHLTHPlanDesign.warmDivider)
-                    .padding(.horizontal, 12)
-                VStack(alignment: .leading, spacing: 10) {
-                    groupedGearChoices
-                    HStack(spacing: 12) {
-                        if !selectedGearIDs.isEmpty {
-                            Button(tr("Clear selection", "Fjern alle")) {
-                                selectedGearIDs.removeAll()
-                            }
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            .buttonStyle(.plain)
-                        }
-                        Spacer(minLength: 0)
-                        NavigationLink {
-                            ProfileGearManagerView()
-                        } label: {
-                            Label(eligibleItems.isEmpty ? tr("Add equipment", "Legg til utstyr") : tr("Manage equipment", "Administrer utstyr"), systemImage: eligibleItems.isEmpty ? "plus.circle" : "slider.horizontal.3")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(12)
-                .accessibilityIdentifier("athlth-inline-workout-gear-content")
-            }
-        }
-        .background(ATHLTHPlanDesign.selectedSurface.opacity(0.45), in: RoundedRectangle(cornerRadius: 15))
-        .overlay {
-            RoundedRectangle(cornerRadius: 15)
-                .strokeBorder(ATHLTHPlanDesign.warmDivider, lineWidth: 0.8)
-                .allowsHitTesting(false)
-        }
-    }
-
-    private var groupedGearChoices: some View {
-        let options = eligibleItems
-        let grouped = Dictionary(grouping: options, by: \.category)
-        let chosenIDs = ATHLTHWorkoutGearSelectionPolicy.normalized(selectedGearIDs, items: gear.items)
-        return VStack(alignment: .leading, spacing: 7) {
-            if options.isEmpty {
-                Text(gear.isLoading ? tr("Loading equipment…", "Laster utstyr…") :
-                    tr("No equipment registered yet.", "Du har ikke registrert utstyr ennå."))
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            } else {
-                ForEach([ProfileGearCategory.shoes, .headphones, .watch, .other], id: \.rawValue) { category in
-                    if let choices = grouped[category], !choices.isEmpty {
-                        WorkoutGearSlotMenu(category: category, title: categoryTitle(category),
-                            options: choices, selectedIDs: chosenIDs) { id in
-                            // Only a real selection changes the draft. Opening
-                            // or dismissing the menu never touches workout state.
-                            let updated: Set<UUID>
-                            if let id {
-                                guard let current = eligibleItems.first(where: { $0.id == id && $0.category == category }) else { return }
-                                if !ATHLTHWorkoutGearSelectionPolicy.isExclusive(category), selectedGearIDs.contains(id) {
-                                    updated = selectedGearIDs.subtracting([id])
-                                } else {
-                                    updated = ATHLTHWorkoutGearSelectionPolicy.selecting(current, in: selectedGearIDs, items: gear.items)
-                                }
-                            } else {
-                                updated = ATHLTHWorkoutGearSelectionPolicy.clearing(category, in: selectedGearIDs, items: gear.items)
-                            }
-                            if updated != selectedGearIDs { selectedGearIDs = updated }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func categoryTitle(_ category: ProfileGearCategory) -> String {
-        switch category {
-        case .shoes: return tr("Shoes", "Sko")
-        case .headphones: return tr("Headphones", "Hodetelefoner")
-        case .watch: return tr("Training watch", "Treningsklokke")
-        case .other: return tr("Other equipment", "Annet utstyr")
-        }
-    }
-}
-
-/// Keep presentation state local to each row. The native anchored popover
-/// does not expand the workout scroll content or perform network/image work.
-private struct WorkoutGearSlotMenu: View {
-    let category: ProfileGearCategory
-    let title: String
-    let options: [ProfileGearItem]
-    let selectedIDs: Set<UUID>
-    let onSelect: (UUID?) -> Void
-    @State private var showingMenu = false
-    @Environment(\.dynamicTypeSize) private var dynamicType
-
-    private var chosen: [ProfileGearItem] { options.filter { selectedIDs.contains($0.id) } }
-    private var exclusive: Bool { ATHLTHWorkoutGearSelectionPolicy.isExclusive(category) }
-
-    private func tr(_ english: String, _ norwegian: String) -> String {
-        ATHLTHLocalization.choose(english: english, norwegian: norwegian)
-    }
-
-    private func mark(_ item: ProfileGearItem?, size: CGFloat = 38) -> some View {
-        let symbol = item.map {
-            ProfileGearCatalogVisualKind.resolve(category: $0.category, brand: "", model: $0.name).symbolName
-        } ?? category.systemImage
-        return Image(systemName: symbol)
-            .font(.system(size: size * 0.43, weight: .medium))
-            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-            .frame(width: size, height: size)
-            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 10))
-            .accessibilityHidden(true)
-    }
-
-    var body: some View {
-        let selected = chosen
-        let summary = selected.isEmpty ? tr("Not selected", "Ikke valgt") : selected.map(\.name).joined(separator: " · ")
-        Button { showingMenu = true } label: {
-            HStack(spacing: 10) {
-                mark(selected.first, size: 42)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    Text(summary)
-                        .font(.subheadline.weight(selected.isEmpty ? .regular : .semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                        .lineLimit(2)
-                }
-                Spacer(minLength: 4)
-                if !selected.isEmpty {
-                    Image(systemName: "checkmark.circle.fill").font(.caption)
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .accessibilityHidden(true)
-                } else if options.count > 1 {
-                    Text("\(options.count) " + tr("choices", "valg"))
-                        .font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                }
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    .accessibilityHidden(true)
-            }
-            .padding(8)
-            .frame(minHeight: 54)
-            .background(ATHLTHPlanDesign.selectedSurface.opacity(selected.isEmpty ? 0.3 : 0.8),
-                        in: RoundedRectangle(cornerRadius: 12))
-            .contentShape(Rectangle())
+    private func choice(_ item: ProfileGearItem) -> some View {
+        let selected = selectedGearIDs.contains(item.id)
+        return Button { toggle(item) } label: {
+            ProfileGearTile(item: item, isSelected: selected)
+                .contentShape(RoundedRectangle(cornerRadius: 14))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityValue(summary)
-        .accessibilityHint(tr("Choose equipment for this workout", "Velg utstyr for denne økten"))
-        .accessibilityIdentifier("athlth-workout-gear-slot-" + category.rawValue)
-        .popover(isPresented: $showingMenu, attachmentAnchor: .rect(.bounds)) {
-            menuContent
-                .presentationCompactAdaptation(dynamicType.isAccessibilitySize ? .sheet : .popover)
-        }
-    }
-
-    private var menuContent: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 4)
-                if !exclusive || dynamicType.isAccessibilitySize {
-                    Button(tr("Done", "Ferdig")) { showingMenu = false }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .frame(minHeight: 44)
-                }
-            }
-            if options.count > 4 || dynamicType.isAccessibilitySize {
-                ScrollView {
-                    LazyVStack(spacing: 4) { choices }
-                }
-                .frame(height: dynamicType.isAccessibilitySize ? 320 : 270)
-            } else {
-                VStack(spacing: 4) { choices }
-            }
-        }
-        .padding(12)
-        .frame(minWidth: 235, idealWidth: 270, maxWidth: 310)
-        .background(ATHLTHPlanDesign.surface)
-        .accessibilityIdentifier("athlth-workout-gear-menu-" + category.rawValue)
-    }
-
-    @ViewBuilder private var choices: some View {
-        ForEach(options) { item in
-            choice(item.name, selected: selectedIDs.contains(item.id),
-                   identifier: "athlth-gear-choice-" + item.id.uuidString) {
-                mark(item)
-            } action: {
-                if exclusive { showingMenu = false }
-                onSelect(item.id)
-            }
-        }
-        Divider().overlay(ATHLTHPlanDesign.warmDivider).padding(.vertical, 2)
-        choice(tr("None", "Ingen"), selected: chosen.isEmpty,
-               identifier: "athlth-gear-choice-none-" + category.rawValue) {
-            Image(systemName: "minus.circle")
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                .frame(width: 38, height: 38)
-                .accessibilityHidden(true)
-        } action: {
-            if exclusive { showingMenu = false }
-            onSelect(nil)
-        }
-    }
-
-    private func choice<Artwork: View>(_ name: String, selected: Bool, identifier: String,
-                                      @ViewBuilder artwork: () -> Artwork,
-                                      action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                artwork()
-                Text(name)
-                    .font(.subheadline.weight(selected ? .semibold : .regular))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 4)
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(selected ? ATHLTHPlanDesign.accentInk : ATHLTHPlanDesign.secondaryInk.opacity(0.55))
-                    .accessibilityHidden(true)
-            }
-            .padding(6)
-            .frame(minHeight: 50)
-            .background(selected ? ATHLTHPlanDesign.selectedSurface : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 11))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier(identifier)
+        .accessibilityHint(selected
+            ? tr("Remove from this workout", "Fjern fra denne økten")
+            : tr("Use in this workout", "Bruk i denne økten"))
+        .accessibilityIdentifier("athlth-gear-choice-" + item.id.uuidString)
     }
 }
 

@@ -9336,8 +9336,7 @@ struct WorkoutTemplateBuilderView: View {
             if basicHasStandaloneGear {
                 WorkoutGearSelectionCard(
                     selectedGearIDs: $selectedWorkoutGearIDs,
-                    activity: initialActivity == .walking ? .walking : .running,
-                    compactInline: true
+                    activity: initialActivity == .walking ? .walking : .running
                 )
                 .accessibilityIdentifier("athlth-basic-workout-gear")
             }

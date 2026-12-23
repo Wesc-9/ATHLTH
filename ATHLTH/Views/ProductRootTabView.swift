@@ -9742,7 +9742,7 @@ struct ATHLTHProfileView: View {
                     ForEach(
                         featuredGear
                     ) { item in
-                        gearTile(item)
+                        ProfileGearTile(item: item)
                     }
                 }
             }
@@ -9869,121 +9869,6 @@ struct ATHLTHProfileView: View {
                 from:
                     featuredRecordSelectionRaw
             )
-    }
-
-    private func gearTile(
-        _ item: ProfileGearItem
-    ) -> some View {
-        HStack(spacing: 5) {
-            ZStack {
-                RoundedRectangle(
-                    cornerRadius: 10,
-                    style: .continuous
-                )
-                .fill(
-                    Color.black.opacity(
-                        0.025
-                    )
-                )
-
-                if let imageURL =
-                    item.imageURL,
-                   let url =
-                    URL(string: imageURL) {
-                    ATHLTHStorageImage(url: url) {
-                        phase in
-                        switch phase {
-                        case .success(
-                            let image
-                        ):
-                            image
-                                .resizable()
-                                .scaledToFit()
-                                .padding(5)
-                        default:
-                            ProfileGearCategoryIcon(
-                                category:
-                                    item.category,
-                                size: 18
-                            )
-                        }
-                    }
-                } else {
-                    ProfileGearCategoryIcon(
-                        category:
-                            item.category,
-                        size: 18
-                    )
-                }
-            }
-            .frame(
-                width: 30,
-                height: 32
-            )
-
-            VStack(
-                alignment: .leading,
-                spacing: 1
-            ) {
-                Text(item.name)
-                    .font(
-                        .system(
-                            size: 10,
-                            weight: .semibold
-                        )
-                    )
-                    .foregroundStyle(
-                        ATHLTHTheme.primaryText
-                    )
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.90)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .layoutPriority(1)
-
-                Text(
-                    item.category.shortTitle
-                )
-                .font(
-                    .system(
-                        size: 8.5,
-                        weight: .medium
-                    )
-                )
-                .foregroundStyle(
-                    ATHLTHTheme.mutedText
-                )
-                .lineLimit(1)
-                .minimumScaleFactor(0.92)
-            }
-
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 5)
-        .frame(
-            maxWidth: .infinity,
-            minHeight: 56,
-            alignment: .leading
-        )
-        .background(
-            Color.white.opacity(0.72),
-            in: RoundedRectangle(
-                cornerRadius: 14,
-                style: .continuous
-            )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: 14,
-                style: .continuous
-            )
-            .stroke(
-                Color.black.opacity(0.04),
-                lineWidth: 0.7
-            )
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(item.name), \(item.category.shortTitle)")
     }
 
     private func mediaTile(
