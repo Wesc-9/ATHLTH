@@ -41,9 +41,9 @@ private final class ATHLTHCompetitionMeetingLocationRequest: NSObject, Observabl
             requestedFix = true
             manager.requestLocation()
         case .denied, .restricted:
-            finish(error: "Posisjon er ikke tilgjengelig. Du kan endre stedstilgang i Innstillinger eller søke etter en adresse.")
+            finish(error: ATHLTHLocalization.choose(english: "Location is not available. You can change location access in Settings or search for an address.", norwegian: "Posisjon er ikke tilgjengelig. Du kan endre stedstilgang i Innstillinger eller søke etter en adresse."))
         @unknown default:
-            finish(error: "Kunne ikke hente posisjon. Søk etter et sted i stedet.")
+            finish(error: ATHLTHLocalization.choose(english: "Could not get your location. Search for a place instead.", norwegian: "Kunne ikke hente posisjon. Søk etter et sted i stedet."))
         }
     }
 
@@ -72,7 +72,7 @@ private final class ATHLTHCompetitionMeetingLocationRequest: NSObject, Observabl
         Task { @MainActor [weak self] in
             guard let self, self.waiting else { return }
             guard accuracy >= 0, age <= 120 else {
-                self.finish(error: "Posisjonen var ikke oppdatert. Prøv igjen.")
+                self.finish(error: ATHLTHLocalization.choose(english: "The location was out of date. Try again.", norwegian: "Posisjonen var ikke oppdatert. Prøv igjen."))
                 return
             }
             self.coordinate = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
@@ -83,7 +83,7 @@ private final class ATHLTHCompetitionMeetingLocationRequest: NSObject, Observabl
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         Task { @MainActor [weak self] in
             guard let self, self.waiting else { return }
-            self.finish(error: "Kunne ikke hente posisjonen. Prøv igjen eller søk etter en adresse.")
+            self.finish(error: ATHLTHLocalization.choose(english: "Could not get your location. Try again or search for an address.", norwegian: "Kunne ikke hente posisjonen. Prøv igjen eller søk etter en adresse."))
         }
     }
 }
@@ -161,7 +161,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
                     if let error = location.error {
                         Text(error).font(.caption).foregroundStyle(.orange)
                     }
-                    Button(lapPointOnly ? "Fjern valgt pinne" : "Fjern møtepunkt", role: .destructive) {
+                    Button(lapPointOnly ? ATHLTHLocalization.choose(english: "Remove selected pin", norwegian: "Fjern valgt pinne") : ATHLTHLocalization.choose(english: "Remove meeting point", norwegian: "Fjern møtepunkt"), role: .destructive) {
                         address = ""
                         instructions = ""
                         pin = nil
@@ -187,7 +187,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
             .background(ATHLTHArenaV3Style.cream.ignoresSafeArea())
             .foregroundStyle(ATHLTHArenaV3Style.ink)
             .tint(ATHLTHArenaV3Style.gold)
-            .navigationTitle(lapPointOnly ? "Velg rundepassasje" : "Velg møtepunkt")
+            .navigationTitle(lapPointOnly ? ATHLTHLocalization.choose(english: "Choose lap checkpoint", norwegian: "Velg rundepassasje") : ATHLTHLocalization.choose(english: "Choose meeting point", norwegian: "Velg møtepunkt"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() }.disabled(savingSharedPoint) }
@@ -271,11 +271,11 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
         MapReader { proxy in
             Map(position: $position) {
                 if let pin {
-                    Marker(lapPointOnly ? "Rundepassasje" : "Møtepunkt", coordinate: pin)
+                    Marker(lapPointOnly ? ATHLTHLocalization.choose(english: "Lap checkpoint", norwegian: "Rundepassasje") : ATHLTHLocalization.choose(english: "Meeting point", norwegian: "Møtepunkt"), coordinate: pin)
                         .tint(ATHLTHArenaV3Style.gold)
                 }
                 if let userCoordinate {
-                    Annotation("Min posisjon", coordinate: userCoordinate) {
+                    Annotation(ATHLTHLocalization.choose(english: "My location", norwegian: "Min posisjon"), coordinate: userCoordinate) {
                         Circle().fill(.blue)
                             .frame(width: 16, height: 16)
                             .overlay { Circle().strokeBorder(.white, lineWidth: 3) }
@@ -327,7 +327,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
             if loadingNearby {
                 ProgressView("Henter steder i nærheten…").font(.caption)
             } else if nearby.isEmpty {
-                Text(nearbyMessage ?? "Trykk på posisjonsknappen eller velg en adresse for å se treningssentre, idrettshaller og baner i nærheten.")
+                Text(nearbyMessage ?? ATHLTHLocalization.choose(english: "Tap the location button or choose an address to see gyms, sports halls and courts nearby.", norwegian: "Trykk på posisjonsknappen eller velg en adresse for å se treningssentre, idrettshaller og baner i nærheten."))
                     .font(.caption)
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
             } else {
@@ -370,7 +370,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
                     .font(.title2)
                     .foregroundStyle(ATHLTHArenaV3Style.gold)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(item.name ?? item.placemark.title ?? "Valgt sted")
+                    Text(item.name ?? item.placemark.title ?? ATHLTHLocalization.choose(english: "Selected place", norwegian: "Valgt sted"))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(ATHLTHArenaV3Style.ink)
                     if let subtitle = item.placemark.title, subtitle != item.name {
@@ -533,11 +533,11 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
             let response = try await MKLocalSearch(request: request).start()
             guard !Task.isCancelled, requested == query, addressFocused else { return }
             suggestions = Array(response.mapItems.prefix(5))
-            searchMessage = suggestions.isEmpty ? "Ingen treff. Du kan skrive adressen manuelt." : nil
+            searchMessage = suggestions.isEmpty ? ATHLTHLocalization.choose(english: "No results. You can type the address manually.", norwegian: "Ingen treff. Du kan skrive adressen manuelt.") : nil
         } catch {
             guard !Task.isCancelled, requested == query, addressFocused else { return }
             suggestions = []
-            searchMessage = "Ingen adresseforslag tilgjengelig. Du kan skrive adressen manuelt."
+            searchMessage = ATHLTHLocalization.choose(english: "No address suggestions available. You can type the address manually.", norwegian: "Ingen adresseforslag tilgjengelig. Du kan skrive adressen manuelt.")
         }
     }
 
@@ -577,7 +577,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
             distance(from: anchor, to: $0.placemark.coordinate) < distance(from: anchor, to: $1.placemark.coordinate)
         }) { add(item) }
         nearby = result
-        nearbyMessage = result.isEmpty ? "Fant ingen treningssteder i nærheten. Du kan fortsatt søke eller velge på kartet." : nil
+        nearbyMessage = result.isEmpty ? ATHLTHLocalization.choose(english: "No training spots found nearby. You can still search or pick a spot on the map.", norwegian: "Fant ingen treningssteder i nærheten. Du kan fortsatt søke eller velge på kartet.") : nil
     }
 
     private func resolveTappedAddress() async {

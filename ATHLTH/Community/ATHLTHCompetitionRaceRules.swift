@@ -8,10 +8,10 @@ enum ATHLTHCompetitionDiscipline: String, Codable, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .sprint: return "Sprint"
-        case .workout: return "Treningsøkt"
-        case .distance: return "Distanse"
-        case .duration: return "Tid"
-        case .laps: return "Runder"
+        case .workout: return ATHLTHLocalization.choose(english: "Workout", norwegian: "Treningsøkt")
+        case .distance: return ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse")
+        case .duration: return ATHLTHLocalization.choose(english: "Time", norwegian: "Tid")
+        case .laps: return ATHLTHLocalization.choose(english: "Rounds", norwegian: "Runder")
         }
     }
 }
@@ -21,9 +21,9 @@ enum ATHLTHCompetitionSprintMode: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .massStart: return "Fellesstart"
-        case .relay: return "Lagsprint"
-        case .staggered: return "Hver sin tur"
+        case .massStart: return ATHLTHLocalization.choose(english: "Mass start", norwegian: "Fellesstart")
+        case .relay: return ATHLTHLocalization.choose(english: "Team sprint", norwegian: "Lagsprint")
+        case .staggered: return ATHLTHLocalization.choose(english: "One at a time", norwegian: "Hver sin tur")
         }
     }
 }
@@ -33,9 +33,9 @@ enum ATHLTHCompetitionSprintTarget: String, Codable, CaseIterable, Identifiable 
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .distance: return "Distanse"
-        case .duration: return "Tid"
-        case .route: return "Rute"
+        case .distance: return ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse")
+        case .duration: return ATHLTHLocalization.choose(english: "Time", norwegian: "Tid")
+        case .route: return ATHLTHLocalization.choose(english: "Route", norwegian: "Rute")
         }
     }
 }
@@ -52,9 +52,9 @@ enum ATHLTHCompetitionRecordingDevice: String, Codable, CaseIterable, Identifiab
 
     var title: String {
         switch self {
-        case .any: return "Alle godkjente registreringsenheter"
-        case .appleWatch: return "Apple Watch er påkrevd"
-        case .iphone: return "iPhone med ATHLTH"
+        case .any: return ATHLTHLocalization.choose(english: "All approved recording devices", norwegian: "Alle godkjente registreringsenheter")
+        case .appleWatch: return ATHLTHLocalization.choose(english: "Apple Watch is required", norwegian: "Apple Watch er påkrevd")
+        case .iphone: return ATHLTHLocalization.choose(english: "iPhone with ATHLTH", norwegian: "iPhone med ATHLTH")
         }
     }
 }
@@ -64,8 +64,8 @@ enum ATHLTHCompetitionLapVerification: String, Codable, CaseIterable, Identifiab
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .gps: return "Felles målpunkt · GPS-passering"
-        case .supervised: return "Passering bekreftes av arrangør"
+        case .gps: return ATHLTHLocalization.choose(english: "Shared finish point · GPS crossing", norwegian: "Felles målpunkt · GPS-passering")
+        case .supervised: return ATHLTHLocalization.choose(english: "Crossing confirmed by the organizer", norwegian: "Passering bekreftes av arrangør")
         }
     }
 }
@@ -75,20 +75,20 @@ enum ATHLTHCompetitionScoringMode: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .ranking: "Poeng etter plassering"
-        case .winner: "Poeng til vinneren"
-        case .target: "Poeng for å nå målet"
-        case .closest: "Nærmest målet"
-        case .completion: "Poeng for gjennomføring"
+        case .ranking: ATHLTHLocalization.choose(english: "Points by placement", norwegian: "Poeng etter plassering")
+        case .winner: ATHLTHLocalization.choose(english: "Points to the winner", norwegian: "Poeng til vinneren")
+        case .target: ATHLTHLocalization.choose(english: "Points for reaching the target", norwegian: "Poeng for å nå målet")
+        case .closest: ATHLTHLocalization.choose(english: "Closest to the target", norwegian: "Nærmest målet")
+        case .completion: ATHLTHLocalization.choose(english: "Points for completion", norwegian: "Poeng for gjennomføring")
         }
     }
     var detail: String {
         switch self {
-        case .ranking: "Plasseringen avgjør poengene per øvelse."
-        case .winner: "Beste måling får poeng. Ved likt resultat deler vinnerne poengene likt i betydningen samme poengsum."
-        case .target: "Alle som når det avtalte målet får poeng."
-        case .closest: "Målingen nærmest det avtalte målet får poeng."
-        case .completion: "Alle godkjente gjennomføringer får poeng."
+        case .ranking: ATHLTHLocalization.choose(english: "Placement decides the points per exercise.", norwegian: "Plasseringen avgjør poengene per øvelse.")
+        case .winner: ATHLTHLocalization.choose(english: "The best measurement earns points. If results are tied, each winner gets the same number of points.", norwegian: "Beste måling får poeng. Ved likt resultat deler vinnerne poengene likt i betydningen samme poengsum.")
+        case .target: ATHLTHLocalization.choose(english: "Everyone who reaches the agreed target earns points.", norwegian: "Alle som når det avtalte målet får poeng.")
+        case .closest: ATHLTHLocalization.choose(english: "The measurement closest to the agreed target earns points.", norwegian: "Målingen nærmest det avtalte målet får poeng.")
+        case .completion: ATHLTHLocalization.choose(english: "All approved completions earn points.", norwegian: "Alle godkjente gjennomføringer får poeng.")
         }
     }
     var needsGoal: Bool { self == .target || self == .closest }
@@ -116,29 +116,29 @@ enum ATHLTHCompetitionMeasure: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .heaviest: "Tyngste løft (1 repetisjon)"
-        case .heaviestForReps: "Tyngste løft med valgt antall repetisjoner"
-        case .mostReps: "Flest sammenhengende repetisjoner"
-        case .repsAtWeight: "Flest repetisjoner med fast vekt"
-        case .repsInTime: "Flest repetisjoner på tid"
-        case .volume: "Høyest treningsvolum"
-        case .relativeStrength: "Relativ styrke"
-        case .holdTime: "Lengst holdetid"
-        case .fastestReps: "Raskest gjennomføring av valgt antall repetisjoner"
-        case .fastestDistance: "Raskeste distanse"
-        case .distanceInTime: "Lengst distanse innen en tid"
-        case .continuousDistance: "Lengst sammenhengende distanse"
-        case .paceEndurance: "Hold bestemt pace lengst mulig"
-        case .speedEndurance: "Hold bestemt hastighet lengst mulig"
-        case .intervalDistance: "Lengst samlet intervalldistanse"
-        case .mostLaps: "Flest runder innen en tid"
-        case .elevationGain: "Flest høydemeter innen en tid"
-        case .closestPace: "Nærmest avtalt pace"
-        case .sprint: "Raskeste sprint"
-        case .routeTime: "Raskeste tid"
-        case .routeSpeed: "Beste gjennomsnittsfart"
-        case .routeRepeats: "Flest gjennomføringer"
-        case .routeClosestTime: "Nærmest avtalt sluttid"
+        case .heaviest: ATHLTHLocalization.choose(english: "Heaviest lift (1 repetition)", norwegian: "Tyngste løft (1 repetisjon)")
+        case .heaviestForReps: ATHLTHLocalization.choose(english: "Heaviest lift for a set number of repetitions", norwegian: "Tyngste løft med valgt antall repetisjoner")
+        case .mostReps: ATHLTHLocalization.choose(english: "Most consecutive repetitions", norwegian: "Flest sammenhengende repetisjoner")
+        case .repsAtWeight: ATHLTHLocalization.choose(english: "Most repetitions at a fixed weight", norwegian: "Flest repetisjoner med fast vekt")
+        case .repsInTime: ATHLTHLocalization.choose(english: "Most repetitions for time", norwegian: "Flest repetisjoner på tid")
+        case .volume: ATHLTHLocalization.choose(english: "Highest training volume", norwegian: "Høyest treningsvolum")
+        case .relativeStrength: ATHLTHLocalization.choose(english: "Relative strength", norwegian: "Relativ styrke")
+        case .holdTime: ATHLTHLocalization.choose(english: "Longest hold", norwegian: "Lengst holdetid")
+        case .fastestReps: ATHLTHLocalization.choose(english: "Fastest completion of a set number of repetitions", norwegian: "Raskest gjennomføring av valgt antall repetisjoner")
+        case .fastestDistance: ATHLTHLocalization.choose(english: "Fastest distance", norwegian: "Raskeste distanse")
+        case .distanceInTime: ATHLTHLocalization.choose(english: "Longest distance within a time limit", norwegian: "Lengst distanse innen en tid")
+        case .continuousDistance: ATHLTHLocalization.choose(english: "Longest continuous distance", norwegian: "Lengst sammenhengende distanse")
+        case .paceEndurance: ATHLTHLocalization.choose(english: "Hold a set pace as long as possible", norwegian: "Hold bestemt pace lengst mulig")
+        case .speedEndurance: ATHLTHLocalization.choose(english: "Hold a set speed as long as possible", norwegian: "Hold bestemt hastighet lengst mulig")
+        case .intervalDistance: ATHLTHLocalization.choose(english: "Longest total interval distance", norwegian: "Lengst samlet intervalldistanse")
+        case .mostLaps: ATHLTHLocalization.choose(english: "Most laps within a time limit", norwegian: "Flest runder innen en tid")
+        case .elevationGain: ATHLTHLocalization.choose(english: "Most elevation gain within a time limit", norwegian: "Flest høydemeter innen en tid")
+        case .closestPace: ATHLTHLocalization.choose(english: "Closest to the agreed pace", norwegian: "Nærmest avtalt pace")
+        case .sprint: ATHLTHLocalization.choose(english: "Fastest sprint", norwegian: "Raskeste sprint")
+        case .routeTime: ATHLTHLocalization.choose(english: "Fastest time", norwegian: "Raskeste tid")
+        case .routeSpeed: ATHLTHLocalization.choose(english: "Best average speed", norwegian: "Beste gjennomsnittsfart")
+        case .routeRepeats: ATHLTHLocalization.choose(english: "Most completions", norwegian: "Flest gjennomføringer")
+        case .routeClosestTime: ATHLTHLocalization.choose(english: "Closest to the agreed finish time", norwegian: "Nærmest avtalt sluttid")
         }
     }
     /// Closest-target measures return absolute deviation, not the raw pace/time.
@@ -157,9 +157,9 @@ enum ATHLTHCompetitionLoadMode: String, Codable, Hashable, CaseIterable {
     case shared, bodyweight, individual
     var title: String {
         switch self {
-        case .shared: "Felles vekt"
-        case .bodyweight: "Kun kroppsvekt"
-        case .individual: "Individuell vekt"
+        case .shared: ATHLTHLocalization.choose(english: "Shared weight", norwegian: "Felles vekt")
+        case .bodyweight: ATHLTHLocalization.choose(english: "Bodyweight only", norwegian: "Kun kroppsvekt")
+        case .individual: ATHLTHLocalization.choose(english: "Individual weight", norwegian: "Individuell vekt")
         }
     }
 }
@@ -221,10 +221,10 @@ struct ATHLTHCompetitionMeasureDraft: Codable, Hashable, Identifiable {
         guard libraryID != nil, acceptsFixedLoad else { return nil }
         switch effectiveLoadMode {
         case .shared:
-            return "Felles vekt: " + kilograms.formatted() + " kg" +
-                (loadBasis == .kilogramsPerHand ? " per hånd" : loadBasis == .machineStackKilograms ? " på apparatet" : "")
-        case .bodyweight: return "Kun kroppsvekt"
-        case .individual: return "Individuell vekt"
+            return ATHLTHLocalization.choose(english: "Shared weight: ", norwegian: "Felles vekt: ") + kilograms.formatted() + " kg" +
+                (loadBasis == .kilogramsPerHand ? ATHLTHLocalization.choose(english: " per hand", norwegian: " per hånd") : loadBasis == .machineStackKilograms ? ATHLTHLocalization.choose(english: " on the machine", norwegian: " på apparatet") : "")
+        case .bodyweight: return ATHLTHLocalization.choose(english: "Bodyweight only", norwegian: "Kun kroppsvekt")
+        case .individual: return ATHLTHLocalization.choose(english: "Individual weight", norwegian: "Individuell vekt")
         }
     }
 
@@ -245,19 +245,19 @@ struct ATHLTHCompetitionMeasureDraft: Codable, Hashable, Identifiable {
         switch manualMetric {
         case "kilograms": "kg"
         case "volume": "kg × reps"
-        case "ratio": "× kroppsvekt"
-        case "time", "fastest_time": "sek"
-        default: "repetisjoner"
+        case "ratio": ATHLTHLocalization.choose(english: "× bodyweight", norwegian: "× kroppsvekt")
+        case "time", "fastest_time": ATHLTHLocalization.choose(english: "sec", norwegian: "sek")
+        default: ATHLTHLocalization.choose(english: "repetitions", norwegian: "repetisjoner")
         }
     }
 
     var manualRuleSummary: String {
         var details = [measure.title]
         if measure.needsReps { details.append("\(repetitions) reps") }
-        if measure.needsDuration { details.append("\(durationSeconds) sek") }
+        if measure.needsDuration { details.append(ATHLTHLocalization.choose(english: "\(durationSeconds) sec", norwegian: "\(durationSeconds) sek")) }
         if let loadDescription { details.append(loadDescription) }
-        details.append("\(attempts) forsøk")
-        details.append("\(pointsWeight)× poeng")
+        details.append(ATHLTHLocalization.choose(english: "\(attempts) attempts", norwegian: "\(attempts) forsøk"))
+        details.append(ATHLTHLocalization.choose(english: "\(pointsWeight)× points", norwegian: "\(pointsWeight)× poeng"))
         return details.joined(separator: " · ")
     }
 
@@ -462,7 +462,7 @@ struct ATHLTHCompetitionWarmupPlan: Codable, Hashable {
     }
 
     var title: String {
-        (activity == .walking ? "Gå" : "Løping") + " · " + String(durationMinutes) + " min"
+        (activity == .walking ? ATHLTHLocalization.choose(english: "Walk", norwegian: "Gå") : ATHLTHLocalization.choose(english: "Run", norwegian: "Løping")) + " · " + String(durationMinutes) + " min"
     }
 
     static func personalKey(owner: UUID, competition: UUID) -> String {
@@ -538,12 +538,12 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
 
         var unit: String {
             switch self {
-            case .distance, .time, .fastestTime: "sek"
+            case .distance, .time, .fastestTime: ATHLTHLocalization.choose(english: "sec", norwegian: "sek")
             case .duration: "m"
-            case .repetitions: "repetisjoner"
+            case .repetitions: ATHLTHLocalization.choose(english: "repetitions", norwegian: "repetisjoner")
             case .kilograms: "kg"
             case .volume: "kg × reps"
-            case .ratio: "× kroppsvekt"
+            case .ratio: ATHLTHLocalization.choose(english: "× bodyweight", norwegian: "× kroppsvekt")
             }
         }
 
@@ -554,12 +554,12 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
 
         var inputTitle: String {
             switch self {
-            case .distance, .time, .fastestTime: "Resultat i sekunder"
-            case .duration: "Resultat i meter"
-            case .repetitions: "Antall repetisjoner"
-            case .kilograms: "Resultat i kg"
-            case .volume: "Treningsvolum (kg × repetisjoner)"
-            case .ratio: "Relativ styrke (× kroppsvekt)"
+            case .distance, .time, .fastestTime: ATHLTHLocalization.choose(english: "Result in seconds", norwegian: "Resultat i sekunder")
+            case .duration: ATHLTHLocalization.choose(english: "Result in meters", norwegian: "Resultat i meter")
+            case .repetitions: ATHLTHLocalization.choose(english: "Number of repetitions", norwegian: "Antall repetisjoner")
+            case .kilograms: ATHLTHLocalization.choose(english: "Result in kg", norwegian: "Resultat i kg")
+            case .volume: ATHLTHLocalization.choose(english: "Training volume (kg × repetitions)", norwegian: "Treningsvolum (kg × repetisjoner)")
+            case .ratio: ATHLTHLocalization.choose(english: "Relative strength (× bodyweight)", norwegian: "Relativ styrke (× kroppsvekt)")
             }
         }
 
@@ -601,7 +601,7 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
     var handicapPercentages: [String: Int]? = nil
     var effectiveScoringMode: ATHLTHCompetitionScoringMode { scoringMode ?? .ranking }
     var scoringSummary: String {
-        effectiveScoringMode.title + " · " + String(pointsPerExercise ?? 1) + " grunnpoeng"
+        effectiveScoringMode.title + " · " + String(pointsPerExercise ?? 1) + ATHLTHLocalization.choose(english: " base points", norwegian: " grunnpoeng")
     }
     static func key(_ id: UUID) -> String { id.uuidString.lowercased() }
     func handicap(for id: UUID) -> Int { handicapPercentages?[Self.key(id)] ?? 0 }

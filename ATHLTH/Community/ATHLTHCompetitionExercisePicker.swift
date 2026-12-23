@@ -23,7 +23,7 @@ struct ATHLTHCompetitionExercisePicker: View {
     @State private var registering: UUID?
     @State private var registrationTask: Task<Void, Never>?
     @State private var registrationFailed = false
-    @State private var registrationMessage = "Kunne ikke bekrefte øvelsen."
+    @State private var registrationMessage = ATHLTHLocalization.choose(english: "Could not confirm the exercise.", norwegian: "Kunne ikke bekrefte øvelsen.")
     @State private var inspectedItem: ATHLTHTournamentExerciseSearchResult?
     @State private var showingExerciseDetails = false
 
@@ -112,7 +112,7 @@ struct ATHLTHCompetitionExercisePicker: View {
                         }
                     }
                     if browseLocalCatalog {
-                        Text("\(displayed.count) øvelser")
+                        Text(ATHLTHLocalization.choose(english: "\(displayed.count) exercises", norwegian: "\(displayed.count) øvelser"))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     if loading && displayed.isEmpty {
@@ -124,9 +124,9 @@ struct ATHLTHCompetitionExercisePicker: View {
                         }
                     } else if displayed.isEmpty {
                         Text(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            ? "Ingen konkurransegodkjente øvelser er tilgjengelige."
+                            ? ATHLTHLocalization.choose(english: "No competition-approved exercises are available.", norwegian: "Ingen konkurransegodkjente øvelser er tilgjengelige.")
                             : (!browseLocalCatalog && query.count == 1
-                                ? "Skriv minst to tegn." : "Ingen treff. Prøv et annet søk."))
+                                ? ATHLTHLocalization.choose(english: "Type at least two characters.", norwegian: "Skriv minst to tegn.") : ATHLTHLocalization.choose(english: "No results. Try another search.", norwegian: "Ingen treff. Prøv et annet søk.")))
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -160,8 +160,8 @@ struct ATHLTHCompetitionExercisePicker: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .searchable(text: $query, prompt: "Søk etter øvelse eller treningsøkt")
-            .navigationTitle(templatesOnly == true ? "Forhåndsdefinerte" : templatesOnly == false ? "Bibliotekøvelser" : "Legg til")
+            .searchable(text: $query, prompt: ATHLTHLocalization.choose(english: "Search for an exercise or workout", norwegian: "Søk etter øvelse eller treningsøkt"))
+            .navigationTitle(templatesOnly == true ? ATHLTHLocalization.choose(english: "Presets", norwegian: "Forhåndsdefinerte") : templatesOnly == false ? ATHLTHLocalization.choose(english: "Library exercises", norwegian: "Bibliotekøvelser") : ATHLTHLocalization.choose(english: "Add", norwegian: "Legg til"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -198,7 +198,7 @@ struct ATHLTHCompetitionExercisePicker: View {
                    let entry = library.entry(withID: item.id) {
                     ExerciseDetailView(
                         entry: entry,
-                        selectionTitle: isSelected(item) ? "Allerede valgt" : "Velg øvelse",
+                        selectionTitle: isSelected(item) ? ATHLTHLocalization.choose(english: "Already selected", norwegian: "Allerede valgt") : ATHLTHLocalization.choose(english: "Choose exercise", norwegian: "Velg øvelse"),
                         onSelect: { _ in select(item) },
                         selectionDisabled: !canSelect(item)
                     )
@@ -206,7 +206,7 @@ struct ATHLTHCompetitionExercisePicker: View {
             }
         }
         .onDisappear { registrationTask?.cancel() }
-        .alert("Kunne ikke legge til øvelsen", isPresented: $registrationFailed) {
+        .alert(ATHLTHLocalization.choose(english: "Could not add the exercise", norwegian: "Kunne ikke legge til øvelsen"), isPresented: $registrationFailed) {
                 Button("OK", role: .cancel) { }
             } message: {
                 Text(registrationMessage)
@@ -303,7 +303,7 @@ struct ATHLTHCompetitionExercisePicker: View {
                             .lineLimit(2)
                         Text(item.isActivityTemplate ? item.resultDescription :
                             browseStrengthCatalog && item.metric == "time"
-                                ? (canDraftHold(item) ? "Lengst holdetid" : "Tidsbasert · resultatmåling ikke tilgjengelig ennå")
+                                ? (canDraftHold(item) ? ATHLTHLocalization.choose(english: "Longest hold", norwegian: "Lengst holdetid") : ATHLTHLocalization.choose(english: "Time-based · result measurement not available yet", norwegian: "Tidsbasert · resultatmåling ikke tilgjengelig ennå"))
                                 : isLibraryCardio(item) ? item.name : item.activity.title)
                             .font(.caption)
                             .foregroundStyle(ATHLTHArenaV3Style.secondary)
@@ -315,7 +315,7 @@ struct ATHLTHCompetitionExercisePicker: View {
             }
             .buttonStyle(.plain)
             .disabled(entry == nil && !canSelect(item))
-            .accessibilityHint(entry != nil ? "Åpne øvelsesdetaljer" : "Velg øvelse")
+            .accessibilityHint(entry != nil ? ATHLTHLocalization.choose(english: "Open exercise details", norwegian: "Åpne øvelsesdetaljer") : ATHLTHLocalization.choose(english: "Choose exercise", norwegian: "Velg øvelse"))
 
             Button {
                 select(item)
@@ -335,7 +335,7 @@ struct ATHLTHCompetitionExercisePicker: View {
             }
             .buttonStyle(.plain)
             .disabled(!canSelect(item))
-            .accessibilityLabel(isSelected(item) ? "Allerede valgt" : "Velg " + displayName(item))
+            .accessibilityLabel(isSelected(item) ? ATHLTHLocalization.choose(english: "Already selected", norwegian: "Allerede valgt") : ATHLTHLocalization.choose(english: "Choose ", norwegian: "Velg ") + displayName(item))
         }
     }
 }

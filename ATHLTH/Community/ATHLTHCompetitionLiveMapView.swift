@@ -82,7 +82,7 @@ struct ATHLTHCompetitionLiveMapView: View {
                                 Image(systemName: "arrow.triangle.2.circlepath")
                                 Text(phone.active?
                                      .competitionCapture?.lapSummary ??
-                                     "0/\(tournament.raceRules.lapCount) runder")
+                                     ATHLTHLocalization.choose(english: "0/\(tournament.raceRules.lapCount) laps", norwegian: "0/\(tournament.raceRules.lapCount) runder"))
                                     .font(.headline.monospacedDigit())
                             }
                             .foregroundStyle(ATHLTHArenaV3Style.gold)
@@ -118,7 +118,7 @@ struct ATHLTHCompetitionLiveMapView: View {
                                     Map(initialPosition: .automatic) {
                                         ForEach(visible) { person in
                                             Marker(
-                                                names[person.userID] ?? "Utøver",
+                                                names[person.userID] ?? ATHLTHLocalization.choose(english: "Athlete", norwegian: "Utøver"),
                                                 coordinate: CLLocationCoordinate2D(
                                                     latitude: person.latitude,
                                                     longitude: person.longitude
@@ -170,7 +170,7 @@ struct ATHLTHCompetitionLiveMapView: View {
     @MainActor
     private func attachExistingWorkout() {
         guard eligibleToAttach, let start = raceStart else {
-            errorMessage = "Start en utendørs ATHLTH-økt etter startsignalet."
+            errorMessage = ATHLTHLocalization.choose(english: "Start an outdoor ATHLTH workout after the start signal.", norwegian: "Start en utendørs ATHLTH-økt etter startsignalet.")
             return
         }
         if phone.attachCompetition(
@@ -181,7 +181,7 @@ struct ATHLTHCompetitionLiveMapView: View {
             boundWorkoutID = phone.active?.id
             errorMessage = nil
         } else {
-            errorMessage = "Kunne ikke koble denne økten til konkurransen."
+            errorMessage = ATHLTHLocalization.choose(english: "Could not link this workout to the competition.", norwegian: "Kunne ikke koble denne økten til konkurransen.")
         }
     }
 
@@ -198,7 +198,7 @@ struct ATHLTHCompetitionLiveMapView: View {
                   ATHLTHCompetitionLiveWindowPolicy.freshPosition(
                     timestamp: point.timestamp, latitude: point.latitude,
                     longitude: point.longitude, accuracy: point.accuracy, maxAge: 20) else {
-                errorMessage = "GPS-signalet må være ferskt og nøyaktig for å dele posisjon."
+                errorMessage = ATHLTHLocalization.choose(english: "The GPS signal must be recent and accurate to share your location.", norwegian: "GPS-signalet må være ferskt og nøyaktig for å dele posisjon.")
                 break
             }
             do {
@@ -210,7 +210,7 @@ struct ATHLTHCompetitionLiveMapView: View {
                 positions = updated
                 errorMessage = nil
             } catch {
-                errorMessage = "Deling av liveposisjon er midlertidig utilgjengelig."
+                errorMessage = ATHLTHLocalization.choose(english: "Live location sharing is temporarily unavailable.", norwegian: "Deling av liveposisjon er midlertidig utilgjengelig.")
                 break
             }
             try? await Task.sleep(for: .seconds(8))
