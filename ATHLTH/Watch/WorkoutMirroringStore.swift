@@ -121,37 +121,6 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
         }
     }
 
-    var mirroredIPhoneCoachAvailable: Bool {
-        iPhoneAudioCoachAttached &&
-        iPhoneAudioCoach.isEnabled &&
-        (snapshot?.kind == .running || snapshot?.kind == .walking ||
-         snapshot?.kind == .strength)
-    }
-
-    var isIPhoneCoachVoiceOwner: Bool {
-        // A mirrored UI may stay visible during pause, finish or AI dialog;
-        // none of these grants an unrestricted new speech lease.
-        guard !aiConversationActive,
-              mirroredIPhoneCoachAvailable,
-              mayUseIPhoneAudioOutput,
-              snapshot?.watchOwnedAudioCoach != true,
-              let state = snapshot?.state,
-              state == .running || state == .paused
-        else { return false }
-        return snapshot?.supportsAudioCoachVoiceLease != true ||
-            hasAcknowledgedVoiceLease
-    }
-
-    var canReplayMirroredCoachMessage: Bool {
-        isIPhoneCoachVoiceOwner &&
-        iPhoneAudioCoach.canReplayLastCoachMessage
-    }
-
-    func replayMirroredCoachMessage() {
-        guard canReplayMirroredCoachMessage else { return }
-        iPhoneAudioCoach.replayLastCoachMessage()
-    }
-
     private let healthStore = HKHealthStore()
     private var waitingForFirstSample = false
     private var mirroredSession: HKWorkoutSession?
@@ -617,21 +586,6 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
 
         dispatchMirroredCommand(data, using: mirroredSession)
 
-        return true
-    }
-
-    @discardableResult
-    func sendTreadmillTargetPaceSecondsPerKilometer(_ seconds: Double) -> Bool {
-        guard let mirroredSession, let startedAt = snapshot?.startedAt,
-              snapshot?.kind == .running,
-              seconds.isFinite, (120...1200).contains(seconds),
-              let data = try? JSONEncoder().encode(WatchWorkoutMirrorCommand(
-                  command: .setTreadmillTargetPace,
-                  treadmillTargetPaceSecondsPerKilometer: seconds,
-                  workoutStartedAt: startedAt,
-                  universalWorkoutID: snapshot?.universalWorkoutID
-              )) else { return false }
-        dispatchMirroredCommand(data, using: mirroredSession)
         return true
     }
 

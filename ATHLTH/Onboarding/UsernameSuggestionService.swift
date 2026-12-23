@@ -92,44 +92,6 @@ struct SupabaseUsernameAvailabilityService: UsernameAvailabilityProviding {
     }
 }
 
-actor MockUsernameAvailabilityService: UsernameAvailabilityProviding {
-    private var claimed: Set<String> = [
-        "admin",
-        "support",
-        "athlth",
-        "official",
-        "training"
-    ]
-
-    func isAvailable(_ username: String) async -> Bool {
-        guard UsernameGenerator.isValid(username) else { return false }
-        return !claimed.contains(username.lowercased())
-    }
-
-    func suggestions(for nameSeed: String) async -> [String] {
-        let base = UsernameGenerator.normalizedBase(from: nameSeed)
-        var result: [String] = []
-
-        for candidate in UsernameGenerator.candidatePool(for: base) {
-            guard result.count < 3 else { break }
-            guard await isAvailable(candidate) else { continue }
-            if !result.contains(candidate) {
-                result.append(candidate)
-            }
-        }
-
-        return result
-    }
-
-    func claim(_ username: String) async throws {
-        let normalized = username.lowercased()
-        guard await isAvailable(normalized) else {
-            throw UsernameClaimError.unavailable
-        }
-        claimed.insert(normalized)
-    }
-}
-
 enum UsernameClaimError: LocalizedError {
     case unavailable
 

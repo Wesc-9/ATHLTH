@@ -1796,46 +1796,6 @@ struct ATHLTHWorkoutLiveActivity: Widget {
         .accessibilityElement(children: .contain)
     }
 
-    @ViewBuilder
-    private func lockScreenContent(
-        _ context: Context
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label(
-                    context.state.strengthExerciseName != nil
-                        ? (context.state.workoutDisplayTitle ??
-                            context.attributes.workoutTitle)
-                        : focusTitle(context),
-                    systemImage: focusIcon(context)
-                )
-                .font(.headline)
-
-                Spacer()
-
-                Text(workoutPhaseLabel(context.state.phase))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(focusTint(context))
-            }
-
-            mainWorkoutHeadline(context)
-            if focus(context) != .workout {
-                TimelineView(.periodic(from: .now, by: 15)) { tick in
-                    if ATHLTHLiveActivityDisplayPolicy.isRecent(
-                        updatedAt: context.state.updatedAt,
-                        now: tick.date
-                    ) {
-                        expandedBottom(context)
-                    } else {
-                        delayedUpdateLabel
-                    }
-                }
-            } else {
-                supportingMetrics(context)
-            }
-        }
-    }
-
     private func hasCardioEndGoal(_ context: Context) -> Bool {
         ATHLTHLiveActivityDisplayPolicy.hasCardioEndGoal(remainingSeconds: context.state.runningStepRemainingSeconds, remainingMeters: context.state.runningStepRemainingMeters)
     }
@@ -2657,20 +2617,6 @@ struct ATHLTHWorkoutLiveActivity: Widget {
         }
     }
 
-    private func workoutPhaseLabel(_ phase: String) -> String {
-        let norwegian = ATHLTHSurfaceLanguage.isNorwegian
-
-        switch phase {
-        case "running": return norwegian ? "Pågår" : "Active"
-        case "paused": return norwegian ? "Pauset" : "Paused"
-        case "preparing": return norwegian ? "Klargjør" : "Preparing"
-        case "ending": return norwegian ? "Avslutter" : "Finishing"
-        case "completed": return norwegian ? "Fullført" : "Completed"
-        case "failed": return norwegian ? "Feil" : "Error"
-        default: return phase.capitalized
-        }
-    }
-
     private func focus(
         _ context: Context
     ) -> ATHLTHLiveWorkoutFocus {
@@ -2731,27 +2677,6 @@ struct ATHLTHWorkoutLiveActivity: Widget {
         }
     }
 
-    private func focusIcon(
-        _ context: Context
-    ) -> String {
-        switch focus(context) {
-        case .routeGuardian:
-            return isOffRoute(context)
-                ? "exclamationmark.triangle.fill"
-                : "location.fill"
-        case .zoneLock:
-            return "heart.fill"
-        case .ghostGap:
-            return "figure.run"
-        case .liveChallenge:
-            return "trophy.fill"
-        case .liveShare:
-            return "dot.radiowaves.left.and.right"
-        case .workout:
-            return context.attributes.systemImage
-        }
-    }
-
     private func focusTint(
         _ context: Context
     ) -> Color {
@@ -2801,40 +2726,6 @@ struct ATHLTHWorkoutLiveActivity: Widget {
             return distance(context.state.distanceMeters)
         case .elapsed:
             return duration(context.state.elapsedTime)
-        }
-    }
-
-    private func legacyPriorityValue(
-        _ context: Context
-    ) -> String {
-        switch focus(context) {
-        case .routeGuardian:
-            return isOffRoute(context)
-                ? routeDeviationText(context)
-                : routeRemainingText(context)
-        case .zoneLock:
-            return context.state.heartRate > 0
-                ? "\(Int(context.state.heartRate.rounded()))"
-                : "Z"
-        case .ghostGap:
-            return context.state.ghostTimeDeltaSeconds
-                .map(ghostTimeText) ?? "GHOST"
-        case .liveChallenge:
-            if let target =
-                context.state.liveContext
-                    .challenge?.targetDistanceMeters,
-               target > 0 {
-                return String(
-                    format: "%.1f/%.1f",
-                    context.state.distanceMeters / 1_000,
-                    target / 1_000
-                )
-            }
-            return "LIVE"
-        case .liveShare:
-            return "LIVE · \(max(context.state.liveContext.liveShare?.viewerCount ?? 0, 0))"
-        case .workout:
-            return compactValue(context)
         }
     }
 

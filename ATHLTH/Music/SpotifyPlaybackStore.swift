@@ -964,14 +964,6 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
         })
     }
 
-    func stopPreviewPlaybackState() {
-        activePlaylist = nil
-        isPlaying = false
-        watchTrackTitle = nil
-        watchArtistName = nil
-        lastStartedAt = nil
-    }
-
     /// iPhone controls prefer Spotify App Remote, which talks to the actual
     /// Spotify app already playing on this iPhone. The Web API is only a
     /// fallback, as its player endpoints can reject otherwise valid sessions.

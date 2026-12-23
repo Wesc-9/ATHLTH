@@ -161,42 +161,6 @@ struct WatchRunIntervalFocusPage: View {
         return min(max((done + this * min(max(current, 0), 1)) / total, 0), 1)
     }
 
-    private func heartRateCard(targetZone: Int?) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Label(ATHLTHLocalization.choose(
-                english: "PULSE", norwegian: "PULS"
-            ), systemImage: "heart.fill")
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(WatchTheme.liveHeart)
-            Text(workout.hasFreshHeartRate && workout.heartRate > 0
-                 ? "\(Int(workout.heartRate.rounded()))" : "—")
-                .font(.system(size: 26, weight: .bold, design: .rounded))
-                .monospacedDigit()
-            if let zone = targetZone, (1...5).contains(zone) {
-                Text(ATHLTHLocalization.choose(
-                    english: "TARGET ZONE", norwegian: "MÅLSONE"
-                ) + " \(zone)")
-                    .font(.system(size: 8, weight: .semibold))
-                    .foregroundStyle(WatchTheme.textSecondary)
-                HStack(spacing: 3) {
-                    ForEach(1...5, id: \.self) { number in
-                        Capsule()
-                            .fill(number == zone
-                                  ? WatchTheme.liveHeart : WatchTheme.border)
-                            .frame(height: 5)
-                    }
-                }
-            } else {
-                Text("bpm")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(WatchTheme.textSecondary)
-            }
-        }
-        .padding(9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .watchSurface(radius: 14)
-    }
-
     private func accessibleRemaining(
         _ readout: ATHLTHRunIntervalReadout
     ) -> String {

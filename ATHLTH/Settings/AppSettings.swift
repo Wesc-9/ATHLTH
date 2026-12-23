@@ -116,10 +116,6 @@ enum MeasurementPreference: String, CaseIterable, Identifiable, Codable {
             ATHLTHLocalization.choose(english: "km/h", norwegian: "km/t")
     }
     var runningPaceUnit: String { self == .metric ? "min/km" : "min/mi" }
-    var weightUnit: String { self == .metric ? "kg" : "lb" }
-    var heightUnit: String { self == .metric ? "cm" : "ft/in" }
-    var temperatureUnit: String { self == .metric ? "°C" : "°F" }
-
     func distance(fromKilometers kilometers: Double) -> String {
         if self == .metric {
             return String(format: "%.1f km", kilometers)
@@ -226,13 +222,6 @@ enum TrainingDeviceProvider: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    var usesAppleWatchConnectivity: Bool {
-        self == .appleWatch
-    }
-
-    var supportsLiveWatchLaunch: Bool {
-        self == .appleWatch
-    }
 }
 
 enum ATHLTHQuickRunCountdownPreference: Int, CaseIterable, Identifiable {
@@ -2027,67 +2016,6 @@ final class AppSettingsStore: ObservableObject {
         if guidanceQuietPeriodSeconds != Int(draft.guidanceQuietPeriodSeconds) { guidanceQuietPeriodSeconds = Int(draft.guidanceQuietPeriodSeconds) }
     }
 
-    /// A profile captures a reusable full set of coach preferences. It does not
-    /// overwrite the older saved announcement lists.
-    func saveAudioCoachProfile(named rawName: String) {
-        let name = String(rawName.trimmingCharacters(
-            in: .whitespacesAndNewlines
-        ).prefix(60))
-        guard !name.isEmpty, audioCoachProfiles.count < 30 else { return }
-        let profile = ATHLTHAudioCoachProfile(
-            name: name, configuration: audioCoachConfiguration(enabled: true)
-        )
-        audioCoachProfiles.append(profile)
-        activeAudioCoachProfileID = profile.id
-    }
-
-    func applyAudioCoachProfile(_ profile: ATHLTHAudioCoachProfile) {
-        let config = profile.configuration
-        audioCoachCustomRules = config.customRules ?? []
-        audioCoachGroups = config.coachGroups ?? []
-        audioCoachSmartSettings = config.smartPrompts ?? ATHLTHAudioCoachSmartSettings()
-        audioCoachDistanceTriggerEnabled = config.distanceIntervalMeters != nil
-        if let distance = config.distanceIntervalMeters {
-            audioCoachDistanceIntervalKilometers = distance / 1_000
-        }
-        audioCoachTimeTriggerEnabled = config.timeIntervalSeconds != nil
-        if let seconds = config.timeIntervalSeconds {
-            audioCoachTimeIntervalSeconds = Int(seconds)
-            audioCoachTimeIntervalMinutes = max(1, Int((seconds / 60).rounded()))
-        }
-        audioCoachAnnounceDistance = config.announceDistance
-        audioCoachAnnounceElapsedTime = config.announceElapsedTime
-        audioCoachAnnounceAveragePace = config.announceAveragePace
-        audioCoachAnnounceClockTime = config.announceClockTime
-        audioCoachAnnounceHeartRate = config.announceHeartRate
-        audioCoachAnnounceRemainingRouteDistance =
-            config.announceRemainingRouteDistance
-        audioCoachAnnounceEstimatedRemainingRouteTime =
-            config.announceEstimatedRemainingRouteTime
-        audioCoachAnnounceCurrentWorkoutStep =
-            config.announceCurrentWorkoutStep
-        audioCoachAnnounceRemainingStepTime =
-            config.announceRemainingStepTime
-        audioCoachAnnounceRemainingStepDistance =
-            config.announceRemainingStepDistance
-        audioCoachDuckOtherAudio = config.shouldDuckOtherAudio
-        audioCoachMuteOtherAudio = config.shouldMuteOtherAudio
-        guidanceQuietPeriodSeconds = Int(config.resolvedGuidanceQuietPeriodSeconds)
-        audioCoachLanguage = config.language
-        audioCoachVoiceIdentifier = config.voiceIdentifier
-        audioCoachSpeechRate = Double(config.resolvedSpeechRate)
-        audioCoachSpeechVolume = Double(config.resolvedSpeechVolume)
-        audioCoachSpeechStyle = config.speechStyle ?? .balanced
-        if let preference = config.outputPreference {
-            audioCoachOutputPreference = preference
-        }
-        audioCoachAnnounceWorkoutStart = config.shouldAnnounceWorkoutStart
-        audioCoachAnnouncePauseResume = config.shouldAnnouncePauseResume
-        audioCoachAnnounceWorkoutComplete = config.shouldAnnounceWorkoutComplete
-        audioCoachEnabledByDefault = true
-        activeAudioCoachProfileID = profile.id
-    }
-
     /// Append the current signed-in athlete's voice plan to any approved
     /// Audio Coach configuration, including saved workout templates that
     /// predate the feature. Never enable Audio Coach just for fuel.
@@ -2186,19 +2114,6 @@ final class AppSettingsStore: ObservableObject {
             liveConnectionAlerts:
                 ghostRaceLiveConnectionAlerts
         )
-    }
-
-    var shouldShowProfileSetupPrompt: Bool {
-        !profileSetupPromptDismissed && !profileSetupCompleted
-    }
-
-    func dismissProfileSetupPrompt() {
-        profileSetupPromptDismissed = true
-    }
-
-    func markProfileSetupCompleted() {
-        profileSetupCompleted = true
-        profileSetupPromptDismissed = true
     }
 
     func connectionState(for integration: IntegrationKind) -> Bool {

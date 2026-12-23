@@ -119,18 +119,6 @@ final class ATHLTHDownloadedRouteStore: ObservableObject {
         }
     }
 
-    static func storedRoute(routeID: UUID, userID: UUID) -> TrainingRoute? {
-        guard let folder = try? directory(userID) else { return nil }
-        let url = folder.appendingPathComponent(
-            routeID.uuidString, isDirectory: true
-        ).appendingPathComponent("route.json")
-        guard let data = try? Data(contentsOf: url),
-              let route = try? JSONDecoder().decode(TrainingRoute.self, from: data),
-              route.ownerID != UUID(uuidString: "00000000-0000-0000-0000-000000000000")
-        else { return nil }
-        return route
-    }
-
     static func snapshot(routeID: UUID, userID: UUID) -> UIImage? {
         guard let folder = try? directory(userID) else { return nil }
         let path = folder.appendingPathComponent(
@@ -206,13 +194,6 @@ enum ATHLTHRouteGPXExport {
         return Data(lines.joined(separator: "\n").utf8)
     }
 
-    static func temporaryFile(_ route: TrainingRoute) throws -> URL {
-        let file = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ATHLTH-\(route.id.uuidString).gpx")
-        try document(route).write(to: file, options: .atomic)
-        return file
-    }
-
     enum GPXError: LocalizedError {
         case insufficientCoordinates
         var errorDescription: String? {
@@ -224,16 +205,3 @@ enum ATHLTHRouteGPXExport {
     }
 }
 
-struct ATHLTHRouteShareFile: Identifiable {
-    let id = UUID()
-    let url: URL
-}
-
-struct ATHLTHRouteShareSheet: UIViewControllerRepresentable {
-    let url: URL
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [url], applicationActivities: nil)
-    }
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
-}

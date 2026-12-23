@@ -180,17 +180,6 @@ final class RunningWorkoutLibraryStore: ObservableObject {
     /// instead of duplicating workouts in a separate discovery catalog.
     static let featuredIntervalNumbers: [Int] = [51, 52, 53, 26, 5, 54]
 
-    var featuredIntervals: [RunningWorkoutTemplate] {
-        let byID = Dictionary(
-            uniqueKeysWithValues: Self.builtInTemplates.map { ($0.id, $0) }
-        )
-        return Self.featuredIntervalNumbers.compactMap { number in
-            UUID(uuidString: String(
-                format: "A1000000-0000-0000-0000-%012d", number
-            )).flatMap { byID[$0] }
-        }
-    }
-
     /// Returns false when the athlete attempts to save an unchanged copy or
     /// reuse the source title. Callers may display the validation explanation.
     @discardableResult

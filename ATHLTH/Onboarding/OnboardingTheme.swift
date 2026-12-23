@@ -6,8 +6,6 @@ enum OnboardingTheme {
 
     static var green: Color { ATHLTHTheme.accent }
     static var deepGreen: Color { ATHLTHTheme.accentDeep }
-    static var warmHighlight: Color { accent }
-
     static let canvasTop = Color.white
     static var canvasBottom: Color { ATHLTHPlanDesign.canvas }
     static var primaryText: Color { ATHLTHPlanDesign.ink }
@@ -85,16 +83,4 @@ struct OnboardingPrimaryButtonStyle: ButtonStyle {
 }
 
 extension View {
-    func onboardingSurface(cornerRadius: CGFloat = 22) -> some View {
-        self
-            .background(
-                OnboardingTheme.card,
-                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(OnboardingTheme.border, lineWidth: 1)
-            }
-            .shadow(color: Color.black.opacity(0.055), radius: 18, x: 0, y: 9)
-    }
 }

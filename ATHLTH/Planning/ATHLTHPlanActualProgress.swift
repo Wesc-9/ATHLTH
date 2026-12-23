@@ -39,8 +39,6 @@ enum ATHLTHPlanActualProgress {
 
         var completedRunning: Int { running.completed }
         var completedStrength: Int { strength.completed }
-        var completedOther: Int { other.completed }
-
         var remaining: Int {
             max(planned - completed - skipped, 0)
         }

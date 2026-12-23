@@ -362,22 +362,6 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     private var ghostRaceConfiguration:
         WatchGhostRaceTransfer?
 
-    /// Signed percentage along the course, not travelled workout kilometres.
-    /// Positive means runner ahead of the fixed Replay/Target Ghost.
-    var ghostRouteGapPercent: Double? {
-        guard let ghost = ghostRaceConfiguration,
-              let distanceDelta = ghostDistanceDeltaMeters else { return nil }
-        return ATHLTHGhostCourseProgressPolicy.ghostLeadPercent(
-            runnerCourseMeters: max(distanceDelta, 0),
-            ghostCourseMeters: max(-distanceDelta, 0),
-            routeLengthMeters: ghost.routeDistanceMeters
-        ).map { -$0 }
-    }
-
-    var ghostIsOffPlannedRoute: Bool {
-        ghostRaceConfiguration != nil && ghostOffRoute
-    }
-
     /// Fixed Replay/Target Ghost has route geometry on the Watch. Cloud-based
     /// Live Ghost uses a separate telemetry stream and must not show a
     /// fabricated second map marker at an unavailable location.
@@ -2999,21 +2983,6 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         persistWorkoutRecoveryState()
     }
 
-    func resetTimedStrengthSet() {
-        guard var snapshot = strengthSession,
-              snapshot.inputMode != .iPhone,
-              snapshot.timedSetCountdown != nil else { return }
-        let now = Date()
-        snapshot.timedSetCountdown = nil
-
-        guard sendTimedStrengthCommand(.resetTimedSet, snapshot: snapshot, at: now)
-        else { return }
-        snapshot.updatedAt = now
-        publish { self.strengthSession = snapshot }
-        refreshStrengthTimedGoalHaptic()
-        persistWorkoutRecoveryState()
-    }
-
     private func sendTimedStrengthCommand(
         _ kind: WatchStrengthCommandKind,
         snapshot: WatchStrengthSessionSnapshot,
@@ -3791,15 +3760,6 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         // journal is also embedded in WatchWorkoutResult at finish.
         persistWorkoutRecoveryState()
         return true
-    }
-
-    nonisolated private static func makeStrengthCommandFallbackHandler(
-        payload: [String: Any]
-    ) -> (Error) -> Void {
-        { _ in
-            WCSession.default
-                .transferUserInfo(payload)
-        }
     }
 
     private func ensureStandaloneStrengthSession(
@@ -7368,17 +7328,6 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         }
 
         return parts.joined(separator: ". ")
-    }
-
-    var currentLapPaceSecondsPerKilometer: TimeInterval? {
-        guard currentLapDistanceMeters >= 50,
-              currentLapElapsedTime > 0
-        else {
-            return nil
-        }
-
-        return currentLapElapsedTime /
-            (currentLapDistanceMeters / 1_000)
     }
 
     private func cachePlannedRouteGeometry(

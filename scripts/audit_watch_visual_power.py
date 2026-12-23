@@ -16,7 +16,6 @@ AOD = ROOT / "ATHLTHWatchExtension/WatchTrainingAlwaysOnDashboard.swift"
 RUN = ROOT / "ATHLTHWatchExtension/WatchRunWorkoutExperienceView.swift"
 WATCH = ROOT / "ATHLTHWatchExtension/WatchWorkoutViews.swift"
 POLICY = ROOT / "Shared/ATHLTHAlwaysOnRefreshPolicy.swift"
-SPORT = ROOT / "ATHLTHWatchExtension/WatchOtherSportFocusPages.swift"
 INTERVAL = ROOT / "ATHLTHWatchExtension/WatchRunIntervalGhostPages.swift"
 
 
@@ -67,7 +66,6 @@ def main() -> int:
     run = RUN.read_text(encoding="utf8")
     watch = WATCH.read_text(encoding="utf8")
     policy = POLICY.read_text(encoding="utf8")
-    sport = SPORT.read_text(encoding="utf8")
     interval = INTERVAL.read_text(encoding="utf8")
 
     match = re.search(
@@ -146,10 +144,9 @@ def main() -> int:
     )
 
     check(
-        "@ScaledMetric" in sport and "@ScaledMetric" in interval
-        and ".accessibilityValue(" in sport
+        "@ScaledMetric" in interval
         and ".accessibilityValue(" in interval,
-        "Watch sport and interval pages support large type and VoiceOver",
+        "Watch interval pages support large type and VoiceOver",
         failures,
     )
 

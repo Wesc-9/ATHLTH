@@ -258,11 +258,6 @@ final class MessagingStore: ObservableObject {
         return inboxProjection(for: owner).incoming
     }
 
-    var outgoingMessageRequests: [DirectConversationRecord] {
-        guard let owner = currentUserID, preferenceAccountID == owner else { return [] }
-        return inboxProjection(for: owner).outgoing
-    }
-
     var messageRequestCount: Int {
         guard let owner = currentUserID, preferenceAccountID == owner else { return 0 }
         return inboxProjection(for: owner).requestCount
@@ -1070,32 +1065,6 @@ final class MessagingStore: ObservableObject {
         }
     }
 
-    /// Reconcile explicitly shared-only sessions on foreground/message refresh.
-    /// Do not poll every calendar entry or cancel when fresh server state is unavailable.
-    func reconcileSharedOnlyWorkouts(session: AppSessionStore, social: SocialStore) async {
-        guard !reconcilingSharedOnly, let owner = currentUserID, owner == session.profile.userID,
-              session.signedIn, social.coordinatedLobbySessionID == nil else { return }
-        reconcilingSharedOnly = true
-        defer { reconcilingSharedOnly = false }
-        let now = Date()
-        let candidates = session.standalonePlannedSessions.filter { workout in
-            guard PlannedWorkoutWithdrawalPolicy.isOrganizerWorkout(workout),
-                  workout.trainTogetherAllowsSolo == false,
-                  session.recordedTimes(for: workout.id) == nil,
-                  let partner = workout.invitedPartnerID else { return false }
-            let declined = PlannedWorkoutWithdrawalPolicy.latestDecision(in: recentMessages,
-                sourceID: workout.id, organizerID: owner, recipientID: partner) == .declined
-            return declined || (workout.scheduledStart.map { $0 <= now } ?? false)
-        }.prefix(12)
-        for candidate in candidates {
-            guard !Task.isCancelled, currentUserID == owner, session.profile.userID == owner else { return }
-            // Existing terminal withdrawal sends the notification and protects recorded starts.
-            // Leave the entry unchanged on an offline/conflicting refresh; retry later.
-            try? await withdrawPlannedWorkout(sourceID: candidate.id, session: session,
-                social: social, automaticallyIfUnconfirmed: true)
-        }
-    }
-
     /// Shared by Messages, Calendar, Train and the planned lobby.
     /// Never remove the organizer's entry until all invitations are notified.
     func withdrawPlannedWorkout(
@@ -1232,17 +1201,6 @@ final class MessagingStore: ObservableObject {
     }
 }
 
-
-enum MessagingStoreError: LocalizedError {
-    case requestDeclined
-
-    var errorDescription: String? {
-        switch self {
-        case .requestDeclined:
-            return ATHLTHLocalization.choose(english: "This message request was declined.", norwegian: "Meldingsforespørselen ble avslått.")
-        }
-    }
-}
 
 /// A pure projection of the existing recent-message window. No new reads,
 /// changes to unread semantics, or persistent copies of private messages.

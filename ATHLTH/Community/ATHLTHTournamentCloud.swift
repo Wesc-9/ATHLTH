@@ -290,37 +290,6 @@ private struct ATHLTHTournamentStandingsParams: Encodable {
     let p_group: Int?
 }
 
-private struct ATHLTHTournamentCreateParams: Encodable {
-    let p_title: String
-    let p_format: String
-    let p_club: UUID?
-    let p_season: UUID?
-    let p_group_size: Int
-    let p_qualifiers: Int
-    let p_invitees: [UUID]
-    let p_warmup_titles: [String]
-
-    enum CodingKeys: String, CodingKey {
-        case p_title, p_format, p_club, p_season
-        case p_group_size, p_qualifiers, p_invitees, p_warmup_titles
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var values = encoder.container(keyedBy: CodingKeys.self)
-        try values.encode(p_title, forKey: .p_title)
-        try values.encode(p_format, forKey: .p_format)
-        // These positional RPC args are required even when the user creates
-        // a personal competition. Explicit JSON nulls prevent PostgREST from
-        // mistaking an omitted optional parameter for a different overload.
-        try values.encode(p_club, forKey: .p_club)
-        try values.encode(p_season, forKey: .p_season)
-        try values.encode(p_group_size, forKey: .p_group_size)
-        try values.encode(p_qualifiers, forKey: .p_qualifiers)
-        try values.encode(p_invitees, forKey: .p_invitees)
-        try values.encode(p_warmup_titles, forKey: .p_warmup_titles)
-    }
-}
-
 private struct ATHLTHTournamentCompetitionPayload: Encodable {
     let startsAt: String?
     let startMode: String
@@ -528,60 +497,8 @@ private struct ATHLTHTournamentConversationPreview: Decodable {
     }
 }
 
-private struct ATHLTHTournamentSimpleCreateParams: Encodable {
-    let p_title: String
-    let p_format: String
-    let p_activity: String
-    let p_invitees: [UUID]
-    let p_starts_at: String?
-}
-
 struct ATHLTHTournamentCloudService {
     private let client = SupabaseEnvironment.client
-
-    /// Single-step Basic creation. The server chooses a real activity
-    /// template, confirms the owner's preset and keeps invite consent simple.
-    func createSimple(
-        title: String,
-        format: ATHLTHTournamentFormat,
-        activity: ATHLTHTournamentActivity,
-        invitees: [UUID],
-        startsAt: Date?
-    ) async throws -> UUID {
-        try await client.rpc(
-            "athlth_tournament_create_simple",
-            params: ATHLTHTournamentSimpleCreateParams(
-                p_title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-                p_format: format.rawValue,
-                p_activity: activity.rawValue,
-                p_invitees: invitees,
-                p_starts_at: startsAt.map {
-                    ISO8601DateFormatter().string(from: $0)
-                }
-            )
-        ).execute().value
-    }
-
-    func createSimpleSingleEvent(
-        title: String, activity: ATHLTHTournamentActivity,
-        invitees: [UUID], startsAt: Date?
-    ) async throws -> UUID {
-        guard invitees.count >= 2 else {
-            throw ATHLTHTournamentEngineError.tooFewParticipants
-        }
-        return try await client.rpc(
-            "athlth_tournament_create_simple_event",
-            params: ATHLTHTournamentSimpleCreateParams(
-                p_title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-                p_format: ATHLTHTournamentFormat.league.rawValue,
-                p_activity: activity.rawValue,
-                p_invitees: invitees,
-                p_starts_at: startsAt.map {
-                    ISO8601DateFormatter().string(from: $0)
-                }
-            )
-        ).execute().value
-    }
 
     func create(from draft: ATHLTHTournamentDraft, paceMode: String = "none", paceSeconds: Double? = nil) async throws -> UUID {
         guard paceMode == "none" || (draft.allowedActivities.contains(.running) &&

@@ -912,67 +912,6 @@ struct MessageInboxView: View {
         }
     }
 
-    private var inboxSummaryText: String {
-        let pendingWorkouts = social.workoutInvites.filter {
-            $0.participant.state == .invited
-        }.count
-        if pendingWorkouts > 0 {
-            return ATHLTHLocalization.choose(
-                english: pendingWorkouts == 1
-                    ? "1 workout invitation waiting"
-                    : "\(pendingWorkouts) workout invitations waiting",
-                norwegian: pendingWorkouts == 1
-                    ? "1 treningsinvitasjon venter"
-                    : "\(pendingWorkouts) treningsinvitasjoner venter"
-            )
-        }
-        if messaging.unreadCount > 0 {
-            return ATHLTHLocalization.choose(
-                english:
-                    messaging.unreadCount == 1
-                        ? "1 unread message"
-                        : "\(messaging.unreadCount) unread messages",
-                norwegian:
-                    messaging.unreadCount == 1
-                        ? "1 ulest melding"
-                        : "\(messaging.unreadCount) uleste meldinger"
-            )
-        }
-
-        if totalRequestCount > 0 {
-            return ATHLTHLocalization.choose(
-                english:
-                    totalRequestCount == 1
-                        ? "1 person needs your response"
-                        : "\(totalRequestCount) people need your response",
-                norwegian:
-                    totalRequestCount == 1
-                        ? "1 person venter på svar"
-                        : "\(totalRequestCount) personer venter på svar"
-            )
-        }
-
-        if personInboxItems.isEmpty {
-            return ATHLTHLocalization.choose(
-                english:
-                    "Your conversations",
-                norwegian:
-                    "Dine samtaler"
-            )
-        }
-
-        return ATHLTHLocalization.choose(
-            english:
-                personInboxItems.count == 1
-                    ? "1 conversation"
-                    : "\(personInboxItems.count) conversations",
-            norwegian:
-                personInboxItems.count == 1
-                    ? "1 samtale"
-                    : "\(personInboxItems.count) samtaler"
-        )
-    }
-
     private func headerAction(
         systemImage: String,
         accessibilityLabel: String,
@@ -1375,11 +1314,6 @@ struct MessageInboxView: View {
         return displayedPersonItems.filter { $0.needsResponse }
     }
 
-    private var regularPersonItems: [MessagePersonInboxItem] {
-        guard selectedFilter == .all else { return displayedPersonItems }
-        return displayedPersonItems.filter { !$0.needsResponse }
-    }
-
     private var requestCount: Int {
         requestPersonItems.count + groups.ownInvites.reduce(into: 0) { count, invite in
             if invite.status == "pending" { count += 1 }
@@ -1586,18 +1520,6 @@ struct MessageInboxView: View {
                 $0.userID != session.profile.userID
             }
         }
-    }
-
-    private var filteredRequestCount: Int {
-        displayedPersonItems.filter {
-            $0.needsResponse
-        }.count
-    }
-
-    private var totalRequestCount: Int {
-        personInboxItems.filter {
-            $0.needsResponse
-        }.count
     }
 
     private var personInboxItems:
@@ -1839,13 +1761,6 @@ private struct MessagePersonInboxItem: Identifiable {
         isIncomingMessageRequest ||
             !pendingWorkoutInvites.isEmpty ||
             !pendingChallenges.isEmpty
-    }
-
-    var hasGroupLikeActivity:
-        Bool {
-        !pendingWorkoutInvites.isEmpty ||
-        !pendingChallenges.isEmpty ||
-        !outgoingChallenges.isEmpty
     }
 
     var isVoiceNote: Bool {
@@ -2605,11 +2520,6 @@ private struct MessagePersonRow: View {
                 )
         )
     }
-}
-
-private enum MessageRequestDirection: Equatable {
-    case incoming
-    case outgoing
 }
 
 private struct MessageConversationItem: Identifiable {

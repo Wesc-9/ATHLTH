@@ -2239,30 +2239,6 @@ struct OnboardingFlowView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var watchSetupActionTitle: String {
-        switch watchConnection.state {
-        case .ready:
-            return ATHLTHLocalization.choose(english: "Verified", norwegian: "Verifisert")
-        case .appNotInstalled:
-            return "Install"
-        case .checking:
-            return "Checking…"
-        case .notPaired:
-            return ATHLTHLocalization.choose(english: "Not paired", norwegian: "Ikke tilkoblet")
-        case .unsupported:
-            return ATHLTHLocalization.choose(english: "Unavailable", norwegian: "Utilgjengelig")
-        }
-    }
-
-    private var watchSetupActionDisabled: Bool {
-        switch watchConnection.state {
-        case .ready, .checking, .notPaired, .unsupported:
-            return true
-        case .appNotInstalled:
-            return false
-        }
-    }
-
     private var connectionsPrivacyFooter: some View {
         HStack(alignment: .center, spacing: 11) {
             Image(systemName: "lock.shield.fill")

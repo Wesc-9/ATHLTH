@@ -112,22 +112,6 @@ enum ProfileFeaturedRecordKind:
     case mostActiveCalories
     case mostStepsInWorkout
 
-    var recordArtwork: String {
-        switch group {
-        case .running:
-            switch self {
-            case .longestRun, .longestRunningDuration, .mostRunningElevationGain:
-                return "GoalMountain"
-            case .bestWeeklyRunningDistance, .mostRunsInWeek, .bestRunningMonth:
-                return "GoalRunning"
-            default:
-                return "GoalSprint"
-            }
-        case .strength: return "StrengthPostWorkoutHero"
-        case .appleHealth: return "GoalWalking"
-        }
-    }
-
     func supportingDetail(
         healthRecords: [HealthPersonalRecord]
     ) -> String {
@@ -7556,17 +7540,6 @@ private func formatDistance(_ meters: Double?) -> String {
     }
 
     return String(format: "%.2f km", kilometers)
-}
-
-private func formatMil(_ meters: Double?) -> String {
-    guard let meters, meters >= 10_000 else {
-        return ATHLTHLocalization.choose(
-            english: "Distance verified",
-            norwegian: "Distanse verifisert"
-        )
-    }
-
-    return String(format: "%.2f mil", meters / 10_000)
 }
 
 private func formatDuration(_ duration: TimeInterval?) -> String {

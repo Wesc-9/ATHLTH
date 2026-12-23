@@ -271,26 +271,6 @@ private struct LiveGhostParticipantReadyWrite:
     }
 }
 
-private struct LiveGhostParticipantFinishWrite:
-    Encodable
-{
-    let finishedAt: Date
-    let elapsedSeconds:
-        TimeInterval
-    let updatedAt: Date
-
-    enum CodingKeys:
-        String,
-        CodingKey
-    {
-        case finishedAt =
-            "finished_at"
-        case elapsedSeconds =
-            "elapsed_seconds"
-        case updatedAt = "updated_at"
-    }
-}
-
 /// A second client-side guard complementing the immutable finish time
 /// enforced by the Live Ghost database trigger.
 enum LiveGhostFinishSubmissionRule {
@@ -673,47 +653,6 @@ final class LiveGhostRaceStore:
         } catch {
             errorMessage = error.localizedDescription
             return false
-        }
-    }
-
-    func markFinished(
-        elapsedSeconds:
-            TimeInterval
-    ) async {
-        guard let challengeID = activeChallengeID,
-              let userID = currentUserID,
-              !isSubmittingFinish,
-              LiveGhostFinishSubmissionRule.canSubmit(
-                  elapsedSeconds: elapsedSeconds,
-                  alreadyFinished: currentParticipant?.finishedAt != nil
-              ) else {
-            return
-        }
-
-        isSubmittingFinish = true
-        defer { isSubmittingFinish = false }
-
-        do {
-            let now = Date()
-            try await client
-                .from("live_ghost_race_participants")
-                .update(
-                    LiveGhostParticipantFinishWrite(
-                        finishedAt: now,
-                        elapsedSeconds: elapsedSeconds,
-                        updatedAt: now
-                    )
-                )
-                .eq("challenge_id", value: challengeID)
-                .eq("user_id", value: userID)
-                .execute()
-
-            // The server preserves the first finish and is authoritative.
-            await refresh(challengeID: challengeID)
-        } catch {
-            // An unsuccessful network call is retryable; never mark the
-            // participant finished locally before the server accepts it.
-            errorMessage = error.localizedDescription
         }
     }
 

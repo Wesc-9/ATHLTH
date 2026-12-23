@@ -280,10 +280,6 @@ final class GhostRaceStore: ObservableObject {
     private var leadChangeCount = 0
     private var leadTracker = ATHLTHGhostLeadTracker()
 
-    var isPrepared: Bool {
-        reference != nil
-    }
-
     var isLive: Bool {
         reference != nil && result == nil
     }

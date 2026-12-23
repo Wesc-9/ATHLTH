@@ -622,23 +622,6 @@ struct DirectMessageThreadView: View {
         return ""
     }
 
-    private var threadStatusIcon: String {
-        if isIncomingRequest {
-            return "envelope.badge.fill"
-        }
-
-        if isOutgoingRequest {
-            return "paperplane.fill"
-        }
-
-        if !pendingChallengesFromFriend.isEmpty ||
-            !outgoingChallengesToFriend.isEmpty {
-            return "trophy.fill"
-        }
-
-        return "message.fill"
-    }
-
     @ViewBuilder
     private func messagesView(_ conversationID: UUID) -> some View {
         let messages = messaging.messages(in: conversationID)
@@ -1047,48 +1030,6 @@ struct DirectMessageThreadView: View {
                 threadScroll.anchor = anchor
             }
         }
-    }
-
-    private var pendingChallengesFromFriend:
-        [ATHLTHChallenge] {
-        challengeStore
-            .incomingInvitations(
-                for:
-                    session.profile
-                        .userID
-            )
-            .filter {
-                $0.creatorID ==
-                    friend.userID
-            }
-            .sorted {
-                $0.createdAt >
-                    $1.createdAt
-            }
-    }
-
-    private var outgoingChallengesToFriend:
-        [ATHLTHChallenge] {
-        challengeStore.visibleChallenges
-            .filter { challenge in
-                challenge.creatorID ==
-                    session.profile.userID &&
-                challenge.status !=
-                    .completed &&
-                challenge.status !=
-                    .cancelled &&
-                challenge.participants
-                    .contains {
-                        $0.userID ==
-                            friend.userID &&
-                        $0.state ==
-                            .invited
-                    }
-            }
-            .sorted {
-                $0.createdAt >
-                    $1.createdAt
-            }
     }
 
     private var challengeLifecycleEventsWithFriend:

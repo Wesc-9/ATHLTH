@@ -195,26 +195,6 @@ struct RecoveryCoachConversationState:
     var contextSignature: String?
 }
 
-private struct RecoveryAIChatTurn: Encodable {
-    let role: String
-    let content: String
-}
-
-private struct RecoveryAIRequest: Encodable {
-    let mode: String
-    let context: RecoveryAIContext
-    let question: String?
-    let language: String
-    let history: [RecoveryAIChatTurn]?
-    let shareHealthData: Bool?
-    let healthSharingMode: String?
-    /// Consented, eight-week ATHLTH strength evidence (never on ordinary questions).
-    var coachStrengthContext: ATHLTHCoachStrengthIntelligence.Snapshot? = nil
-    /// Explicitly consented, bounded running evidence from ATHLTH records.
-    var coachRunningContext: ATHLTHCoachRunningIntelligence.Snapshot? = nil
-    var coachTrainingContext: ATHLTHCoachTrainingContext.Snapshot? = nil
-}
-
 // Separate, versioned first-use consent for automatic Insights AI.
 // Legacy HealthKit/AI settings never authorize third-party processing.
 struct RecoveryInsightAIConsentRecord: Codable, Equatable {
@@ -405,12 +385,6 @@ private struct RecoveryAICacheSignature: Codable {
     let chronicWeeklyAverageMinutes: Double?
     let muscles: [RecoveryAICacheMuscle]
     let checkIn: RecoveryAICheckIn
-}
-
-private struct RecoveryAIAnswer: Decodable {
-    let answer: String
-    let quickQuestions: [String]?
-    let proposal: RecoveryCoachProposal?
 }
 
 enum RecoveryCoachInboxPreferences {

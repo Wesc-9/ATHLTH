@@ -163,20 +163,8 @@ struct HealthProgressSnapshot: Equatable {
     let previousTrainingDuration: TimeInterval
     let previousWorkoutDistanceMeters: Double
 
-    var workoutChangePercent: Double? {
-        Self.percentChange(current: Double(workoutCount), previous: Double(previousWorkoutCount))
-    }
-
-    var totalStepsChangePercent: Double? {
-        Self.percentChange(current: totalSteps, previous: previousTotalSteps)
-    }
-
     var stepsChangePercent: Double? {
         Self.percentChange(current: averageDailySteps, previous: previousAverageDailySteps)
-    }
-
-    var sleepChangePercent: Double? {
-        Self.percentChange(current: averageSleepDuration, previous: previousAverageSleepDuration)
     }
 
     var trainingDurationChangePercent: Double? {

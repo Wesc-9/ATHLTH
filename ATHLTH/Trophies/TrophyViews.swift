@@ -1,22 +1,5 @@
 import SwiftUI
 
-struct ATHLTHTrophyPlateShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-
-        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX * 0.88, y: rect.minY + rect.height * 0.16))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + rect.height * 0.54))
-        path.addLine(to: CGPoint(x: rect.maxX * 0.72, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.maxX * 0.28, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + rect.height * 0.54))
-        path.addLine(to: CGPoint(x: rect.maxX * 0.12, y: rect.minY + rect.height * 0.16))
-        path.closeSubpath()
-
-        return path
-    }
-}
-
 /// A single consistent award renderer in profile, collection, details
 /// and unlock animations. The previous Core/Rare/Epic/Signature variants
 /// mixed shields, flat SF trophy icons and dark badges.
@@ -2225,50 +2208,6 @@ private extension TrophyCategory {
         }
     }
 
-    var trophyGradient: [Color] {
-        switch self {
-        case .signature:
-            return [
-                Color(
-                    red: 0.16,
-                    green: 0.14,
-                    blue: 0.10
-                ),
-                ATHLTHTheme
-                    .premiumGold,
-                Color(
-                    red: 0.055,
-                    green: 0.055,
-                    blue: 0.06
-                )
-            ]
-
-        case .walking,
-             .endurance,
-             .strength,
-             .consistency,
-             .goals,
-             .recovery,
-             .challenges:
-            return [
-                Color(
-                    red: 0.25,
-                    green: 0.28,
-                    blue: 0.31
-                ),
-                Color(
-                    red: 0.13,
-                    green: 0.145,
-                    blue: 0.16
-                ),
-                Color(
-                    red: 0.055,
-                    green: 0.06,
-                    blue: 0.065
-                )
-            ]
-        }
-    }
 }
 
 private extension View {

@@ -4,7 +4,6 @@ enum ATHLTHInsightsStyle {
     static var ink: Color { ATHLTHTheme.isMidnight ? ATHLTHTheme.primaryText : Color(red: 0.11, green: 0.13, blue: 0.16) }
     static var muted: Color { ATHLTHTheme.isMidnight ? ATHLTHTheme.mutedText : Color(red: 0.41, green: 0.43, blue: 0.46) }
     static var accent: Color { ATHLTHAppearance.current == .midnightNavy ? ATHLTHTheme.planGoldInk : Color(red: 0.68, green: 0.53, blue: 0.34) }
-    static var subtleAccent: Color { ATHLTHAppearance.current == .midnightNavy ? ATHLTHTheme.planGoldRule : Color(red: 0.77, green: 0.77, blue: 0.72) }
     static var track: Color { ATHLTHTheme.isMidnight ? ATHLTHTheme.planGoldRule : Color(red: 0.92, green: 0.92, blue: 0.90) }
     static var canvas: Color { ATHLTHTheme.isMidnight ? ATHLTHTheme.canvasTop : Color(red: 0.985, green: 0.984, blue: 0.977) }
 }

@@ -166,7 +166,6 @@ struct ATHLTHCompetitionCaptureContext: Codable, Equatable {
         ATHLTHLocalization.choose(english: "\(lapState.laps)/\(raceRules.lapCount) laps", norwegian: "\(lapState.laps)/\(raceRules.lapCount) runder")
     }
 
-    var isRaceArmed: Bool { Date() >= startSignalAt }
 }
 
 

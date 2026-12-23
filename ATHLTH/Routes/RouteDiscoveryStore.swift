@@ -729,21 +729,6 @@ final class RouteDiscoveryStore: ObservableObject {
         } catch { lastRepairAt = Date() }
     }
 
-    func syncOwnedPublicRoutes(
-        _ ownedRoutes: [TrainingRoute]
-    ) async {
-        do {
-            for route in ownedRoutes {
-                try await service.publish(route)
-            }
-
-            self.routes = try await service.loadDiscoverableRoutes()
-            errorMessage = nil
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
     func nearbyRoutes(
         from location: CLLocation,
         radiusKilometers: Double = 35

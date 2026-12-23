@@ -1329,16 +1329,6 @@ struct SocialWorkoutInvitePayload: Codable, Hashable {
         participationMode ?? .physical
     }
 
-    var resolvedMaxParticipants: Int {
-        min(
-            max(
-                maxParticipants ?? 2,
-                2
-            ),
-            16
-        )
-    }
-
     var createdAt: Date = Date()
 
     /// The invited athlete chooses their own capture device, gear and music.
@@ -1493,16 +1483,6 @@ struct SocialWorkoutInviteDisplay: Identifiable, Hashable {
     let creator: SocialProfileCard?
 }
 
-struct SocialWorkoutStartSelection: Hashable {
-    let title: String
-    let workoutKind: String
-    let friends: [SocialProfileCard]
-
-    var isGroupWorkout: Bool {
-        !friends.isEmpty
-    }
-}
-
 /// Small, explicitly shared heart-rate timeline. It contains no location,
 /// timestamps or health record identifiers; the private full-resolution
 /// HealthKit recording never leaves its normal storage.
@@ -1541,19 +1521,6 @@ enum ATHLTHSharedPulseSeries {
             else { return nil }
             return Sample(progress: Double(millesimal) / 1_000, bpm: Double(beats))
         }
-    }
-
-    static func encodeZoneSeconds(
-        _ samples: [ATHLTHRunningHeartRatePoint], maximumBPM: Double?
-    ) -> String? {
-        guard let maximumBPM, (100...240).contains(maximumBPM) else { return nil }
-        let zones = ATHLTHRunningHeartRateAnalysis.zoneDurations(
-            samples, maximumBPM: maximumBPM
-        )
-        guard zones.count == 5, zones.reduce(0.0, { $0 + $1.seconds }) > 0 else {
-            return nil
-        }
-        return zones.map { String(Int($0.seconds.rounded())) }.joined(separator: "|")
     }
 
     static func decodeZoneSeconds(_ raw: String?) -> [Double] {

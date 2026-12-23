@@ -248,14 +248,6 @@ enum ATHLTHLiveGhostConnectionState: Equatable {
     case delayed(seconds: Int)
     case reconnecting(seconds: Int)
 
-    var isStale: Bool {
-        switch self {
-        case .delayed, .reconnecting:
-            return true
-        case .waiting, .live:
-            return false
-        }
-    }
 }
 
 struct ATHLTHLiveGhostComparison: Equatable {
@@ -1556,16 +1548,6 @@ final class ATHLTHRealtimeSocialStore: ObservableObject {
         }
 
         return value
-    }
-
-    func liveGhostDeltaMeters(
-        ownDistanceMeters: Double
-    ) -> Double? {
-        liveGhostComparison(
-            ownDistanceMeters:
-                ownDistanceMeters,
-            ownElapsedSeconds: 0
-        )?.signedDistanceMeters
     }
 
     func startWatching(

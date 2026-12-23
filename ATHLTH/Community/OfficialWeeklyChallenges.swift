@@ -44,14 +44,6 @@ enum OfficialRunningChallengeKind: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    var targetLabel: String {
-        switch self {
-        case .distance: return "Target distance (km)"
-        case .sessions: return "Number of run / walk workouts"
-        case .minutes: return "Run / walk minutes"
-        case .streak: return "Run / walk days"
-        }
-    }
 }
 
 
@@ -86,96 +78,7 @@ struct OfficialWeeklyChallengeAppearance: Codable, Hashable {
 
     static let defaultStyle = Self()
 
-    var resolvedShadowOpacity: Double {
-        min(max(shadowOpacity, 0), 1)
-    }
 
-    var resolvedBackdropOpacity: Double {
-        min(max(backdropOpacity, 0), 0.75)
-    }
-
-    var resolvedImageOverlayOpacity: Double {
-        min(max(imageOverlayOpacity, 0), 0.75)
-    }
-
-
-    var readableTextBackdropColor: Color {
-        guard showTextBackdrop else {
-            return .clear
-        }
-
-        let useLightSurface =
-            Self.perceivedLuminance(
-                of: textColorHex
-            ) < 0.46
-
-        let minimumOpacity =
-            useLightSurface
-                ? 0.76
-                : 0.38
-
-        return (
-            useLightSurface
-                ? Color.white
-                : Color.black
-        )
-        .opacity(
-            max(
-                resolvedBackdropOpacity,
-                minimumOpacity
-            )
-        )
-    }
-
-    private static func perceivedLuminance(
-        of hex: String
-    ) -> Double {
-        let cleaned =
-            hex
-                .trimmingCharacters(
-                    in: .whitespacesAndNewlines
-                )
-                .replacingOccurrences(
-                    of: "#",
-                    with: ""
-                )
-
-        guard cleaned.count == 6 ||
-              cleaned.count == 8
-        else {
-            return 1
-        }
-
-        var raw: UInt64 = 0
-        guard Scanner(
-            string: cleaned
-        ).scanHexInt64(&raw)
-        else {
-            return 1
-        }
-
-        if cleaned.count == 8 {
-            raw >>= 8
-        }
-
-        let red =
-            Double(
-                (raw >> 16) & 0xFF
-            ) / 255
-        let green =
-            Double(
-                (raw >> 8) & 0xFF
-            ) / 255
-        let blue =
-            Double(
-                raw & 0xFF
-            ) / 255
-
-        return
-            0.2126 * red +
-            0.7152 * green +
-            0.0722 * blue
-    }
 }
 
 extension Color {
@@ -219,29 +122,6 @@ extension Color {
         )
     }
 
-    var athlthHexString: String {
-        let uiColor = UIColor(self)
-        var red: CGFloat = 1
-        var green: CGFloat = 1
-        var blue: CGFloat = 1
-        var alpha: CGFloat = 1
-
-        guard uiColor.getRed(
-            &red,
-            green: &green,
-            blue: &blue,
-            alpha: &alpha
-        ) else {
-            return "#FFFFFF"
-        }
-
-        return String(
-            format: "#%02X%02X%02X",
-            Int(round(red * 255)),
-            Int(round(green * 255)),
-            Int(round(blue * 255))
-        )
-    }
 }
 
 struct OfficialWeeklyChallenge: Identifiable, Codable, Hashable {
@@ -258,10 +138,6 @@ struct OfficialWeeklyChallenge: Identifiable, Codable, Hashable {
     var createdAt: Date
     var updatedAt: Date
     var appearance: OfficialWeeklyChallengeAppearance?
-
-    var resolvedAppearance: OfficialWeeklyChallengeAppearance {
-        appearance ?? .defaultStyle
-    }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -341,20 +217,6 @@ enum OfficialWeeklyChallengeCountdown {
     }
 }
 
-struct OfficialWeeklyChallengeAIDraft: Codable, Hashable {
-    let title: String
-    let subtitle: String
-    let kind: OfficialRunningChallengeKind
-    let targetValue: Double
-}
-
-private struct OfficialWeeklyChallengeAIRequest: Encodable {
-    let startDate: String
-    let endDate: String
-    let previousTitles: [String]
-    let notes: String
-}
-
 private struct OfficialWeeklyChallengeCoverRequest: Encodable {
     let challengeId: UUID
 }
@@ -406,14 +268,6 @@ private struct OfficialWeeklyChallengeParticipantWrite: Encodable {
         case challengeID = "challenge_id"
         case userID = "user_id"
         case joinedAt = "joined_at"
-    }
-}
-
-private struct OfficialWeeklyChallengeShiftParams: Encodable {
-    let after: Date
-
-    enum CodingKeys: String, CodingKey {
-        case after = "p_after"
     }
 }
 
@@ -486,12 +340,6 @@ final class OfficialWeeklyChallengeStore: ObservableObject {
     var upcomingChallenges: [OfficialWeeklyChallenge] {
         challenges
             .filter(\.isUpcoming)
-            .sorted { $0.startsAt < $1.startsAt }
-    }
-
-    var currentAndUpcoming: [OfficialWeeklyChallenge] {
-        challenges
-            .filter { $0.endsAt > Date() }
             .sorted { $0.startsAt < $1.startsAt }
     }
 
@@ -730,10 +578,6 @@ final class OfficialWeeklyChallengeStore: ObservableObject {
 
     func completionValue(for challengeID: UUID) -> Double? {
         currentParticipant(for: challengeID)?.completionValue
-    }
-
-    func completionDate(for challengeID: UUID) -> Date? {
-        currentParticipant(for: challengeID)?.completedAt
     }
 
     private func currentParticipant(
@@ -989,63 +833,6 @@ final class OfficialWeeklyChallengeStore: ObservableObject {
         }
     }
 
-    func shiftFutureChallengesForward(
-        after challengeStart: Date
-    ) async -> Bool {
-        do {
-            try await client
-                .rpc(
-                    "shift_official_weekly_challenges_forward",
-                    params: OfficialWeeklyChallengeShiftParams(
-                        after: challengeStart
-                    )
-                )
-                .execute()
-
-            await refresh(force: true)
-            return true
-        } catch {
-            errorMessage = error.localizedDescription
-            return false
-        }
-    }
-
-    func generateAI(
-        startsAt: Date,
-        endsAt: Date,
-        notes: String = ""
-    ) async -> OfficialWeeklyChallengeAIDraft? {
-        isGeneratingAI = true
-        defer { isGeneratingAI = false }
-
-        let formatter = ISO8601DateFormatter()
-        let request = OfficialWeeklyChallengeAIRequest(
-            startDate: formatter.string(from: startsAt),
-            endDate: formatter.string(from: endsAt),
-            previousTitles: Array(
-                challenges
-                    .sorted { $0.startsAt > $1.startsAt }
-                    .prefix(8)
-                    .map(\.title)
-            ),
-            notes: notes
-        )
-
-        do {
-            let draft: OfficialWeeklyChallengeAIDraft =
-                try await client.functions.invoke(
-                    "generate-weekly-running-challenge",
-                    options: FunctionInvokeOptions(body: request)
-                )
-
-            errorMessage = nil
-            return draft
-        } catch {
-            errorMessage = error.localizedDescription
-            return nil
-        }
-    }
-
     func generateCover(
         for challengeID: UUID,
         reportError: Bool = true
@@ -1109,29 +896,6 @@ final class OfficialWeeklyChallengeStore: ObservableObject {
         }
     }
 
-    func nextAvailableWindow() -> (Date, Date) {
-        if let latestEnd = challenges.map(\.endsAt).max(),
-           latestEnd > Date() {
-            return (latestEnd, latestEnd.addingTimeInterval(7 * 86_400))
-        }
-
-        var calendar = Calendar(identifier: .iso8601)
-        calendar.timeZone = .current
-
-        let start: Date
-        if let interval = calendar.dateInterval(
-            of: .weekOfYear,
-            for: Date()
-        ) {
-            start = interval.end
-        } else {
-            start = calendar.startOfDay(
-                for: Date().addingTimeInterval(86_400)
-            )
-        }
-
-        return (start, start.addingTimeInterval(7 * 86_400))
-    }
 }
 
 enum OfficialWeeklyChallengeProgress {
@@ -2427,17 +2191,6 @@ struct OfficialWeeklyChallengeCard: View {
         )
     }
 
-    private var visibleParticipantProfiles: [SocialProfileCard] {
-        let ids = Set(store.participantIDs(for: challenge.id))
-        return profiles.filter { ids.contains($0.userID) }
-    }
-
-    private var friendParticipantCount: Int {
-        store.participantIDs(for: challenge.id)
-            .filter { social.isMutualFollow($0) }
-            .count
-    }
-
     private var progressRing: some View {
         ZStack {
             Circle()
@@ -3354,35 +3107,6 @@ private struct OfficialWeeklyCountedWorkoutRow: View {
 
         return "\(minutes) min"
     }
-}
-
-struct OfficialWeeklyChallengeTemplate: Identifiable, Hashable {
-    let id: String
-    let title: String
-    let subtitle: String
-    let kind: OfficialRunningChallengeKind
-    let targetValue: Double
-    let season: String
-    let icon: String
-
-    static let seasonal: [Self] = [
-        .init(id: "new-year", title: "New Year Kickoff", subtitle: "Start the year strong with a fresh week of movement.", kind: .distance, targetValue: 25, season: "JANUARY", icon: "sparkles"),
-        .init(id: "winter", title: "Winter Miles", subtitle: "Keep moving through the coldest week.", kind: .distance, targetValue: 30, season: "WINTER", icon: "snowflake"),
-        .init(id: "valentine", title: "Heart Run", subtitle: "Collect a week of heart-healthy kilometres.", kind: .distance, targetValue: 21, season: "VALENTINE", icon: "heart.fill"),
-        .init(id: "easter", title: "Easter Hunt", subtitle: "Find your kilometres across the Easter week.", kind: .distance, targetValue: 30, season: "EASTER", icon: "hare.fill"),
-        .init(id: "spring", title: "Spring Reset", subtitle: "A fresh-air challenge for brighter days.", kind: .distance, targetValue: 35, season: "SPRING", icon: "leaf.fill"),
-        .init(id: "may17", title: "17. mai Miles", subtitle: "Celebrate Norway with a festive week of movement.", kind: .distance, targetValue: 17, season: "17. MAI", icon: "flag.fill"),
-        .init(id: "midsummer", title: "Midnight Sun", subtitle: "Make the most of the long Nordic summer days.", kind: .distance, targetValue: 50, season: "SUMMER", icon: "sun.max.fill"),
-        .init(id: "summer-streak", title: "Summer Streak", subtitle: "Build consistency through a bright summer week.", kind: .sessions, targetValue: 5, season: "SUMMER", icon: "flame.fill"),
-        .init(id: "back-to-routine", title: "Back to Routine", subtitle: "Reset your rhythm after summer.", kind: .sessions, targetValue: 5, season: "AUTUMN", icon: "arrow.triangle.2.circlepath"),
-        .init(id: "autumn", title: "Autumn 40", subtitle: "Collect 40 km as the season changes.", kind: .distance, targetValue: 40, season: "AUTUMN", icon: "leaf.fill"),
-        .init(id: "halloween", title: "Halloween Night Run", subtitle: "A spooky week of running before the final bell.", kind: .distance, targetValue: 31, season: "HALLOWEEN", icon: "moon.stars.fill"),
-        .init(id: "black-friday", title: "Black Week 50", subtitle: "Skip the queue. Collect kilometres instead.", kind: .distance, targetValue: 50, season: "NOVEMBER", icon: "bolt.fill"),
-        .init(id: "advent", title: "Advent Streak", subtitle: "Keep the routine alive through a busy December week.", kind: .sessions, targetValue: 5, season: "ADVENT", icon: "star.fill"),
-        .init(id: "christmas", title: "Christmas Run", subtitle: "Move through Christmas week at your own pace.", kind: .distance, targetValue: 24, season: "CHRISTMAS", icon: "gift.fill"),
-        .init(id: "romjul", title: "Romjul Reset", subtitle: "Fresh air and easy kilometres between Christmas and New Year.", kind: .distance, targetValue: 20, season: "CHRISTMAS", icon: "snowflake"),
-        .init(id: "year-end", title: "Finish Strong", subtitle: "Close the year with one final push.", kind: .distance, targetValue: 50, season: "NEW YEAR", icon: "flag.checkered")
-    ]
 }
 
 

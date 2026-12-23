@@ -170,12 +170,6 @@ final class APNsPushManager: ObservableObject {
         // The app delegate will update isSystemRegistered after registration.
     }
 
-    var environmentLabel: String {
-        Self.apnsEnvironment == "production"
-            ? "Production"
-            : "Sandbox"
-    }
-
     func captureTappedNotification(
         _ userInfo:
             [AnyHashable: Any]

@@ -1181,35 +1181,6 @@ struct ATHLTHTrainWorkoutBuilderView: View {
         .buttonStyle(.plain)
     }
 
-    private var advancedIntervalEntry: some View {
-        Button {
-            showIntervalComposer = true
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "figure.run.circle")
-                    .font(.title3)
-                    .foregroundStyle(bronze)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(tr("Interval studio", "Intervallstudio"))
-                        .font(.subheadline.weight(.semibold))
-                    Text(tr(
-                        "Set pace, incline and recovery per effort, with a Spotify playlist for each phase",
-                        "Velg fart, stigning og pauser per drag, og spilleliste for hver del"
-                    ))
-                    .font(.caption)
-                    .foregroundStyle(muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-            }
-            .foregroundStyle(ink)
-            .padding(15)
-            .editorSurface(line: line)
-        }
-        .buttonStyle(.plain)
-    }
-
     private var detailedBlocksSummary: some View {
         let blocks = ATHLTHUnifiedWorkout.editorBlocks(from: draft)
         return VStack(alignment: .leading, spacing: 11) {

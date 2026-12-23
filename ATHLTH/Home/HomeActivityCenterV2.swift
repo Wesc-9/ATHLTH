@@ -624,24 +624,7 @@ final class
 
 // MARK: - Metrics
 
-private struct HomeActivityPaceRange {
-    let fast: Double
-    let average: Double
-    let slow: Double
-}
-
 private extension WorkoutActivity {
-    var isActivityCenterOutdoor: Bool {
-        switch self {
-        case .running,
-             .walking,
-             .cycling,
-             .hiking:
-            return true
-        default:
-            return false
-        }
-    }
 }
 
 

@@ -242,14 +242,6 @@ final class SupabaseAccountService: ObservableObject {
     }
 
 
-    /// Clears a Supabase session that survived an app reinstall in Keychain.
-    /// This is intentionally local-only so a fresh install on this iPhone
-    /// does not sign the user out of ATHLTH on their other devices.
-    func discardUnexpectedPersistedSession() async {
-        await clearSessionBeforeInteractiveAuthenticationIfNeeded()
-        appleRawNonce = nil
-    }
-
     private func clearSessionBeforeInteractiveAuthenticationIfNeeded() async {
         guard hasPersistedSession else { return }
 

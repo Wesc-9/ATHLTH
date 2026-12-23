@@ -1614,15 +1614,6 @@ struct AIProgramBuilderView: View {
         .pickerStyle(.segmented).labelsHidden()
     }
 
-    private var compactFinishSummary: String {
-        var values: [String] = []
-        if standaloneIntake.modeWeights[.running] != nil && includeCooldownJog {
-            values.append(ATHLTHLocalization.choose(english: "Cooldown jog", norwegian: "Nedjogging"))
-        }
-        if includeStretching { values.append(ATHLTHLocalization.choose(english: "Stretching", norwegian: "Uttøying")) }
-        return values.isEmpty ? compactNone : values.joined(separator: " · ")
-    }
-
     private var compactCoachActivity: some View {
         HStack(spacing: 8) {
             ForEach(ATHLTHAIProgramIntake.singleWorkoutActivityChoices) { mode in

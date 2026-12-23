@@ -39,8 +39,6 @@ enum WatchTheme {
     static var premiumGold: Color { planAccent }
 
     static let slate = Color(red: 0.36, green: 0.39, blue: 0.46)
-    static var slateSoft: Color { themed(0xF1F0ED, 0xEDF2F8, 0xF1F0ED) }
-
     // Retain legacy symbolic colour names for older screens, but point all
     // of them at the shared ATHLTH brand rather than green/teal.
     static var green: Color { accent }

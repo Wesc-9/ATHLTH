@@ -425,15 +425,6 @@ final class TrainTogetherMarketplaceStore:
             }
     }
 
-    func acceptedRequest(
-        postID: UUID,
-        userID: UUID
-    ) -> TrainTogetherRequest? {
-        requestsForPost(postID).first {
-            $0.requesterID == userID &&
-            $0.state == .accepted
-        }
-    }
 }
 
 /// The RPC runs as the signed-in athlete (SECURITY INVOKER) and

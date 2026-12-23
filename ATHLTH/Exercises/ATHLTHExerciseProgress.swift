@@ -69,7 +69,6 @@ enum ATHLTHExerciseProgress {
         var hasMeaningfulLoad: Bool {
             (bestWeight ?? 0) > 0 || totalVolume > 0
         }
-        var lastTrained: Date? { sessions.last?.date }
         var firstToLastWeightChange: Double? {
             guard let first = sessions.compactMap(\.highestWeightKilograms).first,
                   let last = sessions.compactMap(\.highestWeightKilograms).last,

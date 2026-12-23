@@ -4042,38 +4042,6 @@ struct AroundYouExploreView: View {
             .map(\.0)
     }
 
-    private func challengeCoordinate(
-        _ challenge: ATHLTHChallenge
-    ) -> CLLocationCoordinate2D? {
-        if let meetup = challenge.rules.meetup {
-            return CLLocationCoordinate2D(
-                latitude: meetup.latitude,
-                longitude: meetup.longitude
-            )
-        }
-
-        guard let coordinates =
-                challenge.rules.route?.coordinates,
-              !coordinates.isEmpty
-        else {
-            return nil
-        }
-
-        let latitude =
-            coordinates.reduce(0) {
-                $0 + $1.latitude
-            } / Double(coordinates.count)
-        let longitude =
-            coordinates.reduce(0) {
-                $0 + $1.longitude
-            } / Double(coordinates.count)
-
-        return CLLocationCoordinate2D(
-            latitude: latitude,
-            longitude: longitude
-        )
-    }
-
     private func eventCoordinate(
         _ item: CommunityEventItem
     ) -> CLLocationCoordinate2D? {
@@ -4789,14 +4757,6 @@ enum ExploreRouteMapStylePolicy {
             if value.contains("trail") || value.contains("sti") || value.contains("dirt") { return .brown }
             return ATHLTHTheme.premiumGold
         }
-    }
-
-    static func dominantSurface(_ route: TrainingRoute) -> Surface? {
-        let surfaces = ATHLTHRouteDetailsPolicy.cleanedSurfaces(route.surfacePercentages ?? [:])
-        guard let top = surfaces.sorted(by: {
-            $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value
-        }).first, top.value > 50 else { return nil }
-        return Surface(name: top.key, percent: top.value)
     }
 
     static func gradeSegments(_ route: TrainingRoute, reversed: Bool) -> [ExploreRouteGradeSegment] {

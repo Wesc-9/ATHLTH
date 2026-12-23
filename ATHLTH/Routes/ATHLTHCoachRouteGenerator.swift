@@ -237,7 +237,6 @@ struct ATHLTHCoachRouteSuggestion: Identifiable {
     var sourceTrail: PublicTrailRecord? = nil
     /// Neither MapKit's walking directions nor an AI estimate verifies surface.
     let verifiedSurfaceKilometers: [String: Double] = [:]
-    var unknownSurfaceKilometers: Double { distanceMeters / 1000 }
 }
 
 /// Offers a small number of verified MapKit pedestrian geometries and

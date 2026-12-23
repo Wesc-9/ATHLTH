@@ -47,13 +47,6 @@ enum ATHLTHRunningPace {
         return speedKilometersPerHour * durationSeconds / 3.6
     }
 
-    static func paceForManualTreadmillSpeed(
-        kilometersPerHour: Double
-    ) -> TimeInterval? {
-        guard kilometersPerHour.isFinite, kilometersPerHour > 0 else { return nil }
-        return 3_600 / kilometersPerHour
-    }
-
     /// GPS speed is valid for outdoor workouts only. Indoor pace must use
     /// Watch distance, or a deliberately entered treadmill measurement.
     static func outdoorGPS(

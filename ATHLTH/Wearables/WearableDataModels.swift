@@ -60,39 +60,3 @@ protocol WearableDataSource {
     func refreshPersonalRecords() async throws -> [HealthPersonalRecord]
 }
 
-enum GarminIntegrationState: String, Codable, Hashable {
-    case awaitingDeveloperAccess
-    case readyForAuthorization
-    case connected
-    case unavailable
-
-    var title: String {
-        switch self {
-        case .awaitingDeveloperAccess:
-            return "Awaiting Garmin access"
-        case .readyForAuthorization:
-            return ATHLTHLocalization.choose(english: "Ready to connect", norwegian: "Klar til å kobles til")
-        case .connected:
-            return "Connected"
-        case .unavailable:
-            return ATHLTHLocalization.choose(english: "Unavailable", norwegian: "Utilgjengelig")
-        }
-    }
-}
-
-enum GarminDataContract {
-    static let targetCapabilities: Set<WearableDataCapability> = [
-        .workouts,
-        .heartRate,
-        .restingHeartRate,
-        .hrv,
-        .sleep,
-        .steps,
-        .activeEnergy,
-        .exerciseMinutes,
-        .distance,
-        .route
-    ]
-
-    static let state: GarminIntegrationState = .awaitingDeveloperAccess
-}

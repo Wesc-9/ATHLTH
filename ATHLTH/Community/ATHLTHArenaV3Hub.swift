@@ -1040,21 +1040,6 @@ struct ATHLTHArenaV3HomeView: View {
         .background(ATHLTHArenaV3Style.panel())
     }
 
-    private func secondaryEntry(_ title: String, symbol: String) -> some View {
-        HStack {
-            Image(systemName: symbol)
-                .foregroundStyle(ATHLTHArenaV3Style.gold)
-            Text(title)
-            Spacer()
-            Image(systemName: "chevron.right")
-                .font(.caption2)
-        }
-        .font(.subheadline.weight(.medium))
-        .foregroundStyle(ATHLTHArenaV3Style.ink)
-        .padding(16)
-        .background(ATHLTHArenaV3Style.panel())
-    }
-
     @MainActor
     private func reload() async {
         let owner = session.profile.userID

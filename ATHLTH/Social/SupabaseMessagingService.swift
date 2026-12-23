@@ -1,19 +1,6 @@
 import Foundation
 import Supabase
 
-private struct MessagingInboxBadgeRow:
-    Decodable,
-    Sendable
-{
-    let id: UUID
-    let readAt: Date?
-
-    enum CodingKeys: String, CodingKey {
-        case id
-        case readAt = "read_at"
-    }
-}
-
 final class SupabaseMessagingService: Sendable {
     private let client: SupabaseClient
 
@@ -72,37 +59,6 @@ final class SupabaseMessagingService: Sendable {
         await channel.unsubscribe()
     }
 
-    func unreadInboxEventCount()
-        async throws -> Int {
-        guard let currentUserID else {
-            throw SocialServiceError
-                .notAuthenticated
-        }
-
-        let rows:
-            [MessagingInboxBadgeRow] =
-            try await client
-                .from(
-                    "social_inbox_events"
-                )
-                .select(
-                    "id,read_at"
-                )
-                .eq(
-                    "recipient_id",
-                    value:
-                        currentUserID
-                )
-                .limit(250)
-                .execute()
-                .value
-
-        return rows.filter {
-            $0.readAt == nil
-        }
-        .count
-    }
-
     func getOrCreateConversation(with otherUserID: UUID) async throws -> UUID {
         guard currentUserID != nil else {
             throw SocialServiceError.notAuthenticated
@@ -141,16 +97,6 @@ final class SupabaseMessagingService: Sendable {
                 .value
 
         return rows.first
-    }
-
-    func loadRecentMessages(limit: Int = 500) async throws -> [DirectMessageRecord] {
-        try await client
-            .from("athlth_direct_messages_visible")
-            .select()
-            .order("created_at", ascending: false)
-            .limit(limit)
-            .execute()
-            .value
     }
 
     /// Inbox rows need text, dates, identities and receipt state, not full
@@ -354,16 +300,6 @@ final class SupabaseMessagingService: Sendable {
     func retractUnreadMessage(_ id: UUID) async throws -> Bool {
         struct Params: Encodable { let p_message_id: UUID }
         return try await client.rpc("athlth_retract_unread_direct_message", params: Params(p_message_id: id))
-            .execute().value
-    }
-
-    func readReceiptPreference() async throws -> Bool {
-        try await client.rpc("athlth_my_read_receipts").execute().value
-    }
-
-    func setReadReceiptPreference(_ enabled: Bool) async throws -> Bool {
-        struct Params: Encodable { let p_enabled: Bool }
-        return try await client.rpc("athlth_my_read_receipts", params: Params(p_enabled: enabled))
             .execute().value
     }
 

@@ -239,27 +239,6 @@ final class AdminControlCenterStore: ObservableObject {
         campaignDrafts = []
     }
 
-    func campaignEvents(for userID: UUID) -> [UserCampaignEvent] {
-        campaignHistory
-            .flatMap { campaign in
-                campaign.recipients
-                    .filter { $0.userID == userID }
-                    .map { recipient in
-                        UserCampaignEvent(
-                            id: UUID(),
-                            campaignID: campaign.id,
-                            campaignTitle: campaign.title,
-                            channels: campaign.channels,
-                            status: campaign.status,
-                            sentAt: recipient.deliveredAt ?? campaign.sentAt,
-                            openedAt: recipient.openedAt,
-                            convertedAt: recipient.convertedAt
-                        )
-                    }
-            }
-            .sorted { ($0.sentAt ?? .distantPast) > ($1.sentAt ?? .distantPast) }
-    }
-
     func previewGeneralFreeAudience() -> Int {
         analytics.freeUsers
     }
@@ -305,53 +284,6 @@ final class AdminControlCenterStore: ObservableObject {
         )
     }
 
-    func setRole(
-        userID: UUID,
-        role: AccountRole,
-        actingRole: AccountRole,
-        actorUsername: String
-    ) {
-        guard actingRole.canManageAdmins else { return }
-        guard let index = users.firstIndex(where: { $0.id == userID }) else { return }
-        guard users[index].role != .owner else { return }
-
-        let oldRole = users[index].role
-        users[index].role = role
-
-        auditEvents.insert(
-            AdminAuditEvent(
-                id: UUID(),
-                actor: "@\(actorUsername)",
-                action: "Changed role \(oldRole.title) → \(role.title)",
-                target: "@\(users[index].username)",
-                createdAt: Date()
-            ),
-            at: 0
-        )
-    }
-
-    func setAccountStatus(
-        userID: UUID,
-        status: AdminAccountStatus,
-        actingRole: AccountRole,
-        actorUsername: String
-    ) {
-        guard actingRole.canAccessControlCenter else { return }
-        guard let index = users.firstIndex(where: { $0.id == userID }) else { return }
-        guard users[index].role != .owner else { return }
-
-        users[index].status = status
-        auditEvents.insert(
-            AdminAuditEvent(
-                id: UUID(),
-                actor: "@\(actorUsername)",
-                action: status == .suspended ? "Suspended account" : "Reactivated account",
-                target: "@\(users[index].username)",
-                createdAt: Date()
-            ),
-            at: 0
-        )
-    }
 }
 
 struct AdminCenterView: View {

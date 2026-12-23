@@ -86,13 +86,3 @@ struct CampaignHistoryRecord: Identifiable, Codable, Hashable {
     var recipients: [CampaignRecipientSnapshot]
 }
 
-struct UserCampaignEvent: Identifiable, Codable, Hashable {
-    let id: UUID
-    var campaignID: UUID
-    var campaignTitle: String
-    var channels: Set<CampaignChannel>
-    var status: CampaignDeliveryStatus
-    var sentAt: Date?
-    var openedAt: Date?
-    var convertedAt: Date?
-}

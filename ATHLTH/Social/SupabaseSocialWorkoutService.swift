@@ -355,24 +355,6 @@ extension SupabaseSocialService {
             .execute()
     }
 
-    func completeWorkoutSession(
-        sessionID: UUID,
-        sourceWorkoutID: UUID,
-        endedAt: Date
-    ) async throws {
-        try await client
-            .from("social_workout_sessions")
-            .update(
-                WorkoutSessionCompletionWrite(
-                    status: SocialWorkoutSessionStatus.completed.rawValue,
-                    endedAt: endedAt,
-                    sourceWorkoutID: sourceWorkoutID
-                )
-            )
-            .eq("id", value: sessionID)
-            .execute()
-    }
-
     func cancelWorkoutSession(_ sessionID: UUID) async throws {
         try await client
             .from("social_workout_sessions")
@@ -519,23 +501,6 @@ extension SupabaseSocialService {
             .single()
             .execute()
             .value
-    }
-
-    func isActivityPublished(eventKey: String) async throws -> Bool {
-        guard let currentUserID else {
-            throw SocialServiceError.notAuthenticated
-        }
-
-        let rows: [SocialActivityRecord] = try await client
-            .from("social_activities")
-            .select()
-            .eq("actor_id", value: currentUserID)
-            .eq("event_key", value: eventKey)
-            .limit(1)
-            .execute()
-            .value
-
-        return !rows.isEmpty
     }
 
     func publishWorkoutActivity(
@@ -748,18 +713,6 @@ private struct WorkoutSessionIndependentStartParams: Encodable {
 
     enum CodingKeys: String, CodingKey {
         case sessionID = "p_session_id"
-    }
-}
-
-private struct WorkoutSessionCompletionWrite: Encodable {
-    let status: String
-    let endedAt: Date
-    let sourceWorkoutID: UUID
-
-    enum CodingKeys: String, CodingKey {
-        case status
-        case endedAt = "ended_at"
-        case sourceWorkoutID = "source_workout_id"
     }
 }
 

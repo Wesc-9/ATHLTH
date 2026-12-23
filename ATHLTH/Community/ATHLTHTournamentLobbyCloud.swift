@@ -546,16 +546,6 @@ struct ATHLTHTournamentLobbyCloudService {
         }
     }
 
-    func exerciseLabels(ids: [UUID]) async throws -> [UUID: String] {
-        guard !ids.isEmpty else { return [:] }
-        let list: [ATHLTHTournamentActivityTemplateRemote] = try await client
-            .from("athlth_tournament_activity_templates").select("id,title,activity_type,metric")
-            .in("id", values: ids).limit(500).execute().value
-        var result = try await exerciseNames(ids: Set(ids).subtracting(list.map(\.id)))
-        for item in list { result[item.id] = item.title }
-        return result
-    }
-
     func exerciseActivities(ids: [UUID]) async throws -> [UUID: ATHLTHTournamentActivity] {
         guard !ids.isEmpty else { return [:] }
         let templates: [ATHLTHTournamentActivityTemplateRemote] = try await client

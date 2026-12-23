@@ -14,9 +14,6 @@ struct AthleteRace: Identifiable, Codable, Hashable {
         if days == 0 { return "Race day" }
         return days >= -7 ? "Recovery" : "Completed"
     }
-    var adaptationNotes: String {
-        "Prepare my plan for \(name) on \(date.formatted(date: .complete, time: .omitted)), \(distanceKM) km. Goal: \(goal). Include a suitable taper and recovery, and preserve unrelated sessions."
-    }
 }
 
 struct AthleteFuelPlan: Codable, Hashable {
