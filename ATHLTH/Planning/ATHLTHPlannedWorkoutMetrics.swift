@@ -80,9 +80,16 @@ enum ATHLTHPlannedWorkoutMetrics {
     /// Count authored movement rows, not execution-expanded sets or
     /// interval repetitions. Stationary and active pauses are not exercises.
     static func authoredMovementCount(for blocks: [WorkoutTemplateBlock]) -> Int {
-        blocks.filter { block in
+        // Every effort of one interval with the same movement is one exercise,
+        // exactly like the single row the athlete sees.
+        var countedIntervals: [UUID: Set<ATHLTHIntervalCardioExercise>] = [:]
+        return blocks.filter { block in
             guard !block.isRestOrActiveRecovery else { return false }
-            if block.kind == .run { return true }
+            if block.kind == .run {
+                guard block.groupKind == .intervals, let group = block.groupID else { return true }
+                return countedIntervals[group, default: []]
+                    .insert(ATHLTHIntervalCardioExercise(block: block)).inserted
+            }
             if block.kind == .exercise {
                 return !ATHLTHFreeStrengthRecipePolicy.isFreeStrength(block)
             }
@@ -316,6 +323,32 @@ enum ATHLTHPlannedWorkoutMetrics {
             }
         }
         return high > 0 && low <= high ? low...high : nil
+    }
+
+    struct OverviewZone: Equatable {
+        let range: ClosedRange<Int>
+        /// True when part of the workout has no authored heart-rate target.
+        let isEstimated: Bool
+    }
+
+    /// One zone span for the whole workout. Run targets alone do not describe
+    /// a workout that also has strength, which normally sits around zone 2–3.
+    /// The strength part is marked as an estimate and never becomes a target;
+    /// a workout without any authored zone still shows none.
+    static func overviewHeartRateZone(for blocks: [WorkoutTemplateBlock]) -> OverviewZone? {
+        let active = blocks.filter { !$0.isRestOrActiveRecovery }
+        guard let authored = plannedHeartRateZoneRange(for: active) else { return nil }
+        let hasUntargetedStrength = active.contains {
+            $0.kind == .exercise && plannedHeartRateZoneRange(for: [$0]) == nil &&
+                ATHLTHWorkoutSportMode.forBlock(ATHLTHRunningLibraryExerciseAdapter.adapt($0)) == .strength
+        }
+        guard hasUntargetedStrength else {
+            return OverviewZone(range: authored, isEstimated: false)
+        }
+        return OverviewZone(
+            range: min(authored.lowerBound, 2)...max(authored.upperBound, 3),
+            isEstimated: true
+        )
     }
 
     /// Conservative pace assumptions, only for planning previews. They are

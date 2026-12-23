@@ -89,7 +89,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         let location: ATHLTHPlannedWorkoutMetrics.RunningLocation?
         let pace: Double?
         let variablePace: Bool
-        let zone: ClosedRange<Int>?
+        let zone: ATHLTHPlannedWorkoutMetrics.OverviewZone?
         let legacyFourByFour: Bool
         let incline: ClosedRange<Double>?
     }
@@ -105,9 +105,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
             defer { ATHLTHPerformance.end("WorkoutStudioHeaderMetrics", id: signpost) }
             let range = ATHLTHWorkoutDurationEstimator.previewDurationRange(
                 for: blocks, defaultActivity: defaultCardioActivity)
-            let efforts = blocks.filter { $0.kind == .run && !$0.isRestOrActiveRecovery }
-            let zone = ATHLTHPlannedWorkoutMetrics.plannedHeartRateZoneRange(
-                for: efforts.isEmpty ? blocks : efforts)
+            let zone = ATHLTHPlannedWorkoutMetrics.overviewHeartRateZone(for: blocks)
             return Metrics(
                 durationRange: range,
                 duration: ATHLTHWorkoutDurationEstimator.overviewDuration(
@@ -195,12 +193,12 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
     }
 
     private func zoneText(_ metrics: Metrics) -> String {
-        let range = metrics.zone
         let letter = ATHLTHLocalization.isNorwegian ? "S" : "Z"
-        if let range {
-            return range.lowerBound == range.upperBound
+        if let zone = metrics.zone {
+            let range = zone.range
+            return (zone.isEstimated ? "~ " : "") + (range.lowerBound == range.upperBound
                 ? "\(letter)\(range.lowerBound)"
-                : "\(letter)\(range.lowerBound)–\(letter)\(range.upperBound)"
+                : "\(letter)\(range.lowerBound)–\(letter)\(range.upperBound)")
         }
         // Older 4×4 library recipes may have duration but no zone metadata.
         // This is estimated protocol guidance, never measured heart rate.
@@ -426,17 +424,23 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
         .accessibilityIdentifier(simpleMetrics ? "athlth-basic-workout-metrics" : "athlth-advanced-workout-metrics")
     }
 
+    @ViewBuilder
     private func basicMetricLayout<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        // Equal-width, centered columns use the entire available card width.
-        // Preserve a single row: if intrinsic labels need more space, scroll.
         let row = content()
-        return ViewThatFits(in: .horizontal) {
-            ATHLTHEqualWorkoutMetricRow(spacing: 8) { row }
-                .frame(maxWidth: .infinity)
-            ScrollView(.horizontal, showsIndicators: false) {
-                ATHLTHEqualWorkoutMetricRow(spacing: 8) { row }
-                    .fixedSize(horizontal: true, vertical: false)
+        if dynamicTypeSize.isAccessibilitySize {
+            // The largest text sizes cannot be compressed and stay readable.
+            ViewThatFits(in: .horizontal) {
+                ATHLTHWorkoutMetricRow(compresses: false) { row }
+                    .frame(maxWidth: .infinity)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    ATHLTHWorkoutMetricRow(compresses: false) { row }
+                        .fixedSize(horizontal: true, vertical: false)
+                }
             }
+        } else {
+            // Always one fixed line. A new metric makes the others narrower.
+            ATHLTHWorkoutMetricRow(compresses: true) { row }
+                .frame(maxWidth: .infinity)
         }
     }
 
@@ -507,7 +511,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(ink)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.6)
                 .frame(height: metricValueHeight, alignment: .center)
             Text(title)
                 .font(.caption2)
@@ -516,7 +520,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                 .minimumScaleFactor(0.72)
                 .frame(height: metricLabelHeight, alignment: .center)
         }
-        .frame(minWidth: 44, alignment: .top)
+        .frame(minWidth: 32, alignment: .top)
         .padding(.horizontal, 1)
         .accessibilityElement(children: .combine)
         .accessibilityHint(value.hasSuffix("+") ? ATHLTHLocalization.choose(
@@ -526,35 +530,54 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
 }
 
 
-/// Each metric has the same centered column, independent of the text width
-/// of adjacent metrics. Intrinsic width is preserved for horizontal overflow.
-private struct ATHLTHEqualWorkoutMetricRow: Layout {
-    let spacing: CGFloat
+/// Metrics share one line. Columns are equal while everything fits, follow
+/// their own text when space is short, and finally shrink by the same share.
+private struct ATHLTHWorkoutMetricRow: Layout {
+    let compresses: Bool
+
+    private func spacing(_ count: Int) -> CGFloat { compresses && count > 4 ? 4 : 8 }
+
+    private func columns(_ subviews: Subviews, width: CGFloat?) -> [CGFloat] {
+        let natural = subviews.map { max(44, $0.sizeThatFits(.unspecified).width.rounded(.up)) }
+        let widest = natural.max() ?? 44
+        let equal = natural.map { _ in widest }
+        guard let width else { return equal }
+        let count = CGFloat(natural.count)
+        let available = max(0, width - spacing(natural.count) * (count - 1))
+        if widest * count <= available || !compresses {
+            return natural.map { _ in max(widest, available / count) }
+        }
+        let total = natural.reduce(0, +)
+        if total <= available {
+            let extra = (available - total) / count
+            return natural.map { $0 + extra }
+        }
+        return natural.map { $0 * available / total }
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews,
                       cache: inout ()) -> CGSize {
         guard !subviews.isEmpty else { return .zero }
-        let count = CGFloat(subviews.count)
-        let gaps = spacing * CGFloat(subviews.count - 1)
-        let natural = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 44
-        let minimum = max(44, natural) * count + gaps
-        let available = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? minimum
-        let width = max(minimum, available)
-        let cell = (width - gaps) / count
-        let height = subviews.map {
-            $0.sizeThatFits(ProposedViewSize(width: cell, height: nil)).height
+        let proposed = proposal.width.flatMap { $0.isFinite ? $0 : nil }
+        let widths = columns(subviews, width: proposed)
+        let height = zip(subviews, widths).map { view, width in
+            view.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
         }.max() ?? 0
-        return CGSize(width: width, height: height)
+        return CGSize(
+            width: widths.reduce(0, +) + spacing(widths.count) * CGFloat(widths.count - 1),
+            height: height
+        )
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize,
                        subviews: Subviews, cache: inout ()) {
         guard !subviews.isEmpty else { return }
-        let cell = max(0, (bounds.width - spacing * CGFloat(subviews.count - 1)) / CGFloat(subviews.count))
-        for (index, view) in subviews.enumerated() {
-            view.place(at: CGPoint(x: bounds.minX + CGFloat(index) * (cell + spacing) + cell / 2,
-                                   y: bounds.minY),
-                       anchor: .top, proposal: ProposedViewSize(width: cell, height: nil))
+        let widths = columns(subviews, width: bounds.width)
+        var x = bounds.minX
+        for (view, width) in zip(subviews, widths) {
+            view.place(at: CGPoint(x: x + width / 2, y: bounds.minY), anchor: .top,
+                       proposal: ProposedViewSize(width: width, height: nil))
+            x += width + spacing(widths.count)
         }
     }
 }

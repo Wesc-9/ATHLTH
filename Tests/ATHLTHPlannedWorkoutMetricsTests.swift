@@ -547,6 +547,28 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
     }
 
 
+    func testOverviewZoneCoversStrengthAndIntervalCountsAsOneExercise() {
+        let group = UUID()
+        var effort = makeRunBlock(seconds: 240)
+        effort.targetHeartRateZone = 5
+        effort.groupID = group
+        effort.groupKind = .intervals
+        var strength = makeRunBlock()
+        strength.kind = .exercise
+        strength.title = "Push-up"
+        strength.repetitions = 10
+        strength.setCount = 3
+        let running = ATHLTHPlannedWorkoutMetrics.overviewHeartRateZone(for: [effort, effort])
+        XCTAssertEqual(running?.range, 5...5)
+        XCTAssertEqual(running?.isEstimated, false)
+        let hybrid = ATHLTHPlannedWorkoutMetrics.overviewHeartRateZone(for: [strength, effort])
+        XCTAssertEqual(hybrid?.range, 2...5)
+        XCTAssertEqual(hybrid?.isEstimated, true)
+        XCTAssertNil(ATHLTHPlannedWorkoutMetrics.overviewHeartRateZone(for: [strength]))
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.authoredMovementCount(
+            for: [strength, effort, rest(seconds: 120), effort, effort, effort]), 2)
+    }
+
     func testContentCardSeparatesEstimatedTimeFromAuthoredDuration() {
         let run = makeRunBlock(meters: 5_000, pace: 360)
         let metrics = ATHLTHWorkoutContentMetric.steps(run, routeDistance: nil, isRoute: false, zone: nil)
