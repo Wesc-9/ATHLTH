@@ -379,6 +379,7 @@ enum ATHLTHSoloGhostComparison {
             outcome: outcome, leadMeters: compared - min(timeline.meters(atElapsed: elapsed), targetMeters ?? .greatestFiniteMagnitude),
             ghostSeconds: timeline.elapsed(atMeters: compared), usesMinuteSamples: track.count <= minutes.count,
             ghostElapsed: { timeline.elapsed(atMeters: $0) })
+        answer.report?.setup = .init(paceSeconds: pace, targetMeters: targetMeters, targetSeconds: targetSeconds, plan: plan)
         return answer
     }
 

@@ -3,6 +3,8 @@ import SwiftUI
 /// Shares a finished result as an image or as a message to a friend.
 struct ATHLTHGhostShareButton: View {
     let result: ATHLTHGhostFeedResult
+    /// Adds times and splits to a message. The image keeps the short result.
+    var report: ATHLTHGhostRaceReport? = nil
     var compact = false
     @EnvironmentObject private var session: AppSessionStore
     @State private var payload: ATHLTHAwardSharePayload?
@@ -10,7 +12,8 @@ struct ATHLTHGhostShareButton: View {
     var body: some View {
         if session.signedIn, result.outcome != .incomplete {
             Button {
-                payload = .ghostRace(owner: session.profile.userID, result: result)
+                payload = .ghostRace(owner: session.profile.userID, result: result,
+                                     details: report.map(ATHLTHGhostRaceInsights.messageDetails))
             } label: {
                 if compact {
                     Image(systemName: "square.and.arrow.up")

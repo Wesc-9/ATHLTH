@@ -25,6 +25,14 @@ struct ATHLTHGhostRaceReport: Codable, Hashable {
         let gapSeconds: Double
     }
 
+    /// The chosen digital pacer, so the same race can be run again.
+    struct Setup: Codable, Hashable {
+        let paceSeconds: Double
+        let targetMeters: Double?
+        let targetSeconds: Double?
+        let plan: ATHLTHGhostPacePlan?
+    }
+
     let outcome: ATHLTHSoloGhostComparison.Outcome
     /// The distance both are compared over.
     let meters: Double
@@ -40,6 +48,7 @@ struct ATHLTHGhostRaceReport: Codable, Hashable {
     let shareAhead: Double
     /// Minute samples are coarser than continuous GPS.
     let usesMinuteSamples: Bool
+    var setup: Setup? = nil
 
     var gapSeconds: Double { ghostSeconds - runnerSeconds }
     var runnerPace: Double { runnerSeconds * 1_000 / meters }

@@ -45,6 +45,26 @@ enum ATHLTHGhostRaceInsights {
             : tr("\(gap) seconds slower. That is \(paceText) seconds per kilometre.", "\(gap) sekunder tregere. Det er \(paceText) sekunder per kilometer."))
     }
 
+    /// Readable in a chat. Only race numbers: no route, place or pulse.
+    static func messageDetails(_ report: ATHLTHGhostRaceReport) -> String {
+        func pace(_ value: Double) -> String { ATHLTHGhostDuelState.pace(value) + " /km" }
+        var lines = [
+            distance(report.meters),
+            tr("Me", "Meg") + ": " + ATHLTHGhostDuelState.clock(report.runnerSeconds.rounded()) + " · " + pace(report.runnerPace),
+            "Ghost: " + ATHLTHGhostDuelState.clock(report.ghostSeconds.rounded()) + " · " + pace(report.ghostPace)
+        ]
+        // A marathon would fill the whole chat, so long races stay short.
+        if (2...15).contains(report.splits.count) {
+            lines.append("")
+            lines += report.splits.map { split in
+                let gain = Int(split.gainSeconds.rounded())
+                return splitName(split, in: report) + ": " + ATHLTHGhostDuelState.pace(split.runnerPace) +
+                    " (" + (gain > 0 ? "+" : gain < 0 ? "−" : "") + "\(abs(gain)) " + tr("sec", "sek") + ")"
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+
     static func sentences(_ report: ATHLTHGhostRaceReport) -> [String] {
         var lines: [String] = []
         if let best = report.bestGain, report.splits.count > 1 {

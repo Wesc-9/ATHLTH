@@ -47,7 +47,7 @@ struct ATHLTHGhostRaceResultsCard: View {
                 ScrollView {
                     Group {
                         if let report = result.report {
-                            ATHLTHGhostRaceReportView(report: report)
+                            ATHLTHGhostRaceReportView(report: report, allowsRematch: true)
                         } else {
                             ContentUnavailableView(tr("No detailed report", "Ingen detaljert rapport"), systemImage: "chart.xyaxis.line",
                                 description: Text(tr("This race was saved before detailed reports existed.", "Løpet ble lagret før detaljerte rapporter kom.")))
@@ -61,7 +61,7 @@ struct ATHLTHGhostRaceResultsCard: View {
                 rowLabel(item, result)
             }
             .buttonStyle(.plain)
-            ATHLTHGhostShareButton(result: ATHLTHGhostFeedResult(result), compact: true)
+            ATHLTHGhostShareButton(result: ATHLTHGhostFeedResult(result), report: result.report, compact: true)
         }
         .foregroundStyle(ATHLTHTheme.primaryText)
     }

@@ -65,11 +65,19 @@ struct WatchRunWorkoutExperienceView: View {
                            workoutManager.simplePresentation == true &&
                            workoutManager.currentStructuredRunningStep == nil {
                             simpleWalkingReferencePage
+                        } else if let duel = workoutManager.ghostDuel {
+                            WatchGhostDuelPage(duel: duel, onFinish: { confirmingEnd = true })
                         } else {
                             metricsPage
                         }
                     }
                     .tag(0)
+
+                    // Pace, distance and time stay one turn of the crown away.
+                    if workoutManager.isGhostRace {
+                        metricsPage
+                            .tag(13)
+                    }
 
                     if prioritizesFreeControls ?? isFreeEnduranceWorkout {
                         controlsPage
@@ -152,6 +160,7 @@ struct WatchRunWorkoutExperienceView: View {
                 prioritizesFreeControls = isFreeEnduranceWorkout
             }
             selectedPage =
+                workoutManager.isGhostRace ||
                 workoutManager.structuredRunningWorkout?.deferRouteUntilMain == true &&
                 workoutManager.currentStructuredRunningStep?.phase == "warmup"
                 ? 0

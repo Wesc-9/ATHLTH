@@ -5349,7 +5349,7 @@ struct HomeFollowingWorkoutDetailView: View {
                     routeIdentity: item.activity.id.uuidString + "|" + (hasPrivateData ? owner?.uuidString ?? "" : "published"))
                 ATHLTHSummaryMetricsCard(metrics: overviewMetrics)
                 // Detailed comparisons stay on the athlete's own device.
-                if owner != nil, let ghostReport { ATHLTHGhostRaceReportView(report: ghostReport) }
+                if owner != nil, let ghostReport { ATHLTHGhostRaceReportView(report: ghostReport, allowsRematch: true) }
                 if owner != nil {
                     if hasPrivateData {
                         ATHLTHSummaryPulseCard(projection: pulseProjection, average: averagePulse, maximum: maximumPulse)

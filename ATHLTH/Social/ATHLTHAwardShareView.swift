@@ -15,6 +15,7 @@ struct ATHLTHAwardSharePayload: Identifiable {
     let icon: String
     let kindLabel: String
     let trophy: TrophyProgressItem?
+    var details: String? = nil
 
     static func record(owner: UUID, kind: ProfileFeaturedRecordKind, value: String) -> Self {
         .init(owner: owner, title: kind.title, value: value, icon: kind.icon,
@@ -29,7 +30,7 @@ struct ATHLTHAwardSharePayload: Identifiable {
     }
 
     /// Only the outcome and the gap are shared, never route or health data.
-    static func ghostRace(owner: UUID, result: ATHLTHGhostFeedResult) -> Self {
+    static func ghostRace(owner: UUID, result: ATHLTHGhostFeedResult, details: String? = nil) -> Self {
         let seconds = result.gapSeconds
         let title: String
         let value: String
@@ -48,7 +49,7 @@ struct ATHLTHAwardSharePayload: Identifiable {
             value = ""
         }
         return .init(owner: owner, title: title, value: value, icon: "flag.checkered",
-                     kindLabel: ghostLabel, trophy: nil)
+                     kindLabel: ghostLabel, trophy: nil, details: details)
     }
 
     private static let ghostLabel = "Ghost Race"
@@ -59,7 +60,7 @@ struct ATHLTHAwardSharePayload: Identifiable {
         return !value.isEmpty && value != "—" && value != "-"
     }
 
-    var message: String { (isGhostRace ? "🏁" : "🏅") + " ATHLTH · " + kindLabel + "\n" + title + " · " + value }
+    var message: String { (isGhostRace ? "🏁" : "🏅") + " ATHLTH · " + kindLabel + "\n" + title + " · " + value + (details.map { "\n\n" + $0 } ?? "") }
 }
 
 private struct ATHLTHAwardShareArtwork: View {

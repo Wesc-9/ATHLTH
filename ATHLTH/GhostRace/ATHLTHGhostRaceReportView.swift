@@ -4,6 +4,8 @@ import SwiftUI
 /// The full story of a finished Ghost Race: who won, by how much and where.
 struct ATHLTHGhostRaceReportView: View {
     let report: ATHLTHGhostRaceReport
+    /// Off right after a race, while that workout is still being saved.
+    var allowsRematch = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private static let ice = Color(red: 0.36, green: 0.62, blue: 0.86)
@@ -20,7 +22,9 @@ struct ATHLTHGhostRaceReportView: View {
             if report.splits.count > 1 { splitsCard }
             if !report.points.isEmpty { momentsCard }
             analysisCard
-            ATHLTHGhostShareButton(result: .init(outcome: report.outcome, gapSeconds: Int(abs(report.gapSeconds).rounded())))
+            if allowsRematch, let setup = report.setup { ATHLTHGhostRematchButton(setup: setup) }
+            ATHLTHGhostShareButton(result: .init(outcome: report.outcome, gapSeconds: Int(abs(report.gapSeconds).rounded())),
+                                   report: report)
         }
         .foregroundStyle(ATHLTHTheme.primaryText)
         .accessibilityIdentifier("athlth-ghost-race-report")

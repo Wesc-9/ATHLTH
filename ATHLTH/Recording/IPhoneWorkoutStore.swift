@@ -3331,25 +3331,36 @@ final class IPhoneWorkoutStore:
         let ghostFinishSeconds: Double?
 
         var title: String { "Ghost" }
-
-        /// Based on the average so far; too uncertain in the first 200 metres.
-        var projectedFinishSeconds: Double? {
-            guard let targetMeters, meters >= 200, elapsed > 0 else { return nil }
-            return meters >= targetMeters ? elapsed : elapsed * targetMeters / meters
-        }
-
-        /// Average pace needed for the rest of the race. Nil when the ghost
-        /// is already in, or when the needed pace is not realistic.
-        var paceToWin: Double? {
-            guard let targetMeters, let ghostFinishSeconds, targetMeters - meters >= 50 else { return nil }
-            let pace = (ghostFinishSeconds - elapsed) * 1_000 / (targetMeters - meters)
-            return (120...1_800).contains(pace) ? pace : nil
-        }
     }
 
     /// Live position against a digital pacer, from the workout's own clock.
     func soloGhostLiveState(at date: Date = Date()) -> SoloGhostLiveState? {
         active.flatMap { soloGhostLiveState(for: $0, at: date) }
+    }
+
+    /// The first card in any Ghost Race. Nil until the race itself begins.
+    func ghostDuelState(for workout: PhoneWorkout, reference: GhostRaceReference?, at date: Date) -> ATHLTHGhostDuelState? {
+        if workout.structuredRunningWorkout?.soloGhostRace == true {
+            guard let solo = soloGhostLiveState(for: workout, at: date) else { return nil }
+            return ATHLTHGhostDuelState(
+                opponent: "Ghost", elapsed: solo.elapsed, meters: solo.meters, gapSeconds: solo.gapSeconds,
+                leadMeters: solo.leadMeters, targetMeters: solo.targetMeters,
+                ghostFinishSeconds: solo.ghostFinishSeconds, finished: workout.structuredWorkoutComplete == true)
+        }
+        guard workout.ghostRaceTitle != nil else { return nil }
+        var elapsed = workout.elapsed(at: date)
+        if workout.structuredRunningWorkout?.deferRouteUntilMain == true {
+            guard (workout.structuredStepIndex ?? 0) > 0, workout.awaitingMainStart != true else { return nil }
+            elapsed = max(0, elapsed - (workout.structuredStepStartElapsedTime ?? 0))
+        }
+        let total = reference.map(\.routeDistanceMeters)
+        let onRoute = total.flatMap { total in workout.routeProgressPercent.map { total * min(max($0, 0), 100) / 100 } }
+        let meters = onRoute ?? max(0, workout.distanceMeters - (workout.routeLegDistanceOffsetMeters ?? 0))
+        return ATHLTHGhostDuelState(
+            opponent: workout.ghostOpponentName ?? "Ghost", elapsed: elapsed, meters: meters,
+            gapSeconds: workout.resumedAt == nil ? nil : workout.ghostTimeDeltaSeconds,
+            leadMeters: workout.resumedAt == nil ? nil : workout.ghostDistanceDeltaMeters,
+            targetMeters: total, ghostFinishSeconds: reference?.durationSeconds)
     }
 
     private func soloGhostLiveState(for workout: PhoneWorkout, at date: Date = Date()) -> SoloGhostLiveState? {

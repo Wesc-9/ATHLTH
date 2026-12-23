@@ -380,7 +380,7 @@ struct WorkoutHistoryDetailView: View {
                         ATHLTHGhostRaceReportView(report: report)
                     }
                     if let result = cachedSoloGhostResult {
-                        ATHLTHSoloGhostHistoryCard(result: result)
+                        ATHLTHSoloGhostHistoryCard(result: result, allowsRematch: true)
                         NavigationLink {
                             GhostFriendRaceHubView(openInvitationOnAppear: true, preferredWorkoutID: workout.id)
                         } label: {
@@ -5099,6 +5099,7 @@ enum ATHLTHStationaryTimeEstimator {
 
 private struct ATHLTHSoloGhostHistoryCard: View {
     let result: ATHLTHSoloGhostComparison.Result
+    var allowsRematch = false
     private var title: String {
         switch result.outcome {
         case .ahead: return ATHLTHLocalization.choose(english: "You beat the ghost", norwegian: "Du slo ghosten")
@@ -5109,7 +5110,7 @@ private struct ATHLTHSoloGhostHistoryCard: View {
     }
     @ViewBuilder var body: some View {
         if let report = result.report {
-            ATHLTHGhostRaceReportView(report: report)
+            ATHLTHGhostRaceReportView(report: report, allowsRematch: allowsRematch)
         } else {
             // Races saved before the full report existed.
             shortCard

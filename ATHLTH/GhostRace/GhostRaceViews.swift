@@ -4028,6 +4028,7 @@ struct ATHLTHSoloGhostSetupView: View {
     @State private var templates: [ATHLTHSoloGhostTemplate] = []
     @State private var routeTemplates: [ATHLTHRouteGhostTemplate] = []
     @State private var results: [ATHLTHCompletedRunningPerformance] = []
+    @State private var progressRaces: [ATHLTHGhostProgressCard.Race] = []
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss) private var dismiss
     @State private var showingBuilder = false
@@ -4092,6 +4093,12 @@ struct ATHLTHSoloGhostSetupView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         sectionTitle(tr("Your results", "Dine resultater"))
                         ATHLTHGhostRaceResultsCard(results: results)
+                    }
+                }
+                if !ATHLTHGhostProgressCard.distances(in: progressRaces).isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        sectionTitle(tr("Your development", "Din utvikling"))
+                        ATHLTHGhostProgressCard(races: progressRaces)
                     }
                 }
                 if !templates.isEmpty || !routeTemplates.isEmpty {
@@ -4177,6 +4184,7 @@ struct ATHLTHSoloGhostSetupView: View {
                 .filter { $0.soloGhostResult != nil }
                 .sorted { $0.completedAt > $1.completedAt }
             : []
+        progressRaces = ATHLTHGhostProgressCard.races(from: results)
     }
 
     private func tr(_ english: String, _ norwegian: String) -> String {
@@ -4310,7 +4318,7 @@ private struct ATHLTHSoloGhostSavedRoutesView: View {
     }
 }
 
-private struct ATHLTHSoloGhostPaceSetupView: View {
+struct ATHLTHSoloGhostPaceSetupView: View {
     let fixedDistance: Bool
     let onStarted: () -> Void
     var initialTemplate: ATHLTHSoloGhostTemplate? = nil

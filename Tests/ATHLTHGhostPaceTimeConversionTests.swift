@@ -330,4 +330,25 @@ final class ATHLTHGhostRaceReportTests: XCTestCase {
             targetMeters: 5_000, targetSeconds: nil))
         XCTAssertNil(ATHLTHSoloGhostComparison.finishPhrase(stopped, norwegian: true))
     }
+
+    func testDuelShowsBothTimesAtTheSamePlace() throws {
+        let duel = ATHLTHGhostDuelState(opponent: "Ghost", elapsed: 600, meters: 2_000, gapSeconds: 60, leadMeters: 180,
+                                        targetMeters: 5_000, ghostFinishSeconds: 1_650)
+        XCTAssertEqual(duel.leader, .runner)
+        XCTAssertEqual(duel.ghostSecondsHere, 660)
+        XCTAssertEqual(try XCTUnwrap(duel.projectedFinishSeconds), 1_500, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(duel.paceToWin), 350, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(duel.ghostProgress), 0.364, accuracy: 0.001)
+        var stale = duel
+        stale.gapSeconds = nil
+        XCTAssertNil(stale.leader)
+        XCTAssertNil(stale.ghostSecondsHere)
+    }
+
+    func testRematchKeepsTheChosenGhost() throws {
+        let plan = ATHLTHGhostPacePlan(shape: .negativeSplit, variationSeconds: 15)
+        let report = try XCTUnwrap(ATHLTHSoloGhostComparison.result(elapsed: 1_640, meters: 5_000, pace: 330,
+            targetMeters: 5_000, targetSeconds: nil, plan: plan)?.report)
+        XCTAssertEqual(report.setup, .init(paceSeconds: 330, targetMeters: 5_000, targetSeconds: nil, plan: plan))
+    }
 }

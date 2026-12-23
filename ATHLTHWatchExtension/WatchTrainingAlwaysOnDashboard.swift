@@ -60,6 +60,8 @@ struct WatchTrainingAlwaysOnDashboard: View {
 
                 if isPrivateAlwaysOn {
                     privateWorkoutDashboard(compact: compact)
+                } else if workout.structuredRunningWorkout?.soloGhostRace == true, let duel = workout.ghostDuel {
+                    ghostDuelDashboard(duel, compact: compact)
                 } else {
                     switch alwaysOnFocus {
                     case .strengthRest, .strengthTime, .strengthReps,
@@ -347,6 +349,40 @@ struct WatchTrainingAlwaysOnDashboard: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity,
                alignment: .topLeading)
+    }
+
+    /// Digital pacer: needs no network, so the last recorded gap is genuine.
+    private func ghostDuelDashboard(_ duel: ATHLTHGhostDuelState, compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: compact ? 4 : 7) {
+            Text(duel.leader == .runner
+                 ? ATHLTHLocalization.choose(english: "YOU LEAD", norwegian: "DU LEDER")
+                 : duel.leader == .ghost
+                    ? ATHLTHLocalization.choose(english: "YOU ARE BEHIND", norwegian: "DU LIGGER BAK")
+                    : ATHLTHLocalization.choose(english: "NECK AND NECK", norwegian: "JEVNT LØP"))
+                .font(.system(size: compact ? 11 : 13, weight: .bold))
+                .foregroundStyle(accent)
+            Text("\(Int(abs(duel.gapSeconds ?? 0).rounded())) " + ATHLTHLocalization.choose(english: "sec", norwegian: "sek"))
+                .font(.system(size: compact ? 38 : 46, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+            HStack {
+                Text(ATHLTHLocalization.choose(english: "ME", norwegian: "MEG"))
+                Spacer(minLength: 2)
+                Text(ATHLTHGhostDuelState.clock(duel.elapsed)).monospacedDigit()
+            }
+            HStack {
+                Text("GHOST")
+                Spacer(minLength: 2)
+                Text(duel.ghostSecondsHere.map(ATHLTHGhostDuelState.clock) ?? "—").monospacedDigit()
+            }
+            Spacer(minLength: 0)
+            footer()
+        }
+        .font(.system(size: compact ? 14 : 16, weight: .bold, design: .rounded))
+        .foregroundStyle(primary)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private func distanceDashboard(compact: Bool) -> some View {

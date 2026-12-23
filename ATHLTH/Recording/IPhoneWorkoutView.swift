@@ -1064,6 +1064,16 @@ struct IPhoneWorkoutView: View {
                             }.buttonStyle(.bordered).tint(ATHLTHTrainTogetherDesign.accent)
                         }
 
+                        if workout.structuredRunningWorkout?.soloGhostRace == true || workout.ghostRaceTitle != nil {
+                            TimelineView(.periodic(from: .now, by: 1)) { tick in
+                                ATHLTHGhostDuelHero(
+                                    state: recorder.ghostDuelState(for: workout, reference: ghostRace.reference, at: tick.date),
+                                    currentPace: workout.currentPaceSecondsPerKilometer)
+                            }
+                            .frame(maxWidth: 720)
+                            .frame(maxWidth: .infinity)
+                        }
+
                         IPhoneWorkoutLiveMetricsPanel(
                             workout: workout,
                             isMetric:
@@ -1110,22 +1120,9 @@ struct IPhoneWorkoutView: View {
                         .hidden
                     )
 
-                    if workout.structuredRunningWorkout?.soloGhostRace == true {
-                        Section {
-                            ATHLTHSoloGhostLiveCard(recorder: recorder)
-                        } header: {
-                            Text("Ghost")
-                        }
-                    }
-
                     if let ghostTitle = workout.ghostRaceTitle {
                         Section {
-                            ATHLTHGhostLiveComparisonTable(
-                                name: ghostTitle,
-                                distanceMeters: workout.distanceMeters,
-                                signedLeadMeters: workout.ghostDistanceDeltaMeters,
-                                timeGapSeconds: workout.ghostTimeDeltaSeconds
-                            )
+                            Text(ghostTitle).font(.subheadline.weight(.semibold))
                             if realtime.selectedLiveGhostSessionID != nil {
                                 liveGhostConnectionLabel
                             }

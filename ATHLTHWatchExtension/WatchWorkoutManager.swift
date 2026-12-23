@@ -4018,8 +4018,42 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             plan.isWarmUp
     }
 
+    var isGhostRace: Bool {
+        kind == .running && (structuredRunningWorkout?.soloGhostRace == true || ghostRaceTitle != nil)
+    }
+
+    /// The first page in any Ghost Race. Nil until the race itself begins.
+    var ghostDuel: ATHLTHGhostDuelState? {
+        guard kind == .running else { return nil }
+        if let plan = structuredRunningWorkout, let raceIndex = plan.soloGhostStepIndex {
+            guard let solo = soloGhostLiveState else { return nil }
+            let step = plan.steps[raceIndex]
+            let timeline = ATHLTHSoloGhostTimeline(step: step)
+            return ATHLTHGhostDuelState(
+                opponent: "Ghost", elapsed: solo.elapsed, meters: solo.meters, gapSeconds: solo.gapSeconds,
+                leadMeters: solo.leadMeters, targetMeters: step.distanceMeters,
+                ghostFinishSeconds: step.distanceMeters.flatMap { timeline?.elapsed(atMeters: $0) },
+                finished: structuredWorkoutComplete)
+        }
+        guard ghostRaceTitle != nil else { return nil }
+        var elapsed = elapsedTime
+        if structuredRunningWorkout?.deferRouteUntilMain == true {
+            guard structuredStepIndex > 0, !awaitingMainStart else { return nil }
+            elapsed = max(0, elapsedTime - (ghostMainStartElapsedTime ?? structuredStepStartElapsedTime))
+        }
+        // An old GPS position is not evidence of a lead.
+        let fresh = state == .running && !automaticPauseActive &&
+            (ghostComparisonUpdatedAt.map { (-5...25).contains(Date().timeIntervalSince($0)) } ?? false)
+        return ATHLTHGhostDuelState(
+            opponent: ghostRaceConfiguration?.opponentName ?? "Ghost", elapsed: elapsed,
+            meters: max(0, distanceMeters - routeLegDistanceOffsetMeters),
+            gapSeconds: fresh ? ghostTimeDeltaSeconds : nil, leadMeters: fresh ? ghostDistanceDeltaMeters : nil,
+            targetMeters: ghostRaceConfiguration?.routeDistanceMeters,
+            ghostFinishSeconds: ghostRaceConfiguration?.referenceDuration)
+    }
+
     /// Live position against a digital pacer, from the recorded race step.
-    var soloGhostLiveState: (leadMeters: Double, gapSeconds: Double)? {
+    var soloGhostLiveState: (leadMeters: Double, gapSeconds: Double, elapsed: Double, meters: Double)? {
         guard let workout = structuredRunningWorkout, let raceIndex = workout.soloGhostStepIndex,
               let timeline = ATHLTHSoloGhostTimeline(step: workout.steps[raceIndex]) else { return nil }
         let elapsed: Double
@@ -4036,7 +4070,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         }
         guard let lead = timeline.lead(elapsed: elapsed, meters: meters),
               let gap = timeline.timeGap(elapsed: elapsed, meters: meters) else { return nil }
-        return (lead, gap)
+        return (lead, gap, elapsed, meters)
     }
 
     /// Rebuild Ghost from recorded steps and the current active step. This
