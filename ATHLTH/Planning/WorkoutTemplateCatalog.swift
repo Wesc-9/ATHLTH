@@ -5168,6 +5168,10 @@ struct WorkoutTemplateBuilderView: View {
     @State private var studioBasicGoalZone = 2
     @State private var studioBasicGhostMinutes = 40
     @State private var studioBasicRunEnvironment: RunEnvironment = .outdoor
+    /// An environment the athlete chose is never replaced by a default, an
+    /// added treadmill, Coach or a later change of the whole workout.
+    @State private var environmentChosenManually = false
+    @State private var manualEnvironmentStepIDs: Set<UUID> = []
     @State private var studioBasicDate = Date()
     @State private var pendingBasicActivityReplacement: String?
     @State private var confirmingBasicActivityReplacement = false
@@ -5405,6 +5409,9 @@ struct WorkoutTemplateBuilderView: View {
             )
         )
         let firstRun = initialRecipe.first { $0.kind == .run }
+        // Outdoors is the default, so indoors in the setup is an own choice.
+        _environmentChosenManually = State(
+            initialValue: usesDirectTrainTogetherSetup && initialRunEnvironment == .indoor)
         _studioBasicRunEnvironment = State(initialValue:
             initialRunEnvironment ?? (firstRun?.isIndoor == true
                 ? (firstRun?.treadmillInclinePercent != nil ? .treadmill : .indoor)
@@ -5506,6 +5513,9 @@ struct WorkoutTemplateBuilderView: View {
         let basicOwnedBlockIndices: [Int]?
         let pendingIntervalFormat: ATHLTHPendingIntervalFormatDraft?
         let inlineFriendPlan: ATHLTHInlineWorkoutFriendPlan?
+        let environmentChosenManually: Bool?
+        // Positions, because editor step IDs do not survive a restore.
+        let manualEnvironmentBlockIndices: [Int]?
     }
 
     static func checkpointKey(userID: UUID, context: String) -> String {
@@ -5661,6 +5671,13 @@ struct WorkoutTemplateBuilderView: View {
                         ? (block.treadmillInclinePercent != nil ? .treadmill : .indoor)
                         : .outdoor
                 } ?? studioBasicRunEnvironment
+        }
+        environmentChosenManually = stored.environmentChosenManually ?? false
+        manualEnvironmentStepIDs = Set((stored.manualEnvironmentBlockIndices ?? []).compactMap { index in
+            blocks.indices.contains(index) ? blocks[index].editorDragID : nil
+        })
+        if environmentChosenManually, let chosen = stored.runningEnvironment {
+            studioBasicRunEnvironment = chosen
         }
         resumeExercisePickerAfterWake = stored.pendingExercisePicker ?? false
         resumeRunningPickerAfterWake = stored.pendingRunningPicker ?? false
@@ -5830,7 +5847,7 @@ struct WorkoutTemplateBuilderView: View {
                   ) : nil,
             intervalGhostConfiguration: intervalGhostConfiguration.isValid
                 ? intervalGhostConfiguration : nil,
-            runningEnvironment: initialActivity == .running || usesDirectTrainTogetherSetup
+            runningEnvironment: initialActivity == .running || usesDirectTrainTogetherSetup || environmentChosenManually
                 ? studioBasicRunEnvironment : nil,
             basicRunMode: initialActivity == .running ? studioBasicRunMode.rawValue : nil,
             basicGoalSelected: initialActivity == .running ? studioBasicGoalSelected : nil,
@@ -5847,7 +5864,11 @@ struct WorkoutTemplateBuilderView: View {
                     studioBasicOwnedBlockIDs.contains(blocks[$0].editorDragID)
                   } : nil,
             pendingIntervalFormat: pendingIntervalFormat,
-            inlineFriendPlan: onInvitePlannedFriend != nil && inlineFriendPlan.isVisible ? inlineFriendPlan : nil
+            inlineFriendPlan: onInvitePlannedFriend != nil && inlineFriendPlan.isVisible ? inlineFriendPlan : nil,
+            environmentChosenManually: environmentChosenManually,
+            manualEnvironmentBlockIndices: blocks.indices.filter {
+                manualEnvironmentStepIDs.contains(blocks[$0].editorDragID)
+            }
         )
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         UserDefaults.standard.set(data, forKey: draftStorageKey)
@@ -6829,14 +6850,7 @@ struct WorkoutTemplateBuilderView: View {
                 scheduleReadOnly: onSaveSharedRevision != nil,
                 compactScheduleEditing: usesDirectTrainTogetherSetup,
                 simpleMetrics: !studioAdvanced,
-                runningEnvironment: !usesDirectTrainTogetherSetup
-                    ? Binding(get: { studioBasicRunEnvironment }, set: { value in
-                        studioBasicRunEnvironment = value
-                        for index in blocks.indices where blocks[index].kind == .run || blocks[index].kind == .exercise {
-                            blocks[index] = ATHLTHPlannedRunStepEditor.applyingIndoor(value != .outdoor, to: blocks[index])
-                        }
-                        if value != .outdoor && !containsExplicitRoute { selectedRouteID = nil }
-                    }) : nil,
+                runningEnvironment: Binding(get: { studioBasicRunEnvironment }, set: { chooseWorkoutEnvironment($0) }),
                 sharedTrainingEnvironment: usesDirectTrainTogetherSetup ? studioBasicRunEnvironment : nil,
                 trainingPartnerName: collaborationPartnerName,
                 trainingPartnerID: collaborationPartnerID ?? requiredInitialFriendID,
@@ -8679,19 +8693,19 @@ struct WorkoutTemplateBuilderView: View {
                             .lineLimit(1)
                             .accessibilityAddTraits(.isHeader)
                     }
-                    if !studioAdvanced {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            AnyView(workoutExtrasMenu)
-                                .accessibilityIdentifier("athlth-workout-extra-settings")
-                                .disabled(quickStartBusy)
+                    ATHLTHCompactToolbarItem(placement: .confirmationAction) {
+                        HStack(spacing: 0) {
+                            if !studioAdvanced {
+                                AnyView(workoutExtrasMenu)
+                                    .accessibilityIdentifier("athlth-workout-extra-settings")
+                            }
+                            workoutBuilderToolbarButton
+                                .padding(.trailing, studioAdvanced ? 0 : 6)
                         }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        workoutBuilderToolbarButton
-                            .disabled(quickStartBusy)
+                        .disabled(quickStartBusy)
                     }
                 }
-                ToolbarItem(placement: .cancellationAction) {
+                ATHLTHCompactToolbarItem(placement: .cancellationAction, isVisible: !studioAdvanced) {
                     if !studioAdvanced {
                     Button {
                         if draftContext.hasPrefix("coach-proposal-") {
@@ -8763,6 +8777,9 @@ struct WorkoutTemplateBuilderView: View {
             .sheet(item: $quickStepDraft) { original in
                 ATHLTHStudioQuickStepSheet(original: original) { revised in
                     guard let index = blocks.firstIndex(where: { $0.editorDragID == original.editorDragID }), blocks[index] == original else { return }
+                    if revised.isIndoor != original.isIndoor {
+                        manualEnvironmentStepIDs.insert(original.editorDragID)
+                    }
                     blocks[index] = revised
                     persistWorkoutDraft()
                 }
@@ -10519,6 +10536,7 @@ struct WorkoutTemplateBuilderView: View {
                 ForEach([false, true], id: \.self) { value in
                     Button {
                         guard let index = blocks.firstIndex(where: { $0.editorDragID == block.editorDragID }) else { return }
+                        manualEnvironmentStepIDs.insert(blocks[index].editorDragID)
                         blocks[index] = ATHLTHPlannedRunStepEditor.applyingIndoor(value, to: blocks[index])
                         persistWorkoutDraft()
                     } label: {
@@ -12460,11 +12478,12 @@ struct WorkoutTemplateBuilderView: View {
                             ? route.distanceKilometers * 1_000 : nil
                     },
                     onEnvironmentChange: { indoor in
+                        manualEnvironmentStepIDs.insert(block.editorDragID)
                         if indoor && !blocks.contains(where: { $0.kind == .run && $0.isIndoor != true }) {
                             selectedRouteID = nil
                         }
                         let cardio = blocks.filter { $0.kind == .run }
-                        if !usesDirectTrainTogetherSetup {
+                        if !usesDirectTrainTogetherSetup && !environmentChosenManually {
                             if cardio.allSatisfy({ $0.isIndoor == true }) { studioBasicRunEnvironment = .indoor }
                             else if cardio.allSatisfy({ $0.isIndoor != true }) { studioBasicRunEnvironment = .outdoor }
                         }
@@ -12968,7 +12987,7 @@ struct WorkoutTemplateBuilderView: View {
             selectedRouteID = nil
             studioVisiblePhases = []
         }
-        if let coachEnvironment, usesDirectTrainTogetherSetup {
+        if let coachEnvironment, usesDirectTrainTogetherSetup, !environmentChosenManually {
             studioBasicRunEnvironment = coachEnvironment
         }
         blocks = ATHLTHWorkoutPhasePlacement.importingWorkout(
@@ -13243,7 +13262,11 @@ struct WorkoutTemplateBuilderView: View {
         .frame(maxWidth: studioFullscreenEditing ? 1010 : .infinity)
         .frame(maxWidth: .infinity)
         .background {
-            if usesAdvancedColors { ATHLTHAdvancedWorkoutPalette.canvas } else { Rectangle().fill(.regularMaterial) }
+            // Cover the home-indicator area too, so cards never show below the bar.
+            Group {
+                if usesAdvancedColors { ATHLTHAdvancedWorkoutPalette.canvas } else { Rectangle().fill(.regularMaterial) }
+            }
+            .ignoresSafeArea(edges: .bottom)
         }
         .overlay(alignment: .top) {
             (usesAdvancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHPlanDesign.outline).frame(height: 1)
@@ -13289,7 +13312,7 @@ struct WorkoutTemplateBuilderView: View {
         // every effort and its recovery as one atomic sequence in the
         // selected section, irrespective of each block's source phase.
         let inserted = selected.map { preparedEnvironmentBlock(ATHLTHPlannedWorkoutMetrics.newExerciseEnvironment($0)) }
-        if usesDirectTrainTogetherSetup && !blocks.contains(where: { $0.kind == .run }) && inserted.contains(where: { $0.kind == .run && $0.isIndoor == true && $0.treadmillInclinePercent != nil }) {
+        if usesDirectTrainTogetherSetup && !environmentChosenManually && !blocks.contains(where: { $0.kind == .run }) && inserted.contains(where: { $0.kind == .run && $0.isIndoor == true && $0.treadmillInclinePercent != nil }) {
             studioBasicRunEnvironment = .indoor
         }
         blocks = ATHLTHWorkoutPhasePlacement.insertingRecipe(
@@ -13602,6 +13625,17 @@ struct WorkoutTemplateBuilderView: View {
             shared: usesDirectTrainTogetherSetup,
             inheritsCardioDefault: initialActivity == .running || initialActivity == .walking
         )
+    }
+
+    /// The athlete changed the environment for the whole workout. Steps with
+    /// their own chosen environment, routes and treadmills keep theirs.
+    private func chooseWorkoutEnvironment(_ value: RunEnvironment) {
+        environmentChosenManually = true
+        studioBasicRunEnvironment = value
+        blocks = ATHLTHPlannedWorkoutMetrics.applyingWorkoutEnvironment(
+            value, to: blocks, keeping: manualEnvironmentStepIDs)
+        if value != .outdoor && !containsExplicitRoute { selectedRouteID = nil }
+        persistWorkoutDraft()
     }
 
     private func synchronizeRunningEnvironment() {

@@ -4194,6 +4194,9 @@ struct SessionEditorView: View {
         ATHLTHStandaloneWorkoutDraftStore.NavigationStage?
     // Restore an involuntarily dismissed scratch builder after app suspension.
     @State private var restoreScratchComposerOnWake = false
+    /// True from the moment iOS closed the builder until it is on screen again.
+    @State private var scratchComposerWasDismissed = false
+    @State private var scratchComposerRestoreTask: Task<Void, Never>?
     // Solo scratch sessions are saved directly from the shared builder,
     // avoiding the legacy "Plan extra workout" intermediary.
     @State private var closeAfterScratchSave = false
@@ -5510,7 +5513,14 @@ struct SessionEditorView: View {
         // before the full-screen unified builder is attached.
         if directPartnerID != nil && isStandalone && existingWorkout == nil &&
             !partnerScratchReadyForInvite {
-            AnyView(directTrainTogetherSetup)
+            AnyView(directTrainTogetherSetup
+                .overlay {
+                    // Never flash the previous card while the builder returns.
+                    if scratchComposerWasDismissed && !scratchBuilderClosedIntentionally {
+                        ATHLTHPlanDesign.warmCanvas.ignoresSafeArea()
+                            .overlay { ProgressView() }
+                    }
+                })
         } else if ATHLTHScratchComposerPresentationPolicy.hidesLegacyStandaloneHost(
             isStandalone: isStandalone,
             hasScratchSource: selectedScratchWorkoutType != nil ||
@@ -5741,6 +5751,16 @@ struct SessionEditorView: View {
                 title = directSetupName.trimmingCharacters(in: .whitespacesAndNewlines)
                 runEnvironment = directSetupIndoor ? .indoor : .outdoor
                 scheduledTimeEnabled = true
+                scratchBuilderClosedIntentionally = false
+                if selectedScratchWorkoutType != nil,
+                   UserDefaults.standard.data(forKey: scratchComposerDraftStorageKey) != nil {
+                    // The workout is still in progress: continue it, never
+                    // start over with an empty one.
+                    scratchResumingSavedComposer = true
+                    showingUnifiedWorkoutComposer = true
+                    persistDirectSetup()
+                    return
+                }
                 // Both collaboration modes use one neutral workout builder.
                 // .custom is only the existing scratch lifecycle marker;
                 // the builder receives no preselected sport.
@@ -6244,17 +6264,43 @@ struct SessionEditorView: View {
         .accessibilityIdentifier("athlth-friend-invitation-review")
     }
 
-    private func restorePartnerComposerIfActive() {
+    /// Bring back the builder iOS closed while ATHLTH was in the background.
+    /// UIKit can still be finishing the scene transition on wake and then
+    /// ignores a presentation, so repeat until the builder has appeared.
+    private func restoreScratchComposerIfActive() {
         guard scenePhase == .active, restoreScratchComposerOnWake,
               !draftFinalized, !scratchBuilderClosedIntentionally else { return }
-        Task { @MainActor in
-            await Task.yield()
-            guard scenePhase == .active, restoreScratchComposerOnWake,
-                  !draftFinalized, !scratchBuilderClosedIntentionally else { return }
+        guard !showingUnifiedWorkoutComposer || scratchComposerWasDismissed else {
+            // The builder survived in the background. Leave it untouched.
             restoreScratchComposerOnWake = false
-            if !showingUnifiedWorkoutComposer {
+            return
+        }
+        scratchComposerWasDismissed = true
+        scratchComposerRestoreTask?.cancel()
+        scratchComposerRestoreTask = Task { @MainActor in
+            for delay in [0, 350, 700, 1_200] {
+                if delay == 0 { await Task.yield() }
+                else { try? await Task.sleep(for: .milliseconds(delay)) }
+                guard !Task.isCancelled, scenePhase == .active, !draftFinalized,
+                      !scratchBuilderClosedIntentionally else { return }
+                guard scratchComposerWasDismissed else {
+                    restoreScratchComposerOnWake = false
+                    return
+                }
+                if showingUnifiedWorkoutComposer {
+                    // The value never reached the screen: offer it again.
+                    showingUnifiedWorkoutComposer = false
+                    try? await Task.sleep(for: .milliseconds(60))
+                    guard !Task.isCancelled, scenePhase == .active else { return }
+                }
                 showingUnifiedWorkoutComposer = true
             }
+            try? await Task.sleep(for: .milliseconds(900))
+            guard !Task.isCancelled else { return }
+            restoreScratchComposerOnWake = false
+            // Never leave the athlete on a blank screen.
+            scratchComposerWasDismissed = false
+            scratchComposerRestoreTask = nil
         }
     }
 
@@ -6296,6 +6342,9 @@ struct SessionEditorView: View {
                 isPresented: $showingUnifiedWorkoutComposer,
                 onDismiss: {
                     requestedWorkoutBuilder = false
+                    // A retry in progress owns the next presentation.
+                    if scratchComposerRestoreTask != nil, restoreScratchComposerOnWake,
+                       !scratchBuilderClosedIntentionally, !draftFinalized { return }
                     if let workout = queuedSharedLobbyWorkout {
                         // The builder has dismissed. Replace this host with
                         // the authoritative shared room, never Home.
@@ -6346,9 +6395,10 @@ struct SessionEditorView: View {
                             readyForInvitation: partnerScratchReadyForInvite
                         ) {
                             restoreScratchComposerOnWake = true
+                            scratchComposerWasDismissed = true
                             scratchResumingSavedComposer = true
                             if directPartnerID != nil { persistDirectSetup() }
-                            restorePartnerComposerIfActive()
+                            restoreScratchComposerIfActive()
                         } else if !partnerScratchReadyForInvite {
                             restoreScratchComposerOnWake = false
                             if directPartnerID != nil && !draftFinalized {
@@ -6388,20 +6438,11 @@ struct SessionEditorView: View {
                             // without invoking the editor's Cancel action.
                             // Do not mistake this for an intentional exit.
                             restoreScratchComposerOnWake = true
+                            scratchComposerWasDismissed = true
                             // The sheet may have been torn down by iOS.
                             // Reopen the persisted draft, not a blank run.
                             scratchResumingSavedComposer = true
-                            if scenePhase == .active {
-                                Task { @MainActor in
-                                    await Task.yield()
-                                    guard restoreScratchComposerOnWake &&
-                                          !draftFinalized else { return }
-                                    if !showingUnifiedWorkoutComposer {
-                                        showingUnifiedWorkoutComposer = true
-                                    }
-                                    restoreScratchComposerOnWake = false
-                                }
-                            }
+                            restoreScratchComposerIfActive()
                         }
                     }
                 }
@@ -6568,6 +6609,12 @@ struct SessionEditorView: View {
                     requiredInitialFriendID: directPartnerID,
                     opensWorkoutBuilder: requestedWorkoutBuilder
                 )
+                .onAppear {
+                    scratchComposerWasDismissed = false
+                    scratchComposerRestoreTask?.cancel()
+                    scratchComposerRestoreTask = nil
+                    restoreScratchComposerOnWake = false
+                }
                 .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
                 .interactiveDismissDisabled(
                     isStandalone && (selectedScratchWorkoutType != nil ||
@@ -6818,7 +6865,7 @@ struct SessionEditorView: View {
                     // Collect shared workout rules before choosing a source.
                     restoreDirectSetupIfNeeded()
                     draftRestored = true
-                    restorePartnerComposerIfActive()
+                    restoreScratchComposerIfActive()
                 } else if restoreOpenNavigationStageIfNeeded() {
                     // The account-scoped route owns this presentation.
                 } else if !draftRestored, isStandalone, onPreparedWorkout == nil,
@@ -6904,6 +6951,15 @@ struct SessionEditorView: View {
                 persistDraft()
             }
             .onChange(of: scenePhase) { _, phase in
+                if let directPartnerID, isStandalone, existingWorkout == nil {
+                    // Only survives if iOS ends the app in the background.
+                    if phase == .background, !draftFinalized {
+                        ATHLTHTrainTogetherResumeMarker.save(
+                            partnerID: directPartnerID, userID: session.profile.userID)
+                    } else if phase == .active {
+                        ATHLTHTrainTogetherResumeMarker.clear(userID: session.profile.userID)
+                    }
+                }
                 if phase != .active {
                     if directPartnerID != nil && !draftFinalized {
                         persistDirectSetup()
@@ -6934,21 +6990,7 @@ struct SessionEditorView: View {
                         default: break
                         }
                     }
-                    if selectedPartnerID != nil {
-                        restorePartnerComposerIfActive()
-                    } else if restoreScratchComposerOnWake && !draftFinalized {
-                        Task { @MainActor in
-                            await Task.yield()
-                            guard scenePhase == .active,
-                                  restoreScratchComposerOnWake && !draftFinalized else {
-                                return
-                            }
-                            restoreScratchComposerOnWake = false
-                            if !showingUnifiedWorkoutComposer {
-                                showingUnifiedWorkoutComposer = true
-                            }
-                        }
-                    }
+                    restoreScratchComposerIfActive()
                 }
             }
             .onChange(of: selectedRouteID) { oldRouteID, newRouteID in

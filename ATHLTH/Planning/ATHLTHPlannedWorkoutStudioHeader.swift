@@ -481,7 +481,7 @@ struct ATHLTHPlannedWorkoutStudioHeader: View {
                 .frame(minHeight: 44)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(ATHLTHLocalization.choose(english: "Running environment", norwegian: "Løpemiljø"))
+        .accessibilityLabel(ATHLTHLocalization.choose(english: "Workout environment", norwegian: "Miljø for økten"))
         .accessibilityValue(runningLocationText(location) ?? "–")
         .accessibilityIdentifier("athlth-workout-running-environment")
     }

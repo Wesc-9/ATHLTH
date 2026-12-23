@@ -754,4 +754,35 @@ final class ATHLTHPlannedWorkoutMetricsTests: XCTestCase {
         XCTAssertTrue(row.contains(ATHLTHLocalization.choose(english: "1 exercises", norwegian: "1 øvelser")))
     }
 
+    func testWorkoutEnvironmentNeverReplacesAnIndividualChoice() {
+        func step(_ kind: WorkoutTemplateBlockKind, indoor: Bool?) -> WorkoutTemplateBlock {
+            var block = WorkoutTemplateBlock(
+                sequence: 1, kind: kind, title: "Push-up",
+                exerciseSlug: nil, distanceMeters: nil,
+                repetitions: 10, durationSeconds: nil,
+                targetWeightKilograms: nil, loadNote: nil,
+                notes: nil, phase: .main
+            )
+            block.isIndoor = indoor
+            return block
+        }
+        let chosen = step(.exercise, indoor: true)
+        let other = step(.exercise, indoor: true)
+        let result = ATHLTHPlannedWorkoutMetrics.applyingWorkoutEnvironment(
+            .outdoor, to: [chosen, other], keeping: [chosen.editorDragID])
+        XCTAssertEqual(result.map(\.isIndoor), [true, false])
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.workoutLocation(for: result, defaultIndoor: false), .mixed)
+    }
+
+    func testTrainTogetherResumeMarkerIsUsedOnceAndExpires() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "athlth.test.resume.\(UUID())"))
+        let user = UUID(), partner = UUID(), now = Date()
+        ATHLTHTrainTogetherResumeMarker.save(partnerID: partner, userID: user, now: now, defaults: defaults)
+        XCTAssertNil(ATHLTHTrainTogetherResumeMarker.take(userID: UUID(), now: now, defaults: defaults))
+        XCTAssertEqual(ATHLTHTrainTogetherResumeMarker.take(userID: user, now: now, defaults: defaults), partner)
+        XCTAssertNil(ATHLTHTrainTogetherResumeMarker.take(userID: user, now: now, defaults: defaults))
+        ATHLTHTrainTogetherResumeMarker.save(partnerID: partner, userID: user, now: now, defaults: defaults)
+        XCTAssertNil(ATHLTHTrainTogetherResumeMarker.take(
+            userID: user, now: now.addingTimeInterval(13 * 3_600), defaults: defaults))
+    }
 }

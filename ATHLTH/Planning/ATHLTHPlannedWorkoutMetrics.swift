@@ -154,6 +154,20 @@ enum ATHLTHPlannedWorkoutMetrics {
         return ATHLTHPlannedRunStepEditor.applyingIndoor(environment != .outdoor, to: block)
     }
 
+    /// A change for the whole workout reaches every step except those the
+    /// athlete has set individually. Routes stay outside, treadmills inside.
+    static func applyingWorkoutEnvironment(
+        _ environment: RunEnvironment,
+        to blocks: [WorkoutTemplateBlock],
+        keeping manualStepIDs: Set<UUID>
+    ) -> [WorkoutTemplateBlock] {
+        blocks.map { block in
+            guard block.kind == .run || block.kind == .exercise,
+                  !manualStepIDs.contains(block.editorDragID) else { return block }
+            return ATHLTHPlannedRunStepEditor.applyingIndoor(environment != .outdoor, to: block)
+        }
+    }
+
     /// One editor admission rule for individual steps and imported recipes.
     static func editorEnvironmentBlock(
         _ block: WorkoutTemplateBlock,

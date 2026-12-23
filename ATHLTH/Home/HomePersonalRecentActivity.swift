@@ -668,6 +668,22 @@ struct HomeActiveFriendsStrip: View {
     @State private var challengeFriend: SocialProfileCard?
     @State private var trainTogetherFriend: SocialProfileCard?
     @State private var shareRequest: ATHLTHFriendQuickShareRequest?
+    @MainActor private static var checkedResumeMarker = false
+
+    /// After a cold launch, continue the Train Together workout that was open
+    /// when iOS ended the app. Checked once per launch.
+    private func resumeTrainTogetherIfNeeded() async {
+        guard compactHome, isActive, scenePhase == .active, !Self.checkedResumeMarker,
+              let userID = social.currentUserID, !social.mutualFollows.isEmpty else { return }
+        Self.checkedResumeMarker = true
+        guard let partnerID = ATHLTHTrainTogetherResumeMarker.take(userID: userID),
+              let friend = social.mutualFollows.first(where: { $0.userID == partnerID }) else { return }
+        // Let Home finish its first transition before presenting.
+        try? await Task.sleep(for: .milliseconds(400))
+        guard !Task.isCancelled, trainTogetherFriend == nil, challengeFriend == nil,
+              destination == nil, shareRequest == nil else { return }
+        trainTogetherFriend = friend
+    }
 
     private enum FriendQuickDestination: Hashable {
         case message(SocialProfileCard)
@@ -966,6 +982,9 @@ struct HomeActiveFriendsStrip: View {
             .onAppear { rememberFriends() }
             .onChange(of: social.mutualFollows.map(\.userID)) { _, _ in
                 rememberFriends()
+            }
+            .task(id: "\(isActive)-\(scenePhase == .active)-\(social.mutualFollows.isEmpty)") {
+                await resumeTrainTogetherIfNeeded()
             }
             .navigationDestination(item: $destination) { destination in
         switch destination {
