@@ -4538,7 +4538,7 @@ private struct ATHLTHSoloGhostPaceSetupView: View {
                             LabeledContent("Målfart", value: (paceSeconds.map { GhostTargetPaceFormatter.text(secondsPerKilometer: $0) } ?? "—") + " /km")
                             if let meters { LabeledContent("Distanse", value: String(format: "%.3g km", meters / 1_000)) }
                             else { LabeledContent("Varighet", value: durationMinutes == 0 ? ATHLTHLocalization.choose(english: "Open workout", norwegian: "Fri økt") : "\(durationMinutes) min") }
-                            LabeledContent("Enhet", value: device == .iPhone ? "iPhone" : "Apple Watch")
+                            LabeledContent(ATHLTHLocalization.choose(english: "Device", norwegian: "Enhet"), value: device == .iPhone ? "iPhone" : "Apple Watch")
                         }
                     }
                     Text("Under økten viser treningsmotoren avstanden foran eller bak ghosten. Pauser følger den aktive øktklokken.")

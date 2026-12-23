@@ -1353,7 +1353,7 @@ struct PlannedWorkoutLobbyView: View {
                                     )
                                     : ATHLTHLocalization.choose(
                                         english: "Open ready lobby",
-                                        norwegian: ATHLTHLocalization.choose(english: "Open ready lobby", norwegian: "Åpne klar-lobby")
+                                        norwegian: "Åpne klar-lobby"
                                     ),
                                 systemImage: "person.2.fill"
                             )

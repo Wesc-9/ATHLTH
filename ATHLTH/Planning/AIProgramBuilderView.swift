@@ -2190,7 +2190,7 @@ struct AIProgramBuilderView: View {
                             planExtraRecovery = false
                         }
                     coachEditorialRow(
-                        ATHLTHLocalization.choose(english: "Extra room for recovery", norwegian: ATHLTHLocalization.choose(english: "Extra room for recovery", norwegian: "Ekstra rom for restitusjon")),
+                        ATHLTHLocalization.choose(english: "Extra room for recovery", norwegian: "Ekstra rom for restitusjon"),
                         detail: ATHLTHLocalization.choose(english: "Lower load for a return to training or a busy period.", norwegian: "Lavere belastning ved oppstart etter opphold eller en travel periode."),
                         icon: "leaf", selected: planExtraRecovery) {
                             planExtraRecovery = true

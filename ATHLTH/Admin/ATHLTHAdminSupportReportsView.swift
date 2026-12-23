@@ -89,7 +89,7 @@ struct ATHLTHAdminSupportReportsView: View {
             }
             Section("Teknisk") {
                 LabeledContent("App", value: report.app_version + " (" + report.build + ")")
-                LabeledContent("Enhet", value: report.device)
+                LabeledContent(ATHLTHLocalization.choose(english: "Device", norwegian: "Enhet"), value: report.device)
                 LabeledContent("OS", value: report.os_version)
                 if let stack = report.diagnostic {
                     if let date = report.diagnostic_received_at { LabeledContent("Logg mottatt", value: date) }
