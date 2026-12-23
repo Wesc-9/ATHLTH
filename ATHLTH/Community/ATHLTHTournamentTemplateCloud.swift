@@ -44,7 +44,7 @@ struct ATHLTHTournamentPersonalTemplate: Decodable, Identifiable {
 enum ATHLTHTournamentTemplateError: LocalizedError {
     case invalid
     var errorDescription: String? {
-        "Malen kunne ikke åpnes. Lag en ny mal fra konkurranseoppsettet."
+        ATHLTHLocalization.choose(english: "The template could not be opened. Create a new template from the competition setup.", norwegian: "Malen kunne ikke åpnes. Lag en ny mal fra konkurranseoppsettet.")
     }
 }
 

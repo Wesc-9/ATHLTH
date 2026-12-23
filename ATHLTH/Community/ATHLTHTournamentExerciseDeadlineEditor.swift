@@ -70,8 +70,8 @@ struct ATHLTHTournamentExerciseDeadlineEditor: View {
                                     (dates[slot.id] ?? slot.deadlineAt) == slot.deadlineAt)
                             } else {
                                 Text(slot.state == "pending"
-                                     ? "Forleng først kampfristen, hvis du trenger mer tid."
-                                     : "Øvelsen er avsluttet og kan ikke endres.")
+                                     ? ATHLTHLocalization.choose(english: "Extend the match deadline first if you need more time.", norwegian: "Forleng først kampfristen, hvis du trenger mer tid.")
+                                     : ATHLTHLocalization.choose(english: "The exercise is closed and cannot be changed.", norwegian: "Øvelsen er avsluttet og kan ikke endres."))
                                     .font(.caption)
                                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
                             }
@@ -83,7 +83,7 @@ struct ATHLTHTournamentExerciseDeadlineEditor: View {
                 .padding(18)
             }
             .background(ATHLTHArenaV3Style.cream.ignoresSafeArea())
-            .navigationTitle("Kampfrister")
+            .navigationTitle(ATHLTHLocalization.choose(english: "Match deadlines", norwegian: "Kampfrister"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -99,9 +99,9 @@ struct ATHLTHTournamentExerciseDeadlineEditor: View {
         guard let exercise = proposals.first(where: {
             $0.id == slot.candidateID
         }) else {
-            return "Øvelse \(slot.position)"
+            return ATHLTHLocalization.choose(english: "Exercise \(slot.position)", norwegian: "Øvelse \(slot.position)")
         }
-        return names[exercise.lookupID] ?? "Øvelse \(slot.position)"
+        return names[exercise.lookupID] ?? ATHLTHLocalization.choose(english: "Exercise \(slot.position)", norwegian: "Øvelse \(slot.position)")
     }
 
     @MainActor
@@ -118,7 +118,7 @@ struct ATHLTHTournamentExerciseDeadlineEditor: View {
                 loadedSlots.map { ($0.id,$0.deadlineAt) })
             errorMessage=nil
         } catch {
-            errorMessage="Kunne ikke hente frister: " + error.localizedDescription
+            errorMessage=ATHLTHLocalization.choose(english: "Could not load deadlines: ", norwegian: "Kunne ikke hente frister: ") + error.localizedDescription
         }
     }
 

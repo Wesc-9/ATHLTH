@@ -21,7 +21,7 @@ struct ATHLTHTournamentNotificationDestination: View {
                     "Konkurransen er ikke tilgjengelig",
                     systemImage: "trophy",
                     description: Text(errorMessage ??
-                        "Du har kanskje ikke lenger tilgang til konkurransen.")
+                        ATHLTHLocalization.choose(english: "You may no longer have access to the competition.", norwegian: "Du har kanskje ikke lenger tilgang til konkurransen."))
                 )
             }
         }
@@ -33,7 +33,7 @@ struct ATHLTHTournamentNotificationDestination: View {
                     .visibleTournaments()
                     .first { $0.id == tournamentID }
                 if tournament == nil {
-                    errorMessage = "Fant ikke en tilgjengelig konkurranse."
+                    errorMessage = ATHLTHLocalization.choose(english: "No available competition found.", norwegian: "Fant ikke en tilgjengelig konkurranse.")
                 }
             } catch { errorMessage = error.localizedDescription }
         }

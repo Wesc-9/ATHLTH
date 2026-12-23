@@ -96,7 +96,7 @@ enum ATHLTHTournamentSeasonContinuation {
             guard seen.insert(entry.userID).inserted else { return nil }
             return ATHLTHTournamentParticipant(
                 id: entry.userID,
-                username: athleteNames[entry.userID] ?? "Utøver"
+                username: athleteNames[entry.userID] ?? ATHLTHLocalization.choose(english: "Athlete", norwegian: "Utøver")
             )
         }
         guard participants.count >= 2,
@@ -241,7 +241,7 @@ enum ATHLTHDuelRematch {
         return ATHLTHTournamentDraft(ownerID: userID, clubID: nil, seasonID: nil,
             title: String(base.prefix(70)) + " · Rematch", format: .league, singleEventMode: true,
             groupSize: previous.groupSize, qualifiersPerGroup: previous.qualifiersPerGroup,
-            participants: [userID, previous.ownerID].map { ATHLTHTournamentParticipant(id: $0, username: names[$0] ?? "Utøver") },
+            participants: [userID, previous.ownerID].map { ATHLTHTournamentParticipant(id: $0, username: names[$0] ?? ATHLTHLocalization.choose(english: "Athlete", norwegian: "Utøver")) },
             warmupRounds: [], exerciseMode: .owner, exerciseCount: exerciseIDs.count,
             proposalsCloseAt: nil, votesCloseAt: nil, approvePlayerChanges: false,
             allowedActivities: previous.allowedActivities, rulesAuthority: .owner,

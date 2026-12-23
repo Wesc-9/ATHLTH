@@ -18,9 +18,9 @@ enum ATHLTHCompetitionUnlock: String, Codable, CaseIterable, Identifiable {
     }
     var title: String {
         switch self {
-        case .interval: return "Etter valgt tidsrom"
-        case .everyoneFinished: return "Når alle har gjennomført"
-        case .allAtStart: return "Alle øvelser tilgjengelig fra start"
+        case .interval: return ATHLTHLocalization.choose(english: "After a set interval", norwegian: "Etter valgt tidsrom")
+        case .everyoneFinished: return ATHLTHLocalization.choose(english: "When everyone has completed", norwegian: "Når alle har gjennomført")
+        case .allAtStart: return ATHLTHLocalization.choose(english: "All exercises available from the start", norwegian: "Alle øvelser tilgjengelig fra start")
         }
     }
 }
@@ -30,10 +30,10 @@ enum ATHLTHCompetitionIntervalUnit: String, Codable, CaseIterable, Identifiable 
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .minute: return "Minutt"
+        case .minute: return ATHLTHLocalization.choose(english: "Minute", norwegian: "Minutt")
         case .hour: return "Time"
-        case .day: return "Dag"
-        case .month: return "Måned"
+        case .day: return ATHLTHLocalization.choose(english: "Day", norwegian: "Dag")
+        case .month: return ATHLTHLocalization.choose(english: "Month", norwegian: "Måned")
         }
     }
     /// Calendar months must be evaluated by the server as calendar
@@ -52,7 +52,7 @@ enum ATHLTHCompetitionInvitePermission: String, Codable, CaseIterable, Identifia
     case admin, participants
     var id: String { rawValue }
     var title: String {
-        self == .admin ? "Kun arrangør" : "Alle godkjente deltakere"
+        self == .admin ? ATHLTHLocalization.choose(english: "Organizer only", norwegian: "Kun arrangør") : ATHLTHLocalization.choose(english: "All approved participants", norwegian: "Alle godkjente deltakere")
     }
 }
 
@@ -61,9 +61,9 @@ enum ATHLTHCompetitionJoinApproval: String, Codable, CaseIterable, Identifiable 
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .open: return "Åpen – ingen ekstra godkjenning"
-        case .participants: return "Alle deltakere må godkjenne"
-        case .admin: return "Kun arrangøren godkjenner"
+        case .open: return ATHLTHLocalization.choose(english: "Open – no extra approval", norwegian: "Åpen – ingen ekstra godkjenning")
+        case .participants: return ATHLTHLocalization.choose(english: "All participants must approve", norwegian: "Alle deltakere må godkjenne")
+        case .admin: return ATHLTHLocalization.choose(english: "Only the organizer approves", norwegian: "Kun arrangøren godkjenner")
         }
     }
 }
@@ -96,9 +96,9 @@ enum ATHLTHCompetitionStartMode: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .manual: return "Arrangøren starter når alle er klare"
-        case .whenReady: return "Automatisk når alle er klare"
-        case .scheduled: return "Til valgt dato og klokkeslett"
+        case .manual: return ATHLTHLocalization.choose(english: "The organizer starts when everyone is ready", norwegian: "Arrangøren starter når alle er klare")
+        case .whenReady: return ATHLTHLocalization.choose(english: "Automatically when everyone is ready", norwegian: "Automatisk når alle er klare")
+        case .scheduled: return ATHLTHLocalization.choose(english: "At a set date and time", norwegian: "Til valgt dato og klokkeslett")
         }
     }
 }
@@ -108,21 +108,21 @@ enum ATHLTHCompetitionEnvironment: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .any: return "Ingen begrensning"
-        case .outdoor: return "Kun utendørs"
-        case .indoor: return "Kun innendørs"
-        case .treadmill: return "Kun tredemølle"
-        case .gym: return "Kun treningssenter"
+        case .any: return ATHLTHLocalization.choose(english: "No restriction", norwegian: "Ingen begrensning")
+        case .outdoor: return ATHLTHLocalization.choose(english: "Outdoors only", norwegian: "Kun utendørs")
+        case .indoor: return ATHLTHLocalization.choose(english: "Indoors only", norwegian: "Kun innendørs")
+        case .treadmill: return ATHLTHLocalization.choose(english: "Treadmill only", norwegian: "Kun tredemølle")
+        case .gym: return ATHLTHLocalization.choose(english: "Gym only", norwegian: "Kun treningssenter")
         }
     }
 
     var detail: String {
         switch self {
-        case .any: return "Alle treningsmiljøer er tillatt. Inne- og uteøkter kan ha ulik målenøyaktighet."
-        case .outdoor: return "Utendørsaktivitet med GPS der det er relevant. Registrert utendørstype alene er ikke GPS-bevis."
-        case .indoor: return "Innendørsaktivitet uten krav til GPS. Målingen baseres på den opprinnelige økten og tilgjengelige sensorer."
-        case .treadmill: return "Bruk innendørs løpe- eller gåmodus på tredemølle. Hastighet, distanse, tid og stigning erstatter GPS-rute; manuelt angitte verdier må ikke kalles sensormålinger."
-        case .gym: return "Treningssenter krever bekreftelse av sted. En styrkeøkt alene beviser ikke at den er utført på et treningssenter."
+        case .any: return ATHLTHLocalization.choose(english: "All training environments are allowed. Indoor and outdoor workouts can have different measurement accuracy.", norwegian: "Alle treningsmiljøer er tillatt. Inne- og uteøkter kan ha ulik målenøyaktighet.")
+        case .outdoor: return ATHLTHLocalization.choose(english: "Outdoor activity with GPS where relevant. A recorded outdoor type alone is not GPS proof.", norwegian: "Utendørsaktivitet med GPS der det er relevant. Registrert utendørstype alene er ikke GPS-bevis.")
+        case .indoor: return ATHLTHLocalization.choose(english: "Indoor activity with no GPS requirement. The measurement is based on the original workout and available sensors.", norwegian: "Innendørsaktivitet uten krav til GPS. Målingen baseres på den opprinnelige økten og tilgjengelige sensorer.")
+        case .treadmill: return ATHLTHLocalization.choose(english: "Use indoor run or walk mode on a treadmill. Speed, distance, time and incline replace the GPS route; manually entered values must not be called sensor measurements.", norwegian: "Bruk innendørs løpe- eller gåmodus på tredemølle. Hastighet, distanse, tid og stigning erstatter GPS-rute; manuelt angitte verdier må ikke kalles sensormålinger.")
+        case .gym: return ATHLTHLocalization.choose(english: "Gym requires confirmation of the place. A strength workout alone does not prove it was done at a gym.", norwegian: "Treningssenter krever bekreftelse av sted. En styrkeøkt alene beviser ikke at den er utført på et treningssenter.")
         }
     }
 
@@ -171,9 +171,9 @@ enum ATHLTHCompetitionUnansweredPolicy: String, Codable, CaseIterable, Identifia
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .cancel: return "Avlys når svarfristen utløper"
-        case .continue: return "Start uten dem som ikke har godtatt"
-        case .replace: return "Gi mer tid til å finne en erstatter"
+        case .cancel: return ATHLTHLocalization.choose(english: "Call off when the reply deadline passes", norwegian: "Avlys når svarfristen utløper")
+        case .continue: return ATHLTHLocalization.choose(english: "Start without those who have not accepted", norwegian: "Start uten dem som ikke har godtatt")
+        case .replace: return ATHLTHLocalization.choose(english: "Allow more time to find a replacement", norwegian: "Gi mer tid til å finne en erstatter")
         }
     }
 }
@@ -183,9 +183,9 @@ enum ATHLTHCompetitionWarmupScope: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .none: "Ingen"
-        case .personal: "Bare for meg"
-        case .shared: "For alle"
+        case .none: ATHLTHLocalization.choose(english: "None", norwegian: "Ingen")
+        case .personal: ATHLTHLocalization.choose(english: "Just for me", norwegian: "Bare for meg")
+        case .shared: ATHLTHLocalization.choose(english: "For everyone", norwegian: "For alle")
         }
     }
 }
@@ -287,7 +287,7 @@ struct ATHLTHTournamentCompetitionSettings: Codable, Equatable {
 
     var meetingDisplayAddress: String {
         let address = (meetingAddress ?? meetingPlace).trimmingCharacters(in: .whitespacesAndNewlines)
-        return address.isEmpty ? "Valgt punkt på kart" : address
+        return address.isEmpty ? ATHLTHLocalization.choose(english: "Selected point on map", norwegian: "Valgt punkt på kart") : address
     }
 
     var meetingDisplayDescription: String? {
@@ -326,31 +326,31 @@ struct ATHLTHTournamentCompetitionSettings: Codable, Equatable {
 
     var validationIssue: String? {
         let now = Date()
-        if startMode == .scheduled && startsAt == nil { return "Velg dato og klokkeslett for start." }
+        if startMode == .scheduled && startsAt == nil { return ATHLTHLocalization.choose(english: "Choose a start date and time.", norwegian: "Velg dato og klokkeslett for start.") }
         if let start = startsAt, !(start >= now.addingTimeInterval(-120) && start <= now.addingTimeInterval(366 * 86_400)) {
-            return "Starttidspunktet er utløpt eller ligger for langt frem. Velg ny starttid."
+            return ATHLTHLocalization.choose(english: "The start time has passed or is too far ahead. Choose a new start time.", norwegian: "Starttidspunktet er utløpt eller ligger for langt frem. Velg ny starttid.")
         }
         if let end = endsAt, !(end > max(now, startsAt ?? now) && end <= now.addingTimeInterval(366 * 86_400)) {
-            return "Velg en gyldig sluttfrist etter start."
+            return ATHLTHLocalization.choose(english: "Choose a valid end deadline after the start.", norwegian: "Velg en gyldig sluttfrist etter start.")
         }
         if meetingPlace.count > 240 || !((meetingLat == nil && meetingLon == nil) ||
-            (meetingLat.map { (-90...90).contains($0) } == true && meetingLon.map { (-180...180).contains($0) } == true)) { return "Kontroller møtestedet." }
+            (meetingLat.map { (-90...90).contains($0) } == true && meetingLon.map { (-180...180).contains($0) } == true)) { return ATHLTHLocalization.choose(english: "Check the meeting place.", norwegian: "Kontroller møtestedet.") }
         if personalWarmup?.isValid == false || (personalWarmup != nil && race.sharedWarmup != nil) {
-            return "Kontroller oppvarmingsøkten."
+            return ATHLTHLocalization.choose(english: "Check the warm-up workout.", norwegian: "Kontroller oppvarmingsøkten.")
         }
-        if !race.isValid { return "Kontroller resultatmål, belastning, varighet og antall forsøk." }
-        if !environment.supports(race) { return "Treningsmiljøet passer ikke med resultatmålingen eller liveposisjon." }
+        if !race.isValid { return ATHLTHLocalization.choose(english: "Check the result target, load, duration and number of attempts.", norwegian: "Kontroller resultatmål, belastning, varighet og antall forsøk.") }
+        if !environment.supports(race) { return ATHLTHLocalization.choose(english: "The training environment does not fit the result measurement or live location.", norwegian: "Treningsmiljøet passer ikke med resultatmålingen eller liveposisjon.") }
         if activityEnvironments.count > ATHLTHTournamentActivity.allCases.count || exerciseEnvironments.count > 12 ||
-            !Set(exerciseEnvironments.keys).isSubset(of: editorExerciseIDs) { return "Kontroller miljøkrav for valgte øvelser." }
-        if !(1...30).contains(invitationDays) { return "Svarfristen må være mellom 1 og 30 dager." }
-        if race.plannedMeasures.count + (selectedExerciseIDs?.count ?? 0) > 12 { return "Velg maksimalt 12 øvelser." }
-        if let selectedExerciseIDs, selectedExerciseIDs.isEmpty, race.plannedMeasures.isEmpty { return "Legg til minst én konkurranseøvelse." }
-        if selectedExerciseIDs.map({ Set($0).count != $0.count || !coachExerciseIDs.isEmpty }) == true { return "Fjern doble øvelser eller velg én øvelseskilde." }
-        if !race.plannedMeasures.isEmpty && (race.discipline != .workout || !coachExerciseIDs.isEmpty) { return "Tilpassede øvelser krever en fast treningsøkt." }
-        if coachExerciseIDs.count > 12 || Set(coachExerciseIDs).count != coachExerciseIDs.count { return "Kontroller Coach-øvelsene." }
-        if !(1...unit.maximumCount).contains(every) { return "Velg et gyldig intervall mellom øvelsene." }
-        if !ATHLTHTournamentCadence.completionHours.contains(completionHours) { return "Velg gyldig gjennomføringsfrist." }
-        if !agreement.isValid { return "Kontroller lengden på konkurranseavtalen." }
+            !Set(exerciseEnvironments.keys).isSubset(of: editorExerciseIDs) { return ATHLTHLocalization.choose(english: "Check the environment requirements for the selected exercises.", norwegian: "Kontroller miljøkrav for valgte øvelser.") }
+        if !(1...30).contains(invitationDays) { return ATHLTHLocalization.choose(english: "The reply deadline must be between 1 and 30 days.", norwegian: "Svarfristen må være mellom 1 og 30 dager.") }
+        if race.plannedMeasures.count + (selectedExerciseIDs?.count ?? 0) > 12 { return ATHLTHLocalization.choose(english: "Choose at most 12 exercises.", norwegian: "Velg maksimalt 12 øvelser.") }
+        if let selectedExerciseIDs, selectedExerciseIDs.isEmpty, race.plannedMeasures.isEmpty { return ATHLTHLocalization.choose(english: "Add at least one competition exercise.", norwegian: "Legg til minst én konkurranseøvelse.") }
+        if selectedExerciseIDs.map({ Set($0).count != $0.count || !coachExerciseIDs.isEmpty }) == true { return ATHLTHLocalization.choose(english: "Remove duplicate exercises or choose one exercise source.", norwegian: "Fjern doble øvelser eller velg én øvelseskilde.") }
+        if !race.plannedMeasures.isEmpty && (race.discipline != .workout || !coachExerciseIDs.isEmpty) { return ATHLTHLocalization.choose(english: "Custom exercises require a fixed workout.", norwegian: "Tilpassede øvelser krever en fast treningsøkt.") }
+        if coachExerciseIDs.count > 12 || Set(coachExerciseIDs).count != coachExerciseIDs.count { return ATHLTHLocalization.choose(english: "Check the Coach exercises.", norwegian: "Kontroller Coach-øvelsene.") }
+        if !(1...unit.maximumCount).contains(every) { return ATHLTHLocalization.choose(english: "Choose a valid interval between the exercises.", norwegian: "Velg et gyldig intervall mellom øvelsene.") }
+        if !ATHLTHTournamentCadence.completionHours.contains(completionHours) { return ATHLTHLocalization.choose(english: "Choose a valid completion deadline.", norwegian: "Velg gyldig gjennomføringsfrist.") }
+        if !agreement.isValid { return ATHLTHLocalization.choose(english: "Check the length of the competition agreement.", norwegian: "Kontroller lengden på konkurranseavtalen.") }
         return nil
     }
 

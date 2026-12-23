@@ -14,7 +14,7 @@ struct ATHLTHTournamentAdvancedRulesSection: View {
 
     @State private var expanded = false
 
-    private let dayNames = ["Man", "Tir", "Ons", "Tor", "Fre", "Lør", "Søn"]
+    private let dayNames = [ATHLTHLocalization.choose(english: "Mon", norwegian: "Man"), ATHLTHLocalization.choose(english: "Tue", norwegian: "Tir"), ATHLTHLocalization.choose(english: "Wed", norwegian: "Ons"), ATHLTHLocalization.choose(english: "Thu", norwegian: "Tor"), ATHLTHLocalization.choose(english: "Fri", norwegian: "Fre"), ATHLTHLocalization.choose(english: "Sat", norwegian: "Lør"), ATHLTHLocalization.choose(english: "Sun", norwegian: "Søn")]
 
     var body: some View {
         VStack(alignment: .leading,spacing: 15) {
@@ -175,7 +175,7 @@ struct ATHLTHTournamentAdvancedRulesSection: View {
         .buttonStyle(.plain)
         .accessibilityLabel(
             dayNames[weekday - 1] +
-                (selected ? " hviledag" : " treningsdag")
+                (selected ? ATHLTHLocalization.choose(english: " rest day", norwegian: " hviledag") : ATHLTHLocalization.choose(english: " training day", norwegian: " treningsdag"))
         )
     }
 

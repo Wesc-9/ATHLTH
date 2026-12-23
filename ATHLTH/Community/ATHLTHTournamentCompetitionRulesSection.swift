@@ -108,7 +108,7 @@ struct ATHLTHTournamentCompetitionRulesSection: View {
                 if settings.unlock == .interval {
                     HStack(spacing: 10) {
                         Stepper(
-                            "Hver \(settings.every)",
+                            ATHLTHLocalization.choose(english: "Every \(settings.every)", norwegian: "Hver \(settings.every)"),
                             value: $settings.every,
                             in: 1...settings.unit.maximumCount
                         )
@@ -182,7 +182,7 @@ struct ATHLTHTournamentCompetitionRulesSection: View {
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
                 if !settings.exerciseEnvironments.isEmpty {
                     HStack(spacing: 8) {
-                        Text("\(settings.exerciseEnvironments.count) egne øvelsesregler")
+                        Text(ATHLTHLocalization.choose(english: "\(settings.exerciseEnvironments.count) separate exercise rules", norwegian: "\(settings.exerciseEnvironments.count) egne øvelsesregler"))
                             .font(.caption)
                             .foregroundStyle(ATHLTHArenaV3Style.secondary)
                         Spacer()
@@ -260,7 +260,7 @@ struct ATHLTHTournamentCompetitionRulesSection: View {
             VStack(alignment: .leading, spacing: 13) {
                 Text("Svarfrist for invitasjoner")
                     .font(.system(size: 21, weight: .regular, design: .serif))
-                Stepper("Svarfrist: \(settings.invitationDays) dager",
+                Stepper(ATHLTHLocalization.choose(english: "Reply deadline: \(settings.invitationDays) days", norwegian: "Svarfrist: \(settings.invitationDays) dager"),
                         value: $settings.invitationDays, in: 1...30)
                     .font(.subheadline.weight(.semibold))
                 Text("Standard er 3 dager. Invitasjoner som ikke besvares innen fristen, utløper automatisk.")
@@ -280,10 +280,10 @@ struct ATHLTHTournamentCompetitionRulesSection: View {
                 }
                 .pickerStyle(.menu)
                 Text(settings.unansweredPolicy == .replace
-                    ? "Arrangøren får en ekstra periode på \(settings.invitationDays) dager til å finne en erstatter. Hvis dette ikke lykkes, avlyses konkurransen."
+                    ? ATHLTHLocalization.choose(english: "The organizer gets an extra period of \(settings.invitationDays) days to find a replacement. If that fails, the competition is called off.", norwegian: "Arrangøren får en ekstra periode på \(settings.invitationDays) dager til å finne en erstatter. Hvis dette ikke lykkes, avlyses konkurransen.")
                     : settings.unansweredPolicy == .continue
-                    ? "Konkurransen kan starte med dem som er klare, men liga krever minst 2 og cup minst 4 deltakere."
-                    : "Konkurransen avlyses hvis en invitasjon utløper uten svar.")
+                    ? ATHLTHLocalization.choose(english: "The competition can start with those who are ready, but a league needs at least 2 and a cup at least 4 participants.", norwegian: "Konkurransen kan starte med dem som er klare, men liga krever minst 2 og cup minst 4 deltakere.")
+                    : ATHLTHLocalization.choose(english: "The competition is called off if an invitation expires without a reply.", norwegian: "Konkurransen avlyses hvis en invitasjon utløper uten svar."))
                     .font(.caption)
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
                 Divider()
@@ -343,23 +343,23 @@ struct ATHLTHTournamentCompetitionRulesSection: View {
                     VStack(alignment: .leading, spacing: 14) {
                         Text("Legg til det dere ønsker å avtale utover konkurransereglene. Alle feltene er valgfrie.")
                             .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        entry("Tillatte hjelpemidler", text: $settings.agreement.allowed,
-                              hint: "Utstyr, underlag eller andre avklaringer")
-                        entry("Avgrensninger", text: $settings.agreement.prohibited,
-                              hint: "Eventuelle ekstra begrensninger")
+                        entry(ATHLTHLocalization.choose(english: "Allowed aids", norwegian: "Tillatte hjelpemidler"), text: $settings.agreement.allowed,
+                              hint: ATHLTHLocalization.choose(english: "Equipment, surface or other clarifications", norwegian: "Utstyr, underlag eller andre avklaringer"))
+                        entry(ATHLTHLocalization.choose(english: "Restrictions", norwegian: "Avgrensninger"), text: $settings.agreement.prohibited,
+                              hint: ATHLTHLocalization.choose(english: "Any extra restrictions", norwegian: "Eventuelle ekstra begrensninger"))
                         Divider()
                         DisclosureGroup("Premier og utmerkelser", isExpanded: $expandedPrizes) {
                             VStack(alignment: .leading, spacing: 10) {
-                                entry("1. plass", text: $settings.agreement.firstPrize, hint: "Valgfritt")
-                                entry("2. plass", text: $settings.agreement.secondPrize, hint: "Valgfritt")
+                                entry(ATHLTHLocalization.choose(english: "1st place", norwegian: "1. plass"), text: $settings.agreement.firstPrize, hint: ATHLTHLocalization.choose(english: "Optional", norwegian: "Valgfritt"))
+                                entry(ATHLTHLocalization.choose(english: "2nd place", norwegian: "2. plass"), text: $settings.agreement.secondPrize, hint: ATHLTHLocalization.choose(english: "Optional", norwegian: "Valgfritt"))
                                 if !isDuel || !settings.agreement.thirdPrize.isEmpty {
-                                    entry("3. plass", text: $settings.agreement.thirdPrize, hint: "Valgfritt")
+                                    entry(ATHLTHLocalization.choose(english: "3rd place", norwegian: "3. plass"), text: $settings.agreement.thirdPrize, hint: ATHLTHLocalization.choose(english: "Optional", norwegian: "Valgfritt"))
                                 }
                             }.padding(.top, 8)
                         }
                         DisclosureGroup("Avtale etter konkurransen", isExpanded: $expandedFollowup) {
-                            entry("Frivillig oppfølging", text: $settings.agreement.loserConsequence,
-                                  hint: "F.eks. planlegge neste fellesøkt")
+                            entry(ATHLTHLocalization.choose(english: "Optional follow-up", norwegian: "Frivillig oppfølging"), text: $settings.agreement.loserConsequence,
+                                  hint: ATHLTHLocalization.choose(english: "E.g. plan the next group workout", norwegian: "F.eks. planlegge neste fellesøkt"))
                                 .padding(.top, 8)
                         }
                         Text("Eventuelle tilleggsavtaler må være trygge, lovlige og godkjennes av alle før start. ATHLTH administrerer ikke premier eller oppfølging.")
@@ -374,7 +374,7 @@ struct ATHLTHTournamentCompetitionRulesSection: View {
                         .frame(width: 28)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Tilleggsavtaler").font(.subheadline.weight(.semibold))
-                        Text(settings.agreement.hasTerms ? "Avtaler lagt til" : "Valgfritt · premier og øvrige avtaler")
+                        Text(settings.agreement.hasTerms ? ATHLTHLocalization.choose(english: "Agreements added", norwegian: "Avtaler lagt til") : ATHLTHLocalization.choose(english: "Optional · prizes and other agreements", norwegian: "Valgfritt · premier og øvrige avtaler"))
                             .font(.caption.weight(.regular))
                             .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     }

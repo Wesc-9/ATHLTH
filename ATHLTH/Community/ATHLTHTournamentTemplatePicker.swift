@@ -47,7 +47,7 @@ struct ATHLTHTournamentTemplatePicker: View {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(template.name)
                                             .font(.subheadline.weight(.semibold))
-                                        Text("Lagret " + template.createdAt.formatted(
+                                        Text(ATHLTHLocalization.choose(english: "Saved ", norwegian: "Lagret ") + template.createdAt.formatted(
                                             date: .abbreviated, time: .omitted))
                                             .font(.caption)
                                             .foregroundStyle(ATHLTHArenaV3Style.secondary)
@@ -64,7 +64,7 @@ struct ATHLTHTournamentTemplatePicker: View {
                             } label: {
                                 Image(systemName: "trash")
                             }
-                            .accessibilityLabel("Slett mal \(template.name)")
+                            .accessibilityLabel(ATHLTHLocalization.choose(english: "Delete template \(template.name)", norwegian: "Slett mal \(template.name)"))
                         }
                         .padding(15)
                         .background(ATHLTHArenaV3Style.panel())
@@ -73,7 +73,7 @@ struct ATHLTHTournamentTemplatePicker: View {
                 .padding(18)
             }
             .background(ATHLTHArenaV3Style.cream.ignoresSafeArea())
-            .navigationTitle("Maler")
+            .navigationTitle(ATHLTHLocalization.choose(english: "Templates", norwegian: "Maler"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -88,7 +88,7 @@ struct ATHLTHTournamentTemplatePicker: View {
         loading = true
         defer { loading = false }
         do { templates = try await service.load(for: session.profile.userID) }
-        catch { self.error = "Kunne ikke hente malene." }
+        catch { self.error = ATHLTHLocalization.choose(english: "Could not load the templates.", norwegian: "Kunne ikke hente malene.") }
     }
 
     @MainActor private func remove(
@@ -98,7 +98,7 @@ struct ATHLTHTournamentTemplatePicker: View {
             try await service.delete(template, userID: session.profile.userID)
             await refresh()
         } catch {
-            self.error = "Malen kunne ikke slettes."
+            self.error = ATHLTHLocalization.choose(english: "The template could not be deleted.", norwegian: "Malen kunne ikke slettes.")
         }
     }
 }

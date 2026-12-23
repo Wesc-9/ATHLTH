@@ -20,17 +20,17 @@ enum ATHLTHTournamentCoachFocus: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .free: "Frie tøyler"
-        case .popular: "Kjente favoritter"
-        case .fun: "Variert og gøy"
-        case .chest: "Bryst"
-        case .back: "Rygg"
-        case .legs: "Bein"
-        case .shoulders: "Skuldre"
-        case .arms: "Armer"
-        case .core: "Mage og kjerne"
-        case .glutes: "Sete"
-        case .calves: "Legger"
+        case .free: ATHLTHLocalization.choose(english: "Free rein", norwegian: "Frie tøyler")
+        case .popular: ATHLTHLocalization.choose(english: "Well-known favorites", norwegian: "Kjente favoritter")
+        case .fun: ATHLTHLocalization.choose(english: "Varied and fun", norwegian: "Variert og gøy")
+        case .chest: ATHLTHLocalization.choose(english: "Chest", norwegian: "Bryst")
+        case .back: ATHLTHLocalization.choose(english: "Back", norwegian: "Rygg")
+        case .legs: ATHLTHLocalization.choose(english: "Legs", norwegian: "Bein")
+        case .shoulders: ATHLTHLocalization.choose(english: "Shoulders", norwegian: "Skuldre")
+        case .arms: ATHLTHLocalization.choose(english: "Arms", norwegian: "Armer")
+        case .core: ATHLTHLocalization.choose(english: "Abs and core", norwegian: "Mage og kjerne")
+        case .glutes: ATHLTHLocalization.choose(english: "Glutes", norwegian: "Sete")
+        case .calves: ATHLTHLocalization.choose(english: "Calves", norwegian: "Legger")
         }
     }
     var aliases: [String] {
@@ -133,7 +133,7 @@ enum ATHLTHTournamentLocalCoachPolicy {
             exerciseIDs: selected.map(\.id), exerciseNames: selected.map(\.name),
             startMode: start, environment: environment.rawValue,
             releaseEvery: 1, completionHours: 24, allowedRules: "", prohibitedRules: "",
-            explanation: "Forslag fra konkurransebiblioteket. Kjente favoritter er et redaksjonelt utvalg, ikke en måling av popularitet. Du kan endre resultatmål og belastning etterpå.")
+            explanation: ATHLTHLocalization.choose(english: "Suggestions from the competition library. Well-known favorites are an editorial selection, not a measure of popularity. You can change result targets and load afterwards.", norwegian: "Forslag fra konkurransebiblioteket. Kjente favoritter er et redaksjonelt utvalg, ikke en måling av popularitet. Du kan endre resultatmål og belastning etterpå."))
     }
 }
 
@@ -166,7 +166,7 @@ struct ATHLTHTournamentCoachService {
         guard let proposal = ATHLTHTournamentLocalCoachPolicy.suggest(prompt: prompt,
             activities: activities, exerciseCount: exerciseCount, catalog: strength + templates,
             focus: focus, muscleMetadata: metadata, excludedIDs: excludedIDs) else {
-            throw ATHLTHTournamentCoachFailure.unavailable("Fant ikke nok passende øvelser. Velg færre eller endre fokus.")
+            throw ATHLTHTournamentCoachFailure.unavailable(ATHLTHLocalization.choose(english: "Could not find enough suitable exercises. Choose fewer or change the focus.", norwegian: "Fant ikke nok passende øvelser. Velg færre eller endre fokus."))
         }
         return proposal
     }
@@ -177,7 +177,7 @@ struct ATHLTHTournamentCoachService {
             try Task.checkCancellation()
             if let entry = library.entry(withID: id) {
                 guard entry.source != .custom, let sourceID = entry.sourceIdentifier else {
-                    throw ATHLTHTournamentCoachFailure.unavailable("Øvelsen er ikke tilgjengelig for konkurranse.")
+                    throw ATHLTHTournamentCoachFailure.unavailable(ATHLTHLocalization.choose(english: "The exercise is not available for competition.", norwegian: "Øvelsen er ikke tilgjengelig for konkurranse."))
                 }
                 try await cloud.registerCompetitionExercise(id: id,
                     source: entry.source == .repDB ? "repDB" : "athlthCatalog", sourceIdentifier: sourceID,
@@ -186,7 +186,7 @@ struct ATHLTHTournamentCoachService {
         }
         let details = try await cloud.competitionExerciseDetails(ids: proposal.exerciseIDs)
         guard Set(details.map(\.id)) == Set(proposal.exerciseIDs) else {
-            throw ATHLTHTournamentCoachFailure.unavailable("Kunne ikke bekrefte alle øvelsene.")
+            throw ATHLTHTournamentCoachFailure.unavailable(ATHLTHLocalization.choose(english: "Could not confirm all the exercises.", norwegian: "Kunne ikke bekrefte alle øvelsene."))
         }
     }
 }
@@ -222,12 +222,12 @@ struct ATHLTHTournamentCoachWizard: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 17) {
-                    Label(replacesSelection ? "Forbedre konkurranseøvelser" : "Finn konkurranseøvelser", systemImage: "sparkles")
+                    Label(replacesSelection ? ATHLTHLocalization.choose(english: "Improve competition exercises", norwegian: "Forbedre konkurranseøvelser") : ATHLTHLocalization.choose(english: "Find competition exercises", norwegian: "Finn konkurranseøvelser"), systemImage: "sparkles")
                         .font(.system(size: 25, design: .serif))
                         .foregroundStyle(ATHLTHArenaV3Style.ink)
                     Text(replacesSelection
-                         ? "Coach foreslår en ny øvelsesliste. Ingenting erstattes før du godkjenner forslaget."
-                         : "Velg et fokus eller gi Coach frie tøyler. Forslaget legges til øvelsene du allerede har valgt.")
+                         ? ATHLTHLocalization.choose(english: "Coach suggests a new exercise list. Nothing is replaced until you approve the suggestion.", norwegian: "Coach foreslår en ny øvelsesliste. Ingenting erstattes før du godkjenner forslaget.")
+                         : ATHLTHLocalization.choose(english: "Choose a focus or give Coach free rein. The suggestion is added to the exercises you have already chosen.", norwegian: "Velg et fokus eller gi Coach frie tøyler. Forslaget legges til øvelsene du allerede har valgt."))
                         .font(.subheadline)
                         .foregroundStyle(ATHLTHArenaV3Style.secondary)
 
@@ -252,7 +252,7 @@ struct ATHLTHTournamentCoachWizard: View {
                         }
                     }
 
-                    Stepper("Antall øvelser: inntil \(count)",
+                    Stepper(ATHLTHLocalization.choose(english: "Number of exercises: up to \(count)", norwegian: "Antall øvelser: inntil \(count)"),
                             value: $count, in: 1...max(1, maximumCount))
                         .disabled(busy)
                         .padding(15)
@@ -268,7 +268,7 @@ struct ATHLTHTournamentCoachWizard: View {
                         HStack(spacing: 9) {
                             if busy { ProgressView().tint(.white) }
                             Image(systemName: "sparkles")
-                            Text(busy ? "ATHLTH Coach setter opp…" : "Lag konkurranseforslag")
+                            Text(busy ? ATHLTHLocalization.choose(english: "ATHLTH Coach is setting up…", norwegian: "ATHLTH Coach setter opp…") : ATHLTHLocalization.choose(english: "Create competition suggestion", norwegian: "Lag konkurranseforslag"))
                         }
                         .font(.headline)
                         .foregroundStyle(.white)
@@ -311,7 +311,7 @@ struct ATHLTHTournamentCoachWizard: View {
                             Button {
                                 Task { await apply(proposal) }
                             } label: {
-                                Label(replacesSelection ? "Erstatt med forslaget" : "Legg til øvelsene",
+                                Label(replacesSelection ? ATHLTHLocalization.choose(english: "Replace with the suggestion", norwegian: "Erstatt med forslaget") : ATHLTHLocalization.choose(english: "Add the exercises", norwegian: "Legg til øvelsene"),
                                       systemImage: "checkmark")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.white)
@@ -367,7 +367,7 @@ struct ATHLTHTournamentCoachWizard: View {
                 library: library, excludedIDs: excludedIDs
             )
             if next.exerciseIDs.isEmpty {
-                errorMessage = "Fant ingen tilgjengelige øvelser. Prøv et annet mål."
+                errorMessage = ATHLTHLocalization.choose(english: "No available exercises found. Try another target.", norwegian: "Fant ingen tilgjengelige øvelser. Prøv et annet mål.")
             } else {
                 proposal = next
             }

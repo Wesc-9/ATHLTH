@@ -60,7 +60,7 @@ struct ATHLTHTournamentRuleConfigurationSection: View {
                     .disabled(!available && !activities.contains(activity))
                     .opacity(available ? 1 : 0.42)
                     .accessibilityValue(
-                        !available ? (activities.contains(activity) ? "Ikke tilgjengelig – trykk for å fjerne" : "Kommer senere") : activities.contains(activity) ? "Valgt" : "Ikke valgt"
+                        !available ? (activities.contains(activity) ? ATHLTHLocalization.choose(english: "Not available – tap to remove", norwegian: "Ikke tilgjengelig – trykk for å fjerne") : ATHLTHLocalization.choose(english: "Coming later", norwegian: "Kommer senere")) : activities.contains(activity) ? ATHLTHLocalization.choose(english: "Selected", norwegian: "Valgt") : ATHLTHLocalization.choose(english: "Not selected", norwegian: "Ikke valgt")
                     )
                 }
             }
@@ -70,7 +70,7 @@ struct ATHLTHTournamentRuleConfigurationSection: View {
                 .foregroundStyle(ATHLTHArenaV3Style.secondary)
 
             if !activities.isEmpty {
-                Label("Valgt gren: " + ATHLTHTournamentActivity.allCases
+                Label(ATHLTHLocalization.choose(english: "Selected discipline: ", norwegian: "Valgt gren: ") + ATHLTHTournamentActivity.allCases
                     .filter { activities.contains($0) }.map(\.title).joined(separator: " og "),
                     systemImage: "checkmark.circle")
                     .font(.subheadline.weight(.medium))
