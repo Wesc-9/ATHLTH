@@ -10,13 +10,18 @@ struct ATHLTHTournamentRuleConfigurationSection: View {
     /// New competition scheduling is shown in the unified Start & Progress
     /// section; avoid displaying a conflicting legacy "new exercise" timer.
     var showsLegacyRoundTiming = true
+    /// The creator shows disciplines and decision rights in separate tabs.
+    enum Part { case all, activities, authority }
+    var part: Part = .all
 
     private let columns = [GridItem(.flexible(), spacing: 9),
                            GridItem(.flexible(), spacing: 9)]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Grener og regler")
+            if part != .authority {
+            Text(part == .all ? ATHLTHLocalization.choose(english: "Disciplines and rules", norwegian: "Grener og regler")
+                 : ATHLTHLocalization.choose(english: "Disciplines", norwegian: "Grener"))
                 .font(.system(size: 24, weight: .regular, design: .serif))
                 .foregroundStyle(ATHLTHArenaV3Style.ink)
 
@@ -71,7 +76,7 @@ struct ATHLTHTournamentRuleConfigurationSection: View {
 
             if !activities.isEmpty {
                 Label(ATHLTHLocalization.choose(english: "Selected discipline: ", norwegian: "Valgt gren: ") + ATHLTHTournamentActivity.allCases
-                    .filter { activities.contains($0) }.map(\.title).joined(separator: " og "),
+                    .filter { activities.contains($0) }.map(\.title).joined(separator: ATHLTHLocalization.choose(english: " and ", norwegian: " og ")),
                     systemImage: "checkmark.circle")
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(ATHLTHArenaV3Style.gold)
@@ -85,6 +90,9 @@ struct ATHLTHTournamentRuleConfigurationSection: View {
                     .foregroundStyle(.orange)
             }
 
+            }
+
+            if part != .activities {
             Text("Hvem bestemmer reglene?")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(ATHLTHArenaV3Style.ink)
@@ -119,6 +127,8 @@ struct ATHLTHTournamentRuleConfigurationSection: View {
                     .background(ATHLTHArenaV3Style.panel())
                 }
                 .buttonStyle(.plain)
+            }
+
             }
 
             if showsLegacyRoundTiming {
@@ -177,7 +187,7 @@ struct ATHLTHTournamentRuleConfigurationSection: View {
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
             }
             }
-            if authority == .group {
+            if part != .activities && authority == .group {
                 Text("Arrangørens valg er et første forslag. Deltakerne kan sende alternativer, og et flertall må godkjenne reglene før øvelsene velges og lobbyen kan bli klar.")
                     .font(.caption)
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)

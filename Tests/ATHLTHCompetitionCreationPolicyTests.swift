@@ -441,4 +441,26 @@ final class ATHLTHCompetitionCreationPolicyTests: ATHLTHNorwegianTextTestCase {
         XCTAssertEqual(ATHLTHCompetitionStudioLayout.formatColumnCount(width: 470, accessibilityText: false), 2)
         XCTAssertEqual(ATHLTHCompetitionStudioLayout.formatColumnCount(width: 800, accessibilityText: true), 1)
     }
+
+    func testSetupTabsReopenWhereTheDraftWasLeft() {
+        typealias Tab = ATHLTHCompetitionSetupTab
+        for tab in Tab.allCases {
+            XCTAssertEqual(Tab.containing(scrollID: tab.firstScrollID, isDuel: true), tab)
+        }
+        XCTAssertEqual(Tab.containing(scrollID: "capture", isDuel: true), .rules)
+        XCTAssertEqual(Tab.containing(scrollID: "capture", isDuel: false), .exercises)
+        XCTAssertNil(Tab.containing(scrollID: "unknown", isDuel: false))
+        XCTAssertEqual(Tab.available(hasParticipants: false), [.exercises, .rules])
+    }
+
+    @MainActor
+    func testRunningTargetsAreSortedByLengthAndNotByName() {
+        let items = [("Løp 10 km", 10_000.0), ("Løp 3 km", 3_000), ("Sprint 100 m", 100)].map {
+            ATHLTHTournamentExerciseSearchResult(id: UUID(), name: $0.0, isActivityTemplate: true,
+                                                 metric: "distance", activity: .running, targetValue: $0.1)
+        }
+        XCTAssertEqual(ATHLTHCompetitionCardioPicker.sorted(items, metric: "distance").map(\.name),
+                       ["Sprint 100 m", "Løp 3 km", "Løp 10 km"])
+        XCTAssertTrue(ATHLTHCompetitionCardioPicker.sorted(items, metric: "duration").isEmpty)
+    }
 }

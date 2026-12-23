@@ -234,7 +234,7 @@ struct ATHLTHCompetitionExercisePicker: View {
             }
             .listStyle(.insetGrouped)
             .searchable(text: $query, prompt: ATHLTHLocalization.choose(english: "Search for an exercise or workout", norwegian: "Søk etter øvelse eller treningsøkt"))
-            .navigationTitle(templatesOnly == true ? ATHLTHLocalization.choose(english: "Presets", norwegian: "Forhåndsdefinerte") : templatesOnly == false ? ATHLTHLocalization.choose(english: "Library exercises", norwegian: "Bibliotekøvelser") : ATHLTHLocalization.choose(english: "Add", norwegian: "Legg til"))
+            .navigationTitle(templatesOnly == true ? ATHLTHLocalization.choose(english: "Preset exercises", norwegian: "Ferdige øvelser") : templatesOnly == false ? ATHLTHLocalization.choose(english: "Library exercises", norwegian: "Bibliotekøvelser") : ATHLTHLocalization.choose(english: "Add", norwegian: "Legg til"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
