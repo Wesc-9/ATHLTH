@@ -9682,7 +9682,7 @@ struct ATHLTHProfileView: View {
             title:
                 ATHLTHLocalization.choose(
                     english: "My gear",
-                    norwegian: "My gear"
+                    norwegian: "Mitt utstyr"
                 ),
             icon: "shoeprints.fill",
             actionTitle:

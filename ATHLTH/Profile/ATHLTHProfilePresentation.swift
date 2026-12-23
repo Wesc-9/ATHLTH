@@ -15,7 +15,7 @@ enum ATHLTHProfileSection: String, Codable, CaseIterable, Identifiable {
         case .competitions: return ATHLTHLocalization.choose(english: "Competition statistics", norwegian: "Konkurransestatistikk")
         case .trophies: return ATHLTHLocalization.choose(english: "Achievements", norwegian: "Utmerkelser")
         case .trainingProfile: return ATHLTHLocalization.choose(english: "Training profile", norwegian: "Treningsprofil")
-        case .gear: return ATHLTHLocalization.choose(english: "My gear", norwegian: "My gear")
+        case .gear: return ATHLTHLocalization.choose(english: "My gear", norwegian: "Mitt utstyr")
         case .pets: return ATHLTHLocalization.choose(english: "Pets", norwegian: "Kjæledyr")
         case .workouts: return ATHLTHLocalization.choose(english: "Published workouts", norwegian: "Publiserte økter")
         case .moments: return ATHLTHLocalization.choose(english: "Published photos", norwegian: "Publiserte bilder")

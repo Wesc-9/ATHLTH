@@ -2342,7 +2342,7 @@ struct FriendProfileView: View {
                 Label(
                     ATHLTHLocalization.choose(
                         english: "My gear",
-                        norwegian: "My gear"
+                        norwegian: "Mitt utstyr"
                     ),
                     systemImage:
                         "shoeprints.fill"

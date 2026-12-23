@@ -789,8 +789,8 @@ struct ATHLTHEditProfileView: View {
                                     norwegian: "Velg hvordan du trener"
                                 )
                                 : ATHLTHLocalization.choose(
-                                    english: "\(selectedTrainingFocuses.count) selected · Tap to edit",
-                                    norwegian: "\(selectedTrainingFocuses.count) valgt · Trykk for å endre"
+                                    english: "\(selectedTrainingFocuses.count) selected · " + (trainingFocusExpanded ? "Choose as many as you like" : "Tap to edit"),
+                                    norwegian: "\(selectedTrainingFocuses.count) valgt · " + (trainingFocusExpanded ? "Velg så mange du vil" : "Trykk for å endre")
                                 ))
                             .font(.caption)
                             .foregroundStyle(ATHLTHTheme.mutedText)
@@ -808,28 +808,18 @@ struct ATHLTHEditProfileView: View {
                     norwegian: "Vis eller skjul valg for treningsfokus"
                 ))
 
-                if !selectedTrainingFocuses.isEmpty {
-                    // Compact when collapsed, while retaining all selected labels.
-                    ViewThatFits(in: .vertical) {
-                        trainingFocusChips
-                    }
+                // One set of chips: the chosen ones when closed, all when open.
+                let visible = ProfileTrainingFocus.allCases.filter {
+                    trainingFocusExpanded || selectedTrainingFocuses.contains($0)
                 }
-
-                if trainingFocusExpanded {
-                    profileDivider
-                    Text(ATHLTHLocalization.choose(
-                        english: "Select as many as you like",
-                        norwegian: "Velg så mange du ønsker"
-                    ))
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHTheme.mutedText)
-
-                    LazyVGrid(
-                        columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9)],
-                        spacing: 9
-                    ) {
-                        ForEach(ProfileTrainingFocus.allCases) { focus in
-                            trainingFocusChoice(focus)
+                if !visible.isEmpty {
+                    ATHLTHCoachChipLayout(spacing: 7, rowSpacing: 8) {
+                        ForEach(visible) { focus in
+                            if trainingFocusExpanded {
+                                trainingFocusChoice(focus)
+                            } else {
+                                trainingFocusChip(focus, selected: true)
+                            }
                         }
                     }
                 }
@@ -837,63 +827,39 @@ struct ATHLTHEditProfileView: View {
         }
     }
 
-    private var trainingFocusChips: some View {
-        LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: 112), spacing: 7)],
-            alignment: .leading,
-            spacing: 7
-        ) {
-            ForEach(ProfileTrainingFocus.allCases.filter {
-                selectedTrainingFocuses.contains($0)
-            }) { focus in
-                Label(focus.title, systemImage: focus.systemImage)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(ATHLTHTheme.accentDeep)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 7)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(ATHLTHTheme.accentSoft, in: Capsule())
-            }
+    /// Chosen chips are filled, the rest are only outlined.
+    private func trainingFocusChip(_ focus: ProfileTrainingFocus, selected: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: focus.systemImage)
+                .font(.system(size: 12, weight: .semibold))
+                .accessibilityHidden(true)
+            Text(focus.title)
+                .font(.footnote.weight(selected ? .semibold : .medium))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(selected ? Color.white : ATHLTHPlanDesign.ink)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(minHeight: 36)
+        .background(selected ? ATHLTHPlanDesign.ink : ATHLTHPlanDesign.surface, in: Capsule())
+        .overlay {
+            Capsule().strokeBorder(selected ? Color.clear : ATHLTHPlanDesign.outline, lineWidth: 0.9)
         }
     }
 
     private func trainingFocusChoice(_ focus: ProfileTrainingFocus) -> some View {
         let selected = selectedTrainingFocuses.contains(focus)
         return Button {
-            if selected {
-                selectedTrainingFocuses.remove(focus)
-            } else {
-                selectedTrainingFocuses.insert(focus)
+            withAnimation(.easeInOut(duration: 0.15)) {
+                if selected {
+                    selectedTrainingFocuses.remove(focus)
+                } else {
+                    selectedTrainingFocuses.insert(focus)
+                }
             }
         } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Image(systemName: focus.systemImage)
-                        .font(.system(size: 18, weight: .medium))
-                    Spacer(minLength: 2)
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 15))
-                }
-                Text(focus.title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .multilineTextAlignment(.leading)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .foregroundStyle(selected ? ATHLTHTheme.accentDeep : ATHLTHTheme.primaryText)
-            .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 83, alignment: .topLeading)
-            .background(
-                selected ? ATHLTHTheme.accentSoft : Color.primary.opacity(0.035),
-                in: RoundedRectangle(cornerRadius: 15, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .stroke(
-                        selected ? ATHLTHTheme.accentDeep.opacity(0.25) : Color.primary.opacity(0.07),
-                        lineWidth: 1
-                    )
-            }
+            trainingFocusChip(focus, selected: selected)
+                .contentShape(Rectangle().inset(by: -4))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? [.isSelected] : [])

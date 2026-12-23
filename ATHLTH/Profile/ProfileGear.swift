@@ -1462,7 +1462,7 @@ struct ProfileGearManagerView: View {
             )
         )
         .tint(ATHLTHTheme.accentDeep)
-        .navigationTitle("My Gear")
+        .navigationTitle(ATHLTHLocalization.choose(english: "My gear", norwegian: "Mitt utstyr"))
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await gear.refresh()

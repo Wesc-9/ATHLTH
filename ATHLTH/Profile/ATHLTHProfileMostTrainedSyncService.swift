@@ -159,7 +159,7 @@ enum ATHLTHProfileSharedSection: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .achievements: return ATHLTHLocalization.choose(english: "Achievements", norwegian: "Utmerkelser")
-        case .gear: return "My gear"
+        case .gear: return ATHLTHLocalization.choose(english: "My gear", norwegian: "Mitt utstyr")
         case .competitions: return ATHLTHLocalization.choose(english: "Competition statistics", norwegian: "Konkurransestatistikk")
         case .trainingProfile: return ATHLTHLocalization.choose(english: "Training profile", norwegian: "Treningsprofil")
         case .mostTrained: return ATHLTHLocalization.choose(english: "Most trained", norwegian: "Mest trent")
