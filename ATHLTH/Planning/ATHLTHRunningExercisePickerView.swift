@@ -92,12 +92,19 @@ struct ATHLTHRunningExercisePickerView: View {
             dismiss()
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: choice.symbol(walking: walking))
-                    .font(.system(size: 24, weight: .medium))
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    .frame(width: 44, height: 44)
-                    .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 13))
-                    .accessibilityHidden(true)
+                Group {
+                    if let available, available.imageStartURL != nil {
+                        // Same picture as the exercise has in the library.
+                        ExerciseArtwork(entry: available, size: 52).equatable()
+                    } else {
+                        Image(systemName: choice.symbol(walking: walking))
+                            .font(.system(size: 24, weight: .medium))
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .frame(width: 52, height: 52)
+                            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 10))
+                    }
+                }
+                .accessibilityHidden(true)
                 Text(choice.title(walking: walking))
                     .font(.headline)
                     .foregroundStyle(ATHLTHPlanDesign.ink)
