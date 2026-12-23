@@ -1007,7 +1007,7 @@ struct PlannedWorkoutLobbyView: View {
             if calendarOverview {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { showingFullLobby.toggle() } label: {
-                        Label(showingFullLobby ? "Øktoversikt" : "Tren sammen", systemImage: showingFullLobby ? "calendar" : "person.2")
+                        Label(showingFullLobby ? ATHLTHLocalization.choose(english: "Workout overview", norwegian: "Øktoversikt") : ATHLTHLocalization.choose(english: "Train together", norwegian: "Tren sammen"), systemImage: showingFullLobby ? "calendar" : "person.2")
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { dismiss() } }

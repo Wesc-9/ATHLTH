@@ -2282,7 +2282,7 @@ struct AIProgramBuilderView: View {
                         Button {
                             toggleStandaloneDay(day)
                         } label: {
-                            Text(["Man", "Tir", "Ons", "Tor", "Fre", "Lør", "Søn"][day - 1])
+                            Text(coachShortWeekday(day))
                                 .font(.caption.bold())
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.72)
@@ -3858,9 +3858,7 @@ struct AIProgramBuilderView: View {
 
             if !availableDays.isEmpty {
                 Text(availableDays.sorted().map { day in
-                    ["Man", "Tir", "Ons", "Tor", "Fre", "Lør", "Søn"][
-                        min(max(day - 1, 0), 6)
-                    ]
+                    coachShortWeekday(day)
                 }.joined(separator: " · "))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(ATHLTHTheme.accentDeep)
@@ -5747,4 +5745,12 @@ struct AIProgramBuilderView: View {
         }
 
     }
+}
+
+/// Monday = 1, Sunday = 7.
+private func coachShortWeekday(_ day: Int) -> String {
+    let names = ATHLTHLocalization.isNorwegian
+        ? ["Man", "Tir", "Ons", "Tor", "Fre", "Lør", "Søn"]
+        : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    return names[min(max(day - 1, 0), 6)]
 }
