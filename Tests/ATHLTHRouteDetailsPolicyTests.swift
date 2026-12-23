@@ -8,7 +8,7 @@ final class ATHLTHRouteDetailsPolicyTests: XCTestCase {
     func testLibraryMetricsHandleShortRoutesAndMissingElevation() {
         XCTAssertEqual(RouteCardPresentation.distance(0.35), "350 m")
         XCTAssertEqual(RouteCardPresentation.distance(.nan), "–")
-        XCTAssertEqual(RouteCardPresentation.climb(0), "0 hm")
+        XCTAssertEqual(RouteCardPresentation.climb(0), ATHLTHLocalization.choose(english: "0 m", norwegian: "0 hm"))
         XCTAssertNil(RouteCardPresentation.climb(nil))
         XCTAssertNil(RouteCardPresentation.climb(-10))
         XCTAssertNil(RouteCardPresentation.climb(.infinity))

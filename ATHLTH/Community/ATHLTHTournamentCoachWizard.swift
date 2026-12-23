@@ -33,6 +33,27 @@ enum ATHLTHTournamentCoachFocus: String, CaseIterable, Identifiable {
         case .calves: ATHLTHLocalization.choose(english: "Calves", norwegian: "Legger")
         }
     }
+    /// True when the athlete names this muscle group in either language,
+    /// whatever language the app shows.
+    func isNamed(in prompt: String) -> Bool {
+        let norwegian: [String]
+        let english: [String]
+        switch self {
+        case .chest: (norwegian, english) = (["bryst"], ["chest"])
+        case .back: (norwegian, english) = (["rygg"], ["back"])
+        case .legs: (norwegian, english) = (["bein", "lår"], ["leg", "legs"])
+        case .shoulders: (norwegian, english) = (["skuldre"], ["shoulder", "shoulders"])
+        case .arms: (norwegian, english) = (["armer"], ["arm", "arms"])
+        case .core: (norwegian, english) = (["mage", "kjerne"], ["core", "abs"])
+        case .glutes: (norwegian, english) = (["sete"], ["glute", "glutes"])
+        case .calves: (norwegian, english) = (["legger"], ["calf", "calves"])
+        default: return false
+        }
+        // Norwegian compounds such as "ryggøkt" count. English needs whole
+        // words, or "score" would mean core.
+        let words = Set(prompt.split { !$0.isLetter }.map(String.init))
+        return norwegian.contains { prompt.contains($0) } || english.contains { words.contains($0) }
+    }
     var aliases: [String] {
         switch self {
         case .chest: ["chest", "bench press", "push up", "bryst", "pector"]
@@ -64,11 +85,7 @@ enum ATHLTHTournamentLocalCoachPolicy {
         // Only match words against known entries. Never manufacture IDs or
         // exercise names. If an explicit muscle focus cannot be resolved,
         // ask the athlete to choose manually rather than silently ignore it.
-        let inferred = ATHLTHTournamentCoachFocus.allCases.first {
-            $0.isMuscle && (clean.contains($0.title.lowercased()) ||
-                ($0 == .legs && clean.contains("lår")) ||
-                ($0 == .core && (clean.contains("mage") || clean.contains("kjerne"))))
-        }
+        let inferred = ATHLTHTournamentCoachFocus.allCases.first { $0.isNamed(in: clean) }
         let preferred: ATHLTHTournamentCoachFocus =
             clean.contains("populær") || clean.contains("favoritt") || clean.contains("popular") ? .popular :
             clean.contains("gøy") || clean.contains("morsom") || clean.contains("fun") ? .fun : .free

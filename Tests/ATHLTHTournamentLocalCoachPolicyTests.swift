@@ -13,6 +13,11 @@ final class ATHLTHTournamentLocalCoachPolicyTests: XCTestCase {
         XCTAssertEqual(draft.environment, "gym")
         XCTAssertNil(ATHLTHTournamentLocalCoachPolicy.suggest(prompt: "Rygg", activities: [.strength],
             exerciseCount: 2, catalog: [row, row, press]))
+        // The prompt works in both languages, whatever language the app shows.
+        let english = try XCTUnwrap(ATHLTHTournamentLocalCoachPolicy.suggest(prompt: "Back, gym only",
+            activities: [.strength], exerciseCount: 1, catalog: [row, press, run]))
+        XCTAssertEqual(english.exerciseIDs, [row.id])
+        XCTAssertEqual(english.environment, "gym")
     }
 
     func testFocusUsesMuscleMetadataAndExcludesExistingExercises() throws {
